@@ -61,9 +61,13 @@ def think_task_fast(mind, agent, task, gateway=None):
             act=nxt
     except Exception:
         pass
-    # 2) semantic similarity, remember which task word lit it
+    # 2) semantic similarity, remember which task word lit it.
+    # Content words only: request verbs ("help/get/make") co-occur
+    # with everything ever asked, so help->scared lit fear for a
+    # farm task. Graph spreading already seeds content-only.
     sem={}; sem_from={}
     for w in words:
+        if w in VERBS: continue
         for nb in _timed(lambda w=w: store.semantic_neighbours(w,8),3,[]) or []:
             if nb["similarity"]>sem.get(nb["name"],0):
                 sem[nb["name"]]=nb["similarity"]; sem_from[nb["name"]]=w
@@ -110,7 +114,7 @@ def think_task_fast(mind, agent, task, gateway=None):
     associations=deep_mind.build_associations(
         lit,graph["nodes"],field_of,rel_by_word,paths,sem_from,target=8,
         grounded_of=grounded_of,task_fields=task_fields,
-        field_bias=steering["field_bias"])
+        field_bias=steering["field_bias"],act=act)
     root=deep_mind.problem_root(task,words,associations)
     memories=deep_mind.activated_memories(store,task,words,act)
     skeletons=deep_mind.idea_skeletons(task,words,root,associations,

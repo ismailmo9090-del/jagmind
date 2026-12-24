@@ -322,4 +322,27 @@ assert all("feeling_fit" in sk
            for sk in _safe["inner_state"]["idea_skeletons"])
 print("feelings steer + persist OK",
       _safe["candidates"][0][:40], "|", _play["candidates"][0][:40])
+# fill relevance: frequent sensed domain words the task never
+# activated must not top its associates (forbidden/card/account
+# headed a tea-shop task); participle adjectives are not concepts.
+from meaning import is_concept as _is_concept
+assert not _is_concept("forbidden") and not _is_concept("tired")
+assert _is_concept("garden") and _is_concept("scared") \
+    and _is_concept("listen")
+_m9 = Mind(Store(tempfile.mktemp(suffix=".db")))
+for _t in ("The insurance claim card was forbidden after the "
+           "policy claim review",
+           "A claim card payment and forbidden claim charge "
+           "appeared on the account",
+           "Forbidden card claims and claim policy charges hurt "
+           "the bank account"):
+    _m9.observe(_t, source="sensed-news")
+_r9 = think_task_fast(
+    _m9, "test", "Grow a small tea shop with low budget and "
+                 "regular customers")
+_w9 = [a["word"] for a in _r9["inner_state"]["associations"]]
+assert "forbidden" not in _w9, _w9
+assert not ({"card", "claim", "account"} & set(_w9[:4])), _w9
+assert len(_w9) == 8, _w9
+print("fill relevance OK", _w9)
 print("ALL OK")

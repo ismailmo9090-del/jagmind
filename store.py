@@ -538,7 +538,13 @@ class Store:
             cand = r["word"]
             if cand == word.lower() or is_meta(cand):
                 continue
-            sim = cosine(base, json.loads(r["vector"]))
+            vec = json.loads(r["vector"])
+            # Evidence-damp cosine: on a tiny corpus one shared
+            # context makes cosine ~0.7 ("scared" lit at 0.8 for a
+            # farm task). Similarity must be earned by several
+            # shared contexts; direct association is untouched.
+            shared = len(set(base) & set(vec))
+            sim = cosine(base, vec) * shared / (shared + 1.5)
             direct = base.get(cand, 0.0) / peak
             score = 0.6 * sim + 0.4 * direct
             if score > 0.05:

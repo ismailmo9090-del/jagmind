@@ -111,10 +111,13 @@ def activated_memories(store, task, words, act, limit=3):
     return out
 
 META = {"variation","example","test","bench","sample"}
+THREAT_WORDS = {"scared", "afraid", "fear", "anxiety", "anxious",
+                "pain", "grief", "anger", "angry", "shame", "guilt",
+                "lonely", "danger", "illness", "hunger"}
 
 def build_associations(lit, fill_nodes, field_of, rel_by_word,
                        paths, sem_from, target=12, grounded_of=None,
-                       task_fields=None, field_bias=None):
+                       task_fields=None, field_bias=None, act=None):
     """8-12 diverse associations, each with relation + evidence."""
     out, per_field = [], {}
     def add(word, field, strength, why):
@@ -174,7 +177,21 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         # field, general included) fill only when this task actually
         # lit their field. Activation-lit associates above are
         # unaffected -- remoteness must be earned by a path, not fill.
-        score = (0.45 * (n.get("field") in lit_fields)
+        # Relevance first: a fill word this task actually activated
+        # (even weakly) outranks a frequent sensed word it never
+        # touched. Jitter only breaks ties -- at 0.55 it outranked
+        # meaning and put forbidden/card/account atop a tea-shop
+        # task purely for being grounded business words.
+        relevance = min((act or {}).get(name, 0), 1.0)
+        # Threat words earn their place by activation or a feelings
+        # task, never by support: "scared" (support grows with every
+        # exam task + safety-deficit field bias) filled tea-shop
+        # and farm tasks that lit no fear at all.
+        threat_fill = (name in THREAT_WORDS and relevance <= 0
+                       and "feelings" not in lit_fields)
+        score = (0.60 * relevance
+                 - 0.45 * threat_fill
+                 + 0.45 * (n.get("field") in lit_fields)
                  + 0.35 * (n.get("field") in SEED_FIELDS)
                  - 0.25 * (n.get("field") not in SEED_FIELDS
                            and n.get("field") not in lit_fields)
@@ -183,16 +200,23 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                  + 0.10 * min(n.get("novelty", 0.5), 1.0)
                  - 0.15 * min(n.get("visits", 0), 20) / 20
                  + (field_bias or {}).get(n.get("field"), 0)
-                 + 0.55 * jitter)
+                 + 0.18 * jitter)
         return -score
     fill = sorted(fill_nodes, key=fill_key)
-    # Grounded concepts first; only a truly cold memory may relax to
-    # weak traces (never to junk), so ideas are built on lived words.
-    for grounded_only in (True, False):
+    # Pass order: grounded AND (seed field or actually activated by
+    # this task) first -- a zero-activation domain word is sensed
+    # frequency, not association, however grounded. Only if that
+    # cannot fill the slate may other grounded words in, and only a
+    # truly cold memory relaxes to weak traces (never to junk).
+    for grounded_only, relevant_only in ((True, True), (True, False),
+                                         (False, False)):
      for cap in (3, 6):
         for n in fill:
             f = n.get("field", "general")
             if f in ("world", "name") or per_field.get(f, 0) >= cap:
+                continue
+            if relevant_only and f not in SEED_FIELDS \
+                    and (act or {}).get(n["name"], 0) <= 0:
                 continue
             if grounded_only and not is_grounded(
                     n["name"], f, n.get("support", 0),

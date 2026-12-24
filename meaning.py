@@ -111,12 +111,26 @@ NON_CONCEPT = set(
     "careful curious asking repairs waste save saves saved "
     "honest dishonest kind cruel polite rude proud humble brave".split())
 
+# -ed/-en words that are nouns, not participle adjectives
+# ("forbidden/tired/learned" kept surfacing as associates).
+_ED_NOUNS = {"garden", "kitchen", "chicken", "speed", "greed",
+             "breed", "deed", "need", "seed", "weed", "oxygen",
+             "hydrogen", "citizen", "heaven", "eleven", "seven",
+             "dozen", "linen", "woollen"}
+
 def is_concept(word):
     """Associates/idea material must be concepts, not glue verbs or
     function words ("after/feel/grow/stays" kept surfacing). Lexicon
-    words are concepts even when verb-shaped (care, talk, learn)."""
+    words are concepts even when verb-shaped (care, talk, learn).
+    Participle adjectives (forbidden, tired) describe, they are not
+    things an idea can be built around."""
+    if word in FIELD_LEXICON:
+        return word.replace("-", "").isalpha() and not is_meta(word)
+    if len(word) > 4 and word.endswith(("ed", "en")) \
+            and word not in _ED_NOUNS:
+        return False
     return (word.replace("-", "").isalpha() and not is_meta(word)
-            and (word in FIELD_LEXICON or word not in NON_CONCEPT))
+            and word not in NON_CONCEPT)
 
 # Sensed channels with strong provenance keep their field; only the
 # weak defaults (general, Wikipedia-style "education") may be
