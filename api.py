@@ -231,7 +231,7 @@ def dashboard():
 @app.get("/agent/protocol")
 def protocol():
     return {"mind": APP_NAME,
-            "how": ["GET /agent/task?agent=NAME&task=...&wait=20 -> inner_state + language_sense_task",
+            "how": ["Translate task to English first (mind thinks in English only). GET /agent/task?agent=NAME&task=ENGLISH_TASK&wait=20 -> inner_state + language_sense_task; translate final answer back to user language",
                     "You are the language sense: generate 10 ideas from inner_state, evaluate, pick best",
                     "GET /agent/report?agent=NAME&power=...&result=...&worked=true",
                     "GET /agent/log shows every exchange"],

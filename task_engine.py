@@ -91,7 +91,7 @@ def think_task_fast(mind, agent, task, gateway=None):
             "grounded_candidates": candidates,
         },
         "language_sense_task": (
-            "You (the agent/body) are this mind's language sense. "
+            "This mind thinks in English only. You (the agent/body) are its language sense: translate the user's task to English before sending it here, and translate your final answer back to the user's language. "
             "The mind gives you its inner state above: lit memories, "
             "distant associates, feelings. Do NOT ignore it and do "
             "NOT answer from your habits alone. Generate 10 ideas "
