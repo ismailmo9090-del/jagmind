@@ -183,7 +183,7 @@ class DisgustMind:
             r = self._row(db, entity)
             feats = self._features(db, entity)
             sim_load_b = sim_load_c = hab_sim = 0.0
-            if feats:
+            if feats and r["exposures"] == 0:  # similarity generalises to novel entities only
                 for other in db.execute(
                         "SELECT * FROM dg_entity WHERE entity!=?",
                         (entity,)).fetchall():
