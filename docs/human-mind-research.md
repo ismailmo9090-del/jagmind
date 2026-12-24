@@ -3067,3 +3067,54 @@ opposite directions per scope (0.951 vs 0.049); owner-facing
 friction refused, owner-directed episode taught nothing; repair
 shift fresh 0.0 then learned 0.2. 185 Python files, /status 185
 keys.
+
+## Round 173 - Wise reasoning and self-distancing (situated, never a trait score)
+
+Wise reasoning about a concrete problem shows in facet behaviour:
+intellectual humility, perspective diversity, recognition of
+uncertainty and change, compromise/integration, outsider vantage
+(Grossmann programme). It is not general intelligence and not
+indecision; compromise integrates legitimate concerns. Situated
+episode measurement is reliable where global self-report is
+bias-prone (Brienza et al. 2018), and most variance is within-person
+across situations, so the unit of storage is the episode and any
+trait summary is a density distribution with variance decomposition,
+never a scalar. The mind never rates its own humility: unknowns
+enumerated, disconfirming information sought, revision after
+counter-evidence, viewpoints actually obtained are measured
+behaviour. Solomon's paradox is measured in paired structurally
+matched self/other episodes with the sign whatever the data says and
+knowledge coverage separated. Self-distancing operators are separable
+doses (pronoun/name, observer-visual, temporal, spatial,
+hypothetical/advice, objective/professional); literature effects are
+small and heterogeneous (g about 0.19-0.32), so a fresh mind predicts
+no benefit and each operator-by-outcome sign is learned.
+Reconstrual versus recounting is a recorded mediator. Perspective
+diversity is not accuracy: imagined viewpoints add to diversity but
+zero to coverage or getting, and later actual stances score obtained
+versus imagined accuracy separately (Eyal, Steffel & Epley 2018). No
+culture/age/class labels or priors; ecological features enter as
+learned interactions. Forecasting benefit is unproven, so Brier is a
+resolution target the ledger can falsify.
+
+Implemented wise_reasoning.py (wsr_*): facet behaviour vector per
+episode (unknown acknowledgement, seek/counter rates, revision,
+diversity, getting ratio, coverage, effective viewpoint count,
+future entropy/top-mass/horizon spread), six operator doses,
+viewpoint/future/candidate arithmetic with Pareto dominance and
+integrative gain versus an equal-split baseline, paired asymmetry,
+eight zero-start outcome heads (reactivity, rumination,
+reconstrual ratio, polarization, cooperation, resolution,
+durability, forecast error), practice dose/spacing, state/trait
+variance decomposition, idempotent resolve, owner harm floor and
+locked value overriding every head and candidate. Audit: wisdom.py
+remains a thin preset-band gate; the situated ledger is separate and
+the gate should consume raw vectors and owner rules only. No
+composite wisdom score, felt_wisdom False. Test: owner lock 0.42 and
+harm floor excluded the high-harm candidate, maximin ordering at
+equal joint, diversity equal while coverage 0 imagined versus
+positive obtained, entropy ordering, Solomon gap +1 and -1 by
+construction, fresh heads exactly 0, learned reactivity sign -0.781
+versus -0.005 and reversed +0.781 versus +0.005 under opposite
+training, between-context variance 0.25 above within 0, owner lock
+survived training. 186 Python files, /status 186 keys.
