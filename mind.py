@@ -14,6 +14,7 @@ from cognition import Cognition
 from reconstruct import ReconstructiveMemory
 from narrative import NarrativeIdentity
 from attachment import Attachment
+from core_affect import CoreAffect
 import commonsense
 import explore as explorer
 
@@ -79,6 +80,7 @@ class Mind:
         self.reconstructor = ReconstructiveMemory(store.db_path)
         self.narrative = NarrativeIdentity(store.db_path)
         self.attachment = Attachment(store.db_path)
+        self.core_affect = CoreAffect(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -549,6 +551,14 @@ class Mind:
                 {"name": "gratitude", "drive": connection_hunger * 0.7,
                  "novelty": 0.2, "affect": affect, "relevance": 0.5},
             ]
+            steer = self.core_affect.steering()
+            for b in bids:
+                b["affect"] = min(1.0, b["affect"] * (0.5 + steer["arousal"]))
+                if b["name"] in ("coin", "build"):
+                    b["drive"] *= steer["breadth"]
+            if steer["needs_rest"]:
+                bids.append({"name": "dream", "drive": 0.95, "novelty": 0.3,
+                             "affect": affect, "relevance": 0.9})
             pull = self.cognition.habit_pull(self._last_activity or "wake")
             for b in bids:
                 if b["name"] in pull:
@@ -566,9 +576,12 @@ class Mind:
                       "imagine": "imagining something that does not exist yet",
                       "reflect": "thinking about someone it knows",
                       "gratitude": "feeling grateful",
-                      "incubate": "an old problem suddenly feels clearer"}
+                      "incubate": "an old problem suddenly feels clearer",
+                      "dream": "resting, letting the body budget recover"}
             activity = labels.get(activity_name, activity_name)
-            if activity_name == "incubate":
+            if activity_name == "dream":
+                result = self.dream()
+            elif activity_name == "incubate":
                 result = self.incubate_revisit()
             elif activity_name == "explore":
                 result = self.explore()
@@ -595,6 +608,10 @@ class Mind:
                         chunk = self.cognition.learn_chunk(a, b)
                         if chunk:
                             self.store.add_node(chunk, "chunk", novelty=0.3)
+            self.core_affect.tick(activity_name,
+                                  error=self.last_surprise or 0.3,
+                                  concepts=self.cognition.focus() and
+                                  [f["item"] for f in self.cognition.focus()])
             self.cognition.record_habit(self._last_activity or "wake",
                                         activity_name)
             self._last_activity = activity_name
@@ -797,6 +814,7 @@ class Mind:
         self.store.db.commit()
         self.decay_mood()
         self.feel(energy=0.08, calm=0.05)
+        self.core_affect.rest()
         text = f"Dreamt over {len(recent)} recent thoughts; {strengthened} links deepened."
         self.store.save_thought("dream", text, 0.5, [])
         return {"kind": "dream", "summary": text, "mood": self.mood}
@@ -838,6 +856,7 @@ class Mind:
             "last_surprise": self.last_surprise,
             "conscious": self.workspace.conscious,
             "cognition": self.cognition.stats(),
+            "core_affect": self.core_affect.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

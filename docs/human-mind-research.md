@@ -315,3 +315,37 @@ warm bids after the cold history raised security from 0 to 0.24
 Build order update: (f) attachment models done. Next:
 (g) play + development stages, (h) core affect + body budget,
 episodic scenes, plasticity/forgetting, inner speech.
+
+## Round 6 (2026-12-24): core affect + body budget
+
+Research: core affect is continuous valence/arousal, always on and
+object-free (Russell circumplex). The brain's first job is allostasis
+(Sterling & Eyer) — predictive body budgeting (Barrett): forecast
+metabolic demand and pre-adjust; chronic overdraft is allostatic load
+(McEwen). Interoception is prediction, not readout (EPIC model,
+Barrett & Simmons; Seth & Friston). Valence tracks the rate of
+prediction-error reduction vs expectation (Joffily & Coricelli error
+dynamics): solving a hard problem feels better than an easy one,
+repeated identical success goes flat. Affect steers cognition:
+arousal narrows attention and tags consolidation, positive valence
+broadens association, negative valence focuses and switches policy
+(Storbeck & Clore; Tyng et al.).
+
+Implemented (`core_affect.py`, wired into `live_tick`, `dream`,
+status as `core_affect`): a lived body vector (reserve, strain,
+recovery debt) measured from real signals (activity cost, surprise,
+time); per-activity cost is forecast by an online-learned model and
+interoceptive prediction error feeds strain; allostatic viability
+check downshifts before exhaustion (depleted reserve raises a dream/
+rest bid in the workspace); valence from error-reduction rate +
+budget change - strain; arousal is mobilization capped by reserve,
+so depletion reads as flat negativity, strain-with-reserve as tense
+negativity. Steering: arousal scales bid affect and narrows breadth,
+valence widens/focuses association spread, learning rate follows
+arousal. Concepts active while valence moves acquire learned value
+(credit assignment) — no praise/insult lexicon.
+
+Test (fresh DB): 15 high-error beats drained reserve to 0, valence
+-0.49, needs_rest true; rest restored reserve 0.66 with no positive
+input; solving after stall spiked valence 0.90, identical repeat
+solve went flat/negative. Live ticks + status integration pass.
