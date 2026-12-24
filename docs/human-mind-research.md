@@ -2566,3 +2566,21 @@ generation API ever. Test: cold exactly 0; claimed training prediction
 learning_loss 0.59; augment head n=0 after failure-only training;
 behavioural mirror 0.519 claimed 0.0 performance_cost -0.389; posthoc
 obstacle rejected weights byte-identical. 173 files, /status 173 keys.
+
+## Round 161 — Cognitive load (2026-12-24)
+Research: germane redefined as allocation share not third additive
+load (2019), element interactivity learner-relative and circularity-
+prone, worked examples g=0.48 with fading not a law, expertise reversal
+assistance interaction (+0.505 low knowledge / -0.428 high), split
+attention learning robust but load mediation unconfirmed, redundancy
+content vs channel conditional, signaling/segmenting/pacing moderators,
+measurement weak point. Implemented cognitive_load.py (cload_):
+intrinsic proxy from dependency graph compressed by learned schema,
+split spatial/temporal/switch, content vs channel redundancy,
+irrelevant load, germane share, assistance/cue/segment/pre/pacing
+interactions sign-free, retention/transfer/effort/time heads zero-start
+cold 0.5, schema builds faster unaided, Pareto compare. Test: cold
+integrated=separated=0.5 exact while split feature 0 vs 6.83; trained
+transfer integrated 0.971 > separated 0.132; intrinsic 2.0 -> 0.215
+after schema mean 0.893; Pareto integrated only. 174 files,
+/status 174 keys.
