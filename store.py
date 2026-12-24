@@ -94,6 +94,12 @@ class Store:
                         "ON relations(a)")
         self.db.execute("CREATE INDEX IF NOT EXISTS idx_relations_b "
                         "ON relations(b)")
+        self.db.execute("CREATE INDEX IF NOT EXISTS idx_nodes_visits "
+                        "ON nodes(visits DESC)")
+        self.db.execute("CREATE INDEX IF NOT EXISTS idx_nodes_created "
+                        "ON nodes(created DESC)")
+        self.db.execute("CREATE INDEX IF NOT EXISTS idx_edges_lived "
+                        "ON edges(weight DESC) WHERE lived=1")
         self.db.execute("""CREATE TABLE IF NOT EXISTS somatic_markers(
           id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, thought TEXT,
           chain TEXT, need TEXT, outcome REAL)""")
@@ -408,10 +414,18 @@ class Store:
             deg[e["a"]] += 1; deg[e["b"]] += 1
         for n in nodes:
             n["connections"] = deg.get(n["name"], 0)
-        total_nodes = self.db.execute(
-            "SELECT COUNT(*) FROM nodes").fetchone()[0]
-        total_edges = self.db.execute(
-            "SELECT COUNT(*) FROM edges WHERE a<b").fetchone()[0]
+        # Totals are display numbers; counting 200k edges on every
+        # task/dashboard poll is a corpus-scale tax. Cache 20s.
+        now = time.time()
+        cached = getattr(self, "_totals_cache", None)
+        if cached and now - cached[0] < 20:
+            total_nodes, total_edges = cached[1], cached[2]
+        else:
+            total_nodes = self.db.execute(
+                "SELECT COUNT(*) FROM nodes").fetchone()[0]
+            total_edges = self.db.execute(
+                "SELECT COUNT(*) FROM edges WHERE a<b").fetchone()[0]
+            self._totals_cache = (now, total_nodes, total_edges)
         return {"nodes": nodes, "edges": edges,
                 "total_nodes": total_nodes, "total_edges": total_edges}
 
@@ -604,52 +618,78 @@ class Store:
                             (word.lower(),)).fetchone()
         return json.loads(r["vector"]) if r else {}
 
+    def _embedding_cache(self):
+        key = (self.get_state("embeddings_episodes", 0),
+               self.get_state("embeddings_version", 0),
+               self.episode_count() // 25)
+        cached = getattr(self, "_emb_cache", None)
+        if cached and cached[0] == key:
+            return cached[1]
+        vectors, inverted = {}, {}
+        for r in self.db.execute("SELECT word,vector FROM embeddings"):
+            vec = json.loads(r["vector"])
+            vectors[r["word"]] = vec
+            for ctx in vec:
+                inverted.setdefault(ctx, []).append(r["word"])
+        ep_words = [set(json.loads(r["words"] or "[]"))
+                    for r in self.db.execute(
+                        "SELECT words FROM episodes ORDER BY id DESC "
+                        "LIMIT 600")]
+        from collections import Counter
+        ep_count = Counter()
+        for ws in ep_words:
+            ep_count.update(ws)
+        data = (vectors, inverted, ep_words, ep_count)
+        self._emb_cache = (key, data)
+        return data
+
     def semantic_neighbours(self, word, k=8):
         """Blend second-order similarity (PPMI cosine: shared contexts)
         with first-order association (direct PPMI of the pair).
         Cosine alone misses direct associates whose contexts differ
         (rain->water); direct alone misses true synonyms."""
-        from meaning import cosine, is_meta
-        base = self.embedding(word)
+        from meaning import is_meta
+        import math
+        vectors, inverted, ep_words, ep_count = \
+            self._embedding_cache()
+        w0 = word.lower()
+        base = vectors.get(w0) or {}
         if not base:
             return []
         peak = max(base.values()) or 1.0
+        base_norm = math.sqrt(sum(v * v for v in base.values())) or 1.0
         # Pair evidence: episodes where word and candidate actually
-        # co-occurred. Peak-normalised direct PPMI gives a pair seen
-        # once the same 1.0 as a pair lived fifty times ("farmer"
-        # -> "musician" at 0.51 from one sensed story), so direct
-        # association is damped by how often the pair was lived.
+        # co-occurred, damped so one shared episode cannot equal
+        # fifty ("farmer" -> "musician" from one sensed story).
         from collections import Counter
-        pair, ep_count = Counter(), Counter()
-        w0 = word.lower()
-        for r in self.db.execute(
-                "SELECT words FROM episodes ORDER BY id DESC "
-                "LIMIT 600"):
-            ws = set(json.loads(r["words"] or "[]"))
-            ep_count.update(ws)
+        pair = Counter()
+        for ws in ep_words:
             if w0 in ws or w0 + "s" in ws:
                 pair.update(ws)
         base_eps = max(ep_count.get(w0, 0), ep_count.get(w0 + "s", 0))
+        # Only candidates sharing a context (or directly associated)
+        # can score; scanning/parsing every vector per seed word
+        # was 71% of task latency at corpus scale.
+        cand_words = set(base)
+        for ctx in base:
+            cand_words.update(inverted.get(ctx, ()))
         scored = []
-        for r in self.db.execute("SELECT word,vector FROM embeddings"):
-            cand = r["word"]
-            if cand == word.lower() or is_meta(cand):
+        for cand in cand_words:
+            if cand == w0 or is_meta(cand):
                 continue
-            vec = json.loads(r["vector"])
-            # Evidence-damp cosine: on a tiny corpus one shared
-            # context makes cosine ~0.7 ("scared" lit at 0.8 for a
-            # farm task). Similarity must be earned by several
-            # shared contexts; direct association by several lived
-            # co-occurrences (one episode: x1/3, five: x5/7).
-            shared = len(set(base) & set(vec))
-            sim = cosine(base, vec) * shared / (shared + 1.5)
+            vec = vectors.get(cand) or {}
+            shared_keys = [c for c in base if c in vec]
+            shared = len(shared_keys)
+            if shared:
+                dot = sum(base[c] * vec[c] for c in shared_keys)
+                norm = math.sqrt(sum(v * v for v in vec.values())) or 1.0
+                sim = (dot / (base_norm * norm)
+                       * shared / (shared + 1.5))
+            else:
+                sim = 0.0
             seen = max(pair.get(cand, 0), pair.get(cand + "s", 0))
             direct = (base.get(cand, 0.0) / peak
                       * seen / (seen + 2.0))
-            # Whole-score evidence cap: words from one shared
-            # episode share every context, so cosine is ~1 however
-            # many contexts that one episode supplied. Similarity
-            # is only as strong as the thinner word's lived count.
             thin = min(base_eps, max(ep_count.get(cand, 0),
                                      ep_count.get(cand + "s", 0)))
             score = (0.6 * sim + 0.4 * direct) * thin / (thin + 1.5)
