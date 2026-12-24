@@ -125,6 +125,7 @@ class Store:
                 "OR field IS NULL OR field='') AND field IS NOT ?",
                 (field, word, field))
             fixed += cur.rowcount
+        names = self.repair_names(seed_fields)
         # neighbour propagation from a snapshot (no in-sweep cascade)
         fields = {r["name"]: r["field"] for r in
                   self.db.execute("SELECT name, field FROM nodes")}
@@ -156,7 +157,52 @@ class Store:
                     "field='general'", (top_f, word))
                 propagated += 1
         self.db.commit()
-        return {"known": fixed, "propagated": propagated}
+        return {"known": fixed, "propagated": propagated,
+                "names": names}
+
+    @_locked
+    def repair_names(self, seed_fields=None, words=None):
+        """Coined/proper names are not concepts, however often lived.
+
+        Episodes keep their original case, so aggregate orthographic
+        evidence over lived text decides: a word capitalised as a
+        name at least twice and in >=34% of its mentions is demoted
+        to the junk "name" field (a live team name had become an
+        education associate); a "name" word later written lowercase
+        in >=3 mentions with capital share <34% is rehabilitated to
+        general, so one emphatic capital cannot exile a common noun
+        forever. Lexicon/seed words are never demoted."""
+        from collections import Counter
+        from meaning import FIELD_LEXICON, proper_evidence
+        protected = set(FIELD_LEXICON) | set(seed_fields or {})
+        cap, lower = Counter(), Counter()
+        for r in self.db.execute(
+                "SELECT text FROM episodes ORDER BY id DESC "
+                "LIMIT 2000"):
+            c, l = proper_evidence(r["text"])
+            cap.update(c); lower.update(l)
+        changed = 0
+        for word in (words if words is not None
+                     else set(cap) | set(lower)):
+            if word in protected:
+                continue
+            node = self.node(word)
+            if not node:
+                continue
+            c, l = cap.get(word, 0), lower.get(word, 0)
+            share = c / (c + l) if c + l else 0
+            if node["field"] != "name" and c >= 2 and share >= 0.34:
+                self.db.execute(
+                    "UPDATE nodes SET field='name' WHERE name=?",
+                    (word,))
+                changed += 1
+            elif node["field"] == "name" and l >= 3 and share < 0.34:
+                self.db.execute(
+                    "UPDATE nodes SET field='general' WHERE name=?",
+                    (word,))
+                changed += 1
+        self.db.commit()
+        return changed
 
     @_locked
     def link(self, a, b, w=1.0):

@@ -143,7 +143,8 @@ assert _old.node("quokka")["field"] == "general"     # 1 vote only
 assert _old.node("small")["field"] == "general"      # glue adjective
 assert _old.node("kremlin")["field"] == "world"      # strong kept
 assert _old.node("students")["field"] == "education"  # known = same
-assert _old.repair_fields() == {"known": 0, "propagated": 0}
+assert _old.repair_fields() == {"known": 0, "propagated": 0,
+                                "names": 0}
 # glue verbs/function words never become associates
 for _ in range(3):
     _m4.observe("trust grows after people feel care and hope stays",
@@ -176,4 +177,35 @@ _aw5 = [a["word"] for a in _r5["inner_state"]["associations"]]
 assert not ({"young", "invent", "completely", "fresh"} & set(_aw5)), _aw5
 assert _m5.store.node("insurance")["field"] == "business"
 print("grounding evidence OK", _aw5)
+# proper/coined names: not concepts from any source, however often
+# lived; sentence-initial and Title-Case capitals prove nothing;
+# a common noun written lowercase repeatedly is rehabilitated.
+from meaning import proper_nouns
+assert proper_nouns("the team Zorblax gives parents dignity") == \
+    {"zorblax"}
+assert proper_nouns("Customers love warm tea. Customers return") \
+    == set()
+assert proper_nouns("Weekly Sports Quiz Final Round Tonight") == set()
+assert proper_nouns("build Trust with customers") == set()  # lexicon
+_m6 = Mind(Store(tempfile.mktemp(suffix=".db")))
+_m6.store.add_node("zorblax", field="education")  # pre-existing junk
+for _t in ("the team Zorblax gives parents monthly dignity",
+           "a Zorblax card protects nominee rights for families",
+           "zorblax was mentioned once in lowercase here"):
+    _m6.observe(_t, source="agent-report")
+assert _m6.store.node("zorblax")["field"] == "name", \
+    _m6.store.node("zorblax")
+_r6 = think_task_fast(_m6, "test",
+                      "how can young people trust insurance for parents")
+_aw6 = [a["word"] for a in _r6["inner_state"]["associations"]]
+assert "zorblax" not in _aw6, _aw6
+assert all("zorblax" not in c for c in _r6["candidates"])
+# rehabilitation: emphatic capital once, then lived lowercase
+_m6.observe("sell Chai near the station every morning", source="agent")
+assert _m6.store.node("chai")["field"] == "name"
+for _t in ("chai tastes warm with milk", "people drink chai daily",
+           "hot chai brings regular customers"):
+    _m6.observe(_t, source="agent")
+assert _m6.store.node("chai")["field"] != "name", _m6.store.node("chai")
+print("proper names OK", _aw6)
 print("ALL OK")

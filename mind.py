@@ -57,10 +57,16 @@ class Mind:
             known={w:(self.store.node(w) or {}).get("field")
                    for w in words[:25]}
             fields=infer_fields(words[:25],known,base_field)
+            from meaning import FIELD_LEXICON
             for w in words[:25]:
                 if not known.get(w): learned.append(w)
-                # proper nouns (news names/places) tagged junk-field
-                f="name" if w in names and source in ("news","cinema","sport") else fields[w]
+                # proper/coined names are junk-field from ANY source:
+                # a team name in an agent report is no more a concept
+                # than a player name in sport news. Seed/lexicon
+                # everyday words are never demoted by one capital.
+                f=("name" if w in names and w not in SEED
+                   and w not in FIELD_LEXICON else fields[w])
+                if w in learned: fields[w]=f
                 self.store.add_node(w,f,novelty=.9 if w in learned else .5)
             rels=extract_relations(text)
             if rels: self.store.add_relations(rels)
@@ -68,6 +74,12 @@ class Mind:
                 self.store.link(a,b,.4+.6*surprise)
             self.predictor.learn_sequence(words,weight=.5+surprise)
             self.store.save_episode(source,text,words,person)
+            # aggregate case evidence may demote an established name
+            # (or rehabilitate a common noun) without waiting for a
+            # restart; only scan when this text could change a verdict
+            if names or "name" in known.values():
+                self.store.repair_names(
+                    {w:f for w,(f,_l) in SEED.items()}, words[:25])
             if person: self.store.touch_person(person,.02,.01)
             self.homeo.adjust(seek=.15*surprise, care=.1 if person else 0,
                               safety=.02, play=.03*surprise)

@@ -250,11 +250,38 @@ def extract_relations(text):
             out.append((a, rel, b, text[:200]))
     return out[:8]
 
+def proper_evidence(text):
+    """Orthographic evidence per word: (capitalised, lowercase) counts.
+
+    A coined/proper name (a team, brand, person) is not a concept the
+    mind may build ideas on, however often it recurs -- but case is
+    only evidence when it is informative: sentence-initial capitals
+    prove nothing, Title-Case headlines capitalise everything, and a
+    word also written lowercase in the same text is a common noun
+    being emphasised. CamelCase (JagMind, YouTube) is name evidence
+    anywhere. Lexicon words are everyday concepts, never names."""
+    cap, lower = Counter(), Counter()
+    sentences = re.split(r"[.!?;\n]+|\s->\s", text or "")
+    all_toks = [t for s in sentences
+                for t in re.findall(r"[A-Za-z][A-Za-z'-]*", s)]
+    title_case = (len(all_toks) > 4 and
+                  sum(t[0].isupper() for t in all_toks)
+                  / len(all_toks) >= 0.5)
+    for s in sentences:
+        for i, t in enumerate(re.findall(r"[A-Za-z][A-Za-z'-]*", s)):
+            w = t.lower()
+            if len(w) < 3 or w in FIELD_LEXICON or is_meta(w):
+                continue
+            camel = any(c.isupper() for c in t[1:])
+            if camel or (t[0].isupper() and not t.isupper()
+                         and i > 0 and not title_case):
+                cap[w] += 1
+            elif t.islower():
+                lower[w] += 1
+    return cap, lower
+
 def proper_nouns(text):
-    """Capitalized mid-sentence tokens = likely names/places (junk)."""
-    toks = re.findall(r"[A-Za-z][a-z]+", text or "")
-    names = set()
-    for i, t in enumerate(toks):
-        if t[0].isupper() and i > 0:
-            names.add(t.lower())
-    return names
+    """Words this text alone marks as names: capitalised as a name
+    and never written lowercase here."""
+    cap, lower = proper_evidence(text)
+    return {w for w in cap if not lower.get(w)}
