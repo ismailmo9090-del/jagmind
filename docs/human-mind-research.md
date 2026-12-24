@@ -2530,3 +2530,22 @@ exactly 0; recovery delta low-return -0.4 < high-return 0.133
 fade-out; structural delta_e -0.5 < coping 0.347 Pareto structural;
 loss coefficient -1.99 vs gain 0.284 asymmetry learned. 171 files,
 /status 171 keys.
+
+## Round 159 — Impostor phenomenon (2026-12-24)
+Research: failure to internalize accomplishments, meta-gap others
+overestimate, exposure fear; success external/unstable vs failure
+internal/stable attribution engine; anticipatory load without
+performance cost dissociation; cycle overprep-or-delay both confirm;
+dimensionality unresolved Fake/Discount/Luck separate, prevalence
+9-82% cutoff artefact, no diagnosis; concerns z=.747 vs strivings
+unique ~0; other-focus upside possible. Implemented impostor_mind.py
+(imp_): 13 zero-start heads separate ledgers, profile statistics
+internalization pos/neg shrunk ratios, praise discount, meta/evidence
+gaps with n, consolidation per success gap, exposure calibration, no
+total/label. Test: cold exactly 0; non-internalizing pattern
+internalization_pos 0.030 << neg 0.795, praise discount 0.95,
+consolidation exactly 0 despite repeated success, meta gap 0.35,
+domain isolation; load head 1.013 while performance head 0.633
+independent; consolidating counterfactual DB learns discount 0.05
+consolidation 0.833 internalization_pos 0.833 -- no impostor prior.
+172 files, /status 172 keys.
