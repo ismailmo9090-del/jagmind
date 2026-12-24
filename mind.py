@@ -72,6 +72,8 @@ from personality import PersonalityMind
 from uncertainty import UncertaintyMind
 from imagery import ImageryMind
 from fairness import FairnessMind
+from access_dynamics import AccessMind
+from fatigue import FatigueMind
 import commonsense
 import explore as explorer
 
@@ -195,6 +197,8 @@ class Mind:
         self.uncertainty = UncertaintyMind(store.db_path)
         self.imagery = ImageryMind(store.db_path)
         self.fairness = FairnessMind(store.db_path)
+        self.access = AccessMind(store.db_path)
+        self.fatigue = FatigueMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1114,6 +1118,8 @@ class Mind:
             "uncertainty": self.uncertainty.stats(),
             "imagery": self.imagery.stats(),
             "fairness": self.fairness.stats(),
+            "access": self.access.stats(),
+            "fatigue": self.fatigue.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

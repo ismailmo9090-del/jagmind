@@ -1181,3 +1181,9 @@ Fidelity/strength/uncertainty separable per modality; interference learned signe
 
 ## Round 64 — Fairness, reciprocity, cooperation
 Disadvantageous/advantageous inequity weights learned independently from neutral priors; reference share per context + entitlement, adapting slowly so repeated disadvantage does not normalise itself; intention separate from outcome; direct ledger, image vs standing; conditional-cooperation expectation with restart reset; punishment learned net of cost with antisocial guard; exit vs punish continuous comparison. Test PASS (learned asymmetry, intentional > accidental, standing correction, no punish without shortfall, restart).
+
+## Round 65 — Access dynamics (consciousness theories, functional only)
+Local trace vs ignition vs report as three separate quantities; masking/blink analogues; broadcast breadth measured from actual use; GNWT/IIT-proxy/HOT/RPT scoreboard by log-loss, no theory hard-coded (COGITATE). Permanent honesty field: phenomenal experience not measured, not claimed. Test PASS (ignition threshold, trace without access, blink, empty-HOT, report-demand boost).
+
+## Round 66 — Mental fatigue, restoration, endurance
+Load vs felt fatigue separate; incentive masks but never clears load, masking debt explicit; per-channel decrement learned; break restoration learned from delayed rebound credit; sleep pressure blunts wake recovery; boredom consumed for rest-vs-explore arbitration; endurance from maintained-quality bouts + recovery. Test PASS (channel alpha split, masking, break efficacy learned, recommendation dissociation, sleep interface).
