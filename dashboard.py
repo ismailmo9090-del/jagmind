@@ -158,7 +158,7 @@ function makeLabel(text){{
  sp.scale.set(34,8.5,1);return sp;
 }}
 async function loadGraph(){{
- const lim=Math.min(400,240+knownWords.size);
+ const lim=2500;
  const g=await (await fetch('/graph?limit='+lim)).json();
  const totalNodes=g.total_nodes||g.nodes.length, totalEdges=g.total_edges||g.edges.length;
  growthTarget=Math.min(1.9,1+Math.log10(1+totalNodes)*0.32+Math.log10(1+totalEdges)*0.2);
@@ -167,7 +167,7 @@ async function loadGraph(){{
  document.getElementById('growth').textContent=` Mind size: ${{totalNodes}} words · ${{totalEdges}} links — the network grows as it learns.`;
  while(group.children.length)group.remove(group.children[0]);
  meshes={{}};edgeLines=[];
- const R=Math.min(210,95+Math.sqrt(totalNodes)*4.2+Math.sqrt(totalEdges)*1.3),pos={{}};
+ const R=330,pos={{}};
  window._fitZ=R*growthTarget*2.55;
  g.nodes.forEach((n,i)=>{{
    const t=Math.acos(1-2*(i+0.5)/g.nodes.length),p=Math.PI*(1+Math.sqrt(5))*i;
@@ -175,29 +175,27 @@ async function loadGraph(){{
                                  R*Math.cos(t),R*Math.sin(t)*Math.sin(p));
  }});
  /* gentle force relaxation so linked words pull together */
- for(let k=0;k<70;k++){{
+ for(let k=0;k<10;k++){{
    for(const e of g.edges){{
      const a=pos[e.a],b=pos[e.b];if(!a||!b)continue;
      const d=b.clone().sub(a),dist=Math.max(d.length(),1);
-     const f=(dist-52)*0.004*Math.min(e.weight,3);
+     const f=(dist-46)*0.002*Math.min(e.weight,3);
      a.add(d.multiplyScalar(f/dist));b.sub(d.multiplyScalar(f/dist));
    }}
  }}
- for(const e of g.edges){{ if(!pos[e.a]||!pos[e.b])continue;
-   const geo=new THREE.BufferGeometry().setFromPoints([pos[e.a],pos[e.b]]);
-   const line=new THREE.Line(geo,new THREE.LineBasicMaterial(
-     {{color:0xb9c2c9,transparent:true,opacity:0.55}}));
-   line.userData=e;group.add(line);edgeLines.push(line);
- }}
+ const pts=[];for(const e of g.edges){{if(pos[e.a]&&pos[e.b])pts.push(pos[e.a],pos[e.b]);}}
+ const seg=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts),
+   new THREE.LineBasicMaterial({{color:0xb9c2c9,transparent:true,opacity:0.28}}));
+ group.add(seg);edgeLines=[seg];
  for(const n of g.nodes){{
-   const r=2.2+Math.log1p(n.visits)*1.6+n.connections*0.34;
-   const mesh=new THREE.Mesh(new THREE.SphereGeometry(r,20,20),
+   const r=1.5+Math.log1p(n.visits)*0.9+Math.min(n.connections,30)*0.07;
+   const mesh=new THREE.Mesh(new THREE.SphereGeometry(r,10,10),
      new THREE.MeshStandardMaterial({{color:COLORS[n.field]||COLORS.general,
        emissive:COLORS[n.field]||COLORS.general,emissiveIntensity:0.08,
        roughness:0.35}}));
    mesh.position.copy(pos[n.name]);mesh.userData=n;
    if(!knownWords.has(n.name)&&knownWords.size>0){{mesh.scale.setScalar(0.01);mesh.userData.born=performance.now();}}
-   if(n.connections>=6||n.visits>=6){{
+   if(n.connections>=28||n.visits>=14){{
      const label=makeLabel(n.name);label.position.y=r+6;mesh.add(label);
    }}
    group.add(mesh);meshes[n.name]=mesh;
@@ -207,17 +205,10 @@ async function loadGraph(){{
 }}
 function highlight(name){{
  selected=name;
- const neighbours=new Set([name]);
- for(const l of edgeLines){{
-   const hot=l.userData.a===name||l.userData.b===name;
-   l.material.color.set(hot?0x173a5e:0xd8dde1);
-   l.material.opacity=hot?1:0.25;
-   if(hot){{neighbours.add(l.userData.a);neighbours.add(l.userData.b);}}
- }}
  for(const [n,m] of Object.entries(meshes)){{
-   const on=neighbours.has(n);
-   m.material.transparent=!on;m.material.opacity=on?1:0.18;
-   m.material.emissiveIntensity=n===name?0.35:on?0.15:0.02;
+   const on=n===name;
+   m.material.transparent=!on;m.material.opacity=on?1:0.35;
+   m.material.emissiveIntensity=on?0.4:0.08;
  }}
 }}
 let drag=null;

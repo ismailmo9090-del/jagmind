@@ -245,7 +245,7 @@ def processes_route():
 
 @app.get("/graph")
 def graph(limit: int = 220):
-    return store.graph(limit=min(limit, 400))
+    return store.graph(limit=min(limit, 3000))
 
 @app.get("/word/{name}")
 def word(name: str):
