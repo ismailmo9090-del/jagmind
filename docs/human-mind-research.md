@@ -1923,3 +1923,29 @@ null DB equal; misattr motivation 0.9 -> 0 with arousal/ratio unchanged;
 hypocrisy propensity 0.311 vs 0.22; vicarious 0.8 vs 0.133; spreading risk
 0.909 vs 0.0025, no-pre-rating None; honesty gate blocks add_consonant/
 trivialise after relief training, scrutiny 1.317; culture sign flips.
+
+## Round 128 — Cognitive reserve & resilience (reserve_mind.py)
+Three separable mechanisms (Stern et al. whitepaper): reserve =
+adaptability (efficiency/capacity/flexibility) measured as MODERATION
+of the degradation->function slope, not a main effect; capital =
+redundancy threshold with shallow-then-steep decompensation;
+maintenance = rate degradation accumulates, dissociated from reserve.
+Proxies (exposure history) recorded separately, never summed into
+reserve; no exposure type hard-coded as reserve-building (bilingualism
+null results warn against domain-general assumptions). CRUNCH:
+alternate routes recruited under load/damage, saturating, cliff past
+capacity. Compensation credited only on measured gain vs a
+primary-only counterfactual baseline (slope from unrecruited
+episodes), net of cost — useless recruitment learns negative gain
+and stops (dedifferentiation guard). Capital = participation ratio
+discounted by subsystem independence: repetition of one route does
+not raise it. Efficiency (cost per performance) and capacity (load
+ceiling) separate learned parameters. Residual labelled as containing
+unmeasured factors. Degradation is a caller-measured numeric; no
+medical claims.
+Test: capital A=1.0 vs B=4.0 (equal practice), measured beta_D -0.7
+vs -0.25, perf_hat at d=0.8: 0.214 vs 0.735, B recruits alternate;
+load sweep perf_hat 0.685->0.504 despite max recruitment; useless
+alternate dropped, helpful kept; maintenance value learned while
+reserve_index unchanged by proxy dose 100; efficiency 0.947 vs 0.692
+at equal capital. 141 files, /status 141 keys.

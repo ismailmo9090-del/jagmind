@@ -135,6 +135,7 @@ from identity_development import IdentityDevelopmentMind
 from joint_action import JointActionMind
 from future_time import FutureTimeMind
 from dissonance_mind import DissonanceMind
+from reserve_mind import ReserveMind
 import commonsense
 import explore as explorer
 
@@ -321,6 +322,7 @@ class Mind:
         self.joint_action = JointActionMind(store.db_path)
         self.future_time = FutureTimeMind(store.db_path)
         self.dissonance = DissonanceMind(store.db_path)
+        self.reserve = ReserveMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1312,7 +1314,7 @@ class Mind:
             "social_cognition": self.social_cognition.stats(),
             "decentering": self.decentering.stats(),
             "person_recognition": self.person_recognition.stats(),
-            "study": self.study.stats(), "worth": self.worth.stats(), "diffusion": self.diffusion.stats(), "sentence_dive": self.sentence_dive.stats(), "false_memory": self.false_memory.stats(), "cross_modal": self.cross_modal.stats(), "rejection": self.rejection.stats(), "identity_development": self.identity_dev.stats(), "joint_action": self.joint_action.stats(), "future_time": self.future_time.stats(), "dissonance": self.dissonance.stats(),
+            "study": self.study.stats(), "worth": self.worth.stats(), "diffusion": self.diffusion.stats(), "sentence_dive": self.sentence_dive.stats(), "false_memory": self.false_memory.stats(), "cross_modal": self.cross_modal.stats(), "rejection": self.rejection.stats(), "identity_development": self.identity_dev.stats(), "joint_action": self.joint_action.stats(), "future_time": self.future_time.stats(), "dissonance": self.dissonance.stats(), "reserve": self.reserve.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
