@@ -1,42 +1,32 @@
-"""Global workspace (v2): parallel streams compete for one stage.
-
-Every candidate thought bids with salience = drive pressure x
-novelty x affect x relevance, minus a repetition penalty. The
-winner is broadcast: it becomes the conscious thought, updates
-feelings and memory, and is what the dashboard shows. No fixed
-probability bands.
-"""
-import random, time
-
+"""Global workspace: the only bus. Candidates compete by salience;
+winner broadcast to all systems, each may contribute back."""
+import time
 class Workspace:
-    def __init__(self):
-        self.conscious = None
-        self.history = []
-        self.last_winner = None
-        self.rng = random.Random()
-
-    def compete(self, bids):
-        """bids: list of dicts {name, drive, novelty, affect, relevance}"""
-        scored = []
+    def __init__(self, slots=5):
+        self.slots_n=slots; self.slots=[]; self.conscious=None
+        self.history=[]; self.last_winner=None
+    def compete(self,bids,weights=None):
+        w=weights or {}
+        scored=[]
         for b in bids:
-            salience = (0.35 * b.get("drive", 0) + 0.30 * b.get("novelty", 0)
-                        + 0.20 * b.get("affect", 0)
-                        + 0.15 * b.get("relevance", 0))
-            # attention as precision weighting: reliable errors amplified
-            salience *= 0.6 + 0.8 * b.get("precision", 0.5)
-            if b["name"] == self.last_winner:
-                salience *= 1.12  # hysteresis: switch cost, stable focus
-            salience *= self.rng.uniform(0.75, 1.25)   # neural noise
-            if b["name"] == self.last_winner:
-                salience *= 0.45                        # repetition penalty
-            scored.append({**b, "salience": round(salience, 3)})
-        scored.sort(key=lambda x: -x["salience"])
-        winner = scored[0] if scored else None
+            s=(w.get("error",.35)*b.get("prediction_error",0)
+               +w.get("goal",.25)*b.get("goal_relevance",0)
+               +w.get("affect",.20)*b.get("emotional_intensity",0)
+               +w.get("novelty",.20)*b.get("novelty",0))
+            if b["name"]==self.last_winner: s*=.55
+            scored.append({**b,"salience":round(s,4)})
+        scored.sort(key=lambda x:-x["salience"])
+        self.slots=scored[:self.slots_n]
+        winner=scored[0] if scored else None
         if winner:
-            self.last_winner = winner["name"]
-            self.conscious = {"winner": winner["name"],
-                              "salience": winner["salience"],
-                              "bids": scored, "ts": time.time()}
-            self.history.append(self.conscious)
-            self.history = self.history[-30:]
-        return winner, scored
+            self.last_winner=winner["name"]
+            self.conscious={"winner":winner,"slots":self.slots,
+                            "contributions":{},"ts":time.time()}
+            self.history=(self.history+[self.conscious])[-50:]
+        return winner,scored
+    def contribute(self,system,content):
+        if self.conscious is not None:
+            self.conscious["contributions"][system]=content
+        return self.conscious
+    def broadcast(self):
+        return self.conscious
