@@ -1262,3 +1262,9 @@ Dual-process substrate, dishabituation without erasure, specificity, recovery, i
 
 ## Round 91 — Cooperation and reciprocity
 Learned strategy surface, noise leniency, second-order sanction decline, honesty/antisocial guards. Test PASS.
+
+## Round 92 — Emotional contagion
+Learned coupling per sender/context/channel/route, mimicry dissociated, labour load, synchrony vs regulation. Test PASS.
+
+## Round 93 — Goal adjustment
+Disengage/reengage capacities learned, crisis devaluation, void dissociation, sunk excluded from gate. Test PASS.
