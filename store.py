@@ -40,6 +40,14 @@ class Store:
         cols = [r[1] for r in self.db.execute("PRAGMA table_info(nodes)")]
         if "last_used" not in cols:
             self.db.execute("ALTER TABLE nodes ADD COLUMN last_used REAL")
+        ecols=[r[1] for r in self.db.execute("PRAGMA table_info(episodes)")]
+        if "fragile" not in ecols:
+            self.db.execute("ALTER TABLE episodes ADD COLUMN fragile INTEGER DEFAULT 1")
+        if "replays" not in ecols:
+            self.db.execute("ALTER TABLE episodes ADD COLUMN replays INTEGER DEFAULT 0")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS somatic_markers(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, thought TEXT,
+          chain TEXT, need TEXT, outcome REAL)""")
         self.db.commit()
 
     # ---- graph ----
@@ -226,6 +234,44 @@ class Store:
         hits.sort(key=lambda x: (-x[0], -x[1]["ts"]))
         return [h[1] for h in hits[:limit]]
 
+    def consolidate(self, limit=30):
+        """Active systems consolidation: replay fragile/recent episodes
+        in order, strengthen, downscale all edges .97, prune <.08,
+        3 REM recombinations of distant recent items."""
+        eps=list(reversed(self.recent_episodes(limit)))
+        replayed=0; recent_words=[]
+        for idx,e in enumerate(eps):
+            ws=e.get("words") or []
+            recent_words += ws
+            recency=(idx+1)/max(1,len(eps))
+            rc=(e.get("replays") or 0)+1
+            for a,b in zip(ws,ws[1:]):
+                self.link(a,b,rc*recency*.1); replayed+=1
+            self.db.execute("UPDATE episodes SET fragile=0,replays=? WHERE id=?",
+                            (rc,e["id"]))
+        self.db.execute("UPDATE edges SET weight=weight*0.97")
+        cur=self.db.execute("DELETE FROM edges WHERE weight<0.08")
+        pruned=cur.rowcount; self.db.commit()
+        uniq=list(dict.fromkeys(recent_words))
+        rem=[]
+        if len(uniq)>=4:
+            for i in range(3):
+                a=uniq[i % len(uniq)]; b=uniq[-(i+1)]
+                if a!=b:
+                    self.link(a,b,.2); rem.append([a,b])
+        return {"replayed_episodes":len(eps),"replayed_links":replayed,
+                "downscale":0.97,"pruned":pruned,"rem_recombinations":rem}
+    def add_marker(self,thought,chain,need,outcome):
+        self.db.execute("INSERT INTO somatic_markers(ts,thought,chain,need,outcome) VALUES(?,?,?,?,?)",
+                        (time.time(),thought,json.dumps(chain),need,outcome)); self.db.commit()
+    def marker_bias(self,words):
+        rows=self.db.execute("SELECT chain,outcome FROM somatic_markers ORDER BY id DESC LIMIT 200").fetchall()
+        ws=set(words); total=0.0; n=0
+        for r in rows:
+            chain=set(json.loads(r["chain"] or "[]"))
+            if chain & ws:
+                total+=r["outcome"]*len(chain&ws)/max(1,len(chain)); n+=1
+        return round(max(-.2,min(.2,total/max(1,n)*.2)),3) if n else 0.0
     def episode_count(self):
         return self.db.execute("SELECT COUNT(*) c FROM episodes").fetchone()["c"]
 
