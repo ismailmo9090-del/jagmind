@@ -1145,3 +1145,6 @@ low-relevance reflection 3.758 >> pain; schadenfreude 0.987;
 jealousy reactive under stable baseline, suspicious share rose
 under noisy baseline + anxiety, zero without shift; feed gap
 corrected 5.0->2.0 after verified inflation.
+
+## Round 53 — Anger, hostility, aggression
+Anger is an appraisal pattern (blockage x other-agency x norm violation x certainty), not negative valence (Kuppens et al.). Anger/approach/aggression are separate learned heads; inhibition gates action only, structurally excluded from the anger head. No catharsis variable: venting-like replay maintains anger (Kjaervik & Bushman 2024, g=-0.02 for arousal-increasing vs -0.63 decreasing); reappraisal revises attribution with evidence; arousal reduction lowers activation without revising blame. Hostility is an actor-specific log-odds prior from confirmed/refuted intent, biasing agency under ambiguity (hostile attribution bias). Residual arousal transfers when source salience is low. Moral anger for others scales with closeness/shared condemnation. Weights start zero, AdaGrad-learned; test PASS (vent 0.937 > calm/reappraise 0.779; inhibition leaves anger identical, lowers aggression; hostile prior raises ambiguous anger and persists through decay).
