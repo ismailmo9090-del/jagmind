@@ -1833,3 +1833,22 @@ Test: cold symmetry weights equal, p=0.5; appropriateness weights
 vs far-dt 0.0; aftereffect probe 1.0 -> 1.58; PSS p(lag) 0.841 > p(anti)
 0.338; McGurk mid 0.916 bound vs lo/hi 0.5 segregated; slope -2.0;
 substitution decode 2.895 vs true 3.
+
+## Round 123 — Rejection sensitivity & ostracism (rejection_mind.py)
+
+Detection-and-fortification loop: hierarchical per-person/context rejection
+prior (global shrunk to neutral, person-specificity preserved), ambiguous-cue
+perception bias emerging only from lived cue-outcome statistics, alarm
+criterion adapting to miss/false-alarm costs with d-prime/criterion
+separation, expectancy-violation distress geometry (unexpected rejection
+worst, unexpected acceptance best, ridge-learned), reflexive alarm head with
+appraisal features structurally masked vs reflective head, opaque need-threat
+channels, response bids priced by learned fortification minus self-fulfilling
+penalty (next-rejection rate x mean distress), chronic load/resource
+depletion with continuous resignation index. Priors for own anticipation
+only; no people ranking output; felt=False.
+Test: perceived ambiguous cue 0.998 (rejection history) vs 0.002 (acceptance
+history), novel person 0.989 < known; distress 0.877 unexpected vs 0.263
+expected rejection; theta 0.2 costly-miss vs 0.8 costly-FA; need-specific
+arm choice flips; self-fulfilling arm loses (0.591 vs -0.083) despite higher
+immediate gain; resignation 0.991 chronic vs 0.01 recovered.
