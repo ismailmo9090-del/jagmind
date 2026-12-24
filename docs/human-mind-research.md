@@ -1691,3 +1691,17 @@ calibrated down by verified capability. Dehumanisation detector scrutiny-
 only, mutates nothing about the person. A second sleep-consolidation
 research stream arrived this round and was ignored as duplicate of Round
 113 (its continuity/sequence modulator ideas noted for future).
+
+## Round 115 — Mindfulness / decentering (decentering.py)
+Bernstein three processes as separate vector (meta-awareness,
+disidentification, non-reactivity), never summed. Per-thought event tag
+learned from lived believability drop x (meta + label precision): same
+thought, same intensity, less belief/spill; acknowledged intensity
+invariant. Mode channel signatures (intensity/believability/expression/
+meaning/rebound/spill) zero-start learned — decenter/suppress/distract/
+reappraise dissociate in data, not preset; untrained respond() explores.
+FA vs OM as continuous anchor_focus training stability vs breadth/
+non-reactivity; detection-latency skill credited to self-caught noticing;
+state decays toward trait not zero, slow trait conversion; dose overload
+at high arousal accumulates adverse channel, graded practice decays it.
+felt_experience=False. Duplicate gratitude/awe stream ignored (Round 75).
