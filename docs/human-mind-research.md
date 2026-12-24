@@ -1205,3 +1205,12 @@ Form measured from sequence; relief learned per ritual; sacredness learned numbe
 
 ## Round 72 — Music, rhythm, emotion
 Pitch/timing statistical learners IC/H, precision-weighted tension-resolution, entrainment oscillator coherence/syncopation, BRECVEMA channels separate, preference zero-init learned quadratic (peak earned), MEAM novelty-weighted links, synchrony bonding learned. Test PASS (surprise/tension ordering, resolution, coherence, preference before-equal/after-peak, recall, bonding).
+
+## Round 73 — Reward learning / RPE
+TD delta, eligibility traces, blocking, PREE via learned p(reward), extinction burst, MB satiety-sensitive vs MF cached, reliability x stakes arbitration, intrinsic learning-progress separate, conditioned reinforcement, PIT, proxy audit. Test PASS all inequalities.
+
+## Round 74 — Status and hierarchy
+Conferred rank ledger, striving/maintenance/challenge, load rank x stability x control reversal, learned loss lambda, steepness, legitimacy/mobility beliefs, competence/warmth separate, signal credibility, expression inhibition, coalition. Test PASS.
+
+## Round 75 — Gratitude, awe, elevation, admiration, inspiration
+Gratitude vs indebtedness dissociation, expression booster, barometer posterior, awe vastness x accommodation + debt + threat variant, elevation/admiration, inspiration transmission, savouring decay. Test PASS.
