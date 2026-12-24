@@ -2303,3 +2303,20 @@ signal; detection 0.937 high-conflict vs 0.073 low; info_gain aware
 0.5, erroneous value < correction value; rumination strictly grows
 0.75->3.75 unresolved unchanged, adaptive revisit unresolved -> 0.
 160 files, /status 160 keys.
+
+## Round 148 — Metamemory monitoring & control (metamemory.py)
+Judgment kinds never pooled (EOL/JOL/FOK-recognition-only/RCJ/TOT),
+separate learned weights per kind over numeric cues + interactions
+(delay x cue-only, fluency x target-present, partial/familiarity x
+search staging) + prev-judgment anchor (UWP). Diagnosticity learned
+including negative; delayed-JOL effect not hard-coded. Calibration
+bias vs exact pairwise AUC/gamma resolution separate, bias by cycle.
+Control: quadratic gain-rate zero-start (RPL inverted-U vs discrepancy
+reduction emerges from lived gains), felt rate earns weight, allocate
+greedy value x gain / cost with caller opportunity cost, no evidence
+-> unknown empty allocation. No felt knowing claimed.
+Test: fresh judge 0.5 ignorance, allocate unknown; gain(0.5)=0.126 >
+gain(0.05)=0.052 > gain(0.95)=0.031, allocation mid 4 > low 2 > high
+0, agenda value overrides; FOK partial 0.982 > familiarity 0.058,
+JOL still 0.5 (kind separation); bias +0.35 with AUC 1.0.
+161 files, /status 161 keys.
