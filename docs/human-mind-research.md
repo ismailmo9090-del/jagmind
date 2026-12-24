@@ -1187,3 +1187,6 @@ Local trace vs ignition vs report as three separate quantities; masking/blink an
 
 ## Round 66 — Mental fatigue, restoration, endurance
 Load vs felt fatigue separate; incentive masks but never clears load, masking debt explicit; per-channel decrement learned; break restoration learned from delayed rebound credit; sleep pressure blunts wake recovery; boredom consumed for rest-vs-explore arbitration; endurance from maintained-quality bouts + recovery. Test PASS (channel alpha split, masking, break efficacy learned, recommendation dissociation, sleep interface).
+
+## Round 67 — Self-control, temptation, procrastination
+Value-based choice, hot/cool as representation shift; no depletion variable (ego-depletion replication failure honoured). Cool-moment choice-set edits and revocable cue links; deferral relief term learned; aversiveness vector per-component weights; continuity-scaled future value; failure vs balancing retrospective. Test PASS (learned value shift, state reweighting, precommit/removal, link strength, continuity, classification).
