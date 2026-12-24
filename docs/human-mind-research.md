@@ -2918,3 +2918,47 @@ exactly 0; approach sign learned both directions (+0.988/-0.988
 and reversed); owner gate weights exactly 0; hypocrisy gap 0.6,
 None when one side missing; sense gap -0.72 recorded. 182 Python
 files, /status 182 keys.
+
+## Round 170 — Shared reality and common ground
+
+Research: shared reality is perceived commonality of inner states
+about a target, requiring commonality, target, motivation and
+successful connection, at the epistemic x relational intersection
+(Echterhoff, Higgins & Levine 2009). Audience tuning is robust;
+saying-is-believing memory bias is conditional on successful
+connection, in-group or epistemically authoritative audiences and
+shared-reality goals, shrinking under politeness/incentive/
+entertainment goals (2025 meta-analysis). Authority can be built
+from expertise or distinct-source consensus. Generalized shared
+reality accumulates across targets with a partner; transfer needs
+prior commonality and similarity. Common ground is a different
+quantity (conversation.py), joint attention differs from shared
+attention (only perceived-we feeds shared reality), false consensus
+is a residual after a rational self-as-sample baseline, and
+pluralistic ignorance already lives in social_norms.py. Audit found
+self_presentation.py consuming a shared_reality input feature with
+no producer; this module supplies it.
+
+Implemented `shared_reality.py` (`SharedRealityMind`, `sreal_*`):
+perceived-commonality state per partner/target distinct from actual
+agreement and common ground; SR-G dyadic aggregation where failed
+connection adds no mass; group perceived commonality with
+distinct-source diminishing increments so echoes cannot manufacture
+consensus; Beta authority from verified audience judgments;
+tuning-episode ledger with success, goal intensities and authority
+snapshot feeding a learned drift-risk head; certainty, continuation,
+disagreement-cost, reaffirmation, ground-cost, transfer, seek and
+prevalence heads, all zero-start; shared-vs-joint attention
+separation; false-consensus residual. Honesty gate structural: no
+belief-write API, private anchor returned unchanged, drift recorded
+as contamination, owner position or truth claim locks the allowed
+message verbatim.
+
+Test (fresh temp DB + API): drift risk 0.498 with verified
+authority vs 0.0003 without, anchor unchanged; SR-G 1.0 agreeing
+vs 0.2 diverging across five targets; co-attending alone created
+no shared reality (srg exactly 0) while perceived-we did; false
+consensus residual 0.635 vs 0.005; owner gate returned -0.4
+verbatim with tuning disallowed, truth claim likewise; seek
+synergy learned 0.999 vs -0.0002. 183 Python files, /status 183
+keys.
