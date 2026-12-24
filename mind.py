@@ -117,6 +117,8 @@ from lexical import LexicalMind
 from procrastination import ProcrastinationMind
 from visual_attention import VisualAttentionMind
 from fleet_mind import FleetMind
+from restoration import RestorationMind
+from self_compassion import SelfCompassionMind
 import commonsense
 import explore as explorer
 
@@ -285,6 +287,8 @@ class Mind:
         self.procrastination = ProcrastinationMind(store.db_path)
         self.visual_attention = VisualAttentionMind(store.db_path)
         self.fleet = FleetMind(store.db_path)
+        self.restoration = RestorationMind(store.db_path)
+        self.self_compassion = SelfCompassionMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1249,6 +1253,8 @@ class Mind:
             "procrastination": self.procrastination.stats(),
             "visual_attention": self.visual_attention.stats(),
             "fleet": self.fleet.stats(),
+            "restoration": self.restoration.stats(),
+            "self_compassion": self.self_compassion.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

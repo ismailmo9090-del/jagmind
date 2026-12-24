@@ -1610,3 +1610,35 @@ learned context-load slope + compaction rescue value, learned escalation
 rescue value per kind x target (worthless escalation refused), and a hard
 gate (owner provenance / scope / irreversible / tool-hash) that no learned
 score can buy past. Complements agent_control + group_mind.
+
+## Round 110 — Attention restoration / directed-attention fatigue (restoration.py)
+Two deficits: directed-attention deficit D (waking-restorable) vs
+homeostatic debt H that only sleep clears; waking recovery asymptote is
+floor = 0.85H, no exposure pushes D below it or touches H. Demand raises D
+specifically via inhibition x conflict x (1-intrinsic draw), accelerating
+as D rises. Per-environment learned restoration rate over numeric features
+(being-away gated by rumination/closure, extent scope x coherence vs
+scope x incoherence separate, compatibility as affordance-inclination
+cosine fit, fascination capture as centred linear+quadratic basis so the
+soft-fascination peak is learned, salience, overlap, wander, control,
+relaxation, mastery, familiarity); saturating dose; env bias learns 50x
+slower than feature weights so generalisation beats memorisation. Actual
+rebound, perceived restorativeness, vigor and reflection room are separate
+learned heads that can dissociate (hard fascination feels restorative,
+restores/reflects less). choose() = predicted recovered + UCB - switch
+cost. Honesty: ART resource contested, effects small/heterogeneous; form
+encoded, sizes learned from own rebound; no phenomenal claim.
+
+## Round 111 — Self-compassion vs self-criticism (self_compassion.py)
+Six Neff poles as separate channels, never reverse-summed. Inadequate self
+(correction) vs hated self (persecution) vs reassured self dissociate;
+drive fuelled by correction or reassurance, inhibited by hated/threat, so
+motivation-vs-complacency is learned per mind via bandit gradient over
+response modes (reassure/correct/dwell/attack/avoid), no mode preset to
+win. Acknowledged failure (failure x identity) invariant under compassion.
+Inner-critic/reassurance priors learned from lived other-to-self relating
+(warmth/criticism x closeness x plasticity). Fear of compassion learned:
+warmth paired with criticism, or overwhelming-dose reassurance, raises
+threat (backdraft analogue); graded safe warmth decays fear, grows soothing
+capacity. Empathic-distress load vs burnout load separate accounts;
+resolved compassion adds neither. felt_suffering=False always.
