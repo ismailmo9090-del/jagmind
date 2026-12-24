@@ -191,3 +191,144 @@ def warnings(store, task, words, skeletons):
     if not out:
         out.append("no red flags; still test small before scaling")
     return out[:4]
+
+# structure each field lends to a problem (transfer frames)
+FIELD_FRAME = {
+    "life": "a daily rhythm people already live by; attach to an existing habit, not a new one",
+    "feelings": "a recognition loop; people return where they are known, thanked and remembered",
+    "education": "a question-feedback loop; a small question, an answer, visible progress",
+    "nature": "a cycle with storage; capture when abundant, release when scarce, waste becomes input",
+    "business": "an exchange loop; each side gives what is cheap for it and valuable for the other",
+    "mind": "curiosity with an open loop; an unanswered question pulls people back",
+    "health": "a small daily dose; tiny repeatable action beats one big effort",
+    "art": "a story people can retell; the retelling is the distribution",
+    "tech": "a record that remembers; what is written down can be matched, reminded, reused",
+    "science": "a measured experiment; change one variable, watch the number",
+    "sport": "a score and a rematch; visible ranking makes people return to improve",
+    "general": "a repeatable ritual with a visible marker of progress",
+}
+PEOPLE = ("customers students farmers people children patients users "
+          "visitors shopkeepers neighbours families workers").split()
+
+def _beneficiary(words):
+    return next((w for w in words if w in PEOPLE), "the person")
+
+def _scores(strength, field, grounded, need_match):
+    novelty = round(min(1.0, 0.45 + (0.3 if field not in
+                        ("general", "world") else 0) +
+                        0.25 * (1 - strength)), 3)
+    usefulness = round(min(1.0, 0.45 + 0.3 * need_match +
+                           (0.2 if grounded else 0)), 3)
+    coherence = round(min(1.0, 0.3 + 0.5 * strength +
+                          (0.2 if grounded else 0)), 3)
+    return {"novelty": novelty, "usefulness": usefulness,
+            "coherence": coherence,
+            "score": round(.35 * novelty + .4 * usefulness +
+                           .25 * coherence, 3)}
+
+def idea_skeletons(task, words, root, associations, memories,
+                   rel_by_word):
+    who = _beneficiary(words)
+    constraint = root["constraints"][0]
+    need = root["real_need_underneath"]
+    out = []
+    # 1) bisociation: transfer remote structure onto the task
+    used_fields = set()
+    for a in associations:
+        if len(out) >= 2:
+            break
+        if a["field"] in used_fields:
+            continue
+        used_fields.add(a["field"])
+        w, f = a["word"], a["field"]
+        rels = rel_by_word.get(w) or []
+        mem = next((m for m in memories if w in m["gist"].lower()), None)
+        evidence = (f"{rels[0]['a']} --{rels[0]['rel']}--> {rels[0]['b']}"
+                    if rels else
+                    (f"memory: {mem['gist'][:70]}" if mem else a["why"]))
+        out.append({
+            "method": "bisociation",
+            "core_concept": f"Make '{w}' ({f}) the engine, not '{root['object']}'",
+            "mechanism": _clip(
+                f"Borrow the {f} structure: {FIELD_FRAME.get(f, FIELD_FRAME['general'])}. "
+                f"Here: build the offer around '{w}' so {who} get {need} "
+                f"every cycle, inside constraint '{constraint}'; the "
+                f"{root['object']} becomes the stage, '{w}' is why they act.", 300),
+            "who_it_serves": who,
+            "why_it_works": _clip(
+                f"Causal chain: {evidence}; that feeds {need}; people "
+                f"repeat what feeds {need}, so '{root['action']}' "
+                f"happens as a side effect, not by pushing.", 240),
+            "first_step": f"One-cycle test with 5 {who}; measure who returns or says yes; spend nothing beyond '{constraint}'.",
+            "risk": "If the second cycle drops, it was novelty, not mechanism; then strengthen the loop, not the decoration.",
+            **_scores(a["strength"], f, bool(rels or mem),
+                      1.0 if NEED_OF.get(w) == need else 0.4),
+            "provenance_words": words + [w],
+            "provenance_links": [[t, w] for t in words[:3]],
+        })
+    # 2) inversion: named failure causes, removed one by one
+    causes = [f"ignoring the {need} need underneath",
+              f"pushing '{root['object']}' harder instead of changing structure",
+              "one-time novelty with no repeat loop",
+              f"letting cost/effort creep past '{constraint}'",
+              "no trust marker, so nobody risks the first step"]
+    out.append({
+        "method": "inversion",
+        "core_concept": "Guarantee failure, then remove each cause",
+        "mechanism": _clip(
+            "Failure recipe: " + "; ".join(causes) +
+            ". Mechanism is the exact opposite of each, in order: serve "
+            f"{need} first, change structure not pressure, build a repeat "
+            "loop, cap cost, add a trust marker.", 300),
+        "who_it_serves": who,
+        "why_it_works": (f"Each named cause blocks {need}; removing the "
+                         f"worst one unblocks action by {who} without "
+                         f"new resources."),
+        "first_step": "Audit the current approach against the 5 causes; fix only the worst this week and re-measure.",
+        "risk": "Fixing all five at once hides which one mattered; change one at a time.",
+        **_scores(0.5, "mind", True, 0.8),
+        "provenance_words": words, "provenance_links": [],
+    })
+    # 3) constraint-relax: borrow instead of own
+    out.append({
+        "method": "constraint-relax",
+        "core_concept": f"Relax '{constraint}' by borrowing idle capacity",
+        "mechanism": _clip(
+            f"Treat '{constraint}' as a design rule, not a wall: use what "
+            f"others already have idle (space, time, attention, trust) and "
+            f"pay them in {need} or a share of result, so {who} get value "
+            f"before you own anything.", 300),
+        "who_it_serves": who,
+        "why_it_works": (f"Idle capacity costs its owner nothing, so the "
+                         f"exchange is win-win; {need} is served at near "
+                         f"zero fixed cost."),
+        "first_step": "List 3 people nearby with idle capacity; offer the exchange to one today.",
+        "risk": "Dependency on others; keep the exchange written and replaceable.",
+        **_scores(0.4, "business", False, 0.7),
+        "provenance_words": words, "provenance_links": [],
+    })
+    # 4) recombination of two distant associates
+    if len(associations) >= 2:
+        a, b = associations[0], associations[-1]
+        out.append({
+            "method": "recombination",
+            "core_concept": f"'{a['word']}' x '{b['word']}': two loops, one offer",
+            "mechanism": _clip(
+                f"Combine {a['field']} structure ({FIELD_FRAME.get(a['field'], '')}) "
+                f"with {b['field']} structure ({FIELD_FRAME.get(b['field'], '')}): "
+                f"'{a['word']}' brings {who} in, '{b['word']}' gives them a "
+                f"reason to return, inside '{constraint}'.", 320),
+            "who_it_serves": who,
+            "why_it_works": (f"Attraction without return dies; return "
+                             f"without attraction starves. Together they "
+                             f"feed {need} every cycle."),
+            "first_step": f"Prototype both loops on paper; test the return loop first with 5 {who}.",
+            "risk": "Two loops can confuse; keep one visible promise.",
+            **_scores((a["strength"] + b["strength"]) / 2, a["field"],
+                      False, 0.6),
+            "provenance_words": words + [a["word"], b["word"]],
+            "provenance_links": [[t, a["word"]] for t in words[:2]] +
+                                [[a["word"], b["word"]]],
+        })
+    out.sort(key=lambda s: -s["score"])
+    return out[:5]
