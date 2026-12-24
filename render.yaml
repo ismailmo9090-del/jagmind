@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: jagmind
+    runtime: docker
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: DB_PATH
+        value: /tmp/jagmind.db

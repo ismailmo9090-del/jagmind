@@ -9,9 +9,10 @@ APP_NAME = "JagMind"  # temporary name
 APP_TAGLINE = "The Always-Awake Mind for AI Agents"
 VERSION = "0.1.0"
 
-DB_PATH = "jagmind.db"
-HOST = "127.0.0.1"
-PORT = 8765
+import os
+DB_PATH = os.environ.get("DB_PATH", "jagmind.db")
+HOST = os.environ.get("HOST", "0.0.0.0")
+PORT = int(os.environ.get("PORT", "8765"))  # Render sets PORT
 
 # Heartbeat rhythm (seconds). The mind thinks on cheap CPU;
 # the LLM body is woken only when the judge passes a thought.

@@ -1,0 +1,35 @@
+# Deploy JagMind on Render
+
+## What is already in the repo
+- `Dockerfile` — builds the Python 3.12 image, installs requirements, runs `python main.py`
+- `render.yaml` — Render Blueprint: free web service, Docker runtime, health check on `/`
+- `config.py` reads `PORT` and `HOST` from environment (Render sets `PORT` automatically)
+- `requirements.txt` — fastapi + uvicorn
+
+## Steps (5 minutes)
+1. Go to https://render.com and sign in with GitHub.
+2. Click **New +** -> **Blueprint**.
+3. Connect the private repo `ismailmo9090-del/jagmind` (grant Render access to it).
+4. Render reads `render.yaml` automatically. Click **Apply**.
+5. Wait for the build (first build takes a few minutes).
+6. Your public URL appears, like `https://jagmind.onrender.com`.
+7. Open `https://jagmind.onrender.com/dashboard` and
+   `https://jagmind.onrender.com/agent/protocol` to verify.
+8. Give that URL to any agent. No ngrok warning page — agents can call
+   `POST /agent/task`, `POST /agent/ask`, `POST /agent/report` directly.
+
+## Honest limits of the free plan
+- Free web services sleep after ~15 minutes without traffic; the first
+  request after sleep takes ~30-60 seconds to wake. The mind's continuous
+  thinking pauses while asleep.
+- The filesystem is temporary: `jagmind.db` resets on redeploy/restart.
+  For permanent memory, upgrade to a paid instance with a persistent disk,
+  or move memory to Postgres later.
+- For true 24x7 always-awake mind: paid web service or background worker.
+
+## Local run (unchanged)
+```
+pip install -r requirements.txt
+python main.py
+# open http://127.0.0.1:8765/dashboard
+```
