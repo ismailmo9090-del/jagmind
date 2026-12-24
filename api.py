@@ -210,6 +210,52 @@ def word(name: str):
     return detail
 
 
+class AgentRegisterIn(BaseModel):
+    name: str
+    tools: list = []
+    permissions: list = []
+
+class CtrlTaskIn(BaseModel):
+    agent: str
+    goal: str
+    budget_steps: int = 50
+
+class AuthorizeIn(BaseModel):
+    tool: str
+    action: str
+    irreversible: bool = False
+
+class StepIn(BaseModel):
+    tool: str
+    summary: str
+    error: bool = False
+    progress: float = 0.0
+    context_load: float = 0.0
+
+class ClaimIn(BaseModel):
+    evidence: str = ""
+
+@app.post("/agents/register")
+def agents_register(body: AgentRegisterIn):
+    return mind.agent_control.register(body.name, body.tools, body.permissions)
+
+@app.post("/ctrl/tasks")
+def ctrl_task(body: CtrlTaskIn):
+    return mind.agent_control.start_task(body.agent, body.goal, body.budget_steps)
+
+@app.post("/ctrl/tasks/{task_id}/authorize")
+def ctrl_authorize(task_id: int, body: AuthorizeIn):
+    return mind.agent_control.authorize(task_id, body.tool, body.action, body.irreversible)
+
+@app.post("/ctrl/tasks/{task_id}/step")
+def ctrl_step(task_id: int, body: StepIn):
+    return mind.agent_control.report_step(task_id, body.tool, body.summary,
+                                          body.error, body.progress, body.context_load)
+
+@app.post("/ctrl/tasks/{task_id}/claim-done")
+def ctrl_claim(task_id: int, body: ClaimIn):
+    return mind.agent_control.claim_done(task_id, body.evidence)
+
 @app.get("/dashboard", response_class=HTMLResponse)
 def dashboard():
     return dashboard_html(APP_NAME, APP_TAGLINE)

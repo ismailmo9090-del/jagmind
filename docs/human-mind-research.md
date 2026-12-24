@@ -405,3 +405,31 @@ Test (fresh DB): repeated region reached competence 0.99
 (formal-like, depth 4) while a novel region stayed 0.34
 (symbolic-like, depth 2) — decalage; play link absent from real
 graph before confirmation, present after a confirming observation.
+
+## Round 9 (2026-12-24): agent knowledge + agent control
+
+Ismail's addition: the mind must know AI agents well enough to
+control them. Research: ReAct grounds thought in observations but
+is myopic; plan-and-execute makes progress inspectable; tree/graph
+search multiplies cost; Reflexion stores verbal lessons from
+failure; Anthropic: workflows before autonomous agents, context
+rot degrades recall before the window fills; CoALA/MemGPT memory
+paging; MAST: multi-agent failures are mostly specification,
+misalignment, weak verification; tau-bench: reliability collapses
+under repetition (pass^k). Failure modes: loops, hallucinated
+tools, ignored errors, false completion, goal drift, context
+poisoning, compounding error. Controls belong in code.
+
+Implemented (`agent_control.py`, API `/agents/register`,
+`/ctrl/tasks`, `/authorize`, `/step`, `/claim-done`, status
+`agent_control`): JagMind supervises rather than competing as a
+planner. Agent manifest with declared tools; task contract with
+budget; pre-tool authorize gate (hallucinated-tool deny, loop
+detection by action hash, budget, irreversible escalation);
+step reports scored for goal drift, ignored errors, context rot,
+stalling; completion claims rejected without evidence; feedback
+updates Beta posteriors of which intervention rescues which signal.
+
+Test: hallucinated tool denied, goal drift anchored, context rot
+ordered compaction, evidence-free claim rejected, evidenced claim
+accepted, rescue rate learned 0.67. API + dashboard pass.
