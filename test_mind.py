@@ -717,4 +717,34 @@ _exam14 = think_task_fast(
 _ew14 = [a["word"] for a in _exam14["inner_state"]["associations"]]
 assert "well" not in _ew14 and "earning" not in _ew14, _ew14
 print("morphology OK slate:", _slate_words, "| exam:", _ew14)
+# Single-source stray: a faint off-field associate hanging off one
+# task seed is noise in every channel -- lived adjacency in a
+# sensed headline (students -> attacks) slated cyber "attacks" on
+# a live exam task, and grounded fill re-admitted it after the
+# lit pass demoted it. Transaction verbs are glue too: "buying"
+# headed live tea-shop slates.
+assert not _is_concept("buying") and not _is_concept("selling")
+assert _is_concept("market") and _is_concept("customers")
+_m15 = Mind(Store(tempfile.mktemp(suffix=".db")))
+for _t15 in ("student scared of exams low confidence calm practice "
+             "builds trust",
+             "students practice questions in classroom and teacher "
+             "gives feedback",
+             "student confidence grows with calm practice and small "
+             "questions",
+             "students report attacks on school networks and passwords",
+             "cyber attacks target students accounts and passwords "
+             "online"):
+    _m15.observe(_t15, source="test")
+_m15.store.db.execute(
+    "UPDATE nodes SET field='cyber' WHERE name='attacks'")
+_m15.store.db.commit(); _m15.store._graph_cache = None
+_exam15 = think_task_fast(
+    _m15, "test",
+    "help a student prepare for exams with low confidence and "
+    "calm practice")
+_ew15 = [a["word"] for a in _exam15["inner_state"]["associations"]]
+assert "attacks" not in _ew15, _ew15
+assert len(_ew15) == 8, _ew15
+print("single-source stray OK exam:", _ew15)
 print("ALL OK")

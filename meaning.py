@@ -112,7 +112,7 @@ NON_CONCEPT = set(
     "important different available possible certain sure ready able "
     "early late recent current whole single several "
     "many much few every each any some such own other "
-    "careful curious asking repairs save saves saved "
+    "careful curious asking repairs save saves saved buy sell "
     "honest dishonest kind cruel polite rude proud humble brave "
     "safe unsafe fewer repeat main wait waits".split())
 

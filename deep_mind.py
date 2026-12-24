@@ -321,6 +321,12 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             f = n.get("field", "general")
             if f in ("world", "name") or per_field.get(f, 0) >= cap:
                 continue
+            # Weak (faint, single-seed, off-field) words must not
+            # re-enter through grounded fill after the lit pass
+            # demoted them: "attacks" did exactly that. They keep
+            # only the last-resort lit tail below.
+            if n["name"] in weak:
+                continue
             # Fill is memory, not book knowledge: a corpus-only
             # node (ingest support=2, never lived or visited) is
             # not "grounded memory; distant on purpose" -- that

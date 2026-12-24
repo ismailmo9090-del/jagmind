@@ -9,7 +9,7 @@ mind answering every task from the same seed vocabulary."""
 import threading
 from predict import words_of
 from meaning import (field_weight, is_junk, is_grounded, is_concept,
-                     same_variant)
+                     same_variant, SEED_WORDS)
 import deep_mind
 
 def _timed(fn, seconds, default=None):
@@ -302,8 +302,20 @@ def think_task_fast(mind, agent, task, gateway=None):
     # Grounding still shows in activated memories + non-task
     # domain associates (welcome/return/crops), which is the
     # honest evidence.
+    # A faint associate hanging off ONE task seed, outside every
+    # field this task is about, is stray co-occurrence whatever
+    # channel lit it: book leaf (trash beside farming), lived
+    # adjacency in a sensed headline (students -> attacks put
+    # cyber "attacks" on a live exam slate), or one thin PPMI
+    # pairing (farmer -> musician on a farm slate). The old rule
+    # exempted lived/semantic channels, so exactly those two
+    # slated. Earned remoteness survives: multi-seed convergence,
+    # in-field words, innate seed vocabulary, and anything strong
+    # enough to dominate (build_associations' 0.55 relative bar)
+    # are not weak; weak words may still fill a short slate's
+    # tail as last resort, below grounded memory.
     weak={w for _,w in lit
-          if w not in via_lived and w not in sem_from
+          if w not in SEED_WORDS
           and len(seed_links.get(w,()))<2
           and field_of.get(w,"general") not in task_fields}
     associations=deep_mind.build_associations(
