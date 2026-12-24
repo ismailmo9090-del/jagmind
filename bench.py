@@ -13,7 +13,8 @@ def run(ticks=200,db=None):
     for s in samples: mind.observe(s,source="bench")
     acts={}
     for i in range(ticks):
-        if i%25==0: mind.observe(samples[i//25%len(samples)],source="bench")
+        if i%10==0:
+            mind.observe(samples[(i//10)%len(samples)]+f" variation{i}",source="bench")
         r=mind.tick(); acts[r["activity"]]=acts.get(r["activity"],0)+1
     m=mind.metrics
     def avg(k): return round(sum(x[k] for x in m)/max(1,len(m)),3)
@@ -22,7 +23,7 @@ def run(ticks=200,db=None):
          "novelty_rate":avg("novelty"),
          "relational_pct":round(100*avg("relational"),1),
          "surprise_adjusted_learning":round(
-             sum(x["surprise"] for x in m)/max(1,len(m))+.01,3),
+             sum(x["surprise"]*(1+x["coherence"]) for x in m)/max(1,len(m)),3),
          "activities":acts,"counts":mind.store.counts()}
     return out
 if __name__=="__main__":

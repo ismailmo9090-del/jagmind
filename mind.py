@@ -72,15 +72,19 @@ class Mind:
               "goal_relevance":.5,"emotional_intensity":max(d.values()) if d else 0,
               "novelty":d.get("novelty",0)}
         acts=["wander","blend","explore","reflect","social","imagine"]
-        boost={"novelty":"explore","connection":"social","energy":"reflect",
+        boost={"novelty":"explore","connection":"social","energy":"reflect","reflect":"reflect",
                "competence":"wander","safety":"reflect","wander":"wander"}
         bids=[]
         for a in acts:
             b=dict(base); b["name"]=a
             if boost.get(steer)==a:
-                b["goal_relevance"]=.95; b["emotional_intensity"]=max(b["emotional_intensity"],.8)
-            if a=="explore": b["novelty"]=min(1,b["novelty"]+.4)
-            if a=="imagine": b["novelty"]=min(1,b["novelty"]+.25)
+                b["goal_relevance"]=1.4; b["emotional_intensity"]=1.2; b["prediction_error"]=max(b["prediction_error"],.8)
+            drive={"explore":d.get("novelty",0),"social":d.get("connection",0),
+                   "reflect":max(0,.5-self.homeo.v["energy"]),
+                   "wander":d.get("competence",0),"blend":d.get("safety",0),
+                   "imagine":d.get("novelty",0)*.6}.get(a,0)
+            b["goal_relevance"]=max(b["goal_relevance"],drive)
+            b["emotional_intensity"]=max(b["emotional_intensity"],drive)
             bids.append(b)
         return bids
     def tick(self,seed_words=(),goal_words=()):
@@ -118,7 +122,7 @@ class Mind:
                                         thought["score"],thought["chain"])
                 for w in thought["chain"]: self.store.visit(w)
                 emitted=True
-                self.homeo.adjust(energy=-.03,novelty=.08,competence=.03)
+                self.homeo.adjust(energy=-.01,novelty=.12,connection=.04,competence=.03)
             self.metrics.append({"tick":self.tick_count,"activity":activity,
                 "coherence":thought["coherence"] if thought else 0,
                 "groundedness":thought["groundedness"] if thought else 0,
