@@ -1268,3 +1268,9 @@ Learned coupling per sender/context/channel/route, mimicry dissociated, labour l
 
 ## Round 93 — Goal adjustment
 Disengage/reengage capacities learned, crisis devaluation, void dissociation, sunk excluded from gate. Test PASS.
+
+## Round 94 — Embodied cognition
+Action-scaled affordances, tool incorporation aftereffect, gesture/mismatch/posture learned. Test PASS.
+
+## Round 95 — Group identity and fusion
+Identification vs fusion, contact, dual identity, gate above loyalty. Test PASS.
