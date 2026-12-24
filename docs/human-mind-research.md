@@ -3530,3 +3530,42 @@ to-go 0.599 > to-date 0.375); subgoal next_act commitment reading 0.81
 > attainment reading 0.188; successor reset q=1.0; owner-directive
 episode trained nothing; owner rule refused bid and forced effort
 exactly. 197 Python files, /status 197 keys.
+
+## Round 185 — Unfinished tasks: Zeigarnik / Ovsiankina (unfinished_mind.py, zg_)
+
+Research: the classic Zeigarnik recall advantage does not replicate as
+a main effect (Ghibellini & Meier 2025 meta-analysis, 59 publications,
+weighted ratio 0.99); boundary conditions are interactions (ego
+involvement x disposition sign-flips, atmosphere, interpolated load,
+fatigue). Ovsiankina resumption is the robust sibling (~67% weighted,
+heterogeneous paradigms) and dissociates from recall. Substitutes
+discharge by similarity more than difficulty (Mahler/Lissner, old small
+studies). Masicampo & Baumeister: unfulfilled goals intrude and impair
+unrelated work; a specific plan eliminates both. Leroy attention
+residue; unfinished work correlates with off-job thoughts. Goal
+shielding (Shah) suppresses rival accessibility while the unfinished
+goal itself stays accessible — both directions measured separately.
+Audit: prospective.py owns intention deactivation, cognition.py
+incubation parking, goals.py preset shielding/gradient, mcii plan
+enactment, goal_adjustment release; none had started-then-interrupted
+episodes with separated recall/resume/intrusion/interference outcomes.
+
+Implementation: task lifecycle (running/interrupted/completed/
+released) with progress/engagement/ego/achieve state at the stop point;
+discharge covariates plan_mass (specificity x credibility) and
+substitute_mass (similarity x difficulty x completion) as identities
+whose effect is learned; five zero-start sign-free heads (recall,
+resume, intrusion, interference, log_latency), cold exactly neutral
+for open and completed alike — the module can learn unfinished tasks
+are recalled worse. No structural tension variable; tension_claimed
+False. Owner directive overrides resume bid exactly, owner-directive
+probes never train, owner-locked tasks cannot be released here.
+resume_choice is measurement of own predicted behaviour only.
+
+Test (fresh DB, 624-probe factorial fixture): cold 0.5/0 exact;
+recall open 0.577 > closed 0.486; ego-threat reversal learnable
+0.359 < 0.577; resume near-completion 0.550 > early 0.510 > completed
+0.362; substitute discharge 0.364 < 0.534; intrusion open 0.560 >
+closed 0.411 and plan discharge 0.302 < 0.560; interference plan
+0.218 < 0.462; owner probe left predictions bit-identical, directive
+bid exact, locked release refused. 198 Python files, /status 198 keys.
