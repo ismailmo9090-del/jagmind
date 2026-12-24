@@ -3421,3 +3421,37 @@ zero ordering all modes and abstain, learned reversal choice scores
 without after training from exact equality, cycle detected versus
 transitive control zero, owner lock weights unchanged. 194 Python
 files, /status 194 keys.
+
+## Round 182 - Processing fluency and mere exposure
+
+Perceptual, conceptual and answer-generation ease are separate
+channels with different judgment profiles. Familiarity comes from
+unexpected fluency relative to the context standard; salient
+irrelevant sources discount some judgments but not others; the
+fluency-truth sign reverses with training, so signs are learned.
+Mere exposure peaks within roughly ten to twenty presentations,
+needs no recognition, and reverses for initially disliked material.
+Illusory truth is moderate, heterogeneous, logarithmic in
+repetitions, blocked by explicit false labels at encoding, and
+requires semantic coherence of referents. Disfluency-as-debiasing
+failed replication and is not built. Fluency can be a valid cue;
+validity is learned against verified outcomes separately from felt
+heads. Audit: habituation reduced fluency to exposure count,
+aesthetics used preset weights/peak, belief had no fluency input so
+illusory-truth pressure was unmeasured, dual_process equated feeling
+of rightness with a scalar.
+
+Implemented processing_fluency.py (pflu_*): ease channels from
+prototype match and lived cost distribution, neighbour activation,
+context expectation and discrepancy, attribution discount by source
+salience, log repetition with square and initial-valence/awareness/
+veracity interactions, referential coherence, five zero-start
+judgment heads trained on subjective reports only, separate verified
+calibration head with Brier, evidence log-odds passed through
+unchanged and may_assert gated by owner, threshold and independent
+source so fluency cannot assert. No method induces fluency in
+anyone. Test: repeated ease above novel, residual discounted by
+salience while heads stayed exactly 0.5 cold, evidence unchanged,
+owner gate blocked assertion at log-odds 9, trained head discounted
+while untrained head stayed 0.5, coherent relinking above incoherent.
+195 Python files, /status 195 keys.
