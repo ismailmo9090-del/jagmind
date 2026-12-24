@@ -399,10 +399,13 @@ def think_task_fast(mind, agent, task, gateway=None):
     # shop: vague/off-slate book rows an agent would build on.
     _focus=set(words)|{w+"s" for w in words} \
         |{a["word"] for a in associations}
+    # Definitional rows between focus words (cashier at market,
+    # land used for farming) explain activation; headline rows
+    # are the mechanism arrows an agent should build on.
     headline_rels=[r for r in rels
                    if deep_mind.is_structure_rel(r)
-                   and not deep_mind.is_tautological_containment(
-                       r, words)
+                   and not deep_mind.is_definitional_echo(
+                       r, _focus)
                    and r["a"] in _focus and r["b"] in _focus]
     provenance_id=None
     if best:

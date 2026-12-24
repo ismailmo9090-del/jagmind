@@ -264,7 +264,8 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         # arbitrary book row: market --related--> shop headed a
         # live slate while cashier --location--> shop (a usable
         # staging structure) sat unused in the same list.
-        usable = _usable_rels(word, rel_by_word.get(word) or [], exclude)
+        usable = _usable_rels(word, rel_by_word.get(word) or [],
+                              list(exclude) + [x["word"] for x in out])
         rel = usable[0] if usable else None
         out.append({
             "word": word, "field": field,
@@ -663,11 +664,32 @@ STRUCTURE_SOURCES = ("relation", "request-relation",
 # real staging move and stays structure.
 CONTAINMENT_RELS = {"location", "near", "part", "has", "has-part"}
 
+# Definitional links say what a thing is / where it sits / what
+# it is for. They transfer only when the far endpoint is NEW to
+# this task: land --used-for--> farming headed a live farm answer
+# ("Put 'land' to work for 'farming'") and cashier --location-->
+# market a tea-shop one, where farming/market were already on the
+# slate -- the link explains why the associate lit, it moves
+# nothing. Causal/blocking/desire arrows are different: trust
+# --cause--> return names a mechanism even when return is
+# already in the task, so they stay structure inside the slate.
+DEFINITIONAL_RELS = CONTAINMENT_RELS | {"used-for", "property",
+                                        "similar"}
+
 def is_tautological_containment(r, task_words):
     if r.get("rel") not in CONTAINMENT_RELS:
         return False
     return any(same_variant(x, t) for x in (r.get("a"), r.get("b"))
                for t in task_words or ())
+
+def is_definitional_echo(r, context_words):
+    """Definitional link whose endpoint the task already holds
+    (task words or associate slate): activation explanation,
+    not transferable structure."""
+    if r.get("rel") not in DEFINITIONAL_RELS:
+        return False
+    return any(same_variant(x, t) for x in (r.get("a"), r.get("b"))
+               for t in context_words or ())
 
 def _twin_similar(r):
     # market --similar--> marketplace / bakery --similar-->
@@ -717,10 +739,10 @@ def _usable_rels(w, rels, task_words=()):
         if not is_structure_rel(r):
             continue
         other = b if a == w else a
-        if rel in CONTAINMENT_RELS and any(
+        if rel in DEFINITIONAL_RELS and any(
                 same_variant(other, t) for t in task_words or ()):
-            continue  # placement inside the task itself
-        # is why w lit, not a mechanism to transfer
+            continue  # definition/placement inside the task or
+        # slate is why w lit, not a mechanism to transfer
         seen.add((a, rel, b)); out.append(r)
     return out
 
@@ -973,6 +995,10 @@ def _structure_label(w, rels, source, task_words=()):
 def idea_skeletons(task, words, root, associations, memories,
                    rel_by_word, method_bias=None, failures=None):
     who = _beneficiary(words)
+    # Structure must bring an endpoint outside task+slate for
+    # definitional links (see DEFINITIONAL_RELS); causal arrows
+    # inside the slate still count.
+    context = list(words) + [a["word"] for a in associations]
     constraint = constraint_label(root)
     need = root["real_need_underneath"]
     out = []
@@ -980,7 +1006,7 @@ def idea_skeletons(task, words, root, associations, memories,
     used_fields = set()
     for a in sorted(associations,
                     key=lambda x: (not _has_structure(
-                        x["word"], rel_by_word, memories, words),
+                        x["word"], rel_by_word, memories, context),
                         -x["strength"])):
         if len(out) >= 2:
             break
@@ -994,8 +1020,8 @@ def idea_skeletons(task, words, root, associations, memories,
         w, f = a["word"], a["field"]
         rels = rel_by_word.get(w) or []
         mem = _lived_mem(memories, w)
-        structure, source = _lived_structure(w, f, rels, mem, words)
-        _u = _usable_rels(w, rels, words)
+        structure, source = _lived_structure(w, f, rels, mem, context)
+        _u = _usable_rels(w, rels, context)
         evidence = (f"{_u[0]['a']} --{_u[0]['rel']}--> {_u[0]['b']}"
                     if source in STRUCTURE_SOURCES and _u else
                     (f"memory: {mem['gist'][:70]}"
@@ -1003,7 +1029,7 @@ def idea_skeletons(task, words, root, associations, memories,
         out.append({
             "method": "bisociation",
             "core_concept": _bisociation_core(w, f, rels, source,
-                                              root, who, words),
+                                              root, who, context),
             "mechanism": _clip(
                 f"Transfer: {structure}. Here: build around '{w}' so "
                 f"{who} get {need} every cycle, inside constraint "
@@ -1145,7 +1171,7 @@ def idea_skeletons(task, words, root, associations, memories,
     if len(associations) >= 2:
         ranked = sorted(associations,
                         key=lambda x: (not _has_structure(
-                            x["word"], rel_by_word, memories, words),
+                            x["word"], rel_by_word, memories, context),
                             -x["strength"]))
         a = ranked[0]
         b = next((x for x in reversed(ranked)
@@ -1155,14 +1181,14 @@ def idea_skeletons(task, words, root, associations, memories,
             mem = _lived_mem(memories, x["word"])
             return _lived_structure(x["word"], x["field"],
                                     rel_by_word.get(x["word"]) or [],
-                                    mem, words)
+                                    mem, context)
         sa, src_a = _struct(a); sb, src_b = _struct(b)
         la = _structure_label(a["word"],
                               rel_by_word.get(a["word"]) or [], src_a,
-                              words)
+                              context)
         lb = _structure_label(b["word"],
                               rel_by_word.get(b["word"]) or [], src_b,
-                              words)
+                              context)
         out.append({
             "method": "recombination",
             "core_concept": _clip(

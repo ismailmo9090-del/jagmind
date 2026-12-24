@@ -754,6 +754,34 @@ assert all(x["structure_source"] == "field-prior"
            for x in _sk_cash if x["method"] == "bisociation"
            and "cashier" in x["core_concept"]), _sk_cash
 print("containment tautology honesty OK")
+# definitional echo beyond containment: land --used-for-->
+# farming and cashier --location--> market headed live answers
+# while farming/market were already on the slate. A definitional
+# link transfers only to a NEW endpoint; a causal arrow inside
+# the slate still names a mechanism and stays.
+from deep_mind import is_definitional_echo
+_land = [{"a": "land", "rel": "used-for", "b": "farming",
+          "evidence": "conceptnet:land", "weight": 9}]
+assert _usable_rels("land", _land, ["farmers", "farming"]) == []
+assert [r["rel"] for r in _usable_rels(
+    "land", _land, ["students"])] == ["used-for"]
+assert is_definitional_echo(_land[0], ["farming"])
+assert not is_definitional_echo(
+    {"a": "trust", "rel": "cause", "b": "loyalty"}, ["loyalty"])
+assert [r["rel"] for r in _usable_rels(
+    "trust", [{"a": "trust", "rel": "cause", "b": "loyalty",
+               "evidence": "lived", "weight": 1}],
+    ["loyalty"])] == ["cause"]
+_sk_land = idea_skeletons(
+    "farmers harvest waste", ["farmers", "harvest", "waste"],
+    _root,
+    [{"word": "land", "field": "nature", "strength": 0.9,
+      "why": "lit"},
+     {"word": "farming", "field": "nature", "strength": 0.8,
+      "why": "lit"}] + _assoc, [], {"land": _land})
+assert not any("to work for 'farming'" in x["core_concept"]
+               for x in _sk_land), _sk_land
+print("definitional echo honesty OK")
 _assoc_vague = [{"word": "market", "field": "business",
                  "strength": 0.9, "why": "lit"}] + _assoc
 _sk_vague = idea_skeletons("get customers", ["customers"], _root,
