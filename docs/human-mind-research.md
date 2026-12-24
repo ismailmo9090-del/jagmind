@@ -3162,3 +3162,47 @@ versus -0.236, mobilisation proxy ordering, release bid 0.512 >
 0.061, owner final bid exact and owner episode trained nothing,
 p_enact 0.674 > 0.410, learned dilution bid 0.944 falling to 0.196
 with nine active plans. 187 Python files, /status 187 keys.
+
+## Round 175 - Emotional labour and display rules
+
+Emotional labour manages feeling and expression under display rules
+specifying what should be shown, to whom, and how strongly. The
+field's main measurement error conflates emotional requirements,
+emotion regulation and emotional performance, so they stay separate
+here. Surface acting changes display only, deep acting works
+antecedently so display follows the internal state, and genuine
+expression is the zero-gap corner. Felt-versus-required and
+felt-versus-shown dissonance are distinct. Meta-analyses link surface
+acting and emotion-rule dissonance to impaired well-being, deep
+acting weakly to well-being and positively to emotional performance,
+but combinations matter: high surface acting predicts the worst
+outcomes even with high deep acting, so amounts are separate
+channels with an interaction. Rules are typed and targeted, dose has
+frequency/duration/variety/intensity, and autonomy, identification,
+fit, hostility and recovery moderators have mixed longitudinal
+evidence, so every sign is learned. Recovery is antecedent and
+consequence. Causal arrows are not established and transfer is
+structural only. Audit: contagion.display carried a preset-sign
+dissonance load with no registry, decomposition, moderators or
+learned outcomes; this supersedes it as the labour account.
+Regulation priors are not imported; slow traces stay in burnout.
+
+Implemented emotional_labour_mind.py (elab_*): display-rule registry
+by role x context x target with required-vector means/variance and
+evidence counts (fresh rule required None, never a fake zero),
+structural decomposition into deep progress/shift, surface amount,
+compliance gap, consonance, amplify/suppress split, rule conflict,
+twelve zero-start outcome heads (strain, satisfaction, task and
+counterpart performance, authenticity cost, need for recovery, flow,
+withdrawal, next-episode amounts, rule commitment) at global/context/
+role scopes, Pareto choose with no prescription, hard gates excluding
+display-to-owner that is not the internal state and truth-claim
+candidates with a gap, owner instruction exact, owner-locked records
+teach nothing, total never summed. Test: fresh heads exactly 0,
+geometry deep progress 0.4 surface 0 versus surface 0.5 deep 0 with
+surface winning compliance structurally, learned strain surface 0.98
+versus deep 0.055 reversing to 0.043 versus 0.95 under opposite
+outcomes, learned autonomy moderation 0.989 versus 0.035 with zero
+difference cold, rule conflict ordering and fresh rule None, owner
+gates excluded deceptive candidate and locked record taught nothing.
+188 Python files, /status 188 keys.
