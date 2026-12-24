@@ -87,6 +87,8 @@ from skill_mind import SkillMind
 from sleep_arch import SleepArchMind
 from attribution import AttributionMind
 from risk_perception import RiskPerceptionMind
+from mind_wandering import MindWanderingMind
+from granularity import GranularityMind
 import commonsense
 import explore as explorer
 
@@ -225,6 +227,8 @@ class Mind:
         self.sleep_arch = SleepArchMind(store.db_path)
         self.attribution = AttributionMind(store.db_path)
         self.risk_perception = RiskPerceptionMind(store.db_path)
+        self.mind_wandering = MindWanderingMind(store.db_path)
+        self.granularity = GranularityMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1159,6 +1163,8 @@ class Mind:
             "sleep_arch": self.sleep_arch.stats(),
             "attribution": self.attribution.stats(),
             "risk_perception": self.risk_perception.stats(),
+            "mind_wandering": self.mind_wandering.stats(),
+            "granularity": self.granularity.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

@@ -1226,3 +1226,9 @@ Covariation consensus/distinctiveness/consistency from history, spontaneous char
 
 ## Round 79 — Risk perception and affect heuristic
 Analytic vs perceived dual output, dread/unknown indices, affect inverse coupling, probability neglect gamma, availability, denominator neglect/numeracy learned, scope exponent, self-offset, precaution weight, descriptive vs calibration heads. Test PASS.
+
+## Round 80 — Mind-wandering and meta-awareness
+Decoupling/awareness/intent orthogonal, self-caught accumulator vs probe zoning, content weights learned, aware/unaware incubation credit, error caution. Test PASS.
+
+## Round 81 — Emotional granularity
+Numeric prototypes pattern vs intensity, neg/pos separate, outcome-gated splits, labeling dampening learned both valences, granularity benefit, deficit metric. Test PASS.
