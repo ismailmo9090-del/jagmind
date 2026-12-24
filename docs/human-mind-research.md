@@ -1087,3 +1087,30 @@ identical shame repair +0.957 with reparable history vs -0.954
 without; earned pride 0.729 vs claimed hubris risk 0.583; spiral
 loads rising on rumination, falling on accepted repair; strict
 community shame 2.013 vs lenient 1.166 learned.
+
+## Round 49 — Group mind (2026-12-24)
+Mechanism: transactive memory directory who-knows-what (Wegner);
+collective intelligence is process/equal turns (Woolley); crowds
+need independence, blind ballots only (Lorenz); hidden profile
+unique-first, shared counted once; groupthink guard computed
+(fast unanimity + low unique + leader first blocks); correlated
+cluster shares one weight. Implemented (`group_mind.py`, status
+`group_mind`). Test: routing picked verified expert 0.917 over
+novice 0.083; unique evidence ordered first, B won; five clones
+(1.703) lost to two independent experts (4.118); leader-first
+unanimous round blocked; post-reveal ballot ignored in median.
+
+## Round 50 — Love (2026-12-24)
+Mechanism: passion/intimacy/commitment partly independent
+(Sternberg/Fisher); intimacy = disclosure x perceived
+responsiveness recursive (Reis & Shaver); commitment =
+satisfaction + investments - alternatives (Rusbult), gated by
+lived intimacy/investment evidence; companionate coexists with
+passion; limerence = passion x uncertainty x unmet bids x
+idealisation, not stronger love; imagined thoughts never raise
+intimacy/commitment; saying the word changes almost nothing.
+Implemented (`love.py`, status `love`). Test equal counts:
+responsive intimacy/commitment high limerence 0.06; intermittent
+passion 0.966 intimacy 0 limerence 0.779; familiar companionate
+0.865 passion decayed 0.139, novelty revived it; stranger saying
+love intimacy 0 commitment 0.037; repair preserved intimacy.

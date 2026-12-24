@@ -56,6 +56,8 @@ from flow import FlowMind
 from empathy import EmpathyMind
 from loss import LossMind
 from self_conscious import SelfConsciousMind
+from group_mind import GroupMind
+from love import LoveMind
 import commonsense
 import explore as explorer
 
@@ -163,6 +165,8 @@ class Mind:
         self.empathy = EmpathyMind(store.db_path)
         self.loss = LossMind(store.db_path)
         self.self_conscious = SelfConsciousMind(store.db_path)
+        self.group_mind = GroupMind(store.db_path)
+        self.love = LoveMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1066,6 +1070,8 @@ class Mind:
             "empathy": self.empathy.stats(),
             "loss": self.loss.stats(),
             "self_conscious": self.self_conscious.stats(),
+            "group_mind": self.group_mind.stats(),
+            "love": self.love.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
