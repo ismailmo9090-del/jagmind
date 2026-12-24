@@ -2617,3 +2617,58 @@ unchanged 1.0 then live switch drops 0.291; compliance CI_a 1.0 CI_b
 0.0; audit advantage 56.0 log-loss when PE history predicts return
 beyond diligence; bid attainability 0 exactly 0. 176 files,
 /status 176 keys.
+
+## Round 164 — Meaning in life, deeper: search dynamics and discrepancy routes
+
+Research: tripartite facets (coherence/purpose/significance; Martela &
+Steger 2016; King & Hicks 2021) already live as levels in
+ritual_meaning.py. Missing was the process layer. Presence and search
+are separable dimensions (MLQ; Steger et al. 2006), not opposite ends
+of one axis; presence-well-being ESz ~.418 while search is ~-.121 and
+sign-flips by culture (Li et al. 2021, 147 studies), and within-person
+daily search predicts next-day presence even though between-person
+search correlates negatively (Newman et al.) — so search's sign must
+be learned from this mind's own outcomes, conditioned on presence and
+deficit. Park's meaning-making model: distress arises from
+global-vs-situational discrepancy; efforts are not meaning made.
+Discrepancy resolves by assimilation (situational side moves) or
+accommodation (global side moves); fluid compensation reaffirms
+another domain while the discrepancy persists (Heine et al. 2006).
+Adversity does not reliably grow meaning (Mangelsdorf et al. 2019
+longitudinal meta-analysis); perceived growth is not measured change.
+Deliberate vs intrusive rumination differ (Allen et al. 2022).
+Significance-to-self and mattering are distinguishable, and mattering
+can dominate global judgments (Costin & Vignoles 2020) — weights
+learned, not assumed.
+
+Implemented `meaning_life.py` (`MeaningLifeMind`, `mil_*`): slow facet
+baseline initialised at first observation, deficit vs own baseline;
+search bid from unresolved discrepancy + deficits, scaled by a
+zero-start learned search-gain head with presence/deficit interaction
+features (separate distress head); discrepancy episodes from numeric
+global/situational/goal vectors (centrality-weighted RMS, components
+reported); five structural routes defined only by which vector moves
+(assimilate / accommodate / goal-revise / reaffirm-other / defer —
+waiting is legitimate, reframing never forced); efforts ledgered
+separately from measured made (discrepancy-reduction fraction + facet
+deltas), caller-reported made kept beside it with the gap exposed,
+distress never netted; per-route zero-start heads for discrepancy,
+distress and facet outcomes with intrusive/deliberate as separate
+learned inputs; lagged facet coupling matrix; judgment head over
+facets + sig-self + mattering; opaque per-source per-facet credit
+with diminishing-return discount. No labels, bands or quadrant
+names; adversity never steered toward; neutral about all values;
+`felt: False`.
+
+Test (fresh temp DB + API): cold search gain/source/bid exactly 0;
+deficit [0.27,0,0] after facet drop, bid > 0 before any learning;
+assimilation reduced discrepancy with global vector untouched;
+reaffirm-other and defer left discrepancy exactly unchanged;
+accommodation moved the global side with positive cost; goal-revise
+moved only the goal side; perceived-measured gap 0.45 with distress
+delta reported separately; route predictions exactly 0 untrained;
+search gain learned +0.380 at high presence / -0.380 at low presence
+with deficit (interaction sign learned, not preset); source credit
+facet-specific (0.052 on trained facet, 0 elsewhere); judgment
+weight on mattering 0.766 vs 0.013 on facets when lived data said
+so. 177 Python files, /status 177 keys.
