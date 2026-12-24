@@ -378,3 +378,30 @@ spans — no sentence frames.
 Test (fresh DB): three lived episodes recombined into one scene
 (3 episodes, coherence 0.57), near-future vividness 0.59 > far 0.32,
 is_real=0. Live ticks pass.
+
+## Round 8 (2026-12-24): play + development stages
+
+Research: play is low-cost counterfactual simulation (Gopnik &
+Walker) — hold a pretend model, intervene, read consequences;
+Lillard et al. caution it is one route among many. Play is selected
+by learning progress, not novelty (Oudeyer): mastered bores,
+unlearnable frustrates, intermediate attracts (Kidd et al. infants).
+Vygotsky: in play the child acts a head taller, inside the zone of
+proximal development. Stages hold in order, not age; competence is
+uneven across domains (decalage). Starting small helps (Elman);
+plasticity is timed per system (sensitive periods).
+
+Implemented (`play.py`, workspace bid `play`, status `development`):
+per-region competence from lived prediction error (EMA + learning
+progress), plasticity decays with consolidation and reopens on large
+surprise; rollout depth grows with measured competence; stage words
+are post-hoc readouts behaviour never reads. Play picks the region
+with highest learning progress, performs a symbolic substitution
+intervention on a forked rollout via the predictor, and quarantines
+the hypothetical link — it enters the real graph only when a later
+real episode contains both ends.
+
+Test (fresh DB): repeated region reached competence 0.99
+(formal-like, depth 4) while a novel region stayed 0.34
+(symbolic-like, depth 2) — decalage; play link absent from real
+graph before confirmation, present after a confirming observation.

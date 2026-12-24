@@ -16,6 +16,7 @@ from narrative import NarrativeIdentity
 from attachment import Attachment
 from core_affect import CoreAffect
 from scenes import SceneBuilder
+from play import PlayDevelopment
 import commonsense
 import explore as explorer
 
@@ -83,6 +84,7 @@ class Mind:
         self.attachment = Attachment(store.db_path)
         self.core_affect = CoreAffect(store.db_path)
         self.scenes = SceneBuilder(store.db_path)
+        self.play_dev = PlayDevelopment(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -252,6 +254,11 @@ class Mind:
         self.last_surprise = surprise
         self.predictor.learn_sequence(predict_words(text),
                                       weight=0.5 + surprise)
+        for w in predict_words(text)[:8]:
+            node = self.store.node(w)
+            self.play_dev.observe_error(
+                node["field"] if node else source, surprise)
+        self.play_dev.promote_confirmed(self.store)
         result = self._observe_body(text, person, source)
         if isinstance(result, dict):
             result["surprise"] = surprise
@@ -546,6 +553,8 @@ class Mind:
                  "novelty": 0.85, "affect": affect, "relevance": 0.5},
                 {"name": "own", "drive": 0.55, "novelty": 0.5,
                  "affect": affect, "relevance": 0.7},
+                {"name": "play", "drive": self.play_dev.play_drive(),
+                 "novelty": 0.7, "affect": affect, "relevance": 0.55},
                 {"name": "scene", "drive": 0.55, "novelty": 0.75,
                  "affect": affect, "relevance": 0.65},
                 {"name": "imagine", "drive": 0.5, "novelty": 0.8,
@@ -579,6 +588,7 @@ class Mind:
                       "own": "lost in its own thought",
                       "imagine": "imagining something that does not exist yet",
                       "scene": "constructing a scene that has not happened",
+                      "play": "playing with a pretend version of the world",
                       "reflect": "thinking about someone it knows",
                       "gratitude": "feeling grateful",
                       "incubate": "an old problem suddenly feels clearer",
@@ -594,6 +604,11 @@ class Mind:
                 result = self.coin_new_word()
             elif activity_name == "build":
                 result = self.build_new_link()
+            elif activity_name == "play":
+                result = self.play_dev.play(self.store, self.predictor)
+                if isinstance(result, dict) and result.get("thought"):
+                    self.store.save_thought("play", result["thought"],
+                                            result.get("coherence", 0.5), [])
             elif activity_name == "scene":
                 result = self.imagine_scene()
             elif activity_name == "imagine":
@@ -879,6 +894,7 @@ class Mind:
             "cognition": self.cognition.stats(),
             "core_affect": self.core_affect.stats(),
             "scenes": self.scenes.stats(),
+            "development": self.play_dev.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
