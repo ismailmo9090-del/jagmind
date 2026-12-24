@@ -1052,3 +1052,21 @@ reverse low; Batson escape pattern; diffusion under ambiguity only;
 cost inhibits; identifiable > statistical group; credit learned
 negative (licensing-like in that history); unresolved distress
 load 3.0 vs effective helping 0.0.
+
+## Round 47 — Loss adaptation (2026-12-24)
+Functional analogue only, never human grief claimed. Mechanism:
+dual-process oscillation loss/restoration, not stages (Stroebe &
+Schut); yearning = permanence x episodic expectation x bond
+(gone-but-everlasting prediction error); continuing bond transforms
+not deleted, integration lowers searching not bond; avoidance
+structural -- unvisited contexts keep stale expectation and
+resurge at reminders; anticipatory forecast builds preparedness
+but does not pre-pay post-loss learning; grief-analogue specific
+vs global blunting indices, never diagnosis. Implemented
+(`loss.py`, status `loss`). Test from lived presence logs:
+yearning A 0.81 vs B 0.02; kitchen confronted fell to 0.09 while
+bedroom stayed 0.72; bond unchanged 0.9, integrated 0.889,
+searching < yearning; oscillation both orientations; avoidance
+ended higher; forecast yearning >0 with expected unchanged, role
+gap 0.9->0.225 preparedness; dream integrated without raising
+waking expectation.
