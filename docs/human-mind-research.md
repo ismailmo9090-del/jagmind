@@ -2338,3 +2338,23 @@ mode score 1.50 > complete -0.46 high centrality, gap shrinks low;
 identifiability varied 0.173 > collinear 0.0; chain 1.0 -> 0.59 decay;
 scope value equal fresh, alpha 0.90 after choices; gates hold.
 162 files, /status 162 keys.
+
+## Round 150 — Self-presentation (self_presentation.py)
+Outbound presentation: motivation vs construction separate,
+meta-perception egocentric anchor fresh (precision 0), dyadic
+deviation learned, generalized separate; spotlight/transparency
+biases learned per audience. Private anchor locked pre-tuning,
+recall drift = contamination training drift head, private view moves
+only on independent evidence. Disclosure/concealment coexist per
+audience, concealment load dual-motive product, context-collapse
+admissibility for every audience. Hard gates: supported_gap,
+precision overclaim, material omission excluded (non-volunteering
+admissible), owner max_depth/lock_private, advisory without approval,
+deceptive admitted 0. No tactic labels, never ranks people.
+Test: gates pre-training; meta dyadic -0.2 vs 0.6 generalized 0.2
+between; spotlight 0.8 -> 0.235 after actuals; moderate shift net
+0.663 > none 0.602 > extreme 0.654, autonomy helps; private stays 0
+under recall drift, drift risk 0 -> 0.833, evidence moves to 0.05;
+selective disclosure coexists, concealment load product, disclosure
+net hi 1.0 > lo -1.0.
+163 files, /status 163 keys.
