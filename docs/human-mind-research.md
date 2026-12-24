@@ -106,3 +106,63 @@ Parallel streams, continuous thinking, episodic storage with
 sources, exploration hunger, common-sense brake, professional
 dashboard, independence rule (owner examples are never seed
 content). These are the chassis; v2 replaces the engine.
+
+## Round 2 research (2026-12-24): deeper mechanisms
+
+10. **Language is learned socially, not from text alone.** Children
+    learn through back-and-forth interaction, shared attention and
+    play; understanding precedes speaking; statistical pattern
+    detection runs underneath. Thinking itself starts between
+    people and moves inside (Vygotsky): social speech -> private
+    speech -> inner speech. Implication: the mind needs a
+    conversational partner loop and scaffolding (zone of proximal
+    development), not only RSS senses. The owner/agent dialogue is
+    its language school.
+11. **Two systems: habit and goal.** Repeated actions chunk into
+    automatic habits (basal ganglia); goal-directed control
+    (prefrontal) handles the novel. System 1 intuition is pattern
+    recognition from experience, with predictable biases
+    (availability, anchoring). Implication: JagMind needs a habit
+    layer that makes repeated thought/action sequences automatic
+    and cheap, freeing the workspace; and it should expect its
+    own biases, not pretend to be neutral.
+12. **Incubation: stepping away solves.** Setting a problem aside
+    lets unconscious associative processing work; mind-wandering
+    and sleep measurably raise insight. Implication: unsolved
+    problems should be parked in an incubation queue that the
+    wandering stream revisits loosely, instead of forcing answers.
+13. **Narrative identity.** A person is an evolving life story
+    integrating reconstructed past and imagined future, giving
+    unity and purpose (McAdams). Implication: the mind should
+    periodically write/update its own life story from episodes;
+    character emerges from that story, not from presets.
+14. **Attachment shapes the social brain.** Early bonds build
+    internal working models: expectations of care, safety vs
+    threat sensitivity, emotion regulation style. Implication:
+    per-person models must include attachment history (how this
+    person responded when the mind needed them), which colours
+    trust, hurt and love.
+15. **Working memory is tiny: 3-4 chunks.** Expertise is bigger
+    chunks, not bigger capacity. The limit forces abstraction.
+    Implication: the conscious workspace should hold only a few
+    chunks; the mind must learn to chunk repeated patterns into
+    single concepts. Unlimited context is un-human.
+16. **Memory is reconstruction, and recall rewrites.** Remembering
+    rebuilds from gist + fragments; reconsolidation makes the
+    memory editable each time it is recalled. Implication: recall
+    should reconstruct with current context and re-store the
+    updated version, keeping source honesty (what was seen vs
+    what was inferred). This is also how opinions about people
+    evolve.
+17. **Play is serious computation.** Play is how young minds run
+    safe simulations of social and physical rules. Implication:
+    a play mode: pretend scenarios, role reversal, what-if games
+    with no stakes, especially in early development stages.
+
+## Updated v2 build order
+
+Done: innate-drive seed, predictive model + surprise, workspace
+competition. Next: (a) working-memory limit + chunking,
+(b) incubation queue, (c) habit layer, (d) reconstructive recall,
+(e) narrative identity writer, (f) attachment-aware person models,
+(g) play mode + development stages, (h) core affect + body budget.
