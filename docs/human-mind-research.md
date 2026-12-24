@@ -3606,3 +3606,36 @@ contrasts both learned, neither preset); width phase distribution
 8.4 < 14.93 < 26.54 with median identity; owner episode trained nothing
 and final_est exact; scope-doubled episode y=0 with raw log 2 reported.
 199 Python files, /status 199 keys.
+
+## Round 187 — Maker-observer valuation asymmetry (maker_value_mind.py, mkv_)
+
+Research/audit: core IKEA effect already covered (endowment routes with
+completion split, dissonance effort justification, escalation sunk
+pull); endowment's other_log_* heads were declared but never trained.
+Missing dyadic gap built instead: same artefact valued by maker,
+observer, and maker's prediction of observer; labour / customization-fit
+/ authorship factorial separation; completion states done-success /
+done-failed / open / undone; disclosed-effort observer effect sign-free
+(effort heuristic replications mixed for money); prospective effort
+discount vs retrospective premium (effort paradox). Literature caveats:
+small student samples, cheap goods, meta d~0.57 provisional,
+incompletion boundary softer than undone, mechanism contested so
+liking/competence are separate report heads, never assumed mediators.
+
+Implementation: labour partition cells (done/failed/neutral/open/
+undone) sum to e_sat by identity, no raw effort feature to absorb the
+completion contrast; choice fit/misfit partition; observer disclosure
+partition; prospective req-effort features; four role heads plus
+liking/competence/keep, all zero-start sign-free, no intercept, two
+scopes (global+ctx). Cold: every role exactly base_log, asymmetry and
+false consensus exactly 0, keep 0.5. Derived identities maker/observer
+premium, asymmetry, false consensus, paradox gap, transfer share.
+Owner lock caps valuation; owner-directive episodes never train; no
+manipulation API; felt=False, descriptive_only=True.
+
+Test (fresh DB, 30 reps x 11 conditions): done 0.321 > failed -0.032,
+open 0, undone 0; fit 0.212 > misfit -0.029; both 0.570 above either
+alone; observer known 0.056 > unknown -0.027; asymmetry 0.264; false
+consensus 0.288; prospective -0.275, paradox gap 0.596; owner-directive
+left predictions exactly unchanged, lock capped exactly. 200 Python
+files, /status 200 keys.
