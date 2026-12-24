@@ -1811,3 +1811,25 @@ Test: PEI strong 0.953 vs weak 0.5; RES 0.955 vs 0.589; warning immediate
 0.524 < late 0.639; lure 0.931 > weak 0.64, monitored 0.853; pristine
 confidence identical under feedback/retrieval; sleeper 0.524 -> 0.638 as
 tag fell; compliance gap 0.272, zero without pressure; ledger violations 0.
+
+## Round 122 — Cross-modal / multisensory integration (cross_modal.py)
+
+Reliability-weighted fusion per (modality x dimension): modality
+appropriateness emerges from lived error and flips with opposite training,
+never a fixed ranking. Binding is Bayesian causal inference: P(common)
+from disparity, asynchrony inside a learned asymmetric temporal binding
+window (PSS + side widths), and learned correspondence congruence;
+sign-constrained weights (disparity can only reduce binding, magnitude
+learned). Reported estimates model-average fused/segregated, so capture
+collapses at large disparity. Recalibration offset shifts later unisensory
+probes. McGurk analogue: intermediate candidate wins under bound causal
+history, endpoints under segregated history, identical cues. Correspondence
+slope sign learned (anti-typical -2 verified); cross-activation prediction
+with strength, no felt claim. Substitution decode via feat->latent maps
+trained during bound episodes. Learning only in resolve(); integrate never
+teaches itself; double/no-outcome resolve is a no-op.
+Test: cold symmetry weights equal, p=0.5; appropriateness weights
+0.992/0.008 reversing with opposite training; p small 0.89 vs large 0.009
+vs far-dt 0.0; aftereffect probe 1.0 -> 1.58; PSS p(lag) 0.841 > p(anti)
+0.338; McGurk mid 0.916 bound vs lo/hi 0.5 segregated; slope -2.0;
+substitution decode 2.895 vs true 3.

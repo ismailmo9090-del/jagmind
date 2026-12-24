@@ -129,6 +129,7 @@ from worth_mind import WorthMind
 from diffusion import DiffusionMind
 from sentence_dive import SentenceDiveMind
 from false_memory import FalseMemoryMind
+from cross_modal import CrossModalMind
 import commonsense
 import explore as explorer
 
@@ -309,6 +310,7 @@ class Mind:
         self.diffusion = DiffusionMind(store.db_path)
         self.sentence_dive = SentenceDiveMind(store.db_path)
         self.false_memory = FalseMemoryMind(store.db_path)
+        self.cross_modal = CrossModalMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1300,7 +1302,7 @@ class Mind:
             "social_cognition": self.social_cognition.stats(),
             "decentering": self.decentering.stats(),
             "person_recognition": self.person_recognition.stats(),
-            "study": self.study.stats(), "worth": self.worth.stats(), "diffusion": self.diffusion.stats(), "sentence_dive": self.sentence_dive.stats(), "false_memory": self.false_memory.stats(),
+            "study": self.study.stats(), "worth": self.worth.stats(), "diffusion": self.diffusion.stats(), "sentence_dive": self.sentence_dive.stats(), "false_memory": self.false_memory.stats(), "cross_modal": self.cross_modal.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
