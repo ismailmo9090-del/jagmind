@@ -10,7 +10,7 @@ class Homeostasis:
         # needs grow: novelty/connection drift down without input
         self.v["novelty"]=max(0,self.v["novelty"]-.004*dt)
         self.v["connection"]=max(0,self.v["connection"]-.003*dt)
-        self.v["energy"]=max(0,self.v["energy"]-.002*dt)
+        self.v["energy"]=max(0,self.v["energy"]-.0005*dt)
         return self.state()
     def adjust(self,**kw):
         for k,d in kw.items():
