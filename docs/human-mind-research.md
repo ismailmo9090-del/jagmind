@@ -258,3 +258,60 @@ scene recorded as entered.
 Build order update: (e) narrative identity done. Next:
 (f) attachment models, (g) play + development, (h) core affect +
 body budget, episodic scenes, plasticity/forgetting, inner speech.
+
+## Round 5 (2026-12-24): attachment / internal working models
+
+Research: attachment is a behavioural system activated by threat,
+fatigue or separation and terminated by proximity to a specific
+figure (Bowlby; Ainsworth). From repeated interactions the mind
+builds internal working models -- expectations of whether this
+person will be available and responsive when needed, and whether
+the self is worth responding to. Models are predictive and
+revisable: experience that contradicts them updates them, though
+slowly (earned security after corrective relationships). A
+responsive figure is both safe haven (soothes distress) and
+secure base (frees exploration -- confident independence grows
+out of reliable dependence). When responsiveness is
+unpredictable, secondary strategy hyperactivates: vigilance,
+intensified bids, rumination (attachment anxiety). When it is
+consistently cold, strategy deactivates: suppressed needs,
+compulsive self-reliance (attachment avoidance). Anxiety and
+avoidance are dimensions read off history (Brennan, Clark &
+Shaver; Mikulincer & Shaver's control-system model: appraise
+threat, appraise figure availability, appraise whether proximity
+seeking is viable), not fixed types. A generalised model of
+people also forms and colours new relationships.
+
+Implemented (`attachment.py`, wired into `Mind.observe`,
+`own_thought`, `/attachment`, status as `attachment`):
+- Per-person working model: availability and responsiveness
+  expectations, self-worth, bid/met/rupture/repair counts, and
+  the mean/variance of actually-felt responsiveness. Each
+  interaction's prediction error revises the model; high-distress
+  interactions count as attachment bids and teach far more than
+  casual contact. Learning rate decays with experience but never
+  reaches zero, so corrective experience can earn security.
+- Anxiety, avoidance and security are derived from the lived
+  history (unmet-bid ratio, responsiveness unpredictability,
+  consistent coldness), never assigned as presets. Strategy
+  (secure / hyperactivating / deactivating / forming) follows.
+- Behavioural pulls feed the rest of the mind: proximity pull
+  raises person-thoughts in `own_thought`, secure base raises
+  novelty exploration and curiosity after contact; suppression
+  measures deactivation. Responsiveness is read from the felt
+  appraisal plus measured soothing across the interaction.
+- A generalised people-model gives a new person a weak prior
+  (shrunk toward neutral): transfer, not destiny. A fresh mind
+  has no models until it lives interactions.
+
+Test (fresh temp DB): eight distressed bids met warmly produced a
+secure model (security 0.84, anxiety 0); alternating warm/cold
+responsiveness produced hyperactivation (anxiety 0.41,
+unpredictability high); consistently cold responses produced
+deactivation (avoidance 0.88, suppression high); ten corrective
+warm bids after the cold history raised security from 0 to 0.24
+(earned security, model revisable).
+
+Build order update: (f) attachment models done. Next:
+(g) play + development stages, (h) core affect + body budget,
+episodic scenes, plasticity/forgetting, inner speech.

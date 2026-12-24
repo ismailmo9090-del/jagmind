@@ -153,6 +153,12 @@ def life_story():
     return mind.life_story()
 
 
+@app.get("/attachment")
+def attachment(person: str | None = None):
+    """Internal working models: who is expected to be there."""
+    return mind.attachment_model(person)
+
+
 @app.get("/episodes")
 def episodes(limit: int = 30):
     """What the mind has seen, and from which source."""

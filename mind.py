@@ -13,6 +13,7 @@ from workspace import Workspace
 from cognition import Cognition
 from reconstruct import ReconstructiveMemory
 from narrative import NarrativeIdentity
+from attachment import Attachment
 import commonsense
 import explore as explorer
 
@@ -77,6 +78,7 @@ class Mind:
         self.cognition = Cognition(store.db_path)
         self.reconstructor = ReconstructiveMemory(store.db_path)
         self.narrative = NarrativeIdentity(store.db_path)
+        self.attachment = Attachment(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -294,6 +296,12 @@ class Mind:
                 "SELECT affection FROM people WHERE name=?", (person,)).fetchone()
             if existing:
                 attachment = existing["affection"]
+        distress_before = min(1.0, self.feelings.emotions.get("hurt", 0)
+                              + self.feelings.emotions.get("fear", 0)
+                              + self.feelings.emotions.get("loneliness", 0)
+                              + 0.5 * self.feelings.needs.get("connection", 0))
+        calm_before = self.feelings.emotions.get("calm", 0)
+        hurt_before = self.feelings.emotions.get("hurt", 0)
         appraisal = self.feelings.appraise(text, person=person,
                                            attachment=attachment)
         regulation = self.feelings.regulate()
@@ -303,6 +311,28 @@ class Mind:
                 d_affection=0.05 if (gratitude or pos > neg) else
                             -0.03 if neg > pos else 0.01,
                 d_trust=0.02 if pos >= neg else -0.02)
+        attachment_model = None
+        if person:
+            # responsiveness as actually felt: appraisal valence +
+            # measured soothing, not a keyword verdict alone
+            felt = appraisal.get("felt", {})
+            warm_felt = sum(felt.get(e, 0) for e in
+                            ("gratitude", "love", "joy", "calm"))
+            cold_felt = sum(felt.get(e, 0) for e in
+                            ("anger", "hurt", "fear", "sadness"))
+            warmth = min(1.0, max(0.0, 0.5 + warm_felt - cold_felt
+                                  + (0.15 if gratitude else 0)
+                                  + 0.05 * (pos - neg)))
+            soothing = (self.feelings.emotions.get("calm", 0) - calm_before
+                        + hurt_before
+                        - self.feelings.emotions.get("hurt", 0))
+            attachment_model = self.attachment.observe(
+                person, warmth=warmth, distress=distress_before,
+                soothing=soothing,
+                repair=bool(appraisal.get("repair")))
+            # secure base frees exploration; anxiety pulls to person
+            if attachment_model["secure_base"] > 0.4:
+                self.feel(curiosity=0.02 * attachment_model["secure_base"])
         episode_id = self.store.save_episode(source, text, seq, person=person)
         # The felt tone of the moment is part of the scene; later,
         # the life story reads high/low/turning points from it.
@@ -310,7 +340,7 @@ class Mind:
         self.store.save_thought("observe", text[:300],
                                 round(0.3 + 0.05 * len(new), 3), seq[:8])
         return {"learned_words": new[:15], "known_words": known[:15],
-                "feeling_detected": feeling, "person": person_info,
+                "feeling_detected": feeling, "person": person_info, "attachment": attachment_model,
                 "appraisal": appraisal, "regulation": regulation,
                 "tone_guard": commonsense.tone_guard(
                     self.feelings.emotions, self.character),
@@ -370,8 +400,11 @@ class Mind:
         if questions:
             triggers.append(("question", 2.0 + self.mood["curiosity"] * 2,
                              "a question I have been carrying"))
-        if self.mood["affection"] > 0.6:
-            triggers.append(("person", 1.5, "someone I feel warm about"))
+        bond = self.attachment.strongest_bond()
+        if self.mood["affection"] > 0.6 or (bond and bond["proximity_pull"] > 0.45):
+            pull = bond["proximity_pull"] if bond else 0.0
+            triggers.append(("person", 1.5 + 2.0 * pull,
+                             "someone I feel warm about"))
         if hour >= 22 or hour < 5:
             triggers.append(("night", 2.0, "the night, when minds dream"))
         need_name, need_level = self.feelings.strongest_need()
@@ -379,7 +412,9 @@ class Mind:
             triggers.append(("need", 2.5, f"an unmet need for {need_name}"))
         triggers.append(("restless", 1.0 + self.mood["energy"],
                          "plain restlessness, like a human sitting idle"))
-        triggers.append(("novel", 1.5, "a word I barely know yet"))
+        base = bond["secure_base"] if bond else 0.0
+        triggers.append(("novel", 1.5 + 1.5 * base,
+                         "a word I barely know yet"))
 
         kind = self.rng.choices([t[0] for t in triggers],
                                 weights=[t[1] for t in triggers])[0]
@@ -778,6 +813,11 @@ class Mind:
             0.6, [t["word"] for t in story["themes"][:8]])
         return story
 
+    def attachment_model(self, person=None):
+        if person:
+            return self.attachment.model(person)
+        return self.attachment.stats()
+
     # ---------- status ----------
     @_serialized
     def status(self):
@@ -800,4 +840,5 @@ class Mind:
             "cognition": self.cognition.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
+            "attachment": self.attachment.stats(),
         }
