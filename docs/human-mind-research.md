@@ -2262,3 +2262,23 @@ dissimilar 0.318 < none 0.896, similar 0.807; expectancy low-rate
 0.212 < high 0.724; latency 40.0 > 2.0 alternations; forecast bias
 0.9 calibrated to 0.0; expertise diff < 0.15 with no signal.
 158 files, /status 158 keys.
+
+## Round 146 — Negotiation / bargaining (negotiation.py)
+Structural arithmetic fresh: surplus over BATNA, joint, logroll index
+vs equal split (0 under symmetric weights), Pareto, concession
+step/trend, partner reservation interval by revealed preference
+(starting unknown, estimates labelled with evidence n), ZOPA state.
+Behavioural heads zero-start learned separately: claim, joint,
+impasse, accept, subjective -- anchor extremity feeds value and
+impasse separately, other-regard x firmness interaction, reciprocity
+and deadline signs learned, four power asymmetries separate, trust
+supplied not recomputed. Hard gates: owner floor/max-concession,
+honesty (claimed BATNA/deadline beyond verified refused, never
+scored), surplus<0 structural walk-away training cannot override.
+Test: fresh scores exactly 0; logroll joint 1.8 > equal-split 1.0,
+symmetric exactly equal; walk-away after 50 trained agreements;
+owner floor blocks while accept score 0.23 > 0; joint sign learned
+A +0.80 vs B -0.53 identical probe; reservation [0.4,0.6] ZOPA
+unknown -> known-present; honesty refusals; concession trend 0.5
+with fresh scores 0.
+159 files, /status 159 keys.
