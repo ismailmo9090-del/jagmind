@@ -382,7 +382,7 @@ def agent_task_get(agent: str = "agent", task: str = ""):
             box["r"] = think_task(mind, agent, task, gateway)
         except Exception as e:
             box["r"] = {"error": str(e)}
-    t = _th.Thread(target=_run, daemon=True); t.start(); t.join(35)
+    t = _th.Thread(target=_run, daemon=True); t.start(); t.join(45)
     if "r" not in box:
         return {"agent": agent, "task": task,
                 "mind_says": "I am still thinking deeply; check "
