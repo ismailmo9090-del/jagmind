@@ -27,8 +27,10 @@ NEED_WORDS = {
 }
 NEED_OF = {w: n for n, ws in NEED_WORDS.items() for w in ws.split()}
 VERBS = set("get make stop start increase reduce improve earn grow "
-            "prevent avoid build create find keep bring attract help reach grow".split())
-ADJ = set("small empty little big new more less daily free".split())
+            "prevent avoid build create find keep bring attract help reach "
+            "prepare plan handle deal fix solve grow".split())
+ADJ = set("small empty little big new more less daily free low high "
+          "regular warm cold first last same other".split())
 
 def _clip(s, n):
     s = " ".join(str(s or "").split())
@@ -82,16 +84,22 @@ def problem_root(task, words, associations):
 
 def activated_memories(store, task, words, act, limit=3):
     """Episodes lit by activation overlap, with why."""
+    # Anchor rule: a memory is lit by a shared concept or by >=2
+    # strongly activated associates, never by one generic bridge
+    # word ("low/help/small" appear in every domain's episodes).
+    anchors = {w for w in words if is_concept(w)}
+    anchors |= {w + "s" for w in anchors}
     scored = []
     for e in store.recent_episodes(300):
         if e["text"].strip().lower() == task.strip().lower():
             continue
         ewords = set(e.get("words") or [])
         matched = [w for w in ewords if act.get(w, 0) > 0.05]
-        if not matched:
+        direct = anchors & ewords
+        strong = [w for w in matched if act.get(w, 0) > 0.25]
+        if not direct and len(strong) < 2:
             continue
-        score = sum(act[w] for w in matched) + \
-            0.6 * len(set(words) & ewords)
+        score = sum(act[w] for w in matched) + 0.6 * len(direct)
         scored.append((score, matched, e))
     scored.sort(key=lambda x: -x[0])
     out, seen = [], set()

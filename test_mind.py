@@ -125,6 +125,27 @@ assert _m2.store.node("tea")["support"] == 3
 _c = think_task_fast(_m2, "test", "student is scared of exams, how to help")
 _cw = [a["word"] for a in _c["inner_state"]["associations"]]
 assert not ({"shop", "welcome", "warm"} & set(_cw)), _cw
+# modifier bridge: "low confidence" must not light the low-budget
+# tea-shop domain (live: customers/budget/shop + tea-shop memory
+# recalled for an exam task purely through "low"). Concepts seed
+# activation; modifiers/verbs only describe. Tea task still works.
+_mx = Mind(Store(tempfile.mktemp(suffix=".db")))
+for _t in ("grow a small tea shop with low budget and regular customers",
+           "tea shop customers return when welcome feels warm",
+           "warm welcome brings regular customers to a tea shop"):
+    think_task_fast(_mx, "test", _t)
+_ex = think_task_fast(_mx, "test",
+                      "help a student prepare for an exam with low confidence")
+_exw = [a["word"] for a in _ex["inner_state"]["associations"]]
+assert not ({"customers", "budget", "shop", "tea"} & set(_exw)), _exw
+assert not any("tea shop" in m["gist"]
+               for m in _ex["inner_state"]["activated_memories"]), \
+    _ex["inner_state"]["activated_memories"]
+_tea = think_task_fast(_mx, "test",
+                       "how can a small tea shop get more customers")
+assert {"tea", "shop", "customers"} & \
+    {a["word"] for a in _tea["inner_state"]["associations"]}
+print("modifier bridge OK exam:", _exw)
 # support backfill migration: drop the column, reopen, counts return
 _path = _m2.store.db_path
 _m2.store.db.execute("ALTER TABLE nodes DROP COLUMN support")

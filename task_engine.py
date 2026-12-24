@@ -8,7 +8,7 @@ so domain words ground over distinct related tasks instead of the
 mind answering every task from the same seed vocabulary."""
 import threading
 from predict import words_of
-from meaning import field_weight, is_junk, is_grounded
+from meaning import field_weight, is_junk, is_grounded, is_concept
 import deep_mind
 
 def _timed(fn, seconds, default=None):
@@ -41,7 +41,13 @@ def think_task_fast(mind, agent, task, gateway=None):
         return 1.0/_math.sqrt(1.0+conn.get(name,0)/6.0)
     # 1) graph spreading with path evidence, junk suppressed
     from deep_mind import VERBS
-    seeds=[w for w in words if w not in VERBS]
+    # Only concepts light memory. Modifiers/request verbs describe
+    # the task ("low confidence" vs "low budget", "small shop",
+    # "prepare/help") -- seeding from them bridged domains: an exam
+    # task lit customers/budget/shop and recalled the tea-shop
+    # episode purely through "low". They still reach problem_root
+    # and appraisal via `words`; they just cannot seed activation.
+    seeds=[w for w in words if w not in VERBS and is_concept(w)]
     seeds=seeds+[w+"s" for w in seeds]
     act={w:1.0 for w in seeds}
     paths={w:[w] for w in seeds}
@@ -67,7 +73,7 @@ def think_task_fast(mind, agent, task, gateway=None):
     # farm task. Graph spreading already seeds content-only.
     sem={}; sem_from={}
     for w in words:
-        if w in VERBS: continue
+        if w in VERBS or not is_concept(w): continue
         for nb in _timed(lambda w=w: store.semantic_neighbours(w,8),3,[]) or []:
             if nb["similarity"]>sem.get(nb["name"],0):
                 sem[nb["name"]]=nb["similarity"]; sem_from[nb["name"]]=w
