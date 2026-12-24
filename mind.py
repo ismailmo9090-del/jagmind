@@ -91,6 +91,8 @@ from mind_wandering import MindWanderingMind
 from granularity import GranularityMind
 from escalation import EscalationMind
 from autobiographical import AutobiographicalMind
+from grouping import GroupingMind
+from number_sense import NumberSenseMind
 import commonsense
 import explore as explorer
 
@@ -233,6 +235,8 @@ class Mind:
         self.granularity = GranularityMind(store.db_path)
         self.escalation = EscalationMind(store.db_path)
         self.autobiographical = AutobiographicalMind(store.db_path)
+        self.grouping = GroupingMind(store.db_path)
+        self.number_sense = NumberSenseMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1171,6 +1175,8 @@ class Mind:
             "granularity": self.granularity.stats(),
             "escalation": self.escalation.stats(),
             "autobiographical": self.autobiographical.stats(),
+            "grouping": self.grouping.stats(),
+            "number_sense": self.number_sense.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

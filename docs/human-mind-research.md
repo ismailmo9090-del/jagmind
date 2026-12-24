@@ -1238,3 +1238,9 @@ Forward value vs learned bias pull, justify/complete/ambiguity/endow/spread sepa
 
 ## Round 83 — Autobiographical memory
 Period/general/specific hierarchy emergent, generative vs direct retrieval, overgeneral truncation, self-defining, function utilities, fading affect bias learned. Test PASS.
+
+## Round 84 — Perceptual grouping and object perception
+Learned Gestalt cues, figureness, object files/occlusion decay, resource precision, detection, constancy, ensemble. Test PASS.
+
+## Round 85 — Number sense
+ANS Weber fraction, subitizing elbow, log-linear line, SNARC learned sign, anchoring by kind, whole-number bias. Test PASS.
