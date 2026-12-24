@@ -1870,3 +1870,21 @@ Test: four histories land in four regions (ach 0.651 / fore 0.684 / mor 0.625
 depth 0.931; C equal 0.868 while I 0.078 vs 0.703; MAMA C 0.912 -> 0.228 ->
 achievement 0.808, continuity 0.278; clarity 0.997 vs 0.36; dispersion 0.72
 with untouched domain unformed.
+
+## Round 125 — Joint action & interpersonal coordination (joint_action.py)
+
+Co-representation interference learned and dissociated from solo
+incongruence (joint Simon analogue). Relative-phase success from
+anti-phase-ness x rate^2 with learned slope (no preset critical
+frequency); circular R1/R2 learn attractor structure (locked vs bimodal).
+Adaptation gains exact least-squares per dyad/context; leader/follower is
+emergent asymmetry, flippable across contexts, never a trait.
+Complementary vs imitative value learned per context and flips. Credit and
+binding as attribution analogues, felt_agency=False. Repair slowing/
+correction after breakdown learned. Partner timing prediction with honest
+uncertainty (fresh dyad n=0, uncertainty None). Owner instruction overrides
+recommendation verbatim; partner behaviour is information, never an order.
+Test: interference 0.799 joint-incongruent vs ~0 elsewhere; phase success
+high-rate in 1.0 vs anti 0.0, low-rate both ~1; adaptation asymmetry -0.7
+vs +0.7 across contexts; coord mode flips; credit 0.9 solo vs 0.45 joint;
+repair and timing inequalities hold.
