@@ -599,3 +599,20 @@ audience design (entrained short form vs full description when not
 in common ground). No seeded templates.
 Test: schema formed from varied fillers, novel filler accepted,
 partner-specific terms differed, naive partner got no pact.
+
+## Round 19 (2026-12-24): goals + motivation
+
+Research: self-determination needs autonomy/competence/relatedness,
+frustration distinct from low satisfaction; goal shielding inhibits
+rivals (Shah et al.); implementation intentions (Gollwitzer);
+goal gradient; adaptive disengagement + reengagement (Wrosch);
+goal hierarchy why/how.
+
+Implemented (`goals.py`, status `goals`): zero preset goals, content
+adopted from lived events; needs satisfaction/frustration tracked
+separately; shielding multiplier boosts facilitative bids and
+inhibits rivals with gradient near completion; if-then plans bind
+observed cues to actions; zero-progress high-cost goals park into
+incubation instead of endless pushing.
+Test: shielding direction correct, cue fired plan, needs separated,
+impossible goal parked.
