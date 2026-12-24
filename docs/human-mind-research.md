@@ -1422,3 +1422,51 @@ another bounded +-15% with a Golem floor and acquaintance decay; prophecy
 vs accuracy decomposition. Research test corrected during implementation:
 one suggestion does not set mu to the suggested value (trust-bounded), so
 the immunisation test earns its precise prior from lived outcomes first.
+
+## Round 101 — Counterfactual thinking (counterfactual.py)
+
+Upward counterfactuals serve a preparative function (content-specific
+intentions plus a content-neutral alternatives mindset); downward ones
+serve an affective function (relief via contrast). Opportunity is the
+master moderator of direction. Activation (discrepancy/near-miss driven)
+is separate from generation (mutability rules: exceptionality vs own lived
+norm, controllability, recency, focality). Additive structure after failure,
+subtractive after success. Plausibility (comparative similarity) and
+vividness dissociate; repeated imagining inflates plausibility.
+Evaluative focus gives affective contrast, experiential focus assimilation
+(sign flip). Semifactuals ("even if") certify outcome robustness and dampen
+blame. Nearest-world import fidelity develops gradually — it is learned,
+not given.
+
+Implemented: general antecedent mutation over an event graph with learned
+node/edge strengths; mutability feature weights zero-start deltas learned
+from feedback; direction chosen by opportunity x distress; preparative
+antecedent-level intentions distinct from regret's decision-level ones;
+relief/satisfaction/guilt signals; semifactual robustness; blame term for
+attribution; verify() updates causal adjustment and import fidelity from
+lived near-counterfactuals. Test note: after verification shrinks a node's
+causal strength to ~0 its candidate honestly becomes semifactual, so the
+test checks that candidate directly rather than assuming it stays best_up.
+
+## Round 102 — Intrinsic motivation / overjustification (intrinsic.py)
+
+Expected tangible rewards for merely doing an already-interesting task
+lower later free-choice engagement (Lepper 1973; Deci et al. 1999:
+engagement-contingent d=-0.40); unexpected rewards do not; informational
+positive feedback enhances (d=+0.33). The literature is contested
+(Cameron & Pierce): rewards help on low-interest tasks, and
+performance-contingent rewards are sign-ambiguous because they carry both
+control and competence information — framing decides (Ryan et al. 1983).
+Post-incentive dips can be transient effort-balancing rather than lasting
+interest loss (Goswami & Urminsky). Need satisfaction and frustration are
+distinct, not opposites. Regulation is a continuum/mixture; interest
+phases are derived soft scores, not a hard state machine.
+
+Implemented: per-activity interest learned from free-choice episodes;
+undermining proportional to interest^2 (sign flips by interest level);
+performance-contingency discounted by informational framing; coefficients
+learned from free-choice prediction error, so a mind whose behaviour never
+drops learns undermining away; break-debt separate from interest;
+controlling/informational framing learned per source; regulation mixture;
+interest-phase scores; intrinsic_bid (no reward on offer) separated from
+total_bid. Never claims felt enjoyment.

@@ -108,6 +108,8 @@ from place_mind import PlaceMind
 from foraging import ForageMind
 from circadian_mind import CircadianMind
 from expectation import ExpectationMind
+from counterfactual import CounterfactualMind
+from intrinsic import IntrinsicMind
 import commonsense
 import explore as explorer
 
@@ -267,6 +269,8 @@ class Mind:
         self.foraging = ForageMind(store.db_path)
         self.circadian = CircadianMind(store.db_path)
         self.expectation = ExpectationMind(store.db_path)
+        self.counterfactual = CounterfactualMind(store.db_path)
+        self.intrinsic = IntrinsicMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1222,6 +1226,8 @@ class Mind:
             "foraging": self.foraging.stats(),
             "circadian": self.circadian.stats(),
             "expectation": self.expectation.stats(),
+            "counterfactual": self.counterfactual.stats(),
+            "intrinsic": self.intrinsic.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
