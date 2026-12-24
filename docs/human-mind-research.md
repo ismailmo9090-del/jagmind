@@ -1975,3 +1975,24 @@ Test: quality deviation -1.2 vs quantity-only 0.0, bundle prediction
 person eval 0.844; direct -0.03 < imagined -0.0151 < extended -0.01;
 dual threat 0.144 vs recat 0.425; zero-start correction 0.
 142 files, /status 142 keys.
+
+## Round 130 — Bilingual language control (langcontrol.py)
+Whole-language selection/inhibition above the lexical layer (Green
+inhibitory control): co-active languages, non-target inhibited in
+proportion to activation so dominant language is inhibited most and
+asymmetric switch cost emerges, never coded. Adaptive control:
+inhibition gain learned per context — dense code-switching learns
+gain ~0, dual-language larger; context entropy from lived
+distribution, no preset categories. Voluntary vs forced switches
+separate cost statistics (natural switching can be cost-free, learned
+where it happens). Cognate facilitation > translation priming >
+homograph inhibition, signs learned. Attrition = raised access
+threshold under competition, item counts never deleted, re-exposure
+lowers it with savings from retained knowledge. No bilingual-
+advantage term (contested literature): efficiency only in lived
+contexts. Owner target always chosen, cost descriptive only.
+Test: zero-start costs equal 0; switch into dominant 0.46 vs into
+weak 0.262 vs stay 0.11; dense entropy 0.693 gain 0.02 vs dual gain
+0.303; voluntary 0.162 vs forced 0.492; cognate 0.3 > translation
+0.1 > none 0 > homograph -0.2; attrition activation drops, 40 item
+counts retained. 143 files, /status 143 keys.
