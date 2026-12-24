@@ -9,6 +9,7 @@ from config import APP_NAME, JUDGE_WAKE_THRESHOLD, RULES
 from seed import seed_graph
 from feelings import Feelings
 import commonsense
+import explore as explorer
 
 _MIND_LOCK = threading.RLock()
 
@@ -444,6 +445,8 @@ class Mind:
         and chooses a kind thought instead of ruminating.
         """
         self.decay_mood()
+        self.feelings.needs["novelty"] = min(
+            1.0, self.feelings.needs.get("novelty", 0.5) + 0.06)
         neg = max(self.feelings.emotions.get("anger", 0),
                   self.feelings.emotions.get("hurt", 0))
         if neg > 0.55:
@@ -451,25 +454,29 @@ class Mind:
             result = self.gratitude_thought()
             activity = "cooling down, choosing a kind thought"
         else:
+            novelty_hunger = self.feelings.needs.get("novelty", 0.5)
             roll = self.rng.random()
-            if roll < 0.30:
+            if novelty_hunger > 0.75 or roll < 0.26:
+                result = self.explore()
+                activity = "exploring for new words"
+            elif roll < 0.38:
+                result = self.coin_new_word()
+                activity = "inventing a new word"
+            elif roll < 0.50:
+                result = self.build_new_link()
+                activity = "building a new connection"
+            elif roll < 0.66:
                 result = self.own_thought()
                 activity = "lost in its own thought"
-            elif roll < 0.52:
+            elif roll < 0.80:
                 result = self.imagine()
                 activity = "imagining something that does not exist yet"
-            elif roll < 0.68:
-                result = self.wander(steps=self.rng.randint(7, 13))
-                activity = "wandering through memories"
-            elif roll < 0.82:
-                result = self.reflect_on_person() or self.own_thought()
+            elif roll < 0.90:
+                result = self.reflect_on_person() or self.explore()
                 activity = "thinking about someone it knows"
-            elif roll < 0.92:
+            else:
                 result = self.gratitude_thought()
                 activity = "feeling grateful"
-            else:
-                result = self.own_thought()
-                activity = "following a curiosity"
         last = self.store.get_state("current_activity", {})
         if last.get("activity") == activity and neg <= 0.55:
             result = self.imagine()
@@ -487,6 +494,105 @@ class Mind:
         self.store.set_state("current_activity",
                              {"activity": activity, "ts": time.time()})
         return {"activity": activity, "result": result}
+
+
+    # ---------- exploration: hunger for the new ----------
+    @_serialized
+    def explore(self):
+        """Go find something new: research an unknown word, or
+        stumble on a random corner of the world. Every exploration
+        must bring back words the mind did not have."""
+        before = self.store.counts()["nodes"]
+        questions = self.store.get_state("open_questions", [])
+        unknown = None
+        for q in list(questions):
+            mm = re.search(r"What is (\w+)", q)
+            if mm and self.store.node(mm.group(1)) and \
+                    self.store.node(mm.group(1))["visits"] == 0:
+                unknown = mm.group(1)
+                break
+        found = None
+        if unknown and self.rng.random() < 0.7:
+            found = explorer.research_word(unknown)
+            if found:
+                questions = [q for q in questions
+                             if f"What is {unknown}" not in q]
+                self.store.set_state("open_questions", questions)
+        if not found:
+            found = explorer.discover_random()
+        if not found:
+            return self.coin_new_word()
+        new_words = []
+        for w in found["words"]:
+            if not self.store.node(w):
+                new_words.append(w)
+            self.store.add_node(w, "world", novelty=0.95)
+        seq = found["words"][:20]
+        for x, y in zip(seq, seq[1:]):
+            self.store.link(x, y, 0.5)
+        self.store.save_episode(found["source"],
+                                f"{found['word']}: {found['meaning']}",
+                                seq)
+        text = (f"Explored and found '{found['word']}' "
+                f"({found['source']}). {found['meaning'][:160]} "
+                f"New words learned: {', '.join(new_words[:8]) or 'none'}.")
+        self.store.save_thought("explore", text, 0.72, seq[:8])
+        self.feelings.emotions["curiosity"] = min(
+            1.0, self.feelings.emotions.get("curiosity", 0) + 0.08)
+        self.feelings.needs["novelty"] = max(
+            0.0, self.feelings.needs.get("novelty", 0.5) - 0.35)
+        return {"kind": "explore", "thought": text,
+                "found": found["word"], "new_words": new_words,
+                "words_before": before,
+                "words_after": self.store.counts()["nodes"]}
+
+    @_serialized
+    def coin_new_word(self):
+        """No word exists for this feeling/idea? Invent one."""
+        pool = self.store.random_nodes(limit=40)
+        a, b = self.rng.sample(pool, 2)
+        for _ in range(12):
+            word = explorer.coin_word(a["name"], b["name"], self.rng)
+            if not self.store.node(word):
+                break
+        meaning = (f"the feeling when {a['name']} and {b['name']} "
+                   f"meet inside one thought")
+        self.store.add_node(word, "coined", novelty=1.0)
+        self.store.link(word, a["name"], 1.2)
+        self.store.link(word, b["name"], 1.2)
+        self.store.save_episode("coined",
+                                f"I invented a word: {word} — {meaning}.",
+                                [word, a["name"], b["name"]])
+        text = (f"No word existed for it, so I made one: '{word}' — "
+                f"{meaning}.")
+        self.store.save_thought("coin", text, 0.7,
+                                [a["name"], word, b["name"]])
+        self.feelings.emotions["excitement"] = min(
+            1.0, self.feelings.emotions.get("excitement", 0) + 0.07)
+        return {"kind": "coin", "thought": text, "word": word,
+                "meaning": meaning}
+
+    @_serialized
+    def build_new_link(self):
+        """Build something new: connect two distant worlds that
+        were never linked, and say why they might belong together."""
+        pool = self.store.random_nodes(limit=60)
+        for _ in range(20):
+            a, b = self.rng.sample(pool, 2)
+            if a["field"] == b["field"]:
+                continue
+            linked = {n["name"] for n in self.store.neighbours(a["name"])}
+            if b["name"] in linked:
+                continue
+            self.store.link(a["name"], b["name"], 0.6)
+            text = (f"Built a new bridge: {a['name']} ({a['field']}) "
+                    f"<-> {b['name']} ({b['field']}). They were never "
+                    f"connected in my mind before. What grows here?")
+            self.store.save_thought("build", text, 0.68,
+                                    [a["name"], b["name"]])
+            return {"kind": "build", "thought": text,
+                    "link": [a["name"], b["name"]]}
+        return self.explore()
 
     # ---------- background work: hands busy, mind still thinking ----------
     def next_task(self):

@@ -7,61 +7,65 @@ def dashboard_html(app_name, tagline):
 <title>{app_name} · Live Mind</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
-:root{{--bg:#0b1116;--panel:#121b22;--panel2:#16222b;--line:#22333f;
---text:#e8f0f2;--muted:#8fa6b0;--accent:#2dd4bf;--amber:#f5b544;--rose:#fb7185}}
+:root{{--bg:#f7f6f3;--panel:#ffffff;--panel2:#f1efe9;--line:#e3e0d8;
+--text:#1c2b33;--muted:#687782;--accent:#14532d;--navy:#173a5e;--amber:#b45309}}
 *{{box-sizing:border-box}} body{{margin:0;background:var(--bg);color:var(--text);
-font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}}
-header{{display:flex;align-items:center;gap:16px;padding:14px 22px;
-border-bottom:1px solid var(--line);background:rgba(18,27,34,.9);position:sticky;top:0;z-index:5}}
-.logo{{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;
-background:linear-gradient(135deg,#0f766e,#2dd4bf);font-weight:800;color:#04211d;font-size:19px}}
-header h1{{font-size:19px;margin:0}} header .sub{{color:var(--muted);font-size:12.5px}}
-.live{{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}}
-.dot{{width:9px;height:9px;border-radius:50%;background:#34d399;
-box-shadow:0 0 0 0 rgba(52,211,153,.6);animation:pulse 1.8s infinite}}
-@keyframes pulse{{70%{{box-shadow:0 0 0 9px rgba(52,211,153,0)}}100%{{box-shadow:0 0 0 0 rgba(52,211,153,0)}}}}
-.stats{{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
-gap:12px;padding:16px 22px 0}}
-.stat{{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}}
-.stat b{{font-size:26px;display:block}} .stat span{{color:var(--muted);font-size:12.5px}}
-.layout{{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px;padding:14px 22px 22px}}
+font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+-webkit-font-smoothing:antialiased}}
+header{{display:flex;align-items:center;gap:14px;padding:16px 28px;
+border-bottom:1px solid var(--line);background:#fff;position:sticky;top:0;z-index:5}}
+.logo{{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;
+background:var(--navy);font-weight:700;color:#fff;font-size:19px;letter-spacing:.02em}}
+header h1{{font-size:20px;margin:0;font-weight:700;letter-spacing:-.01em}}
+header .sub{{color:var(--muted);font-size:13px;margin-top:1px}}
+.live{{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--muted);
+font-size:13px;background:var(--panel2);border:1px solid var(--line);
+border-radius:999px;padding:7px 14px}}
+.dot{{width:8px;height:8px;border-radius:50%;background:#15803d}}
+.stats{{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+gap:14px;padding:22px 28px 0;max-width:1440px;margin:0 auto}}
+.stat{{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+padding:16px 18px;box-shadow:0 1px 2px rgba(28,43,51,.04)}}
+.stat b{{font-size:27px;display:block;font-weight:700;letter-spacing:-.02em}}
+.stat span{{color:var(--muted);font-size:13px}}
+.layout{{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:16px;
+padding:16px 28px 30px;max-width:1440px;margin:0 auto}}
 @media(max-width:1050px){{.layout{{grid-template-columns:1fr}}}}
 .panel{{background:var(--panel);border:1px solid var(--line);border-radius:16px;
-padding:16px 18px;margin-bottom:14px}}
-.panel h2{{font-size:14px;letter-spacing:.06em;text-transform:uppercase;
-color:var(--muted);margin:0 0 12px}}
-#scene{{width:100%;height:600px;border-radius:12px;overflow:hidden;position:relative;
-background:radial-gradient(ellipse at 50% 40%,#14303a 0%,#0b1116 70%)}}
-#tooltip{{position:absolute;pointer-events:none;background:rgba(10,18,22,.92);
-border:1px solid var(--line);border-radius:9px;padding:7px 11px;font-size:13px;
-display:none;z-index:3}}
-.hint{{color:var(--muted);font-size:12.5px;margin-top:9px}}
-button{{background:#0f766e;color:#fff;border:0;border-radius:10px;padding:9px 15px;
-font-size:13.5px;font-weight:600;cursor:pointer;margin:0 6px 8px 0}}
-button:hover{{background:#0d9488}} button.ghost{{background:var(--panel2);
+padding:20px 22px;margin-bottom:16px;box-shadow:0 1px 2px rgba(28,43,51,.04)}}
+.panel h2{{font-size:13px;letter-spacing:.07em;text-transform:uppercase;
+color:var(--muted);margin:0 0 14px;font-weight:600}}
+#scene{{width:100%;height:580px;border-radius:12px;overflow:hidden;position:relative;
+background:#fbfaf7;border:1px solid var(--line)}}
+#tooltip{{position:absolute;pointer-events:none;background:#fff;
+border:1px solid var(--line);border-radius:9px;padding:8px 12px;font-size:13px;
+display:none;z-index:3;box-shadow:0 6px 18px rgba(28,43,51,.12)}}
+.hint{{color:var(--muted);font-size:13px;margin-top:10px}}
+button{{background:var(--navy);color:#fff;border:0;border-radius:9px;padding:10px 16px;
+font-size:14px;font-weight:600;cursor:pointer;margin:0 6px 8px 0}}
+button:hover{{background:#102c47}} button.ghost{{background:#fff;
 border:1px solid var(--line);color:var(--text)}}
-input{{background:var(--panel2);border:1px solid var(--line);color:var(--text);
-border-radius:10px;padding:9px 12px;font-size:14px;width:62%}}
-.chain{{font-size:17px;line-height:1.55;color:#99f6e4;font-weight:600}}
-.meta{{color:var(--muted);font-size:12.5px;margin-top:5px}}
-.item{{border-top:1px solid var(--line);padding:10px 0;font-size:13.5px;line-height:1.5}}
+button.ghost:hover{{border-color:#c9c4b8}}
+input{{background:#fff;border:1px solid var(--line);color:var(--text);
+border-radius:9px;padding:10px 13px;font-size:14px;width:62%}}
+input:focus{{outline:2px solid #bcd3e8;border-color:var(--navy)}}
+.chain{{font-size:17px;line-height:1.55;color:var(--navy);font-weight:600}}
+.meta{{color:var(--muted);font-size:13px;margin-top:5px;line-height:1.55}}
+.item{{border-top:1px solid var(--line);padding:11px 0;font-size:14px;line-height:1.55}}
 .item:first-of-type{{border-top:0}}
-.src{{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.05em;
-text-transform:uppercase;color:#04211d;background:var(--accent);
-border-radius:6px;padding:2px 7px;margin-right:7px}}
-.src.news{{background:#7dd3fc}}.src.sport{{background:#fdba74}}
-.src.cinema{{background:#f9a8d4}}.src.tech{{background:#a5b4fc}}
-.src.knowledge{{background:#c4b5fd}}.src.weather{{background:#fde68a}}
-.src.science{{background:#6ee7b7}}.src.agent{{background:#e2e8f0}}
-.bar{{height:8px;background:#1e2c36;border-radius:6px;overflow:hidden;margin:3px 0 9px}}
-.bar i{{display:block;height:100%;background:linear-gradient(90deg,#0f766e,var(--amber))}}
+.src{{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.04em;
+text-transform:uppercase;color:var(--navy);background:#e8eef4;
+border-radius:6px;padding:2px 8px;margin-right:8px}}
+.bar{{height:8px;background:#eceae3;border-radius:6px;overflow:hidden;margin:4px 0 10px}}
+.bar i{{display:block;height:100%;background:var(--navy)}}
 .tag{{display:inline-block;background:var(--panel2);border:1px solid var(--line);
-border-radius:20px;padding:3px 11px;margin:2.5px;font-size:13px;cursor:pointer}}
-.tag:hover{{border-color:var(--accent);color:var(--accent)}}
-.answer{{background:#0d2622;border:1px solid #14532d;border-radius:12px;
-padding:12px 14px;font-size:14.5px;line-height:1.6;margin-top:10px;display:none}}
-.legend{{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;color:var(--muted);font-size:12px}}
-.legend i{{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:5px}}
+border-radius:999px;padding:4px 12px;margin:3px;font-size:13px;cursor:pointer}}
+.tag:hover{{border-color:var(--navy);color:var(--navy)}}
+.answer{{background:#f0f6f1;border:1px solid #cfe3d4;border-radius:12px;
+padding:13px 15px;font-size:14.5px;line-height:1.65;margin-top:12px;display:none}}
+.legend{{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;color:var(--muted);font-size:12.5px}}
+.legend i{{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px}}
+footer{{max-width:1440px;margin:0 auto;padding:0 28px 28px;color:var(--muted);font-size:13px}}
 </style></head><body>
 <header>
  <div class="logo">J</div>
@@ -115,15 +119,16 @@ padding:12px 14px;font-size:14.5px;line-height:1.6;margin-top:10px;display:none}
   <div class="panel"><h2>Recent thoughts</h2><div id="recent"></div></div>
  </div>
 </div>
+<footer>JagMind · a mind that thinks, sees, hears, feels and works in parallel. Owner examples are never seed content.</footer>
 <script>
-const COLORS={{life:0xf5b544,tech:0x2dd4bf,mind:0xa78bfa,feelings:0xfb7185,
-education:0x4ade80,health:0xf8fafc,business:0xfacc15,art:0xf472b6,
-world:0x38bdf8,nature:0x86efac,sport:0xfb923c,science:0xc084fc,
-creator:0xfbbf24,general:0x94a3b8}};
-const HEX={{life:'#f5b544',tech:'#2dd4bf',mind:'#a78bfa',feelings:'#fb7185',
-education:'#4ade80',health:'#f8fafc',business:'#facc15',art:'#f472b6',
-world:'#38bdf8',nature:'#86efac',sport:'#fb923c',science:'#c084fc',
-creator:'#fbbf24',general:'#94a3b8'}};
+const COLORS={{life:0xb45309,tech:0x173a5e,mind:0x5b5ea6,feelings:0xa63d57,
+education:0x2f6f4e,health:0x7a8b99,business:0x8a6d1f,art:0x9c6644,
+world:0x33658a,nature:0x4c7a57,sport:0xb85c38,science:0x6d597a,
+creator:0xa2672a,general:0x8a97a3,coined:0x14532d}};
+const HEX={{life:'#b45309',tech:'#173a5e',mind:'#5b5ea6',feelings:'#a63d57',
+education:'#2f6f4e',health:'#7a8b99',business:'#8a6d1f',art:'#9c6644',
+world:'#33658a',nature:'#4c7a57',sport:'#b85c38',science:'#6d597a',
+creator:'#a2672a',general:'#8a97a3',coined:'#14532d'}};
 document.getElementById('legend').innerHTML=Object.keys(HEX).slice(0,10)
  .map(k=>`<span><i style="background:${{HEX[k]}}"></i>${{k}}</span>`).join('');
 const fmt=ts=>ts?new Date(ts*1000).toLocaleString():'never';
@@ -137,13 +142,13 @@ const renderer=new THREE.WebGLRenderer({{antialias:true,alpha:true}});
 renderer.setSize(box.clientWidth,600);renderer.setPixelRatio(devicePixelRatio);
 box.appendChild(renderer.domElement);
 scene.add(new THREE.AmbientLight(0xffffff,0.75));
-const key=new THREE.PointLight(0x99f6e4,1.4);key.position.set(160,180,220);scene.add(key);
+const key=new THREE.PointLight(0xffffff,0.9);key.position.set(160,180,220);scene.add(key);
 const group=new THREE.Group();scene.add(group);
 let meshes={{}},edgeLines=[],selected=null,autoRotate=true;
 function makeLabel(text){{
  const c=document.createElement('canvas');c.width=256;c.height=64;
  const g=c.getContext('2d');g.font='600 30px system-ui';g.textAlign='center';
- g.fillStyle='rgba(232,240,242,0.95)';g.fillText(text,128,40);
+ g.fillStyle='rgba(28,43,51,0.92)';g.fillText(text,128,40);
  const sp=new THREE.Sprite(new THREE.SpriteMaterial(
    {{map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}}));
  sp.scale.set(34,8.5,1);return sp;
@@ -170,14 +175,14 @@ async function loadGraph(){{
  for(const e of g.edges){{
    const geo=new THREE.BufferGeometry().setFromPoints([pos[e.a],pos[e.b]]);
    const line=new THREE.Line(geo,new THREE.LineBasicMaterial(
-     {{color:0x5b7d8a,transparent:true,opacity:0.28}}));
+     {{color:0xb9c2c9,transparent:true,opacity:0.55}}));
    line.userData=e;group.add(line);edgeLines.push(line);
  }}
  for(const n of g.nodes){{
    const r=2.2+Math.min(5.5,n.visits*0.55)+n.connections*0.28;
    const mesh=new THREE.Mesh(new THREE.SphereGeometry(r,20,20),
      new THREE.MeshStandardMaterial({{color:COLORS[n.field]||COLORS.general,
-       emissive:COLORS[n.field]||COLORS.general,emissiveIntensity:0.35,
+       emissive:COLORS[n.field]||COLORS.general,emissiveIntensity:0.08,
        roughness:0.35}}));
    mesh.position.copy(pos[n.name]);mesh.userData=n;
    if(n.connections>=6||n.visits>=6){{
@@ -192,14 +197,14 @@ function highlight(name){{
  const neighbours=new Set([name]);
  for(const l of edgeLines){{
    const hot=l.userData.a===name||l.userData.b===name;
-   l.material.color.set(hot?0xf5b544:0x5b7d8a);
-   l.material.opacity=hot?0.95:0.07;
+   l.material.color.set(hot?0x173a5e:0xd8dde1);
+   l.material.opacity=hot?1:0.25;
    if(hot){{neighbours.add(l.userData.a);neighbours.add(l.userData.b);}}
  }}
  for(const [n,m] of Object.entries(meshes)){{
    const on=neighbours.has(n);
    m.material.transparent=!on;m.material.opacity=on?1:0.18;
-   m.material.emissiveIntensity=n===name?1.1:on?0.55:0.1;
+   m.material.emissiveIntensity=n===name?0.35:on?0.15:0.02;
  }}
 }}
 let drag=null;
@@ -308,8 +313,7 @@ async function refresh(){{
   `<div class="item"><span class="src">${{t.kind}}</span>${{t.text}}
    <div class="meta">score ${{t.score}} · ${{fmt(t.ts)}}</div></div>`).join('');
  const pr=await (await fetch('/processes')).json();
- const icons={thinking:'💭',seeing:'👁',hearing:'👂',feeling:'❤',
-   working:'🛠',consolidating:'🧠'};
+ const icons={{}};
  document.getElementById('processes').innerHTML=
   Object.entries(pr.processes).map(([k,v])=>
    `<div class="item"><span class="src">${{icons[k]||''}} ${{k}}</span>
