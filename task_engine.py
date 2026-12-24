@@ -216,48 +216,77 @@ def think_task(mind, agent, task, gateway=None):
     return result
 
 def think_task_fast(mind, agent, task, gateway=None):
-    """Fast guidance for small servers: no heavy observe/dive/internet.
-    Remote associates straight from memory graph + feelings +
-    bisociation/inversion candidates. Seconds, not minutes."""
-    import random as _r
-    words = words_of(task)
-    graph = _timed(lambda: mind.store.graph(200), 5, {"nodes": []}) or {"nodes": []}
-    good = {"life","tech","mind","feelings","education","health",
-            "business","art","world","nature","sport","science","general"}
-    fields = {}
-    for n in graph["nodes"]:
-        if n.get("field") in good and n["name"].isalpha() and len(n["name"]) > 3 \
-                and n["name"] not in words:
-            fields.setdefault(n["field"], []).append(n["name"])
-    remote = []
-    for f, names in fields.items():
-        remote.append((f, names[len(names)//2]))
-    remote = remote[:6]
+    """Spreading activation: task words light up memory, activation
+    spreads two hops through weighted links, distant lit concepts
+    from other fields become remote associates. Candidates are
+    grounded in real remembered sentences, not a template."""
+    words = [w for w in words_of(task) if len(w) > 2]
+    act = {w: 1.0 for w in words}
+    try:
+        for hop in range(2):
+            nxt = dict(act)
+            for w, a in list(act.items()):
+                if a < 0.15:
+                    continue
+                for nb in mind.store.neighbours(w)[:12]:
+                    name = nb["name"] if isinstance(nb, dict) else nb[0]
+                    wt = nb.get("weight", 0.5) if isinstance(nb, dict) else 0.5
+                    nxt[name] = nxt.get(name, 0) + a * min(wt, 2) * 0.35
+            act = nxt
+    except Exception:
+        pass
+    graph = _timed(lambda: mind.store.graph(250), 5, {"nodes": []}) or {"nodes": []}
+    field_of = {n["name"]: n.get("field", "general") for n in graph["nodes"]}
+    lit = sorted(((a, w) for w, a in act.items()
+                  if w not in words and w.isalpha() and len(w) > 3),
+                 reverse=True)
+    remote, seen_fields = [], set()
+    for a, w in lit:
+        f = field_of.get(w, "general")
+        if f in seen_fields:
+            continue
+        seen_fields.add(f)
+        remote.append((f, w, round(a, 2)))
+        if len(remote) >= 6:
+            break
+    if not remote:  # cold memory fallback
+        for n in graph["nodes"]:
+            if n["name"] not in words and n["name"].isalpha() and len(n["name"]) > 3:
+                remote.append((n.get("field", "general"), n["name"], 0))
+            if len(remote) >= 4:
+                break
+    # Grounded candidates: real remembered sentences about remote words
+    candidates = []
+    for f, w, a in remote[:4]:
+        mem = _timed(lambda w=w: mind.recall(w), 3, None)
+        if isinstance(mem, dict) and mem.get("remembered"):
+            candidates.append(
+                f"Memory lit up by '{w}' ({f}, activation {a}): "
+                f"{str(mem['remembered'])[:220]} — what structure "
+                f"from this fits '{task}'?")
+        else:
+            candidates.append(
+                f"'{w}' ({f}) lit up from your task words through "
+                f"memory links. How could '{w}' change '{task}'?")
+    candidates.append(
+        f"Invert: what would guarantee failure at '{task}'? "
+        "Do the opposite of each cause.")
     feelings = ""
     try:
         feelings = mind.feelings.express()
     except Exception:
         pass
-    candidates = []
-    for f, w in remote[:4]:
-        candidates.append(
-            f"Treat this like a {f} problem: bring '{w}' into "
-            f"'{task}' and transfer its structure.")
-    candidates.append(
-        f"Invert it: what would guarantee failure at '{task}'? "
-        "Do the opposite of each cause.")
-    candidates.append(
-        "Drop the biggest assumed constraint and re-solve; "
-        "the constraint may be fixation, not reality.")
     result = {
         "agent": agent, "task": task, "status": "done",
-        "remote_associates": [f"{f}: {w}" for f, w in remote],
+        "activated": [w for a, w in lit[:10]],
+        "remote_associates": [f"{f}: {w}" for f, w, a in remote],
         "new_idea": candidates[0] if candidates else task,
         "candidates": candidates,
         "feelings": feelings,
-        "plan": ["Start from the new connection, not the obvious route.",
+        "plan": ["Start from the lit memory, not the obvious route.",
                  "Act in small steps.",
-                 "Report result to /agent/report so mind learns."],
+                 "Report result to /agent/report so the links "
+                 "that worked grow stronger."],
     }
     if gateway:
         gateway.log(agent, "task-done", "mind->agent",
