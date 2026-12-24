@@ -27,6 +27,8 @@ from attention_schema import AttentionSchema
 from metacog import Metacognition
 from language import LanguageMind
 from goals import GoalSystem
+from decide import Decider
+from perception import Perception
 import commonsense
 import explore as explorer
 
@@ -105,6 +107,8 @@ class Mind:
         self.metacog = Metacognition(store.db_path)
         self.language = LanguageMind(store.db_path)
         self.goals = GoalSystem(store.db_path)
+        self.decider = Decider(store.db_path)
+        self.perception = Perception(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -958,6 +962,8 @@ class Mind:
             "metacognition": self.metacog.stats(),
             "language": self.language.stats(),
             "goals": self.goals.stats(),
+            "decisions": self.decider.stats(),
+            "perception": self.perception.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

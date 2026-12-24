@@ -616,3 +616,35 @@ observed cues to actions; zero-progress high-cost goals park into
 incubation instead of endless pushing.
 Test: shielding direction correct, cue fired plan, needs separated,
 impossible goal parked.
+
+## Round 20 (2026-12-24): decision under uncertainty
+
+Research: prospect theory (reference dependence, diminishing
+sensitivity, loss aversion variable not constant); somatic markers
+contested -- fast prior, reliability learned; directed + random
+exploration (Wilson/Gershman); regret potentiates learning;
+satisficing with adaptive aspiration (Simon).
+
+Implemented (`decide.py`, status `decisions`): per-action outcome
+posteriors; lambda measured from lived affect cost of losses vs
+gains, shrunk toward 1; value vs reference with diminishing
+sensitivity; directed exploration bonus scaled by uncertainty and
+stakes; satisficing gate with adaptive aspiration.
+Test: asymmetric affect costs produced measured lambda 2.6;
+safe action satisficed.
+
+## Round 21 (2026-12-24): perception / predictive processing
+
+Research: precision-weighted prediction error; hallucination as
+mis-set precision; Bayesian common-cause binding (Kording);
+active sensing by expected information gain (Friston); affordances
+as agent-environment relations.
+
+Implemented (`perception.py`, status `perception`): per-source
+learned precision from corroboration; learning weight =
+precision x bounded surprise (noise teaches less); binding with
+duplicate discounting; hallucination guard (imagination pi_sense=0,
+never teaches; prior-dominated labelled expectation); active sense
+choice by expected gain x precision x relevance - cost.
+Test: reliable source precision 0.86 vs noisy 0.14; binding and
+guard correct; active choice picked reliable source.
