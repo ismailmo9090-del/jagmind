@@ -75,7 +75,7 @@ def think_task(mind, agent, task, gateway=None):
     # 4. Internet for the unknown
     known = set()
     try:
-        known = {n["name"] for n in mind.store.graph(300)["nodes"]}
+        known = {n["name"] for n in (_timed(lambda: mind.store.graph(150), 5, {"nodes": []}) or {"nodes": []})["nodes"]}
     except Exception:
         pass
     stop = {"without","with","from","that","this","what","when","where",
@@ -134,7 +134,7 @@ def think_task(mind, agent, task, gateway=None):
 
     # 5b. Creative search (research-based): generate many, evaluate, select
     # Remote associates: distant concepts in memory that could connect.
-    graph = mind.store.graph(300)
+    graph = _timed(lambda: mind.store.graph(150), 5, {"nodes": []}) or {"nodes": []}
     task_words = set(words_of(task))
     fields = {}
     good_fields = {"life","tech","mind","feelings","education","health",
