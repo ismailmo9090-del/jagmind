@@ -2038,3 +2038,24 @@ at washout; interference 4.44-4.51 vs naive 3.073; near 0.377 far
 0.06; dual cA 0.178 cB -0.252; use-bias dissociation implicit ~0;
 SPE vs target dissociation; sigma rewarded>punished.
 145 files, /status 145 keys.
+
+## Round 133 — Insight / representational restructuring (insight.py)
+Impasse graded learned signal (repeat rate, progress slope, criterion
+failure required-vs-achieved rate, fixation), not a hard gate. Two
+fixation stores: element->role dominance (functional fixedness) and
+operator pull (Einstellung), extinguished by counter-evidence.
+Restructuring: re-encode, elaborate, relax (cost strength x scope),
+decompose (cost cohesion), learned breakthrough weights, transfer
+discounts. Incubation benefit is an interaction (fixation at park x
+delay decay x context change x 1-filler-load x preparation), never
+delay alone. Warmth = progress closeness, suddenness signature
+continuous. Calibration logistic learned from verified outcomes;
+false insights pull confidence down, abstention at low calibrated P.
+No felt-aha claim.
+Test: pull 0.988 -> 0.106 after failures; alt-role 0.15 vs control
+0.5, recovers 0.416; impasse 0.45->0.866 stuck vs 0.313 progressing,
+few-moves 0.945 > many 0.816; wide/tight costs > narrow/loose,
+transfer halves cost; misled-delayed 0.518 > immediate 0, interaction
+> unmisled, high-load filler 0.187; suddenness 19.6 vs 0.83; op
+choice flips with training; false-insight calibration below true.
+146 files, /status 146 keys.
