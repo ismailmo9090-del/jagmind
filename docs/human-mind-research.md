@@ -3118,3 +3118,47 @@ construction, fresh heads exactly 0, learned reactivity sign -0.781
 versus -0.005 and reversed +0.781 versus +0.005 under opposite
 training, between-context variance 0.25 above within 0, owner lock
 survived training. 186 Python files, /status 186 keys.
+
+## Round 174 - Mental contrasting with implementation intentions (WOOP/MCII)
+
+Fantasy Realization Theory separates operations by order, not
+positivity: indulging (future only), dwelling (reality only), mental
+contrasting (future first, then the reality in its way), reverse
+contrasting. Positive fantasy alone predicts less effort;
+contrasting makes expectancy relevant, raising commitment when
+expectancy is high and weakening or releasing the wish before costly
+attempts when expectancy is low, without mainly changing expectancy
+itself. Energization is a measured human mediator; here only a
+caller-supplied mobilisation proxy is stored. MCII meta-analytic
+effects are small-to-moderate and bias/context sensitive (g about
+0.34, smaller corrected; no benefit for practical constraints or in
+some cultural contexts, encoded as numeric features never labels),
+and implementation intentions are smaller than the famous d=0.65
+(bias-corrected d about 0.15 in the largest synthesis), larger with
+contingent if-then format, commitment and rehearsal. Plans amplify
+commitment, they do not create it. A plan whose cue is the
+identified obstacle is coping planning by identity; an
+opportunity-cued plan is action planning. Audit: hope.contrast used
+a preset multiplier that always boosted contrasting even at low
+expectancy (wrong sign structure) and goals.if_then was a hit
+counter with preset strength; this module replaces those dynamics
+with learned heads, hope pathways/agency staying numeric inputs.
+
+Implemented mcii_mind.py (mcii_*): episode steps with structural
+contrast operator (future mass x reality mass x order sign),
+fantasy/dwelling loads, association ledger updated only on resolved
+episodes, zero-start commit/act/mobilisation/persist-value heads
+with the expectancy interaction learned, continuous release bid
+(alt value minus predicted persist value, advisory only), plans with
+specificity/distinctiveness geometry and coping identity,
+encounter-detection-enactment funnel with exact count rates (None
+cold), learned enact head including commitment, rehearsal, dilution
+and polarity features, obstacle block head, owner directive
+overriding final bid and excluded from training, owner-locked plans
+cannot be deactivated. Test: order signs and cold predict exactly
+0/0.5, match and specificity geometry, learned p_act contrast-high
+0.427 > fantasy-high 0.319 > contrast-low 0.193, commit delta +0.208
+versus -0.236, mobilisation proxy ordering, release bid 0.512 >
+0.061, owner final bid exact and owner episode trained nothing,
+p_enact 0.674 > 0.410, learned dilution bid 0.944 falling to 0.196
+with nine active plans. 187 Python files, /status 187 keys.
