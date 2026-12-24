@@ -156,7 +156,8 @@ think_task_fast(_m2, "test",
 _b = think_task_fast(_m2, "test",
                      "warm welcome brings regular customers to a tea shop")
 _bw = [a["word"] for a in _b["inner_state"]["associations"]]
-assert {"tea", "shop", "customers"} & set(_bw), _bw
+assert not ({"tea", "shop", "customers", "customer", "warm",
+             "welcome", "regular"} & set(_bw)), _bw  # no task echo
 assert _b["inner_state"]["activated_memories"], _b["inner_state"]
 _eps = _m2.store.episode_count()
 _retry = think_task_fast(_m2, "test",
@@ -187,8 +188,9 @@ assert not any("tea shop" in m["gist"]
     _ex["inner_state"]["activated_memories"]
 _tea = think_task_fast(_mx, "test",
                        "how can a small tea shop get more customers")
-assert {"tea", "shop", "customers"} & \
-    {a["word"] for a in _tea["inner_state"]["associations"]}
+assert "welcome" in {a["word"] for a in
+                     _tea["inner_state"]["associations"]}  # grounded
+# domain memory, not task echo (tea/shop/customers are the task)
 print("modifier bridge OK exam:", _exw)
 # framing bridge: "budget" inside a stated constraint describes
 # HOW to solve, not WHAT the task is about. Live: a low-budget
@@ -222,8 +224,8 @@ assert not any("tea shop" in m["gist"] for m in
     _farm["inner_state"]["activated_memories"]
 _tea2 = think_task_fast(
     _mf, "test", "grow a tea shop with low budget and more customers")
-assert {"tea", "shop", "customers"} & \
-    {a["word"] for a in _tea2["inner_state"]["associations"]}
+assert "welcome" in {a["word"] for a in
+                      _tea2["inner_state"]["associations"]}
 print("framing bridge OK farm:", _fw)
 # support backfill migration: drop the column, reopen, counts return
 _path = _m2.store.db_path
@@ -249,8 +251,12 @@ assert _r["learned"]["fields"].get("shop") == "business"
 assert not is_grounded("shop", "business", support=1, visits=0,
                        connections=0)
 think_task_fast(_m3, "test", "tea shop customers return when welcome warm")
+think_task_fast(_m3, "test",
+                "warm welcome brings regular customers to a tea shop")
+# business associate must be grounded domain memory (welcome),
+# not the task's own tea/shop/customers echoed back
 _r3 = think_task_fast(_m3, "test",
-                      "warm welcome brings regular customers to a tea shop")
+                      "how can a small tea shop get more customers")
 _fields3 = {a["field"] for a in _r3["inner_state"]["associations"]}
 assert "business" in _fields3 and len(_fields3) >= 3, _fields3
 assert all("(general)" not in c for c in _r3["candidates"]), \
@@ -557,7 +563,34 @@ _r12 = think_task_fast(
                   "customers on a low budget")
 _w12 = [a["word"] for a in _r12["inner_state"]["associations"]]
 assert not ({"main", "effort", "budget", "state"} & set(_w12)), _w12
-assert {"customers", "shop"} & set(_w12), _w12
+assert not ({"tea", "shop", "customers", "customer", "regular"}
+            & set(_w12)), _w12  # domain core is welcome/trust,
+# not the task's own words echoed back
 assert len(_w12) == 8, _w12
 print("scenario-context associates OK", _w12)
+# task echo + fill fatigue: live slates echoed the task's own
+# words (shop/tea/farmers/water/exams, labelled "distant, no
+# path") and ended in the identical people/trust/food/see/calm
+# seed tail for every task, because the visits penalty capped
+# at -0.15 against a ~+0.8 seed/support bonus. Now task words
+# never associate, grounded domain memory outranks seed fill,
+# and log-fatigue rotates the tail across repeated tasks.
+_m13 = Mind(Store(tempfile.mktemp(suffix=".db")))
+_slates = []
+for _t in ("how can a small tea shop get more customers",
+           "tea shop customers return when welcome feels warm",
+           "warm welcome brings regular customers to a tea shop",
+           "regular customers return to the tea shop for welcome",
+           "how can a small tea shop get more customers daily",
+           "grow a tea shop with low budget and more customers"):
+    _r13 = think_task_fast(_m13, "test", _t)
+    _w13 = [a["word"] for a in _r13["inner_state"]["associations"]]
+    assert not ({"tea", "shop", "customers", "customer"}
+                & set(_w13)), _w13
+    assert len(_w13) == 8, _w13
+    _slates.append(set(_w13))
+assert "welcome" in _slates[-1], _slates[-1]  # domain, not echo
+assert len(set().union(*_slates)) >= 14, _slates  # tail rotates
+print("task echo + fill fatigue OK", sorted(_slates[-1]),
+      "union", len(set().union(*_slates)))
 print("ALL OK")

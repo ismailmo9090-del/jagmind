@@ -149,11 +149,20 @@ def think_task_fast(mind, agent, task, gateway=None):
     # (The task is felt/observed after thinking, so no double count.)
     appraisal=mind.homeo.appraise(words)
     steering=mind.homeo.steering()
+    # The task's own words are not its remote associates. Lit
+    # already excludes them, but fill drew from all graph nodes
+    # with seed activation 1.0 as "relevance", so shop/tea/
+    # farmers/water/exams filled their own slates labelled
+    # "distant on purpose, no path yet" -- echo, not association,
+    # and bisociation made 'farmers'/'customers' the engine.
+    # Grounding still shows in activated memories + non-task
+    # domain associates (welcome/return/crops), which is the
+    # honest evidence.
     associations=deep_mind.build_associations(
         lit,graph["nodes"],field_of,rel_by_word,paths,sem_from,target=8,
         grounded_of=grounded_of,task_fields=task_fields,
         field_bias=steering["field_bias"],act=act,
-        exclude=framing)
+        exclude=framing | set(words) | {w+"s" for w in words})
     root=deep_mind.problem_root(task,words,associations)
     memories=deep_mind.activated_memories(store,task,words,act,framing=framing)
     skeletons=deep_mind.idea_skeletons(task,words,root,associations,

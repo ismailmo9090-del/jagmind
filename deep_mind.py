@@ -246,13 +246,31 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         # touched. Jitter only breaks ties -- at 0.55 it outranked
         # meaning and put forbidden/card/account atop a tea-shop
         # task purely for being grounded business words.
-        relevance = min((act or {}).get(name, 0), 1.0)
+        # Sqrt relevance: faint-but-real activation (a domain word
+        # that lived beside the task words, act ~0.05-0.2) is
+        # evidence; linear scaling made it negligible beside the
+        # seed bonus, so grounded domain memory (welcome/return)
+        # never surfaced and generic seeds filled every slate --
+        # masked while the task's own words echoed as associates.
+        relevance = min((act or {}).get(name, 0), 1.0) ** 0.5
         # Threat words earn their place by activation or a feelings
         # task, never by support: "scared" (support grows with every
         # exam task + safety-deficit field bias) filled tea-shop
         # and farm tasks that lit no fear at all.
         threat_fill = (name in THREAT_WORDS and relevance <= 0
                        and "feelings" not in lit_fields)
+        # Fatigue: every associate used is visited, so a word that
+        # fills every slate must sink until others rotate in. The
+        # old -0.15 cap (saturated at 20 visits) never offset the
+        # seed+support+connections bonus (~+0.8), so live slates
+        # ended in the identical people/trust/food/see/calm tail
+        # for tea-shop, farm and exam tasks alike. Log-scaled
+        # fatigue reaches -0.45 and keeps growing past the cap;
+        # hub connectivity is worth less (fan effect: a word linked
+        # to everything says little about this task).
+        import math as _math
+        fatigue = 0.45 * _math.log1p(n.get("visits", 0)) \
+            / _math.log1p(80)
         score = (0.60 * relevance
                  - 0.45 * threat_fill
                  + 0.45 * (n.get("field") in lit_fields)
@@ -260,11 +278,18 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                  - 0.25 * (n.get("field") not in SEED_FIELDS
                            and n.get("field") not in lit_fields)
                  + 0.30 * min(n.get("support", 0), 4) / 4
-                 + 0.20 * min(n.get("connections", 0), 8) / 8
+                 # Grounded domain memory in a field this task lit
+                 # outranks generic seed fill; zero-activation
+                 # sensed words (card/account) are still kept out
+                 # of the relevant pass below, boost or not.
+                 + 0.35 * (n.get("support", 0) >= 2
+                           and n.get("field") in lit_fields
+                           and name not in SEED_WORDS)
+                 + 0.10 * min(n.get("connections", 0), 8) / 8
                  + 0.10 * min(n.get("novelty", 0.5), 1.0)
-                 - 0.15 * min(n.get("visits", 0), 20) / 20
+                 - fatigue
                  + (field_bias or {}).get(n.get("field"), 0)
-                 + 0.18 * jitter)
+                 + 0.30 * jitter)
         return -score
     fill = sorted(fill_nodes, key=fill_key)
     # Pass order: grounded AND (seed field or actually activated by
@@ -279,13 +304,16 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             f = n.get("field", "general")
             if f in ("world", "name") or per_field.get(f, 0) >= cap:
                 continue
-            # Relevant means actually activated at lit-floor
-            # strength, or innate seed vocabulary. A faint trace
-            # (musician at <0.2 for a farm task) or a merely
-            # seed-FIELD label (state=life) is not relevance:
-            # both filled slates ahead of grounded seed words.
+            # Relevant means actually activated, or innate seed
+            # vocabulary. Faint activation counts only when the
+            # word is grounded (support>=2: it lived beside these
+            # words repeatedly); a faint one-off trace (musician
+            # at <0.2 for a farm task, support 1) or a merely
+            # seed-FIELD label (state=life) is not relevance.
             if relevant_only and n["name"] not in SEED_WORDS \
-                    and (act or {}).get(n["name"], 0) < 0.2:
+                    and (act or {}).get(n["name"], 0) < 0.2 \
+                    and not ((act or {}).get(n["name"], 0) >= 0.05
+                             and n.get("support", 0) >= 2):
                 continue
             if grounded_only and not is_grounded(
                     n["name"], f, n.get("support", 0),
