@@ -211,3 +211,50 @@ Build order update: (d) reconstructive recall done. Next:
 (e) narrative identity, (f) attachment models, (g) play +
 development, (h) core affect + body budget, episodic scenes,
 plasticity/forgetting, inner speech.
+
+## Round 4 (2026-12-24): narrative identity / life story
+
+Research: identity is an internalised, evolving life story
+integrating reconstructed past and imagined future, giving unity
+and purpose (McAdams & McLean 2013). It is built from selected
+self-defining / nuclear scenes (high points, low points, turning
+points; Singer), not from everything lived. Autobiographical
+reasoning (Habermas & Bluck 2000) links scenes into temporal,
+causal-motivational and thematic coherence, using stability-
+maintaining and change-engendering arguments. Two sequence shapes
+are coded reliably: redemption (bad scene turns good through what
+it taught; associated with well-being/generativity) and
+contamination (good scene spoiled by what followed; associated
+with lower satisfaction). Agency (acting/mastering) and communion
+(belonging/caring) are the motives read in the story. The story
+keeps being revised as life is lived.
+
+Implemented (`narrative.py`, `Mind.life_story`, `/life-story`,
+status as `narrative_identity`):
+- Felt tone (joy/calm/affection/energy) is now recorded with each
+  episode as it is lived, so high/low points come from lived
+  feeling, not from words about feeling.
+- Scene selection by salience = word centrality in the whole lived
+  history + felt intensity + person present + material the mind
+  generated itself; selected scenes are restored to time order.
+- Themes are words recurring across the mind's own scenes;
+  causal links are shared material carried between consecutive
+  scenes, labelled stability/change/continuity; redemption and
+  contamination are detected from lived tone movement across a
+  turn. Agency = self-generated material in scenes; communion =
+  person-scenes weighted by affection felt in them.
+- Imagined future = the open questions the story points at.
+  Every rebuild is versioned with entered/dropped scenes, so the
+  story's evolution is auditable, never silently rewritten.
+- No seeded scenes, themes or sentence templates: a fresh mind
+  has an empty story until it lives one.
+
+Test (fresh temp DB): a lived low stretch turning good with shared
+material produced a redemption sequence and turning point, themes
+emerged from the episodes themselves, communion > 0 from
+person-scenes, and a later rebuild raised the version with the new
+scene recorded as entered.
+
+Build order update: (e) narrative identity done. Next:
+(f) attachment models, (g) play + development, (h) core affect +
+body budget, episodic scenes, plasticity/forgetting, inner speech.

@@ -192,10 +192,11 @@ class Store:
 
     # ---- episodic memory: what was seen, where, from which source ----
     def save_episode(self, source, text, words, person=None):
-        self.db.execute(
+        cur = self.db.execute(
             "INSERT INTO episodes(ts,source,person,text,words) VALUES(?,?,?,?,?)",
             (time.time(), source, person, text[:600], json.dumps(words)))
         self.db.commit()
+        return cur.lastrowid
 
     def recent_episodes(self, limit=30):
         rows = self.db.execute(

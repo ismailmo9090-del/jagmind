@@ -147,6 +147,12 @@ def status():
     return mind.status()
 
 
+@app.get("/life-story")
+def life_story():
+    """The mind's evolving life story, rebuilt from lived episodes."""
+    return mind.life_story()
+
+
 @app.get("/episodes")
 def episodes(limit: int = 30):
     """What the mind has seen, and from which source."""

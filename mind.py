@@ -12,6 +12,7 @@ from predict import Predictor, words_of as predict_words
 from workspace import Workspace
 from cognition import Cognition
 from reconstruct import ReconstructiveMemory
+from narrative import NarrativeIdentity
 import commonsense
 import explore as explorer
 
@@ -75,6 +76,7 @@ class Mind:
         self.last_surprise = None
         self.cognition = Cognition(store.db_path)
         self.reconstructor = ReconstructiveMemory(store.db_path)
+        self.narrative = NarrativeIdentity(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -301,7 +303,10 @@ class Mind:
                 d_affection=0.05 if (gratitude or pos > neg) else
                             -0.03 if neg > pos else 0.01,
                 d_trust=0.02 if pos >= neg else -0.02)
-        self.store.save_episode(source, text, seq, person=person)
+        episode_id = self.store.save_episode(source, text, seq, person=person)
+        # The felt tone of the moment is part of the scene; later,
+        # the life story reads high/low/turning points from it.
+        self.narrative.record_tone(episode_id, self.mood)
         self.store.save_thought("observe", text[:300],
                                 round(0.3 + 0.05 * len(new), 3), seq[:8])
         return {"learned_words": new[:15], "known_words": known[:15],
@@ -761,6 +766,18 @@ class Mind:
         self.store.save_thought("dream", text, 0.5, [])
         return {"kind": "dream", "summary": text, "mood": self.mood}
 
+    @_serialized
+    def life_story(self):
+        """Rebuild the evolving life story from lived episodes."""
+        story = self.narrative.build(self.store)
+        self.store.save_thought(
+            "narrative",
+            "Life story v%d: %d scenes, themes %s" % (
+                story["version"], story["metrics"]["scenes"],
+                ", ".join(t["word"] for t in story["themes"][:5])),
+            0.6, [t["word"] for t in story["themes"][:8]])
+        return story
+
     # ---------- status ----------
     @_serialized
     def status(self):
@@ -782,4 +799,5 @@ class Mind:
             "conscious": self.workspace.conscious,
             "cognition": self.cognition.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
+            "narrative_identity": self.narrative.stats(),
         }
