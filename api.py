@@ -413,8 +413,10 @@ def agent_task_get(agent: str = "agent", task: str = "", wait: int = 0):
 @app.get("/agent/report")
 def agent_report_get(agent: str = "agent", power: str = "",
                      result: str = "", worked: bool = True):
-    mind.observe(f"{power} -> {result}", person=agent,
-                 source="agent-report")
+    import threading as _t
+    _t.Thread(target=lambda: mind.observe(
+        f"{power} -> {result}", person=agent,
+        source="agent-report"), daemon=True).start()
     gateway.log(agent, "report", "agent->mind", question="",
                 answer=result, power=power,
                 meta={"worked": worked, "via": "GET"})
