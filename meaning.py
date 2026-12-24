@@ -505,17 +505,46 @@ _CAUSAL_VERB = re.compile(
     r"increases?|reduces?|builds?|restores?|calms?|helps?|makes?|"
     r"creates?|brings?|repairs?|forces?|allows?|enables?)\b")
 
+_AUX = set("can could should would do does did is are was were "
+           "will shall".split())
+_WH = set("how what why which who whom whose where when".split())
+
+def _is_question(s):
+    """Interrogative mood asserts nothing: "how can a farmer
+    protect crops when rain is uncertain?" stored rain --cause-->
+    farmer, and "build confidence when exams are near" stored
+    exams --cause--> confidence -- the when-clause of a question
+    is framing, not a causal claim, yet skeletons quoted both as
+    lived arrows. A declarative sentence in the same text still
+    asserts ("customers left because prices rose. How...?"), and
+    a when-conditional with a plain subject still claims a
+    mechanism ("when rain falls, crops grow")."""
+    toks = re.findall(r"[a-z']+", s)
+    if not toks:
+        return False
+    if toks[0] in _AUX:
+        return True
+    if toks[0] in _WH and (
+            len(toks) > 1 and toks[1] in _AUX | {"to"}
+            or any(t in _AUX for t in toks[1:4])):
+        return True
+    return False
+
 def extract_relations(text):
     """Return [(a, rel, b, evidence)] from lived text, arrows
-    oriented as the sentence orients them."""
+    oriented as the sentence orients them. Question sentences
+    contribute no arrows: asking about a condition is not
+    evidence the condition causes anything."""
     out, seen = [], set()
     def add(a, rel, b):
         if a and b and a != b and (a, rel, b) not in seen:
             seen.add((a, rel, b))
             out.append((a, rel, b, (text or "")[:200]))
-    for sent in re.split(r"[.!?;\n]+", (text or "").lower()):
-        s = sent.strip()
-        if not s:
+    for sent in re.findall(r"[^.!?;\n]+[.!?;]?",
+                           (text or "").lower()):
+        s = sent.strip().rstrip(".!;").strip()
+        if not s or sent.strip().endswith("?") \
+                or _is_question(s):
             continue
         # leading subordinate clause: "because/when/if/without B, A"
         m = re.match(r"(?:because|since|when|if|without|thanks to|"

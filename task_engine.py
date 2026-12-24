@@ -441,7 +441,8 @@ def think_task_fast(mind, agent, task, gateway=None):
         "activated":[a["word"] for a in associations],
         "remote_associates":[f"{a['field']}: {a['word']}"
                              for a in associations],
-        "relations":[{k:r[k] for k in ("a","rel","b")}
+        "relations":[{**{k:r[k] for k in ("a","rel","b")},
+                      "source":deep_mind.rel_source(r)}
                      for r in headline_rels[:3]],
         "new_idea":candidates[0] if candidates else task,
         "candidates":candidates,

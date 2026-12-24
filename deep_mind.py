@@ -44,12 +44,15 @@ def constraint_phrases(task):
     reported "none stated" for a task that stated its budget --
     and budget then seeded activation at full domain weight."""
     low = task.lower()
-    constraints = []
-    for pat in (r"(?:almost\s+no|no|low|small|tight|limited|little|"
-                r"minimal|less|zero)\s+(?:budget|cost|money|effort|"
-                r"time|rent|capital|investment)",
-                r"budget\s*(?:of\s*)?[\d,]+",
-                r"[\d,]+\s*(?:rupees|rs|inr|\$)",
+    constraints, spans = [], []
+    # an amount needs a digit: "small budget, what..." matched
+    # "budget," as a stated amount live; amount outranks the
+    # qualifier phrase it overlaps ("small budget 500")
+    for pat in (r"budget\s*(?:of\s*)?\d[\d,]*",
+                r"(?:almost\s+no|no|low|small|tight|limited|little|"
+                r"minimal|less|zero)\s+(?:daily\s+)?(?:budget|cost|"
+                r"money|effort|time|rent|capital|investment)",
+                r"\d[\d,]*\s*(?:rupees|rs|inr|\$)",
                 r"\b(?:tomorrow|tonight|today|this week|this month)\b",
                 r"\b(?:within|in)\s+\d+\s+(?:hours?|days?|weeks?|months?)\b",
                 r"\bdeadline\b",
@@ -60,11 +63,17 @@ def constraint_phrases(task):
                 r"\bsmall\b", r"\bempty\b", r"\bdaily\b", r"\bfree\b"):
         for m in re.finditer(pat, low):
             c = m.group(0).strip()
-            # skip phrases already inside a more specific match
-            # ("no budget" inside "almost no budget")
+            # skip matches overlapping a more specific one
+            # ("no budget" inside "almost no budget", "budget
+            # 500" inside "small budget 500"): one wall, once
+            if c == "small" and re.match(
+                    r"\s+(?:budget|cost|money)\b", low[m.end():]):
+                continue  # qualifier of a kept amount phrase
             if c not in constraints and not any(
-                    c in kept for kept in constraints):
+                    m.start() < end and start < m.end()
+                    for start, end in spans):
                 constraints.append(c)
+                spans.append((m.start(), m.end()))
     return constraints
 
 def constraint_kind(c):
@@ -597,6 +606,21 @@ def _is_book_rel(r):
     return str(r.get("evidence") or "").startswith(
         ("conceptnet:", "wordnet:"))
 
+def rel_source(r):
+    """Evidence tier of one arrow, named honestly: lived/sensed
+    ("relation"), asker-stated inside a request
+    ("request-relation" -- specific, but the mind never lived
+    it), or book ingest ("book-relation")."""
+    ev = str(r.get("evidence") or "")
+    if ev.startswith("request:"):
+        return "request-relation"
+    return "book-relation" if _is_book_rel(r) else "relation"
+
+_REL_TIER = {"relation": 0, "request-relation": 1,
+             "book-relation": 2}
+STRUCTURE_SOURCES = ("relation", "request-relation",
+                     "book-relation")
+
 # Vague book links assert only that two words keep company.
 # RelatedTo/context/derived/manner carry no transferable
 # structure, yet market --related--> shop was a live bisociation
@@ -655,7 +679,7 @@ def _usable_rels(w, rels, task_words=()):
     structure at all (see VAGUE_RELS)."""
     out, seen = [], set()
     for r in sorted(rels or [], key=lambda r: (
-            _is_book_rel(r),
+            _REL_TIER[rel_source(r)],
             REL_SPECIFICITY.get(r.get("rel"), 6),
             -float(r.get("weight") or 0))):
         a, rel, b = r.get("a"), r.get("rel"), r.get("b")
@@ -741,13 +765,14 @@ def _lived_structure(w, field, rels, mem, task_words=()):
     if usable:
         parts = []
         for r in usable:
-            kind = "book link" if _is_book_rel(r) else "lived arrow"
+            kind = {"relation": "lived arrow",
+                    "request-relation": "asker-stated arrow",
+                    "book-relation": "book link"}[rel_source(r)]
             core, _ = _rel_operator(w, r)
             parts.append(f"{kind} '{r['a']} --{r['rel']}--> "
                          f"{r['b']}': {core[0].lower()}{core[1:]}")
-        source = ("relation" if any(not _is_book_rel(r)
-                                     for r in usable)
-                  else "book-relation")
+        source = min((rel_source(r) for r in usable),
+                     key=lambda x: _REL_TIER[x])
         return "; ".join(parts), source
     if mem:
         return (f"lived episode pattern: \"{mem['gist'][:80]}\"; "
@@ -821,13 +846,14 @@ def _failure_causes(words, root, associations, rel_by_word,
             if key not in rseen and is_concept(r.get("a", "")) \
                     and is_concept(r.get("b", "")):
                 rseen.add(key); rels.append(r)
+    rels.sort(key=lambda r: _REL_TIER[rel_source(r)])
     for r in rels:  # harmful arrow: a leads to a bad outcome
         if r["rel"] == "cause" and r["b"] in BAD_OUTCOMES:
             add(f"{r['a']} -> {r['b']}",
                 f"let '{r['a']}' keep producing '{r['b']}'",
                 f"cut the '{r['a']}' -> '{r['b']}' arrow at its "
                 f"cheapest point",
-                "book-relation" if _is_book_rel(r) else "relation",
+                rel_source(r),
                 f"{r['a']} --cause--> {r['b']}")
     for r in rels:  # protective arrow: losing a reopens b
         if r["rel"] == "opposite" and r["b"] in BAD_OUTCOMES:
@@ -835,7 +861,7 @@ def _failure_causes(words, root, associations, rel_by_word,
                 f"drop '{r['a']}', so '{r['b']}' returns",
                 f"protect '{r['a']}' first; it is the lived "
                 f"guard against '{r['b']}'",
-                "book-relation" if _is_book_rel(r) else "relation",
+                rel_source(r),
                 f"{r['a']} --opposite--> {r['b']}")
     # structural priors, specific to this task's wall/need/object
     kind = constraint_kind((root.get("constraints") or [""])[0]
@@ -885,7 +911,7 @@ def _bisociation_core(w, f, rels, source, root, who, task_words=()):
     """Core concept named by the transferred structure itself,
     not 'Make X the engine' for every associate. Priors keep the
     plain form; their mechanism already labels them weak."""
-    if source in ("relation", "book-relation"):
+    if source in STRUCTURE_SOURCES:
         usable = _usable_rels(w, rels, task_words)
         if usable:
             return _rel_operator(w, usable[0])[0] + f" for {who}"
@@ -897,12 +923,13 @@ def _structure_label(w, rels, source, task_words=()):
     """Short name for the structure a word brings, from its own
     arrow -- so a recombination core says what is actually being
     joined, not 'two loops, one offer' for every pair."""
-    if source in ("relation", "book-relation"):
+    if source in STRUCTURE_SOURCES:
         usable = _usable_rels(w, rels, task_words)
         if usable:
             label = _rel_operator(w, usable[0])[1]
-            return label + (" (book)" if source == "book-relation"
-                            else "")
+            return label + ({"book-relation": " (book)",
+                             "request-relation": " (asker-stated)"
+                             }.get(source, ""))
     if source == "memory":
         return f"the lived '{w}' pattern"
     return f"the '{w}' loop (weak prior)"
@@ -934,7 +961,7 @@ def idea_skeletons(task, words, root, associations, memories,
         structure, source = _lived_structure(w, f, rels, mem, words)
         _u = _usable_rels(w, rels, words)
         evidence = (f"{_u[0]['a']} --{_u[0]['rel']}--> {_u[0]['b']}"
-                    if source in ("relation", "book-relation") and _u else
+                    if source in STRUCTURE_SOURCES and _u else
                     (f"memory: {mem['gist'][:70]}"
                      if source == "memory" else a["why"]))
         out.append({
@@ -971,6 +998,8 @@ def idea_skeletons(task, words, root, associations, memories,
     inv_source = ("failure-memory" if any(
         c["source"] == "failure-memory" for c in causes)
         else "relation" if lived
+        else "request-relation" if any(
+            c["source"] == "request-relation" for c in causes)
         else "book-relation" if any(
             c["source"] == "book-relation" for c in causes)
         else "structural-prior")
@@ -1001,6 +1030,7 @@ def idea_skeletons(task, words, root, associations, memories,
         "risk": "Changing all causes at once hides which mattered.",
         **_scores(0.55 if inv_source == "failure-memory"
                   else 0.45 if lived
+                  else 0.4 if inv_source == "request-relation"
                   else 0.38 if inv_source == "book-relation"
                   else 0.3,
                   "general", inv_source != "structural-prior", 0.6),

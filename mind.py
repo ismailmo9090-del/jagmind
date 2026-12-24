@@ -96,6 +96,14 @@ class Mind:
                 if w in learned: fields[w]=f
                 self.store.add_node(w,f,novelty=.9 if w in learned else .5)
             rels=extract_relations(text)
+            if rels and is_request:
+                # A declarative clause inside a request is the
+                # asker's assertion, not lived/sensed evidence:
+                # tag it so skeletons never quote it as a lived
+                # arrow (questions assert nothing and extract
+                # no arrows at all).
+                rels=[(a,r,b,"request:"+ev)
+                      for a,r,b,ev in rels]
             if rels: self.store.add_relations(rels)
             for a,b in zip(words,words[1:]):
                 # even in a coherent task, a cross-field adjacency

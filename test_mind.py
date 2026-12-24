@@ -85,6 +85,21 @@ assert ("music", "cause", "calm") in _rels("music calms fear") or \
 assert ("people", "cause", "trust") in _rels("people build trust")
 assert ("practice", "cause", "confidence") in _rels(
     "practice builds confidence")
+# interrogative mood asserts nothing: a question's when-clause is
+# framing, not causation (live stored rain --cause--> farmer and
+# exams --cause--> confidence from exactly these shapes, then
+# quoted them as lived arrows). Declarative clauses in the same
+# text and plain when-conditionals still assert.
+assert not _rels(
+    "How can a farmer protect crops when rain is uncertain?")
+assert not _rels(
+    "how can a student build confidence when exams are near")
+assert not _rels("what business can I start when rent is high")
+assert ("prices", "cause", "customers") in _rels(
+    "Customers stopped coming because prices rose. "
+    "How do I win them back?")
+assert ("rain", "cause", "crops") in _rels(
+    "When rain falls, crops grow in wet fields")
 from meaning import is_concept as _is_concept
 assert not _is_concept("almost") and _is_concept("waste")
 # a declared non-concept stays one even when the field lexicon
@@ -122,8 +137,46 @@ _got = {(r["a"], r["rel"], r["b"])
 assert ("rain", "cause", "water") not in _got, _got
 assert ("customers", "similar", "tea") not in _got, _got
 assert ("water", "cause", "crops") in _got, _got
-assert _mr.store.repair_relations() == {"removed": 0, "added": 0}
+assert _mr.store.repair_relations() == \
+    {"removed": 0, "added": 0, "retagged": 0}
 print("relation direction/repair OK", _rep)
+# request-asserted arrows are tagged, never lived: a declarative
+# clause inside an agent task is the asker's claim; question
+# tasks store no arrows; old untagged request rows are retagged
+# (or deleted when their evidence was a question) on repair,
+# and a later lived sighting upgrades the evidence tier.
+_mq = Mind(Store(tempfile.mktemp(suffix=".db")))
+_mq.observe("How can a farmer protect crops when rain is "
+            "uncertain?", source="agent-task")
+assert _mq.store.relation_count() == 0
+_mq.observe("customers stopped coming because prices rose, "
+            "how do I win them back", source="agent-task")
+_qr = _mq.store.relations_for(["prices", "customers"], 5)
+assert _qr and _qr[0]["evidence"].startswith("request:"), _qr
+from deep_mind import rel_source as _rel_source
+assert _rel_source(_qr[0]) == "request-relation"
+_mq.observe("customers stopped coming because prices rose",
+            source="agent-report")
+_qr = _mq.store.relations_for(["prices", "customers"], 5)
+assert _rel_source(_qr[0]) == "relation", _qr
+_mq.store.add_relations([
+    ("rain", "cause", "farmer",
+     "How can a farmer protect crops when rain is uncertain?"),
+    ("trust", "cause", "customers",
+     "customers return because trust was kept")])
+_mq.store.save_episode(
+    "agent-task", "customers return because trust was kept",
+    ["customers", "return", "trust", "kept"], "test")
+_rep2 = _mq.store.repair_relations()
+_got2 = {(r["a"], r["rel"], r["b"]): r["evidence"]
+         for r in _mq.store.relations_for(
+             ["rain", "farmer", "trust", "customers"], 20)}
+assert ("rain", "cause", "farmer") not in _got2, _got2
+assert _got2[("trust", "cause", "customers")].startswith(
+    "request:"), _got2
+assert _mq.store.repair_relations() == \
+    {"removed": 0, "added": 0, "retagged": 0}
+print("request-relation honesty OK", _rep2)
 print("meaning OK recall",b["semantic_recall_at_5"],
       "assoc overlap",round(sum(_over)/len(_over),2))
 # polluted-memory regression: one-off sensed words + chunk artefacts
@@ -239,6 +292,14 @@ assert constraint_phrases(
     "help farmers reduce water waste with low budget") == ["low budget"]
 assert constraint_phrases(
     "empty shop earn with almost no budget")[0] == "almost no budget"
+# an amount needs a digit and one wall is stated once: live,
+# "small budget, what business..." yielded a second constraint
+# literally "budget," beside "small budget"
+assert constraint_phrases(
+    "empty shop, small budget, little daily effort") == \
+    ["small budget", "little daily effort", "empty"]
+assert constraint_phrases("small budget 500 empty shop")[0] == \
+    "budget 500"
 # deadline/cost/uncertainty/difficulty are stated walls too: live,
 # "difficult exam tomorrow" and "rain uncertain, irrigation costly"
 # reported "none stated", the inferred text was quoted inside

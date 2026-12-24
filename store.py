@@ -880,10 +880,18 @@ class Store:
     def add_relations(self, rels):
         n = 0
         for a, rel, b, ev in rels:
+            # Request-asserted arrows weigh less and never
+            # overwrite lived/book evidence; a lived sighting
+            # upgrades a request-tagged row's evidence.
             self.db.execute(
                 "INSERT INTO relations(a,rel,b,weight,evidence) "
                 "VALUES(?,?,?,?,?) ON CONFLICT(a,rel,b) DO UPDATE SET "
-                "weight=weight+0.3, evidence=excluded.evidence",
+                "weight=weight+CASE WHEN excluded.evidence "
+                "LIKE 'request:%' THEN 0.1 ELSE 0.3 END, "
+                "evidence=CASE WHEN excluded.evidence "
+                "LIKE 'request:%' AND relations.evidence "
+                "NOT LIKE 'request:%' THEN relations.evidence "
+                "ELSE excluded.evidence END",
                 (a, rel, b, 1.0, ev))
             n += 1
         self.db.commit()
@@ -902,19 +910,38 @@ class Store:
         from untruncated evidence are deleted, reproduced-missing
         rows are inserted. Idempotent; feedback weights on kept
         rows are untouched."""
-        from meaning import extract_relations
+        from meaning import extract_relations, REQUEST_SOURCES
         rows = self.db.execute(
             "SELECT a, rel, b, evidence FROM relations WHERE "
             "evidence NOT LIKE 'conceptnet:%' AND "
             "evidence NOT LIKE 'wordnet:%'").fetchall()
+        # Arrows extracted from request episodes before source
+        # tagging claim lived evidence they never had; retag
+        # them (question-evidence rows are deleted below by
+        # re-extraction, which now yields no arrows for them).
+        req_texts, lived_texts = set(), set()
+        for e in self.db.execute(
+                "SELECT source, text FROM episodes "
+                "ORDER BY id DESC LIMIT 5000"):
+            (req_texts if e["source"] in REQUEST_SOURCES
+             else lived_texts).add((e["text"] or "")[:200])
         have = {(r["a"], r["rel"], r["b"]) for r in rows}
-        want, removed, added = set(), 0, 0
+        want, removed, added, retagged = set(), 0, 0, 0
         for r in rows:
             ev = r["evidence"] or ""
-            if len(ev) >= 200:
+            if not ev.startswith("request:") \
+                    and ev in req_texts and ev not in lived_texts:
+                self.db.execute(
+                    "UPDATE relations SET evidence=? WHERE a=? "
+                    "AND rel=? AND b=? AND evidence=?",
+                    ("request:" + ev, r["a"], r["rel"], r["b"], ev))
+                ev = "request:" + ev; retagged += 1
+            body = ev[len("request:"):] \
+                if ev.startswith("request:") else ev
+            if len(body) >= 200:
                 want.add((r["a"], r["rel"], r["b"]))  # truncated: keep
                 continue
-            for a, rel, b, _ in extract_relations(ev):
+            for a, rel, b, _ in extract_relations(body):
                 want.add((a, rel, b))
                 if (a, rel, b) not in have:
                     self.db.execute(
@@ -930,7 +957,8 @@ class Store:
                 (a, rel, b))
             removed += cur.rowcount
         self.db.commit()
-        return {"removed": removed, "added": added}
+        return {"removed": removed, "added": added,
+                "retagged": retagged}
 
     def relations_for(self, words, limit=10, core=()):
         if not words:
@@ -950,14 +978,19 @@ class Store:
         # outranks book knowledge of the same shape.
         ws = set(words)
         core = set(core) or ws
-        def book(r):
+        def tier(r):
+            # lived/sensed first, asker-stated next (specific
+            # but un-lived), book last
             ev = r["evidence"] or ""
-            return ev.startswith(("conceptnet:", "wordnet:"))
+            if ev.startswith("request:"):
+                return 1
+            return 2 if ev.startswith(
+                ("conceptnet:", "wordnet:")) else 0
         ranked = sorted(
             (dict(r) for r in rows),
             key=lambda r: (-((r["a"] in core) + (r["b"] in core)),
                            -((r["a"] in ws) + (r["b"] in ws)),
-                           book(r), -r["weight"]))
+                           tier(r), -r["weight"]))
         return ranked[:limit]
 
     def relation_count(self):
