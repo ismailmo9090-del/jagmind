@@ -148,6 +148,7 @@ from reactance_mind import ReactanceMind
 from vigilance import VigilanceMind
 from dual_process import DualProcessMind
 from reputation_mind import ReputationMind
+from curiosity_deep import CuriosityDeepMind
 import commonsense
 import explore as explorer
 
@@ -347,6 +348,7 @@ class Mind:
         self.vigilance = VigilanceMind(store.db_path)
         self.dual = DualProcessMind(store.db_path)
         self.reputation = ReputationMind(store.db_path)
+        self.curiosity_deep = CuriosityDeepMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1338,7 +1340,7 @@ class Mind:
             "social_cognition": self.social_cognition.stats(),
             "decentering": self.decentering.stats(),
             "person_recognition": self.person_recognition.stats(),
-            "study": self.study.stats(), "worth": self.worth.stats(), "diffusion": self.diffusion.stats(), "sentence_dive": self.sentence_dive.stats(), "false_memory": self.false_memory.stats(), "cross_modal": self.cross_modal.stats(), "rejection": self.rejection.stats(), "identity_development": self.identity_dev.stats(), "joint_action": self.joint_action.stats(), "future_time": self.future_time.stats(), "dissonance": self.dissonance.stats(), "reserve": self.reserve.stats(), "contact": self.contact.stats(), "langcontrol": self.langcontrol.stats(), "support": self.support.stats(), "motor": self.motor.stats(), "insight": self.insight.stats(), "accounts": self.accounts.stats(), "affect_forecast": self.affect_forecast.stats(), "norms": self.norms.stats(), "reactance": self.reactance.stats(), "vigilance": self.vigilance.stats(), "dual": self.dual.stats(), "reputation": self.reputation.stats(),
+            "study": self.study.stats(), "worth": self.worth.stats(), "diffusion": self.diffusion.stats(), "sentence_dive": self.sentence_dive.stats(), "false_memory": self.false_memory.stats(), "cross_modal": self.cross_modal.stats(), "rejection": self.rejection.stats(), "identity_development": self.identity_dev.stats(), "joint_action": self.joint_action.stats(), "future_time": self.future_time.stats(), "dissonance": self.dissonance.stats(), "reserve": self.reserve.stats(), "contact": self.contact.stats(), "langcontrol": self.langcontrol.stats(), "support": self.support.stats(), "motor": self.motor.stats(), "insight": self.insight.stats(), "accounts": self.accounts.stats(), "affect_forecast": self.affect_forecast.stats(), "norms": self.norms.stats(), "reactance": self.reactance.stats(), "vigilance": self.vigilance.stats(), "dual": self.dual.stats(), "reputation": self.reputation.stats(), "curiosity_deep": self.curiosity_deep.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

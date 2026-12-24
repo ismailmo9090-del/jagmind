@@ -2160,3 +2160,27 @@ equal; fidelity A>B; echo<independent; depth attenuation; context B
 exactly 0.5 before transfer; decay mass down uncertainty up;
 uncorrected<corrected<never-exposed; costly repair > cheap.
 153 files, /status 153 keys.
+
+## Round 141 — Curiosity deeper: deprivation vs interest (curiosity_deep.py)
+Loewenstein information-gap + Litman I/D model. Two separable traces
+per opaque topic: deprivation (gap peaks at intermediate confidence,
+urgent, tension grows while unresolved, satiates on closure) and
+interest (novelty x complexity x coping, generative: spawned sub-gaps
+and pleasure sustain it). Information price learned from realised
+relief/pleasure/downstream/valence against costs paid -- never assumed
+equal to instrumental value, so threat information can outweigh
+expected negative valence (morbid curiosity) until lived harm teaches
+the price down. Memory window: encoding tag (target full, incidental
+discounted), benefit coefficient adjusted by lived recall outcomes.
+Directed uncertainty value scales with horizon; novelty does not.
+Confusion returned as appraisal coordinates, not an emotion template.
+felt_curiosity=False.
+Test: dep/intr dissociation (0.90/0.12 vs 0.08/0.90); satiation vs
+generativity (intr 0.90->1.33 with spawns); unresolved tension grows
+0.90->1.13 in a day while interest decays; learned price P 1.27 > Q
+1.18 after equalising drive state, choose/refuse by cost; morbid
+price 0.91 > low-reducible 0.35 and >0, then strictly falls over
+harm/no-update resolutions; memory gain high 1.097 > incidental
+1.071 > low 1.005, gap widens after recall successes; horizon
+effect uncertainty topic +0.218 vs novelty topic -0.005.
+154 files, /status 154 keys.
