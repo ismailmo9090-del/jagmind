@@ -1996,3 +1996,24 @@ weak 0.262 vs stay 0.11; dense entropy 0.693 gain 0.02 vs dual gain
 0.303; voluntary 0.162 vs forced 0.492; cognate 0.3 > translation
 0.1 > none 0 > homograph -0.2; attrition activation drops, 40 item
 counts retained. 143 files, /status 143 keys.
+
+## Round 131 — Social support & coping (support_coping.py)
+Perceived availability vs received transactions separate ledgers
+(r=.35): perceived is a responsiveness-updated belief, received a
+count, amount never enters perceived. Buffering = perceived x demand
+interaction, integration = main effect. Matching by need/offer vector
+cosine over opaque dimensions. Visibility cost learned split by
+distress (invisible helps low-distress, visible can help high).
+Seeking cost from identity centrality/debt/refusals. Coping fit
+learned action-features x control/horizon/demand/reserve;
+avoidance short-vs-long horizon reversal learned, no fixed rule.
+Repertoire breadth vs flexibility separate. Co-rumination two heads:
+closeness and distress rise together, repetition without resolution
+discriminates. Dyadic coping two-sided; benefit finding separate
+from distress, deliberate reflection x time. Zero-start SGD.
+Test: received 30 vs 0.9 while perceived 0.048 vs 0.712; buffering
+hi-demand 0.468 vs lo 0.259; matched 0.799 vs mismatched -0.001,
+visible-low-distress 0.383; seek score 0.428 vs -0.17 by identity;
+coping choice flips with control, avoidance 0.494 short vs -0.412
+long; co-rumination loop closeness 0.472 distress 0.54 vs solve
+0.054. 144 files, /status 144 keys.
