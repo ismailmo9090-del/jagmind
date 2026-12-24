@@ -110,6 +110,8 @@ from circadian_mind import CircadianMind
 from expectation import ExpectationMind
 from counterfactual import CounterfactualMind
 from intrinsic import IntrinsicMind
+from moral_identity import MoralIdentityMind
+from humour_deep import HumourDeepMind
 import commonsense
 import explore as explorer
 
@@ -271,6 +273,8 @@ class Mind:
         self.expectation = ExpectationMind(store.db_path)
         self.counterfactual = CounterfactualMind(store.db_path)
         self.intrinsic = IntrinsicMind(store.db_path)
+        self.moral_identity = MoralIdentityMind(store.db_path)
+        self.humour_deep = HumourDeepMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1228,6 +1232,8 @@ class Mind:
             "expectation": self.expectation.stats(),
             "counterfactual": self.counterfactual.stats(),
             "intrinsic": self.intrinsic.stats(),
+            "moral_identity": self.moral_identity.stats(),
+            "humour_deep": self.humour_deep.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

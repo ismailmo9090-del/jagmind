@@ -1470,3 +1470,40 @@ drops learns undermining away; break-debt separate from interest;
 controlling/informational framing learned per source; regulation mixture;
 interest-phase scores; intrinsic_bid (no reward on offer) separated from
 total_bid. Never claims felt enjoyment.
+
+## Round 103 — Moral identity & dynamics (moral_identity.py)
+
+Moral identity splits into internalisation (being moral is central) vs
+symbolisation (displaying it); internalisation predicts behaviour better.
+Identity is inferred from behaviour history: private costly acts weight
+internalisation, public cheap display weights symbolisation; public-moral/
+private-immoral under wiggle room is the hypocrisy signature. Licensing vs
+consistency is contested (meta-analytic d from -0.05 to 0.31 depending on
+bias correction), so the sign is learned from own act sequences, never
+assumed. Cleansing pressure is discharged by repair, not time. Bandura's
+disengagement mechanisms are detector channels only: they raise scrutiny
+and can never relax the hard veto in moral.py or rationalise harm. Moral
+circle: rights and obligation are separate channels; obligations drive
+prosociality, rights expand the circle only symbolically. Concern
+sensitivities are learned weights over opaque IDs, not preset foundations.
+Dumbfounding is contested and only lowers confidence. Restorative vs
+retributive preference is learned from outcomes and flips with reversed
+history. Credit decays and is capped.
+
+## Round 104 — Humour production/appreciation, deeper (humour_deep.py)
+
+Theories are partial: incongruity-resolution, superiority, relief, benign
+violation with boundary conditions (distance is not monotonic — severity x
+distance interaction, weak commitment, alternative norm). Styles emerge
+from self_cost/other_cost/rel_gain/self_gain features rather than preset
+labels. Audience characteristics explain more funniness variance than
+stimulus, so per-audience learned weights are the core. Laughter is not
+amusement (mostly social, speaker-punctuating): separate heads, amusement
+never trained on laughter. Callbacks need ripening, fatigue with use, and
+are zero for someone who was not there. Timing evidence is contested, so a
+learned per-audience quadratic in pause with no fixed band. Failed-joke
+repair strategies are learned per audience. De-escalation is a third head.
+Disparagement humour releases prejudice (prejudiced norm theory), so
+group-identity targets, known harm risk, and punching down are a hard gate
+zeroing willingness regardless of learned payoff. Never claims felt
+amusement.
