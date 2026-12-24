@@ -1903,3 +1903,23 @@ Test: cold discount 100 at 365d, lift/wait/deadline neutral; magnitude
 D(10,30)=0.666 < D(1000,30)=0.815 with preference reversal p 0.461 -> 0.541;
 sign D(loss)=0.856 > D(gain)=0.603; EFT raises D 0.589 -> 1.0; horizon 365d
 future-heavy; lift 0.192 at day1 vs 0.003 day60; wait 1079 vs 600.
+
+## Round 127 — Cognitive dissonance deeper (dissonance_mind.py) + belief honesty fix
+
+Measure-only module: magnitude as ratio D/(D+C); arousal/discomfort-proxy/
+motivation separate heads; misattribution and unrelated affirmation damp
+motivation only. Choice/justification coefficients zero-start learned and
+shrink to zero on null data (replication-consistent). Routes compete by
+learned propensity; hypocrisy loads on behaviour repair; vicarious and
+culture-interaction weights sign-flippable, no group labels. Dissonance vs
+self-perception shift channels gated separately. Spreading requires
+pre-choice ratings or returns None. Hard honesty gate: routes requiring
+assertion against evidence are blocked from permissible routes regardless of
+learned relief, raising rationalisation risk/scrutiny instead. In the same
+round belief.py stopped auto-executing trivialise/add-consonant/derogate
+mutations -- routes are measured, belief updates evidence-only.
+Test: ratio motivation 0.89 vs 0.154; induced compliance 0.9 > 0.25 > 0.1,
+null DB equal; misattr motivation 0.9 -> 0 with arousal/ratio unchanged;
+hypocrisy propensity 0.311 vs 0.22; vicarious 0.8 vs 0.133; spreading risk
+0.909 vs 0.0025, no-pre-rating None; honesty gate blocks add_consonant/
+trivialise after relief training, scrutiny 1.317; culture sign flips.

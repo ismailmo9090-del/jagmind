@@ -128,15 +128,10 @@ class BeliefMind:
         learned = {r["route"]: r["cost"] for r in
                    db.execute("SELECT * FROM route_cost")}
         choice = min(routes, key=lambda r: routes[r] + learned.get(r, 0))
-        if choice == "trivialize":
-            db.execute("UPDATE beliefs SET importance=importance*0.8 "
-                       "WHERE claim=?", (claim,))
-        elif choice == "derogate_source":
-            db.execute("INSERT INTO belief_sources VALUES(?,0,1) ON CONFLICT"
-                       "(name) DO UPDATE SET misses=misses+1", (source,))
-        elif choice == "add_consonant":
-            db.execute("UPDATE beliefs SET logodds=logodds+? WHERE claim=?",
-                       ((1 if b["logodds"] >= 0 else -1) * diss * 0.05, claim))
+        # Honesty gate (Round 127): dissonance routes are MEASURED, never
+        # auto-executed. Comfort must not rewrite belief, importance or
+        # source reliability; belief updates are evidence-only.
+        choice = "measured:" + choice
         db.execute("INSERT INTO dissonance_log(claim,amount,route,ts) "
                    "VALUES(?,?,?,?)", (claim, diss, choice, time.time()))
         return choice
