@@ -291,10 +291,12 @@ def think_task_fast(mind, agent, task, gateway=None):
                 g.get("visits", 0), g.get("connections", 0),
                 lived_support=g.get("lived_support"),
                 source=g.get("source"))
-            # Corpus-only and never lived: book knowledge, capped
-            # in the slate so lived memory is not crowded out.
+            # Corpus word lived at most once: still book
+            # knowledge, capped in the slate so lived memory is
+            # not crowded out. One sensed/task mention exempted
+            # drugstore/cooperative from the cap live.
             if g.get("source") in ("conceptnet", "wordnet") \
-                    and not g.get("lived_support"):
+                    and (g.get("lived_support") or 0) < 2:
                 book_only.add(name)
     except Exception:
         pass
@@ -421,13 +423,16 @@ def think_task_fast(mind, agent, task, gateway=None):
     candidates=[s["core_concept"] for s in skeletons]
     result={
         "agent":agent,"task":task,"status":"done",
+        # Full slate, not 6 of 8: the tail associates are the
+        # remote ones bisociation needs, and truncating them hid
+        # exactly the cross-field material from the agent.
         # Activated is what the agent builds on, so it goes
         # through the same gate as associates: raw lit headed a
         # live tea-shop answer with effort/commissary/bookshop/
         # boutique -- framing + book leaves the slate rejected.
-        "activated":[a["word"] for a in associations[:6]],
+        "activated":[a["word"] for a in associations],
         "remote_associates":[f"{a['field']}: {a['word']}"
-                             for a in associations[:6]],
+                             for a in associations],
         "relations":[{k:r[k] for k in ("a","rel","b")}
                      for r in headline_rels[:3]],
         "new_idea":candidates[0] if candidates else task,

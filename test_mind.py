@@ -1213,4 +1213,21 @@ _fc = _Counter(a["field"] for a in _slate6)
 assert len(_slate6) == 8 and _fc["business"] <= 4, _slate6
 assert len(_fc) >= 3, _slate6
 print("field-ceiling OK slate:", [a["word"] for a in _slate6], dict(_fc))
+# One mention is not lived memory: a corpus leaf lived once
+# (drugstore/cooperative live) stays book-capped and ungrounded
+# unless common (degree>=10); lived twice it is memory. The
+# agent-facing activated/remote lists carry the full slate.
+assert not is_grounded("drugstore", "business", support=3,
+                       connections=6, lived_support=1,
+                       source="conceptnet")
+assert is_grounded("drugstore", "business", support=4,
+                   connections=6, lived_support=2,
+                   source="conceptnet")
+assert is_grounded("drugstore", "business", support=3,
+                   connections=6, lived_support=1,
+                   source="lived")
+assert len(_tea16["activated"]) == len(
+    _tea16["inner_state"]["associations"]) == 8, _tea16["activated"]
+assert len(_tea16["remote_associates"]) == 8
+print("one-mention book + full slate OK", _tea16["activated"])
 print("ALL OK")

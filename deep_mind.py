@@ -432,14 +432,16 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             # label put abridge/abolish/abbot on live slates.
             # Book words earn associate status by activation
             # above, never by filling.
-            # Visits do not exempt a book word: associates are
+            # One lived mention does not exempt it either -- a
+            # single sensed headline is not memory. Visits do
+            # not exempt a book word: associates are
             # visited after surfacing, so one stray slate appearance
             # (groom on an exam task, via prepare) made it fill-
             # eligible forever. Only actually living the word
             # (lived_support) turns book knowledge into memory fill.
             if n.get("source") in ("conceptnet", "wordnet") \
                     and n["name"] not in SEED_WORDS \
-                    and not n.get("lived_support"):
+                    and (n.get("lived_support") or 0) < 2:
                 continue
             # Relevant means actually activated, or innate seed
             # vocabulary. Faint activation counts only when the

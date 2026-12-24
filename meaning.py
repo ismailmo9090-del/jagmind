@@ -342,8 +342,16 @@ def is_grounded(name, field, support=0, visits=0, connections=0,
         return True
     if lived_support is None:
         return support >= 2 or (support >= 1 and connections >= 5)
+    # One mention does not convert a corpus leaf into lived
+    # memory: its >=5 neighbours are book links, not contexts it
+    # lived in (drugstore/cooperative slated live after a single
+    # sensed mention). Corpus words need >=2 lived episodes, or
+    # common-concept degree below; lived-source words keep the
+    # one-episode-plus-integration route.
     if lived_support >= 2 or (lived_support >= 1
-                              and connections >= 5):
+                              and connections >= 5
+                              and source not in ("conceptnet",
+                                                 "wordnet")):
         return True
     return (source in ("conceptnet", "wordnet")
             and connections >= 10)
