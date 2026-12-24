@@ -104,6 +104,8 @@ from goal_adjustment import GoalAdjustmentMind
 from embodied import EmbodiedMind
 from group_identity import GroupIdentityMind
 from flexibility import FlexibilityMind
+from place_mind import PlaceMind
+from foraging import ForageMind
 import commonsense
 import explore as explorer
 
@@ -259,6 +261,8 @@ class Mind:
         self.embodied = EmbodiedMind(store.db_path)
         self.group_identity = GroupIdentityMind(store.db_path)
         self.flexibility = FlexibilityMind(store.db_path)
+        self.place = PlaceMind(store.db_path)
+        self.foraging = ForageMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1210,6 +1214,8 @@ class Mind:
             "embodied": self.embodied.stats(),
             "group_identity": self.group_identity.stats(),
             "flexibility": self.flexibility.stats(),
+            "place": self.place.stats(),
+            "foraging": self.foraging.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

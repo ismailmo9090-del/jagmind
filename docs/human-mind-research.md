@@ -1308,3 +1308,60 @@ cheaper than low-switch context (LWPS), perseverates after 2 failures then
 shifts after 8. One honest fix during testing: mere recency (activation)
 must not keep a zero-support set chosen — activation is weighted by support
 and accumulated failure evidence pushes against staying.
+
+## Round 97 — Place attachment, home & territoriality (place_mind.py)
+
+Place identity (place as part of self-definition) and place dependence
+(place functionally supports goals better than alternatives) are dissociable
+bonds that learn at different rates; dependence is inherently relative and
+falls when a better alternative appears without the place changing. Length
+of residence and local social ties are the strongest predictors. Favourite
+places are self-regulation tools sought under threat/fatigue (attention
+restoration: being-away, soft fascination, extent, compatibility; safety
+gates it). Territoriality is claim/mark/defend, mostly preventive marking.
+Displacement grief and solastalgia (distress while still home because home
+transformed) are distinct; a better replacement does not cure loss of the
+old place. Collective efficacy gates stewardship. Digital places bond
+through the same machinery.
+
+Implemented: separate EMA traces (identity slow/familiarity-gated,
+dependence fast, security asymmetric — lost fast, earned slowly); home
+derived by argmax, never labelled; need-priced seek() (threat->secure
+place, fatigue->restorative, goal-need->dependent place, so the useless
+loved place wins under threat and the alien useful place wins on goals);
+comfort generalises to similar unseen places via similarity + zero-start
+feature weights while identity/familiarity stay exactly 0; marking/
+investment, intrusion defence bid, cohesion-gated stewardship;
+change() (solastalgia) and lose() (displacement) never rewrite identity;
+searching relearns via return-expectation while the bond persists.
+
+## Round 98 — Information foraging & attention economy (foraging.py)
+
+Pirolli & Card: maximise valuable-information rate per cost via patch
+models, information scent (proximal cues judged before committing) and
+diet models; enrichment invests now to lower future cost. Marginal value
+theorem: leave a depleting patch when marginal rate falls to the
+environment average including travel; humans also use giving-up time and
+overstay. Diet breadth: include a type iff profitability E/h beats the
+higher-ranked diet rate — zero-one rule, independence from own abundance,
+specialise in rich times, generalise in scarcity. Information utility =
+instrumental + hedonic + cognitive (Sharot & Sunstein); people avoid free
+useful information when beliefs are painful (ostrich effect). Novelty acts
+like a reward bonus and must not be booked as yield. Non-depleting feeds
+never signal "leave", so stopping must come from the forager's own
+budget/friction.
+
+Implemented: patches with depletion/marginal rate/travel cost and
+background opportunity rate; should_leave by MVT or learned giving-up
+time; zero-start learned scent cue weights; diet() with profitability
+ranking; utility weights learned from downstream outcomes (instrumental
+anchored at 1); novelty bonus capped at half the background rate, never
+recorded as yield; adaptive satisficing aspiration; enrichment decision;
+structural guardrails — precommitted budget the hot state cannot raise,
+friction escalating per dry check, cooldown after dry+negative streaks
+(cool gate armed at creation), avoidance debt forcing a bounded check so
+avoidance cannot starve high-stakes information. Tests: MVT rich/poor
+reversal, depleting patch, giving-up time, diet own-abundance
+independence + scarcity generalisation, scent learning, utility weights
+recovered from zero, ostrich avoid/avoid/seek_bounded, cooldown stop,
+hot budget raise rejected, aspiration adaptation, enrichment.
