@@ -5,7 +5,7 @@ evidence, mind's own idea skeletons, deep feelings, warnings.
 Provenance stored so feedback adjusts the exact links used."""
 import threading
 from predict import words_of
-from meaning import field_weight, is_junk
+from meaning import field_weight, is_junk, is_grounded
 import deep_mind
 
 def _timed(fn, seconds, default=None):
@@ -76,8 +76,13 @@ def think_task_fast(mind, agent, task, gateway=None):
     for r in rels:
         rel_by_word.setdefault(r["a"],[]).append(r)
         rel_by_word.setdefault(r["b"],[]).append(r)
+    grounded_of={n["name"]: is_grounded(
+        n["name"], n.get("field","general"), n.get("support",0),
+        n.get("visits",0), n.get("connections",0))
+        for n in graph["nodes"]}
     associations=deep_mind.build_associations(
-        lit,graph["nodes"],field_of,rel_by_word,paths,sem_from,target=8)
+        lit,graph["nodes"],field_of,rel_by_word,paths,sem_from,target=8,
+        grounded_of=grounded_of)
     root=deep_mind.problem_root(task,words,associations)
     memories=deep_mind.activated_memories(store,task,words,act)
     skeletons=deep_mind.idea_skeletons(task,words,root,associations,

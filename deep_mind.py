@@ -9,7 +9,7 @@ named constraint. Every claim cites its evidence (path, relation,
 episode) so the agent can see WHY, not just four words.
 """
 import re, time
-from meaning import is_junk
+from meaning import is_junk, is_grounded
 
 # generic human-need lexicon (not domain answers): task words -> need
 NEED_WORDS = {
@@ -113,7 +113,7 @@ def activated_memories(store, task, words, act, limit=3):
 META = {"variation","example","test","bench","sample"}
 
 def build_associations(lit, fill_nodes, field_of, rel_by_word,
-                       paths, sem_from, target=12):
+                       paths, sem_from, target=12, grounded_of=None):
     """8-12 diverse associations, each with relation + evidence."""
     out, per_field = [], {}
     def add(word, field, strength, why):
@@ -130,6 +130,8 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         per_field[field] = per_field.get(field, 0) + 1
     max_act = max([a for a, w in lit] + [1.0])
     for a, w in lit:
+        if grounded_of is not None and not grounded_of.get(w, False):
+            continue  # weak one-off trace: lit, but not idea material
         f = field_of.get(w, "general")
         if per_field.get(f, 0) >= 3 or f == "world":
             continue
@@ -156,16 +158,24 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         jitter = int(hashlib.md5((seed + "|" + name).encode())
                      .hexdigest()[:6], 16) / 0xFFFFFF
         score = (0.45 * (n.get("field") in lit_fields)
-                 + 0.25 * min(n.get("novelty", 0.5), 1.0)
+                 + 0.30 * min(n.get("support", 0), 4) / 4
                  + 0.20 * min(n.get("connections", 0), 8) / 8
+                 + 0.10 * min(n.get("novelty", 0.5), 1.0)
                  - 0.15 * min(n.get("visits", 0), 20) / 20
-                 + 0.35 * jitter)
+                 + 0.55 * jitter)
         return -score
     fill = sorted(fill_nodes, key=fill_key)
-    for cap in (3, 6):  # cold memory fill, honest low strength
+    # Grounded concepts first; only a truly cold memory may relax to
+    # weak traces (never to junk), so ideas are built on lived words.
+    for grounded_only in (True, False):
+     for cap in (3, 6):
         for n in fill:
             f = n.get("field", "general")
             if f in ("world", "name") or per_field.get(f, 0) >= cap:
+                continue
+            if grounded_only and not is_grounded(
+                    n["name"], f, n.get("support", 0),
+                    n.get("visits", 0), n.get("connections", 0)):
                 continue
             add(n["name"], f, 0.18,
                 f"grounded {f} memory; distant on purpose, no path yet")
@@ -270,7 +280,7 @@ def idea_skeletons(task, words, root, associations, memories,
     out = []
     # 1) bisociation: transfer remote structure onto the task
     used_fields = set()
-    for a in associations:
+    for a in sorted(associations, key=lambda x: -x["strength"]):
         if len(out) >= 2:
             break
         if a["field"] in used_fields or a["word"] in ADJ:
@@ -347,7 +357,8 @@ def idea_skeletons(task, words, root, associations, memories,
     })
     # 4) recombination of two distant associates
     if len(associations) >= 2:
-        a, b = associations[0], associations[-1]
+        ranked = sorted(associations, key=lambda x: -x["strength"])
+        a, b = ranked[0], ranked[-1]
         out.append({
             "method": "recombination",
             "core_concept": f"'{a['word']}' x '{b['word']}': two loops, one offer",

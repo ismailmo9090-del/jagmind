@@ -16,7 +16,7 @@ FIELD_WEIGHT = {"life": 1.45, "feelings": 1.4, "education": 1.4,
                 "business": 1.15, "general": 1.0, "art": 1.0,
                 "sport": 0.9, "tech": 0.9, "science": 1.0,
                 "world": 0.32, "name": 0.08}
-JUNK_FIELDS = {"name"}
+JUNK_FIELDS = {"name", "chunk", "coined"}
 # Function/meta words carry no meaning; they must never become
 # associates or PPMI contexts (junk like "because", "variation").
 META_WORDS = {"variation","example","test","bench","sample","therefore",
@@ -28,9 +28,24 @@ def field_weight(field):
     return FIELD_WEIGHT.get(field or "general", 1.0)
 
 def is_junk(name, field):
-    return field in JUNK_FIELDS or (field == "world" and len(name) > 2
-                                    and name not in
-                                    {"world", "people", "water", "food"})
+    if field in JUNK_FIELDS or is_meta(name):
+        return True
+    if not name.replace("-", "").isalpha():
+        return True  # chunk artefacts like "finally+letting"
+    return (field == "world" and len(name) > 2
+            and name not in {"world", "people", "water", "food"})
+
+# Innate/seed fields are grounded by construction. Everything else
+# must earn associate status: seen in >=2 episodes, used >=2 times,
+# or integrated into >=3 links. A word sensed once (random Wikipedia
+# "crete/debut/ending" tagged education, novelty 0.9) is a weak trace,
+# not a concept the mind may build ideas on.
+SEED_FIELDS = {"life", "feelings", "mind"}
+def is_grounded(name, field, support=0, visits=0, connections=0):
+    if is_junk(name, field):
+        return False
+    return (field in SEED_FIELDS or support >= 2 or visits >= 2
+            or connections >= 3)
 
 def build_ppmi(episodes_words, edges, window=4, top=48):
     """PPMI vectors: word -> {context: ppmi}. Episodes give sentence

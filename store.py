@@ -190,8 +190,18 @@ class Store:
     def graph(self, limit=220):
         nodes = [dict(r) for r in self.db.execute(
             "SELECT name, field, novelty, visits, created, last_used "
-            "FROM nodes ORDER BY visits DESC, novelty DESC LIMIT ?",
+            "FROM nodes ORDER BY visits DESC, created ASC LIMIT ?",
             (limit,)).fetchall()]
+        # Episode support: in how many distinct episodes a word was
+        # actually lived. One-off sensed words stay weak traces.
+        from collections import Counter
+        support = Counter()
+        for r in self.db.execute(
+                "SELECT words FROM episodes ORDER BY id DESC LIMIT 800"):
+            for w in set(json.loads(r["words"] or "[]")):
+                support[w] += 1
+        for n in nodes:
+            n["support"] = support.get(n["name"], 0)
         names = {n["name"] for n in nodes}
         edges = []
         for r in self.db.execute("SELECT a,b,weight FROM edges WHERE a<b"):

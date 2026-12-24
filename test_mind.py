@@ -46,5 +46,21 @@ assert any(r[1]=="cause" for r in extract_relations(
     "trust grows when people keep promises so friends feel safe"))
 print("meaning OK recall",b["semantic_recall_at_5"],
       "assoc overlap",round(sum(_over)/len(_over),2))
+# polluted-memory regression: one-off sensed words + chunk artefacts
+# must never become associates or idea material; recurring words may
+mind.observe("Crete debut album ending studio musician released songs",
+             source="knowledge")
+mind.store.add_node("finally+letting", field="chunk", novelty=0.95)
+mind.store.link("finally+letting", "curiosity", 2.0)
+for _ in range(3):
+    mind.observe("customers return when tea tastes warm and welcome",
+                 source="agent")
+r2 = think_task_fast(mind, "test",
+                     "improve a small tea shop with low budget")
+_words2 = [a["word"] for a in r2["inner_state"]["associations"]]
+assert not ({"crete", "debut", "ending", "finally+letting"} & set(_words2)), _words2
+assert all("crete" not in c and "finally" not in c
+           for c in r2["candidates"]), r2["candidates"]
+print("groundedness OK", _words2)
 print("deep inner_state OK", len(_json.dumps(r)), "bytes")
 print("ALL OK")
