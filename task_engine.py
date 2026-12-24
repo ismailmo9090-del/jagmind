@@ -347,7 +347,8 @@ def think_task_fast(mind, agent, task, gateway=None):
     # them it inverted the same hand-written causes every time.
     try:
         failures=store.negative_markers(
-            words+[a["word"] for a in associations],limit=2)
+            words+[a["word"] for a in associations],limit=2,
+            anchor_words=words)
     except Exception:
         failures=[]
     skeletons=deep_mind.idea_skeletons(task,words,root,associations,

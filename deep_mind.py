@@ -750,6 +750,33 @@ def _bisociation_core(w, f, rels, source, root, who):
     return f"Make '{w}' ({f}) the engine, not '{root['object']}'"
 
 
+def _structure_label(w, rels, source):
+    """Short name for the structure a word brings, from its own
+    lived arrow -- so a recombination core says what is actually
+    being joined, not 'two loops, one offer' for every pair."""
+    if source == "relation":
+        for r in rels or []:
+            a, rel, b = r.get("a"), r.get("rel"), r.get("b")
+            if w not in (a, b) or not (is_concept(a)
+                                       and is_concept(b)):
+                continue
+            other = b if a == w else a
+            if rel == "cause" and a == w:
+                return f"the '{w}' trigger"
+            if rel == "cause":
+                return f"the '{a}' trigger for '{w}'"
+            if rel == "similar":
+                return f"the '{other}' pattern moved to '{w}'"
+            if rel == "opposite":
+                return f"'{w}' held against '{other}'"
+            if rel == "part":
+                return f"'{w}' embedded in '{other}'"
+            if rel == "property":
+                return f"'{other}' as proof of '{w}'"
+    if source == "memory":
+        return f"the lived '{w}' pattern"
+    return f"the '{w}' loop (weak prior)"
+
 def idea_skeletons(task, words, root, associations, memories,
                    rel_by_word, method_bias=None, failures=None):
     who = _beneficiary(words)
@@ -927,9 +954,14 @@ def idea_skeletons(task, words, root, associations, memories,
                                     rel_by_word.get(x["word"]) or [],
                                     mem)
         sa, src_a = _struct(a); sb, src_b = _struct(b)
+        la = _structure_label(a["word"],
+                              rel_by_word.get(a["word"]) or [], src_a)
+        lb = _structure_label(b["word"],
+                              rel_by_word.get(b["word"]) or [], src_b)
         out.append({
             "method": "recombination",
-            "core_concept": f"'{a['word']}' x '{b['word']}': two loops, one offer",
+            "core_concept": _clip(
+                f"Join {la} with {lb} for {who}", 110),
             "mechanism": _clip(
                 f"Combine [{sa}] with [{sb}]: '{a['word']}' brings "
                 f"{who} in, '{b['word']}' gives them a reason to "
@@ -937,9 +969,12 @@ def idea_skeletons(task, words, root, associations, memories,
             "structure_source": (src_a if src_a == src_b else
                                  f"{src_a}+{src_b}"),
             "who_it_serves": who,
-            "why_it_works": (f"Attraction without return dies; return "
-                             f"without attraction starves. Together they "
-                             f"feed {need} every cycle."),
+            "why_it_works": _clip(
+                f"{la.capitalize()} brings {who} in through "
+                f"'{a['word']}' ({a['field']}); {lb} gives them a "
+                f"reason to return through '{b['word']}' "
+                f"({b['field']}). Either alone starves; together "
+                f"they feed {need} every cycle.", 190),
             "first_step": f"Prototype both loops on paper; test the return loop first with 5 {who}.",
             "risk": "Two loops can confuse; keep one visible promise.",
             **_scores((a["strength"] + b["strength"]) / 2, a["field"],

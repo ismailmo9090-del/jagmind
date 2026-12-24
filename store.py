@@ -647,18 +647,48 @@ class Store:
             if chain & ws:
                 total+=r["outcome"]*len(chain&ws)/max(1,len(chain)); n+=1
         return round(max(-.2,min(.2,total/max(1,n)*.2)),3) if n else 0.0
-    def negative_markers(self, words, limit=3):
-        """Past failures (somatic markers) touching these words."""
-        ws = set(words); out = []
+    def negative_markers(self, words, limit=3, anchor_words=None):
+        """Past failures relevant to this task, domain-anchored.
+
+        Any-overlap matching let a marker surface on one stray chain
+        word: an unrelated failed thought was quoted as this task's
+        failure memory because a single associate (or one hub word
+        in a long chain) happened to match. Relevance is earned:
+        a specific task word counts 2, a specific associate 1, seed
+        hub words half that, and a lone match inside a long chain
+        is diluted away. Score >= 2 to qualify; best first."""
+        from meaning import SEED_WORDS
+        ws = {str(w).lower() for w in words}
+        anchor = ({str(w).lower() for w in anchor_words}
+                  if anchor_words is not None else ws)
         rows = self.db.execute(
             "SELECT thought,chain,outcome FROM somatic_markers "
             "WHERE outcome<0 ORDER BY id DESC LIMIT 100").fetchall()
+        scored = []
         for r in rows:
-            if set(json.loads(r["chain"] or "[]")) & ws:
-                out.append(dict(r))
-            if len(out) >= limit:
-                break
-        return out
+            chain = [str(w).lower() for w in
+                     json.loads(r["chain"] or "[]")]
+            matched = sorted(set(chain) & ws)
+            if not matched:
+                continue
+            score = 0.0
+            for w in matched:
+                base = 2.0 if w in anchor else 1.0
+                if w in SEED_WORDS:
+                    base *= 0.5
+                score += base
+            # one match in a long chain is a coincidence, not a
+            # shared domain, however specific that word looks
+            if len(matched) == 1 and len(set(chain)) > 3:
+                score *= 3.0 / len(set(chain))
+            if score < 2.0:
+                continue
+            d = dict(r)
+            d["matched_words"] = matched
+            d["relevance"] = round(score, 3)
+            scored.append(d)
+        scored.sort(key=lambda d: (-d["relevance"], d["outcome"]))
+        return scored[:limit]
     def episode_count(self):
         return self.db.execute("SELECT COUNT(*) c FROM episodes").fetchone()["c"]
 

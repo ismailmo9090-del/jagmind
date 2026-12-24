@@ -525,6 +525,34 @@ assert {x["method"] for x in _sk2} >= \
     {"bisociation", "inversion", "constraint-relax"}, _sk2
 print("inversion evidence OK", _inv_live["core_concept"], "|",
       _inv_prior["core_concept"])
+# failure memory must be domain-anchored: one stray chain word
+# (associate, hub, or diluted in a long chain) is not relevance.
+_ms = Store(tempfile.mktemp(suffix=".db"))
+_ms.add_marker("unrelated attempt failed", ["confidence", "attempt",
+               "words", "template", "fourth", "build"], "seek", -1.0)
+_ms.add_marker("coupons crowds never returned",
+               ["coupons", "customers", "crowds"], "care", -1.0)
+_ms.add_marker("hub only", ["trust", "care"], "care", -1.0)
+_q = ["exam", "confidence", "trust", "care", "customers"]
+assert _ms.negative_markers(_q, anchor_words=["exam", "confidence"]) \
+    == [], _ms.negative_markers(_q, anchor_words=["exam", "confidence"])
+_hit = _ms.negative_markers(_q, anchor_words=["customers", "shop"])
+assert [m["thought"] for m in _hit] == \
+    ["coupons crowds never returned"], _hit
+assert _hit[0]["matched_words"] == ["customers"] \
+    and _hit[0]["relevance"] >= 2.0, _hit
+# two specific associates qualify without any task-word match
+_ms.add_marker("market rain spoiled stock", ["market", "rain", "stock"],
+               "safety", -0.8)
+assert any(m["thought"].startswith("market rain") for m in
+           _ms.negative_markers(["shop"] + ["market", "rain"],
+                                anchor_words=["shop"]))
+# recombination core names the joined structures, not a frame
+_rec = [x for x in _sk_inv if x["method"] == "recombination"]
+assert _rec and "two loops, one offer" not in _rec[0]["core_concept"], _rec
+assert _rec[0]["core_concept"].startswith("Join "), _rec
+print("marker anchoring + recombination core OK",
+      _rec[0]["core_concept"])
 # closed-class function words are grammar, not concepts: "does" was a
 # live associate. They must not be concepts, nodes, or learned words.
 from predict import words_of as _words_of
