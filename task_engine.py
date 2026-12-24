@@ -59,7 +59,9 @@ def think_task_fast(mind, agent, task, gateway=None):
     framing={w for c in deep_mind.constraint_phrases(task)
              for w in c.split()}
     def seed_weight(w):
-        return 0.3 if w in framing or w.rstrip("s") in framing else 1.0
+        # 0.1 stays under the 0.12 spreading threshold: at 0.3
+        # budget's graph neighbours (customers/earn) still lit.
+        return 0.1 if w in framing or w.rstrip("s") in framing else 1.0
     seeds=seeds+[w+"s" for w in seeds]
     act={w:seed_weight(w) for w in seeds}
     paths={w:[w] for w in seeds}
