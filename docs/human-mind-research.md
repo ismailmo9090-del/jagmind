@@ -788,3 +788,16 @@ pleasure/interest/awe/dread channels, exposure satiation curve,
 learned novelty/complexity optimum moved by revealed preference.
 Test: familiar wins pleasure, novel-resolvable wins interest,
 optimum shifted with rewarded dwell.
+
+## Round 30 (2026-12-24): dreams
+
+Research: continuity of concerns (Domhoff); threat simulation
+plausible unproven (Revonsuo); REM separates content from charge
+(Walker); NEXTUP weak-association exploration.
+
+Implemented (`dreams.py`, status `dreams`): episode charge tagged
+from valence/arousal/surprise; dream anchor chosen by charge and
+concern over recency; scene recombined from lived fragments;
+charge depotentiates while memory strength grows; dream stored
+is_real=0, never inserted as episode.
+Test: charged anchor selected, charge fell, episode count unchanged.
