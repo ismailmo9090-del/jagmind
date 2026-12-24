@@ -89,6 +89,8 @@ from attribution import AttributionMind
 from risk_perception import RiskPerceptionMind
 from mind_wandering import MindWanderingMind
 from granularity import GranularityMind
+from escalation import EscalationMind
+from autobiographical import AutobiographicalMind
 import commonsense
 import explore as explorer
 
@@ -229,6 +231,8 @@ class Mind:
         self.risk_perception = RiskPerceptionMind(store.db_path)
         self.mind_wandering = MindWanderingMind(store.db_path)
         self.granularity = GranularityMind(store.db_path)
+        self.escalation = EscalationMind(store.db_path)
+        self.autobiographical = AutobiographicalMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1165,6 +1169,8 @@ class Mind:
             "risk_perception": self.risk_perception.stats(),
             "mind_wandering": self.mind_wandering.stats(),
             "granularity": self.granularity.stats(),
+            "escalation": self.escalation.stats(),
+            "autobiographical": self.autobiographical.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

@@ -1232,3 +1232,9 @@ Decoupling/awareness/intent orthogonal, self-caught accumulator vs probe zoning,
 
 ## Round 81 — Emotional granularity
 Numeric prototypes pattern vs intensity, neg/pos separate, outcome-gated splits, labeling dampening learned both valences, granularity benefit, deficit metric. Test PASS.
+
+## Round 82 — Escalation of commitment and sunk cost
+Forward value vs learned bias pull, justify/complete/ambiguity/endow/spread separable, de-escalation features, immutable choice record, regret calibration. Test PASS.
+
+## Round 83 — Autobiographical memory
+Period/general/specific hierarchy emergent, generative vs direct retrieval, overgeneral truncation, self-defining, function utilities, fading affect bias learned. Test PASS.
