@@ -368,6 +368,27 @@ class AgentTaskIn(BaseModel):
     agent: str = "agent"
     task: str
 
+@app.get("/agent/task")
+def agent_task_get(agent: str = "agent", task: str = ""):
+    """GET version: many agents (Sarvam etc.) can only fetch GET.
+    Same mind, same thinking, reachable by a plain URL."""
+    if not task:
+        return {"error": "task query parameter required",
+                "example": "/agent/task?agent=Sarvam&task=your+task+here"}
+    result = think_task(mind, agent, task, gateway)
+    _snap_save(store.db_path)
+    return result
+
+@app.get("/agent/report")
+def agent_report_get(agent: str = "agent", power: str = "",
+                     result: str = "", worked: bool = True):
+    mind.observe(f"{power} -> {result}", person=agent,
+                 source="agent-report")
+    gateway.log(agent, "report", "agent->mind", question="",
+                answer=result, power=power,
+                meta={"worked": worked, "via": "GET"})
+    return {"ok": True, "mind_says": "noted, I will remember this"}
+
 @app.post("/agent/task")
 def agent_task(body: AgentTaskIn):
     """Main part: agent brings work, mind breaks it down, connects
