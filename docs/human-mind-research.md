@@ -349,3 +349,32 @@ Test (fresh DB): 15 high-error beats drained reserve to 0, valence
 -0.49, needs_rest true; rest restored reserve 0.66 with no positive
 input; solving after stall spiked valence 0.90, identical repeat
 solve went flat/negative. Live ticks + status integration pass.
+
+## Round 7 (2026-12-24): episodic scenes / constructive simulation
+
+Research: remembering and future-imagining are one system
+(Tulving's autonoesis; Buckner & Carroll core network). Scene
+construction is the shared operation: hippocampus binds elements
+into a coherent spatial/contextual scaffold (Hassabis, Kumaran &
+Maguire 2007); hippocampal amnesics imagine fragmented, incoherent
+scenes (Hassabis & Maguire 2007). Episodic details are stored
+extractable so they can recombine into novel futures (Schacter &
+Addis constructive episodic simulation); schema activates first,
+details second (McCormick et al. 2018); near events are more vivid
+than distant ones; repeated imagining raises plausibility, a
+source-monitoring hazard.
+
+Implemented (`scenes.py`, workspace bid `scene`, status `scenes`):
+fragments only from lived episodes; one anchor context enforces
+coherence; members recombine across different episodes scored by
+cue relevance + shared context + novelty - binding conflict, capped
+by the 4-chunk working-memory limit; coherence/vividness/
+plausibility (1 - predictor surprise)/affect forecast measured, not
+assigned; vividness and affect damp with temporal distance;
+provenance stored, is_real=0 forever, simulations never merge into
+episodes. Output is the structured scene plus members' own lived
+spans — no sentence frames.
+
+Test (fresh DB): three lived episodes recombined into one scene
+(3 episodes, coherence 0.57), near-future vividness 0.59 > far 0.32,
+is_real=0. Live ticks pass.

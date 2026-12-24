@@ -15,6 +15,7 @@ from reconstruct import ReconstructiveMemory
 from narrative import NarrativeIdentity
 from attachment import Attachment
 from core_affect import CoreAffect
+from scenes import SceneBuilder
 import commonsense
 import explore as explorer
 
@@ -81,6 +82,7 @@ class Mind:
         self.narrative = NarrativeIdentity(store.db_path)
         self.attachment = Attachment(store.db_path)
         self.core_affect = CoreAffect(store.db_path)
+        self.scenes = SceneBuilder(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -544,6 +546,8 @@ class Mind:
                  "novelty": 0.85, "affect": affect, "relevance": 0.5},
                 {"name": "own", "drive": 0.55, "novelty": 0.5,
                  "affect": affect, "relevance": 0.7},
+                {"name": "scene", "drive": 0.55, "novelty": 0.75,
+                 "affect": affect, "relevance": 0.65},
                 {"name": "imagine", "drive": 0.5, "novelty": 0.8,
                  "affect": affect, "relevance": 0.45},
                 {"name": "reflect", "drive": connection_hunger,
@@ -574,6 +578,7 @@ class Mind:
                       "build": "building a new connection",
                       "own": "lost in its own thought",
                       "imagine": "imagining something that does not exist yet",
+                      "scene": "constructing a scene that has not happened",
                       "reflect": "thinking about someone it knows",
                       "gratitude": "feeling grateful",
                       "incubate": "an old problem suddenly feels clearer",
@@ -589,6 +594,8 @@ class Mind:
                 result = self.coin_new_word()
             elif activity_name == "build":
                 result = self.build_new_link()
+            elif activity_name == "scene":
+                result = self.imagine_scene()
             elif activity_name == "imagine":
                 result = self.imagine()
             elif activity_name == "reflect":
@@ -635,6 +642,20 @@ class Mind:
                              {"activity": activity, "ts": time.time()})
         return {"activity": activity, "result": result}
 
+
+    @_serialized
+    def imagine_scene(self, cue=None, temporal_distance=0.3):
+        if not cue:
+            focus = [f["item"] for f in self.cognition.focus()]
+            cue = focus[:3] or ["world"]
+        result = self.scenes.construct(
+            self.store, self.predictor, cue,
+            valence=self.core_affect.state()["valence"],
+            temporal_distance=temporal_distance)
+        if result.get("scene_id"):
+            self.store.save_thought("scene", result["thought"],
+                                    result["coherence"], cue)
+        return result
 
     @_serialized
     def incubate_revisit(self):
@@ -857,6 +878,7 @@ class Mind:
             "conscious": self.workspace.conscious,
             "cognition": self.cognition.stats(),
             "core_affect": self.core_affect.stats(),
+            "scenes": self.scenes.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
