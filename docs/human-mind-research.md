@@ -2584,3 +2584,18 @@ integrated=separated=0.5 exact while split feature 0 vs 6.83; trained
 transfer integrated 0.971 > separated 0.132; intrinsic 2.0 -> 0.215
 after schema mean 0.893; Pareto integrated only. 174 files,
 /status 174 keys.
+
+## Round 162 — Willpower belief / ego depletion (2026-12-24)
+Research: multilab replications d=0.04-0.10, medium resource tank
+unsupported, belief moderation weak in preregistered work, field
+nonlimited associations correlational, cultural reverse-depletion
+without preset licence; process/opportunity-cost models better
+primitives. Implemented willpower_belief.py (wlb_): learned sequential
+carryover forecaster only -- opaque integer features with pairwise
+products, performance-delta and cost heads separate zero-start, no
+capacity gate, no mindset labels, calibration MAE with counts.
+Test: fresh forecast exactly 0; negative carryover learned -0.4/cost
+0.3, reverse energizing +0.4 in fresh DB proving no limited preset;
+interaction feature rescues delta -0.4 -> 0.0; cost/performance
+dissociation cost 0.5 delta exactly 0.0; replay determinism exact.
+175 files, /status 175 keys.
