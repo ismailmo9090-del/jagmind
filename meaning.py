@@ -8,7 +8,7 @@ neighbours. Relations are extracted from lived text patterns
 import math, re
 from collections import Counter, defaultdict
 from predict import words_of, STOP as _PRED_STOP
-from pos_lexicon import NON_NOUN
+from pos_lexicon import NON_NOUN, PROPER_ONLY
 
 # Field priors for activation: everyday grounded concepts up,
 # news/world names down. Junk = proper names + world-news nodes.
@@ -243,12 +243,28 @@ def is_concept(word):
             and not (bases & SEED_WORDS) \
             and word not in _ING_NOUNS:
         return False
-    # Period adverbs describe when, they name nothing: "monthly"
-    # slated on a farm task (a monthly magazine is a noun sense);
-    # month/week/year/hour themselves are the concepts.
-    if word in ("monthly", "weekly", "yearly", "hourly"):
+    # Period adverbs/adjectives describe when, they name nothing:
+    # "monthly" and "annual" slated on farm tasks (a monthly
+    # magazine / annual plant is a noun sense, but the word the
+    # mind met was the period modifier); month/week/year/season
+    # themselves are the concepts.
+    if word in ("monthly", "weekly", "yearly", "hourly",
+                "annual", "annually", "seasonal", "quarterly"):
         return False
     return True
+
+def is_name_only(word):
+    """A proper name with no common-noun sense (pos_lexicon
+    PROPER_ONLY: utah/texas/london). It may seed and carry
+    activation -- a task about India should light its neighbours
+    -- but it is never slate material or quoted structure: an
+    idea is built around a concept, not a place/person name the
+    book happened to link in. Lexicon words (banks, fields --
+    surnames that are everyday nouns) and seed words stay
+    concepts; turkey/china/march have lowercase senses in
+    WordNet and never enter the set."""
+    return (word in PROPER_ONLY and word not in FIELD_LEXICON
+            and word not in SEED_WORDS)
 
 _ING_NOUNS = {"meeting", "drawing", "cooking", "housing",
               "opening", "beginning", "lightning", "wedding",

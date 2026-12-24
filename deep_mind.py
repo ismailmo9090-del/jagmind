@@ -10,7 +10,8 @@ episode) so the agent can see WHY, not just four words.
 """
 import re, time
 from meaning import (is_junk, is_grounded, is_concept, same_variant,
-                     SEED_FIELDS, SEED_WORDS, REQUEST_SOURCES)
+                     is_name_only, SEED_FIELDS, SEED_WORDS,
+                     REQUEST_SOURCES)
 
 # generic human-need lexicon (not domain answers): task words -> need
 NEED_WORDS = {
@@ -244,7 +245,11 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             return
         if word in FRAMING_WORDS or word.rstrip("s") in FRAMING_WORDS:
             return
-        if word in META or not is_concept(word) or is_junk(word, field):
+        # Proper-only book names (utah beside farming) traverse
+        # and seed, but never slate: idea material is a concept,
+        # not a place the corpus linked in.
+        if word in META or not is_concept(word) \
+                or is_junk(word, field) or is_name_only(word):
             return
         # One concept, one slot, whichever pass reaches it first:
         # lit farmer + fill farmers (and crop+crops) both slated
@@ -674,9 +679,14 @@ def is_tautological_containment(r, task_words):
                for t in task_words or ())
 
 def is_structure_rel(r):
+    # A name endpoint is placement trivia, not transferable
+    # structure ("farm --location--> utah" teaches a skeleton
+    # nothing it can stage elsewhere).
     return (r.get("rel") not in VAGUE_RELS
             and is_concept(r.get("a") or "")
-            and is_concept(r.get("b") or ""))
+            and is_concept(r.get("b") or "")
+            and not is_name_only(r.get("a") or "")
+            and not is_name_only(r.get("b") or ""))
 
 def _usable_rels(w, rels, task_words=()):
     """Structure relations touching w, lived before book, then
@@ -854,7 +864,9 @@ def _failure_causes(words, root, associations, rel_by_word,
         for r in rel_by_word.get(w) or []:
             key = (r.get("a"), r.get("rel"), r.get("b"))
             if key not in rseen and is_concept(r.get("a", "")) \
-                    and is_concept(r.get("b", "")):
+                    and is_concept(r.get("b", "")) \
+                    and not is_name_only(r.get("a", "")) \
+                    and not is_name_only(r.get("b", "")):
                 rseen.add(key); rels.append(r)
     rels.sort(key=lambda r: _REL_TIER[rel_source(r)])
     for r in rels:  # harmful arrow: a leads to a bad outcome

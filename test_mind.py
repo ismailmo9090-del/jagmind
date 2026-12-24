@@ -1366,4 +1366,49 @@ assert _dm._beneficiary(["children"]) == "children"
 assert _dm._beneficiary(["exam"]) == "people"
 assert _dm._beneficiary(["customers"]) == "customers"
 print("process-form + beneficiary OK")
+# Proper-only book names + period adjectives (live farm slate:
+# utah, annual). A name may seed/traverse (is_concept stays True,
+# so a task about India lights neighbours) but never slates or
+# quotes as structure; everyday nouns that are also surnames
+# (banks, fields) and words with lowercase senses (turkey, china,
+# march) stay slateable. Period modifiers name nothing; the
+# period nouns do.
+from meaning import is_name_only as _is_name
+assert _is_name("utah") and _is_name("texas") \
+    and _is_name("london") and _is_name("india")
+assert not _is_name("banks") and not _is_name("fields")
+assert not _is_name("turkey") and not _is_name("china") \
+    and not _is_name("march") and not _is_name("farm")
+assert _is_concept("india") and _is_concept("utah")
+assert not _is_concept("annual") and not _is_concept("seasonal") \
+    and not _is_concept("quarterly") and not _is_concept("annually")
+assert _is_concept("year") and _is_concept("season") \
+    and _is_concept("month")
+assert not _dm.is_structure_rel(
+    {"a": "farm", "rel": "location", "b": "utah"})
+assert _dm.is_structure_rel(
+    {"a": "farm", "rel": "location", "b": "countryside"})
+_name_lit = [(0.95, "utah"), (0.9, "annual"), (0.85, "countryside"),
+             (0.8, "weather"), (0.75, "farmer")]
+_name_fields = {"utah": "life", "annual": "life",
+                "countryside": "nature", "weather": "nature",
+                "farmer": "nature", "trust": "feelings",
+                "talk": "life", "friends": "life",
+                "morning": "life", "care": "feelings"}
+_name_fill = [{"name": w, "field": _name_fields[w], "support": 4,
+               "visits": 0, "connections": 4, "novelty": 0.3,
+               "lived_support": 4, "source": "lived"}
+              for w in ("trust", "talk", "friends", "morning",
+                        "care")]
+_slate10 = _dm.build_associations(
+    _name_lit, _name_fill, _name_fields, {}, {}, {}, target=8,
+    grounded_of={w: True for _, w in _name_lit},
+    task_fields={"nature"},
+    act={**{w: a for a, w in _name_lit},
+         **{n["name"]: 0.3 for n in _name_fill}})
+_w10 = [a["word"] for a in _slate10]
+assert len(_w10) == 8 and "utah" not in _w10 \
+    and "annual" not in _w10, _w10
+assert {"countryside", "weather", "farmer"} <= set(_w10), _w10
+print("proper-name + period-adjective slate OK:", _w10)
 print("ALL OK")

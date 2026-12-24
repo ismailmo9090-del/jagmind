@@ -43,7 +43,7 @@ def run(ticks=500,db=None):
     return out
 def _meaning_metrics(mind):
     from task_engine import think_task_fast
-    from meaning import is_junk
+    from meaning import is_junk, is_name_only, is_concept
     mind.store.rebuild_embeddings()
     pairs=[("rain","water"),("students","questions"),("trust","people"),
            ("sleep","memory"),("music","calms"),("curiosity","questions"),
@@ -68,7 +68,9 @@ def _meaning_metrics(mind):
                  "core_concept","who_it_serves")) else 0)
         for a in inner["associations"]:
             total+=1
-            if is_junk(a["word"],a["field"]) or a["word"] in (
+            if is_junk(a["word"],a["field"]) \
+                    or is_name_only(a["word"]) \
+                    or not is_concept(a["word"]) or a["word"] in (
                     "ukraine","christmas","travel","european"):
                 junk+=1
     eps=max(1,mind.store.episode_count())
