@@ -1071,4 +1071,41 @@ for _route in ('"/recall"', '"/tasks"', '"/agent/log"', '"/agent/result"'):
     _seg = _api_src.split(_route, 1)[1][:600]
     assert "_owner_ok" in _seg or "_owner_presented" in _seg, _route
 print("owner-gate OK recall/tasks/log/result + dashboard key")
+# Book cap: a corpus clique lighting six in-field words must not
+# fill the slate before lived fill (welcome/regular/trust) slots;
+# with no lived fill at all, book words still complete the slate
+# from the last-resort tail (cold mind stays full, not short).
+_book_lit = [(0.95, "market"), (0.9, "road"), (0.85, "cashier"),
+             (0.8, "cooperative"), (0.75, "advertising"),
+             (0.7, "boutique")]
+_book_fields = {"market": "business", "road": "life",
+                "cashier": "business", "cooperative": "business",
+                "advertising": "business", "boutique": "business",
+                "welcome": "business", "morning": "life",
+                "trust": "feelings", "talk": "life",
+                "friends": "life", "neighbourhood": "life"}
+_lived_fill = [{"name": w, "field": _book_fields[w], "support": 4,
+                "visits": 0, "connections": 4, "novelty": 0.3,
+                "lived_support": 4, "source": "lived"}
+               for w in ("welcome", "morning", "trust", "talk",
+                         "friends", "neighbourhood")]
+_slate4 = _dm.build_associations(
+    _book_lit, _lived_fill, _book_fields, {}, {}, {}, target=8,
+    grounded_of={w: True for _, w in _book_lit},
+    task_fields={"business"},
+    act={**{w: a for a, w in _book_lit},
+         **{n["name"]: 0.3 for n in _lived_fill}},
+    book_only={w for _, w in _book_lit})
+_w4 = [a["word"] for a in _slate4]
+assert len(_w4) == 8, _w4
+assert len({w for _, w in _book_lit} & set(_w4)) <= 3, _w4
+assert {"welcome", "trust"} <= set(_w4), _w4
+_slate5 = _dm.build_associations(
+    _book_lit, [], _book_fields, {}, {}, {}, target=6,
+    grounded_of={w: True for _, w in _book_lit},
+    task_fields={"business"},
+    act={w: a for a, w in _book_lit},
+    book_only={w for _, w in _book_lit})
+assert len(_slate5) == 6, _slate5  # cold: book tail completes it
+print("book-cap OK slate:", _w4)
 print("ALL OK")

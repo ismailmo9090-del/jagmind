@@ -207,9 +207,20 @@ THREAT_WORDS = {"scared", "afraid", "fear", "anxiety", "anxious",
 def build_associations(lit, fill_nodes, field_of, rel_by_word,
                        paths, sem_from, target=12, grounded_of=None,
                        task_fields=None, field_bias=None, act=None,
-                       exclude=(), weak=()):
+                       exclude=(), weak=(), book_only=()):
     """8-12 diverse associations, each with relation + evidence."""
     out, per_field = [], {}
+    # Book knowledge informs, lived memory leads. Corpus cliques
+    # light many in-field words at once (market/road/cashier/
+    # cooperative/advertising on a live tea-shop task), and the
+    # lit pass filled the whole slate before grounded lived fill
+    # (welcome/regulars/trust) ever got a slot. Cap book-only lit
+    # associates below half the slate; capped words stay eligible
+    # in the last-resort tail, so a cold mind with no lived fill
+    # still gets a full slate -- book just cannot crowd out life.
+    book_only = set(book_only) - SEED_WORDS
+    book_cap = max(2, target // 2 - 1)
+    book_taken = [0]
     def add(word, field, strength, why):
         # framing/constraint words are never idea material:
         # "budget" itself surfaced as a farm-task associate.
@@ -241,6 +252,9 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                          if rel else "co-activation"),
             "why": _clip(why, 50)})
         per_field[field] = per_field.get(field, 0) + 1
+        if word in book_only:
+            book_taken[0] += 1
+        return True
     if field_bias:
         lit = sorted(lit, key=lambda x: -x[0] * (1 + field_bias.get(
             field_of.get(x[1], "general"), 0)))
@@ -262,6 +276,9 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             # grounded fill at 0.18.
         if grounded_of is not None and not grounded_of.get(w, False):
             continue  # weak one-off trace: lit, but not idea material
+        if w in book_only and book_taken[0] >= book_cap:
+            continue  # book cap reached: lived fill gets the slots;
+            # this word may still take a last-resort tail slot
         f = field_of.get(w, "general")
         if per_field.get(f, 0) >= (5 if f == "general" else 3) \
                 or f == "world":
@@ -293,6 +310,8 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         # while land/field sit faintly lit in the same field.
         if f not in (task_fields or ()) or per_field.get(f, 0) >= 5:
             continue
+        if w in book_only and book_taken[0] >= book_cap:
+            continue  # faint book words obey the same cap
         if grounded_of is not None and not grounded_of.get(w, False):
             continue
         why = (f"meaning close to '{sem_from[w]}' in lived "

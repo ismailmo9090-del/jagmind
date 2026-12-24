@@ -282,6 +282,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         lived_support=n.get("lived_support"),
         source=n.get("source"))
         for n in graph["nodes"]}
+    book_only = set()
     try:
         for name, g in store.word_grounding(
                 [w for _, w in lit]).items():
@@ -290,6 +291,11 @@ def think_task_fast(mind, agent, task, gateway=None):
                 g.get("visits", 0), g.get("connections", 0),
                 lived_support=g.get("lived_support"),
                 source=g.get("source"))
+            # Corpus-only and never lived: book knowledge, capped
+            # in the slate so lived memory is not crowded out.
+            if g.get("source") in ("conceptnet", "wordnet") \
+                    and not g.get("lived_support"):
+                book_only.add(name)
     except Exception:
         pass
     # feelings BEFORE thinking, so they steer it: appraise the task,
@@ -353,6 +359,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         lit,graph["nodes"],field_of,rel_by_word,paths,sem_from,target=8,
         grounded_of=grounded_of,task_fields=task_fields,
         field_bias=steering["field_bias"],act=act,weak=weak,
+        book_only=book_only,
         exclude=framing | modifiers | set(words)
         | {w+"s" for w in words})
     root=deep_mind.problem_root(task,words,associations)
