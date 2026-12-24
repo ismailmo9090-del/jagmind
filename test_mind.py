@@ -152,4 +152,28 @@ _r4 = think_task_fast(_m4, "test", "how can people build trust")
 _aw = [a["word"] for a in _r4["inner_state"]["associations"]]
 assert not ({"after", "feel", "grows", "stays", "small"} & set(_aw)), _aw
 print("field repair OK", _m4.field_repair, _aw)
+# grounding evidence: visits (self-use) and links alone never ground;
+# adjective/verb/adverb traces never become associates; everyday
+# finance words carry their real field, not the sensed default.
+assert not is_grounded("quokka", "general", support=0, visits=9,
+                       connections=9)
+assert not is_grounded("quokka", "general", support=1, visits=9,
+                       connections=2)
+assert is_grounded("quokka", "general", support=2)
+assert is_grounded("quokka", "general", support=1, connections=5)
+from meaning import is_concept, FIELD_LEXICON
+assert not any(is_concept(w) for w in
+               ("young", "invent", "completely", "distant", "fresh"))
+assert FIELD_LEXICON["insurance"] == "business"
+_m5 = Mind(Store(tempfile.mktemp(suffix=".db")))
+_m5.store.add_node("insurance", field="education")  # sensed default
+_m5.store.add_node("young", field="education")
+for _ in range(3):
+    _m5.observe("young people invent completely fresh insurance ideas",
+                source="knowledge")
+_r5 = think_task_fast(_m5, "test", "how can young people trust insurance")
+_aw5 = [a["word"] for a in _r5["inner_state"]["associations"]]
+assert not ({"young", "invent", "completely", "fresh"} & set(_aw5)), _aw5
+assert _m5.store.node("insurance")["field"] == "business"
+print("grounding evidence OK", _aw5)
 print("ALL OK")

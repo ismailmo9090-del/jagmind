@@ -36,8 +36,8 @@ def is_junk(name, field):
             and name not in {"world", "people", "water", "food"})
 
 # Innate/seed fields are grounded by construction. Everything else
-# must earn associate status: seen in >=2 episodes, used >=2 times,
-# or integrated into >=3 links. A word sensed once (random Wikipedia
+# must earn associate status from lived episodes (see
+# is_grounded: visits/links alone are circular evidence). A word sensed once (random Wikipedia
 # "crete/debut/ending" tagged education, novelty 0.9) is a weak trace,
 # not a concept the mind may build ideas on.
 # Field inference: a word learned from an agent task used to stay
@@ -54,11 +54,16 @@ for _f, _ws in {
     "business": "shop shops customer customers budget price prices cost "
                 "sell selling sold buy buying market markets money income "
                 "earn earning rent business trade order orders payment "
-                "profit loss salary job jobs work worker workers company",
+                "profit loss salary job jobs work worker workers company "
+                "insurance premium premiums claim claims policy policies "
+                "bank banks loan loans savings debt credit cash wallet "
+                "account accounts fee fees discount discounts delivery "
+                "stock stocks supplier suppliers",
     "education": "student students exam exams study studying learn "
                  "learning teach teacher school college class classes "
                  "lesson lessons homework question questions answer "
-                 "answers practice skill skills book books reading",
+                 "answers practice skill skills book books reading "
+                 "competition competitions contest contests",
     "nature": "farm farms farmer farmers crop crops rain water river "
               "soil seed seeds plant plants tree trees field fields "
               "irrigation harvest weather season seasons animal animals",
@@ -70,7 +75,8 @@ for _f, _ws in {
     "life": "home house family families child children food hunger "
             "sleep rest people talk listen daily morning night safety play life",
     "mind": "curiosity wonder imagine dream dreams remember memory "
-            "think thinking idea ideas mind attention focus wonder",
+            "think thinking idea ideas mind attention focus wonder "
+            "invention inventions innovation innovations concept concepts",
     "tech": "computer computers software code coding program programs "
             "phone phones internet website websites data machine "
             "machines robot robots",
@@ -95,7 +101,14 @@ NON_CONCEPT = set(
     "makes take give gives use using used want wants need needs try "
     "tastes feels feel felt become becomes happen happens "
     "after before stays stay staying move moves change changes "
-    "reaches calms grows deepens steady near together alone".split())
+    "reaches calms grows deepens steady near together alone "
+    "young old fresh distant completely entirely really truly actually "
+    "basically probably maybe perhaps often always never sometimes "
+    "invent invents invented creates designed "
+    "important different available possible certain sure ready able "
+    "early late recent current whole single several "
+    "many much few every each any some such own other "
+    "careful curious asking repairs waste save saves saved".split())
 
 def is_concept(word):
     """Associates/idea material must be concepts, not glue verbs or
@@ -131,7 +144,14 @@ def infer_fields(words, known_fields=None, base_field="general"):
     out = {}
     for w in words:
         stored = known_fields.get(w)
-        if stored and stored not in ("general",):
+        if stored and stored not in _WEAK_BASE:
+            out[w] = stored
+        elif stored in _WEAK_BASE and w in FIELD_LEXICON:
+            # Weak sensed default (education/general) stored earlier
+            # must not freeze a known everyday word in the wrong
+            # field forever (insurance stayed education).
+            out[w] = FIELD_LEXICON[w]
+        elif stored and stored not in ("general",):
             out[w] = stored
         elif base_field not in _WEAK_BASE:
             out[w] = base_field
@@ -145,10 +165,21 @@ def infer_fields(words, known_fields=None, base_field="general"):
 
 SEED_FIELDS = {"life", "feelings", "mind"}
 def is_grounded(name, field, support=0, visits=0, connections=0):
+    """Associate status is earned from lived episodes, not self-use.
+
+    visits only count how often the mind itself used the word (task
+    associates are visited after surfacing), so they are circular
+    evidence and no longer ground anything. Links alone are not
+    evidence either: one episode gives a word at most two adjacency
+    neighbours, and consolidation/REM add links without new living,
+    so a link-only node (support 0) stays a weak trace however
+    connected it looks. Non-seed words need >=2 episodes, or one
+    episode plus integration into >=5 distinct neighbours (more
+    contexts than a single episode can supply)."""
     if is_junk(name, field):
         return False
-    return (field in SEED_FIELDS or support >= 2 or visits >= 2
-            or connections >= 3)
+    return (field in SEED_FIELDS or support >= 2
+            or (support >= 1 and connections >= 5))
 
 def build_ppmi(episodes_words, edges, window=4, top=48):
     """PPMI vectors: word -> {context: ppmi}. Episodes give sentence

@@ -91,9 +91,14 @@ class Store:
             "INSERT INTO nodes(name,field,novelty,created) VALUES(?,?,?,?) "
             "ON CONFLICT(name) DO UPDATE SET "
             "novelty=MAX(novelty,excluded.novelty), "
-            "field=CASE WHEN field='general' "
-            "AND excluded.field<>'general' THEN excluded.field "
-            "ELSE field END",
+            # general upgrades to any real field; the weak sensed
+            # default education also yields to a known/strong field
+            # (insurance must not stay education forever), but a
+            # strong stored field is never overwritten.
+            "field=CASE WHEN (field='general' "
+            "AND excluded.field<>'general') OR (field='education' "
+            "AND excluded.field NOT IN ('general','education')) "
+            "THEN excluded.field ELSE field END",
             (name, field, novelty, time.time()))
         self.db.commit()
         return name
