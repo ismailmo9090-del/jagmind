@@ -39,24 +39,33 @@ app = FastAPI(title=APP_NAME, description=APP_TAGLINE, version=VERSION,
 # always rejected, and owner-gated memory routes enforce
 # OWNER_KEY (constant-time, header or legacy ?key=) whenever set.
 def _owner_ok(request, key=""):
+    # gate semantics: no OWNER_KEY configured -> route stays open
     owner = os.environ.get("OWNER_KEY", "")
     if not owner:
         return True
     given = request.headers.get("x-owner-key", "") or key
     return bool(given) and hmac.compare_digest(given, owner)
 
+def _owner_presented(request, key=""):
+    # credential semantics: only a configured, matching owner key
+    # counts -- _owner_ok's open-when-unset must never validate a
+    # presented credential or satisfy require-key mode.
+    owner = os.environ.get("OWNER_KEY", "")
+    given = request.headers.get("x-owner-key", "") or key
+    return bool(owner and given) and hmac.compare_digest(given, owner)
+
 @app.middleware("http")
 async def _security(request, call_next):
     path = request.url.path
     presented = request.headers.get("x-api-key", "")
     if presented and not store.verify_agent_key(presented) \
-            and not _owner_ok(request, presented):
+            and not _owner_presented(request, presented):
         from fastapi.responses import JSONResponse
         return JSONResponse({"error": "invalid api key"}, 401)
     if os.environ.get("JAGMIND_REQUIRE_KEY") == "1" and \
             (request.method == "POST" or path.startswith("/agent/")) \
             and path not in ("/connect", "/agent/protocol") \
-            and not presented and not _owner_ok(request):
+            and not presented and not _owner_presented(request):
         from fastapi.responses import JSONResponse
         return JSONResponse(
             {"error": "api key required: POST /connect, then send "
