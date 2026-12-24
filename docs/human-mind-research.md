@@ -1731,3 +1731,20 @@ exactly 0 before evidence); feedback-delay slope learned; dual coding as
 min(verbal,visual); TAP process cosine; fluency/JOL debiasing learned;
 load-budgeted planner. ts=0 falsy bug caught in testing (last_t=0 read as
 missing); v/deposit capped for numeric sanity.
+
+## Round 118 — Self-worth contingency & stability (worth_mind.py)
+
+Worth moves with outcomes only where worth is staked: slope of worth delta on
+outcome valence per opaque domain, sign-split (asymmetry estimated, replacing
+fixed 2x), external/internal weighted split (sociometer = external channel).
+Level, volatility, contingency, defence, promotion and disengagement are
+separate ledgers. Devaluing (importance down) and discounting (validity down)
+attenuate effective slope through different factors; raw slope survives
+disengagement. Compassion damping of the slope is learned from lived
+episodes (zero-start, no leakage: learn before insert), failure still
+registered. Defence head learned from slope/level/explicit-implicit
+gap/volatility; fragility reported as dynamics product, never a label.
+Test: slope d1 0.386 vs d2 0.026; equal level 0.8, volatility 0 vs 0.35,
+fragility 0 vs 0.042, defence risk 0.1 vs 0.581; disengagement attenuation
+0.285 with raw slope 0.405 intact; comp_damp learned 0.666, predicted drop
+-0.113 with compassion vs -0.339 without.

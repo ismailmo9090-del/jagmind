@@ -125,6 +125,7 @@ from social_cognition import SocialCognitionMind
 from decentering import DecenteringMind
 from person_recognition import PersonRecognitionMind
 from study_mind import StudyMind
+from worth_mind import WorthMind
 import commonsense
 import explore as explorer
 
@@ -301,6 +302,7 @@ class Mind:
         self.decentering = DecenteringMind(store.db_path)
         self.person_recognition = PersonRecognitionMind(store.db_path)
         self.study = StudyMind(store.db_path)
+        self.worth = WorthMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1272,7 +1274,7 @@ class Mind:
             "social_cognition": self.social_cognition.stats(),
             "decentering": self.decentering.stats(),
             "person_recognition": self.person_recognition.stats(),
-            "study": self.study.stats(),
+            "study": self.study.stats(), "worth": self.worth.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
