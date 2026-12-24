@@ -1196,3 +1196,9 @@ Sensory/unpleasantness/appraisal dissociable; suffering-load integrates uncontro
 
 ## Round 69 — Social learning, imitation, prestige
 When/who/how-faithfully learned per domain vs own baseline; prestige vs dominance separate learned channels; overimitation emerges, pruning by ablation; fidelity learned; lineage ratchet; demonstrator calibration; critical-learner fallback. Test PASS (prestige > dominance weight by payoff, calibration, ablation pruning, ratchet).
+
+## Round 70 — Desire, wanting vs liking
+Two variables different timescales: liking fast symmetric, wanting asymmetric persistence; sensitization spacing/surprise-gated (rpe consumed); cue wanting computed live state x association, satiety-resistant when sensitized; per-target satiety, desired level from hedonic flip, alliesthesia; tonic vs cue pulse separate. Test PASS (dissociation, state recomputation, wanting without need, sign flip, slow extinction).
+
+## Round 71 — Ritual, sacred values, meaning
+Form measured from sequence; relief learned per ritual; sacredness learned number, material backfire sign reversal, symbolic sensitivity, outrage/cleansing; meaning coherence/purpose/significance vector, discrepancy, fluid compensation; costly-signal trust. Neutral, opaque IDs. Test PASS (backfire vs compensatory, urge, meaning dissociation, signal ordering).

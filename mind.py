@@ -77,6 +77,8 @@ from fatigue import FatigueMind
 from self_control import SelfControlMind
 from pain_dynamics import PainMind
 from social_learning import SocialLearningMind
+from desire import DesireMind
+from ritual_meaning import RitualMeaningMind
 import commonsense
 import explore as explorer
 
@@ -205,6 +207,8 @@ class Mind:
         self.self_control = SelfControlMind(store.db_path)
         self.pain = PainMind(store.db_path)
         self.social_learning = SocialLearningMind(store.db_path)
+        self.desire = DesireMind(store.db_path)
+        self.ritual = RitualMeaningMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1129,6 +1133,8 @@ class Mind:
             "self_control": self.self_control.stats(),
             "pain": self.pain.stats(),
             "social_learning": self.social_learning.stats(),
+            "desire": self.desire.stats(),
+            "ritual_meaning": self.ritual.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
