@@ -18,6 +18,9 @@ CREATE TABLE IF NOT EXISTS people(
   name TEXT PRIMARY KEY, affection REAL DEFAULT 0.5,
   trust REAL DEFAULT 0.5, interactions INTEGER DEFAULT 0, last_seen REAL);
 CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS episodes(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, source TEXT,
+  person TEXT, text TEXT, words TEXT);
 """
 
 class Store:
@@ -178,3 +181,35 @@ class Store:
         return {"word": node, "connections": links,
                 "connection_count": len(links),
                 "recent_thoughts_with_it": thoughts}
+
+
+    # ---- episodic memory: what was seen, where, from which source ----
+    def save_episode(self, source, text, words, person=None):
+        self.db.execute(
+            "INSERT INTO episodes(ts,source,person,text,words) VALUES(?,?,?,?,?)",
+            (time.time(), source, person, text[:600], json.dumps(words)))
+        self.db.commit()
+
+    def recent_episodes(self, limit=30):
+        rows = self.db.execute(
+            "SELECT * FROM episodes ORDER BY id DESC LIMIT ?",
+            (limit,)).fetchall()
+        return [{**dict(r), "words": json.loads(r["words"] or "[]")}
+                for r in rows]
+
+    def recall(self, query, limit=8):
+        """'Have you seen a charger where that was written?' -> episodes."""
+        terms = [t for t in query.lower().split() if len(t) > 2]
+        hits = []
+        for r in self.db.execute(
+                "SELECT * FROM episodes ORDER BY id DESC LIMIT 2000"):
+            text = r["text"].lower()
+            score = sum(1 for t in terms if t in text)
+            if score:
+                hits.append((score, {**dict(r),
+                                     "words": json.loads(r["words"] or "[]")}))
+        hits.sort(key=lambda x: (-x[0], -x[1]["ts"]))
+        return [h[1] for h in hits[:limit]]
+
+    def episode_count(self):
+        return self.db.execute("SELECT COUNT(*) c FROM episodes").fetchone()["c"]

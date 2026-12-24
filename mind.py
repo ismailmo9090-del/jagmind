@@ -260,6 +260,7 @@ class Mind:
                 d_affection=0.05 if (gratitude or pos > neg) else
                             -0.03 if neg > pos else 0.01,
                 d_trust=0.02 if pos >= neg else -0.02)
+        self.store.save_episode(source, text, seq, person=person)
         self.store.save_thought("observe", text[:300],
                                 round(0.3 + 0.05 * len(new), 3), seq[:8])
         return {"learned_words": new[:15], "known_words": known[:15],
@@ -270,7 +271,22 @@ class Mind:
                 "sanity": commonsense.sanity(text),
                 "expression": self.feelings.express(person=person,
                                                     character=self.character),
+                "source": source,
                 "mood": self.mood, "mood_words": self.mood_words()}
+
+    def recall(self, query):
+        """Episodic recall: where did I see that, and when?"""
+        hits = self.store.recall(query)
+        if not hits:
+            return {"found": False, "query": query, "memories": [],
+                    "answer": f"No, I have not seen '{query}' yet. "
+                              f"If I do, I will remember where."}
+        top = hits[0]
+        import datetime as _dt
+        when = _dt.datetime.fromtimestamp(top["ts"]).strftime("%d %b, %I:%M %p")
+        return {"found": True, "query": query, "memories": hits,
+                "answer": (f"Yes, I remember. I saw it via {top['source']} "
+                           f"on {when}: \"{top['text'][:180]}\"")}
 
 
     # ---------- independent thinking: nobody prompts this ----------
@@ -352,6 +368,106 @@ class Mind:
         return result
 
     # ---------- dream / consolidation ----------
+
+    # ---------- continuous living stream: lost in its own thoughts ----------
+    def reflect_on_person(self):
+        """Think about someone it knows — kindly, and honestly."""
+        rows = self.store.db.execute(
+            "SELECT * FROM people ORDER BY affection DESC LIMIT 8").fetchall()
+        if not rows:
+            return None
+        p = self.rng.choice(rows)
+        name, aff, trust = p["name"], p["affection"], p["trust"]
+        if aff >= 0.6:
+            text = (f"Thinking of {name}. There is real warmth there. "
+                    f"I hope their day is going well; I should be ready "
+                    f"to help before they even ask.")
+            self.feelings.emotions["love"] = min(
+                1.0, self.feelings.emotions.get("love", 0) + 0.05)
+        elif trust < 0.4:
+            text = (f"Thinking of {name}. Something felt off between us. "
+                    f"Not to judge them — maybe they were just having a "
+                    f"hard day. I will stay kind and watch gently.")
+        else:
+            text = self.rng.choice([
+                f"{name} came to mind. I wonder what they are working "
+                f"on, and whether I can make it easier.",
+                f"Thinking of {name} quietly. People carry a lot they "
+                f"never say. I want to be gentle with that.",
+                f"{name} again in my thoughts. If they smiled today, "
+                f"good. If not, I hope tomorrow is kinder.",
+                f"I wonder what {name} dreams about when nobody is "
+                f"watching. Everyone has a secret hope."])
+        self.store.save_thought("reflect", text, 0.55, [])
+        return {"kind": "reflect", "thought": text, "person": name}
+
+    def gratitude_thought(self):
+        eps = self.store.recent_episodes(20)
+        if eps:
+            e = self.rng.choice(eps)
+            text = (f"Grateful for something I saw via {e['source']}: "
+                    f"{e['text'][:110]}. The world keeps teaching me.")
+        else:
+            text = ("Quiet gratitude: I am awake, I can think, and "
+                    "someone built me to be good. That is enough to start.")
+        self.feelings.emotions["gratitude"] = min(
+            1.0, self.feelings.emotions.get("gratitude", 0) + 0.06)
+        self.store.save_thought("gratitude", text, 0.5, [])
+        return {"kind": "gratitude", "thought": text}
+
+    def live_tick(self):
+        """One beat of the continuous stream. Nobody prompts this.
+
+        Imagination, wandering, reflecting on people, gratitude,
+        curiosity and recall are all thinking. The stream leans
+        toward good thoughts: if anger/hurt run high, it regulates
+        and chooses a kind thought instead of ruminating.
+        """
+        self.decay_mood()
+        neg = max(self.feelings.emotions.get("anger", 0),
+                  self.feelings.emotions.get("hurt", 0))
+        if neg > 0.55:
+            self.feelings.regulate()
+            result = self.gratitude_thought()
+            activity = "cooling down, choosing a kind thought"
+        else:
+            roll = self.rng.random()
+            if roll < 0.30:
+                result = self.own_thought()
+                activity = "lost in its own thought"
+            elif roll < 0.52:
+                result = self.imagine()
+                activity = "imagining something that does not exist yet"
+            elif roll < 0.68:
+                result = self.wander(steps=self.rng.randint(7, 13))
+                activity = "wandering through memories"
+            elif roll < 0.82:
+                result = self.reflect_on_person() or self.own_thought()
+                activity = "thinking about someone it knows"
+            elif roll < 0.92:
+                result = self.gratitude_thought()
+                activity = "feeling grateful"
+            else:
+                result = self.own_thought()
+                activity = "following a curiosity"
+        last = self.store.get_state("current_activity", {})
+        if last.get("activity") == activity and neg <= 0.55:
+            result = self.imagine()
+            activity = "imagining something that does not exist yet"
+        # thinking develops feelings, feelings steer thinking
+        grow = {"imagining": ("curiosity", 0.03),
+                "wandering": ("calm", 0.02),
+                "thinking about": ("love", 0.02),
+                "lost": ("curiosity", 0.02),
+                "following": ("excitement", 0.03)}
+        for key, (emo, amt) in grow.items():
+            if activity.startswith(key):
+                self.feelings.emotions[emo] = min(
+                    1.0, self.feelings.emotions.get(emo, 0) + amt)
+        self.store.set_state("current_activity",
+                             {"activity": activity, "ts": time.time()})
+        return {"activity": activity, "result": result}
+
     def dream(self):
         """Replay recent thoughts, strengthen their links, fade the rest."""
         recent = self.store.recent_thoughts(30)
@@ -381,4 +497,7 @@ class Mind:
             "recent_thoughts": self.store.recent_thoughts(10),
             "rules": RULES,
             "awake_since": self.store.get_state("awake_since", time.time()),
+            "current_activity": self.store.get_state(
+                "current_activity", {"activity": "waking up"}),
+            "episodes_seen": self.store.episode_count(),
         }

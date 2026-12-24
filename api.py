@@ -1,11 +1,11 @@
 """FastAPI door: any agent connects here and gets a mind."""
-import asyncio, secrets, time
+import asyncio, random, secrets, time
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
-from config import APP_NAME, APP_TAGLINE, VERSION, SENSE_EVERY, WANDER_EVERY, DREAM_EVERY
+from config import APP_NAME, APP_TAGLINE, VERSION, SENSE_EVERY, DREAM_EVERY, THINK_MIN_SECONDS, THINK_MAX_SECONDS
 from store import Store
 from mind import Mind, CHARACTERS
 from senses import run_sense, SENSES
@@ -18,28 +18,32 @@ _sense_index = 0
 
 
 async def heartbeat():
-    """The mind's pulse: sense, wander, dream — forever, cheaply."""
+    """Continuous living stream: the mind never sits idle.
+
+    Every few seconds it thinks, imagines, wanders, reflects or
+    feels grateful — by itself. Senses rotate through the world.
+    Nobody has to say "think" or "imagine".
+    """
     global _sense_index
-    last = {"sense": 0, "wander": 0, "dream": 0}
+    last = {"sense": 0, "dream": time.time()}
     while True:
         now = time.time()
         try:
             if now - last["sense"] >= SENSE_EVERY:
+                store.set_state("current_activity",
+                                {"activity": "looking at the world",
+                                 "ts": now})
                 await asyncio.to_thread(run_sense, mind, _sense_index)
                 _sense_index += 1
                 last["sense"] = now
-            if now - last["wander"] >= WANDER_EVERY:
-                thought = mind.own_thought()
-                if thought["score"] < 0.45:
-                    mind.imagine()
-                last["wander"] = now
+            await asyncio.to_thread(mind.live_tick)
             if now - last["dream"] >= DREAM_EVERY:
                 mind.dream()
                 last["dream"] = now
-            mind.decay_mood()
         except Exception:
             pass  # a heartbeat never dies because one sense failed
-        await asyncio.sleep(30)
+        await asyncio.sleep(random.uniform(THINK_MIN_SECONDS,
+                                           THINK_MAX_SECONDS))
 
 
 @asynccontextmanager
@@ -63,6 +67,7 @@ class ConnectIn(BaseModel):
 class ObserveIn(BaseModel):
     text: str
     person: str | None = None
+    source: str = 'agent'
 
 
 class CharacterIn(BaseModel):
@@ -100,7 +105,8 @@ def connect(body: ConnectIn):
 
 @app.post("/observe")
 def observe(body: ObserveIn):
-    return mind.observe(body.text, person=body.person)
+    return mind.observe(body.text, person=body.person,
+                        source=getattr(body, 'source', 'agent'))
 
 
 @app.get("/think")
@@ -165,6 +171,19 @@ def feelings():
 @app.get("/status")
 def status():
     return mind.status()
+
+
+@app.get("/episodes")
+def episodes(limit: int = 30):
+    """What the mind has seen, and from which source."""
+    return {"count": store.episode_count(),
+            "episodes": store.recent_episodes(limit)}
+
+
+@app.get("/recall")
+def recall(q: str):
+    """Ask the mind: have you seen this? Where?"""
+    return mind.recall(q)
 
 
 @app.get("/graph")

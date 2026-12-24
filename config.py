@@ -15,8 +15,10 @@ PORT = 8765
 
 # Heartbeat rhythm (seconds). The mind thinks on cheap CPU;
 # the LLM body is woken only when the judge passes a thought.
-SENSE_EVERY = 1800        # look at the world every 30 min
-WANDER_EVERY = 900        # wander through memories every 15 min
+SENSE_EVERY = 300         # look at the world every 5 min (rotating senses)
+WANDER_EVERY = 900        # legacy; live thinking below is the real rhythm
+THINK_MIN_SECONDS = 14    # a new self-started thought every 14-38 seconds
+THINK_MAX_SECONDS = 38    # nobody has to say "think" or "imagine"
 DREAM_EVERY = 21600       # consolidate every 6 hours
 JUDGE_WAKE_THRESHOLD = 0.62
 

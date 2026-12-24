@@ -1,189 +1,328 @@
-"""Live dashboard: watch the mind think and see its neural network.
-
-3D-style word graph on canvas (drag to rotate, scroll to zoom,
-click a word to inspect it). No external libraries, works offline.
-"""
+"""Professional live dashboard: true 3D neural network (Three.js),
+live thinking stream, senses feed with sources, episodic recall."""
 
 def dashboard_html(app_name, tagline):
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8">
+    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{app_name} — live mind</title>
+<title>{app_name} · Live Mind</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
-*{{box-sizing:border-box}} body{{font-family:system-ui,sans-serif;background:#fdf6e9;
-color:#243b3a;margin:0;padding:18px}}
-h1{{color:#0f4c4c;margin:0}} .sub{{color:#14666a;margin:2px 0 14px}}
-.grid{{display:grid;grid-template-columns:1fr 340px;gap:14px}}
-@media(max-width:900px){{.grid{{grid-template-columns:1fr}}}}
-.card{{background:#fff;border:1.5px solid #ecd9b8;border-radius:14px;padding:14px 18px;margin-bottom:14px}}
-#graph{{width:100%;height:560px;background:#10201f;border-radius:12px;cursor:grab;touch-action:none}}
-.small{{color:#8a7a63;font-size:13px}} .chain{{font-size:17px;color:#14666a}}
-button{{background:#0f4c4c;color:#fff;border:0;border-radius:10px;padding:9px 16px;
-font-size:14px;cursor:pointer;margin:0 6px 8px 0}}
-input{{padding:9px 12px;border:1.5px solid #ecd9b8;border-radius:10px;font-size:14px;width:60%}}
-.bar{{height:9px;background:#f0e2c8;border-radius:6px;overflow:hidden;margin-bottom:5px}}
-.bar i{{display:block;height:100%;background:#e8a33d}}
-.stat{{display:inline-block;margin-right:18px}} .stat b{{font-size:22px;color:#0f4c4c}}
-.tag{{display:inline-block;background:#eef6f4;border:1px solid #bcdcd6;border-radius:20px;
-padding:2px 10px;margin:2px;font-size:13px;cursor:pointer}}
+:root{{--bg:#0b1116;--panel:#121b22;--panel2:#16222b;--line:#22333f;
+--text:#e8f0f2;--muted:#8fa6b0;--accent:#2dd4bf;--amber:#f5b544;--rose:#fb7185}}
+*{{box-sizing:border-box}} body{{margin:0;background:var(--bg);color:var(--text);
+font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}}
+header{{display:flex;align-items:center;gap:16px;padding:14px 22px;
+border-bottom:1px solid var(--line);background:rgba(18,27,34,.9);position:sticky;top:0;z-index:5}}
+.logo{{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;
+background:linear-gradient(135deg,#0f766e,#2dd4bf);font-weight:800;color:#04211d;font-size:19px}}
+header h1{{font-size:19px;margin:0}} header .sub{{color:var(--muted);font-size:12.5px}}
+.live{{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}}
+.dot{{width:9px;height:9px;border-radius:50%;background:#34d399;
+box-shadow:0 0 0 0 rgba(52,211,153,.6);animation:pulse 1.8s infinite}}
+@keyframes pulse{{70%{{box-shadow:0 0 0 9px rgba(52,211,153,0)}}100%{{box-shadow:0 0 0 0 rgba(52,211,153,0)}}}}
+.stats{{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+gap:12px;padding:16px 22px 0}}
+.stat{{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}}
+.stat b{{font-size:26px;display:block}} .stat span{{color:var(--muted);font-size:12.5px}}
+.layout{{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px;padding:14px 22px 22px}}
+@media(max-width:1050px){{.layout{{grid-template-columns:1fr}}}}
+.panel{{background:var(--panel);border:1px solid var(--line);border-radius:16px;
+padding:16px 18px;margin-bottom:14px}}
+.panel h2{{font-size:14px;letter-spacing:.06em;text-transform:uppercase;
+color:var(--muted);margin:0 0 12px}}
+#scene{{width:100%;height:600px;border-radius:12px;overflow:hidden;position:relative;
+background:radial-gradient(ellipse at 50% 40%,#14303a 0%,#0b1116 70%)}}
+#tooltip{{position:absolute;pointer-events:none;background:rgba(10,18,22,.92);
+border:1px solid var(--line);border-radius:9px;padding:7px 11px;font-size:13px;
+display:none;z-index:3}}
+.hint{{color:var(--muted);font-size:12.5px;margin-top:9px}}
+button{{background:#0f766e;color:#fff;border:0;border-radius:10px;padding:9px 15px;
+font-size:13.5px;font-weight:600;cursor:pointer;margin:0 6px 8px 0}}
+button:hover{{background:#0d9488}} button.ghost{{background:var(--panel2);
+border:1px solid var(--line);color:var(--text)}}
+input{{background:var(--panel2);border:1px solid var(--line);color:var(--text);
+border-radius:10px;padding:9px 12px;font-size:14px;width:62%}}
+.chain{{font-size:17px;line-height:1.55;color:#99f6e4;font-weight:600}}
+.meta{{color:var(--muted);font-size:12.5px;margin-top:5px}}
+.item{{border-top:1px solid var(--line);padding:10px 0;font-size:13.5px;line-height:1.5}}
+.item:first-of-type{{border-top:0}}
+.src{{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.05em;
+text-transform:uppercase;color:#04211d;background:var(--accent);
+border-radius:6px;padding:2px 7px;margin-right:7px}}
+.src.news{{background:#7dd3fc}}.src.sport{{background:#fdba74}}
+.src.cinema{{background:#f9a8d4}}.src.tech{{background:#a5b4fc}}
+.src.knowledge{{background:#c4b5fd}}.src.weather{{background:#fde68a}}
+.src.science{{background:#6ee7b7}}.src.agent{{background:#e2e8f0}}
+.bar{{height:8px;background:#1e2c36;border-radius:6px;overflow:hidden;margin:3px 0 9px}}
+.bar i{{display:block;height:100%;background:linear-gradient(90deg,#0f766e,var(--amber))}}
+.tag{{display:inline-block;background:var(--panel2);border:1px solid var(--line);
+border-radius:20px;padding:3px 11px;margin:2.5px;font-size:13px;cursor:pointer}}
+.tag:hover{{border-color:var(--accent);color:var(--accent)}}
+.answer{{background:#0d2622;border:1px solid #14532d;border-radius:12px;
+padding:12px 14px;font-size:14.5px;line-height:1.6;margin-top:10px;display:none}}
+.legend{{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;color:var(--muted);font-size:12px}}
+.legend i{{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:5px}}
 </style></head><body>
-<h1>{app_name}</h1><p class="sub">{tagline}</p>
-<div class="card" id="stats">loading…</div>
-<div class="grid">
+<header>
+ <div class="logo">J</div>
+ <div><h1>{app_name}</h1><div class="sub">{tagline}</div></div>
+ <div class="live"><span class="dot"></span><span id="livetext">awake · thinking</span></div>
+</header>
+<div class="stats" id="stats"></div>
+<div class="layout">
  <div>
-  <div class="card">
-    <b>Neural network of words</b>
-    <span class="small">— drag to rotate · scroll to zoom · click a word</span>
-    <canvas id="graph"></canvas>
-    <div style="margin-top:10px">
-      <input id="search" placeholder="Search a word… e.g. charger">
-      <button onclick="searchWord()">Find</button>
-    </div>
+  <div class="panel">
+   <h2>Neural network · words and their links in 3D</h2>
+   <div id="scene"><div id="tooltip"></div></div>
+   <div class="hint">Drag to rotate · scroll to zoom · hover a word · click to inspect.
+   Bigger node = thought about more. Lines = memory links.</div>
+   <div class="legend" id="legend"></div>
+   <div style="margin-top:12px">
+    <input id="search" placeholder="Search a word… e.g. charger">
+    <button onclick="searchWord()">Find in network</button>
+   </div>
   </div>
-  <div class="card"><b>What it is thinking right now</b><div id="now">…</div></div>
+  <div class="panel">
+   <h2>Ask its memory — “have you seen this? where?”</h2>
+   <input id="recallq" placeholder="e.g. charger" style="width:62%">
+   <button onclick="askRecall()">Recall</button>
+   <div class="answer" id="recallout"></div>
+  </div>
+  <div class="panel">
+   <h2>What it is seeing · eyes and ears, with sources</h2>
+   <div id="episodes">loading…</div>
+  </div>
  </div>
  <div>
-  <div class="card">
+  <div class="panel">
+   <h2>Thinking right now</h2>
+   <div id="now">waking up…</div>
+   <div style="margin-top:14px">
     <button onclick="act('/own-thought')">Think on your own</button>
     <button onclick="act('/imagine')">Imagine</button>
-    <button onclick="act('/sense','POST')">Look at the world</button>
-    <button onclick="act('/dream','POST')">Dream</button>
-    <div id="out" class="small">The mind is thinking…</div>
+    <button class="ghost" onclick="act('/sense','POST')">Look at the world</button>
+    <button class="ghost" onclick="act('/dream','POST')">Dream</button>
+   </div>
+   <div id="out"></div>
   </div>
-  <div class="card" id="mood">…</div>
-  <div class="card" id="detail"><b>Word inspector</b>
-    <p class="small">Click any word in the network to see its connections,
-    when it was learned, when it was last used, and recent thoughts with it.</p></div>
-  <div class="card"><b>Recent thoughts</b><div id="recent"></div></div>
+  <div class="panel"><h2>Feelings</h2><div id="mood">…</div></div>
+  <div class="panel"><h2>Word inspector</h2>
+   <div id="detail" class="meta">Click any word in the 3D network to see its
+   connections, when it was learned, when it was last used, and the thoughts it appeared in.</div>
+  </div>
+  <div class="panel"><h2>Recent thoughts</h2><div id="recent"></div></div>
  </div>
 </div>
 <script>
-const COLORS={{life:'#e8a33d',tech:'#4fc3c7',mind:'#b388eb',feelings:'#ef7d9b',
-education:'#7fc97f',health:'#f2f2f2',business:'#ffd166',art:'#f49ac1',
-world:'#90caf9',nature:'#a5d6a7',sport:'#ffab91',science:'#ce93d8',
-creator:'#ffcc80',general:'#b0bec5'}};
-let nodes=[],edges=[],rotX=0.4,rotY=0.6,zoom=1,drag=null,selected=null,hover=null;
-const cv=document.getElementById('graph'),ctx=cv.getContext('2d');
-function resize(){{cv.width=cv.clientWidth*devicePixelRatio;cv.height=560*devicePixelRatio;}}
-addEventListener('resize',resize);
+const COLORS={{life:0xf5b544,tech:0x2dd4bf,mind:0xa78bfa,feelings:0xfb7185,
+education:0x4ade80,health:0xf8fafc,business:0xfacc15,art:0xf472b6,
+world:0x38bdf8,nature:0x86efac,sport:0xfb923c,science:0xc084fc,
+creator:0xfbbf24,general:0x94a3b8}};
+const HEX={{life:'#f5b544',tech:'#2dd4bf',mind:'#a78bfa',feelings:'#fb7185',
+education:'#4ade80',health:'#f8fafc',business:'#facc15',art:'#f472b6',
+world:'#38bdf8',nature:'#86efac',sport:'#fb923c',science:'#c084fc',
+creator:'#fbbf24',general:'#94a3b8'}};
+document.getElementById('legend').innerHTML=Object.keys(HEX).slice(0,10)
+ .map(k=>`<span><i style="background:${{HEX[k]}}"></i>${{k}}</span>`).join('');
+const fmt=ts=>ts?new Date(ts*1000).toLocaleString():'never';
+
+/* ---------- true 3D scene ---------- */
+const box=document.getElementById('scene'), tip=document.getElementById('tooltip');
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(58,box.clientWidth/600,0.1,2000);
+camera.position.z=340;
+const renderer=new THREE.WebGLRenderer({{antialias:true,alpha:true}});
+renderer.setSize(box.clientWidth,600);renderer.setPixelRatio(devicePixelRatio);
+box.appendChild(renderer.domElement);
+scene.add(new THREE.AmbientLight(0xffffff,0.75));
+const key=new THREE.PointLight(0x99f6e4,1.4);key.position.set(160,180,220);scene.add(key);
+const group=new THREE.Group();scene.add(group);
+let meshes={{}},edgeLines=[],selected=null,autoRotate=true;
+function makeLabel(text){{
+ const c=document.createElement('canvas');c.width=256;c.height=64;
+ const g=c.getContext('2d');g.font='600 30px system-ui';g.textAlign='center';
+ g.fillStyle='rgba(232,240,242,0.95)';g.fillText(text,128,40);
+ const sp=new THREE.Sprite(new THREE.SpriteMaterial(
+   {{map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}}));
+ sp.scale.set(34,8.5,1);return sp;
+}}
 async function loadGraph(){{
-  const g=await (await fetch('/graph')).json();
-  const R=230;
-  nodes=g.nodes.map((n,i)=>{{
-    const t=Math.acos(1-2*(i+0.5)/g.nodes.length),p=Math.PI*(1+Math.sqrt(5))*i;
-    return {{...n,x:R*Math.sin(t)*Math.cos(p),y:R*Math.cos(t),z:R*Math.sin(t)*Math.sin(p)}};
-  }});
-  const byName=Object.fromEntries(nodes.map(n=>[n.name,n]));
-  edges=g.edges.filter(e=>byName[e.a]&&byName[e.b])
-               .map(e=>({{a:byName[e.a],b:byName[e.b],w:e.weight}}));
+ const g=await (await fetch('/graph?limit=240')).json();
+ while(group.children.length)group.remove(group.children[0]);
+ meshes={{}};edgeLines=[];
+ const R=128,pos={{}};
+ g.nodes.forEach((n,i)=>{{
+   const t=Math.acos(1-2*(i+0.5)/g.nodes.length),p=Math.PI*(1+Math.sqrt(5))*i;
+   pos[n.name]=new THREE.Vector3(R*Math.sin(t)*Math.cos(p),
+                                 R*Math.cos(t),R*Math.sin(t)*Math.sin(p));
+ }});
+ /* gentle force relaxation so linked words pull together */
+ for(let k=0;k<70;k++){{
+   for(const e of g.edges){{
+     const a=pos[e.a],b=pos[e.b];if(!a||!b)continue;
+     const d=b.clone().sub(a),dist=Math.max(d.length(),1);
+     const f=(dist-52)*0.004*Math.min(e.weight,3);
+     a.add(d.multiplyScalar(f/dist));b.sub(d.multiplyScalar(f/dist));
+   }}
+ }}
+ for(const e of g.edges){{
+   const geo=new THREE.BufferGeometry().setFromPoints([pos[e.a],pos[e.b]]);
+   const line=new THREE.Line(geo,new THREE.LineBasicMaterial(
+     {{color:0x5b7d8a,transparent:true,opacity:0.28}}));
+   line.userData=e;group.add(line);edgeLines.push(line);
+ }}
+ for(const n of g.nodes){{
+   const r=2.2+Math.min(5.5,n.visits*0.55)+n.connections*0.28;
+   const mesh=new THREE.Mesh(new THREE.SphereGeometry(r,20,20),
+     new THREE.MeshStandardMaterial({{color:COLORS[n.field]||COLORS.general,
+       emissive:COLORS[n.field]||COLORS.general,emissiveIntensity:0.35,
+       roughness:0.35}}));
+   mesh.position.copy(pos[n.name]);mesh.userData=n;
+   if(n.connections>=6||n.visits>=6){{
+     const label=makeLabel(n.name);label.position.y=r+6;mesh.add(label);
+   }}
+   group.add(mesh);meshes[n.name]=mesh;
+ }}
+ if(selected)highlight(selected);
 }}
-function project(n){{
-  let {{x,y,z}}=n;
-  let y1=y*Math.cos(rotX)-z*Math.sin(rotX),z1=y*Math.sin(rotX)+z*Math.cos(rotX);
-  let x2=x*Math.cos(rotY)+z1*Math.sin(rotY),z2=-x*Math.sin(rotY)+z1*Math.cos(rotY);
-  const s=zoom*620/(620+z2);
-  return {{sx:cv.width/2+x2*s*devicePixelRatio,sy:cv.height/2+y1*s*devicePixelRatio,s,z:z2}};
+function highlight(name){{
+ selected=name;
+ const neighbours=new Set([name]);
+ for(const l of edgeLines){{
+   const hot=l.userData.a===name||l.userData.b===name;
+   l.material.color.set(hot?0xf5b544:0x5b7d8a);
+   l.material.opacity=hot?0.95:0.07;
+   if(hot){{neighbours.add(l.userData.a);neighbours.add(l.userData.b);}}
+ }}
+ for(const [n,m] of Object.entries(meshes)){{
+   const on=neighbours.has(n);
+   m.material.transparent=!on;m.material.opacity=on?1:0.18;
+   m.material.emissiveIntensity=n===name?1.1:on?0.55:0.1;
+ }}
 }}
-function draw(){{
-  ctx.clearRect(0,0,cv.width,cv.height);
-  const P=new Map(nodes.map(n=>[n,project(n)]));
-  ctx.lineWidth=1;
-  for(const e of edges){{
-    const a=P.get(e.a),b=P.get(e.b);
-    const hot=selected&&(e.a.name===selected||e.b.name===selected);
-    ctx.strokeStyle=hot?'rgba(232,163,61,0.95)':'rgba(160,200,195,0.20)';
-    ctx.lineWidth=hot?2.2:Math.min(2,e.w*0.5);
-    ctx.beginPath();ctx.moveTo(a.sx,a.sy);ctx.lineTo(b.sx,b.sy);ctx.stroke();
-  }}
-  const sorted=[...nodes].sort((a,b)=>P.get(b).z-P.get(a).z);
-  for(const n of sorted){{
-    const p=P.get(n),r=(3+Math.min(9,n.visits*0.7)+n.connections*0.35)*p.s*devicePixelRatio;
-    ctx.beginPath();ctx.arc(p.sx,p.sy,r,0,7);
-    ctx.fillStyle=COLORS[n.field]||COLORS.general;ctx.fill();
-    if(n.name===selected){{ctx.strokeStyle='#e8a33d';ctx.lineWidth=3;ctx.stroke();}}
-    if(p.s>0.82||n.name===selected||n.connections>=6){{
-      ctx.fillStyle='rgba(255,250,238,0.92)';
-      ctx.font=`${{11*devicePixelRatio}}px system-ui`;
-      ctx.fillText(n.name,p.sx+r+3,p.sy+4);
-    }}
-    n._sx=p.sx;n._sy=p.sy;n._r=Math.max(r,9*devicePixelRatio);
-  }}
-  requestAnimationFrame(draw);
-}}
-cv.addEventListener('pointerdown',e=>drag={{x:e.clientX,y:e.clientY,moved:false}});
-cv.addEventListener('pointermove',e=>{{
-  if(!drag)return;
-  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-  if(Math.abs(dx)+Math.abs(dy)>3)drag.moved=true;
-  rotY+=dx*0.008;rotX+=dy*0.008;drag.x=e.clientX;drag.y=e.clientY;
+let drag=null;
+renderer.domElement.addEventListener('pointerdown',e=>{{
+ drag={{x:e.clientX,y:e.clientY,moved:false}};autoRotate=false;}});
+addEventListener('pointermove',e=>{{
+ if(drag){{
+   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+   if(Math.abs(dx)+Math.abs(dy)>3)drag.moved=true;
+   group.rotation.y+=dx*0.007;group.rotation.x+=dy*0.007;
+   drag.x=e.clientX;drag.y=e.clientY;
+ }}
+ hover(e);
 }});
-cv.addEventListener('pointerup',e=>{{
-  if(drag&&!drag.moved){{
-    const r=cv.getBoundingClientRect();
-    const mx=(e.clientX-r.left)*devicePixelRatio,my=(e.clientY-r.top)*devicePixelRatio;
-    let best=null,bd=1e9;
-    for(const n of nodes){{const d=(n._sx-mx)**2+(n._sy-my)**2;
-      if(d<bd&&d<n._r*n._r*4){{bd=d;best=n;}}}}
-    if(best)inspect(best.name);
-  }}
-  drag=null;
+addEventListener('pointerup',e=>{{
+ if(drag&&!drag.moved){{const hit=pick(e);if(hit)inspect(hit.userData.name);}}
+ drag=null;setTimeout(()=>autoRotate=true,6000);
 }});
-cv.addEventListener('wheel',e=>{{e.preventDefault();
-  zoom=Math.min(2.4,Math.max(0.45,zoom*(e.deltaY<0?1.1:0.9)));}},{{passive:false}});
-function fmt(ts){{return ts?new Date(ts*1000).toLocaleString():'never';}}
+box.addEventListener('wheel',e=>{{e.preventDefault();
+ camera.position.z=Math.min(620,Math.max(150,
+   camera.position.z*(e.deltaY<0?0.9:1.1)));}},{{passive:false}});
+const ray=new THREE.Raycaster();
+function pick(e){{
+ const r=renderer.domElement.getBoundingClientRect();
+ if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return null;
+ ray.setFromCamera(new THREE.Vector2(
+   ((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);
+ const hits=ray.intersectObjects(Object.values(meshes));
+ return hits.length?hits[0].object:null;
+}}
+function hover(e){{
+ const hit=pick(e);
+ if(hit){{
+   const n=hit.userData,r=box.getBoundingClientRect();
+   tip.style.display='block';
+   tip.style.left=(e.clientX-r.left+14)+'px';
+   tip.style.top=(e.clientY-r.top+10)+'px';
+   tip.innerHTML=`<b>${{n.name}}</b> · ${{n.field}}<br>`+
+     `${{n.connections}} links · used ${{n.visits}}×`;
+   box.style.cursor='pointer';
+ }}else{{tip.style.display='none';box.style.cursor='grab';}}
+}}
+(function animate(){{
+ requestAnimationFrame(animate);
+ if(autoRotate)group.rotation.y+=0.0016;
+ renderer.render(scene,camera);
+}})();
+addEventListener('resize',()=>{{
+ camera.aspect=box.clientWidth/600;camera.updateProjectionMatrix();
+ renderer.setSize(box.clientWidth,600);}});
+
+/* ---------- panels ---------- */
 async function inspect(name){{
-  selected=name;
-  const d=await (await fetch('/word/'+encodeURIComponent(name))).json();
-  if(!d.word){{document.getElementById('detail').innerHTML='<b>'+name+'</b> not learned yet.';return;}}
-  const w=d.word;
-  document.getElementById('detail').innerHTML=
-   `<b style="font-size:20px;color:#0f4c4c">${{w.name}}</b>
-    <span class="small">(${{w.field}})</span><br>
-    Connections: <b>${{d.connection_count}}</b> · Thought/used: <b>${{w.visits}}</b> times<br>
-    Learned: ${{fmt(w.created)}}<br>Last used: ${{fmt(w.last_used)}}<br>
-    Novelty: ${{Math.round(w.novelty*100)}}%<br><br>
-    <b>Connected to:</b><br>`+
-    d.connections.map(c=>`<span class="tag" onclick="inspect('${{c.name}}')">${{c.name}} · ${{c.weight.toFixed(1)}}</span>`).join('')+
-    `<br><br><b>Recent thoughts with this word:</b>`+
-    (d.recent_thoughts_with_it.map(t=>
-      `<p class="small">[${{t.kind}} · ${{fmt(t.ts)}}] ${{t.text}}</p>`).join('')
-      ||'<p class="small">none yet</p>');
+ highlight(name);
+ const d=await (await fetch('/word/'+encodeURIComponent(name))).json();
+ const el=document.getElementById('detail');
+ if(!d.word){{el.innerHTML=`<b>${{name}}</b> — not learned yet.`;return;}}
+ const w=d.word;
+ el.innerHTML=`<div style="font-size:21px;font-weight:700;color:var(--text)">${{w.name}}
+   <span class="meta">· ${{w.field}}</span></div>
+  <div class="item"><b>${{d.connection_count}}</b> connections ·
+   thought/used <b>${{w.visits}}</b> times<br>
+   Learned: ${{fmt(w.created)}}<br>Last used: ${{fmt(w.last_used)}}<br>
+   Novelty: ${{Math.round(w.novelty*100)}}%</div>
+  <div><b>Linked to</b><br>`+
+  d.connections.map(c=>`<span class="tag" onclick="inspect('${{c.name}}')">${{c.name}} · ${{c.weight.toFixed(1)}}</span>`).join('')+
+  `</div><div style="margin-top:10px"><b>Thoughts with this word</b>`+
+  (d.recent_thoughts_with_it.map(t=>
+   `<div class="item"><span class="src">${{t.kind}}</span>${{t.text}}
+    <div class="meta">${{fmt(t.ts)}} · score ${{t.score}}</div></div>`).join('')
+   ||'<div class="meta">none yet</div>')+'</div>';
 }}
 function searchWord(){{
-  const q=document.getElementById('search').value.trim().toLowerCase();
-  if(q)inspect(q);
+ const q=document.getElementById('search').value.trim().toLowerCase();
+ if(q)inspect(q);
+}}
+async function askRecall(){{
+ const q=document.getElementById('recallq').value.trim();if(!q)return;
+ const r=await (await fetch('/recall?q='+encodeURIComponent(q))).json();
+ const el=document.getElementById('recallout');el.style.display='block';
+ el.innerHTML='<b>'+r.answer+'</b>'+r.memories.slice(1).map(m=>
+  `<div class="item"><span class="src ${{m.source}}">${{m.source}}</span>${{m.text}}
+   <div class="meta">${{fmt(m.ts)}}</div></div>`).join('');
 }}
 async function refresh(){{
-  const s=await (await fetch('/status')).json();
-  document.getElementById('stats').innerHTML=
-   `<span class="stat"><b>${{s.graph.nodes}}</b> words</span>
-    <span class="stat"><b>${{s.graph.edges}}</b> connections</span>
-    <span class="stat"><b>${{s.graph.thoughts}}</b> thoughts</span>
-    <span class="stat">Character <b style="font-size:16px">${{s.character}}</b></span>
-    <span class="stat">Mood <b style="font-size:16px">${{s.mood_words}}</b></span>`;
-  const latest=s.recent_thoughts[0];
-  document.getElementById('now').innerHTML=latest?
-   `<div class="chain">${{latest.chain.length?latest.chain.join(' → '):latest.text}}</div>
-    <div class="small">${{latest.kind}} · judge score ${{latest.score}} · ${{fmt(latest.ts)}}</div>`
-   :'waking up…';
-  let emo=s.feelings.dominant.map(d=>
-   `<div class="small">${{d.emotion}} ${{Math.round(d.intensity*100)}}%</div>
-    <div class="bar"><i style="width:${{d.intensity*100}}%"></i></div>`).join('');
-  document.getElementById('mood').innerHTML=
-   `<b>Feelings</b><br><i>“${{s.expression}}”</i><br>${{emo}}
-    <div class="small">Strongest need: ${{s.feelings.strongest_need}}</div>`;
-  document.getElementById('recent').innerHTML=s.recent_thoughts.map(t=>
-   `<p class="small">[${{t.kind}} · ${{t.score}}] ${{t.text}}</p>`).join('');
+ const s=await (await fetch('/status')).json();
+ document.getElementById('stats').innerHTML=
+  [['Words known',s.graph.nodes],['Memory links',s.graph.edges],
+   ['Thoughts thought',s.graph.thoughts],['Character',s.character],
+   ['Mood',s.mood_words]]
+  .map(([k,v])=>`<div class="stat"><b>${{v}}</b><span>${{k}}</span></div>`).join('');
+ const latest=s.recent_thoughts[0];
+ document.getElementById('now').innerHTML=latest?
+  `<div class="chain">${{latest.chain.length?latest.chain.join(' → '):latest.text}}</div>
+   <div class="meta">${{latest.kind}} · judge score ${{latest.score}} · ${{fmt(latest.ts)}}</div>`
+  :'waking up…';
+ document.getElementById('livetext').textContent=
+  'awake · '+(s.current_activity?s.current_activity.activity:'thinking')+
+  ' · '+s.character;
+ document.getElementById('mood').innerHTML=
+  `<i>“${{s.expression}}”</i>`+s.feelings.dominant.map(d=>
+   `<div class="meta" style="margin-top:8px">${{d.emotion}} · ${{Math.round(d.intensity*100)}}%</div>
+    <div class="bar"><i style="width:${{d.intensity*100}}%"></i></div>`).join('')+
+  `<div class="meta">Strongest need: ${{s.feelings.strongest_need}}</div>`;
+ document.getElementById('recent').innerHTML=s.recent_thoughts.map(t=>
+  `<div class="item"><span class="src">${{t.kind}}</span>${{t.text}}
+   <div class="meta">score ${{t.score}} · ${{fmt(t.ts)}}</div></div>`).join('');
+ const ep=await (await fetch('/episodes?limit=14')).json();
+ document.getElementById('episodes').innerHTML=ep.episodes.length?
+  ep.episodes.map(m=>
+   `<div class="item"><span class="src ${{m.source}}">${{m.source}}</span>${{m.text}}
+    <div class="meta">seen ${{fmt(m.ts)}}${{m.person?' · with '+m.person:''}}</div></div>`).join('')
+  :'<div class="meta">Nothing seen yet — press “Look at the world”.</div>';
 }}
 async function act(url,method='GET'){{
-  const r=await (await fetch(url,{{method}})).json();
-  document.getElementById('out').innerHTML=
-   '<div class="chain">'+(r.chain?r.chain.join(' → '):
-     (r.idea||r.summary||(r.items||[]).join('<br>')||JSON.stringify(r)))+'</div>'+
-   '<div class="small">'+(r.why||r.thought||'')+
-   (r.feasibility?' · feasibility: '+r.feasibility.label+' — '+r.feasibility.why:'')+
-   (r.logic?' · logic confidence '+r.logic.confidence:'')+'</div>';
-  await loadGraph();refresh();
+ const r=await (await fetch(url,{{method}})).json();
+ document.getElementById('out').innerHTML=
+  '<div class="chain" style="margin-top:8px">'+
+  (r.chain?r.chain.join(' → '):(r.idea||r.summary||
+   (r.items||[]).join('<br>')||JSON.stringify(r)))+'</div>'+
+  '<div class="meta">'+(r.why||r.thought||'')+
+  (r.feasibility?' · feasibility: '+r.feasibility.label+' — '+r.feasibility.why:'')+
+  (r.logic?' · logic confidence '+r.logic.confidence:'')+'</div>';
+ await loadGraph();refresh();
 }}
-resize();loadGraph().then(draw);refresh();
-setInterval(refresh,8000);setInterval(loadGraph,30000);
+loadGraph();refresh();
+setInterval(refresh,4000);setInterval(loadGraph,45000);
 </script></body></html>"""
