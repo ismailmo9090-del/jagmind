@@ -231,6 +231,28 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         add(w, f, a / max_act, why)
         if len(out) >= target:
             return out
+    # Faint but in-field: a grounded domain word this task actually
+    # lit (irrigation/soil beside farming, price beside a shop) at
+    # 0.08-0.2 is better idea material than generic seed fill
+    # (sleep/hunger/love tail on a farm slate), even though it fell
+    # under the main lit floor calibrated for stray noise. Off-field
+    # faint words keep the old bar -- that is where strays live.
+    for a, w in lit:
+        if len(out) >= target:
+            break
+        if a < 0.08 or a >= 0.2 or w in weak:
+            continue
+        f = field_of.get(w, "general")
+        if f not in (task_fields or ()) or per_field.get(f, 0) >= 3:
+            continue
+        if grounded_of is not None and not grounded_of.get(w, False):
+            continue
+        why = (f"meaning close to '{sem_from[w]}' in lived "
+               f"memory (PPMI cosine)" if w in sem_from else
+               "activation path " + " -> ".join(paths[w][-4:])
+               if paths.get(w) else
+               f"lit by spreading activation in {f} field")
+        add(w, f, a / max_act, why)
     # Fill must not be the same grounded seed words for every task
     # (sleep/safety/love/...). Rank by field-match with what actually
     # lit up, novelty, moderate connectivity, low visits, plus a
@@ -334,10 +356,14 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             # label put abridge/abolish/abbot on live slates.
             # Book words earn associate status by activation
             # above, never by filling.
+            # Visits do not exempt a book word: associates are
+            # visited after surfacing, so one stray slate appearance
+            # (groom on an exam task, via prepare) made it fill-
+            # eligible forever. Only actually living the word
+            # (lived_support) turns book knowledge into memory fill.
             if n.get("source") in ("conceptnet", "wordnet") \
                     and n["name"] not in SEED_WORDS \
-                    and n.get("visits", 0) == 0 \
-                    and n.get("support", 0) <= 2:
+                    and not n.get("lived_support"):
                 continue
             # Relevant means actually activated, or innate seed
             # vocabulary. Faint activation counts only when the

@@ -114,6 +114,8 @@ NON_CONCEPT = set(
     "many much few every each any some such own other "
     "careful curious asking repairs save saves saved buy sell "
     "honest dishonest kind cruel polite rude proud humble brave "
+    "prepare prepares prepared preparing attract attracts attracted "
+    "attracting handle handles handled solving solve solves "
     "safe unsafe fewer repeat main wait waits".split())
 
 def base_forms(word):

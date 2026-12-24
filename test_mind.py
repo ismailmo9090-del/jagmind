@@ -789,4 +789,33 @@ assert "commissary" not in _tw16, _tw16
 assert len(_tw16) == 8, _tw16
 print("book-leaf grounding OK tea:", _tw16)
 print("single-source stray OK exam:", _ew15)
+# Faint in-field domain associates beat generic seed fill; book
+# fill eligibility is lived, not visited; request verbs are glue.
+assert not _is_concept("prepare") and not _is_concept("attract")
+assert _is_concept("preparation") and _is_concept("attraction")
+_slate2 = _dm.build_associations(
+    [(0.9, "crop"), (0.14, "irrigation"), (0.11, "soil"),
+     (0.13, "groom")],
+    [{"name": "sleep", "field": "life", "support": 6, "visits": 3,
+      "connections": 8, "novelty": 0.2, "lived_support": 6,
+      "source": "lived"},
+     {"name": "groom", "field": "life", "support": 2, "visits": 1,
+      "connections": 14, "novelty": 0.5, "lived_support": 0,
+      "source": "conceptnet"},
+     {"name": "hunger", "field": "life", "support": 6, "visits": 3,
+      "connections": 8, "novelty": 0.2, "lived_support": 6,
+      "source": "lived"}],
+    {"crop": "nature", "irrigation": "nature", "soil": "nature",
+     "groom": "life", "sleep": "life", "hunger": "life"},
+    {}, {"irrigation": ["farming", "irrigation"],
+         "soil": ["farming", "soil"]}, {}, target=4,
+    grounded_of={"crop": True, "irrigation": True, "soil": True,
+                 "groom": True},
+    task_fields={"nature"},
+    act={"crop": 0.9, "irrigation": 0.14, "soil": 0.11,
+         "groom": 0.13}, weak={"groom"})
+_w2 = [a["word"] for a in _slate2]
+assert _w2[:3] == ["crop", "irrigation", "soil"], _w2
+assert "groom" not in _w2, _w2  # visited book word never fills
+print("faint in-field + lived fill OK", _w2)
 print("ALL OK")
