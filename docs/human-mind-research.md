@@ -1888,3 +1888,18 @@ Test: interference 0.799 joint-incongruent vs ~0 elsewhere; phase success
 high-rate in 1.0 vs anti 0.0, low-rate both ~1; adaptation asymmetry -0.7
 vs +0.7 across contexts; coord mode flips; credit 0.9 solo vs 0.45 joint;
 repair and timing inequalities hold.
+
+## Round 126 — Future time perspective & temporal orientation (future_time.py)
+
+No type labels or ideal profile: orientation is descriptive mass over lived
+episodes (signed tau x valence x agency) with entropy/switch-rate flexibility
+components. Discounting learned from own choices: generalised hyperbola
+alpha, present-bias term, log-magnitude and sign coefficients, EFT/future-self
+similarity/vividness/positivity separate -- zero-start, signs learned, cold
+mind discounts nothing (D=1). Opportunities/limitations separate EMAs.
+Fresh-start lift with decay, waiting ratio, deadline effect (no assumed
+benefit, cold exactly 0), time affluence -- all learned heads.
+Test: cold discount 100 at 365d, lift/wait/deadline neutral; magnitude
+D(10,30)=0.666 < D(1000,30)=0.815 with preference reversal p 0.461 -> 0.541;
+sign D(loss)=0.856 > D(gain)=0.603; EFT raises D 0.589 -> 1.0; horizon 365d
+future-heavy; lift 0.192 at day1 vs 0.003 day60; wait 1079 vs 600.
