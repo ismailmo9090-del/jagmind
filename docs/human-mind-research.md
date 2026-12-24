@@ -2059,3 +2059,18 @@ transfer halves cost; misled-delayed 0.518 > immediate 0, interaction
 > unmisled, high-load filler 0.187; suddenness 19.6 vs 0.83; op
 choice flips with training; false-insight calibration below true.
 146 files, /status 146 keys.
+
+## Round 134 — Mental accounting & choice bracketing (mental_accounts.py)
+Labelled accounts/sources violate fungibility, measured from lived
+episodes: fresh mind fungibility=1, divergence learned. Hedonic
+editing learned per sign/magnitude (segregate gains AND segregate
+losses representable, against textbook integrate-losses preset).
+Bracketing joint-vs-singles learned and reversible. Payment coupling
+pain-of-paying learned. Closure/realization burst separate gain/loss
+coefficients, can be zero. Owner caps hard, learned propensity never
+overrides. Descriptive only, no manipulation framing.
+Test: propensity A 1.006 vs B -0.014, pain -0.214 vs 0.802,
+fungibility 1.0 -> 0.001; owner cap blocks despite training; joint
+0.797 > singles -0.223, reverse-trained flips; editing gains 0.7
+losses 0.6 both segregate; coupled pain 0.803 vs decoupled -0.19;
+closure pull gain 0.886 vs loss -1.187. 147 files, /status 147 keys.
