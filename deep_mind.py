@@ -173,6 +173,10 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             field_of.get(x[1], "general"), 0)))
     max_act = max([a for a, w in lit] + [1.0])
     for a, w in lit:
+        if a / max_act < 0.12:
+            continue  # 2-hop residue ("card" via competition at
+            # 0.09) is activation noise, not an associate; grounded
+            # fill below is better idea material than a faint path
         if grounded_of is not None and not grounded_of.get(w, False):
             continue  # weak one-off trace: lit, but not idea material
         f = field_of.get(w, "general")
@@ -447,6 +451,8 @@ def idea_skeletons(task, words, root, associations, memories,
             break
         if a["field"] in used_fields or a["word"] in ADJ:
             continue
+        if a["word"].rstrip("s") == str(root["object"]).rstrip("s"):
+            continue  # self-transfer is not bisociation
         if any(a["word"].startswith(v) for v in VERBS):
             continue
         used_fields.add(a["field"])

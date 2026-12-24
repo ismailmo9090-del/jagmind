@@ -462,4 +462,30 @@ assert "esc(e.question)" in _lh and "${e.question}" not in _lh
 assert "esc(m.text)" in _dh and "${m.text}" not in _dh
 assert "onclick=\"inspect('" not in _dh
 print("security keys + escaping OK")
+# evidence-weighted association: a pair lived once must not score
+# like a pair lived repeatedly (farmer->musician 0.51 live), task
+# words are never their own remote associates, and 2-hop residue
+# below the lit floor is not idea material.
+_m11 = Mind(Store(tempfile.mktemp(suffix=".db")))
+_m11.observe("a farmer met a musician near the street festival",
+             source="sensed-news")
+for _i in range(6):
+    _m11.observe("rain helps crops because water reaches fields",
+                  source="bench")
+_m11.store.rebuild_embeddings()
+_nb = {n["name"]: n["similarity"]
+       for n in _m11.store.semantic_neighbours("farmer", 8)}
+_nb2 = {n["name"]: n["similarity"]
+        for n in _m11.store.semantic_neighbours("rain", 8)}
+assert _nb.get("musician", 0) < 0.25, _nb
+assert _nb2.get("water", 0) > _nb.get("musician", 0), (_nb, _nb2)
+_r11 = think_task_fast(
+    _m11, "test", "Help a farmer reduce water waste with "
+                  "almost no budget")
+_w11 = [a["word"] for a in _r11["inner_state"]["associations"]]
+assert all("Make 'water'" not in c or "not 'water'" not in c
+           for c in _r11["candidates"]), _r11["candidates"]
+assert all(a["strength"] >= 0.12 or a["why"].startswith("grounded")
+           for a in _r11["inner_state"]["associations"]), _w11
+print("evidence-weighted association OK", _nb, _w11)
 print("ALL OK")

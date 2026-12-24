@@ -564,6 +564,22 @@ class Store:
         if not base:
             return []
         peak = max(base.values()) or 1.0
+        # Pair evidence: episodes where word and candidate actually
+        # co-occurred. Peak-normalised direct PPMI gives a pair seen
+        # once the same 1.0 as a pair lived fifty times ("farmer"
+        # -> "musician" at 0.51 from one sensed story), so direct
+        # association is damped by how often the pair was lived.
+        from collections import Counter
+        pair, ep_count = Counter(), Counter()
+        w0 = word.lower()
+        for r in self.db.execute(
+                "SELECT words FROM episodes ORDER BY id DESC "
+                "LIMIT 600"):
+            ws = set(json.loads(r["words"] or "[]"))
+            ep_count.update(ws)
+            if w0 in ws or w0 + "s" in ws:
+                pair.update(ws)
+        base_eps = max(ep_count.get(w0, 0), ep_count.get(w0 + "s", 0))
         scored = []
         for r in self.db.execute("SELECT word,vector FROM embeddings"):
             cand = r["word"]
@@ -573,11 +589,20 @@ class Store:
             # Evidence-damp cosine: on a tiny corpus one shared
             # context makes cosine ~0.7 ("scared" lit at 0.8 for a
             # farm task). Similarity must be earned by several
-            # shared contexts; direct association is untouched.
+            # shared contexts; direct association by several lived
+            # co-occurrences (one episode: x1/3, five: x5/7).
             shared = len(set(base) & set(vec))
             sim = cosine(base, vec) * shared / (shared + 1.5)
-            direct = base.get(cand, 0.0) / peak
-            score = 0.6 * sim + 0.4 * direct
+            seen = max(pair.get(cand, 0), pair.get(cand + "s", 0))
+            direct = (base.get(cand, 0.0) / peak
+                      * seen / (seen + 2.0))
+            # Whole-score evidence cap: words from one shared
+            # episode share every context, so cosine is ~1 however
+            # many contexts that one episode supplied. Similarity
+            # is only as strong as the thinner word's lived count.
+            thin = min(base_eps, max(ep_count.get(cand, 0),
+                                     ep_count.get(cand + "s", 0)))
+            score = (0.6 * sim + 0.4 * direct) * thin / (thin + 1.5)
             if score > 0.05:
                 scored.append((round(score, 3), cand))
         scored.sort(reverse=True)
