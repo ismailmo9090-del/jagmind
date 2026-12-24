@@ -2491,3 +2491,22 @@ caller utility. Test: cold all exactly 0 uncalibrated; delay striving
 confidence -0.501 doubt 0.5 error ~0 vs novel confidence 0.499 error
 0.998; bar reset discount 0.198 > no-discount 0.002. 169 files,
 /status 169 keys.
+
+## Round 157 — Self-efficacy (2026-12-24)
+Research: judged capability at difficulty, not competence/outcome
+expectancy/hope; four sources through interpretation, source weights
+context-dependent and correlated so learned not ranked; belief follows
+performance (rho .30) more than it leads (rho .06), miscalibration
+prevalent with task/domain sign flips, raw vs corrected vs gap separate.
+Implemented self_efficacy.py (seff_): running-mean evidence profile per
+cell (strength = count, repetition cannot saturate belief), mastery/
+vicarious/physiology interpretation features, persuasion scaled by
+credibility earned from claim accuracy (unknown persuader exactly 0),
+cold cell abstains raw=None, level solved at raw=0.5 crossing,
+generality via learned cell coupling, prequential probe ledger
+bias/abs-err/Brier, calibration layer identity cold, attempt head
+learned sign-free. Test: cold abstain exact; mastery belief
+0.5->0.914; difficulty contrast belief hard 0.425 < easy 0.643 level
+0.699; persuasion credible 0.887 > discredited 0.860 ~ unknown 0.858;
+physiology appraisal weight +0.557 vs threat -0.735 learned opposite.
+170 files, /status 170 keys.
