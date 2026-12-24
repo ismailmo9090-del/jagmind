@@ -34,7 +34,7 @@ class Expertise:
         if not r:
             return 0.5
         skill = r[0] / (r[0] + r[1])
-        return round(max(0.05, min(0.95, skill + 0.5 - r[2])), 3)
+        return round(max(0.05, min(0.95, 0.9 - (r[2] - skill))), 3)
 
     def practice_task(self, region):
         """Choose difficulty for ~70% predicted success: the edge."""
