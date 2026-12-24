@@ -148,10 +148,15 @@ THREAT_WORDS = {"scared", "afraid", "fear", "anxiety", "anxious",
 
 def build_associations(lit, fill_nodes, field_of, rel_by_word,
                        paths, sem_from, target=12, grounded_of=None,
-                       task_fields=None, field_bias=None, act=None):
+                       task_fields=None, field_bias=None, act=None,
+                       exclude=()):
     """8-12 diverse associations, each with relation + evidence."""
     out, per_field = [], {}
     def add(word, field, strength, why):
+        # framing/constraint words are never idea material:
+        # "budget" itself surfaced as a farm-task associate.
+        if word in exclude or word.rstrip("s") in exclude:
+            return
         if word in META or not is_concept(word) or word in [a["word"] for a in out] or is_junk(word, field):
             return
         rels = rel_by_word.get(word) or []

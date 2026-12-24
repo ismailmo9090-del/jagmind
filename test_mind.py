@@ -174,6 +174,7 @@ assert _farm["inner_state"]["problem_root"]["constraints"] == \
     ["low budget"], _farm["inner_state"]["problem_root"]
 assert not _farm["inner_state"]["problem_root"]["constraints_inferred"]
 assert not ({"customers", "shop", "earn"} & set(_fw[:4])), _fw
+assert "budget" not in _fw, _fw
 assert not any("tea shop" in m["gist"] for m in
                _farm["inner_state"]["activated_memories"]), \
     _farm["inner_state"]["activated_memories"]

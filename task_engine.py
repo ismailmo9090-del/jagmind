@@ -129,9 +129,12 @@ def think_task_fast(mind, agent, task, gateway=None):
     except Exception:
         pass
     from meaning import FIELD_LEXICON
+    # framing words do not make the task their field: a
+    # low-budget farm task is not a business task.
     task_fields={field_of.get(w) or FIELD_LEXICON.get(w)
                  or field_of.get(w+"s") or FIELD_LEXICON.get(w+"s")
-                 for w in words} - {None, "general", "world", "name"}
+                 for w in words if w not in framing} \
+        - {None, "general", "world", "name"}
     # feelings BEFORE thinking, so they steer it: appraise the task,
     # derive deficit steering, bias associates + skeleton ranking.
     # (The task is felt/observed after thinking, so no double count.)
@@ -140,7 +143,8 @@ def think_task_fast(mind, agent, task, gateway=None):
     associations=deep_mind.build_associations(
         lit,graph["nodes"],field_of,rel_by_word,paths,sem_from,target=8,
         grounded_of=grounded_of,task_fields=task_fields,
-        field_bias=steering["field_bias"],act=act)
+        field_bias=steering["field_bias"],act=act,
+        exclude=framing)
     root=deep_mind.problem_root(task,words,associations)
     memories=deep_mind.activated_memories(store,task,words,act,framing=framing)
     skeletons=deep_mind.idea_skeletons(task,words,root,associations,
