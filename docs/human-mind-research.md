@@ -1748,3 +1748,21 @@ Test: slope d1 0.386 vs d2 0.026; equal level 0.8, volatility 0 vs 0.35,
 fragility 0 vs 0.042, defence risk 0.1 vs 0.581; disengagement attenuation
 0.285 with raw slope 0.405 intact; comp_damp learned 0.666, predicted drop
 -0.113 with compassion vs -0.339 without.
+
+## Round 119 — Social network diffusion / complex contagion (diffusion.py)
+
+Stored graph with weighted edges + similarity; per-node adoption threshold
+interval-censored from lived exposures ([0,1] = ignorance). Fraction of
+adopting neighbours and distinct-source count kept separate: learned
+w_sources>0 is the operational signature of complex contagion. Structural
+metrics: clustering, Burt effective size/constraint, bridge width (wide
+bridges, not long ties), vulnerable nodes. Deterministic threshold cascade
+simulation; beam seed-plan over sets (adjacent-pair synergy greedy misses);
+tipping sweep measures critical mass per system (25% never assumed).
+Homophily vs influence: naive vs similarity-stratified estimates with
+identifiability caveat. Cascade shape metrics (depth/breadth/structural
+virality) measurement-only; flagged-false items blocked from seeding.
+Test: w_sources 3.12, p(src3)=0.991 vs p(src1)=0.184 at equal frac 0.5;
+lattice cascade 12 vs rewired 2, single seed stalls at 1, critical mass 2;
+naive diff 0.35 vs stratified 0.0; broker ES 3/constraint 0.333 vs clique
+ES 1/0.926.
