@@ -694,6 +694,49 @@ assert any("food" in c["label"]
            for c in _inv_farm["failure_causes"]), _inv_farm
 print("inversion tails OK", _labels, "|",
       [c["label"] for c in _inv_farm["failure_causes"]])
+# the wall cause names the material it would waste, and the
+# need-carrier can be a task word memory holds evidence for --
+# not only an associate. Bare associates name parts but never
+# become idle capacity/poles, and never lift the source label.
+_assoc_wall = [{"word": "road", "field": "world", "strength": 0.9,
+                "why": "lit"},
+               {"word": "music", "field": "art", "strength": 0.7,
+                "why": "lit"}]
+_root_wall = dict(_root, constraints=["low budget"])
+_inv_wall = [x for x in idea_skeletons(
+    "get customers", ["customers"], _root_wall, _assoc_wall, [],
+    {"road": [{"a": "road", "rel": "used-for", "b": "travelers",
+               "evidence": "conceptnet:used-for"}],
+     "customers": [{"a": "welcome", "rel": "cause",
+                    "b": "customers"}]})
+    if x["method"] == "inversion"][0]
+_wlabels = [c["label"] for c in _inv_wall["failure_causes"]]
+assert any("ignoring idle 'travelers'" in l for l in _wlabels), \
+    _wlabels
+assert any(l == "ignoring belonging ('customers')"
+           for l in _wlabels), _wlabels
+_wall_cause = [c for c in _inv_wall["failure_causes"]
+               if "idle" in c["label"]][0]
+assert _wall_cause["source"] == "book-relation" and \
+    _wall_cause["evidence"] == "road --used-for--> travelers", \
+    _wall_cause
+# cold: same wall kind, no arrows -> generic prior, no invented
+# idle capacity from bare associates, carrier stays a prior
+_inv_cold_wall = [x for x in idea_skeletons(
+    "get customers", ["customers"], _root_wall, _assoc_wall,
+    [], {}) if x["method"] == "inversion"][0]
+_clabels = [c["label"] for c in _inv_cold_wall["failure_causes"]]
+assert "owning past low budget" in _clabels, _clabels
+assert "ignoring belonging" in _clabels, _clabels
+assert _inv_cold_wall["structure_source"] == "structural-prior"
+# a deadline wall names its parts from associates, still prior
+_inv_time_wall = [x for x in idea_skeletons(
+    "help student", ["student"], _root_time, _assoc, [], {})
+    if x["method"] == "inversion"][0]
+assert any("spending tomorrow evenly across 'trust'" in c["label"]
+           and c["source"] == "structural-prior"
+           for c in _inv_time_wall["failure_causes"]), _inv_time_wall
+print("inversion wall+carrier OK", _wlabels, "|", _clabels)
 # failure memory must be domain-anchored: one stray chain word
 # (associate, hub, or diluted in a long chain) is not relevance.
 _ms = Store(tempfile.mktemp(suffix=".db"))

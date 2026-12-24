@@ -952,46 +952,23 @@ def _failure_causes(words, root, associations, rel_by_word,
                 f"guard against '{r['b']}'",
                 rel_source(r),
                 f"{r['a']} --opposite--> {r['b']}")
-    # structural priors, specific to this task's wall/need/object
+    # The wall cause was the same sentence for every task with
+    # the same constraint kind ("owning past 'low budget'"),
+    # even when memory held the exact material that wall would
+    # waste. Ground it in the same named material the relax
+    # move borrows/ranks/splits -- but only claim a non-prior
+    # source on a lived/book/request arrow or lived memory.
+    # Bare associates may name the parts (time/difficulty/
+    # inferred, where associates legitimately are the parts)
+    # while the cause itself stays a labelled prior; they are
+    # never dressed up as idle capacity or uncertainty poles.
     kind = constraint_kind((root.get("constraints") or [""])[0]
                            if not root.get("constraints_inferred")
                            else "none stated")
-    wall = {
-        "time": (f"spending {constraint} evenly",
-                 f"give {constraint} to low-payoff parts first "
-                 f"and rush the rest",
-                 "rank by payoff per minute; park the rest openly"),
-        "uncertainty": (f"one bet on {constraint}",
-                        f"bet everything on one outcome of "
-                        f"'{constraint}'",
-                        "split into branches that pay either way; "
-                        "buy the cheapest hedge"),
-        "difficulty": (f"the whole {constraint} at once",
-                       f"attack '{constraint}' whole, hardest "
-                       f"part first, with no small win",
-                       "split until the first piece cannot fail"),
-        "resource": (f"owning past {constraint}",
-                     f"own everything upfront and let cost creep "
-                     f"past '{constraint}'",
-                     "borrow idle capacity; cap cost in writing"),
-        "inferred": ("committing before evidence",
-                     "commit money, time or name before any "
-                     "reversible test",
-                     "run the smallest reversible test first"),
-    }[kind]
-    add(wall[0], wall[1], wall[2], "structural-prior")
-    # The three tails were identical on every task ("ignoring
-    # <need> / pushing <object> harder / one-time novelty") even
-    # when memory held the material they gesture at. Ground each
-    # in named evidence -- a need-carrier associate, a mechanism
-    # arrow, a repeat-loop arrow -- but only on lived memory or a
-    # usable arrow, never a merely lit seed word, and never
-    # distant fill. No evidence -> the honest prior stays.
     lit = sorted((a for a in associations
                   if "distant on purpose" not in a.get("why", "")),
                  key=lambda x: -x["strength"])
     context = list(words) + [a["word"] for a in associations]
-    cited = {c["evidence"] for c in out if c["evidence"]}
     def evidence_of(w):
         mem = _lived_mem(memories, w)
         if mem:
@@ -1001,15 +978,100 @@ def _failure_causes(words, root, associations, rel_by_word,
             r = usable[0]
             return rel_source(r), f"{r['a']} --{r['rel']}--> {r['b']}"
         return None, ""
-    carrier = next((a["word"] for a in lit
-                    if NEED_OF.get(a["word"]) == need
-                    and evidence_of(a["word"])[0]), None)
+    ground = _relax_grounding(kind, associations, rel_by_word,
+                              memories, context)
+    gn = ground["names"]
+    strong = ground["source"] in ("relation", "memory",
+                                  "request-relation",
+                                  "book-relation")
+    named = ("'" + "', '".join(gn) + "'") if gn else ""
+    parts = gn if (strong or kind in ("time", "difficulty",
+                                      "inferred")) else []
+    wall = {
+        "time": (f"spending {constraint} evenly"
+                 + (f" across {named}" if parts else ""),
+                 f"give {constraint} to low-payoff parts first "
+                 + (f"({named}) " if parts else "")
+                 + "and rush the rest",
+                 "rank "
+                 + (f"{named} " if parts else "the parts ")
+                 + "by payoff per minute; park the rest openly"),
+        "uncertainty": (
+            f"one bet: '{gn[0]}' over '{gn[1]}'"
+            if strong and len(gn) >= 2
+            else f"one bet on {constraint}",
+            f"bet everything on '{gn[0]}' and leave '{gn[1]}' "
+            f"unplanned ({ground['evidence']})"
+            if strong and len(gn) >= 2
+            else f"bet everything on one outcome of '{constraint}'",
+            f"split into a '{gn[0]}' branch and a '{gn[1]}' "
+            f"branch; buy the cheapest hedge"
+            if strong and len(gn) >= 2
+            else "split into branches that pay either way; "
+                 "buy the cheapest hedge"),
+        "difficulty": (f"the whole {constraint} at once"
+                       + (f", {named} unsplit" if parts else ""),
+                       f"attack '{constraint}' whole, hardest "
+                       f"part first, with no small win"
+                       + (f" from {named}" if parts else ""),
+                       "split "
+                       + (f"{named} " if parts else "")
+                       + "until the first piece cannot fail"),
+        "resource": (f"owning past {constraint}"
+                     + (f", ignoring idle '{gn[0]}'"
+                        if strong and gn else ""),
+                     f"own everything upfront and let cost creep "
+                     f"past '{constraint}'"
+                     + (f" instead of borrowing '{gn[0]}' "
+                        f"({ground['evidence']})"
+                        if strong and gn else ""),
+                     f"borrow idle '{gn[0]}'; cap cost in writing"
+                     if strong and gn
+                     else "borrow idle capacity; cap cost in writing"),
+        "inferred": (f"committing before testing '{gn[0]}'"
+                     if parts else "committing before evidence",
+                     "commit money, time or name before any "
+                     + (f"reversible test of '{gn[0]}'"
+                        if parts else "reversible test"),
+                     f"run the smallest reversible test of "
+                     f"'{gn[0]}' first" if parts
+                     else "run the smallest reversible test first"),
+    }[kind]
+    add(wall[0], wall[1], wall[2],
+        ground["source"] if strong else "structural-prior",
+        ground["evidence"] if strong else "")
+    # The three tails were identical on every task ("ignoring
+    # <need> / pushing <object> harder / one-time novelty") even
+    # when memory held the material they gesture at. Ground each
+    # in named evidence -- a need-carrier, a mechanism arrow, a
+    # repeat-loop arrow -- but only on lived memory or a usable
+    # arrow, never a merely lit seed word, and never distant
+    # fill. No evidence -> the honest prior stays.
+    cited = {c["evidence"] for c in out if c["evidence"]}
+    # The need-carrier need not be an associate: when the task
+    # itself names the carrier ("customers" for belonging) and
+    # memory holds evidence for it, ignoring that word is the
+    # failure -- associates were searched, task words were not,
+    # so the tail stayed a prior on exactly the tasks that
+    # stated their need plainest. Constraint/object/glue words
+    # are not carriers ("ignore 'budget'" is nonsense).
+    cwords = set(constraint.lower().split())
+    carrier_words = [a["word"] for a in lit] + [
+        w for w in words
+        if w not in cwords and w != root.get("object")
+        and w not in ADJ and w not in VERBS
+        and w not in [a["word"] for a in lit]]
+    carrier = next((w for w in carrier_words
+                    if NEED_OF.get(w, NEED_OF.get(
+                        w.rstrip("s"))) == need
+                    and evidence_of(w)[0]
+                    and evidence_of(w)[1] not in cited), None)
     if carrier:
         src, ev = evidence_of(carrier)
         cited.add(ev)
         add(f"ignoring {need} ('{carrier}')",
             f"serve the surface '{root['object']}' and ignore "
-            f"'{carrier}', the associate memory ties to the "
+            f"'{carrier}', which memory ties to the "
             f"{need} need {who} actually have",
             f"serve {need} through '{carrier}' first; let "
             f"'{root['object']}' be the stage", src, ev)
