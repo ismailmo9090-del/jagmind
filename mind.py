@@ -122,7 +122,7 @@ class Mind:
                                         thought["score"],thought["chain"])
                 for w in thought["chain"]: self.store.visit(w)
                 emitted=True
-                self.homeo.adjust(energy=-.01,novelty=.12,connection=.04,competence=.03)
+                self.homeo.adjust(energy=-.002,novelty=.12,connection=.04,competence=.03)
             self.metrics.append({"tick":self.tick_count,"activity":activity,
                 "coherence":thought["coherence"] if thought else 0,
                 "groundedness":thought["groundedness"] if thought else 0,

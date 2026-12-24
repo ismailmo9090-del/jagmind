@@ -35,15 +35,32 @@ API docs: http://127.0.0.1:8765/docs
 | `POST /dream` | Consolidate memories |
 | `GET /status` | Mood, character, graph size, recent thoughts |
 
-## Parts
+## Architecture (rework/global-workspace)
 
-- `config.py` — name + settings, single source of truth
-- `store.py` — SQLite memory (thought graph, thoughts, agents, people)
-- `seed.py` — all-rounder seed knowledge across every field
-- `mind.py` — wandering, curiosity, imagination, feelings, social
-  understanding, character patterns, judge, dream
-- `senses.py` — eyes and ears: free world sources, no API keys
-- `api.py` — FastAPI door + heartbeat + live dashboard
+ONE integrated cognitive loop, ~8 deep systems, 21 source files:
+
+  SENSE -> PREDICT -> SURPRISE -> SALIENCE -> BROADCAST -> ENRICH ->
+  EMIT -> LEARN -> sleep (replay + prune + recombine)
+
+- `workspace.py` — global workspace blackboard; candidates compete by
+  salience (prediction error + goal + affect + novelty), winner is
+  broadcast, systems contribute back. The only bus.
+- `predict.py` — predictive core on the shared Store connection;
+  surprise drives exploration vs boredom novelty-seeking.
+- `store.py` — one SQLite connection (WAL): semantic graph, episodes,
+  thoughts, agents, people, tasks.
+- `homeostasis.py` — emotion as homeostasis (energy, safety, novelty,
+  connection, competence); deficits steer activity selection.
+- `generation.py` — divergent candidates, convergent structural
+  scoring; thoughts are relationships with evidence, never templates.
+- `commonsense.py` — coherence from real graph paths + episode
+  support; no hardcoded cause dictionaries. sanity() output filter.
+- `character.py` — modulation layer only (tone/risk/salience weights).
+- `mind.py` — the loop itself. `bench.py` — thought-quality metrics.
+- `task_engine.py` — agent task: mind sends inner_state, the body LLM
+  is the language sense (generate 10, evaluate, pick best).
+- `senses.py` / `explore.py` — eyes, ears, curiosity research.
+- `seed.py` — minimal innate drives only; the rest is learned.
 
 ## Hard rules (above every character)
 
