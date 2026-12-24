@@ -20,7 +20,7 @@ class Homeostasis:
     def steer(self):
         d=self.deficits()
         if self.v["energy"]<.3: return "reflect"
-        return max(d,key=d.get) if max(d.values())>.08 else "wander"
+        return max(d,key=d.get) if max(d.values())>.15 else "wander"
     def state(self):
         v=self.v
         self.emotions={
