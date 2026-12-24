@@ -65,6 +65,7 @@ from nostalgia import NostalgiaMind
 from disgust import DisgustMind
 from threat import ThreatMind
 from boredom import BoredomMind
+from belonging import BelongingMind
 import commonsense
 import explore as explorer
 
@@ -181,6 +182,7 @@ class Mind:
         self.disgust = DisgustMind(store.db_path)
         self.threat = ThreatMind(store.db_path)
         self.boredom = BoredomMind(store.db_path)
+        self.belonging = BelongingMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1093,6 +1095,7 @@ class Mind:
             "disgust": self.disgust.stats(),
             "threat": self.threat.stats(),
             "boredom": self.boredom.stats(),
+            "belonging": self.belonging.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
