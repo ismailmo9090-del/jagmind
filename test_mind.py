@@ -76,8 +76,38 @@ assert ("farmers", "opposite", "water") not in _rels(
 assert ("practice", "opposite", "fear") in _rels(
     "practice reduces stage fear so curiosity follows")
 assert not _rels("help a farmer save water on a small farm")
+# agreement: base-form "calm" after a singular subject is an
+# adjective in keyword soup, not a causal verb (live stored
+# confidence --cause--> practice); real verb uses still extract
+assert not _rels("student scared of exams low confidence calm practice")
+assert ("music", "cause", "calm") in _rels("music calms fear") or \
+    ("music", "cause", "fear") in _rels("music calms fear")
+assert ("people", "cause", "trust") in _rels("people build trust")
+assert ("practice", "cause", "confidence") in _rels(
+    "practice builds confidence")
 from meaning import is_concept as _is_concept
 assert not _is_concept("almost") and _is_concept("waste")
+# a declared non-concept stays one even when the field lexicon
+# lists it: "earn" bridged shop -> earn -> student live, putting
+# student atop a tea-shop task and earn among exam associates
+from meaning import NON_CONCEPT as _NON_CONCEPT
+assert not any(_is_concept(w) for w in _NON_CONCEPT)
+assert not _is_concept("earn") and _is_concept("care") \
+    and _is_concept("talk") and _is_concept("learn")
+# goal-verb bridge: earn keeps company with both domains, but
+# activation must not travel through it between them
+_mb = Mind(Store(tempfile.mktemp(suffix=".db")))
+for _t in ("students earn money from part time jobs",
+           "a student wants to earn with online work",
+           "customers return to a tea shop they trust",
+           "tea shop customers like warm welcome"):
+    _mb.observe(_t, source="agent")
+_rb = think_task_fast(_mb, "test",
+                      "help a small tea shop earn more customers")
+_aw = [a["word"] for a in _rb["inner_state"]["associations"]]
+assert "earn" not in _aw and "student" not in _aw, _aw
+assert len(_aw) == 8, _aw
+print("goal-verb bridge OK", _aw)
 # old-DB repair: backwards + false rows deleted, correct inserted
 _mr = Mind(Store(tempfile.mktemp(suffix=".db")))
 _mr.store.add_relations([

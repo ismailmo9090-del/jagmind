@@ -124,7 +124,17 @@ def is_concept(word):
     function words ("after/feel/grow/stays" kept surfacing). Lexicon
     words are concepts even when verb-shaped (care, talk, learn).
     Participle adjectives (forbidden, tired) describe, they are not
-    things an idea can be built around."""
+    things an idea can be built around.
+
+    A declared non-concept stays one even if the field lexicon also
+    lists it: "earn" is in both, and lexicon-first precedence made
+    it a concept bridge -- shop -> earn -> student put "student"
+    atop a tea-shop task and "earn" itself among exam associates,
+    because a goal verb keeps company with every domain that wants
+    it. The lexicon still gives such words a field; it cannot give
+    them concept status back."""
+    if word in NON_CONCEPT:
+        return False
     if word in FIELD_LEXICON:
         return word.replace("-", "").isalpha() and not is_meta(word)
     if len(word) > 4 and word.endswith(("ed", "en")) \
@@ -337,11 +347,30 @@ def extract_relations(text):
             add(_first(s[:m.start()]), "cause", _first(s[m.end():]))
         # causal verbs: subject (last concept before) -> object
         for m in _CAUSAL_VERB.finditer(s):
+            subject = _last(s[:m.start()])
+            verb = m.group(1).split()[0]
+            # Agreement: a base-form verb after a singular subject
+            # is not a verb there -- it is an adjective/noun in
+            # keyword soup ("low confidence calm practice" stored
+            # confidence --cause--> practice, because "calm" is in
+            # the causal list for "music calms fear"). A real base
+            # form needs a plural subject ("farmers reduce waste",
+            # "people build trust"); a singular subject would take
+            # the -s form. -s forms are kept regardless: subject
+            # detection is approximate ("studying in short sessions
+            # prevents boredom" -- the subject is the gerund).
+            if subject and not verb.endswith("s"):
+                plural = subject in ("people", "children", "men",
+                                     "women") or (
+                    subject.endswith("s")
+                    and not subject.endswith(("ss", "us", "is")))
+                if not plural:
+                    continue
             # prevent/block/reduce is negative causation: storing it
             # as cause teaches "stage fear so curiosity follows"
             rel = ("opposite" if m.group(1).startswith(
                 ("prevent", "block", "reduce")) else "cause")
-            add(_last(s[:m.start()]), rel, _head(s[m.end():]))
+            add(subject, rel, _head(s[m.end():]))
         # similarity, not preference: copula/comma like, similar to,
         # same as, or bare like with a full clause before it
         m = re.search(r"\b(?:similar to|same as)\b", s) or \

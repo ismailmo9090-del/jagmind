@@ -182,10 +182,15 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             field_of.get(x[1], "general"), 0)))
     max_act = max([a for a, w in lit] + [1.0])
     for a, w in lit:
-        if a / max_act < 0.12:
+        if a / max_act < 0.12 or a < 0.2:
             continue  # 2-hop residue ("card" via competition at
             # 0.09) is activation noise, not an associate; grounded
-            # fill below is better idea material than a faint path
+            # fill below is better idea material than a faint path.
+            # The absolute floor matters when nothing lit strongly:
+            # relative to itself a 0.17 semantic neighbour
+            # ("musician" for a farm task, one thin co-occurrence)
+            # passed the relative test and led the slate ahead of
+            # grounded fill at 0.18.
         if grounded_of is not None and not grounded_of.get(w, False):
             continue  # weak one-off trace: lit, but not idea material
         f = field_of.get(w, "general")
