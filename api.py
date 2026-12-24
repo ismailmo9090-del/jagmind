@@ -375,9 +375,23 @@ def agent_task_get(agent: str = "agent", task: str = ""):
     if not task:
         return {"error": "task query parameter required",
                 "example": "/agent/task?agent=Sarvam&task=your+task+here"}
-    result = think_task(mind, agent, task, gateway)
+    import threading as _th
+    box = {}
+    def _run():
+        try:
+            box["r"] = think_task(mind, agent, task, gateway)
+        except Exception as e:
+            box["r"] = {"error": str(e)}
+    t = _th.Thread(target=_run, daemon=True); t.start(); t.join(35)
+    if "r" not in box:
+        return {"agent": agent, "task": task,
+                "mind_says": "I am still thinking deeply; check "
+                             "/agent/log in a minute for my steps, "
+                             "or ask again.",
+                "feelings": mind.feelings.express() if hasattr(
+                    mind, "feelings") else ""}
     _snap_save(store.db_path)
-    return result
+    return box["r"]
 
 @app.get("/agent/report")
 def agent_report_get(agent: str = "agent", power: str = "",

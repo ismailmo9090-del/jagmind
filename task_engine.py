@@ -90,7 +90,7 @@ def think_task(mind, agent, task, gateway=None):
             info = _timed(lambda: research_word(w), 4, None)
             if info:
                 found.append(f"{w}: {str(info)[:220]}")
-                mind.observe(str(info), source="internet-research")
+                _timed(lambda: mind.observe(str(info), source="internet-research"), 3, None)
         except Exception:
             pass
     step("internet", found or
@@ -100,7 +100,7 @@ def think_task(mind, agent, task, gateway=None):
     # the task itself enters lived text, so diving grows sentences
     # around the task's own words, not random corpus
     try:
-        mind.sentence_dive.ingest(task + ". " + ". ".join(pieces), weight=12.0)
+        _timed(lambda: mind.sentence_dive.ingest(task + ". " + ". ".join(pieces), weight=12.0), 3, None)
     except Exception:
         pass
     drive = {w: 6.0 for w in words_of(task)}
