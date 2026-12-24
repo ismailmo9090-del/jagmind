@@ -2599,3 +2599,21 @@ Test: fresh forecast exactly 0; negative carryover learned -0.4/cost
 interaction feature rescues delta -0.4 -> 0.0; cost/performance
 dissociation cost 0.5 delta exactly 0.0; replay determinism exact.
 175 files, /status 175 keys.
+
+## Round 163 — Grit traces with incremental-validity audit (2026-12-24)
+Research: total grit higher-order structure unconfirmed, rho=.84 with
+conscientiousness, incremental validity ~zero overall, PE facet modest
+validity and small increment, CI weak/possible wording artefact,
+passion barely measured. Implemented grit_mind.py (grit_): PE residual
+return-after-setback vs diligence-family baseline plus learned
+correction, weighted setback x voluntary; CI allocation and interest
+stability separate with adaptive-switch guard and compliance
+dissociation; continuous audit baseline vs augmented prequential
+log-loss; bid attainability-gated advisory, no composite ever.
+Test: cold PE/CI None; easy success PE stays None; PE low-diligence
+0.053 > high-diligence 0.0 at equal returns; collapse PE -0.024 despite
+high diligence; CI stay 1.0 vs switch 0.0, dead-goal switch leaves CI
+unchanged 1.0 then live switch drops 0.291; compliance CI_a 1.0 CI_b
+0.0; audit advantage 56.0 log-loss when PE history predicts return
+beyond diligence; bid attainability 0 exactly 0. 176 files,
+/status 176 keys.
