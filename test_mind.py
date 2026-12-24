@@ -530,4 +530,34 @@ assert all("Make 'water'" not in c or "not 'water'" not in c
 assert all(a["strength"] >= 0.12 or a["why"].startswith("grounded")
            for a in _r11["inner_state"]["associations"]), _w11
 print("evidence-weighted association OK", _nb, _w11)
+
+# scenario context must not outrank domain core: live tea-shop
+# slate was main/road/effort (empty-shop episodes via shop) +
+# state, with tea/customers/shop absent. "main" is a modifier,
+# effort/budget are framing vocabulary in ANY task, seed grounding
+# belongs to seed words not seed fields, and faint fill relevance
+# (< lit floor) does not qualify a non-seed word.
+from meaning import is_grounded as _is_grounded
+assert not _is_concept("main")
+assert _is_grounded("trust", "feelings", 0, 0, 0)
+assert not _is_grounded("state", "life", 0, 9, 9)
+assert _is_grounded("state", "life", 2, 0, 0)
+_m12 = Mind(Store(tempfile.mktemp(suffix=".db")))
+for _t in ("find a low effort earning idea for an empty shop on "
+           "a main road",
+           "an empty shop on the main road needs low effort income",
+           "main road shop owners want customers with little effort",
+           "grow a small tea shop with regular customers and warm "
+           "welcome",
+           "tea shop customers return for warm welcome and trust"):
+    _m12.observe(_t, source="agent-task")
+_m12.store.rebuild_embeddings()
+_r12 = think_task_fast(
+    _m12, "test", "Help a small tea shop earn more from regular "
+                  "customers on a low budget")
+_w12 = [a["word"] for a in _r12["inner_state"]["associations"]]
+assert not ({"main", "effort", "budget", "state"} & set(_w12)), _w12
+assert {"customers", "shop"} & set(_w12), _w12
+assert len(_w12) == 8, _w12
+print("scenario-context associates OK", _w12)
 print("ALL OK")

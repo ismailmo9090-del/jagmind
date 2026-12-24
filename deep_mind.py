@@ -9,7 +9,8 @@ named constraint. Every claim cites its evidence (path, relation,
 episode) so the agent can see WHY, not just four words.
 """
 import re, time
-from meaning import is_junk, is_grounded, is_concept, SEED_FIELDS
+from meaning import (is_junk, is_grounded, is_concept,
+                     SEED_FIELDS, SEED_WORDS)
 
 # generic human-need lexicon (not domain answers): task words -> need
 NEED_WORDS = {
@@ -151,6 +152,13 @@ def activated_memories(store, task, words, act, limit=3,
     return out
 
 META = {"variation","example","test","bench","sample"}
+# Resource/constraint vocabulary describes HOW to solve, never WHAT
+# an idea is built around -- in any task, not only the one that
+# stated the constraint: "effort" (from empty-shop "low effort"
+# episodes) and "budget" surfaced as tea-shop/empty-shop associates
+# through shop co-occurrence alone.
+FRAMING_WORDS = {"budget", "effort", "cost", "rent", "capital",
+                 "investment"}
 THREAT_WORDS = {"scared", "afraid", "fear", "anxiety", "anxious",
                 "pain", "grief", "anger", "angry", "shame", "guilt",
                 "lonely", "danger", "illness", "hunger"}
@@ -165,6 +173,8 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         # framing/constraint words are never idea material:
         # "budget" itself surfaced as a farm-task associate.
         if word in exclude or word.rstrip("s") in exclude:
+            return
+        if word in FRAMING_WORDS or word.rstrip("s") in FRAMING_WORDS:
             return
         if word in META or not is_concept(word) or word in [a["word"] for a in out] or is_junk(word, field):
             return
@@ -246,7 +256,7 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         score = (0.60 * relevance
                  - 0.45 * threat_fill
                  + 0.45 * (n.get("field") in lit_fields)
-                 + 0.35 * (n.get("field") in SEED_FIELDS)
+                 + 0.35 * (name in SEED_WORDS)
                  - 0.25 * (n.get("field") not in SEED_FIELDS
                            and n.get("field") not in lit_fields)
                  + 0.30 * min(n.get("support", 0), 4) / 4
@@ -269,8 +279,13 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             f = n.get("field", "general")
             if f in ("world", "name") or per_field.get(f, 0) >= cap:
                 continue
-            if relevant_only and f not in SEED_FIELDS \
-                    and (act or {}).get(n["name"], 0) <= 0:
+            # Relevant means actually activated at lit-floor
+            # strength, or innate seed vocabulary. A faint trace
+            # (musician at <0.2 for a farm task) or a merely
+            # seed-FIELD label (state=life) is not relevance:
+            # both filled slates ahead of grounded seed words.
+            if relevant_only and n["name"] not in SEED_WORDS \
+                    and (act or {}).get(n["name"], 0) < 0.2:
                 continue
             if grounded_only and not is_grounded(
                     n["name"], f, n.get("support", 0),

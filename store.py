@@ -546,7 +546,7 @@ class Store:
             [(w, json.dumps(v), now) for w, v in vectors.items()])
         self.db.commit()
         self.set_state("embeddings_episodes", self.episode_count())
-        self.set_state("embeddings_version", 3)
+        self.set_state("embeddings_version", 4)
         return len(vectors)
 
     def embedding(self, word):

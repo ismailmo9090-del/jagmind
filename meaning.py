@@ -90,7 +90,8 @@ for _f, _ws in {
     for _w in _ws.split():
         FIELD_LEXICON.setdefault(_w, _f)
 
-# Adjectives/verbs/function words are not concepts of a field:
+# Adjectives/verbs/function words are not concepts of a field
+# ("main" in "main road" headed a tea-shop slate at strength 1.0):
 # propagation must not turn "small/low/stop" into business/nature
 # associates. (Lexicon words keep their field regardless.)
 NON_CONCEPT = set(
@@ -110,7 +111,7 @@ NON_CONCEPT = set(
     "many much few every each any some such own other "
     "careful curious asking repairs save saves saved "
     "honest dishonest kind cruel polite rude proud humble brave "
-    "safe unsafe fewer repeat".split())
+    "safe unsafe fewer repeat main".split())
 
 # -ed/-en words that are nouns, not participle adjectives
 # ("forbidden/tired/learned" kept surfacing as associates).
@@ -190,6 +191,16 @@ def infer_fields(words, known_fields=None, base_field="general"):
     return out
 
 SEED_FIELDS = {"life", "feelings", "mind"}
+# The innate vocabulary itself (seed.py), not its fields: any word
+# later labelled life/feelings/mind by propagation or sensing used
+# to inherit seed grounding with zero lived support ("state" filled
+# a tea-shop slate as grounded life memory). Grounding by birth
+# belongs to these words only; every other word earns it.
+SEED_WORDS = {"curiosity", "question", "wonder", "safety", "calm",
+              "play", "joy", "love", "care", "trust", "hunger",
+              "food", "sleep", "dream", "rest", "people", "talk",
+              "listen", "see", "hear", "world", "learn", "remember",
+              "imagine"}
 def is_grounded(name, field, support=0, visits=0, connections=0):
     """Associate status is earned from lived episodes, not self-use.
 
@@ -204,7 +215,7 @@ def is_grounded(name, field, support=0, visits=0, connections=0):
     contexts than a single episode can supply)."""
     if is_junk(name, field):
         return False
-    return (field in SEED_FIELDS or support >= 2
+    return (name in SEED_WORDS or support >= 2
             or (support >= 1 and connections >= 5))
 
 def build_ppmi(episodes_words, edges, window=4, top=48):
