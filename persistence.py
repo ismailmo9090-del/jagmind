@@ -49,13 +49,50 @@ def restore(db_path):
         print(f"[persistence] restore skipped: {e}")
     return False
 
+def _lived_counts(path):
+    try:
+        db = sqlite3.connect(path, timeout=10)
+        n = 0
+        for t in ("episodes", "thoughts"):
+            n += db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+        db.close()
+        return n
+    except Exception:
+        return 0
+
+def _strip_corpus(path):
+    """Book knowledge ships with the code (corpus.json.gz) and is
+    re-ingested on boot; only lived memory belongs in the snapshot.
+    Without this, a corpus-scale DB makes every snapshot tens of
+    MB and the free tier drowns uploading its own library."""
+    db = sqlite3.connect(path, timeout=30)
+    try:
+        cols = [r[1] for r in db.execute("PRAGMA table_info(nodes)")]
+        if "source" in cols:
+            db.execute("DELETE FROM edges WHERE lived=0")
+            db.execute("DELETE FROM relations WHERE evidence LIKE "
+                       "'conceptnet:%' OR evidence LIKE 'wordnet:%'")
+            db.execute("DELETE FROM nodes WHERE source<>'lived'")
+            db.execute("DELETE FROM state WHERE key IN "
+                       "('corpus_version','corpus_counts',"
+                       "'corpus_ingested_at','field_propagation_done')")
+            db.commit()
+            db.execute("VACUUM")
+    finally:
+        db.close()
+
 def save(db_path, force=False):
     """Upload a consistent snapshot. Throttled to once per 120s."""
     global _last_save
     if not ENABLED:
         return False
     now = time.time()
-    if not force and now - _last_save < 120:
+    try:
+        mb = os.path.getsize(db_path) / 1e6
+    except OSError:
+        mb = 0
+    throttle = 120 if mb < 2 else 300 if mb < 10 else 600
+    if not force and now - _last_save < throttle:
         return False
     _last_save = now
     def _do():
@@ -64,6 +101,7 @@ def save(db_path, force=False):
             src = sqlite3.connect(db_path, timeout=10)
             dst = sqlite3.connect(tmp)
             src.backup(dst); dst.close(); src.close()
+            _strip_corpus(tmp)
             with open(tmp, "rb") as f:
                 raw = f.read()
             # Guard: never overwrite a bigger memory with a smaller
@@ -80,14 +118,24 @@ def save(db_path, force=False):
                         old = zlib.decompress(old)
                     except Exception:
                         pass
-                    if len(raw) < len(old) * 0.85:
-                        print("[persistence] save skipped: local memory "
-                              "smaller than saved memory (protecting it)")
+                    # Compare lived memory, not bytes: a stripped
+                    # snapshot is legitimately far smaller than a
+                    # pre-corpus one, but a fresh instance must
+                    # still never erase what the old one lived.
+                    old_tmp = tmp + ".old"
+                    with open(old_tmp, "wb") as f:
+                        f.write(old)
+                    old_lived = _lived_counts(old_tmp)
+                    os.remove(old_tmp)
+                    if _lived_counts(tmp) < old_lived * 0.85:
+                        print("[persistence] save skipped: local lived "
+                              "memory smaller than saved (protecting it)")
                         os.remove(tmp)
                         return
             except Exception:
                 pass
-            data = base64.b64encode(zlib.compress(raw, 6)).decode()
+            # level 3: at corpus scale level 6 burns free-tier CPU
+            data = base64.b64encode(zlib.compress(raw, 3)).decode()
             os.remove(tmp)
             _req("POST", "/rest/v1/mind_snapshot",
                  {"id": 1, "data": data})
@@ -103,6 +151,14 @@ def start_autosave(db_path, every=240):
         return
     def loop():
         while True:
-            time.sleep(every)
+            # Snapshot cost grows with memory size: a corpus-scale
+            # DB uploaded every minute would eat the free tier.
+            # Lived changes still save via task-triggered save().
+            try:
+                mb = os.path.getsize(db_path) / 1e6
+            except OSError:
+                mb = 0
+            interval = every if mb < 2 else 300 if mb < 10 else 900
+            time.sleep(interval)
             save(db_path, force=True)
     threading.Thread(target=loop, daemon=True).start()

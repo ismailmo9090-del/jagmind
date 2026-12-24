@@ -13,8 +13,9 @@ from predict import words_of, STOP as _PRED_STOP
 # news/world names down. Junk = proper names + world-news nodes.
 FIELD_WEIGHT = {"life": 1.45, "feelings": 1.4, "education": 1.4,
                 "health": 1.35, "mind": 1.25, "nature": 1.2,
-                "business": 1.15, "general": 1.0, "art": 1.0,
-                "sport": 0.9, "tech": 0.9, "science": 1.0,
+                "business": 1.15, "cyber": 1.25, "people": 1.35,
+                "general": 1.0, "art": 1.0,
+                "sport": 0.9, "tech": 1.2, "science": 1.0,
                 "world": 0.32, "name": 0.08}
 JUNK_FIELDS = {"name", "chunk", "coined"}
 # Function/meta words carry no meaning; they must never become

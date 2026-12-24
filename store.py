@@ -76,6 +76,24 @@ class Store:
           task TEXT, candidate TEXT, words TEXT, links TEXT,
           relations TEXT);
         """)
+        ncols=[r[1] for r in self.db.execute("PRAGMA table_info(nodes)")]
+        if "source" not in ncols:
+            # Provenance: 'lived' (sensed/task) vs book knowledge
+            # ('conceptnet'/'wordnet' corpus). Corpus nodes are
+            # known, not lived; the distinction must stay visible.
+            self.db.execute("ALTER TABLE nodes ADD COLUMN "
+                            "source TEXT DEFAULT 'lived'")
+        ecols2=[r[1] for r in self.db.execute("PRAGMA table_info(edges)")]
+        if "lived" not in ecols2:
+            # Corpus links must not be dream-downscaled/pruned like
+            # lived links, and a lived reinforcement promotes a
+            # corpus link to lived (see link()).
+            self.db.execute("ALTER TABLE edges ADD COLUMN "
+                            "lived INTEGER DEFAULT 1")
+        self.db.execute("CREATE INDEX IF NOT EXISTS idx_relations_a "
+                        "ON relations(a)")
+        self.db.execute("CREATE INDEX IF NOT EXISTS idx_relations_b "
+                        "ON relations(b)")
         self.db.execute("""CREATE TABLE IF NOT EXISTS somatic_markers(
           id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, thought TEXT,
           chain TEXT, need TEXT, outcome REAL)""")
@@ -126,6 +144,15 @@ class Store:
                 (field, word, field))
             fixed += cur.rowcount
         names = self.repair_names(seed_fields)
+        # Propagation scans every edge; at corpus scale that is a
+        # startup tax on every cold boot. Run it until it has
+        # converged once on a large graph, then only the cheap
+        # lexicon/name sweeps above run per start.
+        total = self.db.execute(
+            "SELECT COUNT(*) FROM nodes").fetchone()[0]
+        if total > 5000 and self.get_state("field_propagation_done"):
+            self.db.commit()
+            return {"known": fixed, "propagated": 0, "names": names}
         # neighbour propagation from a snapshot (no in-sweep cascade)
         fields = {r["name"]: r["field"] for r in
                   self.db.execute("SELECT name, field FROM nodes")}
@@ -156,6 +183,8 @@ class Store:
                     "UPDATE nodes SET field=? WHERE name=? AND "
                     "field='general'", (top_f, word))
                 propagated += 1
+        if total > 5000:
+            self.set_state("field_propagation_done", "1")
         self.db.commit()
         return {"known": fixed, "propagated": propagated,
                 "names": names}
@@ -211,16 +240,18 @@ class Store:
             return
         for x, y in ((a, b), (b, a)):
             self.db.execute(
-                "INSERT INTO edges(a,b,weight) VALUES(?,?,?) "
-                "ON CONFLICT(a,b) DO UPDATE SET weight=weight+excluded.weight",
+                "INSERT INTO edges(a,b,weight,lived) VALUES(?,?,?,1) "
+                "ON CONFLICT(a,b) DO UPDATE SET "
+                "weight=weight+excluded.weight, lived=1",
                 (x, y, w))
         self.db.commit()
 
-    def neighbours(self, name):
+    def neighbours(self, name, limit=30):
         rows = self.db.execute(
             "SELECT e.b AS name, e.weight, n.field, n.novelty, n.visits "
-            "FROM edges e JOIN nodes n ON n.name=e.b WHERE e.a=?",
-            (name.lower(),)).fetchall()
+            "FROM edges e JOIN nodes n ON n.name=e.b WHERE e.a=? "
+            "ORDER BY e.weight DESC LIMIT ?",
+            (name.lower(), limit)).fetchall()
         return [dict(r) for r in rows]
 
     def node(self, name):
@@ -235,14 +266,22 @@ class Store:
         self.db.commit()
 
     def random_nodes(self, field=None, limit=20):
-        q = "SELECT * FROM nodes"
-        args = []
-        if field:
-            q += " WHERE field=?"
-            args.append(field)
-        q += " ORDER BY RANDOM() LIMIT ?"
-        args.append(limit)
-        return [dict(r) for r in self.db.execute(q, args).fetchall()]
+        # Rowid jump: ORDER BY RANDOM() sorts the whole table,
+        # which stops being cheap once book knowledge lands.
+        rows = []
+        for _ in range(3):
+            q = ("SELECT * FROM nodes WHERE rowid >= "
+                 "(SELECT ABS(RANDOM()) % MAX(1, MAX(rowid)) FROM nodes)")
+            args = []
+            if field:
+                q += " AND field=?"
+                args.append(field)
+            q += " LIMIT ?"
+            args.append(limit)
+            rows = [dict(r) for r in self.db.execute(q, args).fetchall()]
+            if len(rows) >= limit:
+                break
+        return rows[:limit]
 
     def counts(self):
         n = self.db.execute("SELECT COUNT(*) c FROM nodes").fetchone()["c"]
@@ -355,13 +394,20 @@ class Store:
         nodes = list(rows.values())
         names = {n["name"] for n in nodes}
         edges = []
-        for r in self.db.execute("SELECT a,b,weight FROM edges WHERE a<b"):
-            if r["a"] in names and r["b"] in names:
+        if names:
+            q = ",".join("?" * len(names))
+            for r in self.db.execute(
+                    f"SELECT a,b,weight FROM edges WHERE a<b "
+                    f"AND a IN ({q}) AND b IN ({q})",
+                    list(names) + list(names)):
                 edges.append({"a": r["a"], "b": r["b"],
                               "weight": round(r["weight"], 2)})
+        from collections import Counter
+        deg = Counter()
+        for e in edges:
+            deg[e["a"]] += 1; deg[e["b"]] += 1
         for n in nodes:
-            n["connections"] = sum(1 for e in edges
-                                   if e["a"] == n["name"] or e["b"] == n["name"])
+            n["connections"] = deg.get(n["name"], 0)
         total_nodes = self.db.execute(
             "SELECT COUNT(*) FROM nodes").fetchone()[0]
         total_edges = self.db.execute(
@@ -460,8 +506,12 @@ class Store:
                 self.link(a,b,rc*recency*.1); replayed+=1
             self.db.execute("UPDATE episodes SET fragile=0,replays=? WHERE id=?",
                             (rc,e["id"]))
-        self.db.execute("UPDATE edges SET weight=weight*0.97")
-        cur=self.db.execute("DELETE FROM edges WHERE weight<0.08")
+        # Book knowledge does not fade in sleep; only lived links
+        # downscale/prune (also bounds dream cost at corpus scale).
+        self.db.execute(
+            "UPDATE edges SET weight=weight*0.97 WHERE lived=1")
+        cur=self.db.execute(
+            "DELETE FROM edges WHERE weight<0.08 AND lived=1")
         pruned=cur.rowcount; self.db.commit()
         uniq=list(dict.fromkeys(recent_words))
         rem=[]
@@ -536,7 +586,7 @@ class Store:
         eps = [e.get("words") or [] for e in self.recent_episodes(limit)]
         edges = [(r["a"], r["b"], min(r["weight"], 3.0))
                  for r in self.db.execute(
-                     "SELECT a,b,weight FROM edges WHERE a<b LIMIT 4000")]
+                     "SELECT a,b,weight FROM edges WHERE a<b ORDER BY weight DESC LIMIT 6000")]
         vectors = build_ppmi(eps, edges)
         now = time.time()
         self.db.executemany(
@@ -636,7 +686,9 @@ class Store:
         rows are untouched."""
         from meaning import extract_relations
         rows = self.db.execute(
-            "SELECT a, rel, b, evidence FROM relations").fetchall()
+            "SELECT a, rel, b, evidence FROM relations WHERE "
+            "evidence NOT LIKE 'conceptnet:%' AND "
+            "evidence NOT LIKE 'wordnet:%'").fetchall()
         have = {(r["a"], r["rel"], r["b"]) for r in rows}
         want, removed, added = set(), 0, 0
         for r in rows:
@@ -652,6 +704,8 @@ class Store:
                         "(a,rel,b,weight,evidence) VALUES(?,?,?,1.0,?)",
                         (a, rel, b, ev))
                     have.add((a, rel, b)); added += 1
+        # corpus rows are not in `have`, so they can never be
+        # deleted by this lived-evidence audit
         for a, rel, b in have - want:
             cur = self.db.execute(
                 "DELETE FROM relations WHERE a=? AND rel=? AND b=?",
@@ -667,8 +721,17 @@ class Store:
         rows = self.db.execute(
             f"SELECT a,rel,b,weight,evidence FROM relations "
             f"WHERE a IN ({q}) OR b IN ({q}) ORDER BY weight DESC "
-            f"LIMIT ?", list(words) + list(words) + [limit]).fetchall()
-        return [dict(r) for r in rows]
+            f"LIMIT ?", list(words) + list(words)
+            + [max(limit * 12, 60)]).fetchall()
+        # A relation joining two lit concepts is evidence; a
+        # high-weight relation from one generic word to anywhere
+        # (automobile -> garage on a tea-shop task) is noise.
+        ws = set(words)
+        ranked = sorted(
+            (dict(r) for r in rows),
+            key=lambda r: (-((r["a"] in ws) + (r["b"] in ws)),
+                           -r["weight"]))
+        return ranked[:limit]
 
     def relation_count(self):
         return self.db.execute(

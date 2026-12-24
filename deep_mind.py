@@ -393,6 +393,8 @@ FIELD_FRAME = {
     "health": "a small daily dose; tiny repeatable action beats one big effort",
     "art": "a story people can retell; the retelling is the distribution",
     "tech": "a record that remembers; what is written down can be matched, reminded, reused",
+    "cyber": "a gate with a guard; verify who asks, limit what one key can open, log every entry",
+    "people": "a trust loop; people return where they are known, thanked and remembered",
     "science": "a measured experiment; change one variable, watch the number",
     "sport": "a score and a rematch; visible ranking makes people return to improve",
     "general": "a repeatable ritual with a visible marker of progress",

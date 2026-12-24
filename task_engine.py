@@ -75,7 +75,7 @@ def think_task_fast(mind, agent, task, gateway=None):
                 # word atop a farming task.
                 if a<0.12 or not is_concept(w) or w in framing \
                         or w.rstrip("s") in framing: continue
-                for nb in store.neighbours(w)[:14]:
+                for nb in store.neighbours(w)[:20]:
                     name=nb["name"]; wt=nb.get("weight",0.5)
                     # never traverse through a modifier/verb node:
                     # confidence -> low -> budget re-bridged domains
@@ -84,7 +84,7 @@ def think_task_fast(mind, agent, task, gateway=None):
                             or name.rstrip("s") in framing: continue
                     f=field_of.get(name,nb.get("field","general"))
                     if is_junk(name,f): continue
-                    gain=a*min(wt,2)*0.35*field_weight(f)*specificity(name)
+                    gain=a*min(wt,1.6)*0.35*field_weight(f)*specificity(name)
                     if gain>act.get(name,0)*0.5:
                         paths[name]=paths.get(w,[w])+[name]
                     nxt[name]=nxt.get(name,0)+gain
@@ -117,7 +117,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         pass
     lit=sorted(((round(a,3),w) for w,a in act.items()
                 if w not in seeds and w.rstrip("s") not in words
-                and w.isalpha() and len(w)>3
+                and w.replace("-","").isalpha() and len(w)>3
                 and not is_junk(w,field_of.get(w,"general"))),reverse=True)
     assoc_words=[w for a,w in lit[:16]]
     rels=_timed(lambda: store.relations_for(words+assoc_words,14),3,[]) or []
