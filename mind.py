@@ -41,11 +41,22 @@ class Mind:
             self.last_surprise=surprise
             self.surprise_level=.8*self.surprise_level+.2*surprise
             words=words_of(text)
+            from meaning import extract_relations, proper_nouns
+            names=proper_nouns(text)
+            field_of_source={"news":"world","knowledge":"education",
+              "weather":"nature","sport":"sport","cinema":"art",
+              "tech":"tech","science":"science","agent":"general",
+              "agent-task":"general","agent-report":"general",
+              "agent-ask":"general","connect":"life","bench":"general"}
+            base_field=field_of_source.get(source,"general")
             learned=[]
             for w in words[:25]:
                 if not self.store.node(w): learned.append(w)
-                self.store.add_node(w,"world" if source!="agent" else "general",
-                                    novelty=.9 if w in learned else .5)
+                # proper nouns (news names/places) tagged junk-field
+                f="name" if w in names and source in ("news","cinema","sport") else base_field
+                self.store.add_node(w,f,novelty=.9 if w in learned else .5)
+            rels=extract_relations(text)
+            if rels: self.store.add_relations(rels)
             for a,b in zip(words,words[1:]):
                 self.store.link(a,b,.4+.6*surprise)
             self.predictor.learn_sequence(words,weight=.5+surprise)
@@ -207,6 +218,7 @@ class Mind:
     def dream(self):
         with self.lock:
             r=self.store.consolidate(30)
+            r["embeddings"]=self.store.rebuild_embeddings()
             self.homeo.adjust(calm=.3,safety=.05)
             return {**r,"feelings":self.feelings.express()}
     def feedback(self,thought,worked,result=""):

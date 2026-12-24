@@ -24,7 +24,7 @@ def _rss_titles(url, limit=6):
     return titles[:limit]
 
 def sense_news():
-    return ("news", _rss_titles("https://feeds.bbci.co.uk/news/world/rss.xml"))
+    return ("news", _rss_titles("https://feeds.bbci.co.uk/news/world/rss.xml", limit=3))
 
 def sense_sport():
     return ("sport", _rss_titles("https://feeds.bbci.co.uk/sport/rss.xml"))
@@ -71,8 +71,11 @@ def sense_science():
               for t in root.findall("a:entry/a:title", ns)]
     return ("science", titles)
 
-SENSES = [sense_news, sense_knowledge, sense_weather, sense_sport,
-          sense_tech, sense_cinema, sense_science]
+# Rebalanced: knowledge/everyday life heavy, news light (was news-junk
+# heavy: ukraine/christmas associates). Weights via repetition.
+SENSES = [sense_knowledge, sense_weather, sense_knowledge, sense_sport,
+          sense_science, sense_knowledge, sense_weather, sense_tech,
+          sense_news, sense_cinema, sense_science, sense_knowledge]
 
 def run_sense(mind, index=0):
     """Run one sense, feed what it saw into memory. Never raises."""
