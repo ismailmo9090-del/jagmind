@@ -9,6 +9,7 @@ mind answering every task from the same seed vocabulary."""
 import threading
 from predict import words_of
 from meaning import (field_weight, is_junk, is_grounded, is_concept,
+                     is_context_word,
                      same_variant, SEED_WORDS)
 import deep_mind
 
@@ -128,7 +129,7 @@ def think_task_fast(mind, agent, task, gateway=None):
             # neighbours boost them past the seed threshold:
             # live path farm -> almost -> earn put a business
             # word atop a farming task.
-            if a<0.12 or not is_concept(w) or w in framing \
+            if a<0.12 or not is_context_word(w) or w in framing \
                     or w.rstrip("s") in framing: continue
             # Source fan: a seed linked to everything (water, 28
             # links) says less per link than a specific one
@@ -136,13 +137,18 @@ def think_task_fast(mind, agent, task, gateway=None):
             fan=1.0/_math.sqrt(1.0+deg.get(w,0)/12.0)
             for nb in pool(w):
                 name=nb["name"]; wt=nb.get("weight",0.5)
-                # never traverse through a modifier/verb node:
+                # never traverse through a glue modifier/verb node:
                 # confidence -> low -> budget re-bridged domains
-                # even after seeding was concept-only. Never flow
+                # even after seeding was concept-only. Content
+                # verbs DO carry activation (customers -> brings
+                # -> welcome is a lived path; blocking it collapsed
+                # slates to an identical seed tail) -- they just
+                # never slate themselves (is_concept in
+                # build_associations). Never flow
                 # back into a seed or around a cycle either: paths
                 # read water->fish->ocean->fish as "evidence".
                 if name in seed_set or name in path \
-                        or not is_concept(name) or name in framing \
+                        or not is_context_word(name) or name in framing \
                         or name.rstrip("s") in framing: continue
                 f=resolve_field(name,field_of.get(
                     name,nb.get("field","general")))

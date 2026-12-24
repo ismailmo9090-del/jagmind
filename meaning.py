@@ -8,6 +8,7 @@ neighbours. Relations are extracted from lived text patterns
 import math, re
 from collections import Counter, defaultdict
 from predict import words_of, STOP as _PRED_STOP
+from pos_lexicon import NON_NOUN
 
 # Field priors for activation: everyday grounded concepts up,
 # news/world names down. Junk = proper names + world-news nodes.
@@ -118,7 +119,12 @@ NON_CONCEPT = set(
     "honest dishonest kind cruel polite rude proud humble brave "
     "prepare prepares prepared preparing attract attracts attracted "
     "attracting handle handles handled solving solve solves "
-    "safe unsafe fewer repeat main wait waits".split())
+    "safe unsafe fewer repeat main wait waits "
+    # Deictic time words point at the moment of speaking, they do
+    # not name a concept: "tomorrow" slated on a live exam task
+    # (it is a noun in WordNet, so the POS gate below cannot catch
+    # it) and "today/tonight/yesterday" are the same closed class.
+    "today tomorrow yesterday tonight".split())
 
 def base_forms(word):
     """Morphological bases of a word: farmers->farmer, studies->
@@ -168,8 +174,13 @@ _ED_NOUNS = {"garden", "kitchen", "chicken", "speed", "greed",
              "hydrogen", "citizen", "heaven", "eleven", "seven",
              "dozen", "linen", "woollen"}
 
-def is_concept(word):
-    """Associates/idea material must be concepts, not glue verbs or
+def is_context_word(word):
+    """PPMI context dimensions: content words, verbs included.
+    "return/brings/feels" are how welcome lives beside customers;
+    excluding every verb from contexts collapsed slate diversity
+    to an identical seed tail (fatigue test). Context is not
+    candidacy -- is_concept below decides what may slate.
+    Associates/idea material must be concepts, not glue verbs or
     function words ("after/feel/grow/stays" kept surfacing). Lexicon
     words are concepts even when verb-shaped (care, talk, learn).
     Participle adjectives (forbidden, tired) describe, they are not
@@ -202,6 +213,25 @@ def is_concept(word):
         return False
     return (word.replace("-", "").isalpha() and not is_meta(word)
             and word not in NON_CONCEPT)
+
+def is_concept(word):
+    """Associate/idea material: a context word that names a thing.
+    No noun sense in WordNet = action/state, not a concept:
+    "protect" headed a live farm slate and "scared" (lexicon
+    feelings) an exam slate, while the noun forms protection/
+    fear are the idea material. Hand-listing these one live slate
+    at a time never converges (28k verb/adj-only lemmas);
+    pos_lexicon carries the whole class. Seed mind-verbs are
+    exempt -- learn/listen/imagine/remember/hear are the mind's
+    own acts and its innate vocabulary. Inflections inherit:
+    protects/protected are protect, learning is learn (exempt)."""
+    if not is_context_word(word):
+        return False
+    bases = base_forms(word)
+    if word not in SEED_WORDS and not (bases & SEED_WORDS) \
+            and (word in NON_NOUN or (bases - {word}) & NON_NOUN):
+        return False
+    return True
 
 # Sensed channels with strong provenance keep their field; only the
 # weak defaults (general, Wikipedia-style "education") may be
@@ -372,11 +402,11 @@ def build_ppmi(episodes_words, edges, window=4, top=48):
         for i, w in enumerate(ws):
             total[w] += ew
             for j in range(max(0, i - window), min(len(ws), i + window + 1)):
-                if i != j and ws[j] != w and is_concept(ws[j]):
+                if i != j and ws[j] != w and is_context_word(ws[j]):
                     co[w][ws[j]] += ew; pair_total += ew
     for a, b, wt in edges:
-        if is_concept(b): co[a][b] += wt
-        if is_concept(a): co[b][a] += wt
+        if is_context_word(b): co[a][b] += wt
+        if is_context_word(a): co[b][a] += wt
         total[a] += wt; total[b] += wt; pair_total += 2 * wt
     if not pair_total:
         return {}

@@ -797,8 +797,17 @@ print("satiation OK", {k: round(v, 2) for k, v in _h9.v.items()})
 # headed a tea-shop task); participle adjectives are not concepts.
 from meaning import is_concept as _is_concept
 assert not _is_concept("forbidden") and not _is_concept("tired")
-assert _is_concept("garden") and _is_concept("scared") \
-    and _is_concept("listen")
+assert _is_concept("garden") and _is_concept("listen")
+# POS gate: no noun sense in WordNet = action/state, not concept
+# material ("protect" farm slate, "scared" exam slate live);
+# noun forms and seed mind-verbs stay concepts, deictic time
+# words point at speaking time and never slate.
+assert not _is_concept("scared") and not _is_concept("protect") \
+    and not _is_concept("protects") and not _is_concept("afraid") \
+    and not _is_concept("tomorrow") and not _is_concept("yesterday")
+assert _is_concept("fear") and _is_concept("protection") \
+    and _is_concept("learn") and _is_concept("learning") \
+    and _is_concept("practice") and _is_concept("classroom")
 _m9 = Mind(Store(tempfile.mktemp(suffix=".db")))
 for _t in ("The insurance claim card was forbidden after the "
            "policy claim review",
@@ -1157,11 +1166,11 @@ print("owner-gate OK recall/tasks/log/result + dashboard key")
 # with no lived fill at all, book words still complete the slate
 # from the last-resort tail (cold mind stays full, not short).
 _book_lit = [(0.95, "market"), (0.9, "road"), (0.85, "cashier"),
-             (0.8, "cooperative"), (0.75, "advertising"),
-             (0.7, "boutique")]
+             (0.8, "cooperative"), (0.75, "storefront"),
+             (0.7, "boutique")]  # storefront: advertising is verb-only
 _book_fields = {"market": "business", "road": "life",
                 "cashier": "business", "cooperative": "business",
-                "advertising": "business", "boutique": "business",
+                "storefront": "business", "boutique": "business",
                 "welcome": "business", "morning": "life",
                 "trust": "feelings", "talk": "life",
                 "friends": "life", "neighbourhood": "life"}
