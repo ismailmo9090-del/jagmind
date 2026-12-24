@@ -18,6 +18,7 @@ from core_affect import CoreAffect
 from scenes import SceneBuilder
 from play import PlayDevelopment
 from agent_control import AgentControl
+from social import SocialMind
 import commonsense
 import explore as explorer
 
@@ -87,6 +88,7 @@ class Mind:
         self.scenes = SceneBuilder(store.db_path)
         self.play_dev = PlayDevelopment(store.db_path)
         self.agent_control = AgentControl(store.db_path)
+        self.social = SocialMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -898,6 +900,7 @@ class Mind:
             "scenes": self.scenes.stats(),
             "development": self.play_dev.stats(),
             "agent_control": self.agent_control.stats(),
+            "social": self.social.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

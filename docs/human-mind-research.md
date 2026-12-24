@@ -433,3 +433,26 @@ updates Beta posteriors of which intervention rescues which signal.
 Test: hallucinated tool denied, goal drift anchored, context rot
 ordered compaction, evidence-free claim rejected, evidenced claim
 accepted, rescue rate learned 0.67. API + dashboard pass.
+
+## Round 10 (2026-12-24): theory of mind + social learning
+
+Research: false belief is the key separation — another mind's
+epistemic state updates only by what they perceived/were told.
+Theory-theory vs simulation is a false choice; Bayesian inverse
+planning (Baker, Saxe & Tenenbaum) infers belief+desire from acts.
+Mirror matching is learned association, not innate empathy. Joint
+attention gates common ground. Imitation copies means (overimitation
+as norm learning), emulation copies goals; copying is prestige/
+competence biased. Reputation is context-conditional, not a score.
+
+Implemented (`social.py`, status `social`): per-person belief store
+updated only for witnesses/told, so absent minds keep stale beliefs
+and false beliefs emerge naturally; predict_search answers from
+their belief vs reality; joint attention writes common ground;
+costly repeated acts infer desire weight (inverse planning, light);
+imitation stores whole sequences with necessity posteriors, omission
+success prunes a step for solo use while retaining it as ritual.
+
+Test: A believed key in drawer while reality was box (false belief
+detected); three costly helps inferred desire; tap-lid necessity
+0.8 -> 0.24 after omission succeeded.
