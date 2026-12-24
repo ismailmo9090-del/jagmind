@@ -32,7 +32,9 @@ class Store:
         self.db = sqlite3.connect(path, check_same_thread=False,
                                   timeout=30)
         self.db.execute("PRAGMA journal_mode=WAL")
-        self.db.execute("PRAGMA busy_timeout=30000")
+        self.db.execute("PRAGMA busy_timeout=5000")
+        self.db.execute("PRAGMA synchronous=OFF")
+        self.db.execute("PRAGMA cache_size=-8000")
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
         cols = [r[1] for r in self.db.execute("PRAGMA table_info(nodes)")]
