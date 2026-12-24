@@ -1,5 +1,5 @@
 """SQLite memory: thought graph, thoughts, agents, people, state."""
-import json, sqlite3, time
+import json, sqlite3, threading, time
 from config import DB_PATH
 
 SCHEMA = """
@@ -26,8 +26,15 @@ CREATE TABLE IF NOT EXISTS episodes(
   person TEXT, text TEXT, words TEXT);
 """
 
+def _locked(fn):
+    def wrap(self,*a,**k):
+        with self.lock:
+            return fn(self,*a,**k)
+    return wrap
+
 class Store:
     def __init__(self, path=DB_PATH):
+        self.lock = threading.RLock()
         self.db_path = path
         self.db = sqlite3.connect(path, check_same_thread=False,
                                   timeout=30)
@@ -62,6 +69,7 @@ class Store:
         self.db.commit()
 
     # ---- graph ----
+    @_locked
     def add_node(self, name, field="general", novelty=0.5):
         name = name.strip().lower()
         if not name:
@@ -73,6 +81,7 @@ class Store:
         self.db.commit()
         return name
 
+    @_locked
     def link(self, a, b, w=1.0):
         a, b = a.strip().lower(), b.strip().lower()
         if a == b or not a or not b:
@@ -217,6 +226,7 @@ class Store:
 
 
     # ---- episodic memory: what was seen, where, from which source ----
+    @_locked
     def save_episode(self, source, text, words, person=None):
         cur = self.db.execute(
             "INSERT INTO episodes(ts,source,person,text,words) VALUES(?,?,?,?,?)",
@@ -246,6 +256,9 @@ class Store:
         return [h[1] for h in hits[:limit]]
 
     def consolidate(self, limit=30):
+        with self.lock:
+            return self._consolidate(limit)
+    def _consolidate(self, limit=30):
         """Active systems consolidation: replay fragile/recent episodes
         in order, strengthen, downscale all edges .97, prune <.08,
         3 REM recombinations of distant recent items."""
@@ -318,6 +331,7 @@ class Store:
 
 
     # ---- meaning: embeddings, relations, provenance ----
+    @_locked
     def rebuild_embeddings(self, limit=600):
         from meaning import build_ppmi
         eps = [e.get("words") or [] for e in self.recent_episodes(limit)]
@@ -354,6 +368,7 @@ class Store:
         scored.sort(reverse=True)
         return [{"name": w, "similarity": s} for s, w in scored[:k]]
 
+    @_locked
     def add_relations(self, rels):
         n = 0
         for a, rel, b, ev in rels:
@@ -380,6 +395,7 @@ class Store:
         return self.db.execute(
             "SELECT COUNT(*) c FROM relations").fetchone()["c"]
 
+    @_locked
     def save_provenance(self, agent, task, candidate, words, links, rels):
         cur = self.db.execute(
             "INSERT INTO provenance(ts,agent,task,candidate,words,links,"
@@ -408,6 +424,7 @@ class Store:
             d[k] = json.loads(d[k] or "[]")
         return d
 
+    @_locked
     def adjust_link(self, a, b, delta):
         """Real learning: strengthen/weaken one link, floor at 0.01."""
         for x, y in ((a, b), (b, a)):
@@ -422,6 +439,7 @@ class Store:
                     "WHERE a=? AND b=?", (delta, x, y))
         self.db.commit()
 
+    @_locked
     def adjust_relation(self, a, rel, b, delta):
         self.db.execute(
             "UPDATE relations SET weight=MAX(0.05,weight+?) "

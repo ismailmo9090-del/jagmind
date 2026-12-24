@@ -58,7 +58,17 @@ ONE integrated cognitive loop, ~8 deep systems, 21 source files:
 - `commonsense.py` — coherence from real graph paths + episode
   support; no hardcoded cause dictionaries. sanity() output filter.
 - `character.py` — modulation layer only (tone/risk/salience weights).
-- `mind.py` — the loop itself. `bench.py` — 6 metrics incl. need diversity.
+- `mind.py` — the loop itself. `bench.py` — 6 metrics incl. need
+  diversity, plus semantic_recall@5, relation_coverage,
+  junk_associate_rate.
+- `meaning.py` — local PPMI co-occurrence embeddings (no LLM, no
+  external calls) + typed relations (cause/similar/opposite/part/
+  property) extracted from lived text. Activation = graph spreading
+  x field prior + semantic cosine; proper-noun/news junk suppressed,
+  senses rebalanced toward knowledge/everyday life.
+- Real learning: task candidates carry provenance_id; /feedback and
+  /agent/report (worked true/false) adjust the exact links/relations
+  that produced the candidate.
 - `task_engine.py` — agent task: mind sends inner_state, the body LLM
   is the language sense (generate 10, evaluate, pick best).
 - `senses.py` / `explore.py` — eyes, ears, curiosity research.
