@@ -10,7 +10,7 @@ what a human mind does with work:
      an out-of-the-box direction + concrete steps for the body.
 Every step is traced and logged, so the owner can watch it think.
 """
-import time
+import time, threading
 from predict import words_of
 from explore import research_word
 from commonsense import feasibility
@@ -30,6 +30,20 @@ def _pieces(task):
             parts.append("What would make this different from the obvious way?")
     return parts[:5]
 
+def _timed(fn, seconds, default=None):
+    """Run a step with a hard time budget; a slow step is skipped,
+    never allowed to hang the whole task (free-tier CPU is slow and
+    background streams compete for the same lock)."""
+    box = {}
+    def run():
+        try:
+            box["v"] = fn()
+        except Exception:
+            box["v"] = default
+    th = threading.Thread(target=run, daemon=True)
+    th.start(); th.join(seconds)
+    return box.get("v", default)
+
 def think_task(mind, agent, task, gateway=None):
     trace = []
     def step(name, detail):
@@ -41,7 +55,7 @@ def think_task(mind, agent, task, gateway=None):
                         answer=f"[{name}] {detail}")
 
     # 1. Understand the whole
-    obs = mind.observe(task, person=agent, source="agent-task")
+    obs = _timed(lambda: mind.observe(task, person=agent, source="agent-task"), 15, {}) or {}
     step("understand", f"Whole task received. Surprise "
                        f"{obs.get('surprise')}. Feeling: "
                        f"{mind.feelings.express()}")
@@ -51,7 +65,7 @@ def think_task(mind, agent, task, gateway=None):
     # 3. Connect with past data
     memories = []
     for w in words_of(task)[:5]:
-        r = mind.recall(w)
+        r = _timed(lambda: mind.recall(w), 6, None)
         if isinstance(r, dict) and r.get("found"):
             for m in r.get("memories", [])[:1]:
                 if m.get("source") != "agent-task":
@@ -73,7 +87,7 @@ def think_task(mind, agent, task, gateway=None):
     found = []
     for w in unknown:
         try:
-            info = research_word(w)
+            info = _timed(lambda: research_word(w), 8, None)
             if info:
                 found.append(f"{w}: {str(info)[:220]}")
                 mind.observe(str(info), source="internet-research")
@@ -98,21 +112,22 @@ def think_task(mind, agent, task, gateway=None):
     except Exception:
         pass
     for _ in range(4):
-        d = mind.sentence_dive.step(drive_words=drive,
-                                    curiosity_words=set(words_of(task)))
+        d = _timed(lambda: mind.sentence_dive.step(
+            drive_words=drive, curiosity_words=set(words_of(task))),
+            8, {}) or {}
         if d.get("sentence"):
             dives.append(d["sentence"])
     step("dive-deep", dives)
     link = None
     try:
-        link = mind.build_new_link()
+        link = _timed(mind.build_new_link, 8, None)
         step("new-link", link.get("thought") if isinstance(link, dict)
              else link)
     except Exception as e:
         step("new-link", f"skipped: {e}")
     imagined = None
     try:
-        imagined = mind.imagine()
+        imagined = _timed(mind.imagine, 8, None)
         step("imagine", imagined.get("thought") if isinstance(imagined, dict)
              else imagined)
     except Exception as e:
