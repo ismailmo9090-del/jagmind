@@ -801,3 +801,17 @@ concern over recency; scene recombined from lived fragments;
 charge depotentiates while memory strength grows; dream stored
 is_real=0, never inserted as episode.
 Test: charged anchor selected, charge fell, episode count unchanged.
+
+## Round 31 (2026-12-24): self + identity
+
+Research: self-schema resistant to counterschematic info (Markus);
+possible selves motivate when balanced + strategy-linked; Higgins
+discrepancy affect; sociometer gauges relational value, personal
+attribution gates it (Leary); autobiographical reasoning links.
+
+Implemented (`self_mind.py`, status `self`): schema from >=3 lived
+supports with confidence/resistance; sociometer state/trait with
+asymmetric devaluation and decay to trait; possible-self bid with
+inverted-U discrepancy, balance and strategy multipliers.
+Test: schema formed, impersonal cold feedback did not drop esteem,
+personal did.
