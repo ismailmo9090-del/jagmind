@@ -711,6 +711,22 @@ assert all("feeling_fit" in sk
            for sk in _safe["inner_state"]["idea_skeletons"])
 print("feelings steer + persist OK",
       _safe["candidates"][0][:40], "|", _play["candidates"][0][:40])
+# satiation: live needs all pinned at 1.0 (deficits 0, steering
+# dead). Rotation serving + friendly input must NOT saturate;
+# a saturated restore must decay back to real deficits.
+from homeostasis import Homeostasis as _Homeo, NEEDS as _NEEDS
+_h9 = _Homeo()
+for _i in range(500):
+    _h9.tick(); _h9.serve(_NEEDS[_i % 7], .09)
+    _h9.feel(["customers", "welcome", "return"])
+assert max(_h9.v.values()) < 0.85, _h9.v
+assert sum(_h9.deficits().values()) > 0.03, _h9.deficits()
+assert _h9.steering()["method_bias"], _h9.steering()
+_h9.v = {k: 1.0 for k in _NEEDS}
+for _i in range(60):
+    _h9.tick()
+assert sum(_h9.deficits().values()) > 0.5, _h9.deficits()
+print("satiation OK", {k: round(v, 2) for k, v in _h9.v.items()})
 # fill relevance: frequent sensed domain words the task never
 # activated must not top its associates (forbidden/card/account
 # headed a tea-shop task); participle adjectives are not concepts.

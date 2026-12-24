@@ -19,15 +19,28 @@ class Homeostasis:
         self.v=dict(self.BASE); self.emotions={}; self.weights={k:1.0 for k in NEEDS}
         self.served={k:0 for k in NEEDS}
     def tick(self,dt=1.0):
+        # Satiation decays: satisfaction above baseline is spent
+        # proportionally (a full need empties faster than a low
+        # one), while below baseline recovery is slow and drift
+        # keeps a real deficit alive. Without this every need
+        # pinned at 1.0 live, deficits were all 0 and steering
+        # (field/method bias, feeling_fit) silently did nothing.
         for k,b in self.BASE.items():
-            self.v[k]+= (b-self.v[k])*.015*dt - self.DRIFT[k]*dt
-            self.v[k]=max(0,min(1,self.v[k]))
+            v=self.v[k]
+            if v>b: v-=(v-b)*.07*dt+self.DRIFT[k]*dt
+            else: v+=(b-v)*.015*dt-self.DRIFT[k]*dt
+            self.v[k]=max(0,min(1,v))
         return self.state()
     def adjust(self,**kw):
         alias={"novelty":"seek","connection":"care","energy":"calm","competence":"seek"}
         for k,d in kw.items():
             k=alias.get(k,k)
-            if k in self.v: self.v[k]=max(0,min(1,self.v[k]+d))
+            if k in self.v:
+                # gains diminish as a need fills (habituation);
+                # losses bite at full strength at any level, so
+                # threat still moves a saturated safety need.
+                if d>0: d*=max(0.0,1-self.v[k])**0.7
+                self.v[k]=max(0,min(1,self.v[k]+d))
     def deficits(self):
         return {k:round(max(0,(self.BASE[k]-self.v[k])*self.weights.get(k,1)),3) for k in NEEDS}
     def top_need(self):
@@ -36,7 +49,12 @@ class Homeostasis:
         return ACTIVITY[self.top_need()]
     def serve(self,need,amount=.18):
         if need in self.v:
-            self.v[need]=max(0,min(1,self.v[need]+amount)); self.served[need]+=1
+            # diminishing returns: serving an already-full need
+            # adds almost nothing, so rotation cannot pin all
+            # seven needs at 1.0 and erase every deficit.
+            gain=amount*max(0.0,1-self.v[need])
+            self.v[need]=max(0,min(1,self.v[need]+gain))
+            self.served[need]+=1
     def state(self):
         v=self.v
         self.emotions={
