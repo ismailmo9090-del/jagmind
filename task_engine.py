@@ -29,7 +29,7 @@ def think_task_fast(mind, agent, task, gateway=None):
             store.get_state("embeddings_episodes", 0) or 0)
         if words and store.episode_count() > 0 and (
                 not store.embedding(words[0]) or stale >= 3
-                or int(store.get_state("embeddings_version", 0) or 0) < 4):
+                or int(store.get_state("embeddings_version", 0) or 0) < 5):
             _timed(store.rebuild_embeddings, 4, None)
     except Exception:
         pass

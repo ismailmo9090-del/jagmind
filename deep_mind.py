@@ -10,7 +10,7 @@ episode) so the agent can see WHY, not just four words.
 """
 import re, time
 from meaning import (is_junk, is_grounded, is_concept, same_variant,
-                     SEED_FIELDS, SEED_WORDS)
+                     SEED_FIELDS, SEED_WORDS, REQUEST_SOURCES)
 
 # generic human-need lexicon (not domain answers): task words -> need
 NEED_WORDS = {
@@ -600,7 +600,6 @@ def _lived_structure(w, field, rels, mem):
 # echoing what it was asked, not transferring experience. Reports and
 # sensed/observed episodes are lived; requests stay visible as
 # activated memories (labelled by source) but lend no structure.
-REQUEST_SOURCES = {"agent-task", "agent-ask"}
 
 def _lived_mem(memories, w):
     """First lived (non-request) memory mentioning w as a word.

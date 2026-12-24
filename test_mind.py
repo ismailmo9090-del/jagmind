@@ -192,6 +192,42 @@ assert "welcome" in {a["word"] for a in
                      _tea["inner_state"]["associations"]}  # grounded
 # domain memory, not task echo (tea/shop/customers are the task)
 print("modifier bridge OK exam:", _exw)
+# source monitoring: an ingredient-list request (rain+farmer+
+# musician+wedding, fields deliberately juxtaposed for novelty) is
+# an instruction, not an observation -- it must not make musician a
+# rain associate or a nature word, while coherent domain tasks
+# above still ground welcome at full weight. Pre-fix live DBs get
+# request-only cross-field edges decayed on restart.
+_ms = Mind(Store(tempfile.mktemp(suffix=".db")))
+for _s in ("rain helps farmer crop grow in farm fields",
+           "farmer harvest crop after rain season",
+           "irrigation water helps crop when rain fails farmer"):
+    _ms.observe(_s, source="agent-report")
+for _t in ("invent a life insurance idea combining rain farmer "
+           "musician wedding umbrella",
+           "third attempt fresh direction invent insurance idea "
+           "rain plant umbrella goalkeeper musician",
+           "fourth attempt one more new insurance idea farmer "
+           "musician wedding rain harvest"):
+    think_task_fast(_ms, "test", _t)
+_farm = think_task_fast(
+    _ms, "test",
+    "protect my crop from rain uncertainty irrigation is costly")
+_fw = [a["word"] for a in _farm["inner_state"]["associations"]]
+assert "musician" not in _fw and "musician" not in _farm["activated"], _fw
+assert _ms.store.node("musician")["field"] == "art"
+assert "musician" not in {n["name"] for n in
+                          _ms.store.semantic_neighbours("rain", 8)}
+# old-DB repair: weld a request-only cross-field edge at lived
+# strength, restart, it decays; the lived rain--farmer edge stays
+_ms.store.link("farmer", "musician", 2.0)
+_ms2 = Mind(_ms.store)
+_fm = [n["weight"] for n in _ms2.store.neighbours("farmer", 30)
+       if n["name"] == "musician"][0]
+_rf = [n["weight"] for n in _ms2.store.neighbours("farmer", 30)
+       if n["name"] == "crop"][0]  # lived adjacency, must stay
+assert _fm <= 0.2 and _rf > 0.2, (_fm, _rf)
+print("source monitoring OK farm:", _fw)
 # framing bridge: "budget" inside a stated constraint describes
 # HOW to solve, not WHAT the task is about. Live: a low-budget
 # farming task lit customers/shop/earn, recalled tea-shop

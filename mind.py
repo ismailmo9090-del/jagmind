@@ -31,6 +31,9 @@ class Mind:
         # relations stored by the old extractor have backwards
         # because-arrows; re-audit them against their evidence
         self.relation_repair=store.repair_relations()
+        # request ingredient lists welded lived-strength edges
+        # (farmer--musician); decay request-only edges on start
+        self.request_edge_repair=store.repair_request_edges()
         self.predictor=Predictor(store.db)
         self.workspace=Workspace(slots=WORKSPACE_SLOTS)
         self.homeo=Homeostasis(); self.feelings=Feelings(self.homeo)
@@ -52,7 +55,14 @@ class Mind:
             self.last_surprise=surprise
             self.surprise_level=.8*self.surprise_level+.2*surprise
             words=words_of(text)
-            from meaning import extract_relations, proper_nouns, infer_fields
+            from meaning import (extract_relations, proper_nouns,
+                                 infer_fields, REQUEST_SOURCES,
+                                 REQUEST_WEIGHT, request_weight,
+                                 pair_compatible)
+            is_request = source in REQUEST_SOURCES
+            # coherent problem-task = full evidence; ingredient
+            # list = weak (see meaning.request_weight)
+            req_w = request_weight(words) if is_request else 1.0
             names=proper_nouns(text)
             field_of_source={"news":"world","knowledge":"education",
               "weather":"nature","sport":"sport","cinema":"art",
@@ -63,7 +73,11 @@ class Mind:
             learned=[]
             known={w:(self.store.node(w) or {}).get("field")
                    for w in words[:25]}
-            fields=infer_fields(words[:25],known,base_field)
+            # no label propagation from a request's ingredient list:
+            # musician beside farmer/rain is not a nature word; a
+            # coherent domain task may still label its new words
+            fields=infer_fields(words[:25],known,base_field,
+                                propagate=req_w >= 1.0)
             from meaning import FIELD_LEXICON
             for w in words[:25]:
                 if not known.get(w): learned.append(w)
@@ -78,8 +92,16 @@ class Mind:
             rels=extract_relations(text)
             if rels: self.store.add_relations(rels)
             for a,b in zip(words,words[1:]):
-                self.store.link(a,b,.4+.6*surprise)
-            self.predictor.learn_sequence(words,weight=.5+surprise)
+                # even in a coherent task, a cross-field adjacency
+                # is juxtaposition until lived experience earns it
+                pw = req_w
+                if is_request and not pair_compatible(
+                        fields.get(a, known.get(a) or "general"),
+                        fields.get(b, known.get(b) or "general")):
+                    pw = min(pw, REQUEST_WEIGHT)
+                self.store.link(a,b,(.4+.6*surprise)*pw)
+            self.predictor.learn_sequence(
+                words,weight=(.5+surprise)*req_w)
             self.store.save_episode(source,text,words,person)
             # aggregate case evidence may demote an established name
             # (or rehabilitate a common noun) without waiting for a

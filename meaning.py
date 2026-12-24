@@ -76,7 +76,8 @@ for _f, _ws in {
                 "lonely shame proud guilt jealous calm joy love trust "
                 "care hope grief joy",
     "life": "home house family families child children food hunger "
-            "sleep rest people talk listen morning night safety play life",
+            "sleep rest people talk listen morning night safety play life "
+                "wedding weddings marriage birthday",
     "mind": "curiosity wonder imagine dream dreams remember memory "
             "think thinking idea ideas mind attention focus wonder "
             "invention inventions innovation innovations concept concepts",
@@ -84,7 +85,8 @@ for _f, _ws in {
             "phone phones internet website websites data machine "
             "machines robot robots",
     "art": "music song songs story stories film films cinema art "
-           "painting dance theatre poem poems",
+           "painting dance theatre poem poems musician musicians singer "
+                "singers artist artists",
     "sport": "sport sports game games player players team teams match "
              "matches score scores race races",
     "science": "science experiment experiments measure measured energy "
@@ -206,7 +208,44 @@ def is_concept(word):
 # overridden by lexicon/propagation.
 _WEAK_BASE = {"general", "education"}
 
-def infer_fields(words, known_fields=None, base_field="general"):
+# Source monitoring: a request ("invent an idea combining rain,
+# farmer, musician, wedding") is an instruction, not an observation
+# of the world. Words merely listed together by an asker are weak
+# evidence they belong together -- repeated related requests still
+# accumulate (tea/shop/customers ground over repeats), but one
+# ingredient list must not make musician a rain associate, label it
+# nature by propagation, or weld farmer--musician edges at lived
+# strength. Every learning channel scales request evidence by this.
+REQUEST_SOURCES = {"agent-task", "agent-ask"}
+REQUEST_WEIGHT = 0.15
+
+def request_weight(words):
+    """Evidence weight for one request episode. A coherent problem
+    statement (tea shop + customers + budget: one domain) teaches
+    the domain at full weight -- that is how an agent's repeated
+    work grounds vocabulary. An ingredient list (rain + farmer +
+    musician + wedding: many unrelated fields deliberately
+    juxtaposed for novelty) teaches almost nothing about which
+    words belong together. Coherence = dominant known-field share
+    of the episode's fielded words."""
+    votes = Counter(f for w in words
+                    if (f := FIELD_LEXICON.get(w))
+                    and f not in ("general", "world", "name"))
+    if sum(votes.values()) < 2:
+        return 1.0
+    top = votes.most_common(1)[0][1]
+    return 1.0 if top / sum(votes.values()) >= 0.6 else REQUEST_WEIGHT
+
+def pair_compatible(fa, fb):
+    """Cross-field pairs inside a request are the asker's
+    juxtaposition, not the world's association -- unless a field is
+    unknown/general or a universal seed field (life/feelings/mind
+    glue beside any domain: trust beside a shop is real)."""
+    glue = {"general", "world", "name", "life", "feelings", "mind"}
+    return fa == fb or fa in glue or fb in glue
+
+def infer_fields(words, known_fields=None, base_field="general",
+                 propagate=True):
     """word -> field for one episode's words.
 
     known_fields: fields already stored for these words (non-general
@@ -241,7 +280,7 @@ def infer_fields(words, known_fields=None, base_field="general"):
             out[w] = base_field
         elif w in FIELD_LEXICON:
             out[w] = FIELD_LEXICON[w]
-        elif propagated and w not in NON_CONCEPT:
+        elif propagated and propagate and w not in NON_CONCEPT:
             out[w] = propagated
         else:
             out[w] = base_field
@@ -301,13 +340,15 @@ def build_ppmi(episodes_words, edges, window=4, top=48):
     # calms still recalls via shared people/rest), they just cannot
     # be the shared context that bridges two domains.
     co = defaultdict(Counter); total = Counter(); pair_total = 0
-    for words in episodes_words:
+    for item in episodes_words:
+        # (words, weight): request episodes count fractionally
+        words, ew = item if isinstance(item, tuple) else (item, 1.0)
         ws = [w for w in words if len(w) > 2 and not is_meta(w)]
         for i, w in enumerate(ws):
-            total[w] += 1
+            total[w] += ew
             for j in range(max(0, i - window), min(len(ws), i + window + 1)):
                 if i != j and ws[j] != w and is_concept(ws[j]):
-                    co[w][ws[j]] += 1; pair_total += 1
+                    co[w][ws[j]] += ew; pair_total += ew
     for a, b, wt in edges:
         if is_concept(b): co[a][b] += wt
         if is_concept(a): co[b][a] += wt
@@ -322,7 +363,12 @@ def build_ppmi(episodes_words, edges, window=4, top=48):
             pmi = math.log((n * vocab_total) /
                            max(1e-9, total[w] * total[c]))
             if pmi > 0:
-                vec[c] = round(pmi, 4)
+                # PMI magnitude is not evidence: one fractional
+                # request co-occurrence of two rare words scored
+                # higher than fifty lived ones. Scale by count
+                # confidence so thin evidence stays thin in the
+                # vector, not just in the pair counter.
+                vec[c] = round(pmi * n / (n + 1.0), 4)
         if vec:
             vectors[w] = dict(sorted(vec.items(),
                                      key=lambda kv: -kv[1])[:top])

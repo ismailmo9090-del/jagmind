@@ -255,6 +255,50 @@ class Store:
         return changed
 
     @_locked
+    def repair_request_edges(self):
+        """Decay lived edges whose only evidence is adjacency inside
+        request episodes (ingredient lists an asker juxtaposed).
+        Edges also seen in lived/sensed episodes, typed relations,
+        or book knowledge keep their strength; the decayed edge
+        stays as a faint trace, not erased memory. Idempotent."""
+        from meaning import REQUEST_SOURCES, pair_compatible
+        req_pairs, lived_pairs = set(), set()
+        for r in self.db.execute(
+                "SELECT source, words FROM episodes "
+                "ORDER BY id DESC LIMIT 2000"):
+            ws = json.loads(r["words"] or "[]")
+            pairs = {frozenset((a, b)) for a, b in zip(ws, ws[1:])
+                     if a != b}
+            if r["source"] in REQUEST_SOURCES:
+                req_pairs |= pairs
+            else:
+                lived_pairs |= pairs
+        rel_pairs = {frozenset((r["a"], r["b"])) for r in
+                     self.db.execute("SELECT a, b FROM relations")}
+        book = {r["name"] for r in self.db.execute(
+            "SELECT name FROM nodes WHERE source IN "
+            "('conceptnet','wordnet') AND NOT lived_support")}
+        field = {r["name"]: r["field"] for r in self.db.execute(
+            "SELECT name, field FROM nodes")}
+        decayed = 0
+        for r in self.db.execute(
+                "SELECT a, b, weight FROM edges "
+                "WHERE lived=1 AND weight>0.2").fetchall():
+            pair = frozenset((r["a"], r["b"]))
+            if (pair in req_pairs and pair not in lived_pairs
+                    and pair not in rel_pairs
+                    and not pair_compatible(
+                        field.get(r["a"], "general"),
+                        field.get(r["b"], "general"))
+                    and r["a"] not in book and r["b"] not in book):
+                self.db.execute(
+                    "UPDATE edges SET weight=0.2 WHERE a=? AND b=?",
+                    (r["a"], r["b"]))
+                decayed += 1
+        self.db.commit()
+        return decayed
+
+    @_locked
     def link(self, a, b, w=1.0):
         a, b = a.strip().lower(), b.strip().lower()
         if a == b or not a or not b:
@@ -567,8 +611,13 @@ class Store:
             recent_words += ws
             recency=(idx+1)/max(1,len(eps))
             rc=(e.get("replays") or 0)+1
+            from meaning import REQUEST_SOURCES, request_weight
+            # sleep replay must not re-weld request ingredient lists
+            # at lived strength every night
+            escale = (request_weight(ws) if e.get("source")
+                      in REQUEST_SOURCES else 1.0)
             for a,b in zip(ws,ws[1:]):
-                self.link(a,b,rc*recency*.1); replayed+=1
+                self.link(a,b,rc*recency*.1*escale); replayed+=1
             self.db.execute("UPDATE episodes SET fragile=0,replays=? WHERE id=?",
                             (rc,e["id"]))
         # Book knowledge does not fade in sleep; only lived links
@@ -647,8 +696,11 @@ class Store:
     # ---- meaning: embeddings, relations, provenance ----
     @_locked
     def rebuild_embeddings(self, limit=600):
-        from meaning import build_ppmi
-        eps = [e.get("words") or [] for e in self.recent_episodes(limit)]
+        from meaning import build_ppmi, REQUEST_SOURCES, request_weight
+        eps = [((e.get("words") or []),
+                request_weight(e.get("words") or [])
+                if e.get("source") in REQUEST_SOURCES else 1.0)
+               for e in self.recent_episodes(limit)]
         edges = [(r["a"], r["b"], min(r["weight"], 3.0))
                  for r in self.db.execute(
                      "SELECT a,b,weight FROM edges WHERE a<b ORDER BY weight DESC LIMIT 6000")]
@@ -661,7 +713,7 @@ class Store:
             [(w, json.dumps(v), now) for w, v in vectors.items()])
         self.db.commit()
         self.set_state("embeddings_episodes", self.episode_count())
-        self.set_state("embeddings_version", 4)
+        self.set_state("embeddings_version", 5)
         return len(vectors)
 
     def embedding(self, word):
@@ -682,14 +734,18 @@ class Store:
             vectors[r["word"]] = vec
             for ctx in vec:
                 inverted.setdefault(ctx, []).append(r["word"])
-        ep_words = [set(json.loads(r["words"] or "[]"))
+        from meaning import REQUEST_SOURCES, request_weight
+        ep_words = [(set(json.loads(r["words"] or "[]")),
+                     request_weight(json.loads(r["words"] or "[]"))
+                     if r["source"] in REQUEST_SOURCES else 1.0)
                     for r in self.db.execute(
-                        "SELECT words FROM episodes ORDER BY id DESC "
-                        "LIMIT 600")]
+                        "SELECT words, source FROM episodes "
+                        "ORDER BY id DESC LIMIT 600")]
         from collections import Counter
         ep_count = Counter()
-        for ws in ep_words:
-            ep_count.update(ws)
+        for ws, ew in ep_words:
+            for w in ws:
+                ep_count[w] += ew
         data = (vectors, inverted, ep_words, ep_count)
         self._emb_cache = (key, data)
         return data
@@ -714,9 +770,10 @@ class Store:
         # fifty ("farmer" -> "musician" from one sensed story).
         from collections import Counter
         pair = Counter()
-        for ws in ep_words:
+        for ws, ew in ep_words:
             if w0 in ws or w0 + "s" in ws:
-                pair.update(ws)
+                for w in ws:
+                    pair[w] += ew
         base_eps = max(ep_count.get(w0, 0), ep_count.get(w0 + "s", 0))
         # Only candidates sharing a context (or directly associated)
         # can score; scanning/parsing every vector per seed word
