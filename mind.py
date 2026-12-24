@@ -11,6 +11,7 @@ from feelings import Feelings
 from predict import Predictor, words_of as predict_words
 from workspace import Workspace
 from cognition import Cognition
+from reconstruct import ReconstructiveMemory
 import commonsense
 import explore as explorer
 
@@ -73,6 +74,7 @@ class Mind:
         self.workspace = Workspace()
         self.last_surprise = None
         self.cognition = Cognition(store.db_path)
+        self.reconstructor = ReconstructiveMemory(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -324,9 +326,19 @@ class Mind:
         top = hits[0]
         import datetime as _dt
         when = _dt.datetime.fromtimestamp(top["ts"]).strftime("%d %b, %I:%M %p")
+        # Remembering rebuilds, it does not replay: reconstruct the
+        # episode through today's schema and reconsolidate that
+        # version, while the original stays auditable underneath.
+        recon = self.reconstructor.reconstruct(
+            self.store, self.predictor, top, self.mood,
+            cue=query.lower().split())
+        gist = ", ".join(recon["gist"][:6]) if recon else ""
         return {"found": True, "query": query, "memories": hits,
+                "reconstruction": recon,
                 "answer": (f"Yes, I remember. I saw it via {top['source']} "
-                           f"on {when}: \"{top['text'][:180]}\"")}
+                           f"on {when}. As I rebuild it now, the gist that "
+                           f"survives is: {gist}. "
+                           f"(Original, unchanged: \"{top['text'][:180]}\")")}
 
 
     # ---------- independent thinking: nobody prompts this ----------
@@ -769,4 +781,5 @@ class Mind:
             "last_surprise": self.last_surprise,
             "conscious": self.workspace.conscious,
             "cognition": self.cognition.stats(),
+            "memory_reconstruction": self.reconstructor.stats(),
         }

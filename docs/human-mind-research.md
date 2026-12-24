@@ -166,3 +166,48 @@ competition. Next: (a) working-memory limit + chunking,
 (b) incubation queue, (c) habit layer, (d) reconstructive recall,
 (e) narrative identity writer, (f) attachment-aware person models,
 (g) play mode + development stages, (h) core affect + body budget.
+
+## Round 3 (2026-12-24): reconstructive recall + reconsolidation
+
+Research: remembering is reconstruction, not playback (Bartlett
+1932, serial/repeated reproduction). Recall regenerates the
+episode from gist + fragments through the rememberer's current
+schema, with systematic drift: levelling (weak/unfamiliar detail
+drops, story shortens), sharpening (schema-central detail is
+kept and emphasised), assimilation (unfamiliar material snaps
+to familiar categories; connective material is added that was
+never there -- Loftus's misinformation effect). Retrieval also
+returns the trace to a labile state that must restabilise
+(reconsolidation, Nader et al. 2000), most reliably when recall
+carries prediction error; so the rebuilt version is what is
+stored again. Confidence tracks repetition and vividness, not
+accuracy -- the two dissociate.
+
+Implemented (`reconstruct.py`, wired into `Mind.recall` and
+status as `memory_reconstruction`):
+- Each recall rebuilds the episode through the live graph:
+  schema strength = graph centrality + links to the rest of the
+  episode + familiarity, plus a cue boost for the searched
+  words. The weakest tail levels away (a little even when
+  fresh, more with age); the strongest fragments sharpen.
+- Assimilation: words the predictor now expects around the gist
+  but the original never contained are filled in as inferred.
+- Reconsolidation: every reconstruction is stored as a new
+  version; retained gist links strengthen, inferred material
+  binds weakly and can creep into later versions.
+- Fidelity and confidence are reported separately; confidence
+  rises with version count even when fidelity does not.
+- Deliberate deviation: the original episode stays immutable
+  and inferred/dropped parts are tagged, so drift is auditable
+  (source honesty). Humans cannot do this; JagMind must.
+
+Test (fresh temp DB): repeated lived observations built a
+schema; recall kept cue words in the gist, levelled a weak
+fragment, inferred schema-expected words absent from the
+original, version 2 confidence rose above version 1 at equal
+fidelity, and the original episode text was unchanged.
+
+Build order update: (d) reconstructive recall done. Next:
+(e) narrative identity, (f) attachment models, (g) play +
+development, (h) core affect + body budget, episodic scenes,
+plasticity/forgetting, inner speech.
