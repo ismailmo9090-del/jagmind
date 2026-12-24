@@ -22,6 +22,8 @@ from social import SocialMind
 from blend import Blender
 from bias import BiasMonitor
 from grounding import Grounding
+from curiosity import Curiosity
+from attention_schema import AttentionSchema
 import commonsense
 import explore as explorer
 
@@ -95,6 +97,8 @@ class Mind:
         self.blender = Blender(store.db_path)
         self.bias = BiasMonitor(store.db_path)
         self.grounding = Grounding(store.db_path)
+        self.curiosity = Curiosity(store.db_path)
+        self.attention = AttentionSchema(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -596,6 +600,8 @@ class Mind:
                              "novelty": 0.7, "affect": affect,
                              "relevance": 0.8})
             winner, _scored = self.workspace.compete(bids)
+            self.attention.observe_bids(_scored)
+            self.curiosity.scan_graph(self.store, self.predictor)
             activity_name = winner["name"] if winner else "own"
             labels = {"explore": "exploring for new words",
                       "coin": "inventing a new word",
@@ -923,6 +929,8 @@ class Mind:
             "creativity": self.blender.stats(),
             "bias_profile": self.bias.profile(),
             "grounding": self.grounding.stats(),
+            "curiosity": self.curiosity.stats(),
+            "attention_schema": self.attention.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

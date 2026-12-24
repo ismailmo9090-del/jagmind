@@ -519,3 +519,34 @@ Seed words start ungrounded until episodes accumulate.
 
 Test: two nonce words with identical text context but opposite
 lived outcomes separated in affordance (1.0 vs 0.0 good outcome).
+
+## Round 14 (2026-12-24): curiosity as priced information
+
+Research: information gap needs partial knowledge (Loewenstein);
+inverted-U in confidence (Kang, Kidd); prediction error is
+retrospective, uncertainty prospective -- raw surprise chases
+irreducible noise; learnable target is reducible uncertainty x
+learning progress (Oudeyer); wanting collapses on resolution,
+relief tracks actual update; curiosity can harm when risk ignored
+(Hsee & Ruan).
+
+Implemented (`curiosity.py`, status `curiosity`): ignorance map of
+gaps scanned from lived graph (barely-visited nodes linked to known
+ones), value = epistemic uncertainty x inverted-U salience x
+relevance / risk; best gap priced, resolution collapses wanting.
+Test: learnable gap outpriced mastered and noise gaps.
+
+## Round 15 (2026-12-24): attention schema + higher-order tags
+
+Research: IIT-as-identity skipped (COGITATE); higher-order thought
+as metacognitive tagging; Graziano attention schema -- awareness
+as simplified model of own attention, used for control, dissociable;
+predictive self-model updated by precision-weighted error.
+
+Implemented (`attention_schema.py`, fed every workspace competition,
+status `attention_schema`): schema observes only top-2 bids,
+tracks focus/runner-up/margin/dwell, predicts next focus from
+learned transitions, uncertainty updates on prediction error,
+control boost when focus dwells weakly. Self-report is measured
+fields only, explicitly no sentience claim.
+Test: live ticks report focus/runner-up/margin matching workspace.
