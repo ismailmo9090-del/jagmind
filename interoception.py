@@ -146,9 +146,9 @@ class InteroceptionMind:
             g = (0.5 + 0.5 * math.tanh(out_rel / (out_sd + 1e-9))
                  if out_sd else float(out_rel > 0))
             good_w = c["good_w"] + g
-            good = (e["value"] if c["good_mean"] is None else
-                    c["good_mean"] + g / good_w * (e["value"]
-                                                   - c["good_mean"]))
+            good = (e["value"] if c["good_mean"] is None or good_w == 0
+                    else c["good_mean"] + g / good_w
+                    * (e["value"] - c["good_mean"]))
             db.execute("UPDATE io_channels SET res_n=?,sxx=?,sxy=?,syy=?,"
                        "out_mean=?,out_m2=?,good_mean=?,good_w=? "
                        "WHERE name=?",
