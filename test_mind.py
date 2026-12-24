@@ -665,6 +665,35 @@ assert {x["method"] for x in _sk2} >= \
     {"bisociation", "inversion", "constraint-relax"}, _sk2
 print("inversion evidence OK", _inv_live["core_concept"], "|",
       _inv_prior["core_concept"])
+# inversion tails name memory material instead of the same three
+# sentences on every task; no evidence -> honest priors (above).
+_inv_warm = [x for x in _sk if x["method"] == "inversion"][0]
+_labels = [c["label"] for c in _inv_warm["failure_causes"]]
+assert any("ignoring belonging ('trust')" == l for l in _labels), \
+    _labels
+assert any("rain' -> 'crops'" in l for l in _labels), _labels
+assert "ignoring belonging" not in _labels, _labels
+assert _inv_warm["structure_source"] == "relation", _inv_warm
+assert "grounds" in _inv_warm["why_it_works"], _inv_warm
+# a different warmed task inverts different named material
+_assoc_farm = [{"word": "water", "field": "nature",
+                "strength": 0.9, "why": "lit"},
+               {"word": "food", "field": "life",
+                "strength": 0.8, "why": "lit"}]
+_root_farm = dict(_root, object="crops", action="protect",
+                  constraints=["uncertain"],
+                  real_need_underneath="security")
+_inv_farm = [x for x in idea_skeletons(
+    "protect crops", ["crops"], _root_farm, _assoc_farm, [],
+    {"water": [{"a": "water", "rel": "cause", "b": "food"}],
+     "food": [{"a": "food", "rel": "cause", "b": "energy"}]})
+    if x["method"] == "inversion"][0]
+assert [c["label"] for c in _inv_farm["failure_causes"]] != \
+    _labels, (_inv_farm, _labels)
+assert any("food" in c["label"]
+           for c in _inv_farm["failure_causes"]), _inv_farm
+print("inversion tails OK", _labels, "|",
+      [c["label"] for c in _inv_farm["failure_causes"]])
 # failure memory must be domain-anchored: one stray chain word
 # (associate, hub, or diluted in a long chain) is not relevance.
 _ms = Store(tempfile.mktemp(suffix=".db"))

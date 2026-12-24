@@ -896,7 +896,7 @@ BAD_OUTCOMES = THREAT_WORDS | {
     "waiting", "dropout"}
 
 def _failure_causes(words, root, associations, rel_by_word,
-                    failures, who, constraint, need):
+                    failures, who, constraint, need, memories=()):
     """Inversion causes earned from evidence, worst first.
 
     Inversion was the same five hand-written causes and the same
@@ -980,20 +980,100 @@ def _failure_causes(words, root, associations, rel_by_word,
                      "run the smallest reversible test first"),
     }[kind]
     add(wall[0], wall[1], wall[2], "structural-prior")
-    add(f"ignoring {need}",
-        f"serve the surface '{root['object']}' and ignore the "
-        f"{need} need {who} actually have",
-        f"serve {need} first; let '{root['object']}' be the stage",
-        "structural-prior")
-    add(f"pushing {root['object']} harder",
-        f"push '{root['object']}' harder instead of changing "
-        f"the structure around it",
-        "change one structural element, not the pressure",
-        "structural-prior")
-    add("one-time novelty",
-        "rely on one-time novelty with no repeat loop",
-        "build the second-cycle reason before the first launch",
-        "structural-prior")
+    # The three tails were identical on every task ("ignoring
+    # <need> / pushing <object> harder / one-time novelty") even
+    # when memory held the material they gesture at. Ground each
+    # in named evidence -- a need-carrier associate, a mechanism
+    # arrow, a repeat-loop arrow -- but only on lived memory or a
+    # usable arrow, never a merely lit seed word, and never
+    # distant fill. No evidence -> the honest prior stays.
+    lit = sorted((a for a in associations
+                  if "distant on purpose" not in a.get("why", "")),
+                 key=lambda x: -x["strength"])
+    context = list(words) + [a["word"] for a in associations]
+    cited = {c["evidence"] for c in out if c["evidence"]}
+    def evidence_of(w):
+        mem = _lived_mem(memories, w)
+        if mem:
+            return "memory", f"memory: {mem['gist'][:70]}"
+        usable = _usable_rels(w, rel_by_word.get(w) or [], context)
+        if usable:
+            r = usable[0]
+            return rel_source(r), f"{r['a']} --{r['rel']}--> {r['b']}"
+        return None, ""
+    carrier = next((a["word"] for a in lit
+                    if NEED_OF.get(a["word"]) == need
+                    and evidence_of(a["word"])[0]), None)
+    if carrier:
+        src, ev = evidence_of(carrier)
+        cited.add(ev)
+        add(f"ignoring {need} ('{carrier}')",
+            f"serve the surface '{root['object']}' and ignore "
+            f"'{carrier}', the associate memory ties to the "
+            f"{need} need {who} actually have",
+            f"serve {need} through '{carrier}' first; let "
+            f"'{root['object']}' be the stage", src, ev)
+    else:
+        add(f"ignoring {need}",
+            f"serve the surface '{root['object']}' and ignore the "
+            f"{need} need {who} actually have",
+            f"serve {need} first; let '{root['object']}' be the stage",
+            "structural-prior")
+    arrows, aseen = [], set()
+    for a in lit:
+        for r in _usable_rels(a["word"],
+                              rel_by_word.get(a["word"]) or [],
+                              context):
+            ev = f"{r['a']} --{r['rel']}--> {r['b']}"
+            if ev not in cited and ev not in aseen:
+                aseen.add(ev); arrows.append(r)
+    arrows.sort(key=lambda r: (_REL_TIER[rel_source(r)],
+                               -_STRUCTURE_RANK.get(r["rel"], 1.0)))
+    mech = next((r for r in arrows
+                 if _STRUCTURE_RANK.get(r["rel"], 1.0) >= 1.5), None)
+    if mech:
+        ev = f"{mech['a']} --{mech['rel']}--> {mech['b']}"
+        cited.add(ev)
+        add(f"pushing {root['object']} harder, not "
+            f"'{mech['a']}' -> '{mech['b']}'",
+            f"push '{root['object']}' harder instead of changing "
+            f"the structure memory holds ({ev})",
+            f"change one named element of '{ev}', not the pressure",
+            rel_source(mech), ev)
+    else:
+        add(f"pushing {root['object']} harder",
+            f"push '{root['object']}' harder instead of changing "
+            f"the structure around it",
+            "change one structural element, not the pressure",
+            "structural-prior")
+    loop = next((r for r in arrows if r["rel"] == "cause"
+                 and r["b"] not in BAD_OUTCOMES
+                 and f"{r['a']} --cause--> {r['b']}" not in cited),
+                None)
+    lived_w = next((a["word"] for a in lit
+                    if _lived_mem(memories, a["word"])), None)
+    if loop:
+        ev = f"{loop['a']} --cause--> {loop['b']}"
+        add(f"one-time novelty, no '{loop['b']}' loop",
+            f"rely on one-time novelty with no repeat loop; "
+            f"memory's '{loop['a']}' -> '{loop['b']}' arrow is "
+            f"the second cycle left unbuilt",
+            f"build the second-cycle reason around '{loop['b']}' "
+            f"(via '{loop['a']}') before the first launch",
+            rel_source(loop), ev)
+    elif lived_w:
+        mem = _lived_mem(memories, lived_w)
+        add(f"one-time novelty, no '{lived_w}' loop",
+            f"rely on one-time novelty with no repeat loop "
+            f"through '{lived_w}', which lived memory holds",
+            f"build the second-cycle reason around '{lived_w}' "
+            f"before the first launch",
+            "memory", f"memory: {mem['gist'][:70]}")
+    else:
+        add("one-time novelty",
+            "rely on one-time novelty with no repeat loop",
+            "build the second-cycle reason before the first launch",
+            "structural-prior")
     return out
 
 def _bisociation_core(w, f, rels, source, root, who, task_words=()):
@@ -1158,7 +1238,7 @@ def idea_skeletons(task, words, root, associations, memories,
     # different tasks invert different things.
     causes = _failure_causes(words, root, associations,
                              rel_by_word, failures, who,
-                             constraint, need)
+                             constraint, need, memories)
     lived = [c for c in causes
              if c["source"] in ("failure-memory", "relation")]
     inv_source = ("failure-memory" if any(
@@ -1178,7 +1258,7 @@ def idea_skeletons(task, words, root, associations, memories,
             "Failure recipe: " +
             "; ".join(c["cause"] for c in causes) +
             ". Removal order: " +
-            "; ".join(c["removal"] for c in causes) + ".", 300),
+            "; ".join(c["removal"] for c in causes) + ".", 420),
         "structure_source": inv_source,
         "failure_causes": causes,
         "who_it_serves": who,
@@ -1186,11 +1266,17 @@ def idea_skeletons(task, words, root, associations, memories,
             (f"Lived evidence names '{worst['label']}' "
              f"({worst['evidence']}); removing it unblocks "
              f"{need} for {who} without new resources."
-             if lived else
-             f"No lived failure evidence yet; these are "
-             f"structural priors for a '{constraint}' wall. "
-             f"Removing '{worst['label']}' is the cheapest "
-             f"test of whether {need} is really blocked there.")),
+             if worst["source"] in ("failure-memory", "relation")
+             else
+             f"The worst cause is still a structural prior for "
+             f"a '{constraint}' wall"
+             + (f", though memory grounds "
+                f"{sum(1 for c in causes if c['source'] != 'structural-prior')} "
+                f"of the {len(causes)} causes by name"
+                if inv_source != "structural-prior" else
+                "; no lived failure evidence yet")
+             + f". Removing '{worst['label']}' is the cheapest "
+               f"test of whether {need} is really blocked there.")),
         "first_step": (f"Fix '{worst['label']}' only; re-measure "
                        f"before touching the next cause."),
         "risk": "Changing all causes at once hides which mattered.",
@@ -1199,7 +1285,12 @@ def idea_skeletons(task, words, root, associations, memories,
                   else 0.4 if inv_source == "request-relation"
                   else 0.38 if inv_source == "book-relation"
                   else 0.3,
-                  "general", inv_source != "structural-prior", 0.6),
+                  "general",
+                  # grounded is the share of causes memory
+                  # actually names, not a boolean by fiat
+                  sum(1 for c in causes
+                      if c["source"] != "structural-prior")
+                  / max(1, len(causes)), 0.6),
         "provenance_words": words, "provenance_links": [],
     })
     # 3) constraint-relax: the move depends on the kind of wall.
