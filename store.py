@@ -45,6 +45,17 @@ class Store:
             self.db.execute("ALTER TABLE episodes ADD COLUMN fragile INTEGER DEFAULT 1")
         if "replays" not in ecols:
             self.db.execute("ALTER TABLE episodes ADD COLUMN replays INTEGER DEFAULT 0")
+        self.db.executescript("""
+        CREATE TABLE IF NOT EXISTS embeddings(
+          word TEXT PRIMARY KEY, vector TEXT, updated REAL);
+        CREATE TABLE IF NOT EXISTS relations(
+          a TEXT, rel TEXT, b TEXT, weight REAL DEFAULT 1.0,
+          evidence TEXT, PRIMARY KEY(a,rel,b));
+        CREATE TABLE IF NOT EXISTS provenance(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, agent TEXT,
+          task TEXT, candidate TEXT, words TEXT, links TEXT,
+          relations TEXT);
+        """)
         self.db.execute("""CREATE TABLE IF NOT EXISTS somatic_markers(
           id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, thought TEXT,
           chain TEXT, need TEXT, outcome REAL)""")
@@ -304,3 +315,115 @@ class Store:
         return [dict(r) for r in self.db.execute(
             "SELECT * FROM tasks ORDER BY id DESC LIMIT ?",
             (limit,)).fetchall()]
+
+
+    # ---- meaning: embeddings, relations, provenance ----
+    def rebuild_embeddings(self, limit=600):
+        from meaning import build_ppmi
+        eps = [e.get("words") or [] for e in self.recent_episodes(limit)]
+        edges = [(r["a"], r["b"], min(r["weight"], 3.0))
+                 for r in self.db.execute(
+                     "SELECT a,b,weight FROM edges WHERE a<b LIMIT 4000")]
+        vectors = build_ppmi(eps, edges)
+        now = time.time()
+        self.db.executemany(
+            "INSERT INTO embeddings(word,vector,updated) VALUES(?,?,?) "
+            "ON CONFLICT(word) DO UPDATE SET vector=excluded.vector,"
+            "updated=excluded.updated",
+            [(w, json.dumps(v), now) for w, v in vectors.items()])
+        self.db.commit()
+        return len(vectors)
+
+    def embedding(self, word):
+        r = self.db.execute("SELECT vector FROM embeddings WHERE word=?",
+                            (word.lower(),)).fetchone()
+        return json.loads(r["vector"]) if r else {}
+
+    def semantic_neighbours(self, word, k=8):
+        from meaning import cosine
+        base = self.embedding(word)
+        if not base:
+            return []
+        scored = []
+        for r in self.db.execute("SELECT word,vector FROM embeddings"):
+            if r["word"] == word.lower():
+                continue
+            sim = cosine(base, json.loads(r["vector"]))
+            if sim > 0.05:
+                scored.append((round(sim, 3), r["word"]))
+        scored.sort(reverse=True)
+        return [{"name": w, "similarity": s} for s, w in scored[:k]]
+
+    def add_relations(self, rels):
+        n = 0
+        for a, rel, b, ev in rels:
+            self.db.execute(
+                "INSERT INTO relations(a,rel,b,weight,evidence) "
+                "VALUES(?,?,?,?,?) ON CONFLICT(a,rel,b) DO UPDATE SET "
+                "weight=weight+0.3, evidence=excluded.evidence",
+                (a, rel, b, 1.0, ev))
+            n += 1
+        self.db.commit()
+        return n
+
+    def relations_for(self, words, limit=10):
+        if not words:
+            return []
+        q = ",".join("?" * len(words))
+        rows = self.db.execute(
+            f"SELECT a,rel,b,weight,evidence FROM relations "
+            f"WHERE a IN ({q}) OR b IN ({q}) ORDER BY weight DESC "
+            f"LIMIT ?", list(words) + list(words) + [limit]).fetchall()
+        return [dict(r) for r in rows]
+
+    def relation_count(self):
+        return self.db.execute(
+            "SELECT COUNT(*) c FROM relations").fetchone()["c"]
+
+    def save_provenance(self, agent, task, candidate, words, links, rels):
+        cur = self.db.execute(
+            "INSERT INTO provenance(ts,agent,task,candidate,words,links,"
+            "relations) VALUES(?,?,?,?,?,?,?)",
+            (time.time(), agent, task, candidate, json.dumps(words),
+             json.dumps(links), json.dumps(rels)))
+        self.db.commit()
+        return cur.lastrowid
+
+    def get_provenance(self, pid=None, agent=None):
+        if pid:
+            r = self.db.execute("SELECT * FROM provenance WHERE id=?",
+                                (pid,)).fetchone()
+        elif agent:
+            r = self.db.execute(
+                "SELECT * FROM provenance WHERE agent=? ORDER BY id DESC "
+                "LIMIT 1", (agent,)).fetchone()
+        else:
+            r = self.db.execute(
+                "SELECT * FROM provenance ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+        if not r:
+            return None
+        d = dict(r)
+        for k in ("words", "links", "relations"):
+            d[k] = json.loads(d[k] or "[]")
+        return d
+
+    def adjust_link(self, a, b, delta):
+        """Real learning: strengthen/weaken one link, floor at 0.01."""
+        for x, y in ((a, b), (b, a)):
+            self.db.execute(
+                "INSERT INTO edges(a,b,weight) VALUES(?,?,?) "
+                "ON CONFLICT(a,b) DO UPDATE SET "
+                "weight=MAX(0.01, weight+excluded.weight)",
+                (x, y, max(delta, 0.01) if delta > 0 else delta))
+            if delta < 0:
+                self.db.execute(
+                    "UPDATE edges SET weight=MAX(0.01,weight+?) "
+                    "WHERE a=? AND b=?", (delta, x, y))
+        self.db.commit()
+
+    def adjust_relation(self, a, rel, b, delta):
+        self.db.execute(
+            "UPDATE relations SET weight=MAX(0.05,weight+?) "
+            "WHERE a=? AND rel=? AND b=?", (delta, a, rel, b))
+        self.db.commit()

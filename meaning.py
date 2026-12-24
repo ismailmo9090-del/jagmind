@@ -1,0 +1,103 @@
+"""Local meaning: PPMI co-occurrence embeddings + typed relations.
+
+No LLM, no external calls. Vectors are sparse dicts built from the
+mind's own episodes and graph edges; cosine similarity gives semantic
+neighbours. Relations are extracted from lived text patterns
+(cause / similar / opposite / part / property) with evidence kept.
+"""
+import math, re
+from collections import Counter, defaultdict
+from predict import words_of
+
+# Field priors for activation: everyday grounded concepts up,
+# news/world names down. Junk = proper names + world-news nodes.
+FIELD_WEIGHT = {"life": 1.45, "feelings": 1.4, "education": 1.4,
+                "health": 1.35, "mind": 1.25, "nature": 1.2,
+                "business": 1.15, "general": 1.0, "art": 1.0,
+                "sport": 0.9, "tech": 0.9, "science": 1.0,
+                "world": 0.32, "name": 0.08}
+JUNK_FIELDS = {"name"}
+
+def field_weight(field):
+    return FIELD_WEIGHT.get(field or "general", 1.0)
+
+def is_junk(name, field):
+    return field in JUNK_FIELDS or (field == "world" and len(name) > 2
+                                    and name not in
+                                    {"world", "people", "water", "food"})
+
+def build_ppmi(episodes_words, edges, window=4, top=48):
+    """PPMI vectors: word -> {context: ppmi}. Episodes give sentence
+    co-occurrence; graph edges add weighted co-occurrence."""
+    co = defaultdict(Counter); total = Counter(); pair_total = 0
+    for words in episodes_words:
+        ws = [w for w in words if len(w) > 2]
+        for i, w in enumerate(ws):
+            total[w] += 1
+            for j in range(max(0, i - window), min(len(ws), i + window + 1)):
+                if i != j and ws[j] != w:
+                    co[w][ws[j]] += 1; pair_total += 1
+    for a, b, wt in edges:
+        co[a][b] += wt; co[b][a] += wt
+        total[a] += wt; total[b] += wt; pair_total += 2 * wt
+    if not pair_total:
+        return {}
+    vocab_total = sum(total.values()) or 1
+    vectors = {}
+    for w, ctxs in co.items():
+        vec = {}
+        for c, n in ctxs.items():
+            pmi = math.log((n * vocab_total) /
+                           max(1e-9, total[w] * total[c]))
+            if pmi > 0:
+                vec[c] = round(pmi, 4)
+        if vec:
+            vectors[w] = dict(sorted(vec.items(),
+                                     key=lambda kv: -kv[1])[:top])
+    return vectors
+
+def cosine(a, b):
+    if not a or not b:
+        return 0.0
+    small, big = (a, b) if len(a) < len(b) else (b, a)
+    dot = sum(v * big.get(k, 0) for k, v in small.items())
+    na = math.sqrt(sum(v * v for v in a.values()))
+    nb = math.sqrt(sum(v * v for v in b.values()))
+    return dot / (na * nb) if na and nb else 0.0
+
+# ---- typed relation extraction from lived text ----
+_PATTERNS = [
+    ("cause", r"\b(\w[\w-]{2,})\b[^.]{0,40}?\b(?:because|since)\b[^.]{0,20}?\b(\w[\w-]{2,})\b"),
+    ("cause", r"\b(\w[\w-]{2,})\b[^.]{0,30}?\b(?:leads to|causes|makes|helps|so that)\b[^.]{0,20}?\b(\w[\w-]{2,})\b"),
+    ("cause", r"\b(\w[\w-]{2,})\b[^.]{0,30}?\btherefore\b[^.]{0,20}?\b(\w[\w-]{2,})\b"),
+    ("similar", r"\b(\w[\w-]{2,})\b[^.]{0,20}?\b(?:like|similar to|same as)\b[^.]{0,15}?\b(\w[\w-]{2,})\b"),
+    ("opposite", r"\b(\w[\w-]{2,})\b[^.]{0,20}?\b(?:but|unlike|instead of|rather than)\b[^.]{0,15}?\b(\w[\w-]{2,})\b"),
+    ("part", r"\b(\w[\w-]{2,})\b[^.]{0,15}?\b(?:part of|inside|within)\b[^.]{0,15}?\b(\w[\w-]{2,})\b"),
+    ("property", r"\b(\w[\w-]{2,})\b\s+(?:is a|is an|has|have)\s+(?:a\s+|an\s+)?(\w[\w-]{2,})\b"),
+]
+_STOP = set("the and for with that this from when what more very much "
+            "into over under than then them they their there where".split())
+
+def extract_relations(text):
+    """Return [(a, rel, b, evidence)] from one lived sentence."""
+    out, seen = [], set()
+    low = (text or "").lower()
+    for rel, pat in _PATTERNS:
+        for m in re.finditer(pat, low):
+            a, b = m.group(1), m.group(2)
+            if a == b or a in _STOP or b in _STOP:
+                continue
+            if (a, rel, b) in seen:
+                continue
+            seen.add((a, rel, b))
+            out.append((a, rel, b, text[:200]))
+    return out[:8]
+
+def proper_nouns(text):
+    """Capitalized mid-sentence tokens = likely names/places (junk)."""
+    toks = re.findall(r"[A-Za-z][a-z]+", text or "")
+    names = set()
+    for i, t in enumerate(toks):
+        if t[0].isupper() and i > 0:
+            names.add(t.lower())
+    return names
