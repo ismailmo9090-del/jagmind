@@ -35,13 +35,13 @@ def restore(db_path):
     try:
         rows = _req("GET", "/rest/v1/mind_snapshot?id=eq.1&select=data")
         if rows and rows[0].get("data"):
-            with open(db_path, "wb") as f:
-                raw = base64.b64decode(rows[0]["data"])
+            raw = base64.b64decode(rows[0]["data"])
             try:
                 raw = zlib.decompress(raw)
             except Exception:
                 pass
-            f.write(raw)
+            with open(db_path, "wb") as f:
+                f.write(raw)
             print("[persistence] memory restored from Supabase")
             return True
     except Exception as e:
