@@ -2870,3 +2870,51 @@ recursive delta learned 0.394 fertile vs 0.007 infertile, audit
 cells 0.4 vs 0.0; contingency trust slope -0.545 within one
 context; honesty flags all False/None. 181 Python files, /status
 181 keys.
+
+## Round 169 — Social power: dependence arithmetic, learned audit heads
+
+Research: power is asymmetric control over valued resources,
+distinct from status/respect (Magee & Galinsky 2008); hierarchy
+scales suffer a jingle-jangle problem (Korner et al. 2025), so the
+construct is defined operationally. Emerson's dependence theory:
+power is a property of the relation, P_ab = D_ba, dependence rising
+with control and value and falling with alternatives; asymmetry
+and mutual dependence are separate (balanced-bound is not
+balanced-loose). Approach associations exceed inhibition ones and
+are largely affect-mediated (Sabey et al. 2025, 1,712 effects), so
+approach/inhibition and affect/attention are separate heads.
+Perspective-taking effects are moderated by responsibility and one
+paradigm failed Many Labs 3 (d=0.03 vs 0.77); legitimacy reverses
+approach and moral hypocrisy (Lammers et al.); accountability
+decomposes (answerability/audience-known/pre-post/process);
+communal vs exchange are separate dimensions; sense of power
+dissociates from structure (Anderson et al. 2012); priming evidence
+has documented replication problems, so no sign is preset. Audit
+flagged leadership.power_tick hard-coding literature signs — it
+should be deprecated in favour of these heads in a separate task.
+
+Implemented `social_power.py` (`SocialPowerMind`, `spow_*`):
+dependence ledger per resource (control x normalised value x
+1 - effective alternatives), probabilistic-or multi-resource
+aggregation with per-resource detail and sensitivity arithmetic,
+asymmetry/mutual decomposition, asymmetry history churn/reversals,
+actor orientation state earned from observed acts, sense-report
+dissociation tracking, same-rule self/other strictness gap, and
+nineteen zero-start per-context heads (approach/inhibit, reward/
+threat attention, affect reports, perspective error, individuation,
+instrumental weight, goal shield, constraint recall, vigilance,
+systematic processing, self-serving vs other-regard allocation,
+strictness, sense calibration, latency) over legitimacy/churn/
+accountability/orientation/responsibility/status-dissociation/goal
+interactions. Measure/audit only: no tactic, leverage or
+objectification API. Owner-locked episodes train nothing and force
+action heads to exactly zero; audit scrutiny multiplier >= 1,
+never a permission.
+
+Test (fresh temp DB + API): dependence 0.54 vs 0.02, asym 0.52,
+mutual 0.56 exact; alternatives cut dependence 0.54 to 0.06;
+balanced-bound asym 0/mutual 0.8 vs independent 0/0; fresh heads
+exactly 0; approach sign learned both directions (+0.988/-0.988
+and reversed); owner gate weights exactly 0; hypocrisy gap 0.6,
+None when one side missing; sense gap -0.72 recorded. 182 Python
+files, /status 182 keys.
