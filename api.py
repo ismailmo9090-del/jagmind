@@ -11,7 +11,7 @@ from mind import Mind, CHARACTERS
 from senses import run_sense, SENSES
 from dashboard import dashboard_html
 from agent_gateway import Gateway, log_page
-from task_engine import think_task
+from task_engine import think_task, think_task_fast
 
 from persistence import restore, save as _snap_save, start_autosave
 from config import DB_PATH as _DB
@@ -398,7 +398,7 @@ def agent_task_get(agent: str = "agent", task: str = "", wait: int = 0):
                      "poll": f"/agent/result?job={job_id}"}
     def _run():
         try:
-            r = think_task(mind, agent, task, gateway)
+            r = think_task_fast(mind, agent, task, gateway)
             r["job"] = job_id; r["status"] = "done"
             _jobs[job_id] = r
         except Exception as e:

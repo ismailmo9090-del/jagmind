@@ -214,3 +214,54 @@ def think_task(mind, agent, task, gateway=None):
                     question=task, answer=str(novel),
                     power="plan: " + " ; ".join(plan))
     return result
+
+def think_task_fast(mind, agent, task, gateway=None):
+    """Fast guidance for small servers: no heavy observe/dive/internet.
+    Remote associates straight from memory graph + feelings +
+    bisociation/inversion candidates. Seconds, not minutes."""
+    import random as _r
+    words = words_of(task)
+    graph = _timed(lambda: mind.store.graph(200), 5, {"nodes": []}) or {"nodes": []}
+    good = {"life","tech","mind","feelings","education","health",
+            "business","art","world","nature","sport","science","general"}
+    fields = {}
+    for n in graph["nodes"]:
+        if n.get("field") in good and n["name"].isalpha() and len(n["name"]) > 3 \
+                and n["name"] not in words:
+            fields.setdefault(n["field"], []).append(n["name"])
+    remote = []
+    for f, names in fields.items():
+        remote.append((f, names[len(names)//2]))
+    remote = remote[:6]
+    feelings = ""
+    try:
+        feelings = mind.feelings.express()
+    except Exception:
+        pass
+    candidates = []
+    for f, w in remote[:4]:
+        candidates.append(
+            f"Treat this like a {f} problem: bring '{w}' into "
+            f"'{task}' and transfer its structure.")
+    candidates.append(
+        f"Invert it: what would guarantee failure at '{task}'? "
+        "Do the opposite of each cause.")
+    candidates.append(
+        "Drop the biggest assumed constraint and re-solve; "
+        "the constraint may be fixation, not reality.")
+    result = {
+        "agent": agent, "task": task, "status": "done",
+        "remote_associates": [f"{f}: {w}" for f, w in remote],
+        "new_idea": candidates[0] if candidates else task,
+        "candidates": candidates,
+        "feelings": feelings,
+        "plan": ["Start from the new connection, not the obvious route.",
+                 "Act in small steps.",
+                 "Report result to /agent/report so mind learns."],
+    }
+    if gateway:
+        gateway.log(agent, "task-done", "mind->agent",
+                    question=task, answer=result["new_idea"],
+                    meta={"remote": result["remote_associates"],
+                          "feelings": feelings})
+    return result
