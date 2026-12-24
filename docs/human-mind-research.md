@@ -2549,3 +2549,20 @@ domain isolation; load head 1.013 while performance head 0.633
 independent; consolidating counterfactual DB learns discount 0.05
 consolidation 0.833 internalization_pos 0.833 -- no impostor prior.
 172 files, /status 172 keys.
+
+## Round 160 — Self-handicapping (2026-12-24)
+Research: anticipatory obstacle under ability uncertainty (non-contingent
+success trigger), claimed vs behavioural split load-bearing, discount
+failure/augment success with different moderators, audience penalty
+shield leaks, longitudinal vicious cycle, antecedent/achievement metas
+with measurement warnings, defensive pessimism separated by preparation
+delta, post-hoc excuse definitional exclusion. Implemented
+self_handicapping.py (shc_): timing-locked episodes, claimed/behavioural
+heads separate, discount failure-only augment success-only, worth/
+performance-cost/relief/audience-penalty/learning-loss/repeat heads,
+posthoc ledger count only never trained, cycle statistic, no excuse
+generation API ever. Test: cold exactly 0; claimed training prediction
+0.674 behavioural exactly 0.0 channel separation, discount 0.674
+learning_loss 0.59; augment head n=0 after failure-only training;
+behavioural mirror 0.519 claimed 0.0 performance_cost -0.389; posthoc
+obstacle rejected weights byte-identical. 173 files, /status 173 keys.
