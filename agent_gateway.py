@@ -64,6 +64,7 @@ padding:16px 18px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.04)}}
 Auto-refreshes every 3 seconds.</div>
 <div id="log">Loading…</div>
 <script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function load(){{
   const r = await fetch('/agent/log'); const d = await r.json();
   document.getElementById('log').innerHTML = d.entries.map(e => `

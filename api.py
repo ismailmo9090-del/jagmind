@@ -189,7 +189,11 @@ def attachment(person: str | None = None):
 
 
 @app.get("/episodes")
-def episodes(limit: int = 30):
+def episodes(limit: int = 30, key: str = ""):
+    import os as _os
+    owner = _os.environ.get("OWNER_KEY", "")
+    if owner and key != owner:
+        return {"error": "owner key required for memories"}
     """What the mind has seen, and from which source."""
     return {"count": store.episode_count(),
             "episodes": store.recent_episodes(limit)}

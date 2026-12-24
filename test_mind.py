@@ -14,9 +14,9 @@ print("== graph seeded:", mind.store.counts())
 
 print("\n== 1. INDEPENDENT THOUGHT (no seed, no example given)")
 r = mind.own_thought()
-print("  ", " → ".join(r["chain"]))
+print("  ", " → ".join(r.get("chain") or r.get("sentence_chain") or [r.get("thought","")]))
 print("   judge score:", r["score"], "| wake body:", r["wake_body"])
-assert len(r["chain"]) >= 8
+assert len(r.get("chain") or r.get("sentence_chain") or [r.get("thought","")]) >= 8
 
 print("\n== 2. IMAGINE something that does not exist")
 for _ in range(3):
@@ -44,7 +44,7 @@ nodes_before = mind.store.counts()["nodes"]
 for ch in ["engineer", "lover", "playful"]:
     print("  ", mind.set_character(ch))
     r = mind.wander(seed="mind", steps=8)
-    print("   ", ch, "chain:", " → ".join(r["chain"]))
+    print("   ", ch, "chain:", " → ".join(r.get("chain") or r.get("sentence_chain") or [r.get("thought","")]))
 assert mind.store.counts()["nodes"] >= nodes_before  # memory survives
 
 print("\n== 6. SENSES: look at the real world")
