@@ -118,4 +118,35 @@ assert "business" in _fields3 and len(_fields3) >= 3, _fields3
 assert all("(general)" not in c for c in _r3["candidates"]), \
     _r3["candidates"]
 print("field inference OK", sorted(_fields3), _r3["candidates"][:2])
+# field repair sweep: pre-inference memory stuck at "general" is
+# repaired on Mind start (seed > lexicon > dominant neighbours);
+# strong fields and glue verbs are never relabelled; idempotent.
+_old = Store(tempfile.mktemp(suffix=".db"))
+for _w in ("trust", "care", "life", "tea", "bakery", "quokka",
+           "small", "after"):
+    _old.add_node(_w, field="general")
+_old.add_node("shop", field="business"); _old.add_node("customers", field="business")
+_old.add_node("rain", field="nature"); _old.add_node("kremlin", field="world")
+_old.link("bakery", "shop", 1.0); _old.link("bakery", "customers", 1.0)
+_old.link("tea", "shop", 1.0); _old.link("tea", "customers", 1.0)
+_old.link("quokka", "rain", 1.0)          # one neighbour: no label
+_old.link("small", "shop", 1.0); _old.link("small", "customers", 1.0)
+_m4 = Mind(_old)
+assert _old.node("trust")["field"] == "feelings"
+assert _old.node("care")["field"] == "feelings"
+assert _old.node("life")["field"] == "life"
+assert _old.node("tea")["field"] == "business"       # propagation
+assert _old.node("bakery")["field"] == "business"    # propagation
+assert _old.node("quokka")["field"] == "general"     # 1 vote only
+assert _old.node("small")["field"] == "general"      # glue adjective
+assert _old.node("kremlin")["field"] == "world"      # strong kept
+assert _old.repair_fields() == {"known": 0, "propagated": 0}
+# glue verbs/function words never become associates
+for _ in range(3):
+    _m4.observe("trust grows after people feel care and hope stays",
+                source="agent")
+_r4 = think_task_fast(_m4, "test", "how can people build trust")
+_aw = [a["word"] for a in _r4["inner_state"]["associations"]]
+assert not ({"after", "feel", "grows", "stays", "small"} & set(_aw)), _aw
+print("field repair OK", _m4.field_repair, _aw)
 print("ALL OK")

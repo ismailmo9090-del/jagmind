@@ -66,11 +66,11 @@ for _f, _ws in {
               "medicine hospital health body fever treatment clinic",
     "feelings": "fear scared afraid anxiety anxious happy sad angry "
                 "lonely shame proud guilt jealous calm joy love trust "
-                "care hope grief",
+                "care hope grief joy",
     "life": "home house family families child children food hunger "
-            "sleep rest people talk listen daily morning night",
+            "sleep rest people talk listen daily morning night safety play life",
     "mind": "curiosity wonder imagine dream dreams remember memory "
-            "think thinking idea ideas mind attention focus",
+            "think thinking idea ideas mind attention focus wonder",
     "tech": "computer computers software code coding program programs "
             "phone phones internet website websites data machine "
             "machines robot robots",
@@ -93,7 +93,16 @@ NON_CONCEPT = set(
     "stop start increase reduce improve earn grow prevent avoid build "
     "create find keep bring attract help reach return returns get make "
     "makes take give gives use using used want wants need needs try "
-    "tastes feels feel felt become becomes happen happens".split())
+    "tastes feels feel felt become becomes happen happens "
+    "after before stays stay staying move moves change changes "
+    "reaches calms grows deepens steady near together alone".split())
+
+def is_concept(word):
+    """Associates/idea material must be concepts, not glue verbs or
+    function words ("after/feel/grow/stays" kept surfacing). Lexicon
+    words are concepts even when verb-shaped (care, talk, learn)."""
+    return (word.replace("-", "").isalpha() and not is_meta(word)
+            and (word in FIELD_LEXICON or word not in NON_CONCEPT))
 
 # Sensed channels with strong provenance keep their field; only the
 # weak defaults (general, Wikipedia-style "education") may be

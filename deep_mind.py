@@ -9,7 +9,7 @@ named constraint. Every claim cites its evidence (path, relation,
 episode) so the agent can see WHY, not just four words.
 """
 import re, time
-from meaning import is_junk, is_grounded, SEED_FIELDS
+from meaning import is_junk, is_grounded, is_concept, SEED_FIELDS
 
 # generic human-need lexicon (not domain answers): task words -> need
 NEED_WORDS = {
@@ -118,7 +118,7 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
     """8-12 diverse associations, each with relation + evidence."""
     out, per_field = [], {}
     def add(word, field, strength, why):
-        if word in META or word in [a["word"] for a in out] or is_junk(word, field):
+        if word in META or not is_concept(word) or word in [a["word"] for a in out] or is_junk(word, field):
             return
         rels = rel_by_word.get(word) or []
         rel = rels[0] if rels else None

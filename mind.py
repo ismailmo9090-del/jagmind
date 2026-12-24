@@ -4,7 +4,7 @@ EMIT -> LEARN -> sleep(replay/prune/recombine).
 Systems talk only via the workspace blackboard."""
 import random, re, threading, time
 from config import APP_NAME, RULES, SALIENCE_WEIGHTS, WORKSPACE_SLOTS, EMIT_THRESHOLD, DREAM_EVERY_TICKS
-from seed import seed_graph
+from seed import seed_graph, SEED
 from predict import Predictor, words_of
 from workspace import Workspace
 from homeostasis import Homeostasis
@@ -24,6 +24,10 @@ class Mind:
     def __init__(self,store):
         self.store=store; self.lock=threading.RLock()
         if store.counts()["nodes"]==0: seed_graph(store)
+        # repair pre-inference memory (general-stuck seed/domain
+        # words) on every start; idempotent and cheap
+        self.field_repair=store.repair_fields(
+            {w: f for w, (f, _l) in SEED.items()})
         self.predictor=Predictor(store.db)
         self.workspace=Workspace(slots=WORKSPACE_SLOTS)
         self.homeo=Homeostasis(); self.feelings=Feelings(self.homeo)

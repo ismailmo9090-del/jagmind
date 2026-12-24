@@ -99,6 +99,58 @@ class Store:
         return name
 
     @_locked
+    def repair_fields(self, seed_fields=None):
+        """One idempotent sweep for memory learned before field
+        inference existed: seed/lexicon words stuck at "general"
+        (trust/care/life on the live DB) take their known field, and
+        other general concepts take a field only when >=2 neighbours
+        of one field dominate their links (>=60% of vote weight).
+        Strong fields (world/name/learned) are never overwritten, and
+        glue verbs stay general. Field alone never grounds a word."""
+        from meaning import FIELD_LEXICON, is_concept
+        known = dict(FIELD_LEXICON)
+        known.update(seed_fields or {})  # seed wins over lexicon
+        fixed = 0
+        for word, field in known.items():
+            cur = self.db.execute(
+                "UPDATE nodes SET field=? WHERE name=? AND "
+                "(field='general' OR field IS NULL OR field='')",
+                (field, word))
+            fixed += cur.rowcount
+        # neighbour propagation from a snapshot (no in-sweep cascade)
+        fields = {r["name"]: r["field"] for r in
+                  self.db.execute("SELECT name, field FROM nodes")}
+        votes = {}
+        for r in self.db.execute(
+                "SELECT a, b, weight FROM edges WHERE a<b"):
+            for word, other in ((r["a"], r["b"]), (r["b"], r["a"])):
+                if fields.get(word) not in ("general", None, ""):
+                    continue
+                if not is_concept(word):
+                    continue
+                f = fields.get(other)
+                if f in (None, "", "general", "world", "name",
+                          "chunk", "coined"):
+                    continue
+                v = votes.setdefault(word, {})
+                cnt, wt = v.get(f, (0, 0.0))
+                v[f] = (cnt + 1, wt + min(r["weight"] or 0.0, 2.0))
+        propagated = 0
+        for word, v in votes.items():
+            ranked = sorted(v.items(), key=lambda kv: -kv[1][1])
+            (top_f, (top_n, top_w)), total = ranked[0], \
+                sum(w for _, w in v.values())
+            second = ranked[1][1][1] if len(ranked) > 1 else 0.0
+            if top_n >= 2 and top_w >= 1.0 and top_w > second \
+                    and total and top_w / total >= 0.6:
+                self.db.execute(
+                    "UPDATE nodes SET field=? WHERE name=? AND "
+                    "field='general'", (top_f, word))
+                propagated += 1
+        self.db.commit()
+        return {"known": fixed, "propagated": propagated}
+
+    @_locked
     def link(self, a, b, w=1.0):
         a, b = a.strip().lower(), b.strip().lower()
         if a == b or not a or not b:
