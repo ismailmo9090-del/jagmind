@@ -64,7 +64,26 @@ def save(db_path, force=False):
             dst = sqlite3.connect(tmp)
             src.backup(dst); dst.close(); src.close()
             with open(tmp, "rb") as f:
-                data = base64.b64encode(zlib.compress(f.read(), 6)).decode()
+                raw = f.read()
+            # Guard: never overwrite a bigger memory with a smaller
+            # one. During deploys two instances can run at once; a
+            # fresh instance must not erase what the old one learned.
+            try:
+                rows = _req("GET", "/rest/v1/mind_snapshot?id=eq.1&select=data")
+                if rows and rows[0].get("data"):
+                    old = base64.b64decode(rows[0]["data"])
+                    try:
+                        old = zlib.decompress(old)
+                    except Exception:
+                        pass
+                    if len(raw) < len(old) * 0.85:
+                        print("[persistence] save skipped: local memory "
+                              "smaller than saved memory (protecting it)")
+                        os.remove(tmp)
+                        return
+            except Exception:
+                pass
+            data = base64.b64encode(zlib.compress(raw, 6)).decode()
             os.remove(tmp)
             _req("POST", "/rest/v1/mind_snapshot",
                  {"id": 1, "data": data})
