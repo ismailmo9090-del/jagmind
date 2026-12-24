@@ -2447,3 +2447,25 @@ hierarchy entropy steep 0.79<flat 1.39; usefulness distant 1.0>dup 0;
 constraint quad -1.66 peak 0.571 learned, monotone quad +0.20 no peak
 claimed; suppression identifiable 0>anonymous -1; incubation
 delta_flex +1.38 delta_persist 0. 167 files, /status 167 keys.
+
+## Round 155 — Explanatory style / learned optimism-pessimism (2026-12-24)
+Research: valence-specific dimensions locus/stability/globality plus
+controllability (Weiner), consequence and self channels (hopelessness
+theory), style x stressor interaction not style alone, self-serving
+bias meta d=0.96 must not become a preset, control is learned while
+passivity is default (Maier & Seligman 2016), ASQ validity contested
+so dimensions carry own precision/calibration, optimism not assumed
+beneficial. Implemented explanatory_style.py (exsty_): zero-start
+habit cells per valence x domain x dim plus slower global pool, prior
+precision capped and calibration-discounted so strong evidence wins,
+habit vs calibration ledgers separate, relief reinforcement capped and
+never evidence, hopelessness load as interaction only (zero positive
+valence / zero importance), repair vs shame by controllability, credit
+discounted by locus calibration, intervention success strongest
+control learner. Test: fresh style/posterior exactly 0; negative
+training leaves positive style exactly 0; domain prior A 1.0 > B 0.709
+> 0 transfer; evidence override posterior -0.667 against habit;
+hopelessness low-control 0.855 > high 0.077; repair 0.416>shame 0 and
+reverse 0.298>0; changeability intervention-success 0.588 > failure
+0.333, hopelessness 0.078<0.289; calibration error stability 1.75 when
+reinforced-but-never-recurring. 168 files, /status 168 keys.
