@@ -2510,3 +2510,23 @@ learned sign-free. Test: cold abstain exact; mastery belief
 0.699; persuasion credible 0.887 > discredited 0.860 ~ unknown 0.858;
 physiology appraisal weight +0.557 vs threat -0.735 learned opposite.
 170 files, /status 170 keys.
+
+## Round 158 — Burnout dynamics (2026-12-24)
+Research: WHO occupational phenomenon not medical condition, three
+dimensions different antecedents never summed; JD-R dual process
+challenge/hindrance both raise burnout, reciprocal strain effects,
+cross-dimension order unsupported so cross-lags learned; COR loss
+spirals asymmetry learned; recovery channels dissociate, recovery
+paradox, fade-out on re-exposure; structural intervention beats
+individual coping ~2.5:1 in meta-analysis, locus learned; exhaustion-
+depression overlap r=.80 so no diagnostic semantics ever.
+Implemented burnout_mind.py (brn_): slow per-context e/d/i/vigor/stock
+traces zero-start, six heads global+context scope, mismatch/challenge/
+hindrance/spiral/recovery-fade-out/locus features, Pareto choose with
+no prescription, evidence_n instead of bands. Test: fresh deltas
+exactly 0 no total/diagnosis; trained ctx delta_e 0.05 > untrained
+0.026, d/i positive separate; e-only training leaves d/i head norms
+exactly 0; recovery delta low-return -0.4 < high-return 0.133
+fade-out; structural delta_e -0.5 < coping 0.347 Pareto structural;
+loss coefficient -1.99 vs gain 0.284 asymmetry learned. 171 files,
+/status 171 keys.
