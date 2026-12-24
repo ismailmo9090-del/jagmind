@@ -1852,3 +1852,21 @@ history), novel person 0.989 < known; distress 0.877 unexpected vs 0.263
 expected rejection; theta 0.2 costly-miss vs 0.8 costly-FA; need-specific
 arm choice flips; self-fulfilling arm loses (0.591 vs -0.083) despite higher
 immediate gain; resignation 0.991 chronic vs 0.01 recovered.
+
+## Round 124 — Identity development (identity_development.py)
+
+Exploration/commitment as continuous coordinates per opaque domain; classic
+statuses only as soft evidence-shrunk region memberships, fresh mind
+unformed=1 never labelled. Breadth (alternatives x information), depth
+(re-examining committed choice), ruminative load (revisits with no
+information/movement) separate. Commitment making (share) vs identification
+(endorsement x fit) separate, autonomy-of-origin recorded -- imposed vs owned
+commitment representable. Reconsideration loosens shares, reopening
+formation (MAMA). Clarity from cross-context proposition consistency,
+continuity from profile snapshots, identity load importance x unresolved,
+capital with learned transfer. Persistence head zero-start learned.
+Test: four histories land in four regions (ach 0.651 / fore 0.684 / mor 0.625
+/ diff 0.309) at equal C for A/B; rum load 5.0 zero-info vs 1.0 informative,
+depth 0.931; C equal 0.868 while I 0.078 vs 0.703; MAMA C 0.912 -> 0.228 ->
+achievement 0.808, continuity 0.278; clarity 0.997 vs 0.36; dispersion 0.72
+with untouched domain unformed.
