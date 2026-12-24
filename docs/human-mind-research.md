@@ -1949,3 +1949,29 @@ load sweep perf_hat 0.685->0.504 despite max recruitment; useless
 alternate dropped, helpful kept; maintenance value learned while
 reserve_index unchanged by proxy dose 100; efficiency 0.947 vs 0.692
 at equal capital. 141 files, /status 141 keys.
+
+## Round 129 — Intergroup contact & prejudice-reduction dynamics (intergroup_contact.py)
+Measure-only audit of the mind's OWN evaluation deviation toward
+persons carrying an opaque label vs matched baseline; never a group
+score, never ranked, never enacted. Contact effect r=-.21 (Pettigrew
+& Tropp), Allport conditions facilitating not necessary, bundle >
+singly; causal evidence thinner (Paluck et al.) so assigned contact
+teaches more than self-selected. Mediators anxiety/empathy/knowledge
+separate channels, contributions decomposed. Negativity asymmetry
+learned, never preset; negative contact also damages future
+opportunity via avoidance. Indirect modes (extended/imagined) weaker,
+elaboration helps imagined, never pooled with direct.
+Generalisation gated by salience x typicality; atypical liked persons
+become exceptions (subtyping), person improves while dyad barely
+moves. Dual identity avoids distinctiveness threat that
+recategorisation-only creates; harmony never suppresses correction,
+falling fairness attention raises scrutiny (sedative guard).
+Essentialism = underestimated within-group variance. Perspective
+backfire term sign learned. Zero-start: no outcomes, no deviation,
+wide uncertainty.
+Test: quality deviation -1.2 vs quantity-only 0.0, bundle prediction
+-0.0143 vs plain -0.0024; neg deviation 0.8 vs pos -0.2, avoidance
+0.64 vs 0; typical -0.769 vs atypical -0.038 with 30 exceptions and
+person eval 0.844; direct -0.03 < imagined -0.0151 < extended -0.01;
+dual threat 0.144 vs recat 0.425; zero-start correction 0.
+142 files, /status 142 keys.
