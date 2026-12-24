@@ -1538,3 +1538,28 @@ feeding foraging's debt. Tests: comparative-ignorance direction,
 competence gain preference + loss reversal, source preference, fourfold
 sign flip, reducible vs irreducible VOI, valence-driven avoidance,
 hedging premium, strategic other-knows penalty.
+
+## Round 106 — Language comprehension & production, deeper (lexical.py)
+
+Comprehension is incremental and predictive: per-token cost tracks
+surprisal and entropy reduction; garden-path cost is belief-update
+magnitude weighted by prior commitment, underestimated by lexical
+surprisal alone. Lexical access is competitive (cohort activation,
+frequency resting level, priming spreading to associates, margin-based
+latency). Homonym senses are plastic context-cluster posteriors retuned by
+exposure. Production separates lemma from form (Levelt/Dell); tip-of-the-
+tongue is lemma preserved with form transmission decayed by infrequency/
+staleness, resolved by form cues. Self-monitoring runs own output through
+the comprehension model (perceptual loop) and detects slips by mismatch.
+Situation models update per clause with bridging inference and segment-
+shift cost. Rate capacity adapts per source with partial transfer; load =
+rate x difficulty / capacity.
+
+Implemented over opaque token IDs only (no stored sentences/templates/
+keywords): incremental surprisal/entropy/commitment/reanalysis trace,
+competition activation, sense clusters spawning by context fit (a single
+sense's posterior is always 1.0 and would never split — fixed during
+testing), TOT with strength-protected transmission decay and threshold
+learned from own success distribution, monitor/repair, situation coherence
+with bridging, rate adaptation. Cue benefit requires a lived cue-form
+association.

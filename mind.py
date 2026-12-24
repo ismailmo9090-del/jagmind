@@ -113,6 +113,7 @@ from intrinsic import IntrinsicMind
 from moral_identity import MoralIdentityMind
 from humour_deep import HumourDeepMind
 from ambiguity import AmbiguityMind
+from lexical import LexicalMind
 import commonsense
 import explore as explorer
 
@@ -277,6 +278,7 @@ class Mind:
         self.moral_identity = MoralIdentityMind(store.db_path)
         self.humour_deep = HumourDeepMind(store.db_path)
         self.ambiguity = AmbiguityMind(store.db_path)
+        self.lexical = LexicalMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1237,6 +1239,7 @@ class Mind:
             "moral_identity": self.moral_identity.stats(),
             "humour_deep": self.humour_deep.stats(),
             "ambiguity": self.ambiguity.stats(),
+            "lexical": self.lexical.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
