@@ -101,6 +101,16 @@ class Predictor:
                         " ".join(actual[:10]), s))
         return s, expected
 
+    def curiosity(self):
+        """Mean recent error -> explore; ~0 for long -> boredom."""
+        with self._db() as db:
+            rows=[r[0] for r in db.execute(
+                "SELECT surprise FROM predictions ORDER BY ts DESC LIMIT 30")]
+        if not rows: return {"mean_error":.5,"mode":"explore","boredom":0}
+        mean=sum(rows)/len(rows)
+        boredom=sum(1 for r in rows if r<.05)
+        mode="bored" if boredom>=20 else "explore" if mean>.45 else "exploit"
+        return {"mean_error":round(mean,3),"mode":mode,"boredom":boredom}
     def stats(self):
         with self._db() as db:
             t = db.execute("SELECT COUNT(*) FROM transitions").fetchone()[0]
