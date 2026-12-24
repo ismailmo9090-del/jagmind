@@ -173,6 +173,7 @@ from willpower_belief import WillpowerBeliefMind
 from grit_mind import GritMind
 from meaning_life import MeaningLifeMind
 from growth_mind import GrowthMind
+from choice_overload_mind import ChoiceOverloadMind
 import commonsense
 import explore as explorer
 
@@ -397,6 +398,7 @@ class Mind:
         self.grit = GritMind(store.db_path)
         self.meaning_life = MeaningLifeMind(store.db_path)
         self.growth = GrowthMind(store.db_path)
+        self.choice = ChoiceOverloadMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1388,7 +1390,7 @@ class Mind:
             "social_cognition": self.social_cognition.stats(),
             "decentering": self.decentering.stats(),
             "person_recognition": self.person_recognition.stats(),
-            "study": self.study.stats(), "worth": self.worth.stats(), "diffusion": self.diffusion.stats(), "sentence_dive": self.sentence_dive.stats(), "false_memory": self.false_memory.stats(), "cross_modal": self.cross_modal.stats(), "rejection": self.rejection.stats(), "identity_development": self.identity_dev.stats(), "joint_action": self.joint_action.stats(), "future_time": self.future_time.stats(), "dissonance": self.dissonance.stats(), "reserve": self.reserve.stats(), "contact": self.contact.stats(), "langcontrol": self.langcontrol.stats(), "support": self.support.stats(), "motor": self.motor.stats(), "insight": self.insight.stats(), "accounts": self.accounts.stats(), "affect_forecast": self.affect_forecast.stats(), "norms": self.norms.stats(), "reactance": self.reactance.stats(), "vigilance": self.vigilance.stats(), "dual": self.dual.stats(), "reputation": self.reputation.stats(), "curiosity_deep": self.curiosity_deep.stats(), "automaticity": self.automaticity.stats(), "facilitation": self.facilitation.stats(), "rif": self.rif.stats(), "noticing": self.noticing.stats(), "negotiation": self.negotiation.stats(), "perf_monitor": self.perf_monitor.stats(), "metamemory": self.metamemory.stats(), "helping": self.helping.stats(), "selfpres": self.selfpres.stats(), "obedience": self.obedience.stats(), "sensation": self.sensation.stats(), "framing": self.framing.stats(), "divergent": self.divergent.stats(), "exstyle": self.exstyle.stats(), "perfectionism": self.perfectionism.stats(), "efficacy": self.efficacy.stats(), "burnout": self.burnout.stats(), "impostor": self.impostor.stats(), "handicapping": self.handicapping.stats(), "cogload": self.cogload.stats(), "willpower": self.willpower.stats(), "grit": self.grit.stats(), "meaning_life": self.meaning_life.stats(), "growth": self.growth.stats(),
+            "study": self.study.stats(), "worth": self.worth.stats(), "diffusion": self.diffusion.stats(), "sentence_dive": self.sentence_dive.stats(), "false_memory": self.false_memory.stats(), "cross_modal": self.cross_modal.stats(), "rejection": self.rejection.stats(), "identity_development": self.identity_dev.stats(), "joint_action": self.joint_action.stats(), "future_time": self.future_time.stats(), "dissonance": self.dissonance.stats(), "reserve": self.reserve.stats(), "contact": self.contact.stats(), "langcontrol": self.langcontrol.stats(), "support": self.support.stats(), "motor": self.motor.stats(), "insight": self.insight.stats(), "accounts": self.accounts.stats(), "affect_forecast": self.affect_forecast.stats(), "norms": self.norms.stats(), "reactance": self.reactance.stats(), "vigilance": self.vigilance.stats(), "dual": self.dual.stats(), "reputation": self.reputation.stats(), "curiosity_deep": self.curiosity_deep.stats(), "automaticity": self.automaticity.stats(), "facilitation": self.facilitation.stats(), "rif": self.rif.stats(), "noticing": self.noticing.stats(), "negotiation": self.negotiation.stats(), "perf_monitor": self.perf_monitor.stats(), "metamemory": self.metamemory.stats(), "helping": self.helping.stats(), "selfpres": self.selfpres.stats(), "obedience": self.obedience.stats(), "sensation": self.sensation.stats(), "framing": self.framing.stats(), "divergent": self.divergent.stats(), "exstyle": self.exstyle.stats(), "perfectionism": self.perfectionism.stats(), "efficacy": self.efficacy.stats(), "burnout": self.burnout.stats(), "impostor": self.impostor.stats(), "handicapping": self.handicapping.stats(), "cogload": self.cogload.stats(), "willpower": self.willpower.stats(), "grit": self.grit.stats(), "meaning_life": self.meaning_life.stats(), "growth": self.growth.stats(), "choice": self.choice.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

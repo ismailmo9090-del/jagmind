@@ -2726,3 +2726,53 @@ constructive unchanged; learned heads ranked held-out patterns
 (integration 1.025 vs 0.086, persistence 0.831 vs 0.186); no-baseline
 observed None; improvement with no event registered with zero
 events. 178 Python files, /status 178 keys.
+
+## Round 166 — Choice overload, maximizing facets, satisficing, deferral
+
+Research: no unconditional overload effect (Scheibehenne et al.
+2010, mean D=0.02, large heterogeneity); the effect appears with
+four moderators — set complexity, task difficulty, preference
+uncertainty, effort-minimizing goal (Chernev et al. 2015). Ideal
+point/expertise can flip large sets to more-is-better (Chernev
+2003). Maximizing splits into high standards / alternative search /
+decision difficulty, satisficing is its own dimension (Nenkov et
+al.; Turner et al. 2012), and objective quality dissociates from
+reported satisfaction (Iyengar et al. 2006). Deferral is driven by
+closeness/no decisive advantage (Dhar 1997); alignability and
+categorization structure matter beyond size (Gourville & Soman
+2005; Mogilner et al. 2008); larger sets inflate expected match so
+the same item satisfies less (Diehl & Poynor 2010); reversibility
+reduces deferral pre-choice but lowers satisfaction post-choice
+(Gilbert & Ebert 2002). Audit: reactance stub had one multiplicative
+preset term, decide.py a preset aspiration in memory only.
+
+Implemented `choice_overload_mind.py` (`ChoiceOverloadMind`,
+`chov_*`): option-set episodes with deterministic structural
+descriptors (closeness, Pareto dominance, effective-dimensionality
+alignability, category entropy/between-ratio, similarity, forgone
+mass, order-statistic expected match); ten zero-start per-context
+heads (defer/default/search-more/difficulty/expectation/
+satisfaction/regret/quality/switch/latency) over main effects plus
+separate moderator interactions — cold mind predicts exactly no
+overload and abstains; satisfaction head alone gets a
+quality-minus-expectation disconfirmation feature; four maximizer/
+satisficing facet states tracked separately from behaviour, never
+summed; tau starts None, initialises at first accepted quality,
+adapts by Simon's operator, reservation value and tau gap from the
+empirical quality distribution; ideal point as EMA of chosen
+vectors; quality/satisfaction residual correlation reported.
+Owner-locked episodes cannot be deferred and teach nothing.
+
+Test (fresh temp DB + API): cold predictions all exactly 0 with
+abstain, tau None, facets 0; closeness 0.993 vs 0.220 and exp_max
+0.987 vs 0.693 for 24-close vs 2-easy sets, dominance descriptors
+correct; defer sign learned both directions (0.985 vs 0.003, and
+reversed 0.002 vs 1.001 on swapped labels); tau held 0.8 on easy
+finds, fell 0.8 to 0.443 after exhausted search; reservation
+continue-value flipped sign with search cost; dissociation held
+(quality pred 0.889 vs 0.563 while satisfaction pred 0.226 vs
+0.861); reversibility weights negative in both defer (-1.122) and
+satisfaction (-0.418) heads; facets separable (standards 0.965
+with alt_search exactly 0 vs alt_search 0.322 with lower
+standards); owner gate left weights and tau byte-identical. 179
+Python files, /status 179 keys.
