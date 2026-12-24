@@ -127,6 +127,8 @@ for _w in ("trust", "care", "life", "tea", "bakery", "quokka",
     _old.add_node(_w, field="general")
 _old.add_node("shop", field="business"); _old.add_node("customers", field="business")
 _old.add_node("rain", field="nature"); _old.add_node("kremlin", field="world")
+_old.add_node("life", field="education")  # weak sensed default
+_old.add_node("students", field="education")
 _old.link("bakery", "shop", 1.0); _old.link("bakery", "customers", 1.0)
 _old.link("tea", "shop", 1.0); _old.link("tea", "customers", 1.0)
 _old.link("quokka", "rain", 1.0)          # one neighbour: no label
@@ -140,6 +142,7 @@ assert _old.node("bakery")["field"] == "business"    # propagation
 assert _old.node("quokka")["field"] == "general"     # 1 vote only
 assert _old.node("small")["field"] == "general"      # glue adjective
 assert _old.node("kremlin")["field"] == "world"      # strong kept
+assert _old.node("students")["field"] == "education"  # known = same
 assert _old.repair_fields() == {"known": 0, "propagated": 0}
 # glue verbs/function words never become associates
 for _ in range(3):

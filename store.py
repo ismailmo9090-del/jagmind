@@ -105,7 +105,9 @@ class Store:
         (trust/care/life on the live DB) take their known field, and
         other general concepts take a field only when >=2 neighbours
         of one field dominate their links (>=60% of vote weight).
-        Strong fields (world/name/learned) are never overwritten, and
+        Strong fields (world/name/learned) are never overwritten;
+        the weak sensed default "education" yields to a known field
+        (live "life" was education-tagged), and
         glue verbs stay general. Field alone never grounds a word."""
         from meaning import FIELD_LEXICON, is_concept
         known = dict(FIELD_LEXICON)
@@ -114,8 +116,9 @@ class Store:
         for word, field in known.items():
             cur = self.db.execute(
                 "UPDATE nodes SET field=? WHERE name=? AND "
-                "(field='general' OR field IS NULL OR field='')",
-                (field, word))
+                "(field IN ('general','education') "
+                "OR field IS NULL OR field='') AND field IS NOT ?",
+                (field, word, field))
             fixed += cur.rowcount
         # neighbour propagation from a snapshot (no in-sweep cascade)
         fields = {r["name"]: r["field"] for r in
