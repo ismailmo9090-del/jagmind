@@ -3245,3 +3245,42 @@ exactly 0, safety sign learned 0.978 versus -0.962 and reversed,
 mediation indirect +1.0 versus -1.0 by lived paths, owner/truth gates
 exact with weight norms unchanged, consequence expectation arithmetic.
 189 Python files, /status 189 keys.
+
+## Round 177 - Peak-end, duration neglect, retrospective evaluation
+
+Experienced utility integrates momentary value; remembered utility
+is the retrospective report; decision utility weights choice, and
+they diverge systematically. Global evaluations often follow a
+snapshot pattern dominated by peak and final moments with duration
+neglect, trend sensitivity, and preference for a longer worse
+episode with a better end. Remembered pain tracks peak and last
+minutes. But claims are separable and bounded: meta-analytic
+peak-end effects are large yet only comparable to the plain average,
+magnitudes are contested, multi-episode days follow duration-weighted
+averages, segmentation reduces trend impact, duration salience
+switches duration attention back on, item framing changes weights,
+and end is not recency. Profile features are correlated, so grouped
+contributions replace causal claims per weight. Audit: no module
+aggregated a moment profile into a retrospective summary or separated
+remembered from experienced utility.
+
+Implemented retrospective_mind.py (rmem_*): structural profile
+operators (integral, mean, positive/negative mass, extremes, first,
+end, slope, recency mean, sd, spreading deviation, segmentation,
+salience, delay, current state, comparative query, familiarity),
+zero-start learned heads per context (global rating, average-estimate
+rating, repeat-choice logit, never pooled), prequential normalised
+LMS, grouped contributions, divergence with the integral always
+exported alongside so a remembered summary cannot hide a worse
+integral, duration weight reported as a learned neglect index.
+Descriptive only, no manipulation API, owner integral verdict above
+module output, no felt pleasure or pain. Test with supplied
+retrospective reports as fixture: cold remembered None and choice
+0.5, better-end longer episode remembered -6.35 versus -8.17 despite
+integral -26 versus -18, positive mirror 7.81 versus 6.05, improving
+trend -4.26 versus deteriorating -6.75 at identical integral,
+doubled duration remembered shift only 0.13 while integral doubled,
+untrained head/context stayed cold, choice probability rose 0.5 to
+0.743 for the integral-dominated option as lived choices taught it,
+learned log-duration weight near zero (-0.010). 190 Python files,
+/status 190 keys.
