@@ -29,7 +29,8 @@ NEED_WORDS = {
 NEED_OF = {w: n for n, ws in NEED_WORDS.items() for w in ws.split()}
 VERBS = set("get make stop start increase reduce improve earn grow "
             "prevent avoid build create find keep bring attract help reach "
-            "prepare plan handle deal fix solve grow".split())
+            "prepare plan handle deal fix solve protect save pass score "
+            "calm relax cope recover survive".split())
 ADJ = set("small empty little big new more less daily free low high "
           "regular warm cold first last same other".split())
 
@@ -49,6 +50,12 @@ def constraint_phrases(task):
                 r"time|rent|capital|investment)",
                 r"budget\s*(?:of\s*)?[\d,]+",
                 r"[\d,]+\s*(?:rupees|rs|inr|\$)",
+                r"\b(?:tomorrow|tonight|today|this week|this month)\b",
+                r"\b(?:within|in)\s+\d+\s+(?:hours?|days?|weeks?|months?)\b",
+                r"\bdeadline\b",
+                r"\b(?:costly|expensive|pricey|unaffordable)\b",
+                r"\b(?:uncertain|unreliable|unpredictable)\b",
+                r"\b(?:difficult|too hard|very hard)\b",
                 r"without\s+\w+(?:\s+\w+)?", r"no\s+\w+(?:\s+\w+)?",
                 r"\bsmall\b", r"\bempty\b", r"\bdaily\b", r"\bfree\b"):
         for m in re.finditer(pat, low):
@@ -60,8 +67,41 @@ def constraint_phrases(task):
                 constraints.append(c)
     return constraints
 
+def constraint_kind(c):
+    """What kind of wall is this? Borrowing idle capacity answers a
+    money wall; it is nonsense for a deadline ("relax 'tomorrow'")
+    or for uncertainty, which wants hedges, not borrowing."""
+    c = str(c or "").lower()
+    if c.startswith("none stated"):
+        return "inferred"
+    if re.search(r"tomorrow|tonight|today|week|month|deadline|"
+                 r"\b\d+\s+(?:hours?|days?)\b|no time|little time", c):
+        return "time"
+    if re.search(r"uncertain|unreliable|unpredictable|risk", c):
+        return "uncertainty"
+    if re.search(r"difficult|hard", c):
+        return "difficulty"
+    return "resource"
+
+def constraint_label(root):
+    """Constraint as skeletons may quote it. The inferred default
+    is advice, not a stated wall: quoting "none stated; assume..."
+    inside a mechanism made candidates read as template filler."""
+    c = (root.get("constraints") or [""])[0]
+    if root.get("constraints_inferred") or \
+            str(c).startswith("none stated"):
+        return "low cost, reversible first step"
+    return c
+
 def problem_root(task, words, associations):
-    constraints = constraint_phrases(task)
+    # Most binding wall first: a deadline outranks difficulty
+    # ("difficult exam tomorrow" is a time problem), uncertainty
+    # outranks cost ("rain uncertain, irrigation costly" wants a
+    # hedge before it wants borrowing).
+    _prio = {"time": 0, "uncertainty": 1, "resource": 2,
+             "difficulty": 3, "inferred": 4}
+    constraints = sorted(constraint_phrases(task),
+                         key=lambda c: _prio[constraint_kind(c)])
     inferred = not constraints
     if inferred:
         constraints = ["none stated; assume low cost, reversible first step"]
@@ -79,7 +119,8 @@ def problem_root(task, words, associations):
     nouns = [w for w in words if w not in VERBS and w not in ADJ
              and not any(w.startswith(v) for v in VERBS)]
     cwords = set(" ".join(constraints).split())
-    lever = next((w for w in nouns if w in NEED_OF
+    lever = next((w for w in nouns
+                  if (w in NEED_OF or w.rstrip("s") in NEED_OF)
                   and w not in PEOPLE and w not in cwords
                   and w not in {"scared","afraid","fear","anxiety"}),
                  nouns[0] if nouns else (words[0] if words else "task"))
@@ -582,7 +623,7 @@ def _has_structure(w, rel_by_word, memories):
 def idea_skeletons(task, words, root, associations, memories,
                    rel_by_word, method_bias=None):
     who = _beneficiary(words)
-    constraint = root["constraints"][0]
+    constraint = constraint_label(root)
     need = root["real_need_underneath"]
     out = []
     # 1) bisociation: transfer remote structure onto the task
@@ -652,21 +693,72 @@ def idea_skeletons(task, words, root, associations, memories,
         **_scores(0.35, "general", True, 0.6),
         "provenance_words": words, "provenance_links": [],
     })
-    # 3) constraint-relax: borrow instead of own
+    # 3) constraint-relax: the move depends on the kind of wall.
+    # Borrowing idle capacity answers money; a deadline wants scope
+    # cut and sequencing, uncertainty wants branches that pay in
+    # both outcomes, difficulty wants the hard part split smaller.
+    kind = constraint_kind((root.get("constraints") or [""])[0]
+                           if not root.get("constraints_inferred")
+                           else "none stated")
+    relax = {
+        "time": (
+            f"Fit '{constraint}' by cutting scope, not by rushing",
+            f"Rank every part by payoff per minute before {constraint}; "
+            f"do the highest-payoff parts in timed blocks, park the "
+            f"rest openly, and protect recovery -- a tired pass over "
+            f"everything loses to a sharp pass over the right half.",
+            f"Each block ends with a visible check, so {need} is "
+            f"measured, not hoped for, while time remains to adjust.",
+            "List all parts, mark must/park, start one timed block now.",
+            "Cutting the wrong part; rank by payoff, not by comfort."),
+        "uncertainty": (
+            f"Design for '{constraint}': branches that pay either way",
+            f"Split the plan at the uncertain point: one branch if it "
+            f"breaks your way, one if not, with a cheap hedge bought "
+            f"now and a trigger that tells {who} which branch to take; "
+            f"no single bet carries the whole outcome.",
+            f"A hedge costs a little in the good outcome and saves "
+            f"the {need} need in the bad one; reversibility keeps "
+            f"options alive until the uncertainty resolves.",
+            "Name the uncertain event, write both branches, buy the cheapest hedge.",
+            "Hedging everything costs more than the risk; hedge the biggest loss only."),
+        "difficulty": (
+            f"Split '{constraint}' until each piece is easy to start",
+            f"Break the hard part into pieces small enough that the "
+            f"first piece cannot fail, order them so each finished "
+            f"piece teaches the next, and let momentum -- not willpower "
+            f"-- carry {who} through the genuinely hard core.",
+            f"Small wins feed {need} and reveal where the real "
+            f"difficulty lives, instead of guessing at the whole.",
+            "Write the pieces down; do the smallest one first, timed.",
+            "Splitting forever avoids the core; cap pieces, then start."),
+        "inferred": (
+            "Start reversible and cheap; earn the right to spend",
+            f"No wall was stated, so invent none: run the smallest "
+            f"reversible test that serves {need} for {who}, measure "
+            f"the response, and only then commit money, time or name.",
+            "A cheap test buys real evidence; evidence, not hope, "
+            "justifies the expensive version.",
+            "One reversible test with 5 people; measure before scaling.",
+            "Testing too small to read; make the signal measurable."),
+    }.get(kind, (
+        f"Relax '{constraint}' by borrowing idle capacity",
+        f"Treat '{constraint}' as a design rule, not a wall: use what "
+        f"others already have idle (space, time, attention, trust) and "
+        f"pay them in {need} or a share of result, so {who} get value "
+        f"before you own anything.",
+        f"Idle capacity costs its owner nothing, so the exchange is "
+        f"win-win; {need} is served at near zero fixed cost.",
+        "List 3 nearby idle capacities; offer exchange to one today.",
+        "Dependency; keep exchange written, replaceable."))
     out.append({
         "method": "constraint-relax",
-        "core_concept": f"Relax '{constraint}' by borrowing idle capacity",
-        "mechanism": _clip(
-            f"Treat '{constraint}' as a design rule, not a wall: use what "
-            f"others already have idle (space, time, attention, trust) and "
-            f"pay them in {need} or a share of result, so {who} get value "
-            f"before you own anything.", 165),
+        "core_concept": relax[0],
+        "mechanism": _clip(relax[1], 210),
         "who_it_serves": who,
-        "why_it_works": (f"Idle capacity costs its owner nothing, so the "
-                         f"exchange is win-win; {need} is served at near "
-                         f"zero fixed cost."),
-        "first_step": "List 3 nearby idle capacities; offer exchange to one today.",
-        "risk": "Dependency; keep exchange written, replaceable.",
+        "why_it_works": relax[2],
+        "first_step": relax[3],
+        "risk": relax[4],
         **_scores(0.4, "business", False, 0.7),
         "provenance_words": words, "provenance_links": [],
     })

@@ -203,6 +203,41 @@ assert constraint_phrases(
     "help farmers reduce water waste with low budget") == ["low budget"]
 assert constraint_phrases(
     "empty shop earn with almost no budget")[0] == "almost no budget"
+# deadline/cost/uncertainty/difficulty are stated walls too: live,
+# "difficult exam tomorrow" and "rain uncertain, irrigation costly"
+# reported "none stated", the inferred text was quoted inside
+# skeletons ("Relax 'none stated...' by borrowing idle capacity"),
+# and the farm object was the verb "protect".
+from deep_mind import constraint_kind, problem_root
+assert constraint_phrases(
+    "student prepare for a difficult exam tomorrow") == \
+    ["tomorrow", "difficult"]
+assert constraint_phrases(
+    "rain is uncertain and irrigation is costly") == \
+    ["costly", "uncertain"]
+assert [constraint_kind(c) for c in
+        ("tomorrow", "uncertain", "low budget", "difficult")] == \
+    ["time", "uncertainty", "resource", "difficulty"]
+_root = problem_root(
+    "farmer protect crops rain uncertain irrigation costly",
+    ["farmer", "protect", "crops", "rain", "uncertain",
+     "irrigation", "costly"], [])
+assert _root["action"] == "protect" and _root["object"] == "crops", _root
+assert _root["constraints"][0] == "uncertain", _root  # hedge before borrow
+_mr = Mind(Store(tempfile.mktemp(suffix=".db")))
+for _t, _want in (
+        ("How should a student prepare calmly for a difficult "
+         "exam tomorrow?", "cutting scope"),
+        ("How can a farmer protect crops when rain is uncertain "
+         "and irrigation is costly?", "branches that pay either way"),
+        ("How can a small tea shop get more customers on a low "
+         "budget?", "borrowing idle capacity")):
+    _r = think_task_fast(_mr, "test", _t)
+    _sk = _r["inner_state"]["idea_skeletons"]
+    assert "none stated" not in str(_sk), _sk
+    assert any(_want in x["core_concept"] for x in _sk), \
+        (_t, [x["core_concept"] for x in _sk])
+print("constraint kinds OK")
 _mf = Mind(Store(tempfile.mktemp(suffix=".db")))
 for _t in ("grow a small tea shop with low budget and regular customers",
            "tea shop customers return when welcome feels warm",
