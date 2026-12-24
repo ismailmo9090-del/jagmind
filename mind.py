@@ -148,7 +148,7 @@ class Mind:
                "goal_relevance":min(1,d.get(need,0)*3+(.2 if need==top else 0)),
                "emotional_intensity":min(1,d.get(need,0)*3),
                "novelty":min(1,d.get(need,0)*2+self.rng.uniform(0,.25)),
-               "somatic_bias":self.store.marker_bias(seed_words or [a])}
+               "somatic_bias":self.store.marker_bias(seed_words or [a],need=need)}
             if a=="reflect":
                 b["goal_relevance"]=max(b["goal_relevance"],min(1,d.get("safety",0)*3))
             bids.append(b)

@@ -639,14 +639,59 @@ class Store:
     def add_marker(self,thought,chain,need,outcome):
         self.db.execute("INSERT INTO somatic_markers(ts,thought,chain,need,outcome) VALUES(?,?,?,?,?)",
                         (time.time(),thought,json.dumps(chain),need,outcome)); self.db.commit()
-    def marker_bias(self,words):
-        rows=self.db.execute("SELECT chain,outcome FROM somatic_markers ORDER BY id DESC LIMIT 200").fetchall()
-        ws=set(words); total=0.0; n=0
+    @staticmethod
+    def _marker_relevance(chain, ws, anchor):
+        """Earned relevance of a marker chain to a query.
+
+        Shared by failure recall and somatic bias so both judge
+        relevance the same way: a specific anchor word counts 2,
+        a specific associate 1, seed hub words half that, and a
+        lone match inside a long chain is diluted away."""
+        from meaning import SEED_WORDS
+        matched = sorted(set(chain) & ws)
+        score = 0.0
+        for w in matched:
+            base = 2.0 if w in anchor else 1.0
+            if w in SEED_WORDS:
+                base *= 0.5
+            score += base
+        if len(matched) == 1 and len(set(chain)) > 3:
+            score *= 3.0 / len(set(chain))
+        return matched, score
+    def marker_bias(self, words, need=None):
+        """Somatic steering from past outcomes, relevance-weighted.
+
+        Any-overlap matching let one hub word (trust/care) or one
+        stray word in a long chain bias every bid equally, and the
+        need that drove the original thought was stored but never
+        read -- so the bias was a constant added to all activities
+        and steered nothing. Now a marker counts by earned
+        relevance (quadratically, so strays fade), and a marker
+        earned under a different need generalises only partly:
+        failing while seeking safety is weaker evidence about
+        exploring than failing while exploring."""
+        rows = self.db.execute(
+            "SELECT chain,need,outcome FROM somatic_markers "
+            "ORDER BY id DESC LIMIT 200").fetchall()
+        ws = {str(w).lower() for w in words}
+        total = weight_sum = 0.0
         for r in rows:
-            chain=set(json.loads(r["chain"] or "[]"))
-            if chain & ws:
-                total+=r["outcome"]*len(chain&ws)/max(1,len(chain)); n+=1
-        return round(max(-.2,min(.2,total/max(1,n)*.2)),3) if n else 0.0
+            chain = [str(w).lower() for w in
+                     json.loads(r["chain"] or "[]")]
+            _, score = self._marker_relevance(chain, ws, ws)
+            if score <= 0:
+                continue
+            weight = min(1.0, score / 2.0) ** 2
+            if need is not None and r["need"] != need:
+                weight *= 0.35
+            total += r["outcome"] * weight
+            weight_sum += weight
+        if not weight_sum:
+            return 0.0
+        # denominator floor: one weak marker is weak evidence,
+        # not a full-strength average of itself
+        return round(max(-.2, min(.2,
+                     total / max(1.0, weight_sum) * .2)), 3)
     def negative_markers(self, words, limit=3, anchor_words=None):
         """Past failures relevant to this task, domain-anchored.
 
@@ -657,7 +702,6 @@ class Store:
         a specific task word counts 2, a specific associate 1, seed
         hub words half that, and a lone match inside a long chain
         is diluted away. Score >= 2 to qualify; best first."""
-        from meaning import SEED_WORDS
         ws = {str(w).lower() for w in words}
         anchor = ({str(w).lower() for w in anchor_words}
                   if anchor_words is not None else ws)
@@ -668,19 +712,7 @@ class Store:
         for r in rows:
             chain = [str(w).lower() for w in
                      json.loads(r["chain"] or "[]")]
-            matched = sorted(set(chain) & ws)
-            if not matched:
-                continue
-            score = 0.0
-            for w in matched:
-                base = 2.0 if w in anchor else 1.0
-                if w in SEED_WORDS:
-                    base *= 0.5
-                score += base
-            # one match in a long chain is a coincidence, not a
-            # shared domain, however specific that word looks
-            if len(matched) == 1 and len(set(chain)) > 3:
-                score *= 3.0 / len(set(chain))
+            matched, score = self._marker_relevance(chain, ws, anchor)
             if score < 2.0:
                 continue
             d = dict(r)

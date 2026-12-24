@@ -547,6 +547,22 @@ _ms.add_marker("market rain spoiled stock", ["market", "rain", "stock"],
 assert any(m["thought"].startswith("market rain") for m in
            _ms.negative_markers(["shop"] + ["market", "rain"],
                                 anchor_words=["shop"]))
+# somatic bias: relevance-weighted and need-aware. A specific
+# same-need failure steers hard; a hub-only or cross-need marker
+# is weak evidence, and a stray word in a long chain near none.
+assert _ms.marker_bias(["customers"], need="care") <= -0.15, \
+    _ms.marker_bias(["customers"], need="care")
+assert abs(_ms.marker_bias(["customers"], need="seek")) < \
+    abs(_ms.marker_bias(["customers"], need="care")) * 0.6
+assert abs(_ms.marker_bias(["trust"], need="care")) <= 0.06, \
+    _ms.marker_bias(["trust"], need="care")
+assert abs(_ms.marker_bias(["confidence"], need="seek")) <= 0.05, \
+    _ms.marker_bias(["confidence"], need="seek")
+assert _ms.marker_bias(["unseenword"], need="care") == 0.0
+print("somatic bias anchoring OK",
+      _ms.marker_bias(["customers"], need="care"),
+      _ms.marker_bias(["customers"], need="seek"),
+      _ms.marker_bias(["trust"], need="care"))
 # recombination core names the joined structures, not a frame
 _rec = [x for x in _sk_inv if x["method"] == "recombination"]
 assert _rec and "two loops, one offer" not in _rec[0]["core_concept"], _rec
