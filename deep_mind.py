@@ -250,7 +250,7 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         # arbitrary book row: market --related--> shop headed a
         # live slate while cashier --location--> shop (a usable
         # staging structure) sat unused in the same list.
-        usable = _usable_rels(word, rel_by_word.get(word) or [])
+        usable = _usable_rels(word, rel_by_word.get(word) or [], exclude)
         rel = usable[0] if usable else None
         out.append({
             "word": word, "field": field,
@@ -614,12 +614,27 @@ REL_SPECIFICITY = {
     "symbol": 3, "created-by": 3, "receives": 3,
     "property": 4, "similar": 4, "isa": 5, "kind": 5}
 
+# Containment (location/near/part/has) is placement, not action.
+# It transfers only when it moves the associate somewhere the
+# task did not already put it: cashier --location--> shop headed
+# a live tea-shop answer ("Stage 'cashier' where 'shop' already
+# is") -- the link merely explains why cashier activated. The
+# same link to a non-task place (cashier at the market) is a
+# real staging move and stays structure.
+CONTAINMENT_RELS = {"location", "near", "part", "has", "has-part"}
+
+def is_tautological_containment(r, task_words):
+    if r.get("rel") not in CONTAINMENT_RELS:
+        return False
+    return any(same_variant(x, t) for x in (r.get("a"), r.get("b"))
+               for t in task_words or ())
+
 def is_structure_rel(r):
     return (r.get("rel") not in VAGUE_RELS
             and is_concept(r.get("a") or "")
             and is_concept(r.get("b") or ""))
 
-def _usable_rels(w, rels):
+def _usable_rels(w, rels, task_words=()):
     """Structure relations touching w, lived before book, then
     by specificity. Book relations (ConceptNet/WordNet ingest)
     carry types the lived extractor never emits
@@ -638,6 +653,11 @@ def _usable_rels(w, rels):
             continue
         if not is_structure_rel(r):
             continue
+        other = b if a == w else a
+        if rel in CONTAINMENT_RELS and any(
+                same_variant(other, t) for t in task_words or ()):
+            continue  # placement inside the task itself
+        # is why w lit, not a mechanism to transfer
         seen.add((a, rel, b)); out.append(r)
     return out
 
@@ -702,12 +722,12 @@ def _rel_operator(w, r):
     return (f"Use the '{a} --{rel}--> {b}' link",
             f"the '{a} --{rel}--> {b}' link")
 
-def _lived_structure(w, field, rels, mem):
+def _lived_structure(w, field, rels, mem, task_words=()):
     """(structure_text, source) transferred from THIS word's own
     relations/memory, not its field label. Lived arrows first;
     book arrows are labelled book, never 'lived'. No structure
     -> labelled weak field prior."""
-    usable = _usable_rels(w, rels)[:2]
+    usable = _usable_rels(w, rels, task_words)[:2]
     if usable:
         parts = []
         for r in usable:
@@ -741,8 +761,8 @@ def _lived_mem(memories, w):
                  if m.get("source") not in REQUEST_SOURCES
                  and pat.search(m["gist"].lower())), None)
 
-def _has_structure(w, rel_by_word, memories):
-    if _usable_rels(w, rel_by_word.get(w) or []):
+def _has_structure(w, rel_by_word, memories, task_words=()):
+    if _usable_rels(w, rel_by_word.get(w) or [], task_words):
         return True
     return _lived_mem(memories, w) is not None
 
@@ -851,24 +871,24 @@ def _failure_causes(words, root, associations, rel_by_word,
         "structural-prior")
     return out
 
-def _bisociation_core(w, f, rels, source, root, who):
+def _bisociation_core(w, f, rels, source, root, who, task_words=()):
     """Core concept named by the transferred structure itself,
     not 'Make X the engine' for every associate. Priors keep the
     plain form; their mechanism already labels them weak."""
     if source in ("relation", "book-relation"):
-        usable = _usable_rels(w, rels)
+        usable = _usable_rels(w, rels, task_words)
         if usable:
             return _rel_operator(w, usable[0])[0] + f" for {who}"
     if source == "memory":
         return f"Repeat the lived '{w}' pattern for {who}"
     return f"Make '{w}' ({f}) the engine, not '{root['object']}'"
 
-def _structure_label(w, rels, source):
+def _structure_label(w, rels, source, task_words=()):
     """Short name for the structure a word brings, from its own
     arrow -- so a recombination core says what is actually being
     joined, not 'two loops, one offer' for every pair."""
     if source in ("relation", "book-relation"):
-        usable = _usable_rels(w, rels)
+        usable = _usable_rels(w, rels, task_words)
         if usable:
             label = _rel_operator(w, usable[0])[1]
             return label + (" (book)" if source == "book-relation"
@@ -887,7 +907,7 @@ def idea_skeletons(task, words, root, associations, memories,
     used_fields = set()
     for a in sorted(associations,
                     key=lambda x: (not _has_structure(
-                        x["word"], rel_by_word, memories),
+                        x["word"], rel_by_word, memories, words),
                         -x["strength"])):
         if len(out) >= 2:
             break
@@ -901,8 +921,8 @@ def idea_skeletons(task, words, root, associations, memories,
         w, f = a["word"], a["field"]
         rels = rel_by_word.get(w) or []
         mem = _lived_mem(memories, w)
-        structure, source = _lived_structure(w, f, rels, mem)
-        _u = _usable_rels(w, rels)
+        structure, source = _lived_structure(w, f, rels, mem, words)
+        _u = _usable_rels(w, rels, words)
         evidence = (f"{_u[0]['a']} --{_u[0]['rel']}--> {_u[0]['b']}"
                     if source in ("relation", "book-relation") and _u else
                     (f"memory: {mem['gist'][:70]}"
@@ -910,7 +930,7 @@ def idea_skeletons(task, words, root, associations, memories,
         out.append({
             "method": "bisociation",
             "core_concept": _bisociation_core(w, f, rels, source,
-                                              root, who),
+                                              root, who, words),
             "mechanism": _clip(
                 f"Transfer: {structure}. Here: build around '{w}' so "
                 f"{who} get {need} every cycle, inside constraint "
@@ -1049,7 +1069,7 @@ def idea_skeletons(task, words, root, associations, memories,
     if len(associations) >= 2:
         ranked = sorted(associations,
                         key=lambda x: (not _has_structure(
-                            x["word"], rel_by_word, memories),
+                            x["word"], rel_by_word, memories, words),
                             -x["strength"]))
         a = ranked[0]
         b = next((x for x in reversed(ranked)
@@ -1059,12 +1079,14 @@ def idea_skeletons(task, words, root, associations, memories,
             mem = _lived_mem(memories, x["word"])
             return _lived_structure(x["word"], x["field"],
                                     rel_by_word.get(x["word"]) or [],
-                                    mem)
+                                    mem, words)
         sa, src_a = _struct(a); sb, src_b = _struct(b)
         la = _structure_label(a["word"],
-                              rel_by_word.get(a["word"]) or [], src_a)
+                              rel_by_word.get(a["word"]) or [], src_a,
+                              words)
         lb = _structure_label(b["word"],
-                              rel_by_word.get(b["word"]) or [], src_b)
+                              rel_by_word.get(b["word"]) or [], src_b,
+                              words)
         out.append({
             "method": "recombination",
             "core_concept": _clip(

@@ -661,6 +661,30 @@ assert all(x["structure_source"] == "field-prior"
            for x in _sk_isa if x["method"] == "bisociation"
            and "consumer" in x["core_concept"]), _sk_isa
 print("category relation honesty OK")
+# containment into the task itself is tautology, not mechanism:
+# cashier --location--> shop headed a live tea-shop answer
+# ("Stage 'cashier' where 'shop' already is"). The same link to
+# a place outside the task is a real staging move and stays.
+from deep_mind import is_tautological_containment
+_cashier = [{"a": "cashier", "rel": "location", "b": "shop",
+             "evidence": "conceptnet:cashier", "weight": 9}]
+assert _usable_rels("cashier", _cashier, ["tea", "shop"]) == []
+assert [r["rel"] for r in _usable_rels(
+    "cashier", _cashier, ["student"])] == ["location"]
+assert is_tautological_containment(_cashier[0], ["shops"])
+assert not is_tautological_containment(
+    {"a": "trust", "rel": "cause", "b": "shop"}, ["shop"])
+_sk_cash = idea_skeletons(
+    "attract customers to tea shop", ["tea", "shop", "customers"],
+    _root,
+    [{"word": "cashier", "field": "business", "strength": 0.9,
+      "why": "lit"}] + _assoc, [], {"cashier": _cashier})
+assert not any("where 'shop' already is" in x["core_concept"]
+               for x in _sk_cash), _sk_cash
+assert all(x["structure_source"] == "field-prior"
+           for x in _sk_cash if x["method"] == "bisociation"
+           and "cashier" in x["core_concept"]), _sk_cash
+print("containment tautology honesty OK")
 _assoc_vague = [{"word": "market", "field": "business",
                  "strength": 0.9, "why": "lit"}] + _assoc
 _sk_vague = idea_skeletons("get customers", ["customers"], _root,

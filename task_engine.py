@@ -389,6 +389,8 @@ def think_task_fast(mind, agent, task, gateway=None):
         |{a["word"] for a in associations}
     headline_rels=[r for r in rels
                    if deep_mind.is_structure_rel(r)
+                   and not deep_mind.is_tautological_containment(
+                       r, words)
                    and r["a"] in _focus and r["b"] in _focus]
     provenance_id=None
     if best:
