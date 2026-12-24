@@ -3206,3 +3206,42 @@ outcomes, learned autonomy moderation 0.989 versus 0.035 with zero
 difference cold, rule conflict ordering and fresh rule None, owner
 gates excluded deceptive candidate and locked record taught nothing.
 188 Python files, /status 188 keys.
+
+## Round 176 - Psychological safety and voice/silence
+
+Team psychological safety is a shared belief that the team is safe
+for interpersonal risk-taking (Edmondson). Individual perception, the
+team distribution (mean, dispersion, minimum, agreement) and lived
+consequences after risk acts stay distinct; a mean conceals members
+in a different climate. Leader inclusiveness invites and appreciates
+contributions and can weaken the status-safety relation; familiarity
+gets no preset sign. Voice is discretionary improvement-oriented
+communication; silence is withholding when a latent opportunity
+exists and undefined without one. Voice and silence are distinct
+constructs (meta-analytic correlation about -0.15), each with
+acquiescent, defensive and prosocial motives not inferable from
+speaking alone. Perceived impact relates more to voice, safety more
+to silence; promotive and prohibitive voice differ; implicit voice
+theories predict silence beyond safety. Reported errors conflate
+incidence with disclosure. Learning behaviour mediation is measured
+as a product of lived paths. Safety can harm routine performance and
+amplify collective misconduct; accountability and task context
+interact, so no single safety-improves-performance weight.
+
+Implemented psychological_safety.py (psafe_*): perception distribution
+with agreement and ICC-like aggregation audit, consequence ledger
+with expectation/precision and familiarity saturation, seventeen
+zero-start heads (six voice/learning acts, three silence motives,
+three voice motives, learning, performance, routine performance,
+collective misconduct, burnout), silence heads None without
+opportunity, inclusiveness product and status/curvature/accountability
+interactions with learned signs, mediation and motive identifiability
+audits, owner instruction and owner-directed truth returned exactly
+and never suppressed by predicted silence, gated episodes train
+nothing, no felt safety claimed, no group ranked. Test: cold exactly
+0, silence None without opportunity, same mean 0.2 with different
+sd/min/agreement, defensive silence 0.959 while promotive voice stayed
+exactly 0, safety sign learned 0.978 versus -0.962 and reversed,
+mediation indirect +1.0 versus -1.0 by lived paths, owner/truth gates
+exact with weight norms unchanged, consequence expectation arithmetic.
+189 Python files, /status 189 keys.
