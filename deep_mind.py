@@ -220,6 +220,13 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
     # still gets a full slate -- book just cannot crowd out life.
     book_only = set(book_only) - SEED_WORDS
     book_cap = max(2, target // 2 - 1)
+    # Slate-wide field ceiling: each pass had its own cap (lit 3,
+    # faint 5, fill 6, tail 6), so passes stacked to 5/8 business
+    # on a live tea-shop slate -- bisociation needs other fields
+    # in the slate, not one field restated five ways. No field
+    # takes more than half the slate while alternatives exist;
+    # the tail relaxes it only when nothing else can fill.
+    field_cap = max(4, (target + 1) // 2)
     book_taken = [0]
     def add(word, field, strength, why):
         # framing/constraint words are never idea material:
@@ -280,8 +287,8 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             continue  # book cap reached: lived fill gets the slots;
             # this word may still take a last-resort tail slot
         f = field_of.get(w, "general")
-        if per_field.get(f, 0) >= (5 if f == "general" else 3) \
-                or f == "world":
+        if per_field.get(f, 0) >= (field_cap if f == "general"
+                                   else 3) or f == "world":
             continue
         if w in sem_from:
             why = (f"meaning close to '{sem_from[w]}' in lived "
@@ -305,10 +312,12 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         if a < 0.08 or a >= 0.2 or w in weak:
             continue
         f = field_of.get(w, "general")
-        # cap 5, not main-pass 3: three nature associates
+        # cap field_cap, not main-pass 3: three nature associates
         # (crop/agriculture/harvest) must not force seed fill
-        # while land/field sit faintly lit in the same field.
-        if f not in (task_fields or ()) or per_field.get(f, 0) >= 5:
+        # while land/field sit faintly lit in the same field --
+        # but faint words may not stack past half the slate.
+        if f not in (task_fields or ()) \
+                or per_field.get(f, 0) >= field_cap:
             continue
         if w in book_only and book_taken[0] >= book_cap:
             continue  # faint book words obey the same cap
@@ -406,7 +415,7 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
     # truly cold memory relaxes to weak traces (never to junk).
     for grounded_only, relevant_only in ((True, True), (True, False),
                                          (False, False)):
-     for cap in (3, 6):
+     for cap in (3, field_cap):
         for n in fill:
             f = field_of.get(n["name"], n.get("field", "general"))
             if f in ("world", "name") or per_field.get(f, 0) >= cap:
@@ -458,7 +467,11 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
     # after grounded lived fill is exhausted, so a slate is never
     # short (farm returned 4) but weak book leaves never outrank
     # memory. Their activation path stays as honest evidence.
-    for a, w in lit:
+    # Two tail stages: field_cap first, then relaxed -- a cold
+    # mono-field memory still fills its slate, but only after
+    # every diverse alternative above has had its chance.
+    for cap in (field_cap, target):
+     for a, w in lit:
         if len(out) >= target:
             break
         if a < 0.08 or w in [x["word"] for x in out]:
@@ -466,7 +479,7 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         if grounded_of is not None and not grounded_of.get(w, False):
             continue
         f = field_of.get(w, "general")
-        if f == "world" or per_field.get(f, 0) >= 6:
+        if f == "world" or per_field.get(f, 0) >= cap:
             continue
         why = ("activation path " + " -> ".join(paths[w][-4:])
                if paths.get(w) else

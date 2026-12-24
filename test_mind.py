@@ -1165,4 +1165,28 @@ _slate5 = _dm.build_associations(
     book_only={w for _, w in _book_lit})
 assert len(_slate5) == 6, _slate5  # cold: book tail completes it
 print("book-cap OK slate:", _w4)
+# Field ceiling: passes must not stack (lit 3 + faint + fill)
+# into a mono-field slate while other fields can fill it.
+_mono_lit = [(0.95, "market"), (0.9, "cashier"), (0.85, "bakery"),
+             (0.15, "price"), (0.12, "amount"), (0.1, "value")]
+_mono_fields = {w: "business" for _, w in _mono_lit}
+_mono_fields.update({"trust": "feelings", "talk": "life",
+                     "friends": "life", "morning": "life",
+                     "welcome": "business"})
+_mono_fill = [{"name": w, "field": _mono_fields[w], "support": 4,
+               "visits": 0, "connections": 4, "novelty": 0.3,
+               "lived_support": 4, "source": "lived"}
+              for w in ("welcome", "trust", "talk", "friends",
+                        "morning")]
+_slate6 = _dm.build_associations(
+    _mono_lit, _mono_fill, _mono_fields, {}, {}, {}, target=8,
+    grounded_of={w: True for _, w in _mono_lit},
+    task_fields={"business"},
+    act={**{w: a for a, w in _mono_lit},
+         **{n["name"]: 0.3 for n in _mono_fill}})
+from collections import Counter as _Counter
+_fc = _Counter(a["field"] for a in _slate6)
+assert len(_slate6) == 8 and _fc["business"] <= 4, _slate6
+assert len(_fc) >= 3, _slate6
+print("field-ceiling OK slate:", [a["word"] for a in _slate6], dict(_fc))
 print("ALL OK")
