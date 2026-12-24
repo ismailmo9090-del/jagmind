@@ -12,7 +12,7 @@ STOP = set("the and for with that this from were was are has have had "
            "not but its it is in on of to a an as by at or be".split())
 
 
-def _get_json(url, timeout=8):
+def _get_json(url, timeout=3):
     req = urllib.request.Request(url, headers=UA)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())
