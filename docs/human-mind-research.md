@@ -2225,3 +2225,22 @@ interference narrowing diff -0.192; loafing effort diff -0.198 with
 quality exactly 0 both; virtual channel inert exact-equal until
 co-presence moderation trained, then diff 0.195.
 156 files, /status 156 keys.
+
+## Round 144 — Retrieval-induced forgetting (retrieval_inhibition.py)
+Three rival accounts as separate learned families: inhibition deposits
+on competitors (retrieval/restudy/suppression/part-set channels, so
+retrieval-specificity is learned), cue-strength blocking, practice-
+context rebinding cost; output interference transient per session.
+Deposits use effort not success, scaled by competition (cue overlap x
+base strength). Release: discriminatory cue zeroes blocking/context,
+inhibition persists (partial release). All weights zero-start sign-
+free; fresh mind predicts exactly no forgetting. stats() ablation
+log-loss per family, no declared winner; suppression is not repression.
+Test: weights gain 1.65, inh_retr 1.48, inh_restudy -1.39 (restudy
+no forgetting, learned), suppress 1.59, partset 1.58, out 1.58,
+block -0.65 (data credited inhibition/context over blocking);
+p(Rp+) 0.839 > p(Nrp) 0.5 > p(Rp-) 0.045; partial release 0.050;
+restudy remainder 0.885; suppressed 0.169, part-set 0.170 < baseline
+0.5; output interference 0.5 -> 0.171; strong competitor 0.045 <
+weak 0.172; untrained all exactly 0.5.
+157 files, /status 157 keys.
