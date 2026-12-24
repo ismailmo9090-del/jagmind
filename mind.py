@@ -51,6 +51,8 @@ from executive import ExecutiveControl
 from spatial import SpatialMind
 from conversation import ConversationMind
 from trust import TrustMind
+from habits import HabitMind
+from flow import FlowMind
 import commonsense
 import explore as explorer
 
@@ -153,6 +155,8 @@ class Mind:
         self.spatial = SpatialMind(store.db_path)
         self.conversation = ConversationMind(store.db_path)
         self.trust_mind = TrustMind(store.db_path)
+        self.habits = HabitMind(store.db_path)
+        self.flow = FlowMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1051,6 +1055,8 @@ class Mind:
             "spatial": self.spatial.stats(),
             "conversation": self.conversation.stats(),
             "trust": self.trust_mind.stats(),
+            "habits": self.habits.stats(),
+            "flow": self.flow.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

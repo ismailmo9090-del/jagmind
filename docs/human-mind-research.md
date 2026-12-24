@@ -1006,3 +1006,31 @@ Implemented (`trust.py`, status `trust`). Test: one defection after
 (~15x); decisional forgiveness 1.0 with reconciliation readiness
 0.0, rising to 0.885 after six costly kept acts; learned weights
 responsibility/repair 0.48 vs request 0.0.
+
+## Round 44 — Habit formation (2026-12-24)
+Mechanism: mature habit = context-response association, outcome
+value matters progressively less, persists despite devaluation;
+automaticity asymptotic, one miss negligible (Lally); cached
+value/wanting/liking separable; extinction is context-specific
+inhibition with renewal (Bouton); cue exposure without execution
+strengthens nothing; friction flips choice; arbitration habit
+weight up with load, goal weight up with stakes/novelty.
+Implemented (`habits.py`, status `habits`; table renamed
+habit_mind after collision with cognition habits table caught in
+test). Test: concave automaticity 0.06->0.31 early vs 0.787->0.844
+late; same-context 0.844 vs varied 0.42; devaluation goal score
+fell 0.5 while habit pull stayed 0.638; extinction evening pull
+-0.726 vs morning renewal 0.54; friction flip reversed choice.
+
+## Round 45 — Flow (2026-12-24)
+Mechanism: clear goals + immediate feedback + challenge-skill
+balance at high level (low-low = apathy); balance alone does not
+define flow, antecedents/phenomenology/autotelic outcome separate
+(Engeser & Rheinberg); boredom -> create challenge, anxiety ->
+scaffold, flow protected, demand ramps with skill; intrinsic
+reward distinct from external; body gate blocks depleted entry.
+Implemented (`flow.py`, status `flow`) with hysteresis streak.
+Test: high/high flow 0.999 vs low/low apathy 0.433; bad feedback/
+unclear goal collapsed flow to 0.031 despite balance; boredom and
+anxiety controller moves correct; autotelic activity re-chosen
+with zero external reward.
