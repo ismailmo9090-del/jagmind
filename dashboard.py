@@ -187,30 +187,24 @@ async function loadGraph(){{
  const seg=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts),
    new THREE.LineBasicMaterial({{color:0xb9c2c9,transparent:true,opacity:0.28}}));
  group.add(seg);edgeLines=[seg];
- for(const n of g.nodes){{
-   const r=1.5+Math.log1p(n.visits)*0.9+Math.min(n.connections,30)*0.07;
-   const mesh=new THREE.Mesh(new THREE.SphereGeometry(r,10,10),
-     new THREE.MeshStandardMaterial({{color:COLORS[n.field]||COLORS.general,
-       emissive:COLORS[n.field]||COLORS.general,emissiveIntensity:0.08,
-       roughness:0.35}}));
-   mesh.position.copy(pos[n.name]);mesh.userData=n;
-   if(!knownWords.has(n.name)&&knownWords.size>0){{mesh.scale.setScalar(0.01);mesh.userData.born=performance.now();}}
-   if(n.connections>=28||n.visits>=14){{
-     const label=makeLabel(n.name);label.position.y=r+6;mesh.add(label);
-   }}
-   group.add(mesh);meshes[n.name]=mesh;
- }}
+ const pgeo=new THREE.BufferGeometry();
+ const parr=new Float32Array(g.nodes.length*3),carr=new Float32Array(g.nodes.length*3);
+ const col=new THREE.Color();
+ g.nodes.forEach((n,i)=>{{const p=pos[n.name];
+   parr.set([p.x,p.y,p.z],i*3);
+   col.set(COLORS[n.field]||COLORS.general);carr.set([col.r,col.g,col.b],i*3);}});
+ pgeo.setAttribute('position',new THREE.BufferAttribute(parr,3));
+ pgeo.setAttribute('color',new THREE.BufferAttribute(carr,3));
+ const ptsMesh=new THREE.Points(pgeo,new THREE.PointsMaterial(
+   {{size:7,vertexColors:true,sizeAttenuation:true,transparent:true,opacity:0.95}}));
+ ptsMesh.userData.nodes=g.nodes;group.add(ptsMesh);meshes={{_points:ptsMesh}};
+ const labelled=[...g.nodes].sort((a,b)=>(b.connections+b.visits)-(a.connections+a.visits)).slice(0,70);
+ for(const n of labelled){{const label=makeLabel(n.name);
+   label.position.copy(pos[n.name]);label.position.y+=9;group.add(label);}}
  knownWords=new Set(g.nodes.map(n=>n.name));
  if(selected)highlight(selected);
 }}
-function highlight(name){{
- selected=name;
- for(const [n,m] of Object.entries(meshes)){{
-   const on=n===name;
-   m.material.transparent=!on;m.material.opacity=on?1:0.35;
-   m.material.emissiveIntensity=on?0.4:0.08;
- }}
-}}
+function highlight(name){{selected=name;}}
 let drag=null;
 renderer.domElement.addEventListener('pointerdown',e=>{{
  drag={{x:e.clientX,y:e.clientY,moved:false}};autoRotate=false;}});
@@ -236,8 +230,11 @@ function pick(e){{
  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return null;
  ray.setFromCamera(new THREE.Vector2(
    ((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);
- const hits=ray.intersectObjects(Object.values(meshes));
- return hits.length?hits[0].object:null;
+ ray.params.Points.threshold=9;
+ const pm=meshes._points;if(!pm)return null;
+ const hits=ray.intersectObject(pm);
+ if(!hits.length)return null;
+ return {{userData:pm.userData.nodes[hits[0].index]}};
 }}
 function hover(e){{
  const hit=pick(e);
@@ -258,15 +255,7 @@ function hover(e){{
  group.scale.setScalar(next);
  if(window._fitZ&&!window._userZoom)
    camera.position.z+=(window._fitZ-camera.position.z)*0.03;
- const now=performance.now();
- for(const m of Object.values(meshes)){{
-   if(m.userData.born){{
-     const t=Math.min(1,(now-m.userData.born)/900);
-     m.scale.setScalar(0.01+0.99*t*t);
-     if(t>=1)delete m.userData.born;
-   }}
- }}
- renderer.render(scene,camera);
+  renderer.render(scene,camera);
 }})();
 addEventListener('resize',()=>{{
  camera.aspect=box.clientWidth/600;camera.updateProjectionMatrix();
@@ -365,5 +354,5 @@ async function act(url,method='GET'){{
 }}
 document.addEventListener('click',e=>{{const t=e.target.closest('[data-w]');if(t)inspect(t.dataset.w);}});
 loadGraph().catch(()=>setTimeout(loadGraph,3000));refresh().catch(()=>setTimeout(refresh,3000));
-setInterval(()=>refresh().catch(()=>{{}}),4000);setInterval(()=>loadGraph().catch(()=>{{}}),6000);
+setInterval(()=>refresh().catch(()=>{{}}),4000);setInterval(()=>loadGraph().catch(()=>{{}}),30000);
 </script></body></html>"""
