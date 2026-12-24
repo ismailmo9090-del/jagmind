@@ -114,6 +114,9 @@ from moral_identity import MoralIdentityMind
 from humour_deep import HumourDeepMind
 from ambiguity import AmbiguityMind
 from lexical import LexicalMind
+from procrastination import ProcrastinationMind
+from visual_attention import VisualAttentionMind
+from fleet_mind import FleetMind
 import commonsense
 import explore as explorer
 
@@ -279,6 +282,9 @@ class Mind:
         self.humour_deep = HumourDeepMind(store.db_path)
         self.ambiguity = AmbiguityMind(store.db_path)
         self.lexical = LexicalMind(store.db_path)
+        self.procrastination = ProcrastinationMind(store.db_path)
+        self.visual_attention = VisualAttentionMind(store.db_path)
+        self.fleet = FleetMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1240,6 +1246,9 @@ class Mind:
             "humour_deep": self.humour_deep.stats(),
             "ambiguity": self.ambiguity.stats(),
             "lexical": self.lexical.stats(),
+            "procrastination": self.procrastination.stats(),
+            "visual_attention": self.visual_attention.stats(),
+            "fleet": self.fleet.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

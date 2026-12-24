@@ -1563,3 +1563,50 @@ testing), TOT with strength-protected transmission decay and threshold
 learned from own success distribution, monitor/repair, situation coherence
 with bridging, rate adaptation. Cue benefit requires a lived cue-form
 association.
+
+## Round 107 — Procrastination & temporal motivation (procrastination.py)
+Temporal Motivation Theory drive = (Expectancy x Value)/(1+gamma x Delay)
+with gamma (delay sensitivity) learned zero-start from lived start/defer
+choices — cold start honestly flat in delay. Aversiveness is per-dimension
+(opaque caller keys, separately learned weights); mood-repair pricing
+(relief if deferred) learned; residue spiral (delay -> negative-affect load
+-> more delay) with self-forgiveness recorded as measured residue reduction,
+never asserted; perfectionistic concerns vs strivings as separately-signed
+learned features (they cancel when averaged); pacing exponent fitted by
+log-regression (deadline-action p>1 vs early p<1, unknown = None);
+intention-action gap + planning-fallacy work factor feed a learned start
+buffer (measured sophistication); structured displacement accounting with a
+critical-slack guard suppressing avoidance bonus on hard deadlines;
+expectancy calibration from finishes; purposeful vs passive delay classified
+retrospectively. Residue is a numeric load, never felt emotion.
+
+## Round 108 — Visual attention & salience / priority map (visual_attention.py)
+Guided Search priority map over opaque items (numeric feature vectors, grid
+cell, object id, token): scene-relative centre-surround singleton contrast
+(bounded denominator so MAD=0 cannot explode), learned dimension gains
+(capped), top-down template gain with learned surround term, contingent
+capture via set-match gate over learned token/cell statistical suppression —
+raw attend signal reported separately from effective priority (signal
+generated but suppressed), value-driven and threat-driven capture as additive
+independent terms (never netted), learned location prior, biphasic cue/IOR
+kernel (facilitation -> inhibition -> recovery), object spread, divisive
+normalisation, winner-take-all scan with IOR (pop-out flat in set size,
+conjunction rising). Attentional blink stays in access_dynamics; optional
+access_gate multiplier. phenomenal_experience: not measured; not claimed.
+
+## Round 109 — Agent control deeper 2: fleet reliability/routing/consensus (fleet_mind.py)
+Per agent x kind Beta reliability from verified outcomes (uniform prior),
+claimed-vs-verified false-claim rate, confidence recalibration fitted from
+own (conf, outcome) pairs (stated confidence is not a probability), Brier /
+conf bias, pass@k vs pass^k unbiased from repeated trials, drift (recent vs
+prior window), owner-priced routing/cascade utility (value, cost, latency,
+exploration supplied per decision — multi-agent spawning is a purchase, not
+a default), learned pairwise error correlation discounting consensus via
+effective voter count (clones add ~nothing), disagreement x stakes verify
+decision, zero-start trajectory scoring over opaque numeric features,
+per-tool valid/grounded/error/success rates with description-hash pinning
+(rug pull blocks until owner re-approves; tool descriptions are untrusted),
+learned context-load slope + compaction rescue value, learned escalation
+rescue value per kind x target (worthless escalation refused), and a hard
+gate (owner provenance / scope / irreversible / tool-hash) that no learned
+score can buy past. Complements agent_control + group_mind.
