@@ -1365,3 +1365,60 @@ reversal, depleting patch, giving-up time, diet own-abundance
 independence + scarcity generalisation, scent learning, utility weights
 recovered from zero, ostrich avoid/avoid/seek_bounded, cooldown stop,
 hot budget raise rejected, aspiration adaptation, enrichment.
+
+## Round 99 — Circadian rhythms & chronotype (circadian_mind.py)
+
+Two-process model: homeostatic Process S interacts with circadian Process
+C, an alerting signal that rises across the day opposing S and withdraws in
+the evening (wake-maintenance zone). Intrinsic period averages 24.18h, so
+default drift is delay and eastward re-entrainment is slower — derived from
+fitted tau, not preset. Light phase-response curve: delays before the
+temperature nadir, advances after, midday dead zone; dose saturates in
+intensity and duration. Amplitude is a state variable: biological-night
+light suppresses it and low amplitude shifts more. Chronotype is continuous
+phase; social jetlag (constrained vs free mid-sleep gap) is the cost
+variable. Synchrony effects are task-specific and contested, so per-channel
+rhythm amplitude must be earned from data and may stay ~0; channels can peak
+at opposite phases. Ultradian waking cycles have weak evidence — the model
+must be able to say "absent". Masking (context effects) must be separated
+from the endogenous rhythm.
+
+Implemented: phase advancing at fitted tau (grid cosinor, shared period,
+per-channel phase/amplitude so opposite channels do not cancel); amplitude
+= rhythm magnitude x fit quality; PRC light pulses with saturating dose and
+amplitude-dependent gain; phase markers teach tau and PRC gain; chronotype
+from lived sleep midpoints with oversleep correction; social jetlag with
+learned outcome cost; sleep_gate(S, ts) two-process interface for the sleep
+module; ultradian/annual harmonics evidence-penalised. Honesty fields:
+felt_sleepiness False, biological_clock_claimed False. One fix during
+testing: amplitude from R2 alone made a tiny-but-clean rhythm look strong;
+amplitude now includes rhythm magnitude.
+
+## Round 100 — Expectation effects (expectation.py)
+
+Expectation is a Bayesian prior and confidence is its precision: perceived
+signal is a precision-weighted blend, so precise priors pull ambiguous
+signals toward themselves (placebo/nocebo unified). Conditioning and
+expectancy dissociate: opposing suggestion reverses conscious pain/motor
+effects but not unconscious hormone secretion, which follows conditioning.
+Open-label placebo works without deception, modestly, mostly on self-report
+(SMD 0.39) not objective measures (0.09). Nocebo arises from disclosure
+itself; positive framing and explaining the nocebo effect reduce it —
+transparency is an active ingredient. Pygmalion effects are small, mediated
+by differential behaviour, mostly accuracy rather than prophecy, and decay
+with acquaintance. ViolEx: violation coping routes are immunisation
+(single), assimilation (repeated, context-bound), accommodation (repeated,
+cross-context). Stereotype-threat analogue is deliberately NOT built:
+group-label priors are banned.
+
+Implemented: mu+precision priors learned from lived outcomes; conditioning
+channel separate from expectancy (suggestion cannot move the auto channel,
+pairing can); expectancy weight capped (percept 0.45, performance 0.15,
+auto 0); hard honesty gate rejecting deceptive placebo, open-label claims
+clamped to lived outcomes; both-frames risk disclosure; suggester trust
+learned, label weight decays as own evidence grows; ViolEx routing with
+immunisation discount decaying under repetition; effort allocation toward
+another bounded +-15% with a Golem floor and acquaintance decay; prophecy
+vs accuracy decomposition. Research test corrected during implementation:
+one suggestion does not set mu to the suggested value (trust-bounded), so
+the immunisation test earns its precise prior from lived outcomes first.

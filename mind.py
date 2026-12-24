@@ -106,6 +106,8 @@ from group_identity import GroupIdentityMind
 from flexibility import FlexibilityMind
 from place_mind import PlaceMind
 from foraging import ForageMind
+from circadian_mind import CircadianMind
+from expectation import ExpectationMind
 import commonsense
 import explore as explorer
 
@@ -263,6 +265,8 @@ class Mind:
         self.flexibility = FlexibilityMind(store.db_path)
         self.place = PlaceMind(store.db_path)
         self.foraging = ForageMind(store.db_path)
+        self.circadian = CircadianMind(store.db_path)
+        self.expectation = ExpectationMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1216,6 +1220,8 @@ class Mind:
             "flexibility": self.flexibility.stats(),
             "place": self.place.stats(),
             "foraging": self.foraging.stats(),
+            "circadian": self.circadian.stats(),
+            "expectation": self.expectation.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
