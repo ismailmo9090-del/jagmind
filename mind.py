@@ -41,6 +41,8 @@ from dreams import Dreamer
 from self_mind import SelfMind
 from wisdom import WisdomGate
 from teaching import TeachingMind
+from stress import StressMind
+from lifespan import LifespanMind
 import commonsense
 import explore as explorer
 
@@ -133,6 +135,8 @@ class Mind:
         self.self_mind = SelfMind(store.db_path)
         self.wisdom = WisdomGate()
         self.teaching = TeachingMind(store.db_path)
+        self.stress = StressMind(store.db_path)
+        self.lifespan = LifespanMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1021,6 +1025,8 @@ class Mind:
             "dreams": self.dreamer.stats(),
             "self": self.self_mind.stats(),
             "teaching": self.teaching.stats(),
+            "stress": self.stress.stats(),
+            "lifespan": self.lifespan.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

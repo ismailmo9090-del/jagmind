@@ -837,3 +837,38 @@ low prior for new learners regardless of teacher mastery, move
 choice probe->worked example->completion->retrieval by mastery,
 contrast first for misconceptions, evidence updates mastery.
 Test: new learner probed, scaffold faded with success.
+
+## Round 34 — Stress + resilience (2026-12-24)
+Mechanism: stress is a transaction (Lazarus primary threat/challenge
+x secondary resources/control), damage is allostatic load from
+frequent activation, non-habituation and failed shut-off (McEwen),
+recovery is completing the off-cycle (sleep/co-regulation/resolution),
+moderate manageable adversity steels while overwhelming uncontrollable
+adversity sensitises (Seery), growth after disruption needs deliberate
+reflection + secure disclosure, intrusive rumination blocks it
+(Tedeschi & Calhoun). Implemented (`stress.py`, status `stress`):
+numeric appraisal from reserve/efficacy/support, per-source
+sensitivity, per-domain efficacy Beta, load accumulation/recovery
+gate, steeling/sensitisation on episode close, PTG gate, steering
+(breadth/threat bias/needs recovery). Test: 20 hits no recovery load
+1.0 vs 0.0 with recovery; support lowered peak; steeling peak 0.052
+vs sensitised 0.404; deliberate reflection decayed activation and
+grew capacity, intrusive did not.
+
+## Round 35 — Lifespan development (2026-12-24)
+Mechanism: abilities move in opposite directions, no single peak
+(Hartshorne & Germine); fluid cost rises where crystallized knowledge
+is dense while compiled retrieval cheapens (Cattell/Horn, Baltes
+mechanics/pragmatics); goals follow perceived time horizon, not age,
+reversibly (Carstensen SST); positivity in free recall is small,
+motivational, vanishes under accuracy/load (Reed et al. meta-analysis);
+adaptation is selection/optimisation/compensation (Baltes SOC).
+Implemented (`lifespan.py`, status `lifespan`): maturity = lived mass
+x diversity (idle time does not age it, no human age claimed),
+per-region crystallized/fluid trade-off preserving decalage, horizon
+from real deadlines/explicit constraint, SST goal bids, conditional
+positivity weight hard-off in accuracy mode, compensation routing.
+Test: lived mind maturity 0.566 vs fresh 0; saturated region retrieval
+1.556 steps vs 4.0 new region but novel evidence 1.652 vs 1.0;
+horizon flip switched favoured goal meaning<->knowledge; positivity
+present free, zero in accuracy/load.
