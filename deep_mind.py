@@ -27,7 +27,8 @@ NEED_WORDS = {
 }
 NEED_OF = {w: n for n, ws in NEED_WORDS.items() for w in ws.split()}
 VERBS = set("get make stop start increase reduce improve earn grow "
-            "prevent avoid build create find keep bring attract".split())
+            "prevent avoid build create find keep bring attract help reach grow".split())
+ADJ = set("small empty little big new more less daily free".split())
 
 def _clip(s, n):
     s = " ".join(str(s or "").split())
@@ -55,25 +56,31 @@ def problem_root(task, words, associations):
         n = NEED_OF.get(a["word"])
         if n and n not in needs:
             needs.append(n)
+    if set(words) & {"fear","scared","afraid","anxiety","pain"}:
+        needs = ["safety"] + [n for n in needs if n != "safety"]
     real_need = needs[0] if needs else "security"
-    nouns = [w for w in words if w not in VERBS]
-    lever = nouns[0] if nouns else (words[0] if words else "the task")
-    verb = next((w for w in words if w in VERBS), "change")
+    nouns = [w for w in words if w not in VERBS and w not in ADJ
+             and not any(w.startswith(v) for v in VERBS)]
+    cwords = set(" ".join(constraints).split())
+    lever = next((w for w in nouns if w in NEED_OF
+                  and w not in PEOPLE and w not in cwords
+                  and w not in {"scared","afraid","fear","anxiety"}),
+                 nouns[0] if nouns else (words[0] if words else "task"))
+    verb = next((v for w in words for v in VERBS
+                 if w.startswith(v)), "change")
     return {
-        "goal": _clip(task, 110),
+        "goal": _clip(task, 80),
         "action": verb, "object": lever,
         "constraints": constraints[:4],
         "constraints_inferred": inferred,
         "hidden_assumption": (
-            f"Assumes '{lever}' itself is the bottleneck; the real "
-            f"bottleneck may be the {real_need} need underneath, or a "
-            f"constraint around it, not more of the same lever."),
+            f"Assumes '{lever}' is the bottleneck; maybe the "
+            f"{real_need} need underneath is."),
         "real_need_underneath": real_need,
         "also_touches": needs[1:3],
-        "evidence_words": words[:6],
     }
 
-def activated_memories(store, task, words, act, limit=4):
+def activated_memories(store, task, words, act, limit=3):
     """Episodes lit by activation overlap, with why."""
     scored = []
     for e in store.recent_episodes(300):
@@ -89,7 +96,7 @@ def activated_memories(store, task, words, act, limit=4):
     scored.sort(key=lambda x: -x[0])
     out, seen = [], set()
     for score, matched, e in scored:
-        gist = _clip(e["text"], 110)
+        gist = _clip(e["text"], 70)
         if gist in seen:
             continue
         seen.add(gist)
@@ -117,7 +124,7 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             "strength": round(min(1.0, strength), 3),
             "relation": (f"{rel['a']} --{rel['rel']}--> {rel['b']}"
                          if rel else "co-activation"),
-            "why": _clip(why, 95)})
+            "why": _clip(why, 50)})
         per_field[field] = per_field.get(field, 0) + 1
     max_act = max([a for a, w in lit] + [1.0])
     for a, w in lit:
@@ -134,14 +141,18 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         add(w, f, a / max_act, why)
         if len(out) >= target:
             return out
-    for n in fill_nodes:  # cold memory: grounded, diverse, honest low strength
-        f = n.get("field", "general")
-        if f in ("world", "name") or per_field.get(f, 0) >= 3:
-            continue
-        add(n["name"], f, 0.18,
-            f"grounded {f} memory; no direct path yet, distant on purpose")
-        if len(out) >= target:
-            break
+    prio = {"life":0,"feelings":1,"mind":2,"education":3,"health":4,
+            "nature":5,"business":6,"general":7}
+    fill = sorted(fill_nodes, key=lambda n: prio.get(n.get("field"),8))
+    for cap in (3, 6):  # cold memory fill, honest low strength
+        for n in fill:
+            f = n.get("field", "general")
+            if f in ("world", "name") or per_field.get(f, 0) >= cap:
+                continue
+            add(n["name"], f, 0.18,
+                f"grounded {f} memory; distant on purpose, no path yet")
+            if len(out) >= target:
+                return out
     return out
 
 def feelings_deep(mind, root, words):
@@ -207,11 +218,18 @@ FIELD_FRAME = {
     "sport": "a score and a rematch; visible ranking makes people return to improve",
     "general": "a repeatable ritual with a visible marker of progress",
 }
-PEOPLE = ("customers students farmers people children patients users "
-          "visitors shopkeepers neighbours families workers").split()
+PEOPLE = ("customer customers student students farmer farmers people "
+          "children patient patients user users visitor visitors "
+          "shopkeeper shopkeepers neighbour neighbours family families "
+          "worker workers").split()
 
 def _beneficiary(words):
-    return next((w for w in words if w in PEOPLE), "the person")
+    hit = next((w for w in words if w in PEOPLE), None)
+    if hit:
+        return hit if hit.endswith("s") else hit + "s"
+    if any(w.startswith("farm") for w in words):
+        return "farmers"
+    return "the person"
 
 def _scores(strength, field, grounded, need_match):
     novelty = round(min(1.0, 0.45 + (0.3 if field not in
@@ -237,7 +255,9 @@ def idea_skeletons(task, words, root, associations, memories,
     for a in associations:
         if len(out) >= 2:
             break
-        if a["field"] in used_fields:
+        if a["field"] in used_fields or a["word"] in ADJ:
+            continue
+        if any(a["word"].startswith(v) for v in VERBS):
             continue
         used_fields.add(a["field"])
         w, f = a["word"], a["field"]
@@ -253,14 +273,14 @@ def idea_skeletons(task, words, root, associations, memories,
                 f"Borrow the {f} structure: {FIELD_FRAME.get(f, FIELD_FRAME['general'])}. "
                 f"Here: build the offer around '{w}' so {who} get {need} "
                 f"every cycle, inside constraint '{constraint}'; the "
-                f"{root['object']} becomes the stage, '{w}' is why they act.", 300),
+                f"{root['object']} becomes the stage, '{w}' is why they act.", 165),
             "who_it_serves": who,
             "why_it_works": _clip(
                 f"Causal chain: {evidence}; that feeds {need}; people "
                 f"repeat what feeds {need}, so '{root['action']}' "
-                f"happens as a side effect, not by pushing.", 240),
-            "first_step": f"One-cycle test with 5 {who}; measure who returns or says yes; spend nothing beyond '{constraint}'.",
-            "risk": "If the second cycle drops, it was novelty, not mechanism; then strengthen the loop, not the decoration.",
+                f"happens as a side effect, not by pushing.", 130),
+            "first_step": f"One-cycle test, 5 {who}; measure returns/yes; stay inside '{constraint}'.",
+            "risk": "Second cycle drops = novelty, not mechanism; strengthen loop.",
             **_scores(a["strength"], f, bool(rels or mem),
                       1.0 if NEED_OF.get(w) == need else 0.4),
             "provenance_words": words + [w],
@@ -279,14 +299,14 @@ def idea_skeletons(task, words, root, associations, memories,
             "Failure recipe: " + "; ".join(causes) +
             ". Mechanism is the exact opposite of each, in order: serve "
             f"{need} first, change structure not pressure, build a repeat "
-            "loop, cap cost, add a trust marker.", 300),
+            "loop, cap cost, add a trust marker.", 165),
         "who_it_serves": who,
         "why_it_works": (f"Each named cause blocks {need}; removing the "
                          f"worst one unblocks action by {who} without "
                          f"new resources."),
-        "first_step": "Audit the current approach against the 5 causes; fix only the worst this week and re-measure.",
-        "risk": "Fixing all five at once hides which one mattered; change one at a time.",
-        **_scores(0.5, "mind", True, 0.8),
+        "first_step": "Audit against the 5 causes; fix worst one, re-measure.",
+        "risk": "Changing all five hides which mattered.",
+        **_scores(0.35, "general", True, 0.6),
         "provenance_words": words, "provenance_links": [],
     })
     # 3) constraint-relax: borrow instead of own
@@ -297,13 +317,13 @@ def idea_skeletons(task, words, root, associations, memories,
             f"Treat '{constraint}' as a design rule, not a wall: use what "
             f"others already have idle (space, time, attention, trust) and "
             f"pay them in {need} or a share of result, so {who} get value "
-            f"before you own anything.", 300),
+            f"before you own anything.", 165),
         "who_it_serves": who,
         "why_it_works": (f"Idle capacity costs its owner nothing, so the "
                          f"exchange is win-win; {need} is served at near "
                          f"zero fixed cost."),
-        "first_step": "List 3 people nearby with idle capacity; offer the exchange to one today.",
-        "risk": "Dependency on others; keep the exchange written and replaceable.",
+        "first_step": "List 3 nearby idle capacities; offer exchange to one today.",
+        "risk": "Dependency; keep exchange written, replaceable.",
         **_scores(0.4, "business", False, 0.7),
         "provenance_words": words, "provenance_links": [],
     })
@@ -317,7 +337,7 @@ def idea_skeletons(task, words, root, associations, memories,
                 f"Combine {a['field']} structure ({FIELD_FRAME.get(a['field'], '')}) "
                 f"with {b['field']} structure ({FIELD_FRAME.get(b['field'], '')}): "
                 f"'{a['word']}' brings {who} in, '{b['word']}' gives them a "
-                f"reason to return, inside '{constraint}'.", 320),
+                f"reason to return, inside '{constraint}'.", 170),
             "who_it_serves": who,
             "why_it_works": (f"Attraction without return dies; return "
                              f"without attraction starves. Together they "
@@ -331,4 +351,4 @@ def idea_skeletons(task, words, root, associations, memories,
                                 [[a["word"], b["word"]]],
         })
     out.sort(key=lambda s: -s["score"])
-    return out[:5]
+    return out[:4]
