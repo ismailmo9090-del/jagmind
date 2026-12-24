@@ -385,6 +385,16 @@ SEED_WORDS = {"curiosity", "question", "wonder", "safety", "calm",
               "food", "sleep", "dream", "rest", "people", "talk",
               "listen", "see", "hear", "world", "learn", "remember",
               "imagine"}
+# Innate acts, not things: see/hear/listen/talk/play/learn/
+# imagine/remember are what the mind DOES. They are exempt from
+# the noun gate above (a listening/learning task may build on
+# them when the task actually lights them), but as unactivated
+# distant fill they are glue -- "see" slated beside a live
+# tea-shop task purely for being seed vocabulary with few
+# visits, ahead of grounded noun memory. Fill must earn an act
+# by activation, the way threat words earn theirs.
+SEED_ACTS = {"see", "hear", "listen", "talk", "play", "learn",
+             "imagine", "remember"}
 def is_grounded(name, field, support=0, visits=0, connections=0,
                 lived_support=None, source=None):
     """Associate status is earned from lived episodes, not self-use.

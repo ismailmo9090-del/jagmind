@@ -354,6 +354,20 @@ class Store:
                         "novelty=MAX(0.05, novelty*0.92) WHERE name=?",
                         (time.time(), name.lower()))
         self.db.commit()
+        # Keep the 60s graph cache honest in place: fill fatigue
+        # reads visits from that snapshot, so a burst of tasks
+        # inside one cache window saw visits frozen and returned
+        # identical seed tails however steep fatigue was. Mirror
+        # the update into the cached node instead of dropping
+        # the cache (rebuilding it per task is a corpus tax).
+        cache = getattr(self, "_graph_cache", None)
+        if cache:
+            for n in cache[2].get("nodes", []):
+                if n["name"] == name.lower():
+                    n["visits"] = n.get("visits", 0) + 1
+                    n["novelty"] = max(0.05,
+                                       n.get("novelty", 0.5) * 0.92)
+                    break
 
     def random_nodes(self, field=None, limit=20):
         # Rowid jump: ORDER BY RANDOM() sorts the whole table,

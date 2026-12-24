@@ -1635,4 +1635,29 @@ assert not _dm.is_structure_rel(
 assert _dm.is_structure_rel(
     {"a": "music", "rel": "similar", "b": "language"})
 print("relation fetch spread/specificity OK:", sorted(_fetched))
+# seed acts are glue as unactivated fill ("see" beside a live
+# tea-shop task on seed bonus + low visits); an activated act
+# (talk lit by the task) keeps its slot, noun seeds still fill.
+_act_fields = {"market": "business", "road": "business",
+               "cashier": "business", "see": "mind", "hear": "mind",
+               "talk": "life", "trust": "feelings",
+               "people": "life", "care": "feelings",
+               "curiosity": "mind", "welcome": "business"}
+_act_fill = [{"name": w, "field": _act_fields[w], "support": 4,
+              "visits": 0, "connections": 4, "novelty": 0.3,
+              "lived_support": 4, "source": "lived"}
+             for w in ("see", "hear", "talk", "trust", "people",
+                       "care", "curiosity", "welcome")]
+_act_lit = [(0.9, "market"), (0.8, "road"), (0.5, "cashier")]
+_slate11 = _dm.build_associations(
+    _act_lit, _act_fill, _act_fields, {}, {}, {}, target=8,
+    grounded_of={w: True for _, w in _act_lit},
+    task_fields={"business"},
+    act={**{w: a for a, w in _act_lit}, "talk": 0.3,
+         "welcome": 0.3})
+_w11 = [a["word"] for a in _slate11]
+assert "see" not in _w11 and "hear" not in _w11, _w11
+assert "talk" in _w11, _w11  # activated act keeps its slot
+assert len(_w11) == 8, _w11
+print("seed-act fill gate OK:", _w11)
 print("ALL OK")

@@ -10,7 +10,7 @@ episode) so the agent can see WHY, not just four words.
 """
 import re, time
 from meaning import (is_junk, is_grounded, is_concept, same_variant,
-                     is_name_only, SEED_FIELDS, SEED_WORDS,
+                     is_name_only, SEED_FIELDS, SEED_WORDS, SEED_ACTS,
                      REQUEST_SOURCES, REL_SPECIFICITY, VAGUE_RELS)
 
 # generic human-need lexicon (not domain answers): task words -> need
@@ -395,6 +395,13 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         # and farm tasks that lit no fear at all.
         threat_fill = (name in THREAT_WORDS and relevance <= 0
                        and "feelings" not in lit_fields)
+        # Innate acts (see/hear/listen/talk/play/learn/imagine/
+        # remember) earn fill by activation only: unactivated,
+        # "see" slated beside a tea shop on seed bonus + low
+        # visits alone. An activated act (talk lit by customers)
+        # keeps its place; noun seeds keep the bonus below.
+        act_fill = (name in SEED_ACTS
+                    and (act or {}).get(name, 0) < 0.05)
         # Fatigue: every associate used is visited, so a word that
         # fills every slate must sink until others rotate in. The
         # old -0.15 cap (saturated at 20 visits) never offset the
@@ -405,10 +412,17 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         # hub connectivity is worth less (fan effect: a word linked
         # to everything says little about this task).
         import math as _math
-        fatigue = 0.45 * _math.log1p(n.get("visits", 0)) \
-            / _math.log1p(80)
+        # Steeper than the old 0.45/log1p(80): with seed acts
+        # gated out of relevant fill, the noun-seed pool is
+        # ~16 words and a 0.07-per-visit penalty never rotated
+        # it -- three cold tea-shop slates came back identical.
+        # 0.70/log1p(30) sinks a word used three times by
+        # ~0.28, past the jitter range, so the tail rotates.
+        fatigue = 0.70 * _math.log1p(n.get("visits", 0)) \
+            / _math.log1p(30)
         score = (0.60 * relevance
                  - 0.45 * threat_fill
+                 - 0.30 * act_fill
                  + 0.45 * (n.get("field") in lit_fields)
                  + 0.35 * (name in SEED_WORDS)
                  - 0.25 * (n.get("field") not in SEED_FIELDS
@@ -472,6 +486,12 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             # words repeatedly); a faint one-off trace (musician
             # at <0.2 for a farm task, support 1) or a merely
             # seed-FIELD label (state=life) is not relevance.
+            # Seed acts get no relevance exemption unactivated:
+            # they may still take a last-resort slot in the
+            # irrelevant pass when nothing grounded can fill.
+            if relevant_only and n["name"] in SEED_ACTS \
+                    and (act or {}).get(n["name"], 0) < 0.05:
+                continue
             if relevant_only and n["name"] not in SEED_WORDS \
                     and (act or {}).get(n["name"], 0) < 0.2 \
                     and not ((act or {}).get(n["name"], 0) >= 0.05
