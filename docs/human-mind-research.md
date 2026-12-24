@@ -456,3 +456,26 @@ success prunes a step for solo use while retaining it as ritual.
 Test: A believed key in drawer while reality was box (false belief
 detected); three costly helps inferred desire; tap-lid necessity
 0.8 -> 0.24 after omission succeeded.
+
+## Round 11 (2026-12-24): creativity / conceptual blending
+
+Research: generation and evaluation are different operations
+(Guilford divergent/convergent; Campbell/Simonton blind variation +
+selective retention). Brain couples default-mode generation with
+executive evaluation (Beaty). Defocused attention admits remote
+material (Mednick/Martindale/Gabora; low latent inhibition helps
+only with strong control, Carson et al.). Conceptual blending
+(Fauconnier & Turner): generic space of shared structure, selective
+projection, emergent inferences. Mapping is relational (Gentner),
+not surface. Novelty alone is worthless (Boden).
+
+Implemented (`blend.py`, workspace bid `blend`, status `creativity`):
+frames from lived graph neighbourhoods; defocused distant-pair
+variation; generic space = shared relations; emergent inferences by
+projecting each input's relations onto the other; novelty/value/
+coherence scored separately (value includes goal relevance and
+emergent count); selective retention only past coherence+value
+gates, provenance stored, failures let go.
+
+Test: river/money frames with shared flow/bank structure produced
+emergent inferences and were retained; live ticks pass.

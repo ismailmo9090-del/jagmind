@@ -19,6 +19,7 @@ from scenes import SceneBuilder
 from play import PlayDevelopment
 from agent_control import AgentControl
 from social import SocialMind
+from blend import Blender
 import commonsense
 import explore as explorer
 
@@ -89,6 +90,7 @@ class Mind:
         self.play_dev = PlayDevelopment(store.db_path)
         self.agent_control = AgentControl(store.db_path)
         self.social = SocialMind(store.db_path)
+        self.blender = Blender(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -561,6 +563,8 @@ class Mind:
                  "novelty": 0.7, "affect": affect, "relevance": 0.55},
                 {"name": "scene", "drive": 0.55, "novelty": 0.75,
                  "affect": affect, "relevance": 0.65},
+                {"name": "blend", "drive": 0.5, "novelty": 0.9,
+                 "affect": affect, "relevance": 0.5},
                 {"name": "imagine", "drive": 0.5, "novelty": 0.8,
                  "affect": affect, "relevance": 0.45},
                 {"name": "reflect", "drive": connection_hunger,
@@ -593,6 +597,7 @@ class Mind:
                       "imagine": "imagining something that does not exist yet",
                       "scene": "constructing a scene that has not happened",
                       "play": "playing with a pretend version of the world",
+                      "blend": "blending two distant ideas into a new one",
                       "reflect": "thinking about someone it knows",
                       "gratitude": "feeling grateful",
                       "incubate": "an old problem suddenly feels clearer",
@@ -613,6 +618,13 @@ class Mind:
                 if isinstance(result, dict) and result.get("thought"):
                     self.store.save_thought("play", result["thought"],
                                             result.get("coherence", 0.5), [])
+            elif activity_name == "blend":
+                goals = [q for q in self.store.get_state("open_questions", [])]
+                result = self.blender.blend(self.store, goal_words=
+                         [w for q in goals for w in predict_words(q)][:12])
+                if isinstance(result, dict) and result.get("thought"):
+                    self.store.save_thought("blend", result["thought"],
+                                            result.get("value", 0.5), [])
             elif activity_name == "scene":
                 result = self.imagine_scene()
             elif activity_name == "imagine":
@@ -901,6 +913,7 @@ class Mind:
             "development": self.play_dev.stats(),
             "agent_control": self.agent_control.stats(),
             "social": self.social.stats(),
+            "creativity": self.blender.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
