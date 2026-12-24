@@ -1023,6 +1023,75 @@ def _structure_label(w, rels, source, task_words=()):
         return f"the lived '{w}' pattern"
     return f"the '{w}' loop (weak prior)"
 
+def _relax_grounding(kind, associations, rel_by_word, memories,
+                     context):
+    """Named material for the constraint-relax move, from memory.
+
+    The relax skeleton was one hand-written paragraph per wall
+    kind: every low-budget task borrowed the same abstract "space,
+    time, attention, trust", every deadline cut the same unnamed
+    scope. Now the move names what this mind actually holds: the
+    capacity an associate's arrow points at, the two poles of a
+    lived opposition, the parts of a part-whole arrow, the
+    strongest associates as the parts worth the scarce minutes.
+    Source is labelled like everywhere else; no material at all
+    stays an honest structural prior."""
+    # Only task-lit associates are material. Distant fill is in
+    # the slate for bisociation; naming seed fill ("borrow idle
+    # 'love'") as capacity would be template nonsense, so a cold
+    # mind honestly stays a structural prior here.
+    ranked = sorted((a for a in associations
+                     if "distant on purpose" not in a.get("why", "")),
+                    key=lambda x: -x["strength"])
+    names = [a["word"] for a in ranked]
+    rels, seen = [], set()
+    for a in ranked:
+        for r in _usable_rels(a["word"],
+                              rel_by_word.get(a["word"]) or [],
+                              context):
+            key = (r["a"], r["rel"], r["b"])
+            if key not in seen:
+                seen.add(key); rels.append(r)
+    rels.sort(key=lambda r: _REL_TIER[rel_source(r)])
+    def hit(want, names_out, evidence):
+        return {"names": names_out, "source": rel_source(want),
+                "evidence": evidence}
+    if kind == "uncertainty":
+        for r in rels:
+            if r["rel"] == "opposite":
+                return hit(r, [r["a"], r["b"]],
+                           f"{r['a']} --opposite--> {r['b']}")
+    if kind == "difficulty":
+        parts = [r for r in rels if r["rel"] == "part"]
+        if parts:
+            whole = parts[0]["b"]
+            pieces = [r["a"] for r in parts if r["b"] == whole][:3]
+            return hit(parts[0], pieces,
+                       "; ".join(f"{p} --part--> {whole}"
+                                 for p in pieces))
+    if kind == "resource":
+        for r in rels:
+            if r["rel"] in ("requires", "used-for", "location",
+                            "part"):
+                cap = r["b"] if r["a"] in names else r["a"]
+                via = r["a"] if cap == r["b"] else r["b"]
+                return hit(r, [cap, via],
+                           f"{r['a']} --{r['rel']}--> {r['b']}")
+    if names:
+        # Associates themselves are the material: parts to rank
+        # (time), pieces to start with (difficulty), branches to
+        # split across (uncertainty), capacity to borrow
+        # (resource), the concept to test first (inferred).
+        mem = next((_lived_mem(memories, n) for n in names
+                    if _lived_mem(memories, n)), None)
+        return {"names": names[:3],
+                "source": "memory" if mem else "association",
+                "evidence": (f"memory: {mem['gist'][:70]}" if mem
+                             else "strongest associates: " +
+                             ", ".join(names[:3]))}
+    return {"names": [], "source": "structural-prior",
+            "evidence": ""}
+
 def idea_skeletons(task, words, root, associations, memories,
                    rel_by_word, method_bias=None, failures=None):
     who = _beneficiary(words)
@@ -1140,10 +1209,17 @@ def idea_skeletons(task, words, root, associations, memories,
     kind = constraint_kind((root.get("constraints") or [""])[0]
                            if not root.get("constraints_inferred")
                            else "none stated")
+    ground = _relax_grounding(kind, associations, rel_by_word,
+                              memories, context)
+    gn = ground["names"]
+    named = ("'" + "', '".join(gn) + "'") if gn else ""
     relax = {
         "time": (
-            f"Fit '{constraint}' by cutting scope, not by rushing",
-            f"Rank every part by payoff per minute before {constraint}; "
+            f"Fit '{constraint}' by cutting scope, not by rushing"
+            + (f": {named} first" if gn else ""),
+            (f"Rank the parts memory already holds ({named}) by "
+             f"payoff per minute before {constraint}; " if gn else
+             f"Rank every part by payoff per minute before {constraint}; ") +
             f"do the highest-payoff parts in timed blocks, park the "
             f"rest openly, and protect recovery -- a tired pass over "
             f"everything loses to a sharp pass over the right half.",
@@ -1152,9 +1228,13 @@ def idea_skeletons(task, words, root, associations, memories,
             "List all parts, mark must/park, start one timed block now.",
             "Cutting the wrong part; rank by payoff, not by comfort."),
         "uncertainty": (
-            f"Design for '{constraint}': branches that pay either way",
-            f"Split the plan at the uncertain point: one branch if it "
-            f"breaks your way, one if not, with a cheap hedge bought "
+            f"Design for '{constraint}': branches that pay either way"
+            + (f" ({named})" if gn else ""),
+            (f"Split the plan at the uncertain point memory names "
+             f"({ground['evidence']}): one branch for each pole, "
+             if gn else
+             f"Split the plan at the uncertain point: one branch if it ") +
+            f"whichever way it breaks, with a cheap hedge bought "
             f"now and a trigger that tells {who} which branch to take; "
             f"no single bet carries the whole outcome.",
             f"A hedge costs a little in the good outcome and saves "
@@ -1163,8 +1243,11 @@ def idea_skeletons(task, words, root, associations, memories,
             "Name the uncertain event, write both branches, buy the cheapest hedge.",
             "Hedging everything costs more than the risk; hedge the biggest loss only."),
         "difficulty": (
-            f"Split '{constraint}' until each piece is easy to start",
-            f"Break the hard part into pieces small enough that the "
+            f"Split '{constraint}' until each piece is easy to start"
+            + (f": {named}" if gn else ""),
+            (f"Break the hard part into the pieces memory holds "
+             f"({named}), small enough that the " if gn else
+             f"Break the hard part into pieces small enough that the ") +
             f"first piece cannot fail, order them so each finished "
             f"piece teaches the next, and let momentum -- not willpower "
             f"-- carry {who} through the genuinely hard core.",
@@ -1173,20 +1256,31 @@ def idea_skeletons(task, words, root, associations, memories,
             "Write the pieces down; do the smallest one first, timed.",
             "Splitting forever avoids the core; cap pieces, then start."),
         "inferred": (
-            "Start reversible and cheap; earn the right to spend",
-            f"No wall was stated, so invent none: run the smallest "
-            f"reversible test that serves {need} for {who}, measure "
+            "Start reversible and cheap; earn the right to spend"
+            + (f": test '{gn[0]}' first" if gn else ""),
+            (f"No wall was stated, so invent none: run the smallest "
+             f"reversible test of '{gn[0]}', one that serves "
+             if gn else
+             f"No wall was stated, so invent none: run the smallest "
+             f"reversible test that serves ") +
+            f"{need} for {who}, measure "
             f"the response, and only then commit money, time or name.",
             "A cheap test buys real evidence; evidence, not hope, "
             "justifies the expensive version.",
             "One reversible test with 5 people; measure before scaling.",
             "Testing too small to read; make the signal measurable."),
     }.get(kind, (
-        f"Relax '{constraint}' by borrowing idle capacity",
-        f"Treat '{constraint}' as a design rule, not a wall: use what "
-        f"others already have idle (space, time, attention, trust) and "
-        f"pay them in {need} or a share of result, so {who} get value "
-        f"before you own anything.",
+        f"Relax '{constraint}' by borrowing idle capacity"
+        + (f": '{gn[0]}'" if gn else ""),
+        (f"Treat '{constraint}' as a design rule, not a wall: "
+         f"memory points at '{gn[0]}' ({ground['evidence']}); "
+         f"borrow idle capacity around it and pay its owner in {need} "
+         f"or a share of result, so {who} get value before you "
+         f"own anything." if gn else
+         f"Treat '{constraint}' as a design rule, not a wall: use what "
+         f"others already have idle (space, time, attention, trust) and "
+         f"pay them in {need} or a share of result, so {who} get value "
+         f"before you own anything."),
         f"Idle capacity costs its owner nothing, so the exchange is "
         f"win-win; {need} is served at near zero fixed cost.",
         "List 3 nearby idle capacities; offer exchange to one today.",
@@ -1195,12 +1289,28 @@ def idea_skeletons(task, words, root, associations, memories,
         "method": "constraint-relax",
         "core_concept": relax[0],
         "mechanism": _clip(relax[1], 210),
+        "structure_source": ground["source"],
+        "grounding_evidence": ground["evidence"],
         "who_it_serves": who,
         "why_it_works": relax[2],
         "first_step": relax[3],
         "risk": relax[4],
-        **_scores(0.4, "business", False, 0.7),
-        "provenance_words": words, "provenance_links": [],
+        # Grounded only as far as the named material is: a lived
+        # arrow counts most, book/request arrows less, bare
+        # associates least, nothing at all stays a prior.
+        **_scores(0.45 if ground["source"] == "relation"
+                  else 0.42 if ground["source"] == "memory"
+                  else 0.4 if ground["source"] in
+                  ("request-relation", "book-relation")
+                  else 0.38 if ground["source"] == "association"
+                  else 0.34,
+                  "business",
+                  1.0 if ground["source"] in ("relation", "memory")
+                  else 0.6 if ground["source"] in
+                  ("request-relation", "book-relation")
+                  else 0.3 if ground["source"] == "association"
+                  else 0.0, 0.7),
+        "provenance_words": words + gn, "provenance_links": [],
     })
     # 4) recombination of two distant associates
     if len(associations) >= 2:

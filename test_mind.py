@@ -343,6 +343,36 @@ for _t, _want in (
     assert any(_want in x["core_concept"] for x in _sk), \
         (_t, [x["core_concept"] for x in _sk])
 print("constraint kinds OK")
+# constraint-relax names material memory actually holds, or stays
+# an honest prior: cold seed fill must never be named as capacity
+# ("borrow idle 'love'"), while a task-lit associate is named and
+# two different warmed tasks relax around different material.
+_relax = lambda r: next(x for x in r["inner_state"]["idea_skeletons"]
+                        if x["method"] == "constraint-relax")
+_cold = _relax(think_task_fast(
+    Mind(Store(tempfile.mktemp(suffix=".db"))), "test",
+    "How can a small tea shop get more customers on a low budget?"))
+assert _cold["structure_source"] == "structural-prior", _cold
+assert "love" not in _cold["core_concept"], _cold
+_mw = Mind(Store(tempfile.mktemp(suffix=".db")))
+for _t in ("tea shop customers return when welcome feels warm",
+           "warm welcome brings regular customers to a tea shop",
+           "rain water helps crops grow in farm soil",
+           "farmers save rain water for crops in dry season"):
+    think_task_fast(_mw, "test", _t)
+_tea_r = _relax(think_task_fast(
+    _mw, "test",
+    "How can a small tea shop get more customers on a low budget?"))
+_farm_r = _relax(think_task_fast(
+    _mw, "test",
+    "help farmers reduce water waste in farming with low budget"))
+assert _tea_r["structure_source"] != "structural-prior", _tea_r
+assert _tea_r["core_concept"] != _farm_r["core_concept"], \
+    (_tea_r, _farm_r)
+assert _tea_r["grounding_evidence"] and \
+    _farm_r["grounding_evidence"], (_tea_r, _farm_r)
+print("relax grounding OK", _tea_r["core_concept"], "|",
+      _farm_r["core_concept"])
 _mf = Mind(Store(tempfile.mktemp(suffix=".db")))
 for _t in ("grow a small tea shop with low budget and regular customers",
            "tea shop customers return when welcome feels warm",
