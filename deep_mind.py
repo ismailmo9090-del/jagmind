@@ -9,7 +9,7 @@ named constraint. Every claim cites its evidence (path, relation,
 episode) so the agent can see WHY, not just four words.
 """
 import re, time
-from meaning import (is_junk, is_grounded, is_concept,
+from meaning import (is_junk, is_grounded, is_concept, same_variant,
                      SEED_FIELDS, SEED_WORDS)
 
 # generic human-need lexicon (not domain answers): task words -> need
@@ -176,7 +176,16 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             return
         if word in FRAMING_WORDS or word.rstrip("s") in FRAMING_WORDS:
             return
-        if word in META or not is_concept(word) or word in [a["word"] for a in out] or is_junk(word, field):
+        if word in META or not is_concept(word) or is_junk(word, field):
+            return
+        # One concept, one slot, whichever pass reaches it first:
+        # lit farmer + fill farmers (and crop+crops) both slated
+        # live because variant dedupe only ran inside the lit list.
+        # A variant of a task/excluded word is echo, not association
+        # (farming task -> farm), while farmer beside farming is a
+        # genuinely different concept and stays allowed.
+        if any(same_variant(word, a["word"]) for a in out) \
+                or any(same_variant(word, e) for e in exclude):
             return
         rels = rel_by_word.get(word) or []
         rel = rels[0] if rels else None

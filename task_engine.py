@@ -8,7 +8,8 @@ so domain words ground over distinct related tasks instead of the
 mind answering every task from the same seed vocabulary."""
 import threading
 from predict import words_of
-from meaning import field_weight, is_junk, is_grounded, is_concept
+from meaning import (field_weight, is_junk, is_grounded, is_concept,
+                     same_variant)
 import deep_mind
 
 def _timed(fn, seconds, default=None):
@@ -64,7 +65,20 @@ def think_task_fast(mind, agent, task, gateway=None):
     # task lit customers/budget/shop and recalled the tea-shop
     # episode purely through "low". They still reach problem_root
     # and appraisal via `words`; they just cannot seed activation.
-    seeds=[w for w in words if w not in VERBS and is_concept(w)]
+    # Ambiguous adverbs seed only in noun position (determiner
+    # before them: "a well", "my back"). "prepare well" seeded
+    # PPMI neighbours village/wedding/saver live -- the adverb
+    # "well" shares contexts with every success story ever sensed,
+    # and none of them is about the exam.
+    import re as _re
+    _tokens=_re.findall(r"[a-z']+", task.lower())
+    modifiers={t for i,t in enumerate(_tokens)
+               if t in ("well","back","far","fast","hard","right")
+               and (i==0 or _tokens[i-1] not in
+                    ("a","an","the","this","that","my","our","his",
+                     "her","their","your"))}
+    seeds=[w for w in words if w not in VERBS and is_concept(w)
+           and w not in modifiers]
     # Framing words seed weakly: "budget" inside a stated
     # constraint ("low budget") describes HOW to solve, not WHAT
     # the task is about. At full weight it lit customers/shop/
@@ -197,7 +211,8 @@ def think_task_fast(mind, agent, task, gateway=None):
     for w in words:
         # framing words do not seed semantic search at all:
         # budget's PPMI neighbours ARE the shop domain.
-        if w in VERBS or not is_concept(w) or w in framing: continue
+        if w in VERBS or not is_concept(w) or w in framing \
+                or w in modifiers: continue
         for nb in _timed(lambda w=w: store.semantic_neighbours(w,8),3,[]) or []:
             if not is_concept(nb["name"]) or nb["name"] in framing:
                 continue
@@ -246,12 +261,11 @@ def think_task_fast(mind, agent, task, gateway=None):
                 and not is_junk(w,field_of.get(w,"general"))),
                 reverse=True):
         # Spelling/morphology variants are one associate, not
-        # two: caffein+caffeine and bazar+bazaar each took two
-        # slate slots. Keep the stronger form only.
-        if any(min(len(w),len(k))>=5
-               and abs(len(w)-len(k))<=2
-               and (w.startswith(k) or k.startswith(w))
-               for _,k in lit):
+        # two: caffein+caffeine took two slate slots, and the old
+        # length>=5 prefix rule missed crop+crops entirely. Keep
+        # the stronger form only; build_associations re-checks
+        # against fill, which this list cannot see.
+        if any(same_variant(w,k) for _,k in lit):
             continue
         lit.append((a,w))
     assoc_words=[w for a,w in lit[:16]]
@@ -296,7 +310,8 @@ def think_task_fast(mind, agent, task, gateway=None):
         lit,graph["nodes"],field_of,rel_by_word,paths,sem_from,target=8,
         grounded_of=grounded_of,task_fields=task_fields,
         field_bias=steering["field_bias"],act=act,weak=weak,
-        exclude=framing | set(words) | {w+"s" for w in words})
+        exclude=framing | modifiers | set(words)
+        | {w+"s" for w in words})
     root=deep_mind.problem_root(task,words,associations)
     memories=deep_mind.activated_memories(store,task,words,act,framing=framing)
     skeletons=deep_mind.idea_skeletons(task,words,root,associations,

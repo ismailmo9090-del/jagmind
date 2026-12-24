@@ -677,4 +677,44 @@ for _a14 in (_farm14["inner_state"]["associations"]
             .replace("…", "").split(" -> ")
         assert len(_path14) == len(set(_path14)), _a14  # no cycles
 print("book-clique coherence OK farm:", _fw14, "| tea:", _tw14)
+# Morphology: one concept, one slate slot, across lit AND fill;
+# inflected glue verbs are not concepts; adverb "well" never seeds.
+from meaning import same_variant, is_concept as _is_concept
+for _a, _b in (("farmer", "farmers"), ("crop", "crops"),
+               ("class", "classes"), ("study", "studies"),
+               ("farm", "farming"), ("learn", "learning"),
+               ("caffein", "caffeine")):
+    assert same_variant(_a, _b), (_a, _b)
+for _a, _b in (("home", "hope"), ("love", "live"),
+               ("care", "career"), ("farmer", "farming")):
+    assert not same_variant(_a, _b), (_a, _b)
+assert not _is_concept("earning") and not _is_concept("waiting")
+assert not _is_concept("helping") and not _is_concept("growing")
+assert _is_concept("learning") and _is_concept("farming")
+assert _is_concept("savings")  # plural nominalisation is a noun
+import deep_mind as _dm
+_slate = _dm.build_associations(
+    [(0.9, "farmer")],
+    [{"name": "farmers", "field": "nature", "support": 4,
+      "visits": 0, "connections": 3, "novelty": 0.5},
+     {"name": "crop", "field": "nature", "support": 4,
+      "visits": 0, "connections": 3, "novelty": 0.5},
+     {"name": "crops", "field": "nature", "support": 4,
+      "visits": 0, "connections": 3, "novelty": 0.5}],
+    {"farmer": "nature"}, {}, {}, {}, target=8,
+    grounded_of={"farmer": True}, task_fields={"nature"},
+    act={"farmer": 0.9, "farmers": 0.5, "crop": 0.5, "crops": 0.5},
+    exclude={"farming"})
+_slate_words = [a["word"] for a in _slate]
+assert "farmers" not in _slate_words, _slate_words  # fill variant
+assert not ({"crop", "crops"} <= set(_slate_words)), _slate_words
+for _words14 in (_fw14, _tw14, _slate_words):
+    assert all(not same_variant(_words14[i], _words14[j])
+               for i in range(len(_words14))
+               for j in range(i + 1, len(_words14))), _words14
+_exam14 = think_task_fast(
+    _m14, "test", "student is scared of exams how to prepare well")
+_ew14 = [a["word"] for a in _exam14["inner_state"]["associations"]]
+assert "well" not in _ew14 and "earning" not in _ew14, _ew14
+print("morphology OK slate:", _slate_words, "| exam:", _ew14)
 print("ALL OK")

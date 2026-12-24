@@ -114,7 +114,48 @@ NON_CONCEPT = set(
     "many much few every each any some such own other "
     "careful curious asking repairs save saves saved "
     "honest dishonest kind cruel polite rude proud humble brave "
-    "safe unsafe fewer repeat main".split())
+    "safe unsafe fewer repeat main wait waits".split())
+
+def base_forms(word):
+    """Morphological bases of a word: farmers->farmer, studies->
+    study, classes->class, farming->farm, making->make, scared->
+    scare, stopped->stop. Used to recognise one concept wearing
+    two inflections, never to merge distinct words (home/hope and
+    love/live share no base)."""
+    w = word.lower()
+    out = {w}
+    if len(w) > 4 and w.endswith("ies"):
+        out.add(w[:-3] + "y")
+    if len(w) > 4 and w.endswith(("ses", "xes", "zes", "ches", "shes")):
+        out.add(w[:-2])
+    if len(w) > 3 and w.endswith("s") \
+            and not w.endswith(("ss", "us", "is", "ws")):
+        out.add(w[:-1])
+    if len(w) > 5 and w.endswith("ing"):
+        stem = w[:-3]
+        out.update((stem, stem + "e"))
+        if len(stem) > 3 and stem[-1] == stem[-2]:
+            out.add(stem[:-1])
+    if len(w) > 4 and w.endswith("ed"):
+        stem = w[:-2]
+        out.update((stem, w[:-1]))
+        if len(stem) > 3 and stem[-1] == stem[-2]:
+            out.add(stem[:-1])
+    return out
+
+def same_variant(a, b):
+    """One associate, two spellings/inflections: farmer/farmers,
+    crop/crops, class/classes, study/studies, farm/farming,
+    learn/learning, caffein/caffeine (prefix truncation). The
+    slate dedupe used to run only on lit words with a length>=5
+    prefix rule, so crop+crops both lit and farmer (lit) +
+    farmers (fill) both slated live."""
+    a, b = a.lower(), b.lower()
+    if a == b or base_forms(a) & base_forms(b):
+        return True
+    return (min(len(a), len(b)) >= 5
+            and abs(len(a) - len(b)) <= 2
+            and (a.startswith(b) or b.startswith(a)))
 
 # -ed/-en words that are nouns, not participle adjectives
 # ("forbidden/tired/learned" kept surfacing as associates).
@@ -138,6 +179,17 @@ def is_concept(word):
     it. The lexicon still gives such words a field; it cannot give
     them concept status back."""
     if word in NON_CONCEPT:
+        return False
+    # A gerund/participle of a glue verb is still glue: "earning"
+    # (lexicon business) and "waiting"/"helping"/"growing" slated
+    # live even though earn/wait/help/grow are declared
+    # non-concepts. Real activity nominalisations survive because
+    # their bases (learn, farm, read) were never declared glue.
+    # Third-person -s forms stay concepts: "brings" is a bridge
+    # word in lived episodes, and removing it from PPMI contexts
+    # stopped welcome lighting for a tea-shop task (fatigue test).
+    if word.lower().endswith(("ing", "ed")) \
+            and (base_forms(word) - {word.lower()}) & NON_CONCEPT:
         return False
     if word in FIELD_LEXICON:
         return word.replace("-", "").isalpha() and not is_meta(word)
