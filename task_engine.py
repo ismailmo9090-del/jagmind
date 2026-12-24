@@ -360,6 +360,15 @@ def think_task_fast(mind, agent, task, gateway=None):
     warns=deep_mind.warnings(store,task,words,skeletons)
     feelings=feelings_deep["dominant"]
     best=skeletons[0] if skeletons else None
+    # Headline relations must be structure between concepts this
+    # task actually holds (task words + associate slate). The raw
+    # top-3 quoted antique --manner--> shop and bakery --isa-->
+    # shop: vague/off-slate book rows an agent would build on.
+    _focus=set(words)|{w+"s" for w in words} \
+        |{a["word"] for a in associations}
+    headline_rels=[r for r in rels
+                   if deep_mind.is_structure_rel(r)
+                   and r["a"] in _focus and r["b"] in _focus]
     provenance_id=None
     if best:
         try:
@@ -367,7 +376,7 @@ def think_task_fast(mind, agent, task, gateway=None):
                 agent,task,best["core_concept"],
                 best["provenance_words"],best["provenance_links"],
                 [{k:r[k] for k in ("a","rel","b")}
-                 for r in rels[:4]])
+                 for r in headline_rels[:4]])
         except Exception:
             pass
     learned={"from_task": False, "new_words": []}
@@ -389,11 +398,15 @@ def think_task_fast(mind, agent, task, gateway=None):
     candidates=[s["core_concept"] for s in skeletons]
     result={
         "agent":agent,"task":task,"status":"done",
-        "activated":[w for a,w in lit[:6]],
+        # Activated is what the agent builds on, so it goes
+        # through the same gate as associates: raw lit headed a
+        # live tea-shop answer with effort/commissary/bookshop/
+        # boutique -- framing + book leaves the slate rejected.
+        "activated":[a["word"] for a in associations[:6]],
         "remote_associates":[f"{a['field']}: {a['word']}"
                              for a in associations[:6]],
         "relations":[{k:r[k] for k in ("a","rel","b")}
-                     for r in rels[:3]],
+                     for r in headline_rels[:3]],
         "new_idea":candidates[0] if candidates else task,
         "candidates":candidates,
         "candidate_scores":[{"method":s["method"],"score":s["score"]}

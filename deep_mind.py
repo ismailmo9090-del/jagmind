@@ -228,8 +228,12 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         if any(same_variant(word, a["word"]) for a in out) \
                 or any(same_variant(word, e) for e in exclude):
             return
-        rels = rel_by_word.get(word) or []
-        rel = rels[0] if rels else None
+        # The cited relation must be structure, not the first
+        # arbitrary book row: market --related--> shop headed a
+        # live slate while cashier --location--> shop (a usable
+        # staging structure) sat unused in the same list.
+        usable = _usable_rels(word, rel_by_word.get(word) or [])
+        rel = usable[0] if usable else None
         out.append({
             "word": word, "field": field,
             "strength": round(min(1.0, strength), 3),
@@ -551,19 +555,49 @@ def _is_book_rel(r):
     return str(r.get("evidence") or "").startswith(
         ("conceptnet:", "wordnet:"))
 
+# Vague book links assert only that two words keep company.
+# RelatedTo/context/derived/manner carry no transferable
+# structure, yet market --related--> shop was a live bisociation
+# core ("Use the 'market --related--> shop' link", mechanism
+# repeating it twice) scored as book-relation structure, and
+# antique --manner--> shop headed the relations list. They stay
+# in the graph for activation; they never count as structure.
+VAGUE_RELS = {"related", "context", "derived", "manner"}
+# How much mechanism a relation type actually specifies, best
+# first: a cause/block/requirement transfers; a category label
+# (isa) barely does. Within lived/book, specific beats generic
+# regardless of ingest weight.
+REL_SPECIFICITY = {
+    "cause": 0, "opposite": 0, "blocked-by": 0, "requires": 1,
+    "used-for": 1, "capable": 2, "location": 2, "near": 2,
+    "part": 2, "has": 2, "has-part": 2, "subevent": 2,
+    "goal": 3, "desires": 3, "causes-desire": 3, "entails": 3,
+    "symbol": 3, "created-by": 3, "receives": 3,
+    "property": 4, "similar": 4, "isa": 5, "kind": 5}
+
+def is_structure_rel(r):
+    return (r.get("rel") not in VAGUE_RELS
+            and is_concept(r.get("a") or "")
+            and is_concept(r.get("b") or ""))
+
 def _usable_rels(w, rels):
-    """Concept-endpoint relations touching w, lived before book.
-    Book relations (ConceptNet/WordNet ingest) carry types the
-    lived extractor never emits (isa/used-for/location/...);
-    treating only the five lived types as structure left cores
-    generic while structure_source claimed 'relation', and book
-    arrows were quoted as 'lived' -- both dishonest."""
+    """Structure relations touching w, lived before book, then
+    by specificity. Book relations (ConceptNet/WordNet ingest)
+    carry types the lived extractor never emits
+    (isa/used-for/location/...); treating only the five lived
+    types as structure left cores generic while
+    structure_source claimed 'relation', and book arrows were
+    quoted as 'lived' -- both dishonest. Vague types are not
+    structure at all (see VAGUE_RELS)."""
     out, seen = [], set()
-    for r in sorted(rels or [], key=_is_book_rel):
+    for r in sorted(rels or [], key=lambda r: (
+            _is_book_rel(r),
+            REL_SPECIFICITY.get(r.get("rel"), 6),
+            -float(r.get("weight") or 0))):
         a, rel, b = r.get("a"), r.get("rel"), r.get("b")
         if w not in (a, b) or (a, rel, b) in seen:
             continue
-        if not (is_concept(a or "") and is_concept(b or "")):
+        if not is_structure_rel(r):
             continue
         seen.add((a, rel, b)); out.append(r)
     return out
@@ -611,6 +645,21 @@ def _rel_operator(w, r):
     if rel == "blocked-by":
         return (f"Remove '{b}', the block on '{a}'",
                 f"'{b}' removed from '{a}'")
+    if rel == "subevent":
+        return (f"Embed '{b}' as a step inside '{a}'",
+                f"'{b}' as a step in '{a}'")
+    if rel == "symbol":
+        return (f"Make '{a}' the visible symbol of '{b}'",
+                f"'{a}' as symbol of '{b}'")
+    if rel == "created-by":
+        return (f"Let '{b}' create '{a}'",
+                f"'{a}' created by '{b}'")
+    if rel == "entails":
+        return (f"Start '{a}' so '{b}' must follow",
+                f"'{a}' entailing '{b}'")
+    if rel == "receives":
+        return (f"Direct '{b}' onto '{a}'",
+                f"'{b}' received by '{a}'")
     return (f"Use the '{a} --{rel}--> {b}' link",
             f"the '{a} --{rel}--> {b}' link")
 
@@ -654,10 +703,7 @@ def _lived_mem(memories, w):
                  and pat.search(m["gist"].lower())), None)
 
 def _has_structure(w, rel_by_word, memories):
-    rels = rel_by_word.get(w) or []
-    if any(w in (r.get("a"), r.get("b"))
-           and is_concept(r.get("a", "")) and is_concept(r.get("b", ""))
-           for r in rels):
+    if _usable_rels(w, rel_by_word.get(w) or []):
         return True
     return _lived_mem(memories, w) is not None
 
@@ -817,8 +863,9 @@ def idea_skeletons(task, words, root, associations, memories,
         rels = rel_by_word.get(w) or []
         mem = _lived_mem(memories, w)
         structure, source = _lived_structure(w, f, rels, mem)
-        evidence = (f"{rels[0]['a']} --{rels[0]['rel']}--> {rels[0]['b']}"
-                    if source == "relation" else
+        _u = _usable_rels(w, rels)
+        evidence = (f"{_u[0]['a']} --{_u[0]['rel']}--> {_u[0]['b']}"
+                    if source in ("relation", "book-relation") and _u else
                     (f"memory: {mem['gist'][:70]}"
                      if source == "memory" else a["why"]))
         out.append({

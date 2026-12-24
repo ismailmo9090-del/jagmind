@@ -586,6 +586,35 @@ assert "where 'school' already is" in _bi_book[0]["core_concept"]
 assert "lived arrow" not in _bi_book[0]["mechanism"], _bi_book
 assert "book link" in _bi_book[0]["mechanism"], _bi_book
 print("book relation honesty OK", _bi_book[0]["core_concept"])
+# vague book links are not structure: related/context/derived/
+# manner assert company, not mechanism. market --related--> shop
+# was a live bisociation core repeating itself; a specific arrow
+# in the same list must win, and vague-only means honest prior.
+from deep_mind import _usable_rels, is_structure_rel
+_vague = [{"a": "market", "rel": "related", "b": "shop",
+           "evidence": "conceptnet:market", "weight": 9},
+          {"a": "antique", "rel": "manner", "b": "shop",
+           "evidence": "conceptnet:antique", "weight": 9}]
+assert _usable_rels("shop", _vague) == []
+assert not any(is_structure_rel(r) for r in _vague)
+_mixed = _vague + [{"a": "cashier", "rel": "location", "b": "shop",
+                    "evidence": "conceptnet:cashier", "weight": 1},
+                   {"a": "bakery", "rel": "isa", "b": "shop",
+                    "evidence": "conceptnet:bakery", "weight": 9}]
+assert [r["rel"] for r in _usable_rels("shop", _mixed)] == \
+    ["location", "isa"], _usable_rels("shop", _mixed)
+_assoc_vague = [{"word": "market", "field": "business",
+                 "strength": 0.9, "why": "lit"}] + _assoc
+_sk_vague = idea_skeletons("get customers", ["customers"], _root,
+                           _assoc_vague, [],
+                           {"market": [_vague[0]]})
+assert not any("--related-->" in x["core_concept"]
+               or "--related-->" in x["mechanism"]
+               for x in _sk_vague), _sk_vague
+assert all(x["structure_source"] == "field-prior"
+           for x in _sk_vague if x["method"] == "bisociation"
+           and "market" in x["core_concept"]), _sk_vague
+print("vague relation honesty OK")
 # closed-class function words are grammar, not concepts: "does" was a
 # live associate. They must not be concepts, nodes, or learned words.
 from predict import words_of as _words_of
