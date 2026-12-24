@@ -2133,3 +2133,16 @@ choose() compares continue/break/feedback by expected loss.
 Test: untrained d unchanged; load d << control; rare-prevalence c up,
 p_hit down, |dd| smaller than load; break d > no-break; choose picks
 break under high miss cost. 151 files, /status 151 keys.
+
+## Round 139 — Dual-process / cognitive reflection (dual_process.py)
+Continuous competing-candidate model, no bundled System1/2 traits.
+Conflict = disagreement x relative strength; fluency/FOR a suspect
+cue with learned weight. Override by expected value (P(fast wrong) x
+P(slow fixes) x stakes - learned effort price); disposition learned
+from check payoff. Per-domain fast/slow validity weighted by feedback
+quality (kind vs wicked). Failure taxonomy detection/sustain/
+mindware/rationalization; rationalization discounts agreeing checks.
+Honesty gate forces check regardless of intuition validity.
+Test: fast validity A<B, check drive gap >0.2 per domain; conflict
+strong>weak; wicked feedback moves validity less; rat_risk rises;
+honesty gate blocks act_fast. 152 files, /status 152 keys.
