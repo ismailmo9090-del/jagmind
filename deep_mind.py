@@ -143,9 +143,25 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         add(w, f, a / max_act, why)
         if len(out) >= target:
             return out
-    prio = {"life":0,"feelings":1,"mind":2,"education":3,"health":4,
-            "nature":5,"business":6,"general":7}
-    fill = sorted(fill_nodes, key=lambda n: prio.get(n.get("field"),8))
+    # Fill must not be the same grounded seed words for every task
+    # (sleep/safety/love/...). Rank by field-match with what actually
+    # lit up, novelty, moderate connectivity, low visits, plus a
+    # deterministic jitter seeded by the lit words so different
+    # tasks draw different distant associates.
+    import hashlib
+    lit_fields = {field_of.get(w, "general") for _, w in lit}
+    seed = ",".join(sorted(w for _, w in lit)) or "cold"
+    def fill_key(n):
+        name = n["name"]
+        jitter = int(hashlib.md5((seed + "|" + name).encode())
+                     .hexdigest()[:6], 16) / 0xFFFFFF
+        score = (0.45 * (n.get("field") in lit_fields)
+                 + 0.25 * min(n.get("novelty", 0.5), 1.0)
+                 + 0.20 * min(n.get("connections", 0), 8) / 8
+                 - 0.15 * min(n.get("visits", 0), 20) / 20
+                 + 0.35 * jitter)
+        return -score
+    fill = sorted(fill_nodes, key=fill_key)
     for cap in (3, 6):  # cold memory fill, honest low strength
         for n in fill:
             f = n.get("field", "general")

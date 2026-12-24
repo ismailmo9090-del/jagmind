@@ -7,7 +7,7 @@ neighbours. Relations are extracted from lived text patterns
 """
 import math, re
 from collections import Counter, defaultdict
-from predict import words_of
+from predict import words_of, STOP as _PRED_STOP
 
 # Field priors for activation: everyday grounded concepts up,
 # news/world names down. Junk = proper names + world-news nodes.
@@ -17,6 +17,12 @@ FIELD_WEIGHT = {"life": 1.45, "feelings": 1.4, "education": 1.4,
                 "sport": 0.9, "tech": 0.9, "science": 1.0,
                 "world": 0.32, "name": 0.08}
 JUNK_FIELDS = {"name"}
+# Function/meta words carry no meaning; they must never become
+# associates or PPMI contexts (junk like "because", "variation").
+META_WORDS = {"variation","example","test","bench","sample","therefore",
+              "because","makes","helps","also","just","like","when"}
+def is_meta(word):
+    return word in META_WORDS or word in _PRED_STOP
 
 def field_weight(field):
     return FIELD_WEIGHT.get(field or "general", 1.0)
@@ -31,7 +37,7 @@ def build_ppmi(episodes_words, edges, window=4, top=48):
     co-occurrence; graph edges add weighted co-occurrence."""
     co = defaultdict(Counter); total = Counter(); pair_total = 0
     for words in episodes_words:
-        ws = [w for w in words if len(w) > 2]
+        ws = [w for w in words if len(w) > 2 and not is_meta(w)]
         for i, w in enumerate(ws):
             total[w] += 1
             for j in range(max(0, i - window), min(len(ws), i + window + 1)):
@@ -70,6 +76,8 @@ _PATTERNS = [
     ("cause", r"\b(\w[\w-]{2,})\b[^.]{0,40}?\b(?:because|since)\b[^.]{0,20}?\b(\w[\w-]{2,})\b"),
     ("cause", r"\b(\w[\w-]{2,})\b[^.]{0,30}?\b(?:leads to|causes|makes|helps|so that)\b[^.]{0,20}?\b(\w[\w-]{2,})\b"),
     ("cause", r"\b(\w[\w-]{2,})\b[^.]{0,30}?\btherefore\b[^.]{0,20}?\b(\w[\w-]{2,})\b"),
+    ("cause", r"\b(\w[\w-]{2,})\b[^.]{0,30}?\bso\b[^.]{0,20}?\b(\w[\w-]{2,})\b"),
+    ("cause", r"\bwhen\b[^.]{0,25}?\b(\w[\w-]{2,})\b[^.]{0,25}?\b(\w[\w-]{2,})\b"),
     ("similar", r"\b(\w[\w-]{2,})\b[^.]{0,20}?\b(?:like|similar to|same as)\b[^.]{0,15}?\b(\w[\w-]{2,})\b"),
     ("opposite", r"\b(\w[\w-]{2,})\b[^.]{0,20}?\b(?:but|unlike|instead of|rather than)\b[^.]{0,15}?\b(\w[\w-]{2,})\b"),
     ("part", r"\b(\w[\w-]{2,})\b[^.]{0,15}?\b(?:part of|inside|within)\b[^.]{0,15}?\b(\w[\w-]{2,})\b"),

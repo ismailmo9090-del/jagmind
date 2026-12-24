@@ -33,5 +33,18 @@ assert all(s["mechanism"] and s["why_it_works"] and s["first_step"]
            for s in inner["idea_skeletons"])
 assert inner["feelings_deep"]["needs"] and inner["warnings"]
 assert len(_json.dumps(r)) < 9000
+# meaning regression: direct associates recalled, meta words never
+# neighbours, different tasks draw different associates (no fixed fill)
+assert b["semantic_recall_at_5"] >= 0.75, b["semantic_recall_at_5"]
+assert b["junk_associate_rate"] == 0.0
+_sets=[set(v) for v in b["example_associates"].values()]
+_over=[len(_sets[i]&_sets[j]) for i in range(len(_sets))
+       for j in range(i+1,len(_sets))]
+assert sum(_over)/len(_over) <= 4.0, _over
+from meaning import extract_relations
+assert any(r[1]=="cause" for r in extract_relations(
+    "trust grows when people keep promises so friends feel safe"))
+print("meaning OK recall",b["semantic_recall_at_5"],
+      "assoc overlap",round(sum(_over)/len(_over),2))
 print("deep inner_state OK", len(_json.dumps(r)), "bytes")
 print("ALL OK")

@@ -28,6 +28,12 @@ def think_task_fast(mind, agent, task, gateway=None):
         pass
     graph=_timed(lambda: store.graph(300),5,{"nodes":[]}) or {"nodes":[]}
     field_of={n["name"]:n.get("field","general") for n in graph["nodes"]}
+    # Fan effect / specificity: hub words linked to everything carry
+    # little information about THIS task, so their gain is damped.
+    import math as _math
+    conn={n["name"]:n.get("connections",0) for n in graph["nodes"]}
+    def specificity(name):
+        return 1.0/_math.sqrt(1.0+conn.get(name,0)/6.0)
     # 1) graph spreading with path evidence, junk suppressed
     from deep_mind import VERBS
     seeds=[w for w in words if w not in VERBS]
@@ -43,7 +49,7 @@ def think_task_fast(mind, agent, task, gateway=None):
                     name=nb["name"]; wt=nb.get("weight",0.5)
                     f=field_of.get(name,nb.get("field","general"))
                     if is_junk(name,f): continue
-                    gain=a*min(wt,2)*0.35*field_weight(f)
+                    gain=a*min(wt,2)*0.35*field_weight(f)*specificity(name)
                     if gain>act.get(name,0)*0.5:
                         paths[name]=paths.get(w,[w])+[name]
                     nxt[name]=nxt.get(name,0)+gain
@@ -59,7 +65,7 @@ def think_task_fast(mind, agent, task, gateway=None):
     for name,sim in sem.items():
         f=field_of.get(name,"general")
         if is_junk(name,f): continue
-        act[name]=act.get(name,0)+sim*0.9*field_weight(f)
+        act[name]=act.get(name,0)+sim*0.9*field_weight(f)*specificity(name)
     lit=sorted(((round(a,3),w) for w,a in act.items()
                 if w not in seeds and w.rstrip("s") not in words
                 and w.isalpha() and len(w)>3

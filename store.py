@@ -366,17 +366,25 @@ class Store:
         return json.loads(r["vector"]) if r else {}
 
     def semantic_neighbours(self, word, k=8):
-        from meaning import cosine
+        """Blend second-order similarity (PPMI cosine: shared contexts)
+        with first-order association (direct PPMI of the pair).
+        Cosine alone misses direct associates whose contexts differ
+        (rain->water); direct alone misses true synonyms."""
+        from meaning import cosine, is_meta
         base = self.embedding(word)
         if not base:
             return []
+        peak = max(base.values()) or 1.0
         scored = []
         for r in self.db.execute("SELECT word,vector FROM embeddings"):
-            if r["word"] == word.lower():
+            cand = r["word"]
+            if cand == word.lower() or is_meta(cand):
                 continue
             sim = cosine(base, json.loads(r["vector"]))
-            if sim > 0.05:
-                scored.append((round(sim, 3), r["word"]))
+            direct = base.get(cand, 0.0) / peak
+            score = 0.6 * sim + 0.4 * direct
+            if score > 0.05:
+                scored.append((round(score, 3), cand))
         scored.sort(reverse=True)
         return [{"name": w, "similarity": s} for s, w in scored[:k]]
 
