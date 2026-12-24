@@ -565,3 +565,19 @@ thought chains; global downscale x0.97; weakest edges (<0.08)
 pruned and counted; REM phase recombines distant words from
 different recent thoughts with weak links; body budget restores.
 Test: faint link pruned after dream, summary reports counts.
+
+## Round 17 (2026-12-24): inner speech + metacognition
+
+Research: thinking moves from social speech to private to inner
+speech (Vygotsky); inner speech is dialogic (Fernyhough) --
+proposer and critic voices; metacognition monitors knowing
+(feeling-of-knowing, calibration), deciding check vs trust;
+overconfidence is measured, not introspected.
+
+Implemented (`metacog.py`, status `metacognition`): per-domain
+confidence calibration from scored predictions (stated vs actual,
+gap exposed); feeling-of-knowing from neighbour density/visits;
+inner dialogue where the critic objects only from measured signals
+(coherence, surprise, bias risk) and verdict gates action.
+Test: 0.9 stated vs 0.5 actual -> gap 0.4 detected; critic blocked
+low-coherence high-surprise proposal, passed clean one.
