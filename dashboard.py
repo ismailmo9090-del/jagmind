@@ -160,13 +160,14 @@ async function loadGraph(){{
  const lim=Math.min(900,240+knownWords.size*2);
  const g=await (await fetch('/graph?limit='+lim)).json();
  const totalNodes=g.total_nodes||g.nodes.length, totalEdges=g.total_edges||g.edges.length;
- growthTarget=1+Math.log10(1+totalNodes)*0.55+Math.log10(1+totalEdges)*0.35;
+ growthTarget=Math.min(1.9,1+Math.log10(1+totalNodes)*0.32+Math.log10(1+totalEdges)*0.2);
  const grew=lastTotals&&(totalNodes>lastTotals[0]||totalEdges>lastTotals[1]);
  lastTotals=[totalNodes,totalEdges];
  document.getElementById('growth').textContent=` Mind size: ${{totalNodes}} words · ${{totalEdges}} links — the network grows as it learns.`;
  while(group.children.length)group.remove(group.children[0]);
  meshes={{}};edgeLines=[];
- const R=90+Math.sqrt(totalNodes)*7+Math.sqrt(totalEdges)*2.2,pos={{}};
+ const R=Math.min(210,95+Math.sqrt(totalNodes)*4.2+Math.sqrt(totalEdges)*1.3),pos={{}};
+ window._fitZ=R*growthTarget*2.55;
  g.nodes.forEach((n,i)=>{{
    const t=Math.acos(1-2*(i+0.5)/g.nodes.length),p=Math.PI*(1+Math.sqrt(5))*i;
    pos[n.name]=new THREE.Vector3(R*Math.sin(t)*Math.cos(p),
@@ -234,8 +235,8 @@ addEventListener('pointerup',e=>{{
  if(drag&&!drag.moved){{const hit=pick(e);if(hit)inspect(hit.userData.name);}}
  drag=null;setTimeout(()=>autoRotate=true,6000);
 }});
-box.addEventListener('wheel',e=>{{e.preventDefault();
- camera.position.z=Math.min(620,Math.max(150,
+box.addEventListener('wheel',e=>{{e.preventDefault();window._userZoom=true;clearTimeout(window._zoomT);window._zoomT=setTimeout(()=>window._userZoom=false,8000);
+ camera.position.z=Math.min(1100,Math.max(170,
    camera.position.z*(e.deltaY<0?0.9:1.1)));}},{{passive:false}});
 const ray=new THREE.Raycaster();
 function pick(e){{
@@ -263,6 +264,8 @@ function hover(e){{
  if(autoRotate)group.rotation.y+=0.0016;
  const cur=group.scale.x,next=cur+(growthTarget-cur)*0.02;
  group.scale.setScalar(next);
+ if(window._fitZ&&!window._userZoom)
+   camera.position.z+=(window._fitZ-camera.position.z)*0.03;
  const now=performance.now();
  for(const m of Object.values(meshes)){{
    if(m.userData.born){{

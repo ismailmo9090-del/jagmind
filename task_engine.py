@@ -117,10 +117,62 @@ def think_task(mind, agent, task, gateway=None):
              else imagined)
     except Exception as e:
         step("imagine", f"skipped: {e}")
+
+    # 5b. Creative search (research-based): generate many, evaluate, select
+    # Remote associates: distant concepts in memory that could connect.
+    graph = mind.store.graph(900)
+    task_words = set(words_of(task))
+    fields = {}
+    good_fields = {"life","tech","mind","feelings","education","health",
+                   "business","art","world","nature","sport","science",
+                   "creator","general"}
+    for n in graph["nodes"]:
+        if n.get("field") in good_fields and n["name"].isalpha() \
+                and len(n["name"]) > 3 and n.get("visits", 0) > 0:
+            fields.setdefault(n["field"], []).append(n["name"])
+    remote = []
+    for f, names in fields.items():
+        far = [n for n in names if n not in task_words]
+        if far:
+            remote.append((f, far[len(far) // 2]))
+    remote = remote[:6]
+    step("remote-associates",
+         [f"{f}: {w}" for f, w in remote] or "memory still small")
+    # Bisociation: collide the task frame with an unrelated domain frame.
+    candidates = []
+    for f, w in remote[:4]:
+        candidates.append({
+            "idea": f"Treat this like a {f} problem: bring '{w}' into "
+                    f"'{pieces[0]}' and see what structure transfers.",
+            "source": "bisociation", "novelty": 0.85})
+    # Reformulation: invert + relax a constraint (insight research).
+    candidates.append({
+        "idea": f"Invert it: what would guarantee failure at "
+                f"'{pieces[0]}'? Do the opposite of each cause.",
+        "source": "inversion", "novelty": 0.7})
+    candidates.append({
+        "idea": "Drop the biggest assumed constraint and re-solve; "
+                "the constraint may be fixation, not reality.",
+        "source": "constraint-relax", "novelty": 0.75})
+    if dives:
+        candidates.append({"idea": dives[-1], "source": "sentence-dive",
+                           "novelty": 0.6})
+    if isinstance(imagined, dict) and imagined.get("thought"):
+        candidates.append({"idea": imagined["thought"],
+                           "source": "imagination", "novelty": 0.8})
+    # Evaluate: novelty x usefulness(task-word overlap) x feasibility
+    for cand in candidates:
+        overlap = len(task_words & set(words_of(cand["idea"])))
+        cand["usefulness"] = round(min(1.0, 0.35 + overlap * 0.18), 2)
+        cand["score"] = round(cand["novelty"] * cand["usefulness"], 3)
+    candidates.sort(key=lambda c: -c["score"])
+    step("generate-evaluate",
+         [f"{c['source']} score={c['score']}: {c['idea'][:110]}"
+          for c in candidates[:4]])
+    best = candidates[0] if candidates else None
     # 6. Judge + hand back something new
     feas = feasibility(words_of(task)[:6])
-    novel = (imagined.get("thought") if isinstance(imagined, dict)
-             else None) or (dives[-1] if dives else task)
+    novel = (best["idea"] if best else None) or task
     plan = [f"Start from the piece: {pieces[0]}",
             "Use the new connection the mind built, not the obvious route.",
             "Act in small steps, report each result back to /agent/report "
@@ -134,6 +186,8 @@ def think_task(mind, agent, task, gateway=None):
         "internet_found": found,
         "deep_dive": dives,
         "new_idea": novel,
+        "candidates": candidates,
+        "remote_associates": [f"{f}: {w}" for f, w in remote],
         "feasibility": feas,
         "plan_for_body": plan,
         "feelings": mind.feelings.express(),
