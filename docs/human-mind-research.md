@@ -2244,3 +2244,21 @@ restudy remainder 0.885; suppressed 0.169, part-set 0.170 < baseline
 0.5; output interference 0.5 -> 0.171; strong competitor 0.045 <
 weak 0.172; untrained all exactly 0.5.
 157 files, /status 157 keys.
+
+## Round 145 — Change / inattentional blindness (noticing.py)
+One noticing head, CB+IB features: delta/rate (gradual hides),
+disruption masking + competing-transient ratio (mudsplash), set
+similarity attended-minus-ignored, perceptual vs cognitive load
+separate learned features, occurrence expectancy per context,
+expertise as learned interaction free to stay ~0, post-find
+suppression (dissimilar second event), dwell as input never proof.
+Latency head on alternations; forecast-bias calibration per context
+(change-blindness blindness); miss decomposition by learned group
+contributions. Untrained p=0.5 exactly for every input; reversed
+labels reverse inequalities (learned, not hard-coded).
+Test: masking 0.187 < 0.786, reversed DB flips; gradual 0.084 <
+abrupt 0.889; set 0.941 > 0.055; load 0.040 < 0.964; post-find
+dissimilar 0.318 < none 0.896, similar 0.807; expectancy low-rate
+0.212 < high 0.724; latency 40.0 > 2.0 alternations; forecast bias
+0.9 calibrated to 0.0; expertise diff < 0.15 with no signal.
+158 files, /status 158 keys.
