@@ -831,4 +831,16 @@ _slate3 = _dm.build_associations(
     task_fields={"nature"}, act={"land": 0.12})
 assert [a["word"] for a in _slate3][:4] == [
     "crop", "agriculture", "harvest", "land"], _slate3
+# Memory routes are owner-gated as a set, and the dashboard/log
+# pages can actually present the key (sessionStorage, header).
+from dashboard import dashboard_html as _dh
+from agent_gateway import log_page as _lp
+assert "jagmind_owner_key" in _dh("JagMind", "t")
+assert "ofetch('/episodes" in _dh("JagMind", "t")
+assert "jagmind_owner_key" in _lp("JagMind")
+_api_src = open("api.py").read()
+for _route in ('"/recall"', '"/tasks"', '"/agent/log"', '"/agent/result"'):
+    _seg = _api_src.split(_route, 1)[1][:600]
+    assert "_owner_ok" in _seg or "_owner_presented" in _seg, _route
+print("owner-gate OK recall/tasks/log/result + dashboard key")
 print("ALL OK")

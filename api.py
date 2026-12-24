@@ -43,6 +43,11 @@ app = FastAPI(title=APP_NAME, description=APP_TAGLINE, version=VERSION,
 # owner sets JAGMIND_REQUIRE_KEY=1, but a presented wrong key is
 # always rejected, and owner-gated memory routes enforce
 # OWNER_KEY (constant-time, header or legacy ?key=) whenever set.
+# Memory-bearing routes are ALL owner-gated, not just /episodes:
+# /recall, /tasks and /agent/log quote lived episodes and agent
+# exchanges verbatim, and /agent/result job ids are sequential,
+# so any of them left open leaks the mind's memory to anyone who
+# knows the URL even after the owner sets OWNER_KEY.
 def _owner_ok(request, key=""):
     # gate semantics: no OWNER_KEY configured -> route stays open
     owner = os.environ.get("OWNER_KEY", "")
@@ -227,7 +232,9 @@ def episodes(request: Request, limit: int = 30, key: str = ""):
             "episodes": store.recent_episodes(max(1, min(limit, 200)))}
 
 @app.get("/recall")
-def recall(q: str = ""):
+def recall(request: Request, q: str = "", key: str = ""):
+    if not _owner_ok(request, key):
+        raise HTTPException(401, "owner key required for memories")
     return mind.recall(q)
 
 @app.post("/task")
@@ -235,7 +242,9 @@ def task(body: TaskIn):
     return {"task_id": store.add_task(body.text), "status": "pending"}
 
 @app.get("/tasks")
-def tasks():
+def tasks(request: Request, key: str = ""):
+    if not _owner_ok(request, key):
+        raise HTTPException(401, "owner key required for memories")
     return {"tasks": store.tasks()}
 
 @app.get("/processes")
@@ -330,7 +339,9 @@ def agent_report(body: ReportIn):
     return {"ok": True, "mind_says": "noted, I will remember this"}
 
 @app.get("/agent/log")
-def agent_log(limit: int = 100):
+def agent_log(request: Request, limit: int = 100, key: str = ""):
+    if not _owner_ok(request, key):
+        raise HTTPException(401, "owner key required for memories")
     return {"entries": gateway.entries(max(1, min(limit, 200)))}
 
 @app.get("/agent/log-page", response_class=HTMLResponse)
@@ -339,7 +350,15 @@ def agent_log_page():
 
 _jobs = {}; _job_seq = [0]
 @app.get("/agent/result")
-def agent_result(job: int = 0):
+def agent_result(request: Request, job: int = 0, key: str = ""):
+    # Job ids are sequential and results quote the task verbatim:
+    # once OWNER_KEY is set, polling needs the owner key or a
+    # connected agent's own key. Keyless legacy polling keeps
+    # working only while no OWNER_KEY is configured.
+    if os.environ.get("OWNER_KEY") and not _owner_presented(request, key) \
+            and not store.verify_agent_key(
+                request.headers.get("x-api-key", "")):
+        raise HTTPException(401, "owner or agent key required")
     return _jobs.get(job) or {"error": "unknown job", "jobs": list(_jobs)[-5:]}
 
 @app.get("/agent/task")

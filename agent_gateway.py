@@ -64,8 +64,17 @@ Auto-refreshes every 3 seconds.</div>
 <div id="log">Loading…</div>
 <script>
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}}[c]));
+const OWNER_KEY=(()=>{{try{{const q=new URLSearchParams(location.search).get('key');
+ if(q){{sessionStorage.setItem('jagmind_owner_key',q);
+  history.replaceState(null,'',location.pathname);}}
+ return sessionStorage.getItem('jagmind_owner_key')||'';}}catch(e){{return '';}}}})();
 async function load(){{
-  const r = await fetch('/agent/log'); const d = await r.json();
+  const r = await fetch('/agent/log',
+   {{headers:OWNER_KEY?{{'x-owner-key':OWNER_KEY}}:{{}}}});
+  const d = await r.json();
+  if(!d.entries){{document.getElementById('log').innerHTML=
+   '<div class="card">Exchange log is owner-locked — open this page once with ?key=OWNER_KEY.</div>';
+   return;}}
   document.getElementById('log').innerHTML = d.entries.map(e => `
    <div class="card"><div class="meta">#${{e.id}} · ${{new Date(e.ts*1000).toLocaleTimeString()}}
    · agent: <b>${{esc(e.agent)}}</b> · ${{esc(e.kind)}} · ${{esc(e.direction)}}</div>

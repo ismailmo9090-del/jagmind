@@ -135,6 +135,15 @@ document.getElementById('legend').innerHTML=Object.keys(HEX).slice(0,10)
  .map(k=>`<span><i style="background:${{HEX[k]}}"></i>${{k}}</span>`).join('');
 const fmt=ts=>ts?new Date(ts*1000).toLocaleString():'never';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}}[c]));
+/* Owner key: open /dashboard?key=OWNER_KEY once; it moves to
+   sessionStorage and out of the URL, then rides as a header on
+   memory routes (/episodes, /recall) which 401 without it once
+   OWNER_KEY is set on the server. */
+const OWNER_KEY=(()=>{{try{{const q=new URLSearchParams(location.search).get('key');
+ if(q){{sessionStorage.setItem('jagmind_owner_key',q);
+  history.replaceState(null,'',location.pathname);}}
+ return sessionStorage.getItem('jagmind_owner_key')||'';}}catch(e){{return '';}}}})();
+const ofetch=u=>fetch(u,{{headers:OWNER_KEY?{{'x-owner-key':OWNER_KEY}}:{{}}}});
 
 /* ---------- true 3D scene ---------- */
 const box=document.getElementById('scene'), tip=document.getElementById('tooltip');
@@ -288,8 +297,9 @@ function searchWord(){{
 }}
 async function askRecall(){{
  const q=document.getElementById('recallq').value.trim();if(!q)return;
- const r=await (await fetch('/recall?q='+encodeURIComponent(q))).json();
+ const r=await (await ofetch('/recall?q='+encodeURIComponent(q))).json();
  const el=document.getElementById('recallout');el.style.display='block';
+ if(!r.memories){{el.innerHTML='<div class="meta">Memories are owner-locked — open this page once with ?key=OWNER_KEY.</div>';return;}}
  el.innerHTML='<b>'+esc(r.answer)+'</b>'+r.memories.slice(1).map(m=>
   `<div class="item"><span class="src">${{esc(m.source)}}</span>${{esc(m.text)}}
    <div class="meta">${{fmt(m.ts)}}</div></div>`).join('');
@@ -334,8 +344,8 @@ async function refresh(){{
    `<div class="item"><span class="src">${{esc(k)}}</span>
     ${{esc(v.doing)}}<div class="meta">${{v.beats}} beats · since ${{fmt(v.since)}}</div></div>`
   ).join('');
- const ep=await (await fetch('/episodes?limit=14')).json();
- document.getElementById('episodes').innerHTML=ep.episodes.length?
+ const ep=await (await ofetch('/episodes?limit=14')).json();
+ document.getElementById('episodes').innerHTML=!ep.episodes? '<div class="meta">Memories are owner-locked — open this page once with ?key=OWNER_KEY.</div>' :ep.episodes.length?
   ep.episodes.map(m=>
    `<div class="item"><span class="src">${{esc(m.source)}}</span>${{esc(m.text)}}
     <div class="meta">seen ${{fmt(m.ts)}}${{m.person?' · with '+esc(m.person):''}}</div></div>`).join('')

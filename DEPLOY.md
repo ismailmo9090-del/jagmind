@@ -44,3 +44,15 @@ Without this, every redeploy wipes what the mind learned.
    the table has RLS on with no public policies.
 5. Redeploy. Logs should show `[persistence] memory restored` on
    later restarts and `[persistence] snapshot saved` every few minutes.
+
+## Owner key (lock the memories)
+Until `OWNER_KEY` is set in the Render environment, anyone who knows
+the URL can read the mind's memories (`/episodes`, `/recall`,
+`/agent/log`, `/tasks`, `/life-story`, sequential `/agent/result`).
+Set `OWNER_KEY` to a long random value in Render -> Environment and
+redeploy: those routes then return 401 without the key (agents may
+still poll `/agent/result` with their own `X-API-Key` from
+`/connect`). To see memories on the dashboard afterwards, open
+`/dashboard?key=YOUR_OWNER_KEY` once — the key moves into
+sessionStorage, leaves the URL, and is sent as a header. Same for
+`/agent/log-page?key=YOUR_OWNER_KEY`.
