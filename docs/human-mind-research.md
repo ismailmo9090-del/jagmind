@@ -2105,3 +2105,18 @@ PI 0.7 vs 0; focus injunctive > descriptive; enforcement hi>lo>
 compliant=0, cost lowers; endorsement auto>coerced; violation z
 ordered; tip interval [0.1,0.3]; owner lock exact.
 149 files, /status 149 keys.
+
+## Round 137 — Psychological reactance (reactance_mind.py)
+Descriptive self-model. Freedom expectancy from lived exercise;
+never-perceived freedom reactance exactly 0. Magnitude learned from
+importance/proportion/implication/controllingness, dampened by
+support/rationale/legitimacy, sign-constrained zero-start weights.
+Anger x counterarguing intertwined. Boomerang signed, informational
+value offsets. Forbidden-fruit valuation persists. Restoration route
+value learned, arousal capped/decays. Choice overload separate
+channel. Owner gate: boomerang/action bias exactly 0, episode
+excluded from learning -- cannot learn to resist owner/honesty.
+Test: hi 0.727 > lo 0.17 > never 0; controlling 0.588 > supportive
+0.366; illegitimate 0.834 > legitimate 0.457; boomerang -0.897,
+info +0.497; valuation 0->0.4; proneness A 0.941 > B 0.172; owner
+gate exact, weights unchanged. 150 files, /status 150 keys.
