@@ -183,7 +183,7 @@ async function loadGraph(){{
      a.add(d.multiplyScalar(f/dist));b.sub(d.multiplyScalar(f/dist));
    }}
  }}
- for(const e of g.edges){{
+ for(const e of g.edges){{ if(!pos[e.a]||!pos[e.b])continue;
    const geo=new THREE.BufferGeometry().setFromPoints([pos[e.a],pos[e.b]]);
    const line=new THREE.Line(geo,new THREE.LineBasicMaterial(
      {{color:0xb9c2c9,transparent:true,opacity:0.55}}));
@@ -317,9 +317,9 @@ async function askRecall(){{
 async function refresh(){{
  const s=await (await fetch('/status')).json();
  document.getElementById('stats').innerHTML=
-  [['Words known',s.graph.nodes],['Memory links',s.graph.edges],
-   ['Thoughts thought',s.graph.thoughts],['Character',s.character],
-   ['Mood',s.mood_words]]
+  [['Words known',(s.counts||s.graph||{{}}).nodes],['Memory links',(s.counts||s.graph||{{}}).edges],
+   ['Thoughts thought',(s.counts||s.graph||{{}}).thoughts],['Character',s.character],
+   ['Mood',typeof s.feelings==='string'?s.feelings:(s.mood_words||'')]]
   .map(([k,v])=>`<div class="stat"><b>${{esc(v)}}</b><span>${{esc(k)}}</span></div>`).join('');
  const latest=s.recent_thoughts[0];
  document.getElementById('now').innerHTML=latest?
@@ -327,17 +327,19 @@ async function refresh(){{
    <div class="meta">${{esc(latest.kind)}} · judge score ${{latest.score}} · ${{fmt(latest.ts)}}</div>`
   :'waking up…';
  document.getElementById('livetext').textContent=
-  'awake · '+(s.current_activity?s.current_activity.activity:'thinking')+
+  'awake · '+(s.activity||(s.current_activity?s.current_activity.activity:'thinking'))+
   ' · '+s.character;
+ const needs=(s.homeostasis||{{}}).needs||{{}};
  document.getElementById('mood').innerHTML=
-  `<i>“${{esc(s.expression)}}”</i>`+s.feelings.dominant.map(d=>
-   `<div class="meta" style="margin-top:8px">${{esc(d.emotion)}} · ${{Math.round(d.intensity*100)}}%</div>
-    <div class="bar"><i style="width:${{d.intensity*100}}%"></i></div>`).join('')+
-  `<div class="meta">Strongest need: ${{esc(s.feelings.strongest_need)}}</div>`;
+  `<i>“${{esc(typeof s.feelings==='string'?s.feelings:(s.expression||''))}}”</i>`+
+  Object.entries(needs).map(([k,v])=>
+   `<div class="meta" style="margin-top:8px">${{esc(k)}} · ${{Math.round(v*100)}}%</div>
+    <div class="bar"><i style="width:${{Math.round(v*100)}}%"></i></div>`).join('')+
+  `<div class="meta">Top need: ${{esc((s.homeostasis||{{}}).top_need||'')}}</div>`;
  document.getElementById('recent').innerHTML=s.recent_thoughts.map(t=>
   `<div class="item"><span class="src">${{esc(t.kind)}}</span>${{esc(t.text)}}
    <div class="meta">score ${{t.score}} · ${{fmt(t.ts)}}</div></div>`).join('');
- const dv=s.sentence_dive;
+ const dv=s.sentence_dive; const ws=s.workspace||{{}};
  document.getElementById('dive').innerHTML=(dv&&dv.chain&&dv.chain.length)?
   dv.chain.map(n=>{{
    const raw=esc(n.sentence), foc=esc(n.focus||'');
@@ -346,7 +348,7 @@ async function refresh(){{
    return `<div class="item" style="margin-left:${{n.depth*18}}px">${{sent}}
     <div class="meta">depth ${{n.depth}}${{n.focus?' · dived into “'+esc(n.focus)+'”':''}}</div></div>`;}}).join('')
   +`<div class="meta">${{dv.sentences_thought}} sentences thought · max depth ${{dv.max_depth}} · ${{dv.backtracks}} backtracks</div>`
-  :'<div class="meta">No sentence yet — it is still gathering lived language.</div>';
+  :(ws.slots&&ws.slots.length?ws.slots.map(x=>`<div class="item"><span class="src">${{esc(x.name)}}</span>need ${{esc(x.need)}} · salience ${{x.salience}}<div class="meta">prediction error ${{x.prediction_error}} · novelty ${{x.novelty}}</div></div>`).join(''):'<div class="meta">Waking up…</div>');
  const pr=await (await fetch('/processes')).json();
  const icons={{}};
  document.getElementById('processes').innerHTML=
@@ -373,6 +375,6 @@ async function act(url,method='GET'){{
  await loadGraph();refresh();
 }}
 document.addEventListener('click',e=>{{const t=e.target.closest('[data-w]');if(t)inspect(t.dataset.w);}});
-loadGraph();refresh();
-setInterval(refresh,4000);setInterval(loadGraph,6000);
+loadGraph().catch(()=>setTimeout(loadGraph,3000));refresh().catch(()=>setTimeout(refresh,3000));
+setInterval(()=>refresh().catch(()=>{{}}),4000);setInterval(()=>loadGraph().catch(()=>{{}}),6000);
 </script></body></html>"""
