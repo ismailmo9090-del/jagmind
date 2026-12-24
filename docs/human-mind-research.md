@@ -1705,3 +1705,29 @@ non-reactivity; detection-latency skill credited to self-caught noticing;
 state decays toward trait not zero, slow trait conversion; dose overload
 at high arousal accumulates adverse channel, graded practice decays it.
 felt_experience=False. Duplicate gratitude/awe stream ignored (Round 75).
+
+## Round 116 — Person recognition (person_recognition.py)
+Identity resolution upstream of attribution/mentalizing, opaque numeric
+vectors only, biometric_identification=False, centroid+variance only,
+never raw exemplars. Featural/configural channels separate with learned
+inversion discount (margin 0 -> 3.41 after inverted training); face-space
+density; voice channel + learned congruence (margin 3.15 vs 0);
+familiarity vs recollection dissociate (context moves recollection only);
+name single arbitrary link vs semantic associative support (Baker-baker);
+drift robustness learned with positive-only credit (wrong-candidate
+penalty confounded it with enrolment count — fixed in testing); uncanny
+eeriness from realism inconsistency, zero-start; recognize() takes no
+cohort, audit measure-only; ability profile as measured parameters.
+
+## Round 117 — Learning science / study scheduling (study_mind.py)
+Per-item power-law forgetting in log space, u/v learned from recall
+outcomes, no imported scheduler constants. Study features credited
+causally from next recall via backprop through stability deposit;
+desirable-difficulty gate deposit=(w.phi)(1-R) — spaced retrieval u >
+massed, due interval expands only if u grows. Interleave-vs-block sign
+learned (opposite lived data -> opposite plan order); expertise reversal
+read off guidance marginals (worked helps novice > expert after training,
+exactly 0 before evidence); feedback-delay slope learned; dual coding as
+min(verbal,visual); TAP process cosine; fluency/JOL debiasing learned;
+load-budgeted planner. ts=0 falsy bug caught in testing (last_t=0 read as
+missing); v/deposit capped for numeric sanity.
