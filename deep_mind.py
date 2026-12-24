@@ -562,7 +562,14 @@ def _is_book_rel(r):
 # repeating it twice) scored as book-relation structure, and
 # antique --manner--> shop headed the relations list. They stay
 # in the graph for activation; they never count as structure.
-VAGUE_RELS = {"related", "context", "derived", "manner"}
+VAGUE_RELS = {"related", "context", "derived", "manner",
+              "isa", "kind"}
+# Category links join them: customer --isa--> consumer headed a
+# live tea-shop answer as the top idea ("Use 'customer' as a
+# kind of 'consumer' for customers", scored book-relation
+# grounded). Classification names what a thing is; it transfers
+# no mechanism, and beside the task word it is a synonym echo.
+# isa stays in the graph for activation; never structure.
 # How much mechanism a relation type actually specifies, best
 # first: a cause/block/requirement transfers; a category label
 # (isa) barely does. Within lived/book, specific beats generic

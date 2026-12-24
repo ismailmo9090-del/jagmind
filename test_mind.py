@@ -602,7 +602,24 @@ _mixed = _vague + [{"a": "cashier", "rel": "location", "b": "shop",
                    {"a": "bakery", "rel": "isa", "b": "shop",
                     "evidence": "conceptnet:bakery", "weight": 9}]
 assert [r["rel"] for r in _usable_rels("shop", _mixed)] == \
-    ["location", "isa"], _usable_rels("shop", _mixed)
+    ["location"], _usable_rels("shop", _mixed)
+# category links are classification, not mechanism: customer
+# --isa--> consumer was the top live tea-shop idea. isa-only
+# means honest field prior, never a "kind of" core.
+_isa_only = [{"a": "customer", "rel": "isa", "b": "consumer",
+              "evidence": "conceptnet:customer", "weight": 9}]
+assert _usable_rels("consumer", _isa_only) == []
+assert not is_structure_rel(_isa_only[0])
+_sk_isa = idea_skeletons(
+    "get customers", ["customers"], _root,
+    [{"word": "consumer", "field": "business", "strength": 0.9,
+      "why": "lit"}] + _assoc, [], {"consumer": _isa_only})
+assert not any("kind of" in x["core_concept"] for x in _sk_isa), \
+    _sk_isa
+assert all(x["structure_source"] == "field-prior"
+           for x in _sk_isa if x["method"] == "bisociation"
+           and "consumer" in x["core_concept"]), _sk_isa
+print("category relation honesty OK")
 _assoc_vague = [{"word": "market", "field": "business",
                  "strength": 0.9, "why": "lit"}] + _assoc
 _sk_vague = idea_skeletons("get customers", ["customers"], _root,

@@ -335,6 +335,20 @@ def think_task_fast(mind, agent, task, gateway=None):
         return n
     weak |= {w for _, w in lit if w not in FIELD_LEXICON
              and any(_prefix(w, t) >= 7 for t in words)}
+    # Synonym echo is not association either: consumer slated
+    # beside a customers task purely as its category twin
+    # (customer --isa--> consumer), crowding lived welcome/
+    # regulars out of the slate. A word whose link to a task
+    # word is isa/kind/similar restates the task; it may fill a
+    # short tail, never lead. Seed vocabulary is exempt --
+    # trust beside customers is earned, not a twin.
+    _task_forms = set(words) | {w + "s" for w in words} \
+        | {w.rstrip("s") for w in words}
+    weak |= {w for _, w in lit if w not in SEED_WORDS and any(
+        r.get("rel") in ("isa", "kind", "similar")
+        and (r.get("a") if r.get("b") == w else r.get("b"))
+        in _task_forms
+        for r in rel_by_word.get(w) or [])}
     associations=deep_mind.build_associations(
         lit,graph["nodes"],field_of,rel_by_word,paths,sem_from,target=8,
         grounded_of=grounded_of,task_fields=task_fields,
