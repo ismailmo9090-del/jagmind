@@ -2282,3 +2282,24 @@ A +0.80 vs B -0.53 identical probe; reservation [0.4,0.6] ZOPA
 unknown -> known-present; honesty refusals; concession trend 0.5
 with fresh scores 0.
 159 files, /status 159 keys.
+
+## Round 147 — Performance/error monitoring (performance_monitor.py)
+Trial-level monitor: detection (learned, cold 0.5), pre-feedback
+awareness probe (rejected after resolve), adjustment vector
+(threshold/drift/inhibit/switch/sample/revisit) with signs learned
+per context from whether applied adjustments paid net advantage --
+slowing or speeding each earn their sign, error-cause features
+interact. Feedback credit scales with information gain
+|error-awareness| (redundancy), delay/reliability discounted; value
+updates via prediction error (hypercorrection emerges). Correction
+binding toward verified retention. Unresolved traces: adaptive
+revisits shrink, information-free dwell grows rumination load only.
+Prev-conflict competes with repetition features. No ERN/Pe or
+consciousness claim.
+Test: cold vector exactly 0, detection 0.5; threshold learned
++0.336 in slowing-pays context vs -0.736 speeding-pays, same error
+signal; detection 0.937 high-conflict vs 0.073 low; info_gain aware
+0.05 < unaware 0.95 with smaller value update; correction strength
+0.5, erroneous value < correction value; rumination strictly grows
+0.75->3.75 unresolved unchanged, adaptive revisit unresolved -> 0.
+160 files, /status 160 keys.
