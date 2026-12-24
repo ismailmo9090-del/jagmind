@@ -763,3 +763,28 @@ intentions firing by focal cue or due time (no refire), discounted
 value with scene-vividness reducing effective k.
 Test: eventful interval subjectively longer, focal intention fired
 once, vivid scene raised delayed value.
+
+## Round 28 (2026-12-24): moral cognition
+
+Research: dual-process moral judgment (Greene), plural concerns,
+empathy distorts allocation, intent vs outcome separate jobs,
+harm aversion learned (Crockett), guilt repairs vs shame hides.
+
+Implemented (`moral.py`, status `moral`): hard veto layer for
+lie/cheat/deceive above all utility; fast appraisal with
+personalness conflict alarm; blind allocation guard against
+empathy bias; guilt + repair queue decaying only after repair;
+moral weights learned from feedback. Test: veto held at huge
+benefit, blind allocation chose need over attachment.
+
+## Round 29 (2026-12-24): aesthetics
+
+Research: processing fluency (Reber), mere exposure inverted-U,
+novelty optimum, error-resolution reward (Van de Cruys), peak
+shift, awe as vastness+accommodation (Keltner).
+
+Implemented (`aesthetics.py`, status `aesthetics`): separate
+pleasure/interest/awe/dread channels, exposure satiation curve,
+learned novelty/complexity optimum moved by revealed preference.
+Test: familiar wins pleasure, novel-resolvable wins interest,
+optimum shifted with rewarded dwell.
