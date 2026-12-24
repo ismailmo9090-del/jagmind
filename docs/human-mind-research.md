@@ -3284,3 +3284,37 @@ untrained head/context stayed cold, choice probability rose 0.5 to
 0.743 for the integral-dominated option as lived choices taught it,
 learned log-duration weight near zero (-0.010). 190 Python files,
 /status 190 keys.
+
+## Round 178 - Scarcity, tunnelling and bandwidth tax (effects learned)
+
+Scarcity theory proposes attentional reallocation: focus dividend
+inside the tunnel, tunnelling neglect outside, bandwidth tax, slack
+as shock buffer, juggling, borrowing from the future, and possibly
+more consistent valuation through trade-off thinking. Evidence is
+mixed: the bandwidth effect is contested in reanalysis, a payday
+study found present bias without cognitive differences, cue
+meta-analysis is small and inconclusive, and a 2026 reanalysis shows
+headline tunnelling patterns can arise from task structure,
+diminishing returns and opportunity base rates. Borrowing can be a
+constrained optimum; overborrowing is ex-post net value only. Money
+and time are partial parallels, so cross-resource transfer is
+learned, never assumed. Audit: no resource-relative gap accounting,
+capture allocation, inside/outside dissociation, juggling dynamics
+or borrowing obligation ledger existed.
+
+Implemented scarcity_mind.py (scar_*): gap/slack/cover accounting per
+opaque resource, attention shares starting exactly uniform with
+capture learned from observed allocation, separate zero-start heads
+for inside, outside and probe performance plus error, borrow
+propensity, borrow net value, valuation consistency and intervention
+delta, structural rival features (position, opportunities), juggling
+operators (switch rate, open count, revisit gap, patch rate),
+borrowing repayment/future-gap accounting, checkpoint-gap feature,
+owner caps/forbidden overriding learned predictions. No bandwidth
+tank variable exists; tax is only a testable probe prediction. No
+felt scarcity, people never ranked. Test: cold shares exactly thirds
+and predictions 0, gap/slack/cover arithmetic, repayment and future
+gap accounting with cold borrow 0.5, juggling operators, learned
+capture shares 0.99 versus 0.007, inside +0.4 outside -0.4 probe
+exactly 0 (no forced tax), owner forbidden blocked borrowing and
+interventions. 191 Python files, /status 191 keys.
