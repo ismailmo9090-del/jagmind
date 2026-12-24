@@ -3639,3 +3639,43 @@ alone; observer known 0.056 > unknown -0.027; asymmetry 0.264; false
 consensus 0.288; prospective -0.275, paradox gap 0.596; owner-directive
 left predictions exactly unchanged, lock capped exactly. 200 Python
 files, /status 200 keys.
+
+## Round 188 — Hindsight + outcome bias (hindsight_mind.py, hind_)
+
+Research: three separable components never pooled (Roese & Vohs;
+Blank et al.; Nestler dissociations) — memory distortion, inevitability,
+foreseeability — plus outcome bias (Baron & Hershey; Brownback & Kuhn
+bad-luck punishment despite observable effort). Meta d~0.39, close
+replications 0.40-0.60, one preregistered attempt ~0.12: direction
+robust, size heterogeneous. Surprise/valence/expertise contested and
+sign-free; consider-the-opposite best-supported debias but can backfire
+via generation ease; warnings weak; accountability timing matters.
+Outcome information is legitimately informative when ex-ante information
+is incomplete, so completeness/effort-observability are recorded and
+luck weight learned conditional on them. Audit: reconstruct (gist),
+false_memory (presented-item provenance), bias (foresight calibration),
+retrospective (remembered utility), attribution (foreseeability as
+preset input to blame), verify/reliance/metamemory — none stored a
+pre-outcome probability against a separate post-outcome recollection,
+nor paired blind vs outcome-known evaluation.
+
+Implementation: forecasts INSERT-only (conflicting re-registration
+raises, recollection is always a new row), sequence order forecast <
+outcome < recall/eval enforced with contaminated episodes stored never
+trained, record-shown recalls never train memory head, first valid
+recall per (forecast, head) only, owner-directive never trains and
+owner evaluation returned exactly. Four zero-start sign-free heads
+predicting shift/difference; cold exactly 0.0. Identities exported in
+audit (recorded p0, y, luck, brier, headroom, every recall) so a
+flattering recollection cannot hide the prior. Identifiability:
+luck = s*headroom and surprise = headroom are one number in binary
+designs, single honestly named feature; grouped contributions only.
+No manipulation API; felt=False, descriptive_only=True.
+
+Test (fresh DB): cold 0.0 all heads; memory head consider-opposite
+contrast learned 0.226 vs 0.134; inevitability contrast 0.010
+(dissociation, < 1/3 of memory contrast); foreseeability ease contrast
+0.174 vs 0.006; outcome evaluation moved with luck at fixed neutral
+process +0.165 vs -0.170; prior rewrite raised and audit kept original
+p0; out-of-order, record-shown and owner episodes left weights
+bit-identical; owner eval exact. 201 Python files, /status 201 keys.
