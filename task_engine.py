@@ -27,7 +27,8 @@ def think_task_fast(mind, agent, task, gateway=None):
         stale = store.episode_count() - int(
             store.get_state("embeddings_episodes", 0) or 0)
         if words and store.episode_count() > 0 and (
-                not store.embedding(words[0]) or stale >= 3):
+                not store.embedding(words[0]) or stale >= 3
+                or int(store.get_state("embeddings_version", 0) or 0) < 2):
             _timed(store.rebuild_embeddings, 4, None)
     except Exception:
         pass
@@ -55,9 +56,13 @@ def think_task_fast(mind, agent, task, gateway=None):
         for hop in range(2):
             nxt=dict(act)
             for w,a in list(act.items()):
-                if a<0.12: continue
+                if a<0.12 or not is_concept(w): continue
                 for nb in store.neighbours(w)[:14]:
                     name=nb["name"]; wt=nb.get("weight",0.5)
+                    # never traverse through a modifier/verb node:
+                    # confidence -> low -> budget re-bridged domains
+                    # even after seeding was concept-only.
+                    if not is_concept(name): continue
                     f=field_of.get(name,nb.get("field","general"))
                     if is_junk(name,f): continue
                     gain=a*min(wt,2)*0.35*field_weight(f)*specificity(name)
@@ -75,6 +80,7 @@ def think_task_fast(mind, agent, task, gateway=None):
     for w in words:
         if w in VERBS or not is_concept(w): continue
         for nb in _timed(lambda w=w: store.semantic_neighbours(w,8),3,[]) or []:
+            if not is_concept(nb["name"]): continue
             if nb["similarity"]>sem.get(nb["name"],0):
                 sem[nb["name"]]=nb["similarity"]; sem_from[nb["name"]]=w
     for name,sim in sem.items():

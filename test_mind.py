@@ -134,6 +134,8 @@ for _t in ("grow a small tea shop with low budget and regular customers",
            "tea shop customers return when welcome feels warm",
            "warm welcome brings regular customers to a tea shop"):
     think_task_fast(_mx, "test", _t)
+_mx.store.link("confidence", "low", 2.0)  # traversal bridge
+_mx.store.link("low", "budget", 2.0); _mx.store.link("low", "shop", 2.0)
 _ex = think_task_fast(_mx, "test",
                       "help a student prepare for an exam with low confidence")
 _exw = [a["word"] for a in _ex["inner_state"]["associations"]]

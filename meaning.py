@@ -200,16 +200,22 @@ def is_grounded(name, field, support=0, visits=0, connections=0):
 def build_ppmi(episodes_words, edges, window=4, top=48):
     """PPMI vectors: word -> {context: ppmi}. Episodes give sentence
     co-occurrence; graph edges add weighted co-occurrence."""
+    # Modifier/verb words are never context dimensions: "low" in
+    # low-confidence and low-budget made confidence similar to shop.
+    # They keep their own vectors over concept contexts (music ->
+    # calms still recalls via shared people/rest), they just cannot
+    # be the shared context that bridges two domains.
     co = defaultdict(Counter); total = Counter(); pair_total = 0
     for words in episodes_words:
         ws = [w for w in words if len(w) > 2 and not is_meta(w)]
         for i, w in enumerate(ws):
             total[w] += 1
             for j in range(max(0, i - window), min(len(ws), i + window + 1)):
-                if i != j and ws[j] != w:
+                if i != j and ws[j] != w and is_concept(ws[j]):
                     co[w][ws[j]] += 1; pair_total += 1
     for a, b, wt in edges:
-        co[a][b] += wt; co[b][a] += wt
+        if is_concept(b): co[a][b] += wt
+        if is_concept(a): co[b][a] += wt
         total[a] += wt; total[b] += wt; pair_total += 2 * wt
     if not pair_total:
         return {}
