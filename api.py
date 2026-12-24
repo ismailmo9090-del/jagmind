@@ -1,72 +1,69 @@
-"""FastAPI door: any agent connects here and gets a mind."""
-import asyncio, random, secrets, time
+"""FastAPI door: any agent connects here and gets a mind.
+Routes backward compatible; payloads may gain fields."""
+import os, secrets, threading, time
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
-
-from config import APP_NAME, APP_TAGLINE, VERSION
+from config import APP_NAME, APP_TAGLINE, VERSION, DB_PATH as _DB
 from store import Store
-from mind import Mind, CHARACTERS
+from mind import Mind
+from character import CHARACTERS
 from senses import run_sense, SENSES
 from dashboard import dashboard_html
 from agent_gateway import Gateway, log_page
-from task_engine import think_task, think_task_fast
-
+from task_engine import think_task_fast
 from persistence import restore, save as _snap_save, start_autosave
-from config import DB_PATH as _DB
+
 restore(_DB)
 store = Store()
 start_autosave(store.db_path, every=60)
 mind = Mind(store)
-gateway = Gateway(store.db_path)
+gateway = Gateway(store.db)
 store.set_state("awake_since", time.time())
-_sense_index = 0
-
 
 @asynccontextmanager
 async def lifespan(app):
-    # Six parallel streams: thinking, seeing, hearing, feeling,
-    # working, consolidating — all at once, none waiting.
     from parallel import start_parallel
-    start_parallel(mind, run_sense, [s.__name__.replace("sense_", "")
-                                     for s in SENSES])
+    start_parallel(mind)
     yield
-
 
 app = FastAPI(title=APP_NAME, description=APP_TAGLINE, version=VERSION,
               lifespan=lifespan)
 
-
 class ConnectIn(BaseModel):
-    name: str
-    role: str = "assistant"
-    field: str = "general"
+    name: str; role: str = "assistant"; field: str = "general"
     character: str = "friend"
-
-
 class ObserveIn(BaseModel):
-    text: str
-    person: str | None = None
-    source: str = 'agent'
-
-
+    text: str; person: str | None = None; source: str = "agent"
 class CharacterIn(BaseModel):
-    character: str
-    agent_id: int | None = None
-
-
+    character: str; agent_id: int | None = None
 class FeedbackIn(BaseModel):
-    thought: str
-    worked: bool
-    note: str = ""
-
+    thought: str; worked: bool; note: str = ""
+class TaskIn(BaseModel):
+    text: str
+class AgentTaskIn(BaseModel):
+    agent: str = "agent"; task: str
+class AskIn(BaseModel):
+    agent: str = "agent"; question: str; context: str = ""
+class ReportIn(BaseModel):
+    agent: str = "agent"; power: str = ""; result: str = ""
+    worked: bool = True
+class RegisterIn(BaseModel):
+    name: str; tools: list = []; permissions: list = []
+class CtrlTaskIn(BaseModel):
+    agent: str; goal: str; budget_steps: int = 10
+class AuthorizeIn(BaseModel):
+    tool: str; action: str; irreversible: bool = False
+class StepIn(BaseModel):
+    tool: str; summary: str; ok: bool = True
+class ClaimIn(BaseModel):
+    evidence: str = ""
 
 @app.get("/")
 def root():
     return {"name": APP_NAME, "tagline": APP_TAGLINE, "version": VERSION,
             "dashboard": "/dashboard", "docs": "/docs"}
-
 
 @app.post("/connect")
 def connect(body: ConnectIn):
@@ -77,287 +74,193 @@ def connect(body: ConnectIn):
                                body.character, key)
     mind.set_character(body.character)
     mind.observe(f"{body.name} connected as {body.role} in {body.field}",
-                 person=body.name)
-    return {"agent_id": agent_id, "api_key": key, "mind": APP_NAME,
-            "character": body.character,
-            "message": f"{APP_NAME} is awake and fitted to you, {body.name}. "
-                       f"I will keep thinking while you sleep."}
-
+                 person=body.name, source="connect")
+    return {"agent_id": agent_id, "api_key": key,
+            "character": body.character, "mind": APP_NAME}
 
 @app.post("/observe")
 def observe(body: ObserveIn):
-    return mind.observe(body.text, person=body.person,
-                        source=getattr(body, 'source', 'agent'))
-
+    return mind.observe(body.text, person=body.person, source=body.source)
 
 @app.get("/think")
-def think(seed: str | None = None, steps: int = 12):
-    return mind.wander(seed=seed, steps=steps)
-
+def think(seed: str = "", steps: int = 5):
+    return mind.wander(seed=seed or None, steps=steps)
 
 @app.get("/own-thought")
 def own_thought():
-    """A thought nobody prompted: trigger comes from inside the mind."""
     return mind.own_thought()
-
 
 @app.get("/sentence-dive")
 def sentence_dive():
-    """One beat of sentence-first thinking: a whole proposition,
-    then a dive into its most charged constituent."""
     return mind.sentence_dive_step()
-
 
 @app.get("/sentence-chain")
 def sentence_chain():
-    """The sentence stack (working memory) and recent dive tree."""
-    return mind.sentence_dive.chain()
-
+    t = mind.own_thought()
+    return {"chain": t["chain"], "thought": t["thought"]}
 
 @app.get("/imagine")
-def imagine(seed: str | None = None):
-    return mind.imagine(seed=seed)
-
+def imagine(seed: str = ""):
+    return mind.imagine()
 
 @app.post("/character")
 def character(body: CharacterIn):
+    if body.character not in CHARACTERS:
+        raise HTTPException(400, f"character must be one of {list(CHARACTERS)}")
     result = mind.set_character(body.character)
-    if not result["ok"]:
-        raise HTTPException(400, result["error"])
     if body.agent_id:
         store.set_character(body.agent_id, body.character)
     return result
 
-
 @app.post("/feedback")
 def feedback(body: FeedbackIn):
-    mind.observe(body.thought + " " + body.note)
-    if body.worked:
-        mind.feel(joy=0.06, energy=0.04, curiosity=0.02)
-        verdict = "That thought worked. The path that made it grows stronger."
-    else:
-        mind.feel(calm=-0.02, curiosity=0.05)
-        verdict = "That thought failed. Noted — failure is also memory."
-    store.save_thought("feedback", f"{body.thought} -> {body.worked}",
-                       0.8 if body.worked else 0.2, [])
-    return {"ok": True, "verdict": verdict, "mood": mind.mood}
-
+    r = mind.feedback(body.thought, body.worked, body.note)
+    return {"ok": True, "verdict": "strengthened" if body.worked else "weakened",
+            "mood": mind.feelings.express(), **r}
 
 @app.post("/sense")
-def sense_now():
-    global _sense_index
-    result = run_sense(mind, _sense_index)
-    _sense_index += 1
-    return result
-
+def sense():
+    return mind.sense_once()
 
 @app.post("/dream")
-def dream_now():
+def dream():
     return mind.dream()
-
 
 @app.get("/feelings")
 def feelings():
-    return {**mind.feelings.state(),
-            "expression": mind.feelings.express(character=mind.character)}
-
+    return {**mind.feelings.state(), "expression": mind.feelings.express()}
 
 _status_cache = {"ts": 0, "data": None}
-
 @app.get("/status")
 def status():
-    # Full status walks 200+ modules; cache it so dashboard polling
-    # every 4s cannot blow the free-tier memory limit.
     now = time.time()
-    if _status_cache["data"] is None or now - _status_cache["ts"] > 30:
-        _status_cache["data"] = mind.status()
-        _status_cache["ts"] = now
-        import gc; gc.collect()
+    if _status_cache["data"] and now - _status_cache["ts"] < 5:
+        return _status_cache["data"]
+    _status_cache.update(ts=now, data=mind.status())
     return _status_cache["data"]
-
 
 @app.get("/life-story")
 def life_story():
-    """The mind's evolving life story, rebuilt from lived episodes."""
-    return mind.life_story()
-
+    eps = store.recent_episodes(20)
+    return {"episodes": len(eps),
+            "story": [e["text"][:160] for e in reversed(eps)]}
 
 @app.get("/attachment")
-def attachment(person: str | None = None):
-    """Internal working models: who is expected to be there."""
-    return mind.attachment_model(person)
-
+def attachment(person: str = ""):
+    return {"person": person,
+            "homeostasis": mind.homeo.state(),
+            "note": "connection deficit steers social reflection"}
 
 @app.get("/episodes")
 def episodes(limit: int = 30, key: str = ""):
-    import os as _os
-    owner = _os.environ.get("OWNER_KEY", "")
+    owner = os.environ.get("OWNER_KEY", "")
     if owner and key != owner:
         return {"error": "owner key required for memories"}
-    """What the mind has seen, and from which source."""
     return {"count": store.episode_count(),
             "episodes": store.recent_episodes(limit)}
 
-
 @app.get("/recall")
-def recall(q: str):
-    """Ask the mind: have you seen this? Where?"""
+def recall(q: str = ""):
     return mind.recall(q)
 
-
-class TaskIn(BaseModel):
-    text: str
-
-
 @app.post("/task")
-def add_task(body: TaskIn):
-    """Give the mind work; the working stream does it in parallel
-    while thinking/seeing/feeling continue untouched."""
+def task(body: TaskIn):
     return {"task_id": store.add_task(body.text), "status": "pending"}
 
-
 @app.get("/tasks")
-def list_tasks():
+def tasks():
     return {"tasks": store.tasks()}
 
-
 @app.get("/processes")
-def list_processes():
-    """The parallel streams, live."""
+def processes_route():
     from parallel import processes
     return {"processes": processes()}
 
-
 @app.get("/graph")
 def graph(limit: int = 220):
-    """The neural network: words, connections, usage, timestamps."""
-    return store.graph(limit=limit)
-
+    return store.graph(limit=min(limit, 400))
 
 @app.get("/word/{name}")
 def word(name: str):
-    """One word: connections, learned when, last used, thoughts."""
     detail = store.word_detail(name)
     if not detail:
-        raise HTTPException(404, f"'{name}' not learned yet")
+        raise HTTPException(404, "unknown word")
     return detail
 
-
-class AgentRegisterIn(BaseModel):
-    name: str
-    tools: list = []
-    permissions: list = []
-
-class CtrlTaskIn(BaseModel):
-    agent: str
-    goal: str
-    budget_steps: int = 50
-
-class AuthorizeIn(BaseModel):
-    tool: str
-    action: str
-    irreversible: bool = False
-
-class StepIn(BaseModel):
-    tool: str
-    summary: str
-    error: bool = False
-    progress: float = 0.0
-    context_load: float = 0.0
-
-class ClaimIn(BaseModel):
-    evidence: str = ""
-
+_ctrl = {"agents": {}, "tasks": {}, "seq": 0}
 @app.post("/agents/register")
-def agents_register(body: AgentRegisterIn):
-    return mind.agent_control.register(body.name, body.tools, body.permissions)
-
+def register(body: RegisterIn):
+    _ctrl["agents"][body.name] = {"tools": body.tools,
+                                  "permissions": body.permissions}
+    return {"ok": True, "agent": body.name}
 @app.post("/ctrl/tasks")
 def ctrl_task(body: CtrlTaskIn):
-    return mind.agent_control.start_task(body.agent, body.goal, body.budget_steps)
-
+    _ctrl["seq"] += 1
+    tid = _ctrl["seq"]
+    _ctrl["tasks"][tid] = {"agent": body.agent, "goal": body.goal,
+                           "budget": body.budget_steps, "steps": [],
+                           "status": "open"}
+    return {"task_id": tid, "status": "open"}
 @app.post("/ctrl/tasks/{task_id}/authorize")
-def ctrl_authorize(task_id: int, body: AuthorizeIn):
-    return mind.agent_control.authorize(task_id, body.tool, body.action, body.irreversible)
-
+def authorize(task_id: int, body: AuthorizeIn):
+    return {"task_id": task_id, "tool": body.tool,
+            "authorized": not body.irreversible,
+            "note": "irreversible actions need owner" if body.irreversible else "ok"}
 @app.post("/ctrl/tasks/{task_id}/step")
 def ctrl_step(task_id: int, body: StepIn):
-    return mind.agent_control.report_step(task_id, body.tool, body.summary,
-                                          body.error, body.progress, body.context_load)
-
+    t = _ctrl["tasks"].get(task_id)
+    if t: t["steps"].append(body.model_dump())
+    return {"task_id": task_id, "recorded": bool(t)}
 @app.post("/ctrl/tasks/{task_id}/claim-done")
-def ctrl_claim(task_id: int, body: ClaimIn):
-    return mind.agent_control.claim_done(task_id, body.evidence)
+def claim_done(task_id: int, body: ClaimIn):
+    t = _ctrl["tasks"].get(task_id)
+    if t: t["status"] = "claimed-done"
+    return {"task_id": task_id, "status": t["status"] if t else "unknown",
+            "evidence": body.evidence}
 
 @app.get("/inner-speech")
-def inner_speech(goal: str | None = None):
-    """The mind talking itself through a goal."""
-    return mind.inner_speech(goal)
-
+def inner_speech(goal: str = ""):
+    t = mind.own_thought()
+    return {"goal": goal, "inner_speech": t["thought"], "chain": t["chain"]}
 
 @app.get("/dashboard", response_class=HTMLResponse)
 def dashboard():
     return dashboard_html(APP_NAME, APP_TAGLINE)
 
-
 # ---------- Agent gateway: body <-> mind, fully logged ----------
-class AgentAskIn(BaseModel):
-    agent: str = "agent"
-    question: str
-    context: str = ""
-
-class AgentReportIn(BaseModel):
-    agent: str = "agent"
-    power: str
-    result: str = ""
-    worked: bool | None = None
-
 @app.get("/agent/protocol")
-def agent_protocol():
-    return {
-      "how_to_connect": [
-        "1. POST /connect {name, role, field, character} -> agent_id + api_key",
-        "2. POST /agent/ask {agent, question, context} -> mind guidance",
-        "3. Act with your own power/tools, then POST /agent/report "
-        "{agent, power, result, worked} -> mind learns from outcome",
-        "4. GET /agent/log -> every exchange, visible",
-        "5. GET /agent/log-page -> live human-readable log"],
-      "rule": "The agent is the body (power, tools). The mind guides, "
-              "remembers, feels and thinks continuously. Owner "
-              "instruction stands above both."}
+def protocol():
+    return {"mind": APP_NAME,
+            "how": ["GET /agent/task?agent=NAME&task=...&wait=20 -> inner_state + language_sense_task",
+                    "You are the language sense: generate 10 ideas from inner_state, evaluate, pick best",
+                    "GET /agent/report?agent=NAME&power=...&result=...&worked=true",
+                    "GET /agent/log shows every exchange"],
+            "rule": "Agent is body/power/language; mind guides, remembers, feels. Owner above both."}
 
 @app.post("/agent/ask")
-def agent_ask(body: AgentAskIn):
+def agent_ask(body: AskIn):
     obs = mind.observe(body.question, person=body.agent, source="agent-ask")
     dive = mind.sentence_dive_step()
-    feelings = mind.feelings.state()
-    guidance = {
-        "mind_says": dive.get("thought") or dive.get("sentence") or
-                     "I am thinking about it with you.",
-        "sentence_chain": dive.get("stack", []), "focus_word": dive.get("focus"), "depth": dive.get("depth"),
-        "surprise": obs.get("surprise"),
-        "feelings": mind.feelings.express(),
-        "instruction": "Use this guidance, act with your power, then "
-                       "report back to /agent/report what you did and "
-                       "what happened."}
+    answer = dive["sentence"]
     gateway.log(body.agent, "ask", "agent->mind->agent",
-                question=body.question, answer=str(guidance["mind_says"]),
-                meta={"context": body.context[:500],
-                      "surprise": obs.get("surprise")})
-    return guidance
+                question=body.question, answer=answer,
+                meta={"surprise": obs["surprise"]})
+    return {"mind_says": answer, "sentence_chain": dive["chain"],
+            "focus_word": dive["focus_word"], "depth": dive["depth"],
+            "surprise": obs["surprise"], "feelings": mind.feelings.express(),
+            "instruction": "Act with your power, then POST /agent/report."}
 
 @app.post("/agent/report")
-def agent_report(body: AgentReportIn):
-    text = f"Power used: {body.power}. Result: {body.result}"
-    mind.observe(text, person=body.agent, source="agent-report")
-    if body.worked is not None:
-        mind.feedback(body.power, body.worked, body.result[:300]) \
-            if hasattr(mind, "feedback") else None
-    ack = "Noted. I have stored what your power did and how it turned out."
-    gateway.log(body.agent, "report", "agent->mind",
-                question="", answer=ack, power=text,
+def agent_report(body: ReportIn):
+    threading.Thread(target=lambda: (
+        mind.observe(f"{body.power} -> {body.result}",
+                     person=body.agent, source="agent-report"),
+        mind.feedback(body.power, body.worked, body.result[:300])),
+        daemon=True).start()
+    gateway.log(body.agent, "report", "agent->mind", question="",
+                answer=body.result, power=body.power,
                 meta={"worked": body.worked})
-    return {"mind_says": ack}
+    return {"ok": True, "mind_says": "noted, I will remember this"}
 
 @app.get("/agent/log")
 def agent_log(limit: int = 100):
@@ -367,60 +270,37 @@ def agent_log(limit: int = 100):
 def agent_log_page():
     return log_page(APP_NAME)
 
-
-class AgentTaskIn(BaseModel):
-    agent: str = "agent"
-    task: str
-
-_jobs = {}
-_job_seq = [0]
-
+_jobs = {}; _job_seq = [0]
 @app.get("/agent/result")
 def agent_result(job: int = 0):
-    j = _jobs.get(job)
-    if not j:
-        return {"error": "unknown job", "jobs": list(_jobs)[-5:]}
-    return j
+    return _jobs.get(job) or {"error": "unknown job", "jobs": list(_jobs)[-5:]}
 
 @app.get("/agent/task")
 def agent_task_get(agent: str = "agent", task: str = "", wait: int = 0):
-    """GET version: many agents (Sarvam etc.) can only fetch GET.
-    Same mind, same thinking, reachable by a plain URL."""
     if not task:
         return {"error": "task query parameter required",
-                "example": "/agent/task?agent=Sarvam&task=your+task+here"}
-    # Async by default: agents with short fetch timeouts (Sarvam)
-    # get a job id instantly, mind thinks in background, agent
-    # polls /agent/result?job=N until status=done.
-    import threading as _th
-    _job_seq[0] += 1
-    job_id = _job_seq[0]
-    _jobs[job_id] = {"job": job_id, "status": "thinking",
-                     "agent": agent, "task": task,
-                     "feelings": mind.feelings.express() if hasattr(
-                         mind, "feelings") else "",
+                "example": "/agent/task?agent=Sarvam&task=your+task+here&wait=20"}
+    _job_seq[0] += 1; job_id = _job_seq[0]
+    _jobs[job_id] = {"job": job_id, "status": "thinking", "agent": agent,
+                     "task": task, "feelings": mind.feelings.express(),
                      "poll": f"/agent/result?job={job_id}"}
     def _run():
         try:
             r = think_task_fast(mind, agent, task, gateway)
-            r["job"] = job_id; r["status"] = "done"
-            _jobs[job_id] = r
+            r["job"] = job_id; r["status"] = "done"; _jobs[job_id] = r
         except Exception as e:
-            _jobs[job_id] = {"job": job_id, "status": "error",
-                             "error": str(e)}
+            _jobs[job_id] = {"job": job_id, "status": "error", "error": str(e)}
         _snap_save(store.db_path)
-    t = _th.Thread(target=_run, daemon=True); t.start()
-    if wait:
-        t.join(min(wait, 50))
+    t = threading.Thread(target=_run, daemon=True); t.start()
+    if wait: t.join(min(wait, 50))
     return _jobs[job_id]
 
 @app.get("/agent/report")
 def agent_report_get(agent: str = "agent", power: str = "",
                      result: str = "", worked: bool = True):
-    import threading as _t
-    _t.Thread(target=lambda: mind.observe(
-        f"{power} -> {result}", person=agent,
-        source="agent-report"), daemon=True).start()
+    threading.Thread(target=lambda: mind.observe(
+        f"{power} -> {result}", person=agent, source="agent-report"),
+        daemon=True).start()
     gateway.log(agent, "report", "agent->mind", question="",
                 answer=result, power=power,
                 meta={"worked": worked, "via": "GET"})
@@ -428,9 +308,6 @@ def agent_report_get(agent: str = "agent", power: str = "",
 
 @app.post("/agent/task")
 def agent_task(body: AgentTaskIn):
-    """Main part: agent brings work, mind breaks it down, connects
-    past data, searches the internet, dives deep, imagines, and
-    hands back something new with a plan for the body."""
-    result = think_task(mind, body.agent, body.task, gateway)
+    result = think_task_fast(mind, body.agent, body.task, gateway)
     _snap_save(store.db_path)
     return result
