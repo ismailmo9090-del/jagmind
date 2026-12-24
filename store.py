@@ -296,6 +296,18 @@ class Store:
             if chain & ws:
                 total+=r["outcome"]*len(chain&ws)/max(1,len(chain)); n+=1
         return round(max(-.2,min(.2,total/max(1,n)*.2)),3) if n else 0.0
+    def negative_markers(self, words, limit=3):
+        """Past failures (somatic markers) touching these words."""
+        ws = set(words); out = []
+        rows = self.db.execute(
+            "SELECT thought,chain,outcome FROM somatic_markers "
+            "WHERE outcome<0 ORDER BY id DESC LIMIT 100").fetchall()
+        for r in rows:
+            if set(json.loads(r["chain"] or "[]")) & ws:
+                out.append(dict(r))
+            if len(out) >= limit:
+                break
+        return out
     def episode_count(self):
         return self.db.execute("SELECT COUNT(*) c FROM episodes").fetchone()["c"]
 
