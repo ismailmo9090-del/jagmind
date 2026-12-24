@@ -530,11 +530,16 @@ def _is_question(s):
         return True
     return False
 
-def extract_relations(text):
+def extract_relations(text, from_request=False):
     """Return [(a, rel, b, evidence)] from lived text, arrows
     oriented as the sentence orients them. Question sentences
     contribute no arrows: asking about a condition is not
-    evidence the condition causes anything."""
+    evidence the condition causes anything. Inside a request,
+    a when/if clause is problem framing around a desired
+    outcome ("build confidence when exams are near" stored
+    exams --cause--> confidence), not an asserted mechanism;
+    because/since and causal verbs in a request do assert, so
+    only the conditional markers are dropped there."""
     out, seen = [], set()
     def add(a, rel, b):
         if a and b and a != b and (a, rel, b) not in seen:
@@ -547,14 +552,17 @@ def extract_relations(text):
                 or _is_question(s):
             continue
         # leading subordinate clause: "because/when/if/without B, A"
-        m = re.match(r"(?:because|since|when|if|without|thanks to|"
+        m = re.match(r"(because|since|when|if|without|thanks to|"
                      r"due to)\b(.+?),(.+)$", s)
         if m:
-            add(_first(m.group(1)), "cause", _main_target(m.group(2)))
-            s = m.group(2)  # main clause may carry more markers
+            if not (from_request and m.group(1) in ("when", "if")):
+                add(_first(m.group(2)), "cause",
+                    _main_target(m.group(3)))
+            s = m.group(3)  # main clause may carry more markers
         # "A because/since/when/if B": B is the cause/condition
-        m = re.search(r"\b(?:because|since|when|if)\b", s)
-        if m:
+        m = re.search(r"\b(because|since|when|if)\b", s)
+        if m and not (from_request
+                      and m.group(1) in ("when", "if")):
             add(_first(s[m.end():]), "cause", _main_target(s[:m.start()]))
         # "A therefore/so B": A is the cause
         m = re.search(r"\b(?:therefore|thus|hence|so that|so)\b", s)

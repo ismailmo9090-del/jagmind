@@ -100,6 +100,14 @@ assert ("prices", "cause", "customers") in _rels(
     "How do I win them back?")
 assert ("rain", "cause", "crops") in _rels(
     "When rain falls, crops grow in wet fields")
+# inside a request, when/if is framing around a desired outcome,
+# not an asserted mechanism; because still asserts there
+def _req_rels(t):
+    return {(a, r, b) for a, r, b, _ in
+            extract_relations(t, from_request=True)}
+assert not _req_rels("build confidence when exams are near")
+assert ("prices", "cause", "customers") in _req_rels(
+    "customers stopped coming because prices rose")
 from meaning import is_concept as _is_concept
 assert not _is_concept("almost") and _is_concept("waste")
 # a declared non-concept stays one even when the field lexicon

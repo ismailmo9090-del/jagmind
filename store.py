@@ -941,7 +941,8 @@ class Store:
             if len(body) >= 200:
                 want.add((r["a"], r["rel"], r["b"]))  # truncated: keep
                 continue
-            for a, rel, b, _ in extract_relations(body):
+            for a, rel, b, _ in extract_relations(
+                    body, from_request=ev.startswith("request:")):
                 want.add((a, rel, b))
                 if (a, rel, b) not in have:
                     self.db.execute(

@@ -95,7 +95,7 @@ class Mind:
                    and w not in FIELD_LEXICON else fields[w])
                 if w in learned: fields[w]=f
                 self.store.add_node(w,f,novelty=.9 if w in learned else .5)
-            rels=extract_relations(text)
+            rels=extract_relations(text, from_request=is_request)
             if rels and is_request:
                 # A declarative clause inside a request is the
                 # asker's assertion, not lived/sensed evidence:
