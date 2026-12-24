@@ -535,6 +535,8 @@ assert all("Make 'water'" not in c or "not 'water'" not in c
            for c in _r11["candidates"]), _r11["candidates"]
 assert all(a["strength"] >= 0.12 or a["why"].startswith("grounded")
            for a in _r11["inner_state"]["associations"]), _w11
+assert "musician" not in _w11, _w11  # faint + grounded is not
+# relevance outside the task's own fields (lit_fields circularity)
 print("evidence-weighted association OK", _nb, _w11)
 
 # scenario context must not outrank domain core: live tea-shop

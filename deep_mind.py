@@ -278,12 +278,15 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                  - 0.25 * (n.get("field") not in SEED_FIELDS
                            and n.get("field") not in lit_fields)
                  + 0.30 * min(n.get("support", 0), 4) / 4
-                 # Grounded domain memory in a field this task lit
-                 # outranks generic seed fill; zero-activation
+                 # Grounded domain memory in a field this TASK is
+                 # about outranks generic seed fill. Task fields,
+                 # not lit fields: lit_fields is circular (musician
+                 # faintly lit makes education a "lit field", then
+                 # boosts itself atop a farm task). Zero-activation
                  # sensed words (card/account) are still kept out
                  # of the relevant pass below, boost or not.
                  + 0.35 * (n.get("support", 0) >= 2
-                           and n.get("field") in lit_fields
+                           and n.get("field") in (task_fields or ())
                            and name not in SEED_WORDS)
                  + 0.10 * min(n.get("connections", 0), 8) / 8
                  + 0.10 * min(n.get("novelty", 0.5), 1.0)
@@ -313,7 +316,8 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             if relevant_only and n["name"] not in SEED_WORDS \
                     and (act or {}).get(n["name"], 0) < 0.2 \
                     and not ((act or {}).get(n["name"], 0) >= 0.05
-                             and n.get("support", 0) >= 2):
+                             and n.get("support", 0) >= 2
+                             and f in (task_fields or ())):
                 continue
             if grounded_only and not is_grounded(
                     n["name"], f, n.get("support", 0),
