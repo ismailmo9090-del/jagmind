@@ -71,13 +71,19 @@ class Mind:
               "agent-ask":"general","connect":"life","bench":"general"}
             base_field=field_of_source.get(source,"general")
             learned=[]
-            known={w:(self.store.node(w) or {}).get("field")
-                   for w in words[:25]}
+            _nodes={w:self.store.node(w) for w in words[:25]}
+            known={w:(n or {}).get("field")
+                   for w,n in _nodes.items()}
+            # corpus-guessed fields are priors until lived twice
+            book={w:n["field"] for w,n in _nodes.items() if n
+                  and n.get("source") in ("conceptnet","wordnet")
+                  and (n.get("lived_support") or 0)<2}
             # no label propagation from a request's ingredient list:
             # musician beside farmer/rain is not a nature word; a
             # coherent domain task may still label its new words
             fields=infer_fields(words[:25],known,base_field,
-                                propagate=req_w >= 1.0)
+                                propagate=req_w >= 1.0,
+                                book_fields=book)
             from meaning import FIELD_LEXICON
             for w in words[:25]:
                 if not known.get(w): learned.append(w)
@@ -116,7 +122,9 @@ class Mind:
             self._save_homeo()
             return {"surprise":surprise,"expected":expected[:6],
                     "learned_words":learned,"words":words,
-                    "fields":{w:fields[w] for w in learned},
+                    "fields":{**{w:fields[w] for w in book
+                                 if fields[w]!=book[w]},
+                              **{w:fields[w] for w in learned}},
                     "appraisal":appraisal,
                     "feelings":self.feelings.express()}
     def recall(self,query):

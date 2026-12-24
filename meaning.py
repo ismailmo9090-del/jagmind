@@ -245,17 +245,27 @@ def pair_compatible(fa, fb):
     return fa == fb or fa in glue or fb in glue
 
 def infer_fields(words, known_fields=None, base_field="general",
-                 propagate=True):
+                 propagate=True, book_fields=None):
     """word -> field for one episode's words.
 
     known_fields: fields already stored for these words (non-general
     stored fields are never changed here; add_node enforces that).
     Propagation needs >=2 votes for one field, strictly ahead of any
-    rival, so a single stray co-word cannot relabel a concept."""
+    rival, so a single stray co-word cannot relabel a concept.
+
+    book_fields: words whose stored field is only a corpus guess
+    (ConceptNet/WordNet lexicographer vote: welcome="mind",
+    defeat="business") and which the mind has not yet lived twice.
+    A guess is a prior, not a fact: the everyday lexicon or a lived
+    context vote overrides it, a sensed channel default (news ->
+    world) does not, and the guess itself never votes to label
+    other words. Once lived twice the field settles as lived."""
     known_fields = known_fields or {}
+    book_fields = book_fields or {}
     votes = Counter()
     for w in words:
-        f = FIELD_LEXICON.get(w) or known_fields.get(w)
+        f = FIELD_LEXICON.get(w) or (None if w in book_fields
+                                     else known_fields.get(w))
         if f and f not in ("general", "world", "name"):
             votes[f] += 1
     propagated = None
@@ -267,7 +277,14 @@ def infer_fields(words, known_fields=None, base_field="general",
     out = {}
     for w in words:
         stored = known_fields.get(w)
-        if stored and stored not in _WEAK_BASE:
+        if w in book_fields:
+            if w in FIELD_LEXICON:
+                out[w] = FIELD_LEXICON[w]
+            elif propagated and propagate and w not in NON_CONCEPT:
+                out[w] = propagated
+            else:
+                out[w] = book_fields[w]
+        elif stored and stored not in _WEAK_BASE:
             out[w] = stored
         elif stored in _WEAK_BASE and w in FIELD_LEXICON:
             # Weak sensed default (education/general) stored earlier

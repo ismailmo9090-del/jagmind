@@ -409,6 +409,47 @@ _aw5 = [a["word"] for a in _r5["inner_state"]["associations"]]
 assert not ({"young", "invent", "completely", "fresh"} & set(_aw5)), _aw5
 assert _m5.store.node("insurance")["field"] == "business"
 print("grounding evidence OK", _aw5)
+# book field is a prior, not a fact: corpus lexicographer vote
+# tagged welcome="mind" / defeat="business" live, and the strong
+# stored field froze forever against lived context. Until lived
+# twice, lexicon or a >=2-vote lived context overrides the guess;
+# a sensed channel default does not; the guess never votes.
+assert infer_fields(["welcome", "shop", "customers"],
+                    {"welcome": "mind", "shop": "business",
+                     "customers": "business"},
+                    book_fields={"welcome": "mind"})["welcome"] \
+    == "business"
+assert infer_fields(["welcome", "kremlin"], {"welcome": "mind"},
+                    base_field="world",
+                    book_fields={"welcome": "mind"})["welcome"] \
+    == "mind"  # news default cannot relabel a book word
+assert infer_fields(["card", "students"], {"card": "feelings"},
+                    book_fields={"card": "feelings"})["card"] \
+    == "business"  # lexicon beats the guess
+_m5b = Mind(Store(tempfile.mktemp(suffix=".db")))
+_m5b.store.db.execute(
+    "INSERT INTO nodes(name,field,support,source) VALUES"
+    "('welcome','mind',2,'conceptnet'),"
+    "('defeat','business',2,'conceptnet')")
+_m5b.store.db.commit()
+_r5b = _m5b.observe("customers feel welcome in the tea shop",
+                    source="agent-task")
+assert _m5b.store.node("welcome")["field"] == "business", \
+    _m5b.store.node("welcome")
+assert _r5b["fields"].get("welcome") == "business", _r5b["fields"]
+_m5b.observe("students fear defeat before the exam",
+             source="agent-task")
+assert _m5b.store.node("defeat")["field"] == "education", \
+    _m5b.store.node("defeat")
+# lived twice in one field: the field settles, later context in
+# another field no longer relabels it
+_m5b.observe("warm welcome brings customers to the shop",
+             source="agent-task")
+_m5b.observe("welcome home family children morning",
+             source="agent")
+assert _m5b.store.node("welcome")["field"] == "business", \
+    _m5b.store.node("welcome")
+print("book-field prior OK")
 # proper/coined names: not concepts from any source, however often
 # lived; sentence-initial and Title-Case capitals prove nothing;
 # a common noun written lowercase repeatedly is rehabilitated.

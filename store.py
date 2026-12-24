@@ -132,11 +132,17 @@ class Store:
             "novelty=MAX(novelty,excluded.novelty), "
             # general upgrades to any real field; the weak sensed
             # default education also yields to a known/strong field
-            # (insurance must not stay education forever), but a
-            # strong stored field is never overwritten.
+            # (insurance must not stay education forever), and a
+            # corpus-guessed field yields while the word is still
+            # barely lived (welcome="mind" from the book must not
+            # freeze against lived shop context), but a strong
+            # lived field is never overwritten.
             "field=CASE WHEN (field='general' "
             "AND excluded.field<>'general') OR (field='education' "
             "AND excluded.field NOT IN ('general','education')) "
+            "OR (source IN ('conceptnet','wordnet') "
+            "AND lived_support<2 AND excluded.field NOT IN "
+            "('general','world','name','chunk','coined')) "
             "THEN excluded.field ELSE field END",
             (name, field, novelty, time.time()))
         self.db.commit()
@@ -160,8 +166,10 @@ class Store:
         for word, field in known.items():
             cur = self.db.execute(
                 "UPDATE nodes SET field=? WHERE name=? AND "
-                "(field IN ('general','education') "
-                "OR field IS NULL OR field='') AND field IS NOT ?",
+                "((field IN ('general','education') "
+                "OR field IS NULL OR field='') "
+                "OR (source IN ('conceptnet','wordnet') "
+                "AND lived_support<2)) AND field IS NOT ?",
                 (field, word, field))
             fixed += cur.rowcount
         names = self.repair_names(seed_fields)
