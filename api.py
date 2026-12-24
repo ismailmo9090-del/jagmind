@@ -17,7 +17,7 @@ from persistence import restore, save as _snap_save, start_autosave
 from config import DB_PATH as _DB
 restore(_DB)
 store = Store()
-start_autosave(store.db_path)
+start_autosave(store.db_path, every=60)
 mind = Mind(store)
 gateway = Gateway(store.db_path)
 store.set_state("awake_since", time.time())

@@ -87,7 +87,9 @@ def start_parallel(mind, run_sense, sense_names):
         # Free-tier (512MB): fewer streams, slower rhythm, so agent
         # tasks get the CPU/memory and the instance does not OOM.
         streams = [
-            ("thinking", thinking, lambda: random.uniform(60, 120)),
+            ("thinking", thinking, lambda: random.uniform(45, 90)),
+            ("seeing", seeing, lambda: random.uniform(300, 480)),
+            ("hearing", hearing, lambda: random.uniform(420, 660)),
             ("feeling", feeling, lambda: 60),
             ("working", working, lambda: 20),
             ("consolidating", consolidating, lambda: 1800),
