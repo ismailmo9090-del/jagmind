@@ -2088,3 +2088,20 @@ vs low -1.7/dur 20; projection hot 1.0 vs cold 3.0; surrogate beats
 simulation; lambda gain>loss and reverse-training flips; variety
 slows adaptation; asym_frac>0.2 incomplete adaptation; domain
 separation. 148 files, /status 148 keys.
+
+## Round 136 — Social norms psychology (social_norms.py)
+Descriptive/injunctive/stated channels never pooled; focus state gates
+prediction; descriptive magnet signed vs own position (boomerang).
+Distinct-person counting, visibility bias measured. Second-order vs
+private = pluralistic ignorance signed. Dynamic trend slope separate
+from level, preconformity forecast. Internalisation from unobserved/
+autonomous/costly compliance; coerced compliance does not endorse.
+Enforcement learned, compliant actor structurally never sanctioned,
+proportionality cap, deception refused. Tipping interval learned.
+Owner/truth hard gates; no cross-group ranking.
+Test: visibility bias 0.59 vs 0, descriptive 0.315 < exposure 0.69;
+stated 0.821 vs descriptive-only 0.955; rising forecast > falling;
+PI 0.7 vs 0; focus injunctive > descriptive; enforcement hi>lo>
+compliant=0, cost lowers; endorsement auto>coerced; violation z
+ordered; tip interval [0.1,0.3]; owner lock exact.
+149 files, /status 149 keys.
