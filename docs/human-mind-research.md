@@ -3786,3 +3786,37 @@ incongruent scrutinised more); exposure premium 1.403 (P=0.803),
 alternating choices premium -0.010; null targets kept weights exactly
 0; owner and unidentifiable episodes bit-identical. 204 Python files,
 /status 204 keys.
+
+## Round 192 — Availability heuristic (availability_mind.py, avbl_)
+
+Research: Schwarz ease-vs-amount separation (more content recalled with
+difficulty, weaker conclusion) is contested — meta mediation partial,
+publication bias, preregistered crossover replications failed — so the
+ease weight may stay exactly zero. Media skew replicates while judgment
+distortion may not (Pachur); vividness elusive and separate. Count from
+an unbiased sample with known frame is legitimately informative; ease
+is suspect when driven by vividness/recency/media/quota. Audit:
+processing_fluency ease without count/base rate; risk_perception
+conflates volume/recency with seeded decay (flagged); bias.py features
+caller-invented. Single-writer routing documented.
+
+Implementation: four separate ledgers (true base rate insert-only,
+exposure by source, retrieval trace with mandatory frame fields, lived
+ctx centring updated after residual computed — no leakage); every phi
+feature is a deviation, no intercept, phi=0 implies prediction equals
+pre-estimate at any training level; descriptive / error / ease-
+diagnosticity heads zero-start sign-free, only error licenses "bias";
+identifiability gate — descriptive training only for matched-pair or
+independent-variation episodes in valid sequence, else stored
+unidentifiable (ease and count are collinear in natural data); owner
+value exact, never trains; no vividness/salience recommendation API.
+felt=False, descriptive_only=True.
+
+Test (fresh DB, 2x2 factorial base p0=0.20): cold estimate exactly
+0.200 in all cells and under extreme vividness; after 5 reps/cell
+easy+low-count predicted p=0.258 above hard+high-count 0.153, logit
+margin 0.657 (Schwarz crossover recovered); count-only control kept
+ease weight 0.0003 (no spurious ease); phi=0 prediction equals
+pre-estimate after training; owner exact and unpaired episode refused
+unidentifiable with weights unchanged. 205 Python files, /status 205
+keys.
