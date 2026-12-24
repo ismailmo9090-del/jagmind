@@ -700,3 +700,21 @@ def proper_nouns(text):
     and never written lowercase here."""
     cap, lower = proper_evidence(text)
     return {w for w in cap if not lower.get(w)}
+
+# How much mechanism a relation type actually specifies, best
+# first: a cause/block/requirement transfers; a category label
+# (isa) barely does. Canonical here so the store's fetch ranking
+# and deep_mind's structure gate agree: 92% of book relations are
+# vague company-keeping (related/similar/isa/kind/context/manner/
+# derived), so a fetch ranked by weight alone returns only vague
+# rows and the specific arrows never reach a skeleton.
+REL_SPECIFICITY = {
+    "cause": 0, "opposite": 0, "blocked-by": 0, "requires": 1,
+    "used-for": 1, "capable": 2, "goal": 2, "desires": 2,
+    "causes-desire": 2, "entails": 2, "symbol": 2,
+    "created-by": 2, "receives": 2, "part": 3, "has": 3,
+    "has-part": 3, "subevent": 3, "similar": 3,
+    "location": 4, "near": 4, "property": 4,
+    "isa": 5, "kind": 5}
+VAGUE_RELS = {"related", "context", "derived", "manner",
+              "isa", "kind"}

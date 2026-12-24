@@ -275,8 +275,10 @@ def think_task_fast(mind, agent, task, gateway=None):
             continue
         lit.append((a,w))
     assoc_words=[w for a,w in lit[:16]]
+    # 36, not 14: at 14 core-touching rows consumed the fetch and
+    # associates had no structure to transfer (field-prior only).
     rels=_timed(lambda: store.relations_for(
-        words+assoc_words,14,
+        words+assoc_words,36,
         core=words+[w+"s" for w in words]),3,[]) or []
     rel_by_word={}
     for r in rels:

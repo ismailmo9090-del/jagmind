@@ -11,7 +11,7 @@ episode) so the agent can see WHY, not just four words.
 import re, time
 from meaning import (is_junk, is_grounded, is_concept, same_variant,
                      is_name_only, SEED_FIELDS, SEED_WORDS,
-                     REQUEST_SOURCES)
+                     REQUEST_SOURCES, REL_SPECIFICITY, VAGUE_RELS)
 
 # generic human-need lexicon (not domain answers): task words -> need
 NEED_WORDS = {
@@ -643,8 +643,6 @@ STRUCTURE_SOURCES = ("relation", "request-relation",
 # repeating it twice) scored as book-relation structure, and
 # antique --manner--> shop headed the relations list. They stay
 # in the graph for activation; they never count as structure.
-VAGUE_RELS = {"related", "context", "derived", "manner",
-              "isa", "kind"}
 # Category links join them: customer --isa--> consumer headed a
 # live tea-shop answer as the top idea ("Use 'customer' as a
 # kind of 'consumer' for customers", scored book-relation
@@ -655,13 +653,6 @@ VAGUE_RELS = {"related", "context", "derived", "manner",
 # first: a cause/block/requirement transfers; a category label
 # (isa) barely does. Within lived/book, specific beats generic
 # regardless of ingest weight.
-REL_SPECIFICITY = {
-    "cause": 0, "opposite": 0, "blocked-by": 0, "requires": 1,
-    "used-for": 1, "capable": 2, "location": 2, "near": 2,
-    "part": 2, "has": 2, "has-part": 2, "subevent": 2,
-    "goal": 3, "desires": 3, "causes-desire": 3, "entails": 3,
-    "symbol": 3, "created-by": 3, "receives": 3,
-    "property": 4, "similar": 4, "isa": 5, "kind": 5}
 
 # Containment (location/near/part/has) is placement, not action.
 # It transfers only when it moves the associate somewhere the
@@ -678,11 +669,29 @@ def is_tautological_containment(r, task_words):
     return any(same_variant(x, t) for x in (r.get("a"), r.get("b"))
                for t in task_words or ())
 
+def _twin_similar(r):
+    # market --similar--> marketplace / bakery --similar-->
+    # bakeshop / exam --similar--> examination: WordNet synonym
+    # twins. Borrowing "what works for marketplace" to move
+    # market transfers from itself -- echo, like isa, not
+    # structure. Genuine analogy (music ~ language) shares no
+    # stem and stays.
+    if r.get("rel") != "similar":
+        return False
+    a, b = (r.get("a") or ""), (r.get("b") or "")
+    n = 0
+    for x, y in zip(a, b):
+        if x != y:
+            break
+        n += 1
+    return n >= 4 and n >= min(len(a), len(b)) - 2
+
 def is_structure_rel(r):
     # A name endpoint is placement trivia, not transferable
     # structure ("farm --location--> utah" teaches a skeleton
     # nothing it can stage elsewhere).
     return (r.get("rel") not in VAGUE_RELS
+            and not _twin_similar(r)
             and is_concept(r.get("a") or "")
             and is_concept(r.get("b") or "")
             and not is_name_only(r.get("a") or "")
@@ -781,7 +790,12 @@ def _lived_structure(w, field, rels, mem, task_words=()):
     relations/memory, not its field label. Lived arrows first;
     book arrows are labelled book, never 'lived'. No structure
     -> labelled weak field prior."""
-    usable = _usable_rels(w, rels, task_words)[:2]
+    ranked = _usable_rels(w, rels, task_words)
+    # Second arrow must add a different mechanism, not restate
+    # the first (bread/fruit both --location--> market).
+    usable = ranked[:1] + [r for r in ranked[1:]
+                           if r["rel"] != ranked[0]["rel"]][:1] \
+        if ranked else []
     if usable:
         parts = []
         for r in usable:

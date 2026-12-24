@@ -965,11 +965,15 @@ class Store:
         if not words:
             return []
         q = ",".join("?" * len(words))
+        # Pool must be wide: book weights tie near 0.89/0.71, so a
+        # narrow weight-ordered pool is an arbitrary slice of the
+        # vague majority and specific arrows (hunger
+        # --causes-desire--> eat) never enter it.
         rows = self.db.execute(
             f"SELECT a,rel,b,weight,evidence FROM relations "
             f"WHERE a IN ({q}) OR b IN ({q}) ORDER BY weight DESC "
             f"LIMIT ?", list(words) + list(words)
-            + [max(limit * 12, 60)]).fetchall()
+            + [max(limit * 60, 600)]).fetchall()
         # A relation joining two lit concepts is evidence; a
         # high-weight relation from one generic word to anywhere
         # (automobile -> garage on a tea-shop task) is noise.
@@ -987,12 +991,39 @@ class Store:
                 return 1
             return 2 if ev.startswith(
                 ("conceptnet:", "wordnet:")) else 0
+        from meaning import REL_SPECIFICITY
         ranked = sorted(
             (dict(r) for r in rows),
             key=lambda r: (-((r["a"] in core) + (r["b"] in core)),
                            -((r["a"] in ws) + (r["b"] in ws)),
-                           tier(r), -r["weight"]))
-        return ranked[:limit]
+                           tier(r),
+                           REL_SPECIFICITY.get(r["rel"], 6),
+                           -r["weight"]))
+        # Spread across words: core-touching rows filled the whole
+        # fetch (shop/tea rows only), so associates arrived with
+        # no relations and every skeleton fell back to the weak
+        # field prior while structure sat unfetched in the DB.
+        # Cap touches per requested word first (2: a skeleton
+        # transfers at most two arrows per word anyway), then
+        # fill any remaining slots by rank.
+        out, touches = [], {}
+        for r in ranked:
+            if len(out) >= limit:
+                break
+            ends = [x for x in (r["a"], r["b"]) if x in ws]
+            if any(touches.get(x, 0) >= 2 for x in ends):
+                continue
+            out.append(r)
+            for x in ends:
+                touches[x] = touches.get(x, 0) + 1
+        if len(out) < limit:
+            seen = {(r["a"], r["rel"], r["b"]) for r in out}
+            for r in ranked:
+                if len(out) >= limit:
+                    break
+                if (r["a"], r["rel"], r["b"]) not in seen:
+                    out.append(r)
+        return out
 
     def relation_count(self):
         return self.db.execute(

@@ -1411,4 +1411,32 @@ assert len(_w10) == 8 and "utah" not in _w10 \
     and "annual" not in _w10, _w10
 assert {"countryside", "weather", "farmer"} <= set(_w10), _w10
 print("proper-name + period-adjective slate OK:", _w10)
+# relation fetch: vague core rows must not starve associates of
+# structure (live skeletons were all field-prior, relations []
+# while hunger --causes-desire--> eat sat unfetched in the DB)
+_mf = Mind(Store(tempfile.mktemp(suffix=".db")))
+_mf.store.add_relations(
+    [("shop", "related", w, "conceptnet:test") for w in
+     ("town", "street", "window", "door", "sign", "shelf",
+      "counter", "roof", "floor", "wall")]
+    + [("tea", "isa", w, "conceptnet:test") for w in
+       ("drink", "beverage", "herb", "meal")]
+    + [("hunger", "causes-desire", "eat", "conceptnet:test"),
+       ("market", "location", "bread", "conceptnet:test"),
+       ("dream", "requires", "sleep", "conceptnet:test")])
+_fetched = {(r["a"], r["rel"], r["b"]) for r in
+            _mf.store.relations_for(
+                ["shop", "tea", "hunger", "market", "dream"], 8,
+                core=["shop", "tea"])}
+assert ("hunger", "causes-desire", "eat") in _fetched, _fetched
+assert ("dream", "requires", "sleep") in _fetched, _fetched
+assert sum(1 for a, _, b in _fetched
+           if "shop" in (a, b)) <= 4, _fetched
+assert not _dm.is_structure_rel(
+    {"a": "market", "rel": "similar", "b": "marketplace"})
+assert not _dm.is_structure_rel(
+    {"a": "exam", "rel": "similar", "b": "examination"})
+assert _dm.is_structure_rel(
+    {"a": "music", "rel": "similar", "b": "language"})
+print("relation fetch spread/specificity OK:", sorted(_fetched))
 print("ALL OK")
