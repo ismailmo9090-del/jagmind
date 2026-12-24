@@ -2824,3 +2824,49 @@ aspiration centrality denergy -0.276 vs +0.394; crafting candidate
 ranked first (0.391 vs -0.063); owner gate exact with head norms
 unchanged; orientations 0.875 and 0.777 coexisting. 180 Python
 files, /status 180 keys.
+
+## Round 168 — Identity contingency and belonging uncertainty (audit)
+
+Research: identity/stereotype threat is a situational predicament,
+not a trait or evidence about group ability. Three load channels
+(arousal, monitoring/vigilance, suppression; Schmader et al. 2008)
+tax working memory for controlled tasks and disrupt automaticity
+for sensorimotor ones. Moderators are non-monotonic: domain
+identification and cue explicitness need squares, explicit
+reassurance can backfire (Nguyen & Ryan 2008). Replication record
+is small, heterogeneous and publication-biased; operational subsets
+approach zero (Shewach et al. 2019 d=-.14 to .00; Flore et al.
+registered report null), so no baked-in effect is licensed.
+Identity contingencies are read from settings before performance
+(Purdie-Vaughns et al. 2008; Cheryan et al. 2009); solo status is
+continuous and not uniformly harmful. Belonging uncertainty is
+uncertainty about bond quality, distinct from low belonging, and
+wise interventions work only in fertile soil (Walton & Cohen 2007;
+Walton et al. 2023, 26,911 students; Hanselman et al. 2017 null).
+
+Implemented `identity_threat.py` (`IdentityThreatMind`, `idt_*`):
+measure-only audit with opaque context/domain ids and no identity
+labels stored; exposure as salience x perceived negative
+expectation x diagnosticity interaction; thirteen separate
+zero-start sign-free heads (vigilance/monitoring/suppression, WM
+and performance deltas vs matched baseline, belonging/trust/
+avoidance, attribution share, threat vs challenge appraisal,
+recursive); squared moderators and safety-cue interactions;
+belonging uncertainty as posterior precision per context x domain
+(fresh = maximal uncertainty, neutral expectation; ambiguous
+evidence teaches less); intervention episodes as numeric features
+interacting with belonging opportunity, delivery normalcy and
+exposure — wording never generated; per-cue learned association
+shrunk to zero; within-context contingency slope audit and
+fertile/infertile intervention audit reporting null cells. Never
+ranks groups, never encodes a stereotype belief, never asserts a
+setting discriminated.
+
+Test (fresh temp DB + API): cold predictions exactly 0 despite
+maximal exposure; after training vigilance 0.600 vs 0.267, WM
+-0.500 vs -0.223, performance -0.400; belonging uncertainty fell
+1.0 to 0.048 with mu 0.8 after unambiguous inclusion; intervention
+recursive delta learned 0.394 fertile vs 0.007 infertile, audit
+cells 0.4 vs 0.0; contingency trust slope -0.545 within one
+context; honesty flags all False/None. 181 Python files, /status
+181 keys.
