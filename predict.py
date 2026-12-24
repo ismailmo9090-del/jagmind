@@ -13,7 +13,31 @@ class _Shared:
     def __enter__(self): return self.db
     def __exit__(self,*a): self.db.commit()
 
-STOP = set("the a an and or of to in is are was were for on with as at by from that this it its be has have had not but because like when near how can get more little".split())
+# Closed-class function words carry grammar, not meaning: they must
+# never become nodes, links, episode words or task seeds ("does"
+# surfaced as a live associate because only auxiliaries were missing).
+# meaning.is_meta reuses this set, so one list gates every surface.
+STOP = set(
+    "the a an and or of to in is are was were for on with as at by "
+    "from that this it its be has have had not but because like when "
+    "near how can get more little "
+    # auxiliaries / modals
+    "am been being do does did doing done having will would shall "
+    "should could may might must ought "
+    # pronouns / determiners / question words
+    "me my mine we us our ours you your yours he him his she her hers "
+    "they them their theirs these those who whom whose which what "
+    "where why whatever whoever whichever "
+    # prepositions
+    "about above across after against along among around before "
+    "behind below beneath beside between beyond during inside into "
+    "off onto out over past per through toward towards under until "
+    "upon via within without "
+    # conjunctions / quantifiers / function adverbs
+    "although though while whereas unless since whether both either "
+    "neither nor very too also just only even still already yet ever "
+    "all any some none each every few many much most other another "
+    "same such please".split())
 
 def words_of(text):
     return [w for w in re.findall(r"[a-z][a-z\-]{2,}", (text or "").lower())

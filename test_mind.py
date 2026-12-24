@@ -243,4 +243,45 @@ assert _bi2 and all(x["structure_source"] == "field-prior"
                     and "prior" in x["mechanism"] for x in _bi2), _bi2
 assert max(x["score"] for x in _bi) > max(x["score"] for x in _bi2)
 print("lived skeleton structure OK", [x["mechanism"][:70] for x in _bi])
+# closed-class function words are grammar, not concepts: "does" was a
+# live associate. They must not be concepts, nodes, or learned words.
+from predict import words_of as _words_of
+for _fw in ("does", "did", "will", "would", "should", "they",
+            "which", "through", "without", "although"):
+    assert not is_concept(_fw), _fw
+assert _words_of("what does trust do when people will return") == \
+    ["trust", "people", "return"], _words_of(
+        "what does trust do when people will return")
+_m7 = Mind(Store(tempfile.mktemp(suffix=".db")))
+_obs7 = _m7.observe("what does a shop do when customers will not "
+                    "return through the week", source="agent-task")
+assert "does" not in _obs7["learned_words"], _obs7
+assert _m7.store.node("does") is None
+_r7 = think_task_fast(_m7, "test",
+                      "what does a tea shop do so customers return")
+assert "does" not in [a["word"] for a in
+                      _r7["inner_state"]["associations"]]
+# a prior request is not a lived pattern; a report is. Substring
+# mentions ("care" in "scared") lend no structure either.
+_req = [{"gist": "how does trust help a tea shop", "source": "agent-task"}]
+_sk3 = idea_skeletons("get customers", ["customers"], _root, _assoc,
+                      _req, {})
+assert all(x["structure_source"] == "field-prior" for x in _sk3
+           if x["method"] == "bisociation"), _sk3
+assert not any("how does trust" in x["mechanism"] for x in _sk3)
+_rep = [{"gist": "regulars returned because trust was kept daily",
+         "source": "agent-report"}]
+_sk4 = idea_skeletons("get customers", ["customers"], _root, _assoc,
+                      _rep, {})
+assert any(x["structure_source"] == "memory" for x in _sk4
+           if x["method"] == "bisociation"), _sk4
+_sub = [{"gist": "the student felt scared before exams",
+         "source": "agent-report"}]
+_care = [{"word": "care", "field": "feelings", "strength": 0.9,
+          "why": "lit"}] + _assoc[1:]
+_sk5 = idea_skeletons("help student", ["student"], _root, _care,
+                      _sub, {})
+assert all(x["structure_source"] != "memory" for x in _sk5
+           if x["method"] == "bisociation"), _sk5
+print("function words + request echo OK")
 print("ALL OK")

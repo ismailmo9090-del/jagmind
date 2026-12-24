@@ -340,13 +340,29 @@ def _lived_structure(w, field, rels, mem):
             f"only: {FIELD_FRAME.get(field, FIELD_FRAME['general'])}"), \
         "field-prior"
 
+# A prior request is not a lived pattern: quoting an earlier
+# agent-task/agent-ask episode as "lived episode pattern" is the mind
+# echoing what it was asked, not transferring experience. Reports and
+# sensed/observed episodes are lived; requests stay visible as
+# activated memories (labelled by source) but lend no structure.
+REQUEST_SOURCES = {"agent-task", "agent-ask"}
+
+def _lived_mem(memories, w):
+    """First lived (non-request) memory mentioning w as a word.
+    Substring matching lied too: "care" inside "scared", "art"
+    inside "part" counted as structure for those associates."""
+    pat = re.compile(r"\b" + re.escape(w) + r"s?\b")
+    return next((m for m in memories
+                 if m.get("source") not in REQUEST_SOURCES
+                 and pat.search(m["gist"].lower())), None)
+
 def _has_structure(w, rel_by_word, memories):
     rels = rel_by_word.get(w) or []
     if any(w in (r.get("a"), r.get("b"))
            and is_concept(r.get("a", "")) and is_concept(r.get("b", ""))
            for r in rels):
         return True
-    return any(w in m["gist"].lower() for m in memories)
+    return _lived_mem(memories, w) is not None
 
 
 def idea_skeletons(task, words, root, associations, memories,
@@ -370,7 +386,7 @@ def idea_skeletons(task, words, root, associations, memories,
         used_fields.add(a["field"])
         w, f = a["word"], a["field"]
         rels = rel_by_word.get(w) or []
-        mem = next((m for m in memories if w in m["gist"].lower()), None)
+        mem = _lived_mem(memories, w)
         structure, source = _lived_structure(w, f, rels, mem)
         evidence = (f"{rels[0]['a']} --{rels[0]['rel']}--> {rels[0]['b']}"
                     if source == "relation" else
@@ -449,8 +465,7 @@ def idea_skeletons(task, words, root, associations, memories,
                   if x["word"] != a["word"]
                   and x["field"] != a["field"]), ranked[-1])
         def _struct(x):
-            mem = next((m for m in memories
-                        if x["word"] in m["gist"].lower()), None)
+            mem = _lived_mem(memories, x["word"])
             return _lived_structure(x["word"], x["field"],
                                     rel_by_word.get(x["word"]) or [],
                                     mem)
