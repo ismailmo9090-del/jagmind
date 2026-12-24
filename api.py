@@ -39,7 +39,8 @@ class ObserveIn(BaseModel):
 class CharacterIn(BaseModel):
     character: str; agent_id: int | None = None
 class FeedbackIn(BaseModel):
-    thought: str; worked: bool; note: str = ""
+    thought: str = ""; worked: bool; note: str = ""
+    provenance_id: int | None = None; agent: str | None = None
 class TaskIn(BaseModel):
     text: str
 class AgentTaskIn(BaseModel):
@@ -48,7 +49,8 @@ class AskIn(BaseModel):
     agent: str = "agent"; question: str; context: str = ""
 class ReportIn(BaseModel):
     agent: str = "agent"; power: str = ""; result: str = ""
-    worked: bool = True
+    worked: bool = True; provenance_id: int | None = None
+    job: int | None = None
 class RegisterIn(BaseModel):
     name: str; tools: list = []; permissions: list = []
 class CtrlTaskIn(BaseModel):
@@ -114,7 +116,7 @@ def character(body: CharacterIn):
 
 @app.post("/feedback")
 def feedback(body: FeedbackIn):
-    r = mind.feedback(body.thought, body.worked, body.note)
+    r = mind.feedback(body.thought, body.worked, body.note, body.provenance_id, body.agent)
     return {"ok": True, "verdict": "strengthened" if body.worked else "weakened",
             "mood": mind.feelings.express(), **r}
 
@@ -255,7 +257,7 @@ def agent_report(body: ReportIn):
     threading.Thread(target=lambda: (
         mind.observe(f"{body.power} -> {body.result}",
                      person=body.agent, source="agent-report"),
-        mind.feedback(body.power, body.worked, body.result[:300])),
+        mind.feedback(body.power, body.worked, body.result[:300], body.provenance_id or (_jobs.get(body.job) or {}).get("provenance_id"), body.agent)),
         daemon=True).start()
     gateway.log(body.agent, "report", "agent->mind", question="",
                 answer=body.result, power=body.power,
@@ -297,10 +299,14 @@ def agent_task_get(agent: str = "agent", task: str = "", wait: int = 0):
 
 @app.get("/agent/report")
 def agent_report_get(agent: str = "agent", power: str = "",
-                     result: str = "", worked: bool = True):
-    threading.Thread(target=lambda: mind.observe(
-        f"{power} -> {result}", person=agent, source="agent-report"),
-        daemon=True).start()
+                     result: str = "", worked: bool = True,
+                     provenance_id: int = 0, job: int = 0):
+    pid = provenance_id or (_jobs.get(job) or {}).get("provenance_id")
+    def _learn():
+        mind.observe(f"{power} -> {result}", person=agent,
+                     source="agent-report")
+        mind.feedback(power or result, worked, result[:300], pid, agent)
+    threading.Thread(target=_learn, daemon=True).start()
     gateway.log(agent, "report", "agent->mind", question="",
                 answer=result, power=power,
                 meta={"worked": worked, "via": "GET"})

@@ -221,18 +221,33 @@ class Mind:
             r["embeddings"]=self.store.rebuild_embeddings()
             self.homeo.adjust(calm=.3,safety=.05)
             return {**r,"feelings":self.feelings.express()}
-    def feedback(self,thought,worked,result=""):
+    def feedback(self,thought,worked,result="",provenance_id=None,agent=None):
         words=words_of(thought or "")
         delta=.25 if worked else -.15
-        for a,b in zip(words,words[1:]):
-            self.store.link(a,b,delta)
+        links_adjusted=0; rels_adjusted=0
+        prov=None
+        try:
+            prov=self.store.get_provenance(provenance_id,agent)
+        except Exception:
+            pass
+        if prov:
+            # real learning: exact links/relations that produced candidate
+            for a,b in prov.get("links") or []:
+                self.store.adjust_link(a,b,delta); links_adjusted+=1
+            for r in prov.get("relations") or []:
+                self.store.adjust_relation(r["a"],r["rel"],r["b"],delta)
+                rels_adjusted+=1
+            words=prov.get("words") or words
+        else:
+            for a,b in zip(words,words[1:]):
+                self.store.adjust_link(a,b,delta); links_adjusted+=1
         self.homeo.adjust(seek=.12 if worked else -.06, rage=.1 if worked else -.08)
         self.store.add_marker(thought or "",words,self.homeo.top_need(),1.0 if worked else -1.0)
         self.store.save_thought("feedback",f"{thought} -> {worked}",1 if worked else 0,words)
         self.metrics.append({"tick":self.tick_count,"activity":"feedback",
             "coherence":.5,"groundedness":.5,"novelty":.5,"relational":1,"causal":1,"need":self.homeo.top_need(),
             "surprise":self.last_surprise,"emitted":bool(worked)})
-        return {"ok":True,"worked":worked,"links_adjusted":max(0,len(words)-1)}
+        return {"ok":True,"worked":worked,"links_adjusted":links_adjusted,"relations_adjusted":rels_adjusted,"provenance_id":prov["id"] if prov else None}
     def set_character(self,name):
         if name in CHARACTERS: self.character=name
         return {"character":self.character,**modulation(self.character)}
