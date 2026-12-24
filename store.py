@@ -60,6 +60,21 @@ class Store:
             self.db.executemany(
                 "UPDATE nodes SET support=? WHERE name=?",
                 [(n, w) for w, n in support.items()])
+        if "lived_support" not in cols:
+            # Episodes actually lived, kept apart from support:
+            # corpus ingest raises support to 2 for every book
+            # word, which grounded obscure leaves as if lived.
+            self.db.execute(
+                "ALTER TABLE nodes ADD COLUMN "
+                "lived_support INTEGER DEFAULT 0")
+            from collections import Counter
+            lived = Counter()
+            for r in self.db.execute("SELECT words FROM episodes"):
+                for w in set(json.loads(r["words"] or "[]")):
+                    lived[w] += 1
+            self.db.executemany(
+                "UPDATE nodes SET lived_support=? WHERE name=?",
+                [(n, w) for w, n in lived.items()])
         ecols=[r[1] for r in self.db.execute("PRAGMA table_info(episodes)")]
         if "fragile" not in ecols:
             self.db.execute("ALTER TABLE episodes ADD COLUMN fragile INTEGER DEFAULT 1")
@@ -423,7 +438,7 @@ class Store:
                       recent_n)):
             for r in self.db.execute(
                     "SELECT name, field, novelty, visits, created, "
-                    f"last_used, support, source FROM nodes {q} "
+                    f"last_used, support, lived_support, source FROM nodes {q} "
                     "LIMIT ?", (n,)):
                 rows[r["name"]] = dict(r)
         nodes = list(rows.values())
@@ -471,7 +486,8 @@ class Store:
             return {}
         q = ",".join("?" * len(words))
         return {r["name"]: dict(r) for r in self.db.execute(
-            "SELECT name, field, visits, support, "
+            "SELECT name, field, visits, support, lived_support, "
+            "source, "
             "(SELECT COUNT(*) FROM edges WHERE a=nodes.name) "
             f"AS connections FROM nodes WHERE name IN ({q})", words)}
 
@@ -500,7 +516,8 @@ class Store:
             (time.time(), source, person, text[:600], json.dumps(words)))
         for w in set(words):
             self.db.execute(
-                "UPDATE nodes SET support=support+1 WHERE name=?", (w,))
+                "UPDATE nodes SET support=support+1, "
+                "lived_support=lived_support+1 WHERE name=?", (w,))
         self.db.commit()
         return cur.lastrowid
 

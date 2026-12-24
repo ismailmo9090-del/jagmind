@@ -278,14 +278,18 @@ def think_task_fast(mind, agent, task, gateway=None):
         rel_by_word.setdefault(r["b"],[]).append(r)
     grounded_of={n["name"]: is_grounded(
         n["name"], n.get("field","general"), n.get("support",0),
-        n.get("visits",0), n.get("connections",0))
+        n.get("visits",0), n.get("connections",0),
+        lived_support=n.get("lived_support"),
+        source=n.get("source"))
         for n in graph["nodes"]}
     try:
         for name, g in store.word_grounding(
                 [w for _, w in lit]).items():
             grounded_of[name] = is_grounded(
                 name, g["field"], g.get("support", 0),
-                g.get("visits", 0), g.get("connections", 0))
+                g.get("visits", 0), g.get("connections", 0),
+                lived_support=g.get("lived_support"),
+                source=g.get("source"))
     except Exception:
         pass
     # feelings BEFORE thinking, so they steer it: appraise the task,

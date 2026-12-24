@@ -58,7 +58,7 @@ for _f, _ws in {
                 "profit loss salary job jobs work worker workers company "
                 "insurance premium premiums claim claims policy policies "
                 "bank banks loan loans savings debt credit cash wallet "
-                "account accounts fee fees discount discounts delivery "
+                "account accounts card cards fee fees discount discounts delivery "
                 "stock stocks supplier suppliers",
     "education": "student students exam exams study studying learn "
                  "learning teach teacher school college class classes "
@@ -256,7 +256,8 @@ SEED_WORDS = {"curiosity", "question", "wonder", "safety", "calm",
               "food", "sleep", "dream", "rest", "people", "talk",
               "listen", "see", "hear", "world", "learn", "remember",
               "imagine"}
-def is_grounded(name, field, support=0, visits=0, connections=0):
+def is_grounded(name, field, support=0, visits=0, connections=0,
+                lived_support=None, source=None):
     """Associate status is earned from lived episodes, not self-use.
 
     visits only count how often the mind itself used the word (task
@@ -267,11 +268,27 @@ def is_grounded(name, field, support=0, visits=0, connections=0):
     so a link-only node (support 0) stays a weak trace however
     connected it looks. Non-seed words need >=2 episodes, or one
     episode plus integration into >=5 distinct neighbours (more
-    contexts than a single episode can supply)."""
+    contexts than a single episode can supply).
+
+    Book knowledge is not living: corpus ingest raises support to
+    2 for every one of 64k words, so support alone grounded
+    obscure book leaves ("commissary", degree 5, slated beside a
+    tea shop) exactly as if the mind had lived them twice. When
+    lived_support is known it decides: a never-lived corpus word
+    grounds only as a common, integrated book concept (degree
+    >=10: market/crop/classroom), never as a rare leaf; a lived
+    word grounds by its episodes as above."""
     if is_junk(name, field):
         return False
-    return (name in SEED_WORDS or support >= 2
-            or (support >= 1 and connections >= 5))
+    if name in SEED_WORDS:
+        return True
+    if lived_support is None:
+        return support >= 2 or (support >= 1 and connections >= 5)
+    if lived_support >= 2 or (lived_support >= 1
+                              and connections >= 5):
+        return True
+    return (source in ("conceptnet", "wordnet")
+            and connections >= 10)
 
 def build_ppmi(episodes_words, edges, window=4, top=48):
     """PPMI vectors: word -> {context: ppmi}. Episodes give sentence

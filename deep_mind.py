@@ -246,6 +246,7 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
     seed = ",".join(sorted(w for _, w in lit)) or "cold"
     def fill_key(n):
         name = n["name"]
+        n = {**n, "field": field_of.get(name, n.get("field"))}
         jitter = int(hashlib.md5((seed + "|" + name).encode())
                      .hexdigest()[:6], 16) / 0xFFFFFF
         # A cold/unrelated task must not be filled with whatever
@@ -318,7 +319,7 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                                          (False, False)):
      for cap in (3, 6):
         for n in fill:
-            f = n.get("field", "general")
+            f = field_of.get(n["name"], n.get("field", "general"))
             if f in ("world", "name") or per_field.get(f, 0) >= cap:
                 continue
             # Weak (faint, single-seed, off-field) words must not
@@ -352,7 +353,9 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                 continue
             if grounded_only and not is_grounded(
                     n["name"], f, n.get("support", 0),
-                    n.get("visits", 0), n.get("connections", 0)):
+                    n.get("visits", 0), n.get("connections", 0),
+                    lived_support=n.get("lived_support"),
+                    source=n.get("source")):
                 continue
             add(n["name"], f, 0.18,
                 f"grounded {f} memory; distant on purpose, no path yet")

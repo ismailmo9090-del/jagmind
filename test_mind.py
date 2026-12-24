@@ -306,10 +306,27 @@ assert not is_grounded("quokka", "general", support=1, visits=9,
                        connections=2)
 assert is_grounded("quokka", "general", support=2)
 assert is_grounded("quokka", "general", support=1, connections=5)
+# book support is not living: corpus ingest raises support to 2 for
+# every book word, which grounded obscure leaves ("commissary"
+# degree 5 beside a tea shop) as if lived twice. Never-lived book
+# words ground only as common integrated concepts (degree >=10);
+# lived words ground by episodes. "card" is business vocabulary,
+# not the corpus "feelings" tag that filled exam slates.
+assert not is_grounded("commissary", "business", support=2,
+                       connections=5, lived_support=0,
+                       source="conceptnet")
+assert is_grounded("market", "business", support=2, connections=22,
+                   lived_support=0, source="conceptnet")
+assert is_grounded("welcome", "business", support=3, connections=2,
+                   lived_support=2, source="conceptnet")
+assert not is_grounded("welcome", "business", support=2,
+                       connections=2, lived_support=0,
+                       source="conceptnet")
 from meaning import is_concept, FIELD_LEXICON
 assert not any(is_concept(w) for w in
                ("young", "invent", "completely", "distant", "fresh"))
 assert FIELD_LEXICON["insurance"] == "business"
+assert FIELD_LEXICON["card"] == "business"
 _m5 = Mind(Store(tempfile.mktemp(suffix=".db")))
 _m5.store.add_node("insurance", field="education")  # sensed default
 _m5.store.add_node("young", field="education")
@@ -746,5 +763,30 @@ _exam15 = think_task_fast(
 _ew15 = [a["word"] for a in _exam15["inner_state"]["associations"]]
 assert "attacks" not in _ew15, _ew15
 assert len(_ew15) == 8, _ew15
+# Book leaf end-to-end: a corpus-only in-field word linked to a
+# task seed (shop -> commissary, support=2 from ingest, never
+# lived, degree 5) must not slate; a common book concept linked
+# the same way (market, degree >=10) still may.
+_m16 = Mind(Store(tempfile.mktemp(suffix=".db")))
+for _t16 in ("tea shop customers welcome warm talk and trust",
+             "shop customers return for tea and friendly talk"):
+    _m16.observe(_t16, source="test")
+for _w16, _deg16 in (("commissary", 5), ("market", 12)):
+    _m16.store.add_node(_w16, field="business")
+    _m16.store.db.execute(
+        "UPDATE nodes SET source='conceptnet', support=2, "
+        "lived_support=0 WHERE name=?", (_w16,))
+    _m16.store.link("shop", _w16, 1.5)
+    for _i16 in range(_deg16 - 1):
+        _peer16 = f"{_w16}peer{_i16}"
+        _m16.store.add_node(_peer16, field="business")
+        _m16.store.link(_w16, _peer16, 0.5)
+_m16.store.db.commit(); _m16.store._graph_cache = None
+_tea16 = think_task_fast(_m16, "test",
+                         "grow a small tea shop with more customers")
+_tw16 = [a["word"] for a in _tea16["inner_state"]["associations"]]
+assert "commissary" not in _tw16, _tw16
+assert len(_tw16) == 8, _tw16
+print("book-leaf grounding OK tea:", _tw16)
 print("single-source stray OK exam:", _ew15)
 print("ALL OK")
