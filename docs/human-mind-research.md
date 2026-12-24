@@ -1789,3 +1789,25 @@ endpoints added.
 Test (fresh DB): 14 steps, every step a whole sentence, every dive focus
 present in both parent and child sentence, max depth 9, backtrack fired;
 Mind integration: dive won 6/12 live ticks, depth 5, WM focus = sentences.
+
+## Round 121 — Memory distortion / false memory deeper (false_memory.py)
+
+INSERT-only provenance ledger (origin + pristine confidence captured before
+feedback can exist); subjective layer drifts, never writes back;
+may_assert_presented reads ledger only. PEI integration priced by trust,
+plausibility, original verbatim weakness, delay, prior retrieval (RES),
+shield and memory-distrust. DRM lure activation from learned associative
+convergence vs monitoring opposition. Imagination inflates belief, sensory
+detail alone moves recollection; plausibility >= belief >= recollection.
+Unchecked retrieval strengthens false endorsement and erodes source tag;
+source-checked protects. Warning shield decays with time since PEI,
+specificity and accessibility. Feedback inflates retrospective confidence
+only; pristine locked, contamination flagged. Sleeper effect: discounted
+claim gains credence as source tag decays faster than content (ordering
+enforced). Compliance vs internalisation separate; pressure never writes
+belief. Mechanism weights zero-start, fit observed subjective reports,
+never truth.
+Test: PEI strong 0.953 vs weak 0.5; RES 0.955 vs 0.589; warning immediate
+0.524 < late 0.639; lure 0.931 > weak 0.64, monitored 0.853; pristine
+confidence identical under feedback/retrieval; sleeper 0.524 -> 0.638 as
+tag fell; compliance gap 0.272, zero without pressure; ledger violations 0.
