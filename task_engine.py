@@ -33,13 +33,29 @@ def think_task_fast(mind, agent, task, gateway=None):
     except Exception:
         pass
     graph=_timed(lambda: store.graph(300),5,{"nodes":[]}) or {"nodes":[]}
-    field_of={n["name"]:n.get("field","general") for n in graph["nodes"]}
+    from meaning import FIELD_LEXICON
+    def resolve_field(name,fallback="general"):
+        # Everyday vocabulary outranks a corpus tag: book ingest
+        # labelled classroom "health" and class "tech", which then
+        # steered field caps, bisociation and the dashboard label.
+        return FIELD_LEXICON.get(name) or fallback or "general"
+    field_of={n["name"]:resolve_field(n["name"],n.get("field"))
+              for n in graph["nodes"]}
     # Fan effect / specificity: hub words linked to everything carry
     # little information about THIS task, so their gain is damped.
+    # Degree must be the real graph degree: the 300-node window
+    # reports 0 connections for corpus words, so fish/ocean/trash
+    # hubs received no damping at all once book knowledge landed.
     import math as _math
-    conn={n["name"]:n.get("connections",0) for n in graph["nodes"]}
+    deg={n["name"]:n.get("connections",0) for n in graph["nodes"]}
     def specificity(name):
-        return 1.0/_math.sqrt(1.0+conn.get(name,0)/6.0)
+        return 1.0/_math.sqrt(1.0+deg.get(name,0)/6.0)
+    def load_degrees(names):
+        missing=[n for n in names if n not in deg]
+        if missing:
+            try: deg.update(store.degrees(missing))
+            except Exception: pass
+            for n in missing: deg.setdefault(n,0)
     # 1) graph spreading with path evidence, junk suppressed
     from deep_mind import VERBS
     # Only concepts light memory. Modifiers/request verbs describe
@@ -62,33 +78,115 @@ def think_task_fast(mind, agent, task, gateway=None):
         # 0.1 stays under the 0.12 spreading threshold: at 0.3
         # budget's graph neighbours (customers/earn) still lit.
         return 0.1 if w in framing or w.rstrip("s") in framing else 1.0
-    seeds=seeds+[w+"s" for w in seeds]
+    # framing words do not make the task their field: a
+    # low-budget farm task is not a business task.
+    task_fields={field_of.get(w) or FIELD_LEXICON.get(w)
+                 or field_of.get(w+"s") or FIELD_LEXICON.get(w+"s")
+                 for w in words if w not in framing} \
+        - {None, "general", "world", "name"}
+    seed_roots={w:w for w in seeds}
+    seed_roots.update({w+"s":w for w in seeds})
+    seeds=list(seed_roots)
+    seed_set=set(seeds)
     act={w:seed_weight(w) for w in seeds}
     paths={w:[w] for w in seeds}
+    # Context-coherent spreading. Book knowledge arrives as dense
+    # cliques (water-fish-boat-lake-ocean, waste-garbage-trash) with
+    # saturated weights; plain 2-hop spreading let the clique
+    # amplify itself until "stop water waste in farming" answered
+    # ocean/lake/garbage and a tea shop answered barbershop via
+    # town. Human association is context-gated (sense selection):
+    # a candidate linked to several of THIS task's seeds, or lived
+    # beside them, is the relevant sense; a book-only word hanging
+    # off one seed is a leaf -- it may surface, it may not spread.
+    pools={}
+    def pool(w):
+        if w not in pools:
+            try: pools[w]=store.neighbours(w,60)
+            except Exception: pools[w]=[]
+        return pools[w]
+    seed_links={}; via_lived=set(); best_gain={}
+    def spread(sources,hop_factor,track_seeds=False):
+        cand=[nb["name"] for w,_,_ in sources for nb in pool(w)]
+        load_degrees(cand+[w for w,_,_ in sources])
+        for w,a,path in sources:
+            # framing words never carry activation, even after
+            # neighbours boost them past the seed threshold:
+            # live path farm -> almost -> earn put a business
+            # word atop a farming task.
+            if a<0.12 or not is_concept(w) or w in framing \
+                    or w.rstrip("s") in framing: continue
+            # Source fan: a seed linked to everything (water, 28
+            # links) says less per link than a specific one
+            # (customers, 9), so its outgoing gain is shared out.
+            fan=1.0/_math.sqrt(1.0+deg.get(w,0)/12.0)
+            for nb in pool(w):
+                name=nb["name"]; wt=nb.get("weight",0.5)
+                # never traverse through a modifier/verb node:
+                # confidence -> low -> budget re-bridged domains
+                # even after seeding was concept-only. Never flow
+                # back into a seed or around a cycle either: paths
+                # read water->fish->ocean->fish as "evidence".
+                if name in seed_set or name in path \
+                        or not is_concept(name) or name in framing \
+                        or name.rstrip("s") in framing: continue
+                f=resolve_field(name,field_of.get(
+                    name,nb.get("field","general")))
+                if is_junk(name,f): continue
+                field_of.setdefault(name,f)
+                # Lived experience steers; book knowledge informs.
+                # Equal weights let 64k corpus concepts outvote the
+                # few hundred words the mind actually lived with.
+                lived=bool(nb.get("lived",1))
+                # Sense selection by field: a book word in one of
+                # this task's fields is the relevant sense (crop
+                # beside farming); a book word from another field
+                # hanging off a polysemous seed is usually the
+                # wrong sense (waste->trash beside farming,
+                # shop->barbershop). Lived cross-field links are
+                # earned remoteness and keep full weight.
+                if f in task_fields:
+                    coherence=1.3
+                elif lived or not task_fields:
+                    coherence=1.0
+                else:
+                    coherence=0.4
+                # Specificity is an inverted U for book words:
+                # degree 1-2 corpus nodes are obscure (taker,
+                # policyholder, etonian, ebit headed slates
+                # precisely because specificity rewarded rarity),
+                # while common book concepts (market, crop,
+                # classroom) carry many links. Lived rare words
+                # are exempt -- welcome is rare and real.
+                rarity=1.0
+                if not lived:
+                    d=deg.get(name,0)
+                    if d<=2: rarity=0.4
+                    elif d<=4: rarity=0.7
+                gain=(a*min(wt,1.6)*0.35*field_weight(f)
+                      *specificity(name)*fan*hop_factor*coherence
+                      *rarity*(1.35 if lived else 0.65))
+                if track_seeds:
+                    seed_links.setdefault(name,set()).add(
+                        seed_roots.get(w,w))
+                    if lived: via_lived.add(name)
+                if gain>best_gain.get(name,0):
+                    best_gain[name]=gain; paths[name]=path+[name]
+                act[name]=act.get(name,0)+gain
     try:
-        for hop in range(2):
-            nxt=dict(act)
-            for w,a in list(act.items()):
-                # framing words never carry activation, even after
-                # neighbours boost them past the seed threshold:
-                # live path farm -> almost -> earn put a business
-                # word atop a farming task.
-                if a<0.12 or not is_concept(w) or w in framing \
-                        or w.rstrip("s") in framing: continue
-                for nb in store.neighbours(w)[:20]:
-                    name=nb["name"]; wt=nb.get("weight",0.5)
-                    # never traverse through a modifier/verb node:
-                    # confidence -> low -> budget re-bridged domains
-                    # even after seeding was concept-only.
-                    if not is_concept(name) or name in framing \
-                            or name.rstrip("s") in framing: continue
-                    f=field_of.get(name,nb.get("field","general"))
-                    if is_junk(name,f): continue
-                    gain=a*min(wt,1.6)*0.35*field_weight(f)*specificity(name)
-                    if gain>act.get(name,0)*0.5:
-                        paths[name]=paths.get(w,[w])+[name]
-                    nxt[name]=nxt.get(name,0)+gain
-            act=nxt
+        spread([(w,act[w],[w]) for w in seeds],1.0,track_seeds=True)
+        # Coherence: linked to several task seeds = this task's
+        # sense of the word (irrigation beside water+farming,
+        # trust beside shop+customers), not a stray homonym sense
+        # (waste as garbage beside farming).
+        for name,roots in seed_links.items():
+            if len(roots)>=2 and name in act:
+                act[name]*=1.0+0.3*(len(roots)-1)
+        eligible=[(w,act[w],paths.get(w,[w])) for w in list(act)
+                  if w not in seed_set and act[w]>=0.12
+                  and (w in via_lived
+                       or len(seed_links.get(w,()))>=2)]
+        spread(eligible,0.75)
     except Exception:
         pass
     # 2) semantic similarity, remember which task word lit it.
@@ -106,21 +204,60 @@ def think_task_fast(mind, agent, task, gateway=None):
             weighted=nb["similarity"]*seed_weight(w)
             if weighted>sem.get(nb["name"],0):
                 sem[nb["name"]]=weighted; sem_from[nb["name"]]=w
+    load_degrees(list(sem))
     for name,sim in sem.items():
-        f=field_of.get(name,"general")
+        f=resolve_field(name,field_of.get(name,"general"))
         if is_junk(name,f): continue
-        act[name]=act.get(name,0)+sim*0.9*field_weight(f)*specificity(name)
+        field_of.setdefault(name,f)
+        # Semantic neighbours are lived memory (PPMI over
+        # episodes): water->crops/irrigation is the mind's own
+        # association and must outrank a book leaf like trash.
+        # Degree damping is softened here -- a lived word's
+        # degree is inflated by corpus links it never chose.
+        act[name]=act.get(name,0)+sim*1.4*field_weight(f) \
+            *_math.sqrt(specificity(name))
     try:
         for name, g in store.word_grounding(list(act)).items():
-            field_of.setdefault(name, g["field"])
+            # A "general" placeholder (word absent from the cached
+            # graph window when it lit semantically) must not block
+            # the node's real field: welcome reported general
+            # instead of its inferred business field.
+            existing=field_of.get(name)
+            field_of[name]=resolve_field(
+                name,g["field"] if existing in (None,"general")
+                else existing)
     except Exception:
         pass
-    lit=sorted(((round(a,3),w) for w,a in act.items()
+    # Fan+specificity+book damping shrink raw activation to
+    # ~0.1, below every downstream floor (associate >=0.2, strong
+    # memory >0.25) that was calibrated on the lived-only graph.
+    # Rescale the strongest non-seed activation to 0.9, ranking
+    # unchanged; a truly faint task (max <0.05) stays faint.
+    peak=max([a for w,a in act.items() if w not in seed_set]
+             +[0.0])
+    if 0.05<=peak<0.9:
+        scale=min(0.9/peak,6.0)
+        for w in act:
+            if w not in seed_set: act[w]*=scale
+    lit=[]
+    for a,w in sorted(((round(a,3),w) for w,a in act.items()
                 if w not in seeds and w.rstrip("s") not in words
                 and w.replace("-","").isalpha() and len(w)>3
-                and not is_junk(w,field_of.get(w,"general"))),reverse=True)
+                and not is_junk(w,field_of.get(w,"general"))),
+                reverse=True):
+        # Spelling/morphology variants are one associate, not
+        # two: caffein+caffeine and bazar+bazaar each took two
+        # slate slots. Keep the stronger form only.
+        if any(min(len(w),len(k))>=5
+               and abs(len(w)-len(k))<=2
+               and (w.startswith(k) or k.startswith(w))
+               for _,k in lit):
+            continue
+        lit.append((a,w))
     assoc_words=[w for a,w in lit[:16]]
-    rels=_timed(lambda: store.relations_for(words+assoc_words,14),3,[]) or []
+    rels=_timed(lambda: store.relations_for(
+        words+assoc_words,14,
+        core=words+[w+"s" for w in words]),3,[]) or []
     rel_by_word={}
     for r in rels:
         rel_by_word.setdefault(r["a"],[]).append(r)
@@ -137,13 +274,6 @@ def think_task_fast(mind, agent, task, gateway=None):
                 g.get("visits", 0), g.get("connections", 0))
     except Exception:
         pass
-    from meaning import FIELD_LEXICON
-    # framing words do not make the task their field: a
-    # low-budget farm task is not a business task.
-    task_fields={field_of.get(w) or FIELD_LEXICON.get(w)
-                 or field_of.get(w+"s") or FIELD_LEXICON.get(w+"s")
-                 for w in words if w not in framing} \
-        - {None, "general", "world", "name"}
     # feelings BEFORE thinking, so they steer it: appraise the task,
     # derive deficit steering, bias associates + skeleton ranking.
     # (The task is felt/observed after thinking, so no double count.)
@@ -158,10 +288,14 @@ def think_task_fast(mind, agent, task, gateway=None):
     # Grounding still shows in activated memories + non-task
     # domain associates (welcome/return/crops), which is the
     # honest evidence.
+    weak={w for _,w in lit
+          if w not in via_lived and w not in sem_from
+          and len(seed_links.get(w,()))<2
+          and field_of.get(w,"general") not in task_fields}
     associations=deep_mind.build_associations(
         lit,graph["nodes"],field_of,rel_by_word,paths,sem_from,target=8,
         grounded_of=grounded_of,task_fields=task_fields,
-        field_bias=steering["field_bias"],act=act,
+        field_bias=steering["field_bias"],act=act,weak=weak,
         exclude=framing | set(words) | {w+"s" for w in words})
     root=deep_mind.problem_root(task,words,associations)
     memories=deep_mind.activated_memories(store,task,words,act,framing=framing)

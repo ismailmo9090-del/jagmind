@@ -166,7 +166,7 @@ THREAT_WORDS = {"scared", "afraid", "fear", "anxiety", "anxious",
 def build_associations(lit, fill_nodes, field_of, rel_by_word,
                        paths, sem_from, target=12, grounded_of=None,
                        task_fields=None, field_bias=None, act=None,
-                       exclude=()):
+                       exclude=(), weak=()):
     """8-12 diverse associations, each with relation + evidence."""
     out, per_field = [], {}
     def add(word, field, strength, why):
@@ -192,6 +192,11 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             field_of.get(x[1], "general"), 0)))
     max_act = max([a for a, w in lit] + [1.0])
     for a, w in lit:
+        if w in weak and a / max_act < 0.55:
+            continue  # book-only, single-seed, off-field leaf
+            # (trash/rubbish/garbage on a farming task): it may
+            # lead a slate only when it truly dominates, never
+            # block grounded lived fill from the tail slots.
         if a / max_act < 0.12 or a < 0.2:
             continue  # 2-hop residue ("card" via competition at
             # 0.09) is activation noise, not an associate; grounded
@@ -307,6 +312,17 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             f = n.get("field", "general")
             if f in ("world", "name") or per_field.get(f, 0) >= cap:
                 continue
+            # Fill is memory, not book knowledge: a corpus-only
+            # node (ingest support=2, never lived or visited) is
+            # not "grounded memory; distant on purpose" -- that
+            # label put abridge/abolish/abbot on live slates.
+            # Book words earn associate status by activation
+            # above, never by filling.
+            if n.get("source") in ("conceptnet", "wordnet") \
+                    and n["name"] not in SEED_WORDS \
+                    and n.get("visits", 0) == 0 \
+                    and n.get("support", 0) <= 2:
+                continue
             # Relevant means actually activated, or innate seed
             # vocabulary. Faint activation counts only when the
             # word is grounded (support>=2: it lived beside these
@@ -327,6 +343,24 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                 f"grounded {f} memory; distant on purpose, no path yet")
             if len(out) >= target:
                 return out
+    # Last resort: weak/faint lit candidates fill the tail only
+    # after grounded lived fill is exhausted, so a slate is never
+    # short (farm returned 4) but weak book leaves never outrank
+    # memory. Their activation path stays as honest evidence.
+    for a, w in lit:
+        if len(out) >= target:
+            break
+        if a < 0.08 or w in [x["word"] for x in out]:
+            continue
+        if grounded_of is not None and not grounded_of.get(w, False):
+            continue
+        f = field_of.get(w, "general")
+        if f == "world" or per_field.get(f, 0) >= 6:
+            continue
+        why = ("activation path " + " -> ".join(paths[w][-4:])
+               if paths.get(w) else
+               f"lit by spreading activation in {f} field")
+        add(w, f, a / max_act, why)
     return out
 
 def feelings_deep(mind, root, words, appraisal=None, steering=None):

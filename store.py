@@ -411,11 +411,20 @@ class Store:
         # learned domain words could never surface as associates.
         recent_n = max(1, limit // 3)
         rows = {}
-        for q, n in (("ORDER BY visits DESC, created ASC", limit - recent_n),
-                     ("ORDER BY created DESC", recent_n)):
+        # Lived first in both windows: corpus nodes share
+        # created=0/visits=0, so plain ordering filled the window
+        # with alphabetical book words (abridge, abolish, abbot)
+        # which then filled association slates as "grounded
+        # memory" purely on their ingest support=2.
+        for q, n in (("ORDER BY visits DESC, "
+                      "(source='lived') DESC, created ASC",
+                      limit - recent_n),
+                     ("ORDER BY (source='lived') DESC, created DESC",
+                      recent_n)):
             for r in self.db.execute(
                     "SELECT name, field, novelty, visits, created, "
-                    f"last_used, support FROM nodes {q} LIMIT ?", (n,)):
+                    f"last_used, support, source FROM nodes {q} "
+                    "LIMIT ?", (n,)):
                 rows[r["name"]] = dict(r)
         nodes = list(rows.values())
         names = {n["name"] for n in nodes}

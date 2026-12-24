@@ -62,12 +62,14 @@ for _f, _ws in {
                 "stock stocks supplier suppliers",
     "education": "student students exam exams study studying learn "
                  "learning teach teacher school college class classes "
-                 "lesson lessons homework question questions answer "
-                 "answers practice skill skills book books reading "
-                 "competition competitions contest contests",
-    "nature": "farm farms farmer farmers crop crops rain water river "
-              "soil seed seeds plant plants tree trees field fields "
-              "irrigation harvest weather season seasons animal animals",
+                 "classroom classrooms library libraries university "
+                 "universities lesson lessons homework question "
+                 "questions answer answers practice skill skills book "
+                 "books reading competition competitions contest contests",
+    "nature": "farm farms farmer farmers farming agriculture crop crops "
+              "rain water river soil seed seeds plant plants tree trees "
+              "field fields irrigation harvest weather season seasons "
+              "animal animals",
     "health": "doctor doctors patient patients illness disease pain "
               "medicine hospital health body fever treatment clinic",
     "feelings": "fear scared afraid anxiety anxious happy sad angry "

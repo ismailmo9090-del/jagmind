@@ -595,4 +595,86 @@ assert "welcome" in _slates[-1], _slates[-1]  # domain, not echo
 assert len(set().union(*_slates)) >= 14, _slates  # tail rotates
 print("task echo + fill fatigue OK", sorted(_slates[-1]),
       "union", len(set().union(*_slates)))
+# book-clique context coherence: corpus knowledge arrives as dense
+# saturated cliques (water-fish-ocean, waste-garbage, shop-town-
+# barbershop) plus alphabetical ingest nodes with support=2.
+# Plain spreading answered "stop water waste in farming" with
+# ocean/lake/garbage, a tea shop with barbershop, and fill put
+# abridge/abolish on slates as "grounded memory". Lived/semantic
+# associates and in-field book concepts must win; book-only
+# single-seed words are leaves and never fill.
+_m14 = Mind(Store(tempfile.mktemp(suffix=".db")))
+for _s in ("rain helps crops grow because water reaches fields",
+           "farmers save water because careful irrigation helps crops",
+           "customers like warm tea in a small shop near home",
+           "welcome return regular customers trust shop tea"):
+    _m14.observe(_s, source="test")
+_db14 = _m14.store.db
+for _w, _f in (("fish", "life"), ("ocean", "life"), ("lake", "life"),
+               ("boat", "life"), ("trash", "life"),
+               ("garbage", "tech"), ("rubbish", "cyber"),
+               ("town", "life"), ("barbershop", "health"),
+               ("abridge", "business"), ("crop", "nature"),
+               ("market", "business"), ("caffein", "life"),
+               ("caffeine", "life")):
+    _db14.execute(
+        "INSERT INTO nodes(name,field,novelty,created,support,source) "
+        "VALUES(?,?,0.25,0,2,'conceptnet') "
+        "ON CONFLICT(name) DO UPDATE SET support=MAX(support,2)",
+        (_w, _f))
+# Real corpus clique nodes carry ~14 links each; without that
+# degree the synthetic clique is unrealistically specific.
+for _hub, _dummies in (
+        ("fish", "harbor sailor anchor wave tide shore shell coral "
+                 "pearl squid kelp reef"),
+        ("ocean", "harbor sailor anchor wave tide shore shell coral "
+                  "pearl squid kelp reef"),
+        ("trash", "dump bin scrap junk refuse litter debris sewage "
+                  "landfill recycling compost plastic"),
+        ("garbage", "dump bin scrap junk refuse litter debris sewage "
+                    "landfill recycling compost plastic"),
+        ("rubbish", "dump bin scrap junk refuse litter debris sewage "
+                    "landfill recycling compost plastic"),
+        ("town", "village city street plaza mayor council suburb "
+                 "district avenue boulevard hamlet borough")):
+    for _d in _dummies.split():
+        _db14.execute(
+            "INSERT OR IGNORE INTO nodes(name,field,novelty,created,"
+            "support,source) VALUES(?,'life',0.25,0,2,'conceptnet')",
+            (_d,))
+        for _x, _y in ((_hub, _d), (_d, _hub)):
+            _db14.execute(
+                "INSERT OR IGNORE INTO edges(a,b,weight,lived) "
+                "VALUES(?,?,1.05,0)", (_x, _y))
+for _a, _b, _w in (("water", "fish", 1.57), ("fish", "ocean", 1.57),
+                   ("fish", "lake", 1.57), ("boat", "lake", 1.57),
+                   ("waste", "trash", 1.57), ("waste", "garbage", 1.57),
+                   ("waste", "rubbish", 1.57), ("shop", "town", 1.57),
+                   ("town", "barbershop", 1.57),
+                   ("farming", "crop", 1.11), ("shop", "market", 1.32),
+                   ("tea", "caffein", 1.56), ("tea", "caffeine", 1.57)):
+    for _x, _y in ((_a, _b), (_b, _a)):
+        _db14.execute(
+            "INSERT INTO edges(a,b,weight,lived) VALUES(?,?,?,0) "
+            "ON CONFLICT(a,b) DO UPDATE SET weight=MAX(weight,?)",
+            (_x, _y, _w, _w))
+_db14.commit()
+_m14.store._graph_cache = None
+_farm14 = think_task_fast(_m14, "test",
+                          "how to stop water waste in farming")
+_fw14 = [a["word"] for a in _farm14["inner_state"]["associations"]]
+assert {"crops", "crop"} & set(_fw14), _fw14
+assert not ({"ocean", "lake", "garbage", "abridge"} & set(_fw14)), _fw14
+_tea14 = think_task_fast(
+    _m14, "test", "how can a small tea shop get more customers")
+_tw14 = [a["word"] for a in _tea14["inner_state"]["associations"]]
+assert "barbershop" not in _tw14 and "abridge" not in _tw14, _tw14
+assert not ({"caffein", "caffeine"} <= set(_tw14)), _tw14  # one variant
+for _a14 in (_farm14["inner_state"]["associations"]
+             + _tea14["inner_state"]["associations"]):
+    if _a14["why"].startswith("activation path "):
+        _path14 = _a14["why"].split("activation path ", 1)[1] \
+            .replace("…", "").split(" -> ")
+        assert len(_path14) == len(set(_path14)), _a14  # no cycles
+print("book-clique coherence OK farm:", _fw14, "| tea:", _tw14)
 print("ALL OK")
