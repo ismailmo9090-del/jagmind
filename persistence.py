@@ -16,7 +16,7 @@ URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
 ENABLED = bool(URL and KEY)
 _last_save = 0
-_guard_done = False.0
+_guard_done = False
 
 def _req(method, path, body=None):
     req = urllib.request.Request(
