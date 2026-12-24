@@ -226,7 +226,7 @@ class ReputationMind:
                         "holders": len(rows), "uncertainty": math.sqrt(var) + 0.1}
             row = self._ledger_row(c, holder, subject, context, dim)
             pos, neg = row["pos"], row["neg"]
-            if now is not None and row["last_ts"]:
+            if now is not None and row["last_ts"] is not None:
                 dt = max(0.0, now - row["last_ts"])
                 for sign, mass_name in ((1, "pos"), (-1, "neg")):
                     r = c.execute("""SELECT log_rate FROM rep_decay WHERE context=? AND dim=?
