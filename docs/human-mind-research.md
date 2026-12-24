@@ -989,3 +989,20 @@ implicature counts by speaker access, repair strategy learning,
 alignment boost, trouble detection. Test: grounded A=1.0 vs B=0;
 reference short for A, explicit for B; implicature 1.0 knowledgeable
 vs 0.0 ignorant omission; expand repair learned over repeat.
+
+## Round 43 — Forgiveness + trust repair (2026-12-24)
+Mechanism: forgiveness != reconciliation != trust; decisional !=
+emotional forgiveness, hollow forgiveness representable; trust
+multidimensional/domain-specific (Mayer ability/benevolence/
+integrity); betrayal asymmetry learned from rarity of surprise sign
++ cost diagnosticity, apology words barely move trust, costly kept
+commitments rebuild (Schweitzer); apology component weights learned
+per person from outcomes (Lewicki responsibility+repair carry
+weight, request last -- learned, not preset); rumination rehearsal
+rekindles, perspective/empathy metabolises; forgiving+returning
+without amends = doormat signal; denial never a repair strategy.
+Implemented (`trust.py`, status `trust`). Test: one defection after
+24 cooperations dropped trust 0.112 vs cooperation gain 0.007
+(~15x); decisional forgiveness 1.0 with reconciliation readiness
+0.0, rising to 0.885 after six costly kept acts; learned weights
+responsibility/repair 0.48 vs request 0.0.
