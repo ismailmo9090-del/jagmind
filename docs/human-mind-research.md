@@ -937,3 +937,38 @@ moved -0.20 vs neutral -1.81 on same disconfirmation (resistance,
 no backfire), confirming moved more, affirmation enlarged update,
 retraction left p=0.77 residue with explanations vs 0.50 without,
 same-cluster evidence discounted.
+
+## Round 40 — Executive control (2026-12-24)
+Mechanism: control allocated by expected value, payoff minus
+effort/opportunity cost (Shenhav EVC); conflict = coactivation of
+incompatible bids (Botvinick), sequential adaptation learned not
+assumed; proactive maintenance scales with forecast conflict so
+goal neglect emerges after easy stretches, reactive answers
+residual; ego-depletion tank failed replication -- no willpower
+fuel, stakes rebound control immediately (Kurzban opportunity
+cost); post-error orienting (surprise any sign) split from adaptive
+caution (costly negative only); switch residual cost + backward
+inhibition ABA>CBA. Implemented (`executive.py`, status
+`executive`): conflict measure, learned payoff/cost slopes shrunk
+to global factor, EVC allocation with content-specific suppression,
+switch latency with inhibition trace, error monitoring, demand
+avoidance choice. Test: conflict 0.7 goal-vs-habit vs 0 aligned;
+u_pre learned high where control paid, near-zero where costly/flat;
+opportunity lowered and stakes raised control after heavy use;
+switch latency fell with prep but residual remained >repeat.
+
+## Round 41 — Spatial cognition (2026-12-24)
+Mechanism: cognitive map not S-R chain (Tolman detour/shortcut);
+mosaic fragments + remapping (Jeffery); landmark/route/survey
+separate; path integration accumulates error, landmarks correct,
+drift learned; recall shrinks uncertain places toward region
+centroid (category adjustment); mental rotation linear in angle;
+absolute/relative/intrinsic frames recode by rotation.
+Implemented (`spatial.py`, status `spatial`): precision-weighted
+places per context fragment, directed route graph Dijkstra with
+blocked edges, survey vectors for never-traversed pairs, pose with
+growing variance + landmark fix, distorted recall, learned
+rotation rate, frame vectors, unknown fragments return None.
+Test: square walked, shortcut A->C 14.142 vs route 20; B->C blocked
+detour A-D-C; pose variance grew moving, shrank on fix; uncertain
+place shrinkage 0.294 vs familiar 0.001; rotation cost ratio 2.0.
