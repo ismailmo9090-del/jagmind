@@ -3016,3 +3016,54 @@ rate 0.5 excluding equivalent. 184 Python files, /status 184 keys.
 Integration TODO: agent_control.claim_done should require
 verify.decide plus evidence audit instead of evidence length, and
 fleet verified labels should come only from owner-provenance truth.
+
+## Round 172 — Appropriate reliance on automation and agents
+
+Research: trust is an attitude, reliance is behaviour; appropriate
+reliance needs calibration, resolution and specificity, not one
+trust score (Lee & See 2004). Misuse and disuse are two-sided.
+RAIR/RSR from the judge-advisor quadruple (prior, advice, final,
+truth) measure discrimination; calibration-in-the-large can look
+perfect while discrimination is zero. Explanations can raise
+acceptance regardless of correctness (Bansal et al. 2021);
+cognitive forcing reduces overreliance at an effort cost
+(Bucinca et al. 2021); miscalibrated confidence displays impair
+reliance. Automation bias yields commission and omission errors,
+worsens with workload/time pressure/reliability, and survives
+training (Parasuraman & Manzey 2010). Algorithm aversion is
+boundary-conditioned and appreciation also occurs, so post-error
+drop, subjectivity, modifiability, expertise and time pressure are
+learned-sign features. Selective adherence follows the prior.
+Repair effects are small/incomplete and must be judged on later
+behaviour. Human-AI teams underperform the best solo performer on
+average (Vaccaro et al. 2024, g=-0.23), so complementarity is
+measured against solo and oracle baselines. Deferral is priced EV.
+
+Implemented `reliance_mind.py` (`RelianceMind`, `rely_*`):
+judge-advisor episodes with prior/advice/final/truth, alert
+presence for omission accounting, continuous estimates for
+weight-of-advice, displayed vs calibrated confidence gap, and
+numeric presentation/context features with interactions; RAIR,
+RSR, D, calibration gap, resolution slope, commission/omission
+rates, WOA mean/quality, team/self/agent/oracle accuracy, synergy
+and headroom, selective-adherence gap — every rate with its
+denominator, None at zero denominator; zero-start per-(agent,
+domain) follow/final-correct/check logistic heads plus defer-gain
+and post-error-shift linear heads; structural EV decide among
+follow/self/verify/defer with owner action returned exactly,
+irreversible escalation, and owner-directed episodes excluded from
+learning; neutral present() evidence bundle with no owner-
+acceptance optimisation API and owner-facing friction refused
+without consent; repair recorded against subsequent behaviour,
+never resetting reliability.
+
+Test (fresh temp DB + API): cold p_follow exactly 0.5, RAIR/D
+None; owner action beat EV, self beat follow, priced verify beat
+both, irreversible escalated; perfect discrimination RAIR=RSR=D=
+1.0 with synergy 0.5, then mixed episodes D exactly 0.0 and
+commission 0.5; evidence-difference sign learned (0.989 vs 0.013)
+with untrained scope exactly 0.5; explanation effect learned in
+opposite directions per scope (0.951 vs 0.049); owner-facing
+friction refused, owner-directed episode taught nothing; repair
+shift fresh 0.0 then learned 0.2. 185 Python files, /status 185
+keys.
