@@ -139,6 +139,7 @@ from reserve_mind import ReserveMind
 from intergroup_contact import IntergroupContactMind
 from langcontrol import LangControlMind
 from support_coping import SupportCopingMind
+from motor_adaptation import MotorAdaptationMind
 import commonsense
 import explore as explorer
 
@@ -329,6 +330,7 @@ class Mind:
         self.contact = IntergroupContactMind(store.db_path)
         self.langcontrol = LangControlMind(store.db_path)
         self.support = SupportCopingMind(store.db_path)
+        self.motor = MotorAdaptationMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1320,7 +1322,7 @@ class Mind:
             "social_cognition": self.social_cognition.stats(),
             "decentering": self.decentering.stats(),
             "person_recognition": self.person_recognition.stats(),
-            "study": self.study.stats(), "worth": self.worth.stats(), "diffusion": self.diffusion.stats(), "sentence_dive": self.sentence_dive.stats(), "false_memory": self.false_memory.stats(), "cross_modal": self.cross_modal.stats(), "rejection": self.rejection.stats(), "identity_development": self.identity_dev.stats(), "joint_action": self.joint_action.stats(), "future_time": self.future_time.stats(), "dissonance": self.dissonance.stats(), "reserve": self.reserve.stats(), "contact": self.contact.stats(), "langcontrol": self.langcontrol.stats(), "support": self.support.stats(),
+            "study": self.study.stats(), "worth": self.worth.stats(), "diffusion": self.diffusion.stats(), "sentence_dive": self.sentence_dive.stats(), "false_memory": self.false_memory.stats(), "cross_modal": self.cross_modal.stats(), "rejection": self.rejection.stats(), "identity_development": self.identity_dev.stats(), "joint_action": self.joint_action.stats(), "future_time": self.future_time.stats(), "dissonance": self.dissonance.stats(), "reserve": self.reserve.stats(), "contact": self.contact.stats(), "langcontrol": self.langcontrol.stats(), "support": self.support.stats(), "motor": self.motor.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

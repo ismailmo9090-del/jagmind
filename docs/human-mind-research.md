@@ -2017,3 +2017,24 @@ visible-low-distress 0.383; seek score 0.428 vs -0.17 by identity;
 coping choice flips with control, avoidance 0.494 short vs -0.412
 long; co-rumination loop closeness 0.472 distress 0.54 vs solve
 0.054. 144 files, /status 144 keys.
+
+## Round 132 — Sensorimotor adaptation (motor_adaptation.py)
+Multi-rate implicit state (Smith et al.): fast error-sensitive/poor
+retention + slow weak/good retention, driven by sensory prediction
+error; explicit strategy driven by target error and excluded from
+aftereffect probes; use-dependent bias from repetition alone; reward
+action-memory immune to error washout (savings carrier). Savings,
+anterograde interference, spontaneous recovery under error-clamp
+emerge from decomposition. Kernel centres over (context, action)
+vectors: generalization gradients, dual adaptation in distinct
+contexts. Forward prediction and policy compensation separately
+readable (contested internal-model claim not baked in). Uncertainty
+grows without feedback, modulates gain; stability from offline
+intervals protects slow state. Rates fitted per mapping, ordering
+constraints only. felt_body=False.
+Test: c10=0.706 c40=0.737 aftereffect 0.384; washout -0.0117 clamp
+recovery 0.216; savings cum err 2.003 vs naive 3.073, rew_mem 0.915
+at washout; interference 4.44-4.51 vs naive 3.073; near 0.377 far
+0.06; dual cA 0.178 cB -0.252; use-bias dissociation implicit ~0;
+SPE vs target dissociation; sigma rewarded>punished.
+145 files, /status 145 keys.
