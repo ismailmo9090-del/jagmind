@@ -581,3 +581,21 @@ inner dialogue where the critic objects only from measured signals
 (coherence, surprise, bias risk) and verdict gates action.
 Test: 0.9 stated vs 0.5 actual -> gap 0.4 detected; critic blocked
 low-coherence high-surprise proposal, passed clean one.
+
+## Round 18 (2026-12-24): language from usage
+
+Research: statistical learning by transitional probability
+(Saffran); usage-based constructions, item-based then abstracting
+with type frequency (Goldberg/Tomasello); conversation as joint
+action, common ground and conceptual pacts (Clark/Brennan);
+competitive lexical access (Levelt/Dell); code-switching structured
+by a frame language (Myers-Scotton).
+
+Implemented (`language.py`, status `language`): constructions
+induced by aligning heard utterances (varying position becomes a
+slot), token frequency entrenches, type frequency makes productive
+(novel filler accepted only then); partner-specific pacts with
+audience design (entrained short form vs full description when not
+in common ground). No seeded templates.
+Test: schema formed from varied fillers, novel filler accepted,
+partner-specific terms differed, naive partner got no pact.

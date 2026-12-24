@@ -25,6 +25,7 @@ from grounding import Grounding
 from curiosity import Curiosity
 from attention_schema import AttentionSchema
 from metacog import Metacognition
+from language import LanguageMind
 import commonsense
 import explore as explorer
 
@@ -101,6 +102,7 @@ class Mind:
         self.curiosity = Curiosity(store.db_path)
         self.attention = AttentionSchema(store.db_path)
         self.metacog = Metacognition(store.db_path)
+        self.language = LanguageMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -952,6 +954,7 @@ class Mind:
             "curiosity": self.curiosity.stats(),
             "attention_schema": self.attention.stats(),
             "metacognition": self.metacog.stats(),
+            "language": self.language.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
