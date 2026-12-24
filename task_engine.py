@@ -54,18 +54,20 @@ def think_task_fast(mind, agent, task, gateway=None):
                 if w not in words and w.isalpha() and len(w)>3
                 and not is_junk(w,field_of.get(w,"general"))),reverse=True)
     # diverse remote associates: one per field, max one world
-    remote,seen=[],set()
+    remote,seen=[],[]
+    from collections import Counter
+    field_count=Counter()
     for a,w in lit:
         f=field_of.get(w,"general")
-        if f in seen: continue
-        seen.add(f); remote.append((f,w,a))
+        if field_count[f]>=2: continue
+        field_count[f]+=1; seen.append(f); remote.append((f,w,a))
         if len(remote)>=6: break
     if len(remote)<4:  # cold/diverse fill from grounded fields
         for n in graph["nodes"]:
             f=n.get("field","general")
             if f in seen or f in ("world","name"): continue
             if n["name"] not in words and n["name"].isalpha() and len(n["name"])>3:
-                seen.add(f); remote.append((f,n["name"],0.0))
+                seen.append(f); remote.append((f,n["name"],0.0))
             if len(remote)>=5: break
     rels=_timed(lambda: store.relations_for(words+[w for f,w,a in remote],10),3,[]) or []
     rel_by_word={}

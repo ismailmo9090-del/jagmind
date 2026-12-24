@@ -13,7 +13,7 @@ class _Shared:
     def __enter__(self): return self.db
     def __exit__(self,*a): self.db.commit()
 
-STOP = set("the a an and or of to in is are was were for on with as at by from that this it its be has have had not but".split())
+STOP = set("the a an and or of to in is are was were for on with as at by from that this it its be has have had not but because like when near how can get more little".split())
 
 def words_of(text):
     return [w for w in re.findall(r"[a-z][a-z\-]{2,}", (text or "").lower())
