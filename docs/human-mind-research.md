@@ -2400,3 +2400,26 @@ domain contrast 4.147>untrained 2.073>0; low-risk p 0.684>0.339 while
 stimulation contrast survives; mu learned 0.693, gain under-stimulated
 0.231>0.179, over-stimulated -0.021 sign flip; peer stance bids
 0.086>0.012>-0.062; veto exact. 165 files, /status 165 keys.
+
+## Round 153 — Framing / prospect theory deep (2026-12-24)
+Research: reference dependence, diminishing sensitivity, probability
+weighting, certainty/reflection/isolation effects, CPT rank dependence;
+parameter meta-analyses show heterogeneity and method dependence --
+literature constants (0.88, lambda 2.25) must not be hard-coded, lambda
+can be ~1.07 in symmetric designs; Levin et al. risky/attribute/goal
+framing are different mechanisms, goal framing weak/inconsistent and
+free to stay zero; reference candidates compete, adaptation asymmetric;
+pseudocertainty and description-vs-experience moderation.
+Implemented framing_mind.py (fram_): cold mind exactly invariant
+(lambda=1, alpha=1 both branches, identity weighting, all frame terms
+0), learned curvature/lambda(magnitude/symmetry/order)/rank-dependent
+weighting/certainty/pseudo/isolation/reflection via numeric-gradient
+choice SGD, separate attribute and goal heads, competing reference
+candidates + gain/loss adaptation rates, equivalence check before any
+framing claim, invariance audit shows all frames + EV, no frame
+recommendation API ever. Test: cold sure=gamble=50.0 exact; sure-trained
+25.67>17.18 alpha_gain learned 0.829, opposite-trained flips
+137.18>97.82 sign-free; attribute shift +-0.8 with risky weights
+untouched lambda still 1; goal shift +-2.387 separate; pseudocertainty
+divergence 0.362; adaptation eta gain 0.8 vs loss 0.2 learned apart.
+166 files, /status 166 keys.
