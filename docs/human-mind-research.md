@@ -3318,3 +3318,36 @@ gap accounting with cold borrow 0.5, juggling operators, learned
 capture shares 0.99 versus 0.007, inside +0.4 outside -0.4 probe
 exactly 0 (no forced tax), owner forbidden blocked borrowing and
 interventions. 191 Python files, /status 191 keys.
+
+## Round 179 - Temporal landmarks and fresh starts
+
+Aspirational behaviour rises after temporal landmarks in archival
+data, plausibly through new mental accounting periods and past-self
+distancing, but only when the landmark signals a beginning; salience
+is idiosyncratic, placebo framing does nothing, and initiation is
+not persistence (fresh-start reminders failed on adherence; framed
+texts did not beat unframed). Resets help after weak performance and
+hurt after strong. Anticipated landmarks can license intrapersonal
+loafing without later compensation, mitigated by routine reminders;
+deadlines in another period weaken starting now; post-boundary start
+choices underestimate obstacles. Logged streaks become goals, breaks
+hurt more when self-attributed, and progress framing licenses while
+commitment framing reinforces. Audit: future_time had a minimal
+landmark head with asserted salience and no registry, periods,
+asymmetry or anticipation; this supersedes it for landmark dynamics.
+
+Implemented temporal_landmarks.py (tlm_*): landmark registry with
+learned per-landmark offsets, psychological accounting periods with
+success/failure/effort ledgers re-filed never erased, basis kernels
+over days since/until with counterfactual lift, eight zero-start
+heads (initiation, persistence, pre-landmark effort, distance proxy,
+plan utility, abandonment, scope, compensation), prior success and
+failure separate, streak counting with displayed/broken/repair
+features, start-date advice with owner deferral filter first, owner
+reset refusal. No felt renewal claimed. Test: cold lifts exactly 0,
+learned lift 0.362 at day 0 decaying to 0.011 at day 30, loafing lift
+-0.116 with reminder pred 0.662 above 0.572, reset asymmetry +0.161
+versus -0.158, abandonment 0.535 above intact 0.343 and repair
+0.304, period re-filing preserved lifetime failure 3.0, owner rules
+forced immediate start and refused reset. 192 Python files, /status
+192 keys.
