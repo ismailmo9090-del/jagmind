@@ -1223,3 +1223,6 @@ Two-process pressure + circadian gate, ordered select->integrate cycles phase sh
 
 ## Round 78 — Attribution and person perception
 Covariation consensus/distinctiveness/consistency from history, spontaneous characterisation + learned correction under load, precision impressions primacy, trait links + learned halo, self/other offsets learned, blame/praise asymmetry learned, reporter non-binding, no group inference. Test PASS.
+
+## Round 79 — Risk perception and affect heuristic
+Analytic vs perceived dual output, dread/unknown indices, affect inverse coupling, probability neglect gamma, availability, denominator neglect/numeracy learned, scope exponent, self-offset, precaution weight, descriptive vs calibration heads. Test PASS.
