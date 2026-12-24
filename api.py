@@ -9,6 +9,7 @@ from config import APP_NAME, APP_TAGLINE, VERSION, SENSE_EVERY, WANDER_EVERY, DR
 from store import Store
 from mind import Mind, CHARACTERS
 from senses import run_sense, SENSES
+from dashboard import dashboard_html
 
 store = Store()
 mind = Mind(store)
@@ -166,59 +167,21 @@ def status():
     return mind.status()
 
 
+@app.get("/graph")
+def graph(limit: int = 220):
+    """The neural network: words, connections, usage, timestamps."""
+    return store.graph(limit=limit)
+
+
+@app.get("/word/{name}")
+def word(name: str):
+    """One word: connections, learned when, last used, thoughts."""
+    detail = store.word_detail(name)
+    if not detail:
+        raise HTTPException(404, f"'{name}' not learned yet")
+    return detail
+
+
 @app.get("/dashboard", response_class=HTMLResponse)
 def dashboard():
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8">
-<title>{APP_NAME} — live mind</title>
-<style>
-body{{font-family:system-ui,sans-serif;background:#fdf6e9;color:#243b3a;
-margin:0;padding:24px;max-width:860px;margin:auto}}
-h1{{color:#0f4c4c}} .card{{background:#fff;border:1.5px solid #ecd9b8;
-border-radius:14px;padding:16px 20px;margin:14px 0}}
-.chain{{font-size:18px;color:#14666a}} .small{{color:#8a7a63;font-size:13px}}
-button{{background:#0f4c4c;color:#fff;border:0;border-radius:10px;
-padding:10px 18px;font-size:15px;cursor:pointer;margin-right:8px}}
-.bar{{height:10px;background:#f0e2c8;border-radius:6px;overflow:hidden}}
-.bar i{{display:block;height:100%;background:#e8a33d}}
-</style></head><body>
-<h1>{APP_NAME}</h1><p>{APP_TAGLINE}</p>
-<div class="card" id="mood">loading…</div>
-<div>
-<button onclick="act('/own-thought')">Think on your own</button>
-<button onclick="act('/think')">Wander</button>
-<button onclick="act('/imagine')">Imagine</button>
-<button onclick="act('/sense','POST')">Look at the world</button>
-<button onclick="act('/dream','POST')">Dream</button>
-</div>
-<div class="card" id="out">The mind is thinking…</div>
-<div class="card"><b>Recent thoughts</b><div id="recent"></div></div>
-<script>
-async function refresh(){{
-  const s = await (await fetch('/status')).json();
-  let bars = Object.entries(s.mood).map(([k,v]) =>
-    `<div class="small">${{k}} ${{Math.round(v*100)}}%</div>
-     <div class="bar"><i style="width:${{v*100}}%"></i></div>`).join('');
-  let emo = s.feelings.dominant.map(d =>
-    `<div class="small">${{d.emotion}} ${{Math.round(d.intensity*100)}}%</div>
-     <div class="bar"><i style="width:${{d.intensity*100}}%"></i></div>`).join('');
-  document.getElementById('mood').innerHTML =
-    `<b>Character:</b> ${{s.character}} — ${{s.tone}}<br>
-     <b>Mood:</b> ${{s.mood_words}}<br><i>“${{s.expression}}”</i><br>
-     <b>Feelings:</b>${{emo}}<b>Strongest need:</b> ${{s.feelings.strongest_need}}<br>${{bars}}
-     <div class="small">Memory graph: ${{s.graph.nodes}} words,
-     ${{s.graph.edges}} links, ${{s.graph.thoughts}} thoughts</div>`;
-  document.getElementById('recent').innerHTML = s.recent_thoughts.map(t =>
-    `<p class="small">[${{t.kind}} · score ${{t.score}}] ${{t.text}}</p>`).join('');
-}}
-async function act(url, method='GET'){{
-  const r = await (await fetch(url, {{method}})).json();
-  document.getElementById('out').innerHTML =
-    '<div class="chain">' + (r.chain ? r.chain.join(' → ') :
-      (r.idea || r.summary || (r.items||[]).join('<br>') || JSON.stringify(r))) +
-    '</div><div class="small">' + (r.thought || '') +
-    (r.score!==undefined ? ' · judge score ' + r.score +
-      (r.wake_body ? ' · WORTH WAKING THE BODY' : '') : '') + '</div>';
-  refresh();
-}}
-refresh(); setInterval(refresh, 8000);
-</script></body></html>"""
+    return dashboard_html(APP_NAME, APP_TAGLINE)

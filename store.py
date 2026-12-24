@@ -25,6 +25,9 @@ class Store:
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        cols = [r[1] for r in self.db.execute("PRAGMA table_info(nodes)")]
+        if "last_used" not in cols:
+            self.db.execute("ALTER TABLE nodes ADD COLUMN last_used REAL")
         self.db.commit()
 
     # ---- graph ----
@@ -63,9 +66,9 @@ class Store:
         return dict(r) if r else None
 
     def visit(self, name):
-        self.db.execute("UPDATE nodes SET visits=visits+1, "
+        self.db.execute("UPDATE nodes SET visits=visits+1, last_used=?, "
                         "novelty=MAX(0.05, novelty*0.92) WHERE name=?",
-                        (name.lower(),))
+                        (time.time(), name.lower()))
         self.db.commit()
 
     def random_nodes(self, field=None, limit=20):
@@ -141,3 +144,37 @@ class Store:
         self.db.commit()
         r = self.db.execute("SELECT * FROM people WHERE name=?", (name,)).fetchone()
         return dict(r)
+
+
+    # ---- graph export for the neural dashboard ----
+    def graph(self, limit=220):
+        nodes = [dict(r) for r in self.db.execute(
+            "SELECT name, field, novelty, visits, created, last_used "
+            "FROM nodes ORDER BY visits DESC, novelty DESC LIMIT ?",
+            (limit,)).fetchall()]
+        names = {n["name"] for n in nodes}
+        edges = []
+        for r in self.db.execute("SELECT a,b,weight FROM edges WHERE a<b"):
+            if r["a"] in names and r["b"] in names:
+                edges.append({"a": r["a"], "b": r["b"],
+                              "weight": round(r["weight"], 2)})
+        for n in nodes:
+            n["connections"] = sum(1 for e in edges
+                                   if e["a"] == n["name"] or e["b"] == n["name"])
+        return {"nodes": nodes, "edges": edges}
+
+    def word_detail(self, name):
+        node = self.node(name)
+        if not node:
+            return None
+        links = sorted(self.neighbours(name), key=lambda x: -x["weight"])
+        thoughts = []
+        for t in self.recent_thoughts(200):
+            if name.lower() in t["chain"]:
+                thoughts.append({"ts": t["ts"], "kind": t["kind"],
+                                 "text": t["text"][:160], "score": t["score"]})
+            if len(thoughts) >= 8:
+                break
+        return {"word": node, "connections": links,
+                "connection_count": len(links),
+                "recent_thoughts_with_it": thoughts}

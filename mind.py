@@ -8,6 +8,7 @@ import random, re, time
 from config import APP_NAME, JUDGE_WAKE_THRESHOLD, RULES
 from seed import seed_graph
 from feelings import Feelings
+import commonsense
 
 CHARACTERS = {
     "engineer": {"tone": "precise, builder-like, loves systems",
@@ -117,6 +118,9 @@ class Mind:
         base = 0.45 * novelty + 0.35 * spread + 0.20 * fit
         if kind == "imagine":
             base += 0.08
+        # common sense brake: incoherent leaps cannot wake the body
+        coherence = commonsense.check_chain(self.store, chain)["coherence"]
+        base = base * (0.55 + 0.45 * coherence)
         return round(min(1.0, base), 3)
 
     # ---------- wandering: association chain ----------
@@ -125,6 +129,7 @@ class Mind:
             pool = self.store.random_nodes(limit=30)
             seed = self.rng.choice(pool)["name"] if pool else "mind"
         chain, current, prev = [seed.lower()], seed.lower(), None
+        self.store.visit(current)
         for _ in range(steps - 1):
             options = [o for o in self.store.neighbours(current)
                        if o["name"] not in chain]
@@ -165,7 +170,8 @@ class Mind:
         self.feel(curiosity=0.02, energy=-0.01)
         return {"kind": "wander", "chain": chain, "score": score,
                 "wake_body": score >= JUDGE_WAKE_THRESHOLD,
-                "thought": self._narrate(chain)}
+                "thought": self._narrate(chain),
+                "logic": commonsense.reason(self.store, chain)}
 
     def _narrate(self, chain):
         if len(chain) < 3:
@@ -199,9 +205,12 @@ class Mind:
         self.store.save_thought("imagine", text, score, chain)
         self.store.link(a["name"], b["name"], 0.3)   # imagination leaves a trace
         self.feel(curiosity=0.04, joy=0.02)
+        feas = commonsense.feasibility(chain)
         return {"kind": "imagine", "idea": text, "pieces": chain,
                 "fields": [a["field"], b["field"], c["field"]],
-                "score": score, "wake_body": score >= JUDGE_WAKE_THRESHOLD}
+                "feasibility": feas,
+                "score": score,
+                "wake_body": score >= JUDGE_WAKE_THRESHOLD and feas["score"] > 0.4}
 
     # ---------- observation + social understanding ----------
     def observe(self, text, person=None, source="agent"):
@@ -256,6 +265,9 @@ class Mind:
         return {"learned_words": new[:15], "known_words": known[:15],
                 "feeling_detected": feeling, "person": person_info,
                 "appraisal": appraisal, "regulation": regulation,
+                "tone_guard": commonsense.tone_guard(
+                    self.feelings.emotions, self.character),
+                "sanity": commonsense.sanity(text),
                 "expression": self.feelings.express(person=person,
                                                     character=self.character),
                 "mood": self.mood, "mood_words": self.mood_words()}
