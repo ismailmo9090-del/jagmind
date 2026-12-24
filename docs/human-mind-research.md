@@ -1220,3 +1220,6 @@ Competence full-weight only retention/transfer, guidance dependency, chunking, t
 
 ## Round 77 — Sleep architecture scheduling
 Two-process pressure + circadian gate, ordered select->integrate cycles phase shares shifting, stage debts, chronic debt integrator, stage-gated cues, inertia/readiness. Test PASS.
+
+## Round 78 — Attribution and person perception
+Covariation consensus/distinctiveness/consistency from history, spontaneous characterisation + learned correction under load, precision impressions primacy, trait links + learned halo, self/other offsets learned, blame/praise asymmetry learned, reporter non-binding, no group inference. Test PASS.
