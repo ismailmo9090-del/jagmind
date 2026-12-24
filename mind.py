@@ -31,6 +31,10 @@ class Mind:
         self.predictor=Predictor(store.db)
         self.workspace=Workspace(slots=WORKSPACE_SLOTS)
         self.homeo=Homeostasis(); self.feelings=Feelings(self.homeo)
+        # mood persists in the snapshot DB: a restart (Render free
+        # tier sleeps/redeploys) must not reset feelings to BASE
+        try: self.homeo.restore(store.get_state("homeostasis"))
+        except Exception: pass
         self.generator=Generator(store)
         self.character="friend"; self.rng=random.Random()
         self.last_surprise=0.0; self.surprise_level=.5
@@ -81,11 +85,14 @@ class Mind:
                 self.store.repair_names(
                     {w:f for w,(f,_l) in SEED.items()}, words[:25])
             if person: self.store.touch_person(person,.02,.01)
-            self.homeo.adjust(seek=.15*surprise, care=.1 if person else 0,
-                              safety=.02, play=.03*surprise)
+            # appraisal, not unconditional comfort: frightening
+            # input lowers safety/calm, loss lowers grief-resolution
+            appraisal=self.homeo.feel(words,surprise,person=bool(person))
+            self._save_homeo()
             return {"surprise":surprise,"expected":expected[:6],
                     "learned_words":learned,"words":words,
                     "fields":{w:fields[w] for w in learned},
+                    "appraisal":appraisal,
                     "feelings":self.feelings.express()}
     def recall(self,query):
         hits=self.store.recall(query)
@@ -96,6 +103,9 @@ class Mind:
         return {"found":True,"remembered":h["text"],"source":h["source"],
                 "ts":h["ts"],"memories":hits,
                 "answer":f'I saw this via {h["source"]}: {h["text"][:200]}'}
+    def _save_homeo(self):
+        try: self.store.set_state("homeostasis",self.homeo.snapshot())
+        except Exception: pass
     # ---- cognitive cycle ----
     def _bids(self,seed_words):
         d=self.homeo.deficits(); top=self.homeo.top_need()
@@ -184,6 +194,7 @@ class Mind:
                     self.store.link(a,b,.05 if emitted else .01)
                 self.recent_chains=(self.recent_chains+[thought["chain"]])[-20:]
             self.homeo.serve(need,.09 if emitted else .03)
+            self._save_homeo()
             # rotate a small serve so no need starves unnoticed in logs
             self.need_served[need]=self.need_served.get(need,0)+1
             phases.append("LEARN")
@@ -239,7 +250,7 @@ class Mind:
         with self.lock:
             r=self.store.consolidate(30)
             r["embeddings"]=self.store.rebuild_embeddings()
-            self.homeo.adjust(calm=.3,safety=.05)
+            self.homeo.adjust(calm=.3,safety=.05); self._save_homeo()
             return {**r,"feelings":self.feelings.express()}
     def feedback(self,thought,worked,result="",provenance_id=None,agent=None):
         words=words_of(thought or "")
@@ -261,7 +272,14 @@ class Mind:
         else:
             for a,b in zip(words,words[1:]):
                 self.store.adjust_link(a,b,delta); links_adjusted+=1
-        self.homeo.adjust(seek=.12 if worked else -.06, rage=.1 if worked else -.08)
+        # outcome appraised too: success settles safety/calm,
+        # failure is a loss+threat, not only blocked rage
+        self.homeo.adjust(seek=.12 if worked else -.06,
+                          rage=.1 if worked else -.08,
+                          safety=.05 if worked else -.05,
+                          calm=.04 if worked else -.04,
+                          grief=.03 if worked else -.05)
+        self._save_homeo()
         self.store.add_marker(thought or "",words,self.homeo.top_need(),1.0 if worked else -1.0)
         self.store.save_thought("feedback",f"{thought} -> {worked}",1 if worked else 0,words)
         self.metrics.append({"tick":self.tick_count,"activity":"feedback",

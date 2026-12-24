@@ -284,4 +284,42 @@ _sk5 = idea_skeletons("help student", ["student"], _root, _care,
 assert all(x["structure_source"] != "memory" for x in _sk5
            if x["method"] == "bisociation"), _sk5
 print("function words + request echo OK")
+# feelings do work: input is appraised (threat lowers safety, it
+# used to raise it), mood persists across restart, and deficits
+# steer associates + skeleton ranking (same task, two moods ->
+# different top idea). Removing feelings must change thinking.
+_m8 = Mind(Store(tempfile.mktemp(suffix=".db")))
+_s0 = _m8.homeo.v["safety"]
+_o8 = _m8.observe("the student is scared and afraid of pain and danger",
+                  source="agent")
+assert _o8["appraisal"]["threat"] > 0.5 and _o8["appraisal"]["valence"] < 0
+assert _m8.homeo.v["safety"] < _s0, (_s0, _m8.homeo.v["safety"])
+_m8b = Mind(Store(_m8.store.db_path))  # restart: mood survives
+assert abs(_m8b.homeo.v["safety"] - _m8.homeo.v["safety"]) < 0.01
+def _mood(mood):
+    m = Mind(Store(tempfile.mktemp(suffix=".db")))
+    for t in ("customers return when tea tastes warm and welcome",
+              "trust grows when people keep promises so friends feel safe",
+              "rain helps crops grow because water reaches fields"):
+        m.observe(t, source="agent")
+    m.homeo.v.update(mood)
+    return think_task_fast(
+        m, "test", "how can a small tea shop get more customers "
+                   "with low budget")
+_safe = _mood({"safety": 0.05, "calm": 0.2})
+_play = _mood({"play": 0.02, "seek": 0.05, "safety": 0.75})
+assert _safe["inner_state"]["idea_skeletons"][0]["method"] == "inversion"
+assert _play["inner_state"]["idea_skeletons"][0]["method"] in \
+    ("bisociation", "recombination")
+assert _safe["candidates"][0] != _play["candidates"][0]
+assert [a["word"] for a in _safe["inner_state"]["associations"]] != \
+    [a["word"] for a in _play["inner_state"]["associations"]]
+_fd = _safe["inner_state"]["feelings_deep"]
+assert _fd["appraisal"] and _fd["steering"]["risk_appetite"] == 0.0
+assert _play["inner_state"]["feelings_deep"]["steering"][
+    "risk_appetite"] > 0.5
+assert all("feeling_fit" in sk
+           for sk in _safe["inner_state"]["idea_skeletons"])
+print("feelings steer + persist OK",
+      _safe["candidates"][0][:40], "|", _play["candidates"][0][:40])
 print("ALL OK")

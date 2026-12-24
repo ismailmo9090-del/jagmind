@@ -114,7 +114,7 @@ META = {"variation","example","test","bench","sample"}
 
 def build_associations(lit, fill_nodes, field_of, rel_by_word,
                        paths, sem_from, target=12, grounded_of=None,
-                       task_fields=None):
+                       task_fields=None, field_bias=None):
     """8-12 diverse associations, each with relation + evidence."""
     out, per_field = [], {}
     def add(word, field, strength, why):
@@ -129,6 +129,9 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                          if rel else "co-activation"),
             "why": _clip(why, 50)})
         per_field[field] = per_field.get(field, 0) + 1
+    if field_bias:
+        lit = sorted(lit, key=lambda x: -x[0] * (1 + field_bias.get(
+            field_of.get(x[1], "general"), 0)))
     max_act = max([a for a, w in lit] + [1.0])
     for a, w in lit:
         if grounded_of is not None and not grounded_of.get(w, False):
@@ -179,6 +182,7 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                  + 0.20 * min(n.get("connections", 0), 8) / 8
                  + 0.10 * min(n.get("novelty", 0.5), 1.0)
                  - 0.15 * min(n.get("visits", 0), 20) / 20
+                 + (field_bias or {}).get(n.get("field"), 0)
                  + 0.55 * jitter)
         return -score
     fill = sorted(fill_nodes, key=fill_key)
@@ -200,13 +204,14 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                 return out
     return out
 
-def feelings_deep(mind, root, words):
+def feelings_deep(mind, root, words, appraisal=None, steering=None):
     st = mind.homeo.state()
     needs, deficits = st["needs"], st["deficits"]
     top = max(deficits, key=deficits.get)
-    fear_words = {"fear", "scared", "afraid", "anxiety", "pain",
-                  "lonely", "sad", "angry"}
-    if set(words) & fear_words or deficits.get("safety", 0) > 0.12:
+    appraisal = appraisal or mind.homeo.appraise(words)
+    steering = steering or mind.homeo.steering()
+    if appraisal["threat"] > 0 or appraisal["loss"] > 0.3 \
+            or deficits.get("safety", 0) > 0.12:
         tone = "reassure first, plan second; small safe steps, no pressure"
     elif deficits.get("care", 0) > 0.12:
         tone = "warm and personal; use names, belonging before selling"
@@ -223,6 +228,7 @@ def feelings_deep(mind, root, words):
             "grief": "to honour what was lost before replacing it"}[top]
     return {
         "needs": needs, "top_deficit": top,
+        "appraisal": appraisal, "steering": steering,
         "dominant": mind.feelings.express(),
         "mind_wants": want,
         "mind_fears": (f"that we solve the surface '{root['object']}' "
@@ -366,7 +372,7 @@ def _has_structure(w, rel_by_word, memories):
 
 
 def idea_skeletons(task, words, root, associations, memories,
-                   rel_by_word):
+                   rel_by_word, method_bias=None):
     who = _beneficiary(words)
     constraint = root["constraints"][0]
     need = root["real_need_underneath"]
@@ -491,5 +497,12 @@ def idea_skeletons(task, words, root, associations, memories,
             "provenance_links": [[t, a["word"]] for t in words[:2]] +
                                 [[a["word"], b["word"]]],
         })
+    # feelings steer ranking: a safety-hungry mind favours removing
+    # failure causes, a play/seek-hungry mind favours strange
+    # transfers. Bias is reported per skeleton, never hidden.
+    for sk in out:
+        fit = round((method_bias or {}).get(sk["method"], 0), 3)
+        sk["feeling_fit"] = fit
+        sk["score"] = round(max(0.0, min(1.0, sk["score"] + fit)), 3)
     out.sort(key=lambda s: -s["score"])
     return out[:4]

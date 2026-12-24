@@ -1,5 +1,13 @@
 """Emotion as homeostasis: 7 Panksepp-style needs in [0,1].
-Largest deficit steers activity. Emotion words = f(needs)."""
+Largest deficit steers activity. Emotion words = f(needs).
+
+Feelings must do work, not decorate: input is APPRAISED (threat /
+loss / blockage / connection / success / play words move the needs
+they are about -- a frightening observation lowers safety, it does
+not raise it), the resulting deficits STEER task thinking (which
+fields may associate, which idea method is favoured), and the mood
+PERSISTS in the store snapshot so a restart is not a new person.
+Removing this system must change what the mind thinks next."""
 NEEDS=["seek","safety","play","care","calm","rage","grief"]
 ACTIVITY={"seek":"explore","safety":"reflect","play":"imagine",
           "care":"social","calm":"reflect","rage":"wander","grief":"reflect"}
@@ -46,6 +54,96 @@ class Homeostasis:
                 "variables":legacy,"deficits":self.deficits(),
                 "emotions":self.emotions,"top_need":self.top_need(),
                 "steer":self.steer(),"served":dict(self.served)}
+    # ---- appraisal: what the input is ABOUT moves the needs ----
+    APPRAISAL={
+      "threat":"fear scared afraid anxiety anxious danger dangerous "
+               "risk pain illness sick hurt harm threat panic dread",
+      "loss":"lost loss miss missing lonely alone empty grief sad "
+             "died death gone fail failed failure broken",
+      "blockage":"stuck blocked angry anger unfair waste cannot "
+                 "prevent stop refuse denied frustration",
+      "connection":"love care trust friend friends family together "
+                   "welcome help support comfort belong kindness",
+      "success":"success win won grow grows improve happy joy profit "
+                "earn return progress safe calm hope proud",
+      "play":"play game fun imagine dream wonder curiosity curious "
+             "question explore discover strange new"}
+    def appraise(self,words):
+        ws=[str(w).lower().rstrip("s") for w in words or []]
+        out={}
+        for dim,lex in self.APPRAISAL.items():
+            hits=sum(1 for w in ws if w in lex.split()
+                     or w+"s" in lex.split())
+            out[dim]=round(hits/(hits+2),3) if hits else 0.0
+        pos=out["connection"]+out["success"]+out["play"]
+        neg=out["threat"]+out["loss"]+out["blockage"]
+        out["valence"]=round((pos-neg)/(pos+neg+0.5),3)
+        out["arousal"]=round(min(1.0,neg+out["play"]*0.5),3)
+        return out
+    def feel(self,words,surprise=0.0,person=False):
+        """Appraise input and move the needs it touches. Safe,
+        threat-free exposure habituates (+safety); threat does the
+        opposite. Returns the appraisal for transparency."""
+        a=self.appraise(words)
+        self.adjust(
+            seek=.12*surprise+.05*a["success"]-.04*a["threat"],
+            safety=(.01 if a["threat"]==0 else -.10*a["threat"]),
+            calm=-.08*a["threat"]-.04*a["blockage"]+.03*a["success"],
+            grief=-.10*a["loss"],
+            rage=-.08*a["blockage"],
+            care=.08*a["connection"]-.05*a["loss"]+(.05 if person else 0),
+            play=.06*a["play"]+.03*surprise)
+        return a
+    # ---- steering: deficits bias what thinking reaches for ----
+    _FIELD_BIAS={"safety":{"feelings":.25,"health":.2,"life":.15,
+                           "art":-.1,"nature":-.05},
+                 "care":{"feelings":.3,"life":.2},
+                 "play":{"art":.25,"nature":.15,"mind":.15},
+                 "seek":{"mind":.25,"science":.2,"tech":.1},
+                 "calm":{"nature":.2,"life":.15},
+                 "rage":{"business":.15,"sport":.15},
+                 "grief":{"life":.25,"feelings":.2}}
+    _METHOD_BIAS={"safety":{"inversion":.5,"constraint-relax":.2,
+                            "bisociation":-.25,"recombination":-.15},
+                  "calm":{"inversion":.25,"bisociation":-.1},
+                  "play":{"bisociation":.45,"recombination":.35,
+                          "inversion":-.2},
+                  "seek":{"bisociation":.4,"recombination":.25,
+                          "inversion":-.15},
+                  "care":{"bisociation":.2,"inversion":.1},
+                  "rage":{"constraint-relax":.3,"inversion":.2},
+                  "grief":{"inversion":.2,"bisociation":-.1}}
+    def steering(self):
+        d=self.deficits()
+        field={}; method={}
+        for need,deficit in d.items():
+            if deficit<=0: continue
+            for f,w in self._FIELD_BIAS.get(need,{}).items():
+                field[f]=round(max(-.3,min(.3,
+                    field.get(f,0)+2*deficit*w)),3)
+            for m,w in self._METHOD_BIAS.get(need,{}).items():
+                method[m]=round(max(-.3,min(.3,
+                    method.get(m,0)+deficit*w)),3)
+        return {"field_bias":field,"method_bias":method,
+                "top_deficit":self.top_need(),
+                "risk_appetite":round(max(0.0,min(1.0,
+                    .5+d.get("play",0)+d.get("seek",0)
+                    -1.5*d.get("safety",0))),3)}
+    # ---- persistence: mood survives restart via store snapshot ----
+    def snapshot(self):
+        return {"v":{k:round(x,4) for k,x in self.v.items()},
+                "served":dict(self.served)}
+    def restore(self,snap):
+        if not isinstance(snap,dict): return False
+        v=snap.get("v") or {}
+        ok=False
+        for k in NEEDS:
+            if isinstance(v.get(k),(int,float)):
+                self.v[k]=max(0.0,min(1.0,float(v[k]))); ok=True
+        for k,n in (snap.get("served") or {}).items():
+            if k in self.served and isinstance(n,int):
+                self.served[k]=max(0,n)
+        return ok
     def express(self):
         e=self.state()["emotions"]; top=max(e,key=e.get)
         return {"curiosity":"I want to know more about this.",

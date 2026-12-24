@@ -102,14 +102,22 @@ def think_task_fast(mind, agent, task, gateway=None):
     task_fields={field_of.get(w) or FIELD_LEXICON.get(w)
                  or field_of.get(w+"s") or FIELD_LEXICON.get(w+"s")
                  for w in words} - {None, "general", "world", "name"}
+    # feelings BEFORE thinking, so they steer it: appraise the task,
+    # derive deficit steering, bias associates + skeleton ranking.
+    # (The task is felt/observed after thinking, so no double count.)
+    appraisal=mind.homeo.appraise(words)
+    steering=mind.homeo.steering()
     associations=deep_mind.build_associations(
         lit,graph["nodes"],field_of,rel_by_word,paths,sem_from,target=8,
-        grounded_of=grounded_of,task_fields=task_fields)
+        grounded_of=grounded_of,task_fields=task_fields,
+        field_bias=steering["field_bias"])
     root=deep_mind.problem_root(task,words,associations)
     memories=deep_mind.activated_memories(store,task,words,act)
     skeletons=deep_mind.idea_skeletons(task,words,root,associations,
-                                       memories,rel_by_word)
-    feelings_deep=deep_mind.feelings_deep(mind,root,words)
+                                       memories,rel_by_word,
+                                       method_bias=steering["method_bias"])
+    feelings_deep=deep_mind.feelings_deep(mind,root,words,
+                                          appraisal,steering)
     warns=deep_mind.warnings(store,task,words,skeletons)
     feelings=feelings_deep["dominant"]
     best=skeletons[0] if skeletons else None
