@@ -3853,3 +3853,37 @@ misread as DK); insensitivity contrast 0.181; DK stream through public
 API contrast 0.131, lag slope -0.56; item-resolution gradient
 0.437 to 0.662; owner/order episodes untrained, weights unchanged.
 206 Python files, /status 206 keys.
+
+## Round 194 — Representativeness / base-rate neglect (representativeness_mind.py, rprs_)
+
+Research: base-rate underuse is graded not binary (Koehler); causal
+base rates used, incidental superseded; natural frequencies help but
+most still fail; conjunction persists in frequency format yet is
+profile-sensitive; sample-size insensitivity contested. Similarity is
+legitimately informative to the extent its likelihood ratio differs
+from 1, so base rate, LLR and similarity are independent ledgers and
+descriptive pull is never labelled error. Audit: bias.py base_rate_gap
+has no provenance; belief has no prior/LLR distinction; optimism and
+availability cover adjacent quantities; number_sense seeded priors
+flagged. Single-writer routing documented.
+
+Implementation: benchmark B = base_logit + llr from independently
+supplied counts (boundary undefined, no smoothing); interpretable
+coefficients coef(neg_base) = 1 - base weight (0 full Bayes, 1 full
+neglect, negative overweight, all learnable); five zero-start sign-free
+heads (descriptive residual, error residual vs truth, similarity
+diagnosticity, conjunction residual, regression residual in separate
+units); identifiability gate matched-pair/independent-variation only;
+owner value exact never trains; cold prediction equals benchmark
+exactly; rho=1 or x=mu implies prediction equals regression benchmark
+at any training level. No manipulation API. felt=False,
+descriptive_only=True.
+
+Test (fresh DB, 32-cell factorial): cold exact; similarity pull
+-0.005 vs -1.314 at base -2; base sensitivity causal 1.32 < incidental
+moderation ordering 3.08 < benchmark 4.0; LLR sensitivity n=25 1.391 <
+n=10000 1.433 < benchmark 3.0; diagnosticity sim coef 0.599 vs
+descriptive pull coef 0.818 (pull exceeds diagnostic value, both
+reported); conjunction predicted 0.468 > p_a 0.35 > 0.173; regression
+coef recovered, predicted 2.0 vs benchmark 1.0, rho=1 exact; owner
+exact weights unchanged. 207 Python files, /status 207 keys.
