@@ -3679,3 +3679,39 @@ contrast learned 0.226 vs 0.134; inevitability contrast 0.010
 process +0.165 vs -0.170; prior rewrite raised and audit kept original
 p0; out-of-order, record-shown and owner episodes left weights
 bit-identical; owner eval exact. 201 Python files, /status 201 keys.
+
+## Round 189 — Optimism bias (optimism_bias_mind.py, optb_)
+
+Research: absolute vs comparative unrealistic optimism are different
+quantities (Shepperd taxonomy); comparative optimism can live entirely
+in a gloomy other-estimate (Kruger & Burrus focalism); group-comparative
+measures are artifact-prone (Harris & Hahn); Sharot updating asymmetry
+genuinely contested (Shah artifact critique, Garrett & Sharot rebuttal,
+Burton preregistered neutral-valence asymmetry) — symmetric logit
+updating classified in raw space manufactures spurious good-news
+advantage. Audit: hope.py presets asymmetry sign (a_bad <= a_good,
+non-zero defaults, preset brace) and is flagged for deprecation in
+favour of optb heads with single-writer routing; explanatory style,
+affective forecast, bias, planning fallacy, self-efficacy, risk
+perception each cover adjacent pieces only.
+
+Implementation: identity decomposition A (self vs adjusted base), O
+(other vs base), C = A-O checked exactly, direct-vs-indirect
+discrepancy D; base-rate slopes for self vs other descriptive;
+belief-updating fraction in logit space with neutral-valence and
+other-target controls and support/positivity reporting; brace gap
+stated-vs-believed descriptive, never labelled defensive pessimism.
+Five zero-start sign-free heads, valence-sign split, no bipolar score;
+cold A=O=D=B=0 and asymmetry contrast exactly 0; pessimistic asymmetry
+equally learnable. Fixes during implementation, disclosed in code:
+valence*tanh(g) feature removed (exactly collinear with tanh(g) at
+fixed valence sign, absorbed the self/other contrast) and sqrt-decay
+learning rate (1/n decay shrank interaction contrasts). Owner rows
+never train, owner probability exact. felt_optimism=False.
+
+Test (fresh DBs): cold exact; symmetric updating contrast -0.0003 (no
+manufactured optimism); self-asymmetric contrast 0.398 with other
+contrast 0.002 (target separation); decomposition pred A 0.0, O -0.8,
+C +0.8 (comparative optimism attributed to other-gloom); base slopes
+self 0.0 other 1.0; owner episode bit-identical, owner_p exact.
+202 Python files, /status 202 keys.
