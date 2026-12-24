@@ -6,7 +6,12 @@ experience (episodes, thoughts, senses), predicts what comes next,
 and reports surprise when reality disagrees. Surprise drives
 attention, curiosity and learning rate.
 """
-import math, re, sqlite3, threading, time
+import math, re, threading, time
+class _Shared:
+    """Context manager over shared connection: commit, never close."""
+    def __init__(self,db): self.db=db
+    def __enter__(self): return self.db
+    def __exit__(self,*a): self.db.commit()
 
 STOP = set("the a an and or of to in is are was were for on with as at by from that this it its be has have had not but".split())
 
@@ -15,10 +20,11 @@ def words_of(text):
             if w not in STOP]
 
 class Predictor:
-    def __init__(self, db_path):
-        self.db_path = db_path
+    def __init__(self, db):
+        """db: the ONE Store connection (shared, WAL)."""
+        self.db = db
         self.lock = threading.RLock()
-        with self._db() as db:
+        with self.lock:
             db.executescript("""
             CREATE TABLE IF NOT EXISTS transitions(
               a TEXT, b TEXT, n REAL DEFAULT 1, PRIMARY KEY(a,b));
@@ -29,9 +35,7 @@ class Predictor:
             """)
 
     def _db(self):
-        db = sqlite3.connect(self.db_path, timeout=10)
-        db.execute("PRAGMA journal_mode=WAL")
-        return db
+        return _Shared(self.db)
 
     def learn_sequence(self, words, weight=1.0):
         if len(words) < 2:
@@ -58,7 +62,7 @@ class Predictor:
                 (word,)).fetchone()[0]
         if not rows or total == 0:
             return []
-        return [(b, round(n / total, 3)) for b, n in rows]
+        return [(r[0], round(r[1] / total, 3)) for r in rows]
 
     def expected_words(self, context_words, k=12):
         scores = {}
@@ -81,7 +85,7 @@ class Predictor:
                 rows = db.execute(
                     "SELECT a,b FROM transitions WHERE a IN (%s)"
                     % ",".join("?" * len(actual)), actual).fetchall()
-                pairs = {(a, b) for a, b in rows}
+                pairs = {(r[0], r[1]) for r in rows}
         unknown_ratio = 1 - len(known) / len(actual)
         if len(actual) > 1:
             seq = list(zip(actual, actual[1:]))
