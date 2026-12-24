@@ -1214,3 +1214,9 @@ Conferred rank ledger, striving/maintenance/challenge, load rank x stability x c
 
 ## Round 75 — Gratitude, awe, elevation, admiration, inspiration
 Gratitude vs indebtedness dissociation, expression booster, barometer posterior, awe vastness x accommodation + debt + threat variant, elevation/admiration, inspiration transmission, savouring decay. Test PASS.
+
+## Round 76 — Skill acquisition
+Competence full-weight only retention/transfer, guidance dependency, chunking, transfer width from variability, warm-up, plateau de-automatise, dual channels. Test PASS (ugly practice wins retention).
+
+## Round 77 — Sleep architecture scheduling
+Two-process pressure + circadian gate, ordered select->integrate cycles phase shares shifting, stage debts, chronic debt integrator, stage-gated cues, inertia/readiness. Test PASS.

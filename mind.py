@@ -83,6 +83,8 @@ from music_mind import MusicMind
 from reward_mind import RewardMind
 from status_mind import StatusMind
 from gratitude_mind import GratitudeMind
+from skill_mind import SkillMind
+from sleep_arch import SleepArchMind
 import commonsense
 import explore as explorer
 
@@ -217,6 +219,8 @@ class Mind:
         self.reward = RewardMind(store.db_path)
         self.status_mind = StatusMind(store.db_path)
         self.gratitude = GratitudeMind(store.db_path)
+        self.skill = SkillMind(store.db_path)
+        self.sleep_arch = SleepArchMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1147,6 +1151,8 @@ class Mind:
             "reward": self.reward.stats(),
             "status_hierarchy": self.status_mind.stats(),
             "gratitude_awe": self.gratitude.stats(),
+            "skill": self.skill.stats(),
+            "sleep_arch": self.sleep_arch.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
