@@ -2,11 +2,12 @@
 asks it questions, receives guidance, and reports back the power
 (action/result) it exercised. Every exchange is logged and visible.
 """
-import sqlite3, threading, time, json
+import threading, time, json
+from predict import _Shared
 
 class Gateway:
-    def __init__(self, db_path):
-        self.db_path = db_path
+    def __init__(self, db):
+        self.db = db  # ONE Store connection
         self.lock = threading.RLock()
         with self._db() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS agent_log(
@@ -15,9 +16,7 @@ class Gateway:
               question TEXT, answer TEXT, power TEXT, meta TEXT)""")
 
     def _db(self):
-        db = sqlite3.connect(self.db_path, timeout=10)
-        db.execute("PRAGMA journal_mode=WAL")
-        return db
+        return _Shared(self.db)
 
     def log(self, agent, kind, direction, question="", answer="",
             power="", meta=None):
