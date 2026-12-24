@@ -12,7 +12,8 @@ another:
 Working does not stop thinking. Seeing does not stop feeling.
 That is the whole point.
 """
-import random, threading, time
+import os, random, threading, time
+LIGHT = os.environ.get("LIGHT_MODE") == "1"
 
 from config import THINK_MIN_SECONDS, THINK_MAX_SECONDS
 
@@ -82,15 +83,25 @@ def start_parallel(mind, run_sense, sense_names):
         mind.consolidate()
         _beat("consolidating", "strengthening memory links")
 
-    streams = [
-        ("thinking", thinking,
-         lambda: random.uniform(THINK_MIN_SECONDS, THINK_MAX_SECONDS)),
-        ("seeing", seeing, lambda: random.uniform(240, 420)),
-        ("hearing", hearing, lambda: random.uniform(300, 540)),
-        ("feeling", feeling, lambda: 20),
-        ("working", working, lambda: 8),
-        ("consolidating", consolidating, lambda: 900),
-    ]
+    if LIGHT:
+        # Free-tier (512MB): fewer streams, slower rhythm, so agent
+        # tasks get the CPU/memory and the instance does not OOM.
+        streams = [
+            ("thinking", thinking, lambda: random.uniform(60, 120)),
+            ("feeling", feeling, lambda: 60),
+            ("working", working, lambda: 20),
+            ("consolidating", consolidating, lambda: 1800),
+        ]
+    else:
+        streams = [
+            ("thinking", thinking,
+             lambda: random.uniform(THINK_MIN_SECONDS, THINK_MAX_SECONDS)),
+            ("seeing", seeing, lambda: random.uniform(240, 420)),
+            ("hearing", hearing, lambda: random.uniform(300, 540)),
+            ("feeling", feeling, lambda: 20),
+            ("working", working, lambda: 8),
+            ("consolidating", consolidating, lambda: 900),
+        ]
     threads = []
     for name, fn, wait in streams:
         _beat(name, "waking up")

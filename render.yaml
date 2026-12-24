@@ -7,6 +7,8 @@ services:
     envVars:
       - key: DB_PATH
         value: /tmp/jagmind.db
+      - key: LIGHT_MODE
+        value: "1"
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_SERVICE_KEY

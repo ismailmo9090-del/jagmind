@@ -10,7 +10,7 @@ Env: SUPABASE_URL, SUPABASE_SERVICE_KEY (service role, server-only).
 Table (see supabase_setup.sql): mind_snapshot(id int pk, data text,
 updated_at timestamptz). data is base64 of the SQLite file.
 """
-import base64, json, os, sqlite3, threading, time, urllib.request
+import base64, json, os, sqlite3, threading, time, urllib.request, zlib
 
 URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
@@ -36,7 +36,12 @@ def restore(db_path):
         rows = _req("GET", "/rest/v1/mind_snapshot?id=eq.1&select=data")
         if rows and rows[0].get("data"):
             with open(db_path, "wb") as f:
-                f.write(base64.b64decode(rows[0]["data"]))
+                raw = base64.b64decode(rows[0]["data"])
+            try:
+                raw = zlib.decompress(raw)
+            except Exception:
+                pass
+            f.write(raw)
             print("[persistence] memory restored from Supabase")
             return True
     except Exception as e:
@@ -59,7 +64,7 @@ def save(db_path, force=False):
             dst = sqlite3.connect(tmp)
             src.backup(dst); dst.close(); src.close()
             with open(tmp, "rb") as f:
-                data = base64.b64encode(f.read()).decode()
+                data = base64.b64encode(zlib.compress(f.read(), 6)).decode()
             os.remove(tmp)
             _req("POST", "/rest/v1/mind_snapshot",
                  {"id": 1, "data": data})
