@@ -134,6 +134,7 @@ creator:'#a2672a',general:'#8a97a3',coined:'#14532d'}};
 document.getElementById('legend').innerHTML=Object.keys(HEX).slice(0,10)
  .map(k=>`<span><i style="background:${{HEX[k]}}"></i>${{k}}</span>`).join('');
 const fmt=ts=>ts?new Date(ts*1000).toLocaleString():'never';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}}[c]));
 
 /* ---------- true 3D scene ---------- */
 const box=document.getElementById('scene'), tip=document.getElementById('tooltip');
@@ -254,7 +255,7 @@ function hover(e){{
    tip.style.display='block';
    tip.style.left=(e.clientX-r.left+14)+'px';
    tip.style.top=(e.clientY-r.top+10)+'px';
-   tip.innerHTML=`<b>${{n.name}}</b> · ${{n.field}}<br>`+
+   tip.innerHTML=`<b>${{esc(n.name)}}</b> · ${{esc(n.field)}}<br>`+
      `${{n.connections}} links · used ${{n.visits}}×`;
    box.style.cursor='pointer';
  }}else{{tip.style.display='none';box.style.cursor='grab';}}
@@ -285,19 +286,19 @@ async function inspect(name){{
  highlight(name);
  const d=await (await fetch('/word/'+encodeURIComponent(name))).json();
  const el=document.getElementById('detail');
- if(!d.word){{el.innerHTML=`<b>${{name}}</b> — not learned yet.`;return;}}
+ if(!d.word){{el.innerHTML=`<b>${{esc(name)}}</b> — not learned yet.`;return;}}
  const w=d.word;
- el.innerHTML=`<div style="font-size:21px;font-weight:700;color:var(--text)">${{w.name}}
-   <span class="meta">· ${{w.field}}</span></div>
+ el.innerHTML=`<div style="font-size:21px;font-weight:700;color:var(--text)">${{esc(w.name)}}
+   <span class="meta">· ${{esc(w.field)}}</span></div>
   <div class="item"><b>${{d.connection_count}}</b> connections ·
    thought/used <b>${{w.visits}}</b> times<br>
    Learned: ${{fmt(w.created)}}<br>Last used: ${{fmt(w.last_used)}}<br>
    Novelty: ${{Math.round(w.novelty*100)}}%</div>
   <div><b>Linked to</b><br>`+
-  d.connections.map(c=>`<span class="tag" onclick="inspect('${{c.name}}')">${{c.name}} · ${{c.weight.toFixed(1)}}</span>`).join('')+
+  d.connections.map(c=>`<span class="tag" data-w="${{esc(c.name)}}">${{esc(c.name)}} · ${{c.weight.toFixed(1)}}</span>`).join('')+
   `</div><div style="margin-top:10px"><b>Thoughts with this word</b>`+
   (d.recent_thoughts_with_it.map(t=>
-   `<div class="item"><span class="src">${{t.kind}}</span>${{t.text}}
+   `<div class="item"><span class="src">${{esc(t.kind)}}</span>${{esc(t.text)}}
     <div class="meta">${{fmt(t.ts)}} · score ${{t.score}}</div></div>`).join('')
    ||'<div class="meta">none yet</div>')+'</div>';
 }}
@@ -309,8 +310,8 @@ async function askRecall(){{
  const q=document.getElementById('recallq').value.trim();if(!q)return;
  const r=await (await fetch('/recall?q='+encodeURIComponent(q))).json();
  const el=document.getElementById('recallout');el.style.display='block';
- el.innerHTML='<b>'+r.answer+'</b>'+r.memories.slice(1).map(m=>
-  `<div class="item"><span class="src ${{m.source}}">${{m.source}}</span>${{m.text}}
+ el.innerHTML='<b>'+esc(r.answer)+'</b>'+r.memories.slice(1).map(m=>
+  `<div class="item"><span class="src">${{esc(m.source)}}</span>${{esc(m.text)}}
    <div class="meta">${{fmt(m.ts)}}</div></div>`).join('');
 }}
 async function refresh(){{
@@ -319,57 +320,59 @@ async function refresh(){{
   [['Words known',s.graph.nodes],['Memory links',s.graph.edges],
    ['Thoughts thought',s.graph.thoughts],['Character',s.character],
    ['Mood',s.mood_words]]
-  .map(([k,v])=>`<div class="stat"><b>${{v}}</b><span>${{k}}</span></div>`).join('');
+  .map(([k,v])=>`<div class="stat"><b>${{esc(v)}}</b><span>${{esc(k)}}</span></div>`).join('');
  const latest=s.recent_thoughts[0];
  document.getElementById('now').innerHTML=latest?
-  `<div class="chain">${{latest.chain.length?latest.chain.join(' → '):latest.text}}</div>
-   <div class="meta">${{latest.kind}} · judge score ${{latest.score}} · ${{fmt(latest.ts)}}</div>`
+  `<div class="chain">${{esc(latest.chain.length?latest.chain.join(' → '):latest.text)}}</div>
+   <div class="meta">${{esc(latest.kind)}} · judge score ${{latest.score}} · ${{fmt(latest.ts)}}</div>`
   :'waking up…';
  document.getElementById('livetext').textContent=
   'awake · '+(s.current_activity?s.current_activity.activity:'thinking')+
   ' · '+s.character;
  document.getElementById('mood').innerHTML=
-  `<i>“${{s.expression}}”</i>`+s.feelings.dominant.map(d=>
-   `<div class="meta" style="margin-top:8px">${{d.emotion}} · ${{Math.round(d.intensity*100)}}%</div>
+  `<i>“${{esc(s.expression)}}”</i>`+s.feelings.dominant.map(d=>
+   `<div class="meta" style="margin-top:8px">${{esc(d.emotion)}} · ${{Math.round(d.intensity*100)}}%</div>
     <div class="bar"><i style="width:${{d.intensity*100}}%"></i></div>`).join('')+
-  `<div class="meta">Strongest need: ${{s.feelings.strongest_need}}</div>`;
+  `<div class="meta">Strongest need: ${{esc(s.feelings.strongest_need)}}</div>`;
  document.getElementById('recent').innerHTML=s.recent_thoughts.map(t=>
-  `<div class="item"><span class="src">${{t.kind}}</span>${{t.text}}
+  `<div class="item"><span class="src">${{esc(t.kind)}}</span>${{esc(t.text)}}
    <div class="meta">score ${{t.score}} · ${{fmt(t.ts)}}</div></div>`).join('');
  const dv=s.sentence_dive;
  document.getElementById('dive').innerHTML=(dv&&dv.chain&&dv.chain.length)?
   dv.chain.map(n=>{{
-   const sent=n.focus?n.sentence.replace(new RegExp('\\b'+n.focus+'\\b','i'),
-     '<mark style="background:#fde68a;padding:0 3px;border-radius:4px">$&</mark>'):n.sentence;
+   const raw=esc(n.sentence), foc=esc(n.focus||'');
+   const sent=foc?raw.replace(new RegExp('\\b'+foc.replace(/[.*+?^${{}}()|[\\]\\]/g,'\\$&')+'\\b','i'),
+     '<mark style="background:#fde68a;padding:0 3px;border-radius:4px">$&</mark>'):raw;
    return `<div class="item" style="margin-left:${{n.depth*18}}px">${{sent}}
-    <div class="meta">depth ${{n.depth}}${{n.focus?' · dived into “'+n.focus+'”':''}}</div></div>`;}}).join('')
+    <div class="meta">depth ${{n.depth}}${{n.focus?' · dived into “'+esc(n.focus)+'”':''}}</div></div>`;}}).join('')
   +`<div class="meta">${{dv.sentences_thought}} sentences thought · max depth ${{dv.max_depth}} · ${{dv.backtracks}} backtracks</div>`
   :'<div class="meta">No sentence yet — it is still gathering lived language.</div>';
  const pr=await (await fetch('/processes')).json();
  const icons={{}};
  document.getElementById('processes').innerHTML=
   Object.entries(pr.processes).map(([k,v])=>
-   `<div class="item"><span class="src">${{icons[k]||''}} ${{k}}</span>
-    ${{v.doing}}<div class="meta">${{v.beats}} beats · since ${{fmt(v.since)}}</div></div>`
+   `<div class="item"><span class="src">${{esc(k)}}</span>
+    ${{esc(v.doing)}}<div class="meta">${{v.beats}} beats · since ${{fmt(v.since)}}</div></div>`
   ).join('');
  const ep=await (await fetch('/episodes?limit=14')).json();
  document.getElementById('episodes').innerHTML=ep.episodes.length?
   ep.episodes.map(m=>
-   `<div class="item"><span class="src ${{m.source}}">${{m.source}}</span>${{m.text}}
-    <div class="meta">seen ${{fmt(m.ts)}}${{m.person?' · with '+m.person:''}}</div></div>`).join('')
+   `<div class="item"><span class="src">${{esc(m.source)}}</span>${{esc(m.text)}}
+    <div class="meta">seen ${{fmt(m.ts)}}${{m.person?' · with '+esc(m.person):''}}</div></div>`).join('')
   :'<div class="meta">Nothing seen yet — press “Look at the world”.</div>';
 }}
 async function act(url,method='GET'){{
  const r=await (await fetch(url,{{method}})).json();
  document.getElementById('out').innerHTML=
   '<div class="chain" style="margin-top:8px">'+
-  (r.chain?r.chain.join(' → '):(r.idea||r.summary||
-   (r.items||[]).join('<br>')||JSON.stringify(r)))+'</div>'+
-  '<div class="meta">'+(r.why||r.thought||'')+
-  (r.feasibility?' · feasibility: '+r.feasibility.label+' — '+r.feasibility.why:'')+
+  esc(r.chain?r.chain.join(' → '):(r.idea||r.summary||
+   (r.items||[]).join(' · ')||JSON.stringify(r)))+'</div>'+
+  '<div class="meta">'+esc(r.why||r.thought||'')+
+  (r.feasibility?' · feasibility: '+esc(r.feasibility.label)+' — '+esc(r.feasibility.why):'')+
   (r.logic?' · logic confidence '+r.logic.confidence:'')+'</div>';
  await loadGraph();refresh();
 }}
+document.addEventListener('click',e=>{{const t=e.target.closest('[data-w]');if(t)inspect(t.dataset.w);}});
 loadGraph();refresh();
 setInterval(refresh,4000);setInterval(loadGraph,6000);
 </script></body></html>"""

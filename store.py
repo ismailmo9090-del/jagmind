@@ -1,5 +1,5 @@
 """SQLite memory: thought graph, thoughts, agents, people, state."""
-import json, sqlite3, threading, time
+import hashlib, hmac, json, sqlite3, threading, time
 from config import DB_PATH
 
 SCHEMA = """
@@ -280,16 +280,46 @@ class Store:
         self.db.commit()
 
     # ---- agents & people ----
+    @staticmethod
+    def _key_hash(api_key):
+        return "sha256:" + hashlib.sha256(
+            str(api_key).encode()).hexdigest()
+
     def add_agent(self, name, role, field, character, api_key):
+        # only the hash is stored: a leaked snapshot/DB must not
+        # hand out working keys. Plaintext is returned once by
+        # /connect and never persisted.
         cur = self.db.execute(
             "INSERT INTO agents(name,role,field,character,api_key) VALUES(?,?,?,?,?)",
-            (name, role, field, character, api_key))
+            (name, role, field, character, self._key_hash(api_key)))
         self.db.commit()
         return cur.lastrowid
 
     def agent(self, agent_id):
         r = self.db.execute("SELECT * FROM agents WHERE id=?", (agent_id,)).fetchone()
         return dict(r) if r else None
+
+    def verify_agent_key(self, api_key):
+        """True iff api_key belongs to a connected agent.
+        Legacy plaintext rows (pre-hashing) are upgraded in place
+        on first successful use, so old keys keep working once."""
+        if not api_key:
+            return False
+        want = self._key_hash(api_key)
+        rows = self.db.execute(
+            "SELECT id,api_key FROM agents WHERE api_key IS NOT NULL"
+        ).fetchall()
+        for aid, stored in rows:
+            if hmac.compare_digest(str(stored), want):
+                return True
+            if not str(stored).startswith("sha256:") and \
+                    hmac.compare_digest(str(stored), str(api_key)):
+                self.db.execute(
+                    "UPDATE agents SET api_key=? WHERE id=?",
+                    (want, aid))
+                self.db.commit()
+                return True
+        return False
 
     def set_character(self, agent_id, character):
         self.db.execute("UPDATE agents SET character=? WHERE id=?",

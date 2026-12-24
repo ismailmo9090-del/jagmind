@@ -345,4 +345,25 @@ assert "forbidden" not in _w9, _w9
 assert not ({"card", "claim", "account"} & set(_w9[:4])), _w9
 assert len(_w9) == 8, _w9
 print("fill relevance OK", _w9)
+# security: api keys hashed at rest + verified, legacy plaintext
+# upgraded on first use; dashboard/log escape agent markup.
+_s10 = Store(tempfile.mktemp(suffix=".db"))
+_aid = _s10.add_agent("body", "assistant", "general", "friend",
+                      "secret-key-123")
+_row = _s10.agent(_aid)
+assert _row["api_key"].startswith("sha256:")
+assert "secret-key-123" not in _row["api_key"]
+assert _s10.verify_agent_key("secret-key-123")
+assert not _s10.verify_agent_key("wrong") and not _s10.verify_agent_key("")
+_s10.db.execute("UPDATE agents SET api_key='legacy-plain' WHERE id=?",
+                (_aid,)); _s10.db.commit()
+assert _s10.verify_agent_key("legacy-plain")  # old key still works
+assert _s10.agent(_aid)["api_key"].startswith("sha256:")  # upgraded
+from dashboard import dashboard_html as _dash
+from agent_gateway import log_page as _logp
+_dh, _lh = _dash("JagMind", "t"), _logp("JagMind")  # log page used to 500
+assert "esc(e.question)" in _lh and "${e.question}" not in _lh
+assert "esc(m.text)" in _dh and "${m.text}" not in _dh
+assert "onclick=\"inspect('" not in _dh
+print("security keys + escaping OK")
 print("ALL OK")

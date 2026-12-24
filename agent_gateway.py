@@ -63,15 +63,15 @@ padding:16px 18px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.04)}}
 Auto-refreshes every 3 seconds.</div>
 <div id="log">Loading…</div>
 <script>
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}}[c]));
 async function load(){{
   const r = await fetch('/agent/log'); const d = await r.json();
   document.getElementById('log').innerHTML = d.entries.map(e => `
    <div class="card"><div class="meta">#${{e.id}} · ${{new Date(e.ts*1000).toLocaleTimeString()}}
-   · agent: <b>${{e.agent}}</b> · ${{e.kind}} · ${{e.direction}}</div>
-   ${{e.question?`<div class="lbl">Agent asked</div><div class="q">${{e.question}}</div>`:''}}
-   ${{e.answer?`<div class="lbl">Mind answered</div><div class="a">${{e.answer}}</div>`:''}}
-   ${{e.power?`<div class="lbl">Power / action reported</div><div class="p">${{e.power}}</div>`:''}}
+   · agent: <b>${{esc(e.agent)}}</b> · ${{esc(e.kind)}} · ${{esc(e.direction)}}</div>
+   ${{e.question?`<div class="lbl">Agent asked</div><div class="q">${{esc(e.question)}}</div>`:''}}
+   ${{e.answer?`<div class="lbl">Mind answered</div><div class="a">${{esc(e.answer)}}</div>`:''}}
+   ${{e.power?`<div class="lbl">Power / action reported</div><div class="p">${{esc(e.power)}}</div>`:''}}
    </div>`).join('') || '<div class="card">No exchanges yet.</div>';
 }}
 load(); setInterval(load, 3000);

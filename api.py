@@ -1,10 +1,10 @@
 """FastAPI door: any agent connects here and gets a mind.
 Routes backward compatible; payloads may gain fields."""
-import os, secrets, threading, time
+import hmac, os, secrets, threading, time
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from config import APP_NAME, APP_TAGLINE, VERSION, DB_PATH as _DB
 from store import Store
 from mind import Mind
@@ -31,36 +31,86 @@ async def lifespan(app):
 app = FastAPI(title=APP_NAME, description=APP_TAGLINE, version=VERSION,
               lifespan=lifespan)
 
+# --- security ---------------------------------------------------
+# Keys issued by /connect are stored hashed (store.verify_agent_key)
+# and actually verified here. Backward compatible by design:
+# keyless legacy agents (GET-only bodies) keep working UNTIL the
+# owner sets JAGMIND_REQUIRE_KEY=1, but a presented wrong key is
+# always rejected, and owner-gated memory routes enforce
+# OWNER_KEY (constant-time, header or legacy ?key=) whenever set.
+def _owner_ok(request, key=""):
+    owner = os.environ.get("OWNER_KEY", "")
+    if not owner:
+        return True
+    given = request.headers.get("x-owner-key", "") or key
+    return bool(given) and hmac.compare_digest(given, owner)
+
+@app.middleware("http")
+async def _security(request, call_next):
+    path = request.url.path
+    presented = request.headers.get("x-api-key", "")
+    if presented and not store.verify_agent_key(presented) \
+            and not _owner_ok(request, presented):
+        from fastapi.responses import JSONResponse
+        return JSONResponse({"error": "invalid api key"}, 401)
+    if os.environ.get("JAGMIND_REQUIRE_KEY") == "1" and \
+            (request.method == "POST" or path.startswith("/agent/")) \
+            and path not in ("/connect", "/agent/protocol") \
+            and not presented and not _owner_ok(request):
+        from fastapi.responses import JSONResponse
+        return JSONResponse(
+            {"error": "api key required: POST /connect, then send "
+                      "X-API-Key"}, 401)
+    resp = await call_next(request)
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    return resp
+
+_S = lambda n=200: Field(default="", max_length=n)
 class ConnectIn(BaseModel):
-    name: str; role: str = "assistant"; field: str = "general"
-    character: str = "friend"
+    name: str = Field(max_length=200); role: str = Field("assistant", max_length=100)
+    field: str = Field("general", max_length=100)
+    character: str = Field("friend", max_length=50)
 class ObserveIn(BaseModel):
-    text: str; person: str | None = None; source: str = "agent"
+    text: str = Field(max_length=4000)
+    person: str | None = Field(None, max_length=200)
+    source: str = Field("agent", max_length=50)
 class CharacterIn(BaseModel):
-    character: str; agent_id: int | None = None
+    character: str = Field(max_length=50); agent_id: int | None = None
 class FeedbackIn(BaseModel):
-    thought: str = ""; worked: bool; note: str = ""
-    provenance_id: int | None = None; agent: str | None = None
+    thought: str = _S(2000); worked: bool; note: str = _S(2000)
+    provenance_id: int | None = None
+    agent: str | None = Field(None, max_length=200)
 class TaskIn(BaseModel):
-    text: str
+    text: str = Field(max_length=2000)
 class AgentTaskIn(BaseModel):
-    agent: str = "agent"; task: str
+    agent: str = Field("agent", max_length=200)
+    task: str = Field(max_length=2000)
 class AskIn(BaseModel):
-    agent: str = "agent"; question: str; context: str = ""
+    agent: str = Field("agent", max_length=200)
+    question: str = Field(max_length=2000); context: str = _S(2000)
 class ReportIn(BaseModel):
-    agent: str = "agent"; power: str = ""; result: str = ""
+    agent: str = Field("agent", max_length=200)
+    power: str = _S(2000); result: str = _S(4000)
     worked: bool = True; provenance_id: int | None = None
     job: int | None = None
 class RegisterIn(BaseModel):
-    name: str; tools: list = []; permissions: list = []
+    name: str = Field(max_length=200)
+    tools: list = Field(default=[], max_length=100)
+    permissions: list = Field(default=[], max_length=100)
 class CtrlTaskIn(BaseModel):
-    agent: str; goal: str; budget_steps: int = 10
+    agent: str = Field(max_length=200)
+    goal: str = Field(max_length=2000)
+    budget_steps: int = Field(10, ge=1, le=1000)
 class AuthorizeIn(BaseModel):
-    tool: str; action: str; irreversible: bool = False
+    tool: str = Field(max_length=200)
+    action: str = Field(max_length=1000); irreversible: bool = False
 class StepIn(BaseModel):
-    tool: str; summary: str; ok: bool = True
+    tool: str = Field(max_length=200)
+    summary: str = Field(max_length=2000); ok: bool = True
 class ClaimIn(BaseModel):
-    evidence: str = ""
+    evidence: str = _S(2000)
 
 @app.get("/")
 def root():
@@ -142,7 +192,9 @@ def status():
     return _status_cache["data"]
 
 @app.get("/life-story")
-def life_story():
+def life_story(request: Request, key: str = ""):
+    if not _owner_ok(request, key):
+        raise HTTPException(401, "owner key required for memories")
     eps = store.recent_episodes(20)
     return {"episodes": len(eps),
             "story": [e["text"][:160] for e in reversed(eps)]}
@@ -154,12 +206,11 @@ def attachment(person: str = ""):
             "note": "connection deficit steers social reflection"}
 
 @app.get("/episodes")
-def episodes(limit: int = 30, key: str = ""):
-    owner = os.environ.get("OWNER_KEY", "")
-    if owner and key != owner:
-        return {"error": "owner key required for memories"}
+def episodes(request: Request, limit: int = 30, key: str = ""):
+    if not _owner_ok(request, key):
+        raise HTTPException(401, "owner key required for memories")
     return {"count": store.episode_count(),
-            "episodes": store.recent_episodes(limit)}
+            "episodes": store.recent_episodes(max(1, min(limit, 200)))}
 
 @app.get("/recall")
 def recall(q: str = ""):
@@ -266,7 +317,7 @@ def agent_report(body: ReportIn):
 
 @app.get("/agent/log")
 def agent_log(limit: int = 100):
-    return {"entries": gateway.entries(limit)}
+    return {"entries": gateway.entries(max(1, min(limit, 200)))}
 
 @app.get("/agent/log-page", response_class=HTMLResponse)
 def agent_log_page():
@@ -279,6 +330,7 @@ def agent_result(job: int = 0):
 
 @app.get("/agent/task")
 def agent_task_get(agent: str = "agent", task: str = "", wait: int = 0):
+    task, agent = task[:2000], agent[:200]
     if not task:
         return {"error": "task query parameter required",
                 "example": "/agent/task?agent=Sarvam&task=your+task+here&wait=20"}
@@ -301,6 +353,7 @@ def agent_task_get(agent: str = "agent", task: str = "", wait: int = 0):
 def agent_report_get(agent: str = "agent", power: str = "",
                      result: str = "", worked: bool = True,
                      provenance_id: int = 0, job: int = 0):
+    agent, power, result = agent[:200], power[:2000], result[:4000]
     pid = provenance_id or (_jobs.get(job) or {}).get("provenance_id")
     def _learn():
         mind.observe(f"{power} -> {result}", person=agent,
