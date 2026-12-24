@@ -2469,3 +2469,25 @@ hopelessness low-control 0.855 > high 0.077; repair 0.416>shame 0 and
 reverse 0.298>0; changeability intervention-success 0.588 > failure
 0.333, hopelessness 0.078<0.289; calibration error stability 1.75 when
 reinforced-but-never-recurring. 168 files, /status 168 keys.
+
+## Round 156 — Perfectionism (2026-12-24)
+Research: strivings vs concerns separable opposite-signed for delay
+(-.22 vs +.23), interaction disputed buffer vs exacerbate, concerns
+carry larger psychopathology association but strivings not zero-risk
+and predict later symptoms longitudinally, socially prescribed is
+perception needing calibration, promote/nondisplay/nondisclose three
+channels, clinical model discrepancy x worth-contingency + bar reset +
+success discounting, repeated checking erodes confidence/vividness
+with accuracy largely intact. Implemented perfectionism_mind.py
+(pfm_): 13 zero-start heads never collapsed to a total, derived
+discrepancy/contingency/interaction features sign-free, audience
+calibration dyadic vs generalized, checking marginal-value vector with
+mandatory-check hard gate, standard-reset head, domain narrowing
+entropy, unsupported candidates inadmissible, no ranking without
+caller utility. Test: cold all exactly 0 uncalibrated; delay striving
+0.0 vs concern 1.0 opposite; worth drop high-contingency -0.979 vs low
+-0.017 same discrepancy; audience estimate calibrated 0.4 vs perceived
+0.9; three channels each predict own outcome 1.0; repeated check
+confidence -0.501 doubt 0.5 error ~0 vs novel confidence 0.499 error
+0.998; bar reset discount 0.198 > no-discount 0.002. 169 files,
+/status 169 keys.
