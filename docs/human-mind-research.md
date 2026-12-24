@@ -815,3 +815,25 @@ asymmetric devaluation and decay to trait; possible-self bid with
 inverted-U discrepancy, balance and strategy multipliers.
 Test: schema formed, impersonal cold feedback did not drop esteem,
 personal did.
+
+## Round 32 (2026-12-24): wisdom / wise reasoning
+
+Research: Berlin paradigm criteria; Grossmann wise reasoning,
+perspective-getting over taking, self-distancing, emodiversity,
+humility as calibration distance.
+
+Implemented (`wisdom.py`): gate with separate facets (humility
+shrink by calibration, ask when affected unknown, self-interest
+flip delay, emotion dominance delay, irreversible escalation),
+compromise as maximin under harm floor. Test verdicts correct.
+
+## Round 33 (2026-12-24): teaching
+
+Research: curse of knowledge, Bayesian pedagogy, scaffolding/ZPD,
+worked examples + expertise reversal, misconception contrast.
+
+Implemented (`teaching.py`, status `teaching`): learner model with
+low prior for new learners regardless of teacher mastery, move
+choice probe->worked example->completion->retrieval by mastery,
+contrast first for misconceptions, evidence updates mastery.
+Test: new learner probed, scaffold faded with success.

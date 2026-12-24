@@ -39,6 +39,8 @@ from moral import MoralMind
 from aesthetics import Aesthetics
 from dreams import Dreamer
 from self_mind import SelfMind
+from wisdom import WisdomGate
+from teaching import TeachingMind
 import commonsense
 import explore as explorer
 
@@ -129,6 +131,8 @@ class Mind:
         self.aesthetics = Aesthetics(store.db_path)
         self.dreamer = Dreamer(store.db_path)
         self.self_mind = SelfMind(store.db_path)
+        self.wisdom = WisdomGate()
+        self.teaching = TeachingMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1016,6 +1020,7 @@ class Mind:
             "aesthetics": self.aesthetics.stats(),
             "dreams": self.dreamer.stats(),
             "self": self.self_mind.stats(),
+            "teaching": self.teaching.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
