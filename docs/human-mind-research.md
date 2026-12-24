@@ -3455,3 +3455,37 @@ salience while heads stayed exactly 0.5 cold, evidence unchanged,
 owner gate blocked assertion at log-odds 9, trained head discounted
 while untrained head stayed 0.5, coherent relinking above incoherent.
 195 Python files, /status 195 keys.
+
+## Round 183 - Endowment effect and psychological ownership
+
+Choosers price near buyers, so the WTA-WTP gap is mostly seller
+reluctance; seller premium and buyer discount stay separate.
+Magnitude is heterogeneous, smaller with experience, substitutes and
+incentive-compatible elicitation. Loss aversion is contested and
+insufficient: the gap is uncorrelated with risky-prospect loss
+aversion, negative gaps are common, and attribute sampling, query
+order, reference prices, trade-off uncertainty and response bias
+contribute, so framing lambda is a measured input, never the
+parameter. Possession, not factual title, moved valuation; title,
+possession, contact, expectation and history are separate state.
+Ownership routes are control, intimate knowledge, self-investment
+and safety; self-made work counts only when completed. Marking,
+defending and expanding are separate territorial heads moderated by
+trust. Audit: no WTA/WTP/chooser decomposition or ownership state
+existed; place territoriality was preset and place-only.
+
+Implemented endowment_mind.py (endow_*): state traces for title,
+possession, expectation, possession/past/contact mass, routes with
+completion split, shared/collective mass; role valuation heads
+log WTA/WTP/chooser never pooled with gap, premium and discount
+identities; trade logistic with exchange-asymmetry identity;
+ownership, mark/defend/expand/share, loss/regret and other-person
+heads zero-start; gap audit with leave-one-group-out contributions;
+owner locks bounding action bid, sharing floor and valuation cap;
+locked episodes teach nothing; no price/frame recommendation API.
+Test: cold WTA=WTP=chooser=10 gap 0 trade 0.5 asymmetry 0, learned
+WTA 20.13 chooser 10.0 WTP 8.35 gap 0.881, possession-only ownership
+0.75 above title-only 0.186 above neither 0, experience gap 0.197
+below 0.414, keep both ways 0.893 asymmetry 0.787, owner lock capped
+action and floored sharing with weights unchanged. 196 Python
+files, /status 196 keys.
