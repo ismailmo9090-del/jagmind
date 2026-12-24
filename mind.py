@@ -77,7 +77,7 @@ class Mind:
         bids=[]
         for a in acts:
             b=dict(base); b["name"]=a
-            if boost.get(steer)==a:
+            if steer!="wander" and boost.get(steer)==a:
                 b["goal_relevance"]=1.4; b["emotional_intensity"]=1.2; b["prediction_error"]=max(b["prediction_error"],.8)
             drive={"explore":d.get("novelty",0),"social":d.get("connection",0),
                    "reflect":max(0,.5-self.homeo.v["energy"]),
