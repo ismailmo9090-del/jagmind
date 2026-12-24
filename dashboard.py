@@ -79,7 +79,7 @@ footer{{max-width:1440px;margin:0 auto;padding:0 28px 28px;color:var(--muted);fo
    <h2>Neural network · words and their links in 3D</h2>
    <div id="scene"><div id="tooltip"></div></div>
    <div class="hint">Drag to rotate · scroll to zoom · hover a word · click to inspect.
-   Bigger node = thought about more. Lines = memory links.</div>
+   Bigger node = thought about more. Lines = memory links. <span id=\"growth\"></span></div>
    <div class="legend" id="legend"></div>
    <div style="margin-top:12px">
     <input id="search" placeholder="Search a word it knows…">
@@ -147,6 +147,7 @@ scene.add(new THREE.AmbientLight(0xffffff,0.75));
 const key=new THREE.PointLight(0xffffff,0.9);key.position.set(160,180,220);scene.add(key);
 const group=new THREE.Group();scene.add(group);
 let meshes={{}},edgeLines=[],selected=null,autoRotate=true;
+let knownWords=new Set(),growthTarget=1,lastTotals=null;
 function makeLabel(text){{
  const c=document.createElement('canvas');c.width=256;c.height=64;
  const g=c.getContext('2d');g.font='600 30px system-ui';g.textAlign='center';
@@ -156,10 +157,16 @@ function makeLabel(text){{
  sp.scale.set(34,8.5,1);return sp;
 }}
 async function loadGraph(){{
- const g=await (await fetch('/graph?limit=240')).json();
+ const lim=Math.min(900,240+knownWords.size*2);
+ const g=await (await fetch('/graph?limit='+lim)).json();
+ const totalNodes=g.total_nodes||g.nodes.length, totalEdges=g.total_edges||g.edges.length;
+ growthTarget=1+Math.log10(1+totalNodes)*0.55+Math.log10(1+totalEdges)*0.35;
+ const grew=lastTotals&&(totalNodes>lastTotals[0]||totalEdges>lastTotals[1]);
+ lastTotals=[totalNodes,totalEdges];
+ document.getElementById('growth').textContent=` Mind size: ${{totalNodes}} words · ${{totalEdges}} links — the network grows as it learns.`;
  while(group.children.length)group.remove(group.children[0]);
  meshes={{}};edgeLines=[];
- const R=128,pos={{}};
+ const R=90+Math.sqrt(totalNodes)*7+Math.sqrt(totalEdges)*2.2,pos={{}};
  g.nodes.forEach((n,i)=>{{
    const t=Math.acos(1-2*(i+0.5)/g.nodes.length),p=Math.PI*(1+Math.sqrt(5))*i;
    pos[n.name]=new THREE.Vector3(R*Math.sin(t)*Math.cos(p),
@@ -181,17 +188,19 @@ async function loadGraph(){{
    line.userData=e;group.add(line);edgeLines.push(line);
  }}
  for(const n of g.nodes){{
-   const r=2.2+Math.min(5.5,n.visits*0.55)+n.connections*0.28;
+   const r=2.2+Math.log1p(n.visits)*1.6+n.connections*0.34;
    const mesh=new THREE.Mesh(new THREE.SphereGeometry(r,20,20),
      new THREE.MeshStandardMaterial({{color:COLORS[n.field]||COLORS.general,
        emissive:COLORS[n.field]||COLORS.general,emissiveIntensity:0.08,
        roughness:0.35}}));
    mesh.position.copy(pos[n.name]);mesh.userData=n;
+   if(!knownWords.has(n.name)&&knownWords.size>0){{mesh.scale.setScalar(0.01);mesh.userData.born=performance.now();}}
    if(n.connections>=6||n.visits>=6){{
      const label=makeLabel(n.name);label.position.y=r+6;mesh.add(label);
    }}
    group.add(mesh);meshes[n.name]=mesh;
  }}
+ knownWords=new Set(g.nodes.map(n=>n.name));
  if(selected)highlight(selected);
 }}
 function highlight(name){{
@@ -252,6 +261,16 @@ function hover(e){{
 (function animate(){{
  requestAnimationFrame(animate);
  if(autoRotate)group.rotation.y+=0.0016;
+ const cur=group.scale.x,next=cur+(growthTarget-cur)*0.02;
+ group.scale.setScalar(next);
+ const now=performance.now();
+ for(const m of Object.values(meshes)){{
+   if(m.userData.born){{
+     const t=Math.min(1,(now-m.userData.born)/900);
+     m.scale.setScalar(0.01+0.99*t*t);
+     if(t>=1)delete m.userData.born;
+   }}
+ }}
  renderer.render(scene,camera);
 }})();
 addEventListener('resize',()=>{{
@@ -349,5 +368,5 @@ async function act(url,method='GET'){{
  await loadGraph();refresh();
 }}
 loadGraph();refresh();
-setInterval(refresh,4000);setInterval(loadGraph,45000);
+setInterval(refresh,4000);setInterval(loadGraph,6000);
 </script></body></html>"""

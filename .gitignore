@@ -3,3 +3,5 @@ __pycache__/
 *.db
 server.log
 .venv/
+*.db-shm
+*.db-wal

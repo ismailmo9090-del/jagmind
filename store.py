@@ -171,7 +171,12 @@ class Store:
         for n in nodes:
             n["connections"] = sum(1 for e in edges
                                    if e["a"] == n["name"] or e["b"] == n["name"])
-        return {"nodes": nodes, "edges": edges}
+        total_nodes = self.db.execute(
+            "SELECT COUNT(*) FROM nodes").fetchone()[0]
+        total_edges = self.db.execute(
+            "SELECT COUNT(*) FROM edges WHERE a<b").fetchone()[0]
+        return {"nodes": nodes, "edges": edges,
+                "total_nodes": total_nodes, "total_edges": total_edges}
 
     def word_detail(self, name):
         node = self.node(name)
