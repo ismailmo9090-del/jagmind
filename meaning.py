@@ -109,7 +109,8 @@ NON_CONCEPT = set(
     "early late recent current whole single several "
     "many much few every each any some such own other "
     "careful curious asking repairs waste save saves saved "
-    "honest dishonest kind cruel polite rude proud humble brave".split())
+    "honest dishonest kind cruel polite rude proud humble brave "
+    "safe unsafe fewer repeat".split())
 
 # -ed/-en words that are nouns, not participle adjectives
 # ("forbidden/tired/learned" kept surfacing as associates).
@@ -236,51 +237,112 @@ def cosine(a, b):
     return dot / (na * nb) if na and nb else 0.0
 
 # ---- typed relation extraction from lived text ----
-_PATTERNS = [
-    ("cause", r"\b(\w[\w-]{2,})\b[^.]{0,40}?\b(?:because|since)\b[^.]{0,20}?\b(\w[\w-]{2,})\b"),
-    ("cause", r"\b(\w[\w-]{2,})\b[^.]{0,30}?\b(?:leads to|causes|makes|helps|so that)\b[^.]{0,20}?\b(\w[\w-]{2,})\b"),
-    ("cause", r"\b(\w[\w-]{2,})\b[^.]{0,30}?\btherefore\b[^.]{0,20}?\b(\w[\w-]{2,})\b"),
-    ("cause", r"\b(\w[\w-]{2,})\b[^.]{0,30}?\bso\b[^.]{0,20}?\b(\w[\w-]{2,})\b"),
-    ("cause", r"\bwhen\b[^.]{0,25}?\b(\w[\w-]{2,})\b[^.]{0,25}?\b(\w[\w-]{2,})\b"),
-    ("similar", r"\b(\w[\w-]{2,})\b[^.]{0,20}?\b(?:like|similar to|same as)\b[^.]{0,15}?\b(\w[\w-]{2,})\b"),
-    ("opposite", r"\b(\w[\w-]{2,})\b[^.]{0,20}?\b(?:but|unlike|instead of|rather than)\b[^.]{0,15}?\b(\w[\w-]{2,})\b"),
-    ("part", r"\b(\w[\w-]{2,})\b[^.]{0,15}?\b(?:part of|inside|within)\b[^.]{0,15}?\b(\w[\w-]{2,})\b"),
-    ("property", r"\b(\w[\w-]{2,})\b\s+(?:is a|is an|has|have)\s+(?:a\s+|an\s+)?(\w[\w-]{2,})\b"),
-]
+# Direction is the semantics: "A because B" means B causes A, and
+# storing A-->B teaches skeletons the arrow backwards (rain cause
+# water, sleep cause rest). Extraction is clause-based: find the
+# marker, take concept endpoints from the clauses it joins, and
+# orient by what the marker means. "like" as a preference verb
+# (customers like tea) is not similarity.
 _STOP = set("the and for with that this from when what more very much "
-            "into over under than then them they their there where".split())
+            "into over under than then them they their there where "
+            "fewer repeat safe unsafe".split())
+_REL_VERBS = set(
+    "cause causes lead leads result results prevent prevents block "
+    "blocks improve improves increase increases reduce reduces build "
+    "builds restore restores calm calms help helps make makes create "
+    "creates bring brings repair repairs save saves force forces "
+    "allow allows enable enables grow grows deepen deepens".split())
+
+def _concepts(clause):
+    return [w for w in re.findall(r"[a-z][a-z-]{2,}", clause)
+            if w not in _STOP and w not in _REL_VERBS
+            and is_concept(w)]
+
+def _first(clause):
+    c = _concepts(clause)
+    return c[0] if c else None
+
+def _last(clause):
+    c = _concepts(clause)
+    return c[-1] if c else None
+
+def _main_target(clause):
+    """What a because/when clause explains: the object of the main
+    clause's causal verb when it has one ("rain helps crops because
+    water..." -> crops, not rain), else its first concept."""
+    m = _CAUSAL_VERB.search(clause)
+    if m:
+        t = _first(clause[m.end():])
+        if t:
+            return t
+    return _first(clause)
+
+_CAUSAL_VERB = re.compile(
+    r"\b(causes?|leads to|results in|prevents?|blocks?|improves?|"
+    r"increases?|reduces?|builds?|restores?|calms?|helps?|makes?|"
+    r"creates?|brings?|repairs?|saves?|forces?|allows?|enables?)\b")
 
 def extract_relations(text):
-    """Return [(a, rel, b, evidence)] from one lived sentence."""
+    """Return [(a, rel, b, evidence)] from lived text, arrows
+    oriented as the sentence orients them."""
     out, seen = [], set()
-    low = (text or "").lower()
-    for rel, pat in _PATTERNS:
-        for m in re.finditer(pat, low):
-            a, b = m.group(1), m.group(2)
-            if a == b or a in _STOP or b in _STOP:
-                continue
-            if not is_concept(a):
-                # "asking questions like..." / "when supply ... but
-                # demand": anchor on the concept the glue word
-                # introduces, else drop -- never store glue endpoints.
-                nxt = re.search(r"[a-z][a-z-]{2,}", low[m.end(1):])
-                a = nxt.group(0) if nxt else a
-                if not is_concept(a) or a in _STOP:
-                    continue
-            if not is_concept(b):
-                # "people ... so friends feel safe" / "--cause--> keep
-                # promises": the arrow lands on the concept the verb/
-                # adjective modifies, or it is dropped, never stored
-                # with a glue endpoint a skeleton would borrow.
-                nxt = re.search(r"[a-z][a-z-]{2,}",
-                                low[m.end(2):])
-                b = nxt.group(0) if nxt else b
-                if not is_concept(b) or b == a or b in _STOP:
-                    continue
-            if (a, rel, b) in seen:
-                continue
+    def add(a, rel, b):
+        if a and b and a != b and (a, rel, b) not in seen:
             seen.add((a, rel, b))
-            out.append((a, rel, b, text[:200]))
+            out.append((a, rel, b, (text or "")[:200]))
+    for sent in re.split(r"[.!?;\n]+", (text or "").lower()):
+        s = sent.strip()
+        if not s:
+            continue
+        # leading subordinate clause: "because/when/if/without B, A"
+        m = re.match(r"(?:because|since|when|if|without|thanks to|"
+                     r"due to)\b(.+?),(.+)$", s)
+        if m:
+            add(_first(m.group(1)), "cause", _main_target(m.group(2)))
+            s = m.group(2)  # main clause may carry more markers
+        # "A because/since/when/if B": B is the cause/condition
+        m = re.search(r"\b(?:because|since|when|if)\b", s)
+        if m:
+            add(_first(s[m.end():]), "cause", _main_target(s[:m.start()]))
+        # "A therefore/so B": A is the cause
+        m = re.search(r"\b(?:therefore|thus|hence|so that|so)\b", s)
+        if m and _concepts(s[:m.start()]):
+            add(_first(s[:m.start()]), "cause", _first(s[m.end():]))
+        # causal verbs: subject (last concept before) -> object
+        for m in _CAUSAL_VERB.finditer(s):
+            # prevent/block/reduce is negative causation: storing it
+            # as cause teaches "stage fear so curiosity follows"
+            rel = ("opposite" if m.group(1).startswith(
+                ("prevent", "block", "reduce")) else "cause")
+            add(_last(s[:m.start()]), rel, _first(s[m.end():]))
+        # similarity, not preference: copula/comma like, similar to,
+        # same as, or bare like with a full clause before it
+        m = re.search(r"\b(?:similar to|same as)\b", s) or \
+            re.search(r"\b(?:is|are|was|were|feels|looks|acts|seems)"
+                      r"\s+like\b", s) or \
+            re.search(r",\s*like\b", s)
+        if m:
+            add(_last(s[:m.start()]), "similar", _first(s[m.end():]))
+        else:
+            m = re.search(r"\blike\b", s)
+            if m and len(_concepts(s[:m.start()])) >= 2:
+                add(_last(s[:m.start()]), "similar",
+                    _first(s[m.end():]))
+        # opposition: first concept of the clause vs what follows
+        m = re.search(r"\b(?:but|unlike|instead of|rather than)\b", s)
+        if m:
+            add(_first(s[:m.start()]), "opposite",
+                _first(s[m.end():]))
+        # part/whole: head noun is last concept of the noun phrase
+        m = re.search(r"\b(?:part of|inside|within)\b", s)
+        if m:
+            tail = " ".join(s[m.end():].split()[:4])
+            add(_last(s[:m.start()]), "part", _last(tail))
+        # property/class: "X is a tool", "X has Y"
+        m = re.search(r"\b(?:is an?|has|have)\b", s)
+        if m:
+            add(_last(s[:m.start()]), "property",
+                _first(s[m.end():]))
     return out[:8]
 
 def proper_evidence(text):

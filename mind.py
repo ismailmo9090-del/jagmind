@@ -28,6 +28,9 @@ class Mind:
         # words) on every start; idempotent and cheap
         self.field_repair=store.repair_fields(
             {w: f for w, (f, _l) in SEED.items()})
+        # relations stored by the old extractor have backwards
+        # because-arrows; re-audit them against their evidence
+        self.relation_repair=store.repair_relations()
         self.predictor=Predictor(store.db)
         self.workspace=Workspace(slots=WORKSPACE_SLOTS)
         self.homeo=Homeostasis(); self.feelings=Feelings(self.homeo)

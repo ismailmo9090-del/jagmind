@@ -595,6 +595,45 @@ class Store:
         self.db.commit()
         return n
 
+    @_locked
+    def repair_relations(self):
+        """Re-extract stored relations from their own evidence.
+
+        The old extractor stored "A because B" as A-->B (arrow
+        backwards) and preference "customers like tea" as similar;
+        those rows live in the snapshot DB and would keep teaching
+        skeletons wrong structure after the extractor fix. Evidence
+        is the sentence the relation came from, so re-extraction is
+        the audit: rows the current extractor does not reproduce
+        from untruncated evidence are deleted, reproduced-missing
+        rows are inserted. Idempotent; feedback weights on kept
+        rows are untouched."""
+        from meaning import extract_relations
+        rows = self.db.execute(
+            "SELECT a, rel, b, evidence FROM relations").fetchall()
+        have = {(r["a"], r["rel"], r["b"]) for r in rows}
+        want, removed, added = set(), 0, 0
+        for r in rows:
+            ev = r["evidence"] or ""
+            if len(ev) >= 200:
+                want.add((r["a"], r["rel"], r["b"]))  # truncated: keep
+                continue
+            for a, rel, b, _ in extract_relations(ev):
+                want.add((a, rel, b))
+                if (a, rel, b) not in have:
+                    self.db.execute(
+                        "INSERT OR IGNORE INTO relations"
+                        "(a,rel,b,weight,evidence) VALUES(?,?,?,1.0,?)",
+                        (a, rel, b, ev))
+                    have.add((a, rel, b)); added += 1
+        for a, rel, b in have - want:
+            cur = self.db.execute(
+                "DELETE FROM relations WHERE a=? AND rel=? AND b=?",
+                (a, rel, b))
+            removed += cur.rowcount
+        self.db.commit()
+        return {"removed": removed, "added": added}
+
     def relations_for(self, words, limit=10):
         if not words:
             return []

@@ -44,6 +44,44 @@ assert sum(_over)/len(_over) <= 4.0, _over
 from meaning import extract_relations
 assert any(r[1]=="cause" for r in extract_relations(
     "trust grows when people keep promises so friends feel safe"))
+# relation direction: because/when/if orient B-->A, preference-like
+# is not similarity, prevent/block is opposition, part head noun
+def _rels(t): return {(a, r, b) for a, r, b, _ in extract_relations(t)}
+assert ("water", "cause", "crops") in _rels(
+    "rain helps crops grow because water reaches fields")
+assert ("rain", "cause", "water") not in _rels(
+    "rain helps crops grow because water reaches fields")
+assert ("people", "cause", "trust") in _rels(
+    "trust grows when people keep promises so friends feel safe")
+assert not _rels("customers like warm tea in a small shop near home")
+assert ("music", "similar", "language") in _rels(
+    "music is similar to language in rhythm")
+assert ("sessions", "opposite", "boredom") in _rels(
+    "studying in short sessions prevents boredom")
+assert ("sleep", "cause", "memory") in _rels(
+    "without sleep, memory suffers")
+assert ("practice", "cause", "confidence") in _rels(
+    "thanks to regular practice, confidence grew")
+assert ("tea", "part", "routine") in _rels(
+    "tea is part of the morning routine for many families")
+assert ("prices", "cause", "customers") in _rels(
+    "prices rose, therefore fewer customers came")
+# old-DB repair: backwards + false rows deleted, correct inserted
+_mr = Mind(Store(tempfile.mktemp(suffix=".db")))
+_mr.store.add_relations([
+    ("rain", "cause", "water",
+     "rain helps crops grow because water reaches fields"),
+    ("customers", "similar", "tea",
+     "customers like warm tea in a small shop near home")])
+_rep = _mr.store.repair_relations()
+_got = {(r["a"], r["rel"], r["b"])
+        for r in _mr.store.relations_for(["rain", "water", "crops",
+                                          "customers", "tea"], 20)}
+assert ("rain", "cause", "water") not in _got, _got
+assert ("customers", "similar", "tea") not in _got, _got
+assert ("water", "cause", "crops") in _got, _got
+assert _mr.store.repair_relations() == {"removed": 0, "added": 0}
+print("relation direction/repair OK", _rep)
 print("meaning OK recall",b["semantic_recall_at_5"],
       "assoc overlap",round(sum(_over)/len(_over),2))
 # polluted-memory regression: one-off sensed words + chunk artefacts
