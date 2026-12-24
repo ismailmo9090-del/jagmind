@@ -1034,3 +1034,21 @@ Test: high/high flow 0.999 vs low/low apathy 0.433; bad feedback/
 unclear goal collapsed flow to 0.031 despite balance; boredom and
 anxiety controller moves correct; autotelic activity re-chosen
 with zero external reward.
+
+## Round 46 — Empathy + compassion (2026-12-24)
+Mechanism: resonance/inference/clarity/regulation dissociate;
+clarity+regulation route resonance to concern (help despite easy
+escape, Batson), absence yields personal distress (escape if easy);
+compassion does not fatigue, unresolved distress load does,
+effective helping relieves; bystander diffusion x ambiguity;
+identifiable-victim and moral-licensing contested so weights start
+zero and learn sign from lived episodes; efficacy per person from
+observed relief; hot-cold bias learned. Implemented (`empathy.py`,
+status `empathy`): episode log, logistic learned decision weights
+with L2 (separable histories must not diverge -- caught in test,
+along with load/credit explosion caps and saturating scope).
+Test on 600-episode lived history: concern>distress high clarity,
+reverse low; Batson escape pattern; diffusion under ambiguity only;
+cost inhibits; identifiable > statistical group; credit learned
+negative (licensing-like in that history); unresolved distress
+load 3.0 vs effective helping 0.0.

@@ -53,6 +53,7 @@ from conversation import ConversationMind
 from trust import TrustMind
 from habits import HabitMind
 from flow import FlowMind
+from empathy import EmpathyMind
 import commonsense
 import explore as explorer
 
@@ -157,6 +158,7 @@ class Mind:
         self.trust_mind = TrustMind(store.db_path)
         self.habits = HabitMind(store.db_path)
         self.flow = FlowMind(store.db_path)
+        self.empathy = EmpathyMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1057,6 +1059,7 @@ class Mind:
             "trust": self.trust_mind.stats(),
             "habits": self.habits.stats(),
             "flow": self.flow.stats(),
+            "empathy": self.empathy.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
