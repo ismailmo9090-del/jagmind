@@ -972,3 +972,20 @@ rotation rate, frame vectors, unknown fragments return None.
 Test: square walked, shortcut A->C 14.142 vs route 20; B->C blocked
 detour A-D-C; pose variance grew moving, shrank on fix; uncertain
 place shrinkage 0.294 vs familiar 0.001; rotation cost ratio 2.0.
+
+## Round 42 — Conversation + pragmatics (2026-12-24)
+Mechanism: turn-taking is prediction, response prepared during
+partner turn (Levinson & Torreira); common ground = presentation +
+graded acceptance, least effort (Clark & Brennan); repair normal,
+self-repair preferred, trouble detected by violated expectation vs
+partner's own history (Schegloff); implicature depends on omitted
+alternative + speaker access, learned not Grice rules; alignment
+cheap priming with per-partner learned value, mentalizing on error;
+speech acts as outcome distributions. Implemented
+(`conversation.py`, status `conversation`): per-partner grounding
+evidence, turn-end projection, latency signal, audience-design
+reference choice (description pays only when head ungrounded),
+implicature counts by speaker access, repair strategy learning,
+alignment boost, trouble detection. Test: grounded A=1.0 vs B=0;
+reference short for A, explicit for B; implicature 1.0 knowledgeable
+vs 0.0 ignorant omission; expand repair learned over repeat.
