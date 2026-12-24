@@ -1,0 +1,148 @@
+"""The main part: an agent brings a command/task. The mind does
+what a human mind does with work:
+  1. Look at the whole task - what is it really asking?
+  2. Break it into pieces (sub-questions).
+  3. Connect with everything it already knows (episodes, graph).
+  4. Go out to the internet for what it does not know.
+  5. Dive deep: sentence-dive into the pieces, build new links,
+     imagine combinations that do not exist yet.
+  6. Judge with common sense, then hand back something new:
+     an out-of-the-box direction + concrete steps for the body.
+Every step is traced and logged, so the owner can watch it think.
+"""
+import time
+from predict import words_of
+from explore import research_word
+from commonsense import feasibility
+
+def _pieces(task):
+    text = task.strip().rstrip(".?!")
+    parts = []
+    for sep in [" and ", " then ", ", ", "; ", " or "]:
+        if sep in text.lower():
+            parts = [p.strip() for p in text.split(sep) if len(p.strip()) > 8]
+            break
+    if len(parts) < 2:
+        words = words_of(text)
+        parts = [text]
+        if words:
+            parts.append(f"What is the real goal behind '{words[0]}'?")
+            parts.append("What would make this different from the obvious way?")
+    return parts[:5]
+
+def think_task(mind, agent, task, gateway=None):
+    trace = []
+    def step(name, detail):
+        trace.append({"step": name, "detail": str(detail)[:600],
+                      "ts": time.time()})
+        if gateway:
+            gateway.log(agent, "task-step", "mind-thinking",
+                        question=task if name == "understand" else "",
+                        answer=f"[{name}] {detail}")
+
+    # 1. Understand the whole
+    obs = mind.observe(task, person=agent, source="agent-task")
+    step("understand", f"Whole task received. Surprise "
+                       f"{obs.get('surprise')}. Feeling: "
+                       f"{mind.feelings.express()}")
+    # 2. Break into pieces
+    pieces = _pieces(task)
+    step("break-down", "Pieces: " + " | ".join(pieces))
+    # 3. Connect with past data
+    memories = []
+    for w in words_of(task)[:5]:
+        r = mind.recall(w)
+        if isinstance(r, dict) and r.get("found"):
+            for m in r.get("memories", [])[:1]:
+                if m.get("source") != "agent-task":
+                    memories.append(f"[{m.get('source')}] {m.get('text','')[:200]}")
+    step("connect-past", memories or
+         "No direct memory yet - this is new territory, curiosity rises.")
+    # 4. Internet for the unknown
+    known = set()
+    try:
+        known = {n["name"] for n in mind.store.graph(900)["nodes"]}
+    except Exception:
+        pass
+    stop = {"without","with","from","that","this","what","when","where",
+            "which","would","could","should","about","there","their",
+            "them","then","than","into","over","under","more","most",
+            "some","such","only","also","just","like","make","help"}
+    unknown = [w for w in words_of(task)
+               if w not in known and w not in stop and len(w) > 4][:2]
+    found = []
+    for w in unknown:
+        try:
+            info = research_word(w)
+            if info:
+                found.append(f"{w}: {str(info)[:220]}")
+                mind.observe(str(info), source="internet-research")
+        except Exception:
+            pass
+    step("internet", found or
+         "Already knows the key words; no outside search needed.")
+    # 5. Dive deep: sentence-dive + new link + imagination
+    dives = []
+    # the task itself enters lived text, so diving grows sentences
+    # around the task's own words, not random corpus
+    try:
+        mind.sentence_dive.ingest(task + ". " + ". ".join(pieces), weight=12.0)
+    except Exception:
+        pass
+    drive = {w: 6.0 for w in words_of(task)}
+    # fresh dive for this task: do not continue an old unrelated stack
+    try:
+        sd = mind.sentence_dive
+        with sd.lock, sd._db() as _c:
+            _c.execute("DELETE FROM sent_stack")
+    except Exception:
+        pass
+    for _ in range(4):
+        d = mind.sentence_dive.step(drive_words=drive,
+                                    curiosity_words=set(words_of(task)))
+        if d.get("sentence"):
+            dives.append(d["sentence"])
+    step("dive-deep", dives)
+    link = None
+    try:
+        link = mind.build_new_link()
+        step("new-link", link.get("thought") if isinstance(link, dict)
+             else link)
+    except Exception as e:
+        step("new-link", f"skipped: {e}")
+    imagined = None
+    try:
+        imagined = mind.imagine()
+        step("imagine", imagined.get("thought") if isinstance(imagined, dict)
+             else imagined)
+    except Exception as e:
+        step("imagine", f"skipped: {e}")
+    # 6. Judge + hand back something new
+    feas = feasibility(words_of(task)[:6])
+    novel = (imagined.get("thought") if isinstance(imagined, dict)
+             else None) or (dives[-1] if dives else task)
+    plan = [f"Start from the piece: {pieces[0]}",
+            "Use the new connection the mind built, not the obvious route.",
+            "Act in small steps, report each result back to /agent/report "
+            "so the mind learns what worked."]
+    if len(pieces) > 1:
+        plan.insert(1, f"Then: {pieces[1]}")
+    result = {
+        "task": task,
+        "mind_understanding": pieces,
+        "connected_memory": memories,
+        "internet_found": found,
+        "deep_dive": dives,
+        "new_idea": novel,
+        "feasibility": feas,
+        "plan_for_body": plan,
+        "feelings": mind.feelings.express(),
+        "trace": trace,
+        "instruction": "Body: execute the plan with your power, then "
+                       "POST /agent/report with what happened."}
+    step("hand-back", f"New idea: {novel}")
+    if gateway:
+        gateway.log(agent, "task-done", "mind->agent",
+                    question=task, answer=str(novel),
+                    power="plan: " + " ; ".join(plan))
+    return result

@@ -11,6 +11,7 @@ from mind import Mind, CHARACTERS
 from senses import run_sense, SENSES
 from dashboard import dashboard_html
 from agent_gateway import Gateway, log_page
+from task_engine import think_task
 
 store = Store()
 mind = Mind(store)
@@ -348,3 +349,15 @@ def agent_log(limit: int = 100):
 @app.get("/agent/log-page", response_class=HTMLResponse)
 def agent_log_page():
     return log_page(APP_NAME)
+
+
+class AgentTaskIn(BaseModel):
+    agent: str = "agent"
+    task: str
+
+@app.post("/agent/task")
+def agent_task(body: AgentTaskIn):
+    """Main part: agent brings work, mind breaks it down, connects
+    past data, searches the internet, dives deep, imagines, and
+    hands back something new with a plan for the body."""
+    return think_task(mind, body.agent, body.task, gateway)
