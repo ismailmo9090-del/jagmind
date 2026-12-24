@@ -18,7 +18,7 @@ class _Shared:
 # surfaced as a live associate because only auxiliaries were missing).
 # meaning.is_meta reuses this set, so one list gates every surface.
 STOP = set(
-    "the a an and or of to in is are was were for on with as at by "
+    "the a an and or of to in is are was were for on with as at by so if "
     "from that this it its be has have had not but because like when "
     "near how can get more little "
     # auxiliaries / modals
@@ -37,7 +37,9 @@ STOP = set(
     "although though while whereas unless since whether both either "
     "neither nor very too also just only even still already yet ever "
     "all any some none each every few many much most other another "
-    "same such please".split())
+    "same such please almost nearly quite rather instead hence "
+    "therefore thus however nevertheless nonetheless otherwise "
+    "meanwhile anyway besides moreover furthermore".split())
 
 def words_of(text):
     return [w for w in re.findall(r"[a-z][a-z\-]{2,}", (text or "").lower())

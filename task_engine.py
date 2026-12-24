@@ -69,13 +69,19 @@ def think_task_fast(mind, agent, task, gateway=None):
         for hop in range(2):
             nxt=dict(act)
             for w,a in list(act.items()):
-                if a<0.12 or not is_concept(w): continue
+                # framing words never carry activation, even after
+                # neighbours boost them past the seed threshold:
+                # live path farm -> almost -> earn put a business
+                # word atop a farming task.
+                if a<0.12 or not is_concept(w) or w in framing \
+                        or w.rstrip("s") in framing: continue
                 for nb in store.neighbours(w)[:14]:
                     name=nb["name"]; wt=nb.get("weight",0.5)
                     # never traverse through a modifier/verb node:
                     # confidence -> low -> budget re-bridged domains
                     # even after seeding was concept-only.
-                    if not is_concept(name): continue
+                    if not is_concept(name) or name in framing \
+                            or name.rstrip("s") in framing: continue
                     f=field_of.get(name,nb.get("field","general"))
                     if is_junk(name,f): continue
                     gain=a*min(wt,2)*0.35*field_weight(f)*specificity(name)
@@ -95,7 +101,8 @@ def think_task_fast(mind, agent, task, gateway=None):
         # budget's PPMI neighbours ARE the shop domain.
         if w in VERBS or not is_concept(w) or w in framing: continue
         for nb in _timed(lambda w=w: store.semantic_neighbours(w,8),3,[]) or []:
-            if not is_concept(nb["name"]): continue
+            if not is_concept(nb["name"]) or nb["name"] in framing:
+                continue
             weighted=nb["similarity"]*seed_weight(w)
             if weighted>sem.get(nb["name"],0):
                 sem[nb["name"]]=weighted; sem_from[nb["name"]]=w

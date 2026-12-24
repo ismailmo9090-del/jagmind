@@ -120,13 +120,20 @@ def activated_memories(store, task, words, act, limit=3,
         strong = [w for w in matched if act.get(w, 0) > 0.25]
         if not domain and len(strong) < 2:
             continue
-        score = (sum(act[w] for w in matched)
-                 + 0.6 * len(domain)
-                 + 0.15 * len(direct & framing))
-        scored.append((score, matched, e))
+        # Only task anchors are evidence a memory belongs here.
+        # Activated associates cannot confirm the episode they were
+        # activated from (circular): an insurance episode lit via
+        # farmer + its own associates musician/waiting/diya scored
+        # 0.894 beside real farm memories. Associates tie-break
+        # with a capped contribution; anchors decide.
+        echo = sum(act[w] for w in matched if w not in direct)
+        score = (1.2 * len(domain)
+                 + 0.15 * len(direct & framing)
+                 + min(0.3, 0.2 * echo))
+        scored.append((score, matched, e, direct))
     scored.sort(key=lambda x: -x[0])
     out, seen = [], set()
-    for score, matched, e in scored:
+    for score, matched, e, direct in scored:
         gist = _clip(e["text"], 70)
         if gist in seen:
             continue
@@ -135,7 +142,9 @@ def activated_memories(store, task, words, act, limit=3,
             "gist": gist, "source": e["source"],
             "when": time.strftime("%Y-%m-%d", time.gmtime(e["ts"])),
             "why_lit": "lit via " + ", ".join(
-                sorted(matched, key=lambda w: -act[w])[:4]),
+                (sorted(direct, key=lambda w: -act.get(w, 0))
+                 + sorted((w for w in matched if w not in direct),
+                          key=lambda w: -act[w]))[:4]),
             "strength": round(min(1.0, score / 3), 3)})
         if len(out) >= limit:
             break

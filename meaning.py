@@ -108,7 +108,7 @@ NON_CONCEPT = set(
     "important different available possible certain sure ready able "
     "early late recent current whole single several "
     "many much few every each any some such own other "
-    "careful curious asking repairs waste save saves saved "
+    "careful curious asking repairs save saves saved "
     "honest dishonest kind cruel polite rude proud humble brave "
     "safe unsafe fewer repeat".split())
 
@@ -272,13 +272,34 @@ def _last(clause):
     c = _concepts(clause)
     return c[-1] if c else None
 
+def _head(clause):
+    """Head noun of the first noun phrase in a clause: English
+    compounds put the head last, so "reduce water waste" acts on
+    waste (not water) and "reduces stage fear" on fear (not
+    stage). Taking the first concept stored farmers --opposite-->
+    water and practice --opposite--> stage, and skeletons then
+    taught that false structure. Skip leading modifiers, then
+    take the last of the consecutive concept run (max 3)."""
+    run = []
+    # short words must tokenise too: "in/to/so" are the boundaries
+    # that end the noun phrase ("water waste in farming")
+    for w in re.findall(r"[a-z][a-z-]*", clause):
+        if w in _STOP or w in _REL_VERBS or not is_concept(w):
+            if run:
+                break
+            continue
+        run.append(w)
+        if len(run) >= 3:
+            break
+    return run[-1] if run else None
+
 def _main_target(clause):
     """What a because/when clause explains: the object of the main
     clause's causal verb when it has one ("rain helps crops because
     water..." -> crops, not rain), else its first concept."""
     m = _CAUSAL_VERB.search(clause)
     if m:
-        t = _first(clause[m.end():])
+        t = _head(clause[m.end():])
         if t:
             return t
     return _first(clause)
@@ -286,7 +307,7 @@ def _main_target(clause):
 _CAUSAL_VERB = re.compile(
     r"\b(causes?|leads to|results in|prevents?|blocks?|improves?|"
     r"increases?|reduces?|builds?|restores?|calms?|helps?|makes?|"
-    r"creates?|brings?|repairs?|saves?|forces?|allows?|enables?)\b")
+    r"creates?|brings?|repairs?|forces?|allows?|enables?)\b")
 
 def extract_relations(text):
     """Return [(a, rel, b, evidence)] from lived text, arrows
@@ -320,7 +341,7 @@ def extract_relations(text):
             # as cause teaches "stage fear so curiosity follows"
             rel = ("opposite" if m.group(1).startswith(
                 ("prevent", "block", "reduce")) else "cause")
-            add(_last(s[:m.start()]), rel, _first(s[m.end():]))
+            add(_last(s[:m.start()]), rel, _head(s[m.end():]))
         # similarity, not preference: copula/comma like, similar to,
         # same as, or bare like with a full clause before it
         m = re.search(r"\b(?:similar to|same as)\b", s) or \

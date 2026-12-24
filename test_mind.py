@@ -66,6 +66,18 @@ assert ("tea", "part", "routine") in _rels(
     "tea is part of the morning routine for many families")
 assert ("prices", "cause", "customers") in _rels(
     "prices rose, therefore fewer customers came")
+# object is the head noun, not its modifier; save preserves, it
+# does not cause (live: farmers --opposite--> water, farmer
+# --cause--> water taught skeletons false structure)
+assert ("farmers", "opposite", "waste") in _rels(
+    "help farmers reduce water waste in farming with low budget")
+assert ("farmers", "opposite", "water") not in _rels(
+    "help farmers reduce water waste in farming with low budget")
+assert ("practice", "opposite", "fear") in _rels(
+    "practice reduces stage fear so curiosity follows")
+assert not _rels("help a farmer save water on a small farm")
+from meaning import is_concept as _is_concept
+assert not _is_concept("almost") and _is_concept("waste")
 # old-DB repair: backwards + false rows deleted, correct inserted
 _mr = Mind(Store(tempfile.mktemp(suffix=".db")))
 _mr.store.add_relations([
