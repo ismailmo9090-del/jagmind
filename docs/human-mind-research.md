@@ -2672,3 +2672,57 @@ with deficit (interaction sign learned, not preset); source credit
 facet-specific (0.052 on trained facet, 0 elsewhere); judgment
 weight on mattering 0.766 vs 0.013 on facets when lived data said
 so. 177 Python files, /status 177 keys.
+
+## Round 165 — Post-traumatic growth vs illusory growth: Janus-face ledger
+
+Research: PTG arises from struggle after core-belief challenge, not
+the event itself (Tedeschi & Calhoun; Tedeschi 2023). Shattered
+assumptions (Janoff-Bulman) rebuild as qualification — "good, but
+not always" — i.e. increased conditionality, not restoration or
+flipping. Joseph & Linley: assimilation vs positive vs negative
+accommodation are different routes; belief change alone is not
+growth. Deliberate rumination correlates with reported PTG
+(r=.45, Allen et al. 2022, 46 studies) while intrusive is
+nonsignificant and direction-variable — but which pattern helps
+must be learned, not labelled at input. Growth and distress coexist
+(r=.315 linear, .372 curvilinear; Shakespeare-Finch & Lurie-Beck
+2014). Janus-face model (Maercker & Zoellner): perceived growth has
+constructive and illusory faces; illusory growth restores felt
+meaning without functioning change. Perceived change is largely
+unrelated to prospective measured change (Frazier et al. 2009;
+Gangel et al. 2024; Mangelsdorf et al. 2019). Audit found stress.py
+minting growth instantly from a rumination label plus a 0.7
+threshold — the illusory-growth error in code form; its scalar is
+now a placeholder analogue, growth accounting lives here.
+
+Implemented `growth_mind.py` (`GrowthMind`, `grw_*`): opaque
+assumptions starting at value/precision/centrality 0, earning
+strength only from lived confirmations (nothing seeded as
+benevolence/meaning/worth); disruption as continuous precision- and
+centrality-weighted prediction error relative to this mind's own
+world, fragility debt raising future violation error; processing
+revisits as numeric features only (no deliberate/intrusive names)
+feeding two zero-start heads — integration vs persistence — with
+sequence features; rebuilding as continuous masses (accommodation =
+movement toward event-consistent values + conditionality growth,
+assimilation = claimed resolution without movement, stored as
+fragility debt, negative = spread to untouched dimensions);
+claimed-vs-observed ledger with discrepancy norm, constructive
+index requiring observed change sustained across two snapshots and
+two contexts weighted by accommodation and discounted by fragility,
+depreciation reported neutrally, unknown baseline reported as
+unknown not zero; claim-bias head learned from discrepancy; distress
+on its own ledger, never subtracted. Growth never requires
+suffering; adversity never sought or recommended; no diagnosis;
+`felt_suffering: False`.
+
+Test (fresh temp DB + API): identical error disruption 0.0 before
+confirmations vs 3.92 after; heads exactly 0 untrained; assimilate
++ big claim + flat snapshots gave discrepancy 0.693, constructive
+exactly 0.0, fragility debt 1.0; accommodate with conditionality
+0.047 plus corroborated improvement gave constructive 0.061,
+discrepancy 0.087, depreciation 0.05 reported; distress 0.9 left
+constructive unchanged; learned heads ranked held-out patterns
+(integration 1.025 vs 0.086, persistence 0.831 vs 0.186); no-baseline
+observed None; improvement with no event registered with zero
+events. 178 Python files, /status 178 keys.
