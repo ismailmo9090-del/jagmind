@@ -500,3 +500,22 @@ when a slow check is needed; Brier score tracked.
 Test: 200 lived decisions where vividness inflated confidence
 taught a negative vividness coefficient; correction pulled 0.90
 confidence down and flagged slow check.
+
+## Round 13 (2026-12-24): grounding / embodied concepts
+
+Research: Harnad's symbol grounding problem; Barsalou perceptual
+symbol systems (concept as simulator); Glenberg/Gibson affordances
+(understanding = ability to act); abstract concepts ground
+indirectly through social/linguistic routes, graded (Borghi);
+Steels language games bootstrap lexicon from situated feedback.
+
+Implemented (`grounding.py`, wired into observe, status
+`grounding`): lived concept profiles across channels (context,
+source, person, affect, action, outcome), Hebbian with decay;
+similarity is cosine over profiles with action/outcome/affect
+boosted above text context; groundedness = non-linguistic share of
+profile mass; affordance = lived P(good outcome | word, action).
+Seed words start ungrounded until episodes accumulate.
+
+Test: two nonce words with identical text context but opposite
+lived outcomes separated in affordance (1.0 vs 0.0 good outcome).
