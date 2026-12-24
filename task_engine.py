@@ -249,11 +249,16 @@ def think_task_fast(mind, agent, task, gateway=None):
         remote.append((f, w, round(a, 2)))
         if len(remote) >= 6:
             break
-    if not remote:  # cold memory fallback
+    if not remote:  # cold memory: diverse fields, skip news names
+        seen = set()
         for n in graph["nodes"]:
+            f = n.get("field", "general")
+            if f in seen or f == "world":
+                continue
             if n["name"] not in words and n["name"].isalpha() and len(n["name"]) > 3:
-                remote.append((n.get("field", "general"), n["name"], 0))
-            if len(remote) >= 4:
+                seen.add(f)
+                remote.append((f, n["name"], 0))
+            if len(remote) >= 5:
                 break
     # Grounded candidates: real remembered sentences about remote words
     candidates = []
