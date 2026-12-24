@@ -3387,3 +3387,37 @@ backfire 0.346 versus autonomy 0.54, audit default 0.588 above active
 0.713 versus passive 0.167, passive stays created zero personal
 match, owner-locked weights byte-identical. 193 Python files,
 /status 193 keys.
+
+## Round 181 - Constructed preferences and preference reversals
+
+Equivalent elicitation methods produce different orderings, so
+preferences are often constructed in elicitation, yet stabilise with
+tradeoff experience; first valuations imprint level while differences
+look coherent. Choice-pricing reversals are primarily procedure-
+invariance failure through scale compatibility and contingent
+weighting, with strategy compatibility, prominence and change of
+combination rule as separable mechanisms. Joint versus separate
+evaluation reverses through evaluability. Attraction is the most
+robust context effect, compromise/similarity conditional and
+heterogeneous, intransitivity engineered but rare. Audit: existing
+modules assumed one ordering per context; mode, set geometry,
+evaluability and transitivity were unrepresented. Side flag:
+decide.py still hard-codes a 0.88 exponent.
+
+Implemented constructed_preference_mind.py (cpref_*): shared base
+attribute weights plus per-mode deltas so invariance is the exact
+null, structural context geometry (dominance, extremeness, flanked,
+advantage/disadvantage masses, similarity, range/frequency,
+compatibility, prominence, evaluability, interaction, uncertainty
+interactions), softmax choice and regression pricing/rating training,
+pairwise semiorder-capable head, pair counts with cycle audit,
+invariance audit over all modes plus joint/separate and
+leave-one-out, linked reversal audit, tradeoff-exposure counter,
+first-valuation record, owner lock teaching nothing, no set-design
+API. Raw magnitudes never compared across modes. Test: cold exact
+zero ordering all modes and abstain, learned reversal choice scores
+1.49 versus -1.344 while pricing 0.213 versus 0.887 with flip rate
+1.0, context P(target) 0.942 with dominated option versus 0.827
+without after training from exact equality, cycle detected versus
+transitive control zero, owner lock weights unchanged. 194 Python
+files, /status 194 keys.
