@@ -553,6 +553,23 @@ assert _rec and "two loops, one offer" not in _rec[0]["core_concept"], _rec
 assert _rec[0]["core_concept"].startswith("Join "), _rec
 print("marker anchoring + recombination core OK",
       _rec[0]["core_concept"])
+# book relations: typed beyond the lived five, labelled book --
+# never "lived arrow", and the core names the actual link.
+_book = {"classroom": [{"a": "classroom", "rel": "location",
+                        "b": "school",
+                        "evidence": "conceptnet:classroom"}]}
+_assoc_book = [{"word": "classroom", "field": "education",
+                "strength": 0.9, "why": "lit"}] + _assoc
+_sk_book = idea_skeletons("help student", ["student"], _root_time,
+                          _assoc_book, [], _book)
+_bi_book = [x for x in _sk_book if x["method"] == "bisociation"
+            and "classroom" in x["core_concept"]]
+assert _bi_book and _bi_book[0]["structure_source"] == \
+    "book-relation", _sk_book
+assert "where 'school' already is" in _bi_book[0]["core_concept"]
+assert "lived arrow" not in _bi_book[0]["mechanism"], _bi_book
+assert "book link" in _bi_book[0]["mechanism"], _bi_book
+print("book relation honesty OK", _bi_book[0]["core_concept"])
 # closed-class function words are grammar, not concepts: "does" was a
 # live associate. They must not be concepts, nodes, or learned words.
 from predict import words_of as _words_of

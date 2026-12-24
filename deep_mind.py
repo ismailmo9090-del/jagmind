@@ -547,47 +547,90 @@ def _scores(strength, field, grounded, need_match):
             "score": round(.35 * novelty + .4 * usefulness +
                            .25 * coherence, 3)}
 
-def _lived_structure(w, field, rels, mem):
-    """(structure_text, source) transferred from THIS word's lived
-    relations/memory, not its field label. Relation operators are
-    structural (cause/similar/opposite/part/property, direction
-    matters); the content -- which concepts, which arrow -- is the
-    mind's own. No lived structure -> labelled weak field prior."""
-    usable, seen = [], set()
-    for r in rels or []:
+def _is_book_rel(r):
+    return str(r.get("evidence") or "").startswith(
+        ("conceptnet:", "wordnet:"))
+
+def _usable_rels(w, rels):
+    """Concept-endpoint relations touching w, lived before book.
+    Book relations (ConceptNet/WordNet ingest) carry types the
+    lived extractor never emits (isa/used-for/location/...);
+    treating only the five lived types as structure left cores
+    generic while structure_source claimed 'relation', and book
+    arrows were quoted as 'lived' -- both dishonest."""
+    out, seen = [], set()
+    for r in sorted(rels or [], key=_is_book_rel):
         a, rel, b = r.get("a"), r.get("rel"), r.get("b")
         if w not in (a, b) or (a, rel, b) in seen:
             continue
-        if not (is_concept(a) and is_concept(b)):
-            continue  # pre-gate junk endpoints in old memory
-        seen.add((a, rel, b)); usable.append((a, rel, b))
-        if len(usable) >= 2:
-            break
+        if not (is_concept(a or "") and is_concept(b or "")):
+            continue
+        seen.add((a, rel, b)); out.append(r)
+    return out
+
+def _rel_operator(w, r):
+    """(core_phrase, short_label) for one relation, direction
+    matters. Covers lived and book relation types."""
+    a, rel, b = r["a"], r["rel"], r["b"]
+    other = b if a == w else a
+    if rel == "cause":
+        return ((f"Stage '{w}' so '{b}' follows",
+                 f"the '{w}' trigger") if a == w else
+                (f"Build the '{a}' trigger so '{w}' follows",
+                 f"the '{a}' trigger for '{w}'"))
+    if rel == "similar":
+        return (f"Borrow what works for '{other}' to move '{w}'",
+                f"the '{other}' pattern moved to '{w}'")
+    if rel == "opposite":
+        return (f"Use '{w}' against '{other}'",
+                f"'{w}' held against '{other}'")
+    if rel in ("part", "has", "has-part"):
+        whole, part = (b, a) if rel == "part" else (a, b)
+        return (f"Embed '{part}' inside the '{whole}' routine",
+                f"'{part}' embedded in '{whole}'")
+    if rel == "property":
+        return (f"Make '{other}' the visible proof of '{w}'",
+                f"'{other}' as proof of '{w}'")
+    if rel in ("isa", "kind"):
+        return (f"Use '{a}' as a kind of '{b}'",
+                f"'{a}' as a kind of '{b}'")
+    if rel == "used-for":
+        return (f"Put '{a}' to work for '{b}'",
+                f"'{a}' put to work for '{b}'")
+    if rel == "capable":
+        return (f"Let '{a}' do what it can do: '{b}'",
+                f"what '{a}' can do ('{b}')")
+    if rel in ("location", "near"):
+        return (f"Stage '{a}' where '{b}' already is",
+                f"'{a}' staged at '{b}'")
+    if rel == "requires":
+        return (f"Secure '{b}' before '{a}'",
+                f"'{b}' secured before '{a}'")
+    if rel in ("goal", "desires", "causes-desire"):
+        return (f"Aim '{a}' at '{b}'", f"'{a}' aimed at '{b}'")
+    if rel == "blocked-by":
+        return (f"Remove '{b}', the block on '{a}'",
+                f"'{b}' removed from '{a}'")
+    return (f"Use the '{a} --{rel}--> {b}' link",
+            f"the '{a} --{rel}--> {b}' link")
+
+def _lived_structure(w, field, rels, mem):
+    """(structure_text, source) transferred from THIS word's own
+    relations/memory, not its field label. Lived arrows first;
+    book arrows are labelled book, never 'lived'. No structure
+    -> labelled weak field prior."""
+    usable = _usable_rels(w, rels)[:2]
     if usable:
         parts = []
-        for a, rel, b in usable:
-            other = b if a == w else a
-            if rel == "cause" and a == w:
-                parts.append(f"lived arrow '{w}' leads to '{b}': "
-                             f"stage '{w}' so '{b}' follows")
-            elif rel == "cause":
-                parts.append(f"lived arrow '{a}' leads to '{w}': "
-                             f"build the '{a}'-like trigger first")
-            elif rel == "similar":
-                parts.append(f"'{w}' is lived as like '{other}': "
-                             f"copy what already works for '{other}'")
-            elif rel == "opposite":
-                parts.append(f"'{w}' is lived against '{other}': "
-                             f"remove the '{other}' side, visibly")
-            elif rel == "part":
-                parts.append(f"'{w}' lives inside '{other}': embed "
-                             f"it in the larger '{other}' routine")
-            elif rel == "property":
-                parts.append(f"'{w}' lived with '{other}': make "
-                             f"'{other}' the visible proof")
-            else:
-                parts.append(f"lived link '{a}' --{rel}--> '{b}'")
-        return "; ".join(parts), "relation"
+        for r in usable:
+            kind = "book link" if _is_book_rel(r) else "lived arrow"
+            core, _ = _rel_operator(w, r)
+            parts.append(f"{kind} '{r['a']} --{r['rel']}--> "
+                         f"{r['b']}': {core[0].lower()}{core[1:]}")
+        source = ("relation" if any(not _is_book_rel(r)
+                                     for r in usable)
+                  else "book-relation")
+        return "; ".join(parts), source
     if mem:
         return (f"lived episode pattern: \"{mem['gist'][:80]}\"; "
                 f"repeat that pattern, not just the word"), "memory"
@@ -669,14 +712,16 @@ def _failure_causes(words, root, associations, rel_by_word,
                 f"let '{r['a']}' keep producing '{r['b']}'",
                 f"cut the '{r['a']}' -> '{r['b']}' arrow at its "
                 f"cheapest point",
-                "relation", f"{r['a']} --cause--> {r['b']}")
+                "book-relation" if _is_book_rel(r) else "relation",
+                f"{r['a']} --cause--> {r['b']}")
     for r in rels:  # protective arrow: losing a reopens b
         if r["rel"] == "opposite" and r["b"] in BAD_OUTCOMES:
             add(f"losing {r['a']}",
                 f"drop '{r['a']}', so '{r['b']}' returns",
                 f"protect '{r['a']}' first; it is the lived "
                 f"guard against '{r['b']}'",
-                "relation", f"{r['a']} --opposite--> {r['b']}")
+                "book-relation" if _is_book_rel(r) else "relation",
+                f"{r['a']} --opposite--> {r['b']}")
     # structural priors, specific to this task's wall/need/object
     kind = constraint_kind((root.get("constraints") or [""])[0]
                            if not root.get("constraints_inferred")
@@ -725,54 +770,24 @@ def _bisociation_core(w, f, rels, source, root, who):
     """Core concept named by the transferred structure itself,
     not 'Make X the engine' for every associate. Priors keep the
     plain form; their mechanism already labels them weak."""
-    if source == "relation":
-        for r in rels or []:
-            a, rel, b = r.get("a"), r.get("rel"), r.get("b")
-            if w not in (a, b) or not (is_concept(a)
-                                       and is_concept(b)):
-                continue
-            other = b if a == w else a
-            if rel == "cause" and a == w:
-                return f"Stage '{w}' so '{b}' follows for {who}"
-            if rel == "cause":
-                return f"Build the '{a}' trigger so '{w}' follows"
-            if rel == "similar":
-                return (f"Borrow what works for '{other}' to "
-                        f"move '{w}'")
-            if rel == "opposite":
-                return f"Use '{w}' against '{other}'"
-            if rel == "part":
-                return f"Embed '{w}' inside the '{other}' routine"
-            if rel == "property":
-                return f"Make '{other}' the visible proof of '{w}'"
+    if source in ("relation", "book-relation"):
+        usable = _usable_rels(w, rels)
+        if usable:
+            return _rel_operator(w, usable[0])[0] + f" for {who}"
     if source == "memory":
         return f"Repeat the lived '{w}' pattern for {who}"
     return f"Make '{w}' ({f}) the engine, not '{root['object']}'"
 
-
 def _structure_label(w, rels, source):
     """Short name for the structure a word brings, from its own
-    lived arrow -- so a recombination core says what is actually
-    being joined, not 'two loops, one offer' for every pair."""
-    if source == "relation":
-        for r in rels or []:
-            a, rel, b = r.get("a"), r.get("rel"), r.get("b")
-            if w not in (a, b) or not (is_concept(a)
-                                       and is_concept(b)):
-                continue
-            other = b if a == w else a
-            if rel == "cause" and a == w:
-                return f"the '{w}' trigger"
-            if rel == "cause":
-                return f"the '{a}' trigger for '{w}'"
-            if rel == "similar":
-                return f"the '{other}' pattern moved to '{w}'"
-            if rel == "opposite":
-                return f"'{w}' held against '{other}'"
-            if rel == "part":
-                return f"'{w}' embedded in '{other}'"
-            if rel == "property":
-                return f"'{other}' as proof of '{w}'"
+    arrow -- so a recombination core says what is actually being
+    joined, not 'two loops, one offer' for every pair."""
+    if source in ("relation", "book-relation"):
+        usable = _usable_rels(w, rels)
+        if usable:
+            label = _rel_operator(w, usable[0])[1]
+            return label + (" (book)" if source == "book-relation"
+                            else "")
     if source == "memory":
         return f"the lived '{w}' pattern"
     return f"the '{w}' loop (weak prior)"
@@ -835,10 +850,14 @@ def idea_skeletons(task, words, root, associations, memories,
     causes = _failure_causes(words, root, associations,
                              rel_by_word, failures, who,
                              constraint, need)
-    lived = [c for c in causes if c["source"] != "structural-prior"]
+    lived = [c for c in causes
+             if c["source"] in ("failure-memory", "relation")]
     inv_source = ("failure-memory" if any(
         c["source"] == "failure-memory" for c in causes)
-        else "relation" if lived else "structural-prior")
+        else "relation" if lived
+        else "book-relation" if any(
+            c["source"] == "book-relation" for c in causes)
+        else "structural-prior")
     worst = causes[0]
     out.append({
         "method": "inversion",
@@ -865,8 +884,10 @@ def idea_skeletons(task, words, root, associations, memories,
                        f"before touching the next cause."),
         "risk": "Changing all causes at once hides which mattered.",
         **_scores(0.55 if inv_source == "failure-memory"
-                  else 0.45 if lived else 0.3,
-                  "general", bool(lived), 0.6),
+                  else 0.45 if lived
+                  else 0.38 if inv_source == "book-relation"
+                  else 0.3,
+                  "general", inv_source != "structural-prior", 0.6),
         "provenance_words": words, "provenance_links": [],
     })
     # 3) constraint-relax: the move depends on the kind of wall.
