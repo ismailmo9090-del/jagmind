@@ -867,7 +867,10 @@ class Mind:
 
     @_serialized
     def dream(self):
-        """Replay recent thoughts, strengthen their links, fade the rest."""
+        """Sleep as computation (round 16): NREM replay strengthens
+        recent traces, synaptic downscaling (SHY) renormalises all
+        weights, weakest links are actively pruned (adaptive
+        forgetting), REM recombination links distant recent material."""
         recent = self.store.recent_thoughts(30)
         strengthened = 0
         for t in recent:
@@ -875,12 +878,27 @@ class Mind:
             for x, y in zip(chain, chain[1:]):
                 self.store.link(x, y, 0.15)
                 strengthened += 1
-        self.store.db.execute("UPDATE edges SET weight=weight*0.995")
+        # downscale + prune: forgetting is a feature
+        self.store.db.execute("UPDATE edges SET weight=weight*0.97")
+        cur = self.store.db.execute("DELETE FROM edges WHERE weight<0.08")
+        pruned = cur.rowcount
+        # REM recombination: distant words from different recent thoughts
+        pool = []
+        for t in recent:
+            pool += [w for w in t["chain"] if isinstance(w, str)]
+        recombined = 0
+        if len(set(pool)) >= 4:
+            for _ in range(3):
+                x, y = self.rng.sample(sorted(set(pool)), 2)
+                if y not in [n["name"] for n in self.store.neighbours(x)]:
+                    self.store.link(x, y, 0.1)
+                    recombined += 1
         self.store.db.commit()
         self.decay_mood()
         self.feel(energy=0.08, calm=0.05)
         self.core_affect.rest()
-        text = f"Dreamt over {len(recent)} recent thoughts; {strengthened} links deepened."
+        text = (f"Dreamt over {len(recent)} recent thoughts; {strengthened} links "
+                f"deepened, {pruned} weak links pruned, {recombined} REM recombinations.")
         self.store.save_thought("dream", text, 0.5, [])
         return {"kind": "dream", "summary": text, "mood": self.mood}
 

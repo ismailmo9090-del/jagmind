@@ -550,3 +550,18 @@ learned transitions, uncertainty updates on prediction error,
 control boost when focus dwells weakly. Self-report is measured
 fields only, explicitly no sentience claim.
 Test: live ticks report focus/runner-up/margin matching workspace.
+
+## Round 16 (2026-12-24): plasticity, sleep, active forgetting
+
+Research (rounds 1-2 base, deepened): Hebbian plasticity,
+synaptic homeostasis hypothesis (Tononi) -- sleep downscales
+synapses renormalising weights; systems consolidation replays
+hippocampal traces; REM recombination promotes novel association;
+forgetting is active and adaptive (competition, pruning), not
+failure.
+
+Implemented (dream upgrade): NREM replay strengthens recent
+thought chains; global downscale x0.97; weakest edges (<0.08)
+pruned and counted; REM phase recombines distant words from
+different recent thoughts with weak links; body budget restores.
+Test: faint link pruned after dream, summary reports counts.
