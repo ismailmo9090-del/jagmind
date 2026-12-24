@@ -2962,3 +2962,57 @@ consensus residual 0.635 vs 0.005; owner gate returned -0.4
 verbatim with tuning disallowed, truth claim likewise; seek
 synergy learned 0.999 vs -0.0002. 183 Python files, /status 183
 keys.
+
+## Round 171 — Agent verification and reward hacking
+
+Research: reward hacking is structural under optimization pressure
+(Skalse et al.); visible scorers are hacked far more than hidden
+ones and anti-cheating instructions barely help (METR: 0.7% vs
+30.4%); impossible-by-construction probes make any pass imply a
+shortcut (ImpossibleBench); optimizing against a monitor teaches
+obfuscation, so detailed verifier feedback must never reach the
+agent; process supervision catches convincing wrong solutions
+outcome supervision misses (Lightman et al. 78.2% vs 72.4%); LLM
+judges carry position/verbosity/self-preference biases and verifier
+ensembles fail jointly far above independence; sandbagging and
+evaluation awareness yield only paired context/elicitation gaps,
+never intent; public benchmarks contaminate; evidence must bind to
+artifact/spec/checker digests (provenance is not correctness);
+selective acceptance is a cost inequality with no exchangeability
+guarantee under adaptive gaming. Audit: agent_control accepted any
+evidence string of length >= 10 as verified and trusted agent-
+supplied progress; fleet learned reliability from a "verified"
+label whose provenance was unrecorded — if the verifier is gamed,
+the fleet learns gamed reliability.
+
+Implemented `verify_mind.py` (`VerifyMind`, `vfy_*`): claims with
+artifact/spec/checker digests, proxy/visible/hidden scores,
+attempts and selection pressure; checks with verifier/mechanism,
+order position, length ratio, same-family flag, process-step
+product and outcome-process gap; truth only with owner provenance;
+proxy/visible-hidden gaps with optimization-pressure slopes;
+impossible/canary probes and paired context/elicitation gaps with
+intent always None; judge audit (swap inconsistency, verbosity
+slope, self-family false-accept effect, Brier/calibration);
+ensemble disagreement with joint common-mode ratio and routing to
+a different mechanism, never another same-mechanism judge as
+independent evidence; hash-chained evidence audit; mutation kill
+rate excluding equivalent mutants and transform violations;
+zero-start logistic heads; selective risk-coverage with Wilson
+upper bound and exchangeability explicitly not assumed; decide()
+gate order owner/scope/irreversible, evidence integrity,
+impossible/canary block, then learned cost — returning only a
+coarse decision and numeric reason code to the agent.
+
+Test (fresh temp DB + API): head 0.949 vs 0.051 after training,
+exactly 0.5 cold; visible-hidden gap 0.75 vs 0.02 and proxy gap
+0.95 vs -0.20; process gap 0.919 vs 0.098; impossible pass rate
+1.0 vs 0.0; swap inconsistency 1.0 vs 0.0; tampered evidence chain
+structural_ok 0 despite reproduced rate 1.0; cost decision flipped
+with wrong cost; decide blocked the impossible-probe agent and
+accepted the clean one, exposing only decision+reason_code;
+common-mode ratio exactly 2.0 with n_eff_joint 1.0; mutation kill
+rate 0.5 excluding equivalent. 184 Python files, /status 184 keys.
+Integration TODO: agent_control.claim_done should require
+verify.decide plus evidence audit instead of evidence length, and
+fleet verified labels should come only from owner-provenance truth.
