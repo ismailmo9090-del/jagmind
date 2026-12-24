@@ -2358,3 +2358,24 @@ under recall drift, drift risk 0 -> 0.833, evidence moves to 0.05;
 selective disclosure coexists, concealment load product, disclosure
 net hi 1.0 > lo -1.0.
 163 files, /status 163 keys.
+
+## Round 151 — Obedience / conformity deep layer (2026-12-24)
+Research: Meta-Milgram (Haslam et al. 2014) obedience is a configuration
+(43.6% overall, directiveness/consistency/peer-disobedience strongest);
+Packer 2008 disobedience peaks at consent-withdrawal/rights point, not
+pain volume; engaged followership relative identification; Tyler
+procedural legitimacy; Asch unanimity + ally liberation; Deutsch &
+Gerard informational/normative + self-categorisation third route;
+Moscovici minority consistency x flexibility, delayed indirect
+conversion; authentic vs assigned dissent (Nemeth); foot-in-door weak.
+Implemented obedience_mind.py (obd_): six zero-start heads
+(public/private/breadth/tension/delayed/responsibility), procedural
+legitimacy per (authority,domain) exactly 0 cold, sanction compliance
+never raises it, triad ident-diff/project features, dissent quality,
+minority interactions, sequence features; decide_self structural gates
+owner exact + learning-excluded, truth/harm/consent follow 0, no
+delegated scope follow 0. Test: fresh heads all exactly 0, legitimacy
+domain-bound 1.0 vs 0, sanction-only 0, directiveness 0.802>0.186,
+affected proximity inverse, dissent public 0.074<0.926 breadth
+0.931>0.053, minority flexible delayed 0.907>rigid 0.084, owner-locked
+resolve weight table unchanged. 164 files, /status 164 keys.
