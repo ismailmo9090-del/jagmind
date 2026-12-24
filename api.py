@@ -10,9 +10,11 @@ from store import Store
 from mind import Mind, CHARACTERS
 from senses import run_sense, SENSES
 from dashboard import dashboard_html
+from agent_gateway import Gateway, log_page
 
 store = Store()
 mind = Mind(store)
+gateway = Gateway(store.db_path)
 store.set_state("awake_since", time.time())
 _sense_index = 0
 
@@ -278,3 +280,71 @@ def inner_speech(goal: str | None = None):
 @app.get("/dashboard", response_class=HTMLResponse)
 def dashboard():
     return dashboard_html(APP_NAME, APP_TAGLINE)
+
+
+# ---------- Agent gateway: body <-> mind, fully logged ----------
+class AgentAskIn(BaseModel):
+    agent: str = "agent"
+    question: str
+    context: str = ""
+
+class AgentReportIn(BaseModel):
+    agent: str = "agent"
+    power: str
+    result: str = ""
+    worked: bool | None = None
+
+@app.get("/agent/protocol")
+def agent_protocol():
+    return {
+      "how_to_connect": [
+        "1. POST /connect {name, role, field, character} -> agent_id + api_key",
+        "2. POST /agent/ask {agent, question, context} -> mind guidance",
+        "3. Act with your own power/tools, then POST /agent/report "
+        "{agent, power, result, worked} -> mind learns from outcome",
+        "4. GET /agent/log -> every exchange, visible",
+        "5. GET /agent/log-page -> live human-readable log"],
+      "rule": "The agent is the body (power, tools). The mind guides, "
+              "remembers, feels and thinks continuously. Owner "
+              "instruction stands above both."}
+
+@app.post("/agent/ask")
+def agent_ask(body: AgentAskIn):
+    obs = mind.observe(body.question, person=body.agent, source="agent-ask")
+    dive = mind.sentence_dive_step()
+    feelings = mind.feelings.state()
+    guidance = {
+        "mind_says": dive.get("thought") or dive.get("sentence") or
+                     "I am thinking about it with you.",
+        "sentence_chain": dive.get("stack", []), "focus_word": dive.get("focus"), "depth": dive.get("depth"),
+        "surprise": obs.get("surprise"),
+        "feelings": mind.feelings.express(),
+        "instruction": "Use this guidance, act with your power, then "
+                       "report back to /agent/report what you did and "
+                       "what happened."}
+    gateway.log(body.agent, "ask", "agent->mind->agent",
+                question=body.question, answer=str(guidance["mind_says"]),
+                meta={"context": body.context[:500],
+                      "surprise": obs.get("surprise")})
+    return guidance
+
+@app.post("/agent/report")
+def agent_report(body: AgentReportIn):
+    text = f"Power used: {body.power}. Result: {body.result}"
+    mind.observe(text, person=body.agent, source="agent-report")
+    if body.worked is not None:
+        mind.feedback(body.power, body.worked, body.result[:300]) \
+            if hasattr(mind, "feedback") else None
+    ack = "Noted. I have stored what your power did and how it turned out."
+    gateway.log(body.agent, "report", "agent->mind",
+                question="", answer=ack, power=text,
+                meta={"worked": body.worked})
+    return {"mind_says": ack}
+
+@app.get("/agent/log")
+def agent_log(limit: int = 100):
+    return {"entries": gateway.entries(limit)}
+
+@app.get("/agent/log-page", response_class=HTMLResponse)
+def agent_log_page():
+    return log_page(APP_NAME)
