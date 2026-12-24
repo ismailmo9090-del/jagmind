@@ -22,6 +22,10 @@ class Workspace:
             salience = (0.35 * b.get("drive", 0) + 0.30 * b.get("novelty", 0)
                         + 0.20 * b.get("affect", 0)
                         + 0.15 * b.get("relevance", 0))
+            # attention as precision weighting: reliable errors amplified
+            salience *= 0.6 + 0.8 * b.get("precision", 0.5)
+            if b["name"] == self.last_winner:
+                salience *= 1.12  # hysteresis: switch cost, stable focus
             salience *= self.rng.uniform(0.75, 1.25)   # neural noise
             if b["name"] == self.last_winner:
                 salience *= 0.45                        # repetition penalty

@@ -25,10 +25,12 @@ from grounding import Grounding
 from curiosity import Curiosity
 from attention_schema import AttentionSchema
 from metacog import Metacognition
+from inner_speech import InnerSpeech
 from language import LanguageMind
 from goals import GoalSystem
 from decide import Decider
 from perception import Perception
+from regulation import Regulation
 import commonsense
 import explore as explorer
 
@@ -105,10 +107,12 @@ class Mind:
         self.curiosity = Curiosity(store.db_path)
         self.attention = AttentionSchema(store.db_path)
         self.metacog = Metacognition(store.db_path)
+        self.inner = InnerSpeech(store.db_path)
         self.language = LanguageMind(store.db_path)
         self.goals = GoalSystem(store.db_path)
         self.decider = Decider(store.db_path)
         self.perception = Perception(store.db_path)
+        self.regulation = Regulation(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -924,6 +928,28 @@ class Mind:
             0.6, [t["word"] for t in story["themes"][:8]])
         return story
 
+    @_serialized
+    def inner_speech(self, goal=None):
+        """Talk itself through a goal: condensed when familiar,
+        expanded and dialogic under difficulty or distress."""
+        questions = self.store.get_state("open_questions", [])
+        goal_words = predict_words(goal) if goal else \
+            [w for q in questions[:2] for w in predict_words(q)][:4]
+        distress = max(self.feelings.emotions.get("hurt", 0),
+                       self.feelings.emotions.get("fear", 0),
+                       self.feelings.emotions.get("anger", 0))
+        pull = self.cognition.habit_pull(self._last_activity or "wake")
+        impulse = max(pull, key=pull.get) if pull else None
+        result = self.inner.speak(
+            self.store, self.predictor, self.cognition, goal_words,
+            difficulty=self.last_surprise or 0.4,
+            distress=distress, impulse=impulse)
+        if result.get("spoke"):
+            self.store.save_thought("inner_speech", result["thought"],
+                                    result["plan_coherence"],
+                                    result["plan"])
+        return result
+
     def attachment_model(self, person=None):
         if person:
             return self.attachment.model(person)
@@ -960,10 +986,12 @@ class Mind:
             "curiosity": self.curiosity.stats(),
             "attention_schema": self.attention.stats(),
             "metacognition": self.metacog.stats(),
+            "inner_speech": self.inner.stats(),
             "language": self.language.stats(),
             "goals": self.goals.stats(),
             "decisions": self.decider.stats(),
             "perception": self.perception.stats(),
+            "regulation": self.regulation.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

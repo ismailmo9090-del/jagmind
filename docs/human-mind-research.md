@@ -648,3 +648,30 @@ never teaches; prior-dominated labelled expectation); active sense
 choice by expected gain x precision x relevance - cost.
 Test: reliable source precision 0.86 vs noisy 0.14; binding and
 guard correct; active choice picked reliable source.
+
+## Round 22 (2026-12-24): emotion regulation
+
+Research: Gross process model five points; reappraisal reduces
+felt emotion, suppression only display and costs strain; rumination
+prolongs distress; affect labeling dampens; co-regulation via
+secure others; flexibility beats any single strategy.
+
+Implemented (`regulation.py`, status `regulation`): strategy
+operators with honest mechanics (suppress gates expression only,
+reappraise changes appraisal, label/distract/co-regulate/rest/
+problem-solve distinct), contextual bandit choice with weak priors
+overwritten by lived outcomes, rumination detection from repeated
+low-novelty focus.
+Test: suppression left hurt intact at expression 0.3, reappraisal
+reduced it, rumination flagged at 4 repeats.
+
+## Round 23 (2026-12-24): attention mechanisms
+
+Research: Posner alerting/orienting/executive networks; salience
+network switching; biased competition/divisive normalisation;
+attention as precision weighting (Feldman & Friston); wandering
+vs focus as emergent tradeoff.
+
+Implemented: workspace competition now precision-weights bids
+(reliable sources amplified, noisy attenuated) with hysteresis
+switch cost for stable focus; losers keep mass via noise.

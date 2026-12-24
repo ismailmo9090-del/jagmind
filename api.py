@@ -256,6 +256,12 @@ def ctrl_step(task_id: int, body: StepIn):
 def ctrl_claim(task_id: int, body: ClaimIn):
     return mind.agent_control.claim_done(task_id, body.evidence)
 
+@app.get("/inner-speech")
+def inner_speech(goal: str | None = None):
+    """The mind talking itself through a goal."""
+    return mind.inner_speech(goal)
+
+
 @app.get("/dashboard", response_class=HTMLResponse)
 def dashboard():
     return dashboard_html(APP_NAME, APP_TAGLINE)
