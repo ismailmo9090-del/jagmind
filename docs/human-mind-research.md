@@ -1244,3 +1244,9 @@ Learned Gestalt cues, figureness, object files/occlusion decay, resource precisi
 
 ## Round 85 — Number sense
 ANS Weber fraction, subitizing elbow, log-linear line, SNARC learned sign, anchoring by kind, whole-number bias. Test PASS.
+
+## Round 86 — Prospective memory
+Triggers, focality, monitoring cost, binding by simulation, deactivation/commission, context expectancy. Test PASS.
+
+## Round 87 — Source monitoring
+Attribution from evidence over immutable ledger, imagination inflation measured, may_assert_real from ledger only. Test PASS.
