@@ -19,6 +19,7 @@ assert acts.get("social", 0) >= 20
 from bench import run
 b = run(200)
 print(b)
-assert all(b[k] > 0 for k in ["avg_coherence","avg_groundedness",
-    "novelty_rate","relational_pct","surprise_adjusted_learning"])
+assert all(b[k] > 0 for k in ["mean_coherence","mean_groundedness",
+    "novelty_rate","pct_thoughts_with_causal_content","need_diversity",
+    "learning_rate"])
 print("ALL OK")
