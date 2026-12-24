@@ -1642,3 +1642,34 @@ warmth paired with criticism, or overwhelming-dose reassurance, raises
 threat (backdraft analogue); graded safe warmth decays fear, grows soothing
 capacity. Empathic-distress load vs burnout load separate accounts;
 resolved compassion adds neither. felt_suffering=False always.
+
+## Round 112 — Social cognition deeper: mentalizing (mentalizing.py)
+Four polarities (automatic/controlled, self/other, internal/external,
+cognitive/affective) with per-scope learned channel reliabilities and a
+balance readout; hyper- vs hypomentalizing as separate per-person error
+directions, hyper history taxing confidence; curse-of-knowledge correction
+zero-start earned from errors; mode tendency + correction demand learned
+from worse-than-baseline prediction error under arousal/load/depth;
+epistemic trust gated by ostensive cues (vigilance default, ostension gates
+learning rate never truth, semantic vs episodic route); joint-attention
+ladder scaffolding perspective levels; reputation where hearsay moves
+nothing until verified, staleness decay learned, motivated-maintenance
+discount measured but never obeyed; cohort audit measure-only — predict()
+takes no cohort argument so group data cannot set priors. Duplicate
+self-compassion research stream received this round and ignored (Round 111
+already implemented; its worth-stability/fear-block-per-flow ideas noted
+for a possible future round).
+
+## Round 113 — Sleep consolidation deeper (consolidation_mind.py)
+Per-trace two-store state (fast detail vs slow gist, charge separate);
+finite replay budget allocated by softmax salience (relevance, schema fit,
+novelty, charge) with oscillator coupling multiplier; systems transfer
+schema-congruent faster, forget-tagged traces get no transfer and extra
+decay (directed forgetting); synaptic-homeostasis down-selection hits weak
+unreplayed detail hardest, restoring encoding capacity; TMR cues boost
+only in NREM (deep+n2), REM cue = no boost; stage x kind efficacies
+zero-start learned and can go negative (can learn sleep does not help);
+charge depotentiation via SWS->REM sequence measured not assumed; gist
+gain and lure risk two outputs of one variable; insight links only between
+practised co-group traces under REM/edge (no practice, no link); nap = small
+stage shares, no special path. felt_sleep/dreaming_claimed False.

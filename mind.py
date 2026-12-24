@@ -119,6 +119,8 @@ from visual_attention import VisualAttentionMind
 from fleet_mind import FleetMind
 from restoration import RestorationMind
 from self_compassion import SelfCompassionMind
+from mentalizing import MentalizingMind
+from consolidation_mind import ConsolidationMind
 import commonsense
 import explore as explorer
 
@@ -289,6 +291,8 @@ class Mind:
         self.fleet = FleetMind(store.db_path)
         self.restoration = RestorationMind(store.db_path)
         self.self_compassion = SelfCompassionMind(store.db_path)
+        self.mentalizing = MentalizingMind(store.db_path)
+        self.consolidation = ConsolidationMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1255,6 +1259,8 @@ class Mind:
             "fleet": self.fleet.stats(),
             "restoration": self.restoration.stats(),
             "self_compassion": self.self_compassion.stats(),
+            "mentalizing": self.mentalizing.stats(),
+            "consolidation": self.consolidation.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
