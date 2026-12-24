@@ -732,3 +732,18 @@ counter and provenance episode ids (established at support>=3);
 priming traces decay and are explicitly not recollection/knowledge.
 Test: recurrent relation established with provenance; priming
 facilitation separate.
+
+## Round 26 (2026-12-24): expertise + skill acquisition
+
+Research: deliberate practice quality over hours (Ericsson;
+Macnamara caveat); chunking larger configurations (Chase & Simon);
+declarative->procedural compilation (Anderson); recognition-primed
+decisions (Klein); intuition trustworthy only in valid environments
+with rapid feedback (Kahneman & Klein).
+
+Implemented (`expertise.py`, status `expertise`): per-region skill
+posterior, practice difficulty set for ~70% predicted success (edge
+of competence); learned cue->action patterns with expectancy;
+recognition-primed path acts only with enough valid feedback,
+simulates first otherwise, diagnoses on expectancy violation.
+Test: difficulty adapted, RPD act/diagnose/simulate correct.
