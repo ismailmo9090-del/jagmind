@@ -61,6 +61,7 @@ from love import LoveMind
 from regret import RegretMind
 from comparison import ComparisonMind
 from anger import AngerMind
+from nostalgia import NostalgiaMind
 import commonsense
 import explore as explorer
 
@@ -173,6 +174,7 @@ class Mind:
         self.regret = RegretMind(store.db_path)
         self.comparison = ComparisonMind(store.db_path)
         self.anger = AngerMind(store.db_path)
+        self.nostalgia = NostalgiaMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1081,6 +1083,7 @@ class Mind:
             "regret": self.regret.stats(),
             "comparison": self.comparison.stats(),
             "anger": self.anger.stats(),
+            "nostalgia": self.nostalgia.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
