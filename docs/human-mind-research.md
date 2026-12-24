@@ -1129,3 +1129,19 @@ near-miss 0.798 > far 0.394; exceptional 0.704 > norm 0.194;
 anticipated variance and inaction regret both positive; temporal
 crossover only after revisit log taught different decays
 (action ~0 vs inaction 0.116 at 180d).
+
+## Round 52 — Envy, jealousy, comparison (2026-12-24)
+Mechanism: envy dyadic, jealousy triadic, never collapsed; benign
+levels up, malicious levels down, appraisal deserved x controllable
+allocates, attainability modulates (extreme gaps disengage);
+reflection vs comparison by domain relevance (Tesser);
+schadenfreude from remembered malicious envy x closure;
+jealousy evidence vs bond baseline noise, reactive/suspicious
+split; feed source inflation learned and discounted.
+Implemented (`comparison.py`, status `comparison`). Test equal
+gap/relevance: deserved domain benign 0.732>malicious 0.257,
+undeserved malicious 0.987; extreme gap malicious share rose;
+low-relevance reflection 3.758 >> pain; schadenfreude 0.987;
+jealousy reactive under stable baseline, suspicious share rose
+under noisy baseline + anxiety, zero without shift; feed gap
+corrected 5.0->2.0 after verified inflation.
