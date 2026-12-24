@@ -1352,4 +1352,18 @@ _slate9 = _dm.build_associations(
     book_only={"cooperative"}, multi_seed={"cooperative"})
 assert "cooperative" in [a["word"] for a in _slate9], _slate9
 print("faint book-leaf OK slate:", _w7)
+# Inflected process / period adverb are not concepts (live farm
+# slate: wasting, monthly; tea slate learned "coming" as business),
+# while lexicalised activity nouns stay concepts.
+assert not _is_concept("wasting") and not _is_concept("coming")
+assert not _is_concept("monthly") and not _is_concept("weekly")
+assert _is_concept("meeting") and _is_concept("training")
+assert _is_concept("month") and _is_concept("waste")
+# Beneficiary is a true plural for skeleton templates.
+assert _dm._beneficiary(["family", "income"]) == "families"
+assert _dm._beneficiary(["people"]) == "people"
+assert _dm._beneficiary(["children"]) == "children"
+assert _dm._beneficiary(["exam"]) == "people"
+assert _dm._beneficiary(["customers"]) == "customers"
+print("process-form + beneficiary OK")
 print("ALL OK")

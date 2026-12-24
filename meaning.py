@@ -231,7 +231,32 @@ def is_concept(word):
     if word not in SEED_WORDS and not (bases & SEED_WORDS) \
             and (word in NON_NOUN or (bases - {word}) & NON_NOUN):
         return False
+    # An inflected process is not a thing: "wasting" and "coming"
+    # slated live beside farm/tea tasks because waste/come carry
+    # noun senses in WordNet, so the POS gate above passes the
+    # -ing form too. Lexicalised activity nouns (lexicon words
+    # like farming/learning/painting, plus meeting/drawing/
+    # cooking/housing/opening/beginning/lightning) are real
+    # nominalisations and stay; a bare -ing whose base the mind
+    # knows as a concept should slate as that base, not process.
+    if word.endswith("ing") and word not in FIELD_LEXICON \
+            and not (bases & SEED_WORDS) \
+            and word not in _ING_NOUNS:
+        return False
+    # Period adverbs describe when, they name nothing: "monthly"
+    # slated on a farm task (a monthly magazine is a noun sense);
+    # month/week/year/hour themselves are the concepts.
+    if word in ("monthly", "weekly", "yearly", "hourly"):
+        return False
     return True
+
+_ING_NOUNS = {"meeting", "drawing", "cooking", "housing",
+              "opening", "beginning", "lightning", "wedding",
+              "painting", "writing", "clothing", "suffering",
+              "belonging", "morning", "evening", "king", "ring",
+              "string", "spring", "thing", "training", "teaching",
+              "shopping", "fishing", "camping", "swimming",
+              "singing", "dancing", "reading", "studying"}
 
 # Sensed channels with strong provenance keep their field; only the
 # weak defaults (general, Wikipedia-style "education") may be

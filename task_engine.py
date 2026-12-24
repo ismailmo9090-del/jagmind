@@ -421,7 +421,11 @@ def think_task_fast(mind, agent, task, gateway=None):
                      "fields": obs.get("fields", {})}
         from meaning import is_meta
         for w in dict.fromkeys(words + [a["word"] for a in associations]):
-            if len(w) > 3 and w not in VERBS and not is_meta(w):
+            # >=3, not >3: three-letter seed associates ("see",
+            # "joy") were never visited, so fill fatigue never
+            # applied to them and "see" filled tea/exam/empty-shop
+            # slates alike as distant seed memory, forever fresh.
+            if len(w) >= 3 and w not in VERBS and not is_meta(w):
                 store.visit(w)
     except Exception:
         pass

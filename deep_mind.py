@@ -581,13 +581,23 @@ PEOPLE = ("customer customers student students farmer farmers people "
           "shopkeeper shopkeepers neighbour neighbours family families "
           "worker workers").split()
 
+_PLURAL = {"family": "families", "people": "people",
+           "children": "children", "person": "people"}
+
 def _beneficiary(words):
+    # Skeletons use this as a plural subject throughout ("5 {who}",
+    # "{who} get ..."), so it must actually be plural: naive +s
+    # produced live "familys", and would make peoples/childrens;
+    # singular "the person" broke every plural template
+    # ("5 the person", "the person get value").
     hit = next((w for w in words if w in PEOPLE), None)
     if hit:
+        if hit in _PLURAL:
+            return _PLURAL[hit]
         return hit if hit.endswith("s") else hit + "s"
     if any(w.startswith("farm") for w in words):
         return "farmers"
-    return "the person"
+    return "people"
 
 def _scores(strength, field, grounded, need_match):
     novelty = round(min(1.0, 0.45 + (0.3 if field not in
