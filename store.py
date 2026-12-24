@@ -253,12 +253,29 @@ class Store:
         self.db.commit()
 
     def neighbours(self, name, limit=30):
+        # Lived links first: corpus edge weights saturate near the
+        # cap (22 of water's 28 links at ~1.57), so weight-only
+        # ordering truncated the mind's own lived neighbours out
+        # of the pool and book cliques answered every task.
         rows = self.db.execute(
-            "SELECT e.b AS name, e.weight, n.field, n.novelty, n.visits "
+            "SELECT e.b AS name, e.weight, e.lived, n.field, "
+            "n.novelty, n.visits, n.support "
             "FROM edges e JOIN nodes n ON n.name=e.b WHERE e.a=? "
-            "ORDER BY e.weight DESC LIMIT ?",
+            "ORDER BY e.lived DESC, e.weight DESC LIMIT ?",
             (name.lower(), limit)).fetchall()
         return [dict(r) for r in rows]
+
+    def degrees(self, names):
+        """Real graph degree per word (fan effect). The 300-node
+        dashboard window reports 0 connections for corpus words,
+        which gave hub words like fish/ocean no damping at all."""
+        names = [n.lower() for n in dict.fromkeys(names) if n]
+        if not names:
+            return {}
+        q = ",".join("?" * len(names))
+        return {r["a"]: r["c"] for r in self.db.execute(
+            f"SELECT a, COUNT(*) c FROM edges WHERE a IN ({q}) "
+            "GROUP BY a", names)}
 
     def node(self, name):
         r = self.db.execute("SELECT * FROM nodes WHERE name=?",
@@ -386,6 +403,9 @@ class Store:
 
     # ---- graph export for the neural dashboard ----
     def graph(self, limit=220):
+        cache = getattr(self, "_graph_cache", None)
+        if cache and cache[0] == limit and time.time() - cache[1] < 60:
+            return cache[2]
         # Most-visited concepts plus the most recently learned ones:
         # visits alone froze the window on old seed words, so newly
         # learned domain words could never surface as associates.
@@ -401,13 +421,16 @@ class Store:
         names = {n["name"] for n in nodes}
         edges = []
         if names:
-            q = ",".join("?" * len(names))
-            for r in self.db.execute(
-                    f"SELECT a,b,weight FROM edges WHERE a<b "
-                    f"AND a IN ({q}) AND b IN ({q})",
-                    list(names) + list(names)):
-                edges.append({"a": r["a"], "b": r["b"],
-                              "weight": round(r["weight"], 2)})
+            name_list = list(names)
+            for i in range(0, len(name_list), 400):
+                chunk = name_list[i:i + 400]
+                q = ",".join("?" * len(chunk))
+                for r in self.db.execute(
+                        f"SELECT a,b,weight FROM edges WHERE a<b "
+                        f"AND a IN ({q})", chunk):
+                    if r["b"] in names:
+                        edges.append({"a": r["a"], "b": r["b"],
+                                      "weight": round(r["weight"], 2)})
         from collections import Counter
         deg = Counter()
         for e in edges:
@@ -426,8 +449,10 @@ class Store:
             total_edges = self.db.execute(
                 "SELECT COUNT(*) FROM edges WHERE a<b").fetchone()[0]
             self._totals_cache = (now, total_nodes, total_edges)
-        return {"nodes": nodes, "edges": edges,
-                "total_nodes": total_nodes, "total_edges": total_edges}
+        result = {"nodes": nodes, "edges": edges,
+                  "total_nodes": total_nodes, "total_edges": total_edges}
+        self._graph_cache = (limit, time.time(), result)
+        return result
 
     def word_grounding(self, words):
         """Field/support/visits/connections for specific words, even
@@ -754,7 +779,7 @@ class Store:
         self.db.commit()
         return {"removed": removed, "added": added}
 
-    def relations_for(self, words, limit=10):
+    def relations_for(self, words, limit=10, core=()):
         if not words:
             return []
         q = ",".join("?" * len(words))
@@ -766,11 +791,20 @@ class Store:
         # A relation joining two lit concepts is evidence; a
         # high-weight relation from one generic word to anywhere
         # (automobile -> garage on a tea-shop task) is noise.
+        # Relations touching the task's own words outrank
+        # associate-to-associate ones (coffee --has--> caffeine
+        # headed a tea-shop slate), and a relation the mind lived
+        # outranks book knowledge of the same shape.
         ws = set(words)
+        core = set(core) or ws
+        def book(r):
+            ev = r["evidence"] or ""
+            return ev.startswith(("conceptnet:", "wordnet:"))
         ranked = sorted(
             (dict(r) for r in rows),
-            key=lambda r: (-((r["a"] in ws) + (r["b"] in ws)),
-                           -r["weight"]))
+            key=lambda r: (-((r["a"] in core) + (r["b"] in core)),
+                           -((r["a"] in ws) + (r["b"] in ws)),
+                           book(r), -r["weight"]))
         return ranked[:limit]
 
     def relation_count(self):
