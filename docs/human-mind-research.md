@@ -1175,3 +1175,9 @@ Whole Trait Theory: trait = density distribution of states (mean/sd/quantiles/in
 
 ## Round 62 — Uncertainty, ambiguity, exploration
 Risk != ambiguity != reducible gap. Ambiguity attitude learned, competence/valence-conditioned; directed exploration = ambiguity x reducibility x log horizon; curiosity inverted-U with fitted peak scale; coping/valence appraisal flips seeking to avoidance; directed vs random (tau from choice inconsistency) separate; prospective vs inhibitory IU separate; neophobia habituates. Weights zero-start pairwise logistic on lived choices. Test PASS (risk/ambiguity weights separate; horizon+reducibility flips ambiguity penalty to exploration; IU split).
+
+## Round 63 — Mental imagery, simulation fidelity
+Fidelity/strength/uncertainty separable per modality; interference learned signed coefficient (may stay ~0); transform cost slope learned; affect forecasts calibrated by lived regression (impact bias learned); reality-confusion sigmoid with learned tau, repetition inflation only after lived source errors. Test PASS (fidelity split, analog cost, affect shrink, inflation, interference).
+
+## Round 64 — Fairness, reciprocity, cooperation
+Disadvantageous/advantageous inequity weights learned independently from neutral priors; reference share per context + entitlement, adapting slowly so repeated disadvantage does not normalise itself; intention separate from outcome; direct ledger, image vs standing; conditional-cooperation expectation with restart reset; punishment learned net of cost with antisocial guard; exit vs punish continuous comparison. Test PASS (learned asymmetry, intentional > accidental, standing correction, no punish without shortfall, restart).
