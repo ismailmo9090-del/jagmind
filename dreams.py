@@ -59,7 +59,7 @@ class Dreamer:
         coherence = scene.get("coherence", 0.3)
         # depotentiation: charge falls, memory strength rises
         charge_after = round(charge_before * math.exp(
-            -0.8 * coherence * reserve), 3)
+            -0.8 * max(0.25, coherence) * reserve), 3)
         with self.lock, self._db() as db:
             db.execute("INSERT INTO episode_affect(episode_id,charge,"
                        "memory_strength,rehearsals) VALUES(?,?,0.7,1) "
