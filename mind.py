@@ -10,6 +10,7 @@ from seed import seed_graph
 from feelings import Feelings
 from predict import Predictor, words_of as predict_words
 from workspace import Workspace
+from cognition import Cognition
 import commonsense
 import explore as explorer
 
@@ -71,6 +72,8 @@ class Mind:
         self.predictor = Predictor(store.db_path)
         self.workspace = Workspace()
         self.last_surprise = None
+        self.cognition = Cognition(store.db_path)
+        self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
 
@@ -494,6 +497,14 @@ class Mind:
                 {"name": "gratitude", "drive": connection_hunger * 0.7,
                  "novelty": 0.2, "affect": affect, "relevance": 0.5},
             ]
+            pull = self.cognition.habit_pull(self._last_activity or "wake")
+            for b in bids:
+                if b["name"] in pull:
+                    b["drive"] = min(1.0, b["drive"] + 0.35 * pull[b["name"]])
+            if self.cognition.incubating():
+                bids.append({"name": "incubate", "drive": 0.6,
+                             "novelty": 0.7, "affect": affect,
+                             "relevance": 0.8})
             winner, _scored = self.workspace.compete(bids)
             activity_name = winner["name"] if winner else "own"
             labels = {"explore": "exploring for new words",
@@ -502,9 +513,12 @@ class Mind:
                       "own": "lost in its own thought",
                       "imagine": "imagining something that does not exist yet",
                       "reflect": "thinking about someone it knows",
-                      "gratitude": "feeling grateful"}
+                      "gratitude": "feeling grateful",
+                      "incubate": "an old problem suddenly feels clearer"}
             activity = labels.get(activity_name, activity_name)
-            if activity_name == "explore":
+            if activity_name == "incubate":
+                result = self.incubate_revisit()
+            elif activity_name == "explore":
                 result = self.explore()
             elif activity_name == "coin":
                 result = self.coin_new_word()
@@ -522,8 +536,18 @@ class Mind:
                 text = str(result.get("thought") or result.get("sentence")
                            or result.get("chain_text") or "")
                 if text:
-                    self.predictor.learn_sequence(predict_words(text),
-                                                  weight=0.4)
+                    ws = predict_words(text)
+                    self.predictor.learn_sequence(ws, weight=0.4)
+                    self.cognition.hold(ws[:3] + [activity_name])
+                    for a, b in zip(ws, ws[1:]):
+                        chunk = self.cognition.learn_chunk(a, b)
+                        if chunk:
+                            self.store.add_node(chunk, "chunk", novelty=0.3)
+            self.cognition.record_habit(self._last_activity or "wake",
+                                        activity_name)
+            self._last_activity = activity_name
+            for q in self.store.get_state("open_questions", [])[:3]:
+                self.cognition.park(q)
         last = self.store.get_state("current_activity", {})
         if last.get("activity") == activity and neg <= 0.55:
             result = self.imagine()
@@ -542,6 +566,32 @@ class Mind:
                              {"activity": activity, "ts": time.time()})
         return {"activity": activity, "result": result}
 
+
+    @_serialized
+    def incubate_revisit(self):
+        """Return to a parked problem with fresh associations."""
+        item = self.cognition.revisit_oldest()
+        if not item:
+            return self.explore()
+        words = predict_words(item["problem"])
+        neighbours = []
+        for w in words[:4]:
+            neighbours += [n for n, _ in self.predictor.predict_next(w, 3)]
+        fresh = [n for n in dict.fromkeys(neighbours) if n not in words][:4]
+        if fresh and item["revisits"] >= 2:
+            insight = (f"Insight after incubation: '{item['problem']}' "
+                       f"now connects with {', '.join(fresh)}. "
+                       f"The distance helped; forcing it earlier did not.")
+            self.cognition.resolve(item["id"], insight)
+            self.store.save_thought("insight", insight, 0.8, fresh)
+            self.feelings.emotions["excitement"] = min(
+                1.0, self.feelings.emotions.get("excitement", 0) + 0.25)
+            return {"kind": "insight", "thought": insight}
+        thought = (f"Quietly turning over an old problem: "
+                   f"'{item['problem']}' (revisit {item['revisits']}). "
+                   f"No answer yet, and that is fine; it is cooking.")
+        self.store.save_thought("incubation", thought, 0.5, words[:4])
+        return {"kind": "incubation", "thought": thought}
 
     # ---------- exploration: hunger for the new ----------
     @_serialized
@@ -718,4 +768,5 @@ class Mind:
             "prediction": self.predictor.stats(),
             "last_surprise": self.last_surprise,
             "conscious": self.workspace.conscious,
+            "cognition": self.cognition.stats(),
         }
