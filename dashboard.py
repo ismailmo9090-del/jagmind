@@ -109,6 +109,8 @@ footer{{max-width:1440px;margin:0 auto;padding:0 28px 28px;color:var(--muted);fo
    </div>
    <div id="out"></div>
   </div>
+  <div class="panel"><h2>Sentence dive · thinking in whole sentences</h2>
+   <div id="dive">waking…</div></div>
   <div class="panel"><h2>Parallel streams · all at once</h2>
    <div id="processes">waking…</div></div>
   <div class="panel"><h2>Feelings</h2><div id="mood">…</div></div>
@@ -312,6 +314,15 @@ async function refresh(){{
  document.getElementById('recent').innerHTML=s.recent_thoughts.map(t=>
   `<div class="item"><span class="src">${{t.kind}}</span>${{t.text}}
    <div class="meta">score ${{t.score}} · ${{fmt(t.ts)}}</div></div>`).join('');
+ const dv=s.sentence_dive;
+ document.getElementById('dive').innerHTML=(dv&&dv.chain&&dv.chain.length)?
+  dv.chain.map(n=>{{
+   const sent=n.focus?n.sentence.replace(new RegExp('\\b'+n.focus+'\\b','i'),
+     '<mark style="background:#fde68a;padding:0 3px;border-radius:4px">$&</mark>'):n.sentence;
+   return `<div class="item" style="margin-left:${{n.depth*18}}px">${{sent}}
+    <div class="meta">depth ${{n.depth}}${{n.focus?' · dived into “'+n.focus+'”':''}}</div></div>`;}}).join('')
+  +`<div class="meta">${{dv.sentences_thought}} sentences thought · max depth ${{dv.max_depth}} · ${{dv.backtracks}} backtracks</div>`
+  :'<div class="meta">No sentence yet — it is still gathering lived language.</div>';
  const pr=await (await fetch('/processes')).json();
  const icons={{}};
  document.getElementById('processes').innerHTML=

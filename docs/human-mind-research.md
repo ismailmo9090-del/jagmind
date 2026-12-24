@@ -1766,3 +1766,26 @@ Test: w_sources 3.12, p(src3)=0.991 vs p(src1)=0.184 at equal frac 0.5;
 lattice cascade 12 vs rewired 2, single seed stalls at 1, critical mass 2;
 naive diff 0.35 vs stratified 0.0; broker ES 3/constraint 0.333 vs clique
 ES 1/0.926.
+
+## Round 120 — Sentence-first thinking engine (sentence_dive.py) [owner priority]
+
+The unit of thought is a whole proposition, not an isolated word: meaning's
+basic unit is predicate+arguments, thoughts are sentence-like structured
+representations, and inner speech is a whole khayal even when condensed.
+The mind thinks a full sentence, dives into it, picks the constituent with
+the most surprise/curiosity/affect (weights zero-start, learned from dive
+outcomes: coherence x novelty), builds a new whole sentence around that
+constituent, and dives again -- recursion with branching (second
+constituent) and backtracking on dead ends, boredom (repeated focus) or
+excess depth. Sentences are generated from transitions learned from lived
+text (episodes/senses/own thoughts ingested in observe()); no ready-made
+sentence templates, function-like tokens discovered by frequency and
+damped as focus candidates. Working memory holds the sentence stack
+(current + parents), not words. Live stream: sentence-dive is the primary
+bid; explore/coin/build demoted to secondary substrate work. own_thought
+thinks by diving too. Dashboard shows the sentence chain with the dived
+word highlighted and depth indented; /sentence-dive and /sentence-chain
+endpoints added.
+Test (fresh DB): 14 steps, every step a whole sentence, every dive focus
+present in both parent and child sentence, max depth 9, backtrack fired;
+Mind integration: dive won 6/12 live ticks, depth 5, WM focus = sentences.

@@ -94,6 +94,19 @@ def own_thought():
     return mind.own_thought()
 
 
+@app.get("/sentence-dive")
+def sentence_dive():
+    """One beat of sentence-first thinking: a whole proposition,
+    then a dive into its most charged constituent."""
+    return mind.sentence_dive_step()
+
+
+@app.get("/sentence-chain")
+def sentence_chain():
+    """The sentence stack (working memory) and recent dive tree."""
+    return mind.sentence_dive.chain()
+
+
 @app.get("/imagine")
 def imagine(seed: str | None = None):
     return mind.imagine(seed=seed)

@@ -127,6 +127,7 @@ from person_recognition import PersonRecognitionMind
 from study_mind import StudyMind
 from worth_mind import WorthMind
 from diffusion import DiffusionMind
+from sentence_dive import SentenceDiveMind
 import commonsense
 import explore as explorer
 
@@ -305,6 +306,7 @@ class Mind:
         self.study = StudyMind(store.db_path)
         self.worth = WorthMind(store.db_path)
         self.diffusion = DiffusionMind(store.db_path)
+        self.sentence_dive = SentenceDiveMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -474,6 +476,7 @@ class Mind:
         self.last_surprise = surprise
         self.predictor.learn_sequence(predict_words(text),
                                       weight=0.5 + surprise)
+        self.sentence_dive.ingest(text, weight=0.5 + surprise)
         for w in predict_words(text)[:8]:
             node = self.store.node(w)
             self.play_dev.observe_error(
@@ -654,44 +657,21 @@ class Mind:
                                 weights=[t[1] for t in triggers])[0]
         reason = next(t[2] for t in triggers if t[0] == kind)
 
-        if kind == "sense":
-            seed = self.rng.choice(sense_words)
-            result = self.wander(seed=seed, steps=self.rng.randint(8, 14))
-        elif kind == "question":
+        if kind == "question" and questions:
             q = self.rng.choice(questions)
             questions.remove(q)
             self.store.set_state("open_questions", questions)
-            word = q.split()[2].strip(",")
-            result = self.wander(seed=word if self.store.node(word) else None,
-                                 steps=self.rng.randint(8, 14))
-            result["question"] = q
-        elif kind == "person":
-            people = self.store.db.execute(
-                "SELECT name FROM people ORDER BY affection DESC LIMIT 5").fetchall()
-            who = self.rng.choice(people)["name"] if people else "friend"
-            result = self.wander(seed="friend", steps=self.rng.randint(8, 12))
-            result["about_person"] = who
-        elif kind == "need":
-            seed = {"connection": "friend", "novelty": "discovery",
-                    "rest": "sleep", "achievement": "success",
-                    "safety": "home"}.get(need_name, "mind")
-            result = self.wander(seed=seed, steps=self.rng.randint(8, 12))
-            result["need"] = need_name
-        elif kind == "night":
-            result = self.imagine()
-        elif kind == "novel":
-            pool = sorted(self.store.random_nodes(limit=80),
-                          key=lambda n: -n["novelty"])[:15]
-            seed = self.rng.choice(pool)["name"] if pool else None
-            result = self.wander(seed=seed, steps=self.rng.randint(8, 14))
-        else:  # restless: sometimes wander, sometimes imagine
-            result = (self.imagine() if self.rng.random() < 0.4
-                      else self.wander(steps=self.rng.randint(8, 14)))
-
+        # Sentence-first: the thought is a whole proposition; the mind
+        # dives into it constituent by constituent. Word wandering is
+        # substrate now, not the driver.
+        result = self.sentence_dive_step()
+        if kind == "question" and questions is not None:
+            result.setdefault("question", None)
         result["trigger"] = kind
         result["why"] = f"Nobody asked me. I started thinking because of {reason}."
         self.store.save_thought("own", result.get("thought") or result.get("idea", ""),
-                                result.get("score", 0.5), result.get("chain", []))
+                                result.get("score", 0.5),
+                                [result["focus"]] if result.get("focus") else [])
         return result
 
     # ---------- dream / consolidation ----------
@@ -744,6 +724,41 @@ class Mind:
         self.store.save_thought("gratitude", text, 0.5, [])
         return {"kind": "gratitude", "thought": text}
 
+
+    @_serialized
+    def sentence_dive_step(self):
+        """Primary thinking activity: think a whole sentence, dive
+        into its most charged constituent, build the next sentence
+        around it. Working memory holds the sentence stack."""
+        drive = {}
+        curiosity_words = set()
+        for q in self.store.get_state("open_questions", [])[:10]:
+            for w in predict_words(q):
+                curiosity_words.add(w); drive[w] = max(drive.get(w, 0), 0.8)
+        affect = {}
+        emo = max(self.feelings.emotions.values(), default=0)
+        for t in self.store.recent_thoughts(8):
+            for w in t.get("chain", []):
+                affect[w] = max(affect.get(w, 0), emo)
+                drive[w] = max(drive.get(w, 0), 0.4)
+        for e in self.store.recent_episodes(6):
+            for w in predict_words(e["text"])[:10]:
+                drive[w] = max(drive.get(w, 0), 0.5)
+        need_name, need_level = self.feelings.strongest_need()
+        if need_level > 0.5:
+            drive[need_name] = max(drive.get(need_name, 0), need_level)
+        result = self.sentence_dive.step(drive_words=drive, affect=affect,
+                                         curiosity_words=curiosity_words)
+        if result.get("sentence"):
+            self.store.save_thought("dive", result["sentence"],
+                                    round(0.4 + 0.5 * result.get("coherence", 0.5), 3),
+                                    [result["focus"]] if result.get("focus") else [])
+            # working memory: sentence stack, not words
+            self.cognition.hold(result.get("stack", [])[-4:])
+            if result.get("focus"):
+                self.feel(curiosity=0.02)
+        return result
+
     @_serialized
     def live_tick(self):
         """One beat of the continuous stream. Nobody prompts this.
@@ -768,11 +783,15 @@ class Mind:
             affect = max(self.feelings.emotions.values(), default=0)
             open_q = len(self.store.get_state("open_questions", []))
             bids = [
-                {"name": "explore", "drive": novelty_hunger, "novelty": 0.95,
+                # sentence-dive is the primary thinking activity;
+                # word explore/coin/build are secondary substrate work
+                {"name": "dive", "drive": 0.95, "novelty": 0.85,
+                 "affect": affect, "relevance": 0.95},
+                {"name": "explore", "drive": novelty_hunger * 0.45, "novelty": 0.95,
                  "affect": affect, "relevance": min(1, open_q / 6)},
-                {"name": "coin", "drive": novelty_hunger * 0.8,
+                {"name": "coin", "drive": novelty_hunger * 0.35,
                  "novelty": 1.0, "affect": affect, "relevance": 0.4},
-                {"name": "build", "drive": novelty_hunger * 0.7,
+                {"name": "build", "drive": novelty_hunger * 0.35,
                  "novelty": 0.85, "affect": affect, "relevance": 0.5},
                 {"name": "own", "drive": 0.55, "novelty": 0.5,
                  "affect": affect, "relevance": 0.7},
@@ -809,7 +828,8 @@ class Mind:
             self.attention.observe_bids(_scored)
             self.curiosity.scan_graph(self.store, self.predictor)
             activity_name = winner["name"] if winner else "own"
-            labels = {"explore": "exploring for new words",
+            labels = {"dive": "thinking in sentences, diving into one",
+                      "explore": "exploring for new words",
                       "coin": "inventing a new word",
                       "build": "building a new connection",
                       "own": "lost in its own thought",
@@ -822,7 +842,9 @@ class Mind:
                       "incubate": "an old problem suddenly feels clearer",
                       "dream": "resting, letting the body budget recover"}
             activity = labels.get(activity_name, activity_name)
-            if activity_name == "dream":
+            if activity_name == "dive":
+                result = self.sentence_dive_step()
+            elif activity_name == "dream":
                 result = self.dream()
             elif activity_name == "incubate":
                 result = self.incubate_revisit()
@@ -1276,7 +1298,7 @@ class Mind:
             "social_cognition": self.social_cognition.stats(),
             "decentering": self.decentering.stats(),
             "person_recognition": self.person_recognition.stats(),
-            "study": self.study.stats(), "worth": self.worth.stats(), "diffusion": self.diffusion.stats(),
+            "study": self.study.stats(), "worth": self.worth.stats(), "diffusion": self.diffusion.stats(), "sentence_dive": self.sentence_dive.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
