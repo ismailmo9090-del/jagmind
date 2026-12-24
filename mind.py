@@ -4,11 +4,22 @@ social understanding, character patterns and the judge.
 Everything here runs on cheap CPU. No LLM credits are spent;
 the body (agent) is woken only when the judge passes a thought.
 """
-import random, re, time
+import random, re, threading, time
 from config import APP_NAME, JUDGE_WAKE_THRESHOLD, RULES
 from seed import seed_graph
 from feelings import Feelings
 import commonsense
+
+_MIND_LOCK = threading.RLock()
+
+
+def _serialized(fn):
+    """Parallel streams, one memory: writes take turns for a
+    moment, everything else truly runs at the same time."""
+    def wrapper(*args, **kwargs):
+        with _MIND_LOCK:
+            return fn(*args, **kwargs)
+    return wrapper
 
 CHARACTERS = {
     "engineer": {"tone": "precise, builder-like, loves systems",
@@ -68,6 +79,7 @@ class Mind:
         self._save_mood()
         return self.mood
 
+    @_serialized
     def decay_mood(self):
         self.feelings.tick()
         """Mood slowly returns to baseline, like a human's."""
@@ -124,6 +136,7 @@ class Mind:
         return round(min(1.0, base), 3)
 
     # ---------- wandering: association chain ----------
+    @_serialized
     def wander(self, seed=None, steps=12):
         if not seed or not self.store.node(seed):
             pool = self.store.random_nodes(limit=30)
@@ -181,6 +194,7 @@ class Mind:
                 f"Something may connect {chain[0]} and {chain[-1]}.")
 
     # ---------- imagination: what does not exist yet ----------
+    @_serialized
     def imagine(self, seed=None):
         pool = self.store.random_nodes(limit=60)
         if seed and self.store.node(seed):
@@ -213,6 +227,7 @@ class Mind:
                 "wake_body": score >= JUDGE_WAKE_THRESHOLD and feas["score"] > 0.4}
 
     # ---------- observation + social understanding ----------
+    @_serialized
     def observe(self, text, person=None, source="agent"):
         words = [w for w in re.findall(r"[a-zA-Z\u0900-\u097F]+", text.lower())
                  if w not in STOP and len(w) > 2]
@@ -274,6 +289,7 @@ class Mind:
                 "source": source,
                 "mood": self.mood, "mood_words": self.mood_words()}
 
+    @_serialized
     def recall(self, query):
         """Episodic recall: where did I see that, and when?"""
         hits = self.store.recall(query)
@@ -290,6 +306,7 @@ class Mind:
 
 
     # ---------- independent thinking: nobody prompts this ----------
+    @_serialized
     def own_thought(self):
         """A thought the mind starts by itself.
 
@@ -370,6 +387,7 @@ class Mind:
     # ---------- dream / consolidation ----------
 
     # ---------- continuous living stream: lost in its own thoughts ----------
+    @_serialized
     def reflect_on_person(self):
         """Think about someone it knows — kindly, and honestly."""
         rows = self.store.db.execute(
@@ -401,6 +419,7 @@ class Mind:
         self.store.save_thought("reflect", text, 0.55, [])
         return {"kind": "reflect", "thought": text, "person": name}
 
+    @_serialized
     def gratitude_thought(self):
         eps = self.store.recent_episodes(20)
         if eps:
@@ -415,6 +434,7 @@ class Mind:
         self.store.save_thought("gratitude", text, 0.5, [])
         return {"kind": "gratitude", "thought": text}
 
+    @_serialized
     def live_tick(self):
         """One beat of the continuous stream. Nobody prompts this.
 
@@ -468,6 +488,47 @@ class Mind:
                              {"activity": activity, "ts": time.time()})
         return {"activity": activity, "result": result}
 
+    # ---------- background work: hands busy, mind still thinking ----------
+    def next_task(self):
+        return self.store.next_task()
+
+    @_serialized
+    def work_on(self, task):
+        """Think a task through: recall, wander, imagine, judge."""
+        text = task["text"]
+        words = [w for w in re.findall(r"[a-z]+", text.lower())
+                 if w not in STOP and len(w) > 2]
+        seed = next((w for w in words if self.store.node(w)), None)
+        chain = self.wander(seed=seed, steps=9)["chain"] if seed else []
+        idea = self.imagine(seed=seed) if seed else self.imagine()
+        memory = self.recall(words[0]) if words else {"found": False}
+        result = (f"Thought chain: {' -> '.join(chain) or 'fresh ground'}. "
+                  f"Idea: {idea['idea']} "
+                  f"(feasibility: {idea['feasibility']['label']}). "
+                  + (f"Memory: {memory['answer']}" if memory.get("found")
+                     else "No past memory of this yet."))
+        self.store.finish_task(task["id"], result)
+        self.store.save_thought("work", f"Worked on: {text[:120]}", 0.6, chain)
+        return result
+
+    @_serialized
+    def consolidate(self):
+        """Memory housekeeping while awake: strong links grow,
+        weak unused links fade, like a real brain pruning."""
+        self.store.db.execute(
+            "UPDATE edges SET weight=weight*0.995 WHERE weight>0.2")
+        self.store.db.execute(
+            "DELETE FROM edges WHERE weight<0.05")
+        self.store.db.commit()
+        return {"consolidated": True}
+
+    @_serialized
+    def feel_tick(self):
+        self.feelings.tick()
+        self.decay_mood()
+        return self.feelings.dominant()[:1]
+
+    @_serialized
     def dream(self):
         """Replay recent thoughts, strengthen their links, fade the rest."""
         recent = self.store.recent_thoughts(30)
@@ -486,6 +547,7 @@ class Mind:
         return {"kind": "dream", "summary": text, "mood": self.mood}
 
     # ---------- status ----------
+    @_serialized
     def status(self):
         return {
             "name": APP_NAME, "character": self.character,

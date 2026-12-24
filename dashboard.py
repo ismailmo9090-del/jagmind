@@ -105,6 +105,8 @@ padding:12px 14px;font-size:14.5px;line-height:1.6;margin-top:10px;display:none}
    </div>
    <div id="out"></div>
   </div>
+  <div class="panel"><h2>Parallel streams · all at once</h2>
+   <div id="processes">waking…</div></div>
   <div class="panel"><h2>Feelings</h2><div id="mood">…</div></div>
   <div class="panel"><h2>Word inspector</h2>
    <div id="detail" class="meta">Click any word in the 3D network to see its
@@ -305,6 +307,14 @@ async function refresh(){{
  document.getElementById('recent').innerHTML=s.recent_thoughts.map(t=>
   `<div class="item"><span class="src">${{t.kind}}</span>${{t.text}}
    <div class="meta">score ${{t.score}} · ${{fmt(t.ts)}}</div></div>`).join('');
+ const pr=await (await fetch('/processes')).json();
+ const icons={thinking:'💭',seeing:'👁',hearing:'👂',feeling:'❤',
+   working:'🛠',consolidating:'🧠'};
+ document.getElementById('processes').innerHTML=
+  Object.entries(pr.processes).map(([k,v])=>
+   `<div class="item"><span class="src">${{icons[k]||''}} ${{k}}</span>
+    ${{v.doing}}<div class="meta">${{v.beats}} beats · since ${{fmt(v.since)}}</div></div>`
+  ).join('');
  const ep=await (await fetch('/episodes?limit=14')).json();
  document.getElementById('episodes').innerHTML=ep.episodes.length?
   ep.episodes.map(m=>

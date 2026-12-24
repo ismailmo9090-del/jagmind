@@ -5,7 +5,7 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
-from config import APP_NAME, APP_TAGLINE, VERSION, SENSE_EVERY, DREAM_EVERY, THINK_MIN_SECONDS, THINK_MAX_SECONDS
+from config import APP_NAME, APP_TAGLINE, VERSION
 from store import Store
 from mind import Mind, CHARACTERS
 from senses import run_sense, SENSES
@@ -17,40 +17,14 @@ store.set_state("awake_since", time.time())
 _sense_index = 0
 
 
-async def heartbeat():
-    """Continuous living stream: the mind never sits idle.
-
-    Every few seconds it thinks, imagines, wanders, reflects or
-    feels grateful — by itself. Senses rotate through the world.
-    Nobody has to say "think" or "imagine".
-    """
-    global _sense_index
-    last = {"sense": 0, "dream": time.time()}
-    while True:
-        now = time.time()
-        try:
-            if now - last["sense"] >= SENSE_EVERY:
-                store.set_state("current_activity",
-                                {"activity": "looking at the world",
-                                 "ts": now})
-                await asyncio.to_thread(run_sense, mind, _sense_index)
-                _sense_index += 1
-                last["sense"] = now
-            await asyncio.to_thread(mind.live_tick)
-            if now - last["dream"] >= DREAM_EVERY:
-                mind.dream()
-                last["dream"] = now
-        except Exception:
-            pass  # a heartbeat never dies because one sense failed
-        await asyncio.sleep(random.uniform(THINK_MIN_SECONDS,
-                                           THINK_MAX_SECONDS))
-
-
 @asynccontextmanager
 async def lifespan(app):
-    task = asyncio.create_task(heartbeat())
+    # Six parallel streams: thinking, seeing, hearing, feeling,
+    # working, consolidating — all at once, none waiting.
+    from parallel import start_parallel
+    start_parallel(mind, run_sense, [s.__name__.replace("sense_", "")
+                                     for s in SENSES])
     yield
-    task.cancel()
 
 
 app = FastAPI(title=APP_NAME, description=APP_TAGLINE, version=VERSION,
@@ -184,6 +158,29 @@ def episodes(limit: int = 30):
 def recall(q: str):
     """Ask the mind: have you seen this? Where?"""
     return mind.recall(q)
+
+
+class TaskIn(BaseModel):
+    text: str
+
+
+@app.post("/task")
+def add_task(body: TaskIn):
+    """Give the mind work; the working stream does it in parallel
+    while thinking/seeing/feeling continue untouched."""
+    return {"task_id": store.add_task(body.text), "status": "pending"}
+
+
+@app.get("/tasks")
+def list_tasks():
+    return {"tasks": store.tasks()}
+
+
+@app.get("/processes")
+def list_processes():
+    """The parallel streams, live."""
+    from parallel import processes
+    return {"processes": processes()}
 
 
 @app.get("/graph")

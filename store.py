@@ -18,6 +18,9 @@ CREATE TABLE IF NOT EXISTS people(
   name TEXT PRIMARY KEY, affection REAL DEFAULT 0.5,
   trust REAL DEFAULT 0.5, interactions INTEGER DEFAULT 0, last_seen REAL);
 CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS tasks(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, text TEXT,
+  status TEXT DEFAULT 'pending', result TEXT, done_ts REAL);
 CREATE TABLE IF NOT EXISTS episodes(
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, source TEXT,
   person TEXT, text TEXT, words TEXT);
@@ -25,7 +28,10 @@ CREATE TABLE IF NOT EXISTS episodes(
 
 class Store:
     def __init__(self, path=DB_PATH):
-        self.db = sqlite3.connect(path, check_same_thread=False)
+        self.db = sqlite3.connect(path, check_same_thread=False,
+                                  timeout=30)
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("PRAGMA busy_timeout=30000")
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
         cols = [r[1] for r in self.db.execute("PRAGMA table_info(nodes)")]
@@ -213,3 +219,33 @@ class Store:
 
     def episode_count(self):
         return self.db.execute("SELECT COUNT(*) c FROM episodes").fetchone()["c"]
+
+
+    # ---- background work queue ----
+    def add_task(self, text):
+        cur = self.db.execute(
+            "INSERT INTO tasks(ts,text) VALUES(?,?)", (time.time(), text))
+        self.db.commit()
+        return cur.lastrowid
+
+    def next_task(self):
+        row = self.db.execute(
+            "SELECT * FROM tasks WHERE status='pending' ORDER BY id "
+            "LIMIT 1").fetchone()
+        if not row:
+            return None
+        self.db.execute("UPDATE tasks SET status='working' WHERE id=?",
+                        (row["id"],))
+        self.db.commit()
+        return dict(row)
+
+    def finish_task(self, task_id, result):
+        self.db.execute(
+            "UPDATE tasks SET status='done', result=?, done_ts=? WHERE id=?",
+            (result, time.time(), task_id))
+        self.db.commit()
+
+    def tasks(self, limit=15):
+        return [dict(r) for r in self.db.execute(
+            "SELECT * FROM tasks ORDER BY id DESC LIMIT ?",
+            (limit,)).fetchall()]
