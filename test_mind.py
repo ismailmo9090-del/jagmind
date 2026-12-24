@@ -1230,4 +1230,48 @@ assert len(_tea16["activated"]) == len(
     _tea16["inner_state"]["associations"]) == 8, _tea16["activated"]
 assert len(_tea16["remote_associates"]) == 8
 print("one-mention book + full slate OK", _tea16["activated"])
+# Faint single-seed book leaf (cooperative at 0.16 via customer,
+# live tea-shop slate) is not domain memory: it must not stack a
+# fourth same-field slot ahead of grounded lived fill. A
+# multi-seed book word keeps faint priority (sense coherent),
+# and with no lived fill the leaf may still complete a cold
+# slate from the tail.
+_faint_lit = [(0.95, "market"), (0.9, "road"), (0.85, "cashier"),
+              (0.16, "cooperative")]
+_faint_fields = {"market": "business", "road": "business",
+                 "cashier": "business", "cooperative": "business",
+                 "welcome": "business", "trust": "feelings",
+                 "talk": "life", "friends": "life",
+                 "morning": "life", "care": "feelings"}
+_faint_fill = [{"name": w, "field": _faint_fields[w], "support": 4,
+                "visits": 0, "connections": 4, "novelty": 0.3,
+                "lived_support": 4, "source": "lived"}
+               for w in ("welcome", "trust", "talk", "friends",
+                         "morning", "care")]
+_slate7 = _dm.build_associations(
+    _faint_lit, _faint_fill, _faint_fields, {}, {}, {}, target=8,
+    grounded_of={w: True for _, w in _faint_lit},
+    task_fields={"business"},
+    act={**{w: a for a, w in _faint_lit},
+         **{n["name"]: 0.3 for n in _faint_fill}},
+    book_only={"cooperative"})
+_w7 = [a["word"] for a in _slate7]
+assert len(_w7) == 8 and "cooperative" not in _w7, _w7
+assert {"trust", "talk"} <= set(_w7), _w7
+_slate8 = _dm.build_associations(
+    _faint_lit, [], _faint_fields, {}, {}, {}, target=4,
+    grounded_of={w: True for _, w in _faint_lit},
+    task_fields={"business"},
+    act={w: a for a, w in _faint_lit},
+    book_only={"cooperative"})
+assert "cooperative" in [a["word"] for a in _slate8], _slate8
+_slate9 = _dm.build_associations(
+    _faint_lit, _faint_fill, _faint_fields, {}, {}, {}, target=8,
+    grounded_of={w: True for _, w in _faint_lit},
+    task_fields={"business"},
+    act={**{w: a for a, w in _faint_lit},
+         **{n["name"]: 0.3 for n in _faint_fill}},
+    book_only={"cooperative"}, multi_seed={"cooperative"})
+assert "cooperative" in [a["word"] for a in _slate9], _slate9
+print("faint book-leaf OK slate:", _w7)
 print("ALL OK")

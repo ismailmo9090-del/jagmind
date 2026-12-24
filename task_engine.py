@@ -362,6 +362,8 @@ def think_task_fast(mind, agent, task, gateway=None):
         grounded_of=grounded_of,task_fields=task_fields,
         field_bias=steering["field_bias"],act=act,weak=weak,
         book_only=book_only,
+        multi_seed={w for w, roots in seed_links.items()
+                    if len(roots) >= 2},
         exclude=framing | modifiers | set(words)
         | {w+"s" for w in words})
     root=deep_mind.problem_root(task,words,associations)

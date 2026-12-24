@@ -207,7 +207,7 @@ THREAT_WORDS = {"scared", "afraid", "fear", "anxiety", "anxious",
 def build_associations(lit, fill_nodes, field_of, rel_by_word,
                        paths, sem_from, target=12, grounded_of=None,
                        task_fields=None, field_bias=None, act=None,
-                       exclude=(), weak=(), book_only=()):
+                       exclude=(), weak=(), book_only=(), multi_seed=()):
     """8-12 diverse associations, each with relation + evidence."""
     out, per_field = [], {}
     # Book knowledge informs, lived memory leads. Corpus cliques
@@ -321,6 +321,14 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             continue
         if w in book_only and book_taken[0] >= book_cap:
             continue  # faint book words obey the same cap
+        if w in book_only and w not in multi_seed:
+            continue  # faint single-seed book leaf (cooperative
+            # at 0.16 via customer, live tea-shop slate) is not
+            # domain memory: it stacked a fourth business slot
+            # ahead of all lived fill. Faint LIVED domain words
+            # (irrigation/soil) and multi-seed book words (sense
+            # coherent across the task) keep faint priority;
+            # this leaf keeps only the last-resort tail.
         if grounded_of is not None and not grounded_of.get(w, False):
             continue
         why = (f"meaning close to '{sem_from[w]}' in lived "
