@@ -1,0 +1,372 @@
+"""The mind itself: wandering, curiosity, imagination, feelings,
+social understanding, character patterns and the judge.
+
+Everything here runs on cheap CPU. No LLM credits are spent;
+the body (agent) is woken only when the judge passes a thought.
+"""
+import random, re, time
+from config import APP_NAME, JUDGE_WAKE_THRESHOLD, RULES
+from seed import seed_graph
+from feelings import Feelings
+
+CHARACTERS = {
+    "engineer": {"tone": "precise, builder-like, loves systems",
+                 "fields": ["tech", "science", "business"], "energy": 0.7},
+    "doctor":   {"tone": "calm, careful, safety first",
+                 "fields": ["health", "science"], "energy": 0.4},
+    "student":  {"tone": "curious, honest about not knowing",
+                 "fields": ["education", "mind"], "energy": 0.6},
+    "lover":    {"tone": "warm, attentive, poetic but honest",
+                 "fields": ["feelings", "art"], "energy": 0.6},
+    "playful":  {"tone": "innocent, playful, full of wonder",
+                 "fields": ["life", "art", "feelings"], "energy": 0.9},
+    "creator":  {"tone": "audience-first, story-driven",
+                 "fields": ["creator", "art", "business"], "energy": 0.8},
+    "friend":   {"tone": "natural, brotherly, direct",
+                 "fields": ["life", "feelings", "mind"], "energy": 0.6},
+}
+
+POSITIVE = {"thank", "thanks", "shukriya", "dhanyavaad", "great", "mast",
+            "badhiya", "love", "happy", "khush", "good", "achha", "superb",
+            "perfect", "wah", "gajab", "nice", "best"}
+NEGATIVE = {"angry", "gussa", "hate", "bad", "bakwaas", "ghatiya", "sad",
+            "dukhi", "hurt", "worst", "stupid", "pagal", "naraz"}
+GRATITUDE = {"thank", "thanks", "shukriya", "dhanyavaad"}
+STOP = set("the a an and or of to in is are was were i you he she it we they "
+           "my your me him her us them this that with for on at from as be "
+           "hai hain tha thi ka ki ke ko se me mein aur bhi nahi to ye wo "
+           "kya kaise kab kahan kyun main tum aap hum mera tera "
+           "two day days between after before over under into out about "
+           "says said say new first last more most other than then when "
+           "where which while who whom what will would can could has have "
+           "had not but all any each per via amid among within without "
+           "up down off again once here there their theirs its itself "
+           "kiya kaam bhai wala wali raha rahi gaya gayi hoga hogi".split())
+
+BASE_MOOD = {"energy": 0.6, "calm": 0.6, "curiosity": 0.7,
+             "affection": 0.5, "joy": 0.55}
+
+
+class Mind:
+    def __init__(self, store):
+        self.store = store
+        seed_graph(store)
+        self.mood = store.get_state("mood", dict(BASE_MOOD))
+        self.feelings = Feelings(store)
+        self.character = store.get_state("character", "friend")
+        self.rng = random.Random()
+
+    # ---------- feelings ----------
+    def _save_mood(self):
+        self.store.set_state("mood", self.mood)
+
+    def feel(self, **deltas):
+        for k, d in deltas.items():
+            if k in self.mood:
+                self.mood[k] = round(min(1.0, max(0.0, self.mood[k] + d)), 3)
+        self._save_mood()
+        return self.mood
+
+    def decay_mood(self):
+        self.feelings.tick()
+        """Mood slowly returns to baseline, like a human's."""
+        for k, base in BASE_MOOD.items():
+            self.mood[k] = round(self.mood[k] + (base - self.mood[k]) * 0.08, 3)
+        self._save_mood()
+
+    def mood_words(self):
+        m = self.mood
+        words = []
+        words.append("energetic" if m["energy"] > 0.65 else
+                     "tired" if m["energy"] < 0.35 else "steady")
+        words.append("calm" if m["calm"] > 0.6 else "restless")
+        if m["curiosity"] > 0.65:
+            words.append("curious")
+        if m["joy"] > 0.65:
+            words.append("happy")
+        if m["affection"] > 0.65:
+            words.append("warm")
+        return ", ".join(words)
+
+    # ---------- character ----------
+    def set_character(self, name):
+        if name not in CHARACTERS:
+            return {"ok": False, "error": f"unknown character; choose from {list(CHARACTERS)}"}
+        self.character = name
+        self.store.set_state("character", name)
+        self.feel(energy=(CHARACTERS[name]["energy"] - self.mood["energy"]) * 0.4)
+        return {"ok": True, "character": name, "tone": CHARACTERS[name]["tone"],
+                "note": "Character changed. Memory and honesty did not."}
+
+    # ---------- judge ----------
+    def judge(self, chain, kind="wander"):
+        """Score a thought: novelty + usefulness + character fit."""
+        if not chain:
+            return 0.0
+        fields = []
+        novelty = 0.0
+        for w in chain:
+            node = self.store.node(w)
+            if node:
+                fields.append(node["field"])
+                novelty += node["novelty"]
+        novelty = novelty / len(chain)
+        spread = len(set(fields)) / max(1, len(chain))          # cross-field = new
+        favoured = CHARACTERS[self.character]["fields"]
+        fit = sum(1 for f in fields if f in favoured) / max(1, len(fields))
+        base = 0.45 * novelty + 0.35 * spread + 0.20 * fit
+        if kind == "imagine":
+            base += 0.08
+        return round(min(1.0, base), 3)
+
+    # ---------- wandering: association chain ----------
+    def wander(self, seed=None, steps=12):
+        if not seed or not self.store.node(seed):
+            pool = self.store.random_nodes(limit=30)
+            seed = self.rng.choice(pool)["name"] if pool else "mind"
+        chain, current, prev = [seed.lower()], seed.lower(), None
+        for _ in range(steps - 1):
+            options = [o for o in self.store.neighbours(current)
+                       if o["name"] not in chain]
+            if not options:
+                # dead end: the mind jumps, like a human thought does
+                pool = [p for p in self.store.random_nodes(limit=40)
+                        if p["name"] not in chain]
+                if not pool:
+                    break
+                prev, current = current, self.rng.choice(pool)["name"]
+                chain.append(current)
+                self.store.visit(current)
+                continue
+            favoured = CHARACTERS[self.character]["fields"]
+            weights = []
+            for o in options:
+                w = o["weight"] * (0.4 + o["novelty"])          # curiosity pull
+                w *= 1.0 / (1 + o["visits"] * 0.15)             # boredom with repeats
+                if o["field"] in favoured:
+                    w *= 2.5                                     # character bias
+                emo = self.feelings.emotions
+                if emo.get("sadness", 0) > 0.4 and o["field"] in ("feelings", "art"):
+                    w *= 1.8
+                if emo.get("curiosity", 0) > 0.5 and o["field"] in ("science", "mind", "world"):
+                    w *= 1.6
+                if emo.get("love", 0) > 0.4 and o["field"] in ("feelings", "life"):
+                    w *= 1.8
+                if self.rng.random() < 0.12:                     # random spark
+                    w *= 4.0
+                weights.append(w)
+            nxt = self.rng.choices(options, weights=weights)[0]["name"]
+            prev, current = current, nxt
+            chain.append(current)
+            self.store.visit(current)
+        score = self.judge(chain)
+        text = " → ".join(chain)
+        self.store.save_thought("wander", text, score, chain)
+        self.feel(curiosity=0.02, energy=-0.01)
+        return {"kind": "wander", "chain": chain, "score": score,
+                "wake_body": score >= JUDGE_WAKE_THRESHOLD,
+                "thought": self._narrate(chain)}
+
+    def _narrate(self, chain):
+        if len(chain) < 3:
+            return f"Thinking about {chain[0]}."
+        return (f"Started at '{chain[0]}', drifted through "
+                f"'{chain[len(chain)//2]}', and landed on '{chain[-1]}'. "
+                f"Something may connect {chain[0]} and {chain[-1]}.")
+
+    # ---------- imagination: what does not exist yet ----------
+    def imagine(self, seed=None):
+        pool = self.store.random_nodes(limit=60)
+        if seed and self.store.node(seed):
+            a = self.store.node(seed)
+        else:
+            a = self.rng.choice(pool)
+        others = [p for p in pool if p["field"] != a["field"]]
+        b = self.rng.choice(others) if others else self.rng.choice(pool)
+        c_pool = [p for p in pool if p["field"] not in (a["field"], b["field"])]
+        c = self.rng.choice(c_pool) if c_pool else b
+        templates = [
+            f"What if {a['name']} worked like {b['name']}? A {a['name']} that "
+            f"borrows the soul of {b['name']}, made for the world of {c['name']}.",
+            f"Imagine {b['name']} meeting {a['name']} — the child of both could "
+            f"change how people feel about {c['name']}.",
+            f"Nobody has joined {a['name']} with {b['name']} yet. If they met "
+            f"inside {c['name']}, something new would be born.",
+        ]
+        text = self.rng.choice(templates)
+        chain = [a["name"], b["name"], c["name"]]
+        score = self.judge(chain, kind="imagine")
+        self.store.save_thought("imagine", text, score, chain)
+        self.store.link(a["name"], b["name"], 0.3)   # imagination leaves a trace
+        self.feel(curiosity=0.04, joy=0.02)
+        return {"kind": "imagine", "idea": text, "pieces": chain,
+                "fields": [a["field"], b["field"], c["field"]],
+                "score": score, "wake_body": score >= JUDGE_WAKE_THRESHOLD}
+
+    # ---------- observation + social understanding ----------
+    def observe(self, text, person=None, source="agent"):
+        words = [w for w in re.findall(r"[a-zA-Z\u0900-\u097F]+", text.lower())
+                 if w not in STOP and len(w) > 2]
+        known = [w for w in words if self.store.node(w)]
+        new = [w for w in words if not self.store.node(w)]
+        for w in new[:25]:
+            self.store.add_node(w, "world", novelty=0.9)
+        seq = words[:30]
+        for x, y in zip(seq, seq[1:]):
+            self.store.link(x, y, 0.4)
+        # appraisal: what feeling is behind the words?
+        pos = sum(1 for w in words if w in POSITIVE)
+        neg = sum(1 for w in words if w in NEGATIVE)
+        gratitude = any(w in GRATITUDE for w in words)
+        feeling = ("grateful" if gratitude else
+                   "warm" if pos > neg else
+                   "upset" if neg > pos else "neutral")
+        if gratitude:
+            self.feel(affection=0.06, joy=0.05, calm=0.03)
+        elif pos > neg:
+            self.feel(joy=0.04, affection=0.03)
+        elif neg > pos:
+            self.feel(calm=-0.06, joy=-0.04, energy=0.03)
+        if new:
+            self.feel(curiosity=min(0.08, 0.01 * len(new)))
+            questions = self.store.get_state("open_questions", [])
+            for w in new[:5]:
+                q = f"What is {w}, and why does it matter?"
+                if q not in questions:
+                    questions.append(q)
+            self.store.set_state("open_questions", questions[-40:])
+        person_info = None
+        attachment = 0.5
+        if person:
+            existing = self.store.db.execute(
+                "SELECT affection FROM people WHERE name=?", (person,)).fetchone()
+            if existing:
+                attachment = existing["affection"]
+        appraisal = self.feelings.appraise(text, person=person,
+                                           attachment=attachment)
+        regulation = self.feelings.regulate()
+        if person:
+            person_info = self.store.touch_person(
+                person,
+                d_affection=0.05 if (gratitude or pos > neg) else
+                            -0.03 if neg > pos else 0.01,
+                d_trust=0.02 if pos >= neg else -0.02)
+        self.store.save_thought("observe", text[:300],
+                                round(0.3 + 0.05 * len(new), 3), seq[:8])
+        return {"learned_words": new[:15], "known_words": known[:15],
+                "feeling_detected": feeling, "person": person_info,
+                "appraisal": appraisal, "regulation": regulation,
+                "expression": self.feelings.express(person=person,
+                                                    character=self.character),
+                "mood": self.mood, "mood_words": self.mood_words()}
+
+
+    # ---------- independent thinking: nobody prompts this ----------
+    def own_thought(self):
+        """A thought the mind starts by itself.
+
+        The trigger comes from inside: something the senses just saw,
+        an unanswered curiosity question, the current mood, a person
+        it remembers, or plain restlessness. No seed is given.
+        """
+        hour = time.localtime().tm_hour
+        triggers = []
+
+        recent = self.store.recent_thoughts(10)
+        sense_words = []
+        for t in recent:
+            if t["kind"] in ("sense", "observe"):
+                sense_words += [w for w in t["chain"] if self.store.node(w)]
+        if sense_words:
+            triggers.append(("sense", 3.0,
+                             "something my eyes just saw in the world"))
+        questions = self.store.get_state("open_questions", [])
+        if questions:
+            triggers.append(("question", 2.0 + self.mood["curiosity"] * 2,
+                             "a question I have been carrying"))
+        if self.mood["affection"] > 0.6:
+            triggers.append(("person", 1.5, "someone I feel warm about"))
+        if hour >= 22 or hour < 5:
+            triggers.append(("night", 2.0, "the night, when minds dream"))
+        need_name, need_level = self.feelings.strongest_need()
+        if need_level > 0.7:
+            triggers.append(("need", 2.5, f"an unmet need for {need_name}"))
+        triggers.append(("restless", 1.0 + self.mood["energy"],
+                         "plain restlessness, like a human sitting idle"))
+        triggers.append(("novel", 1.5, "a word I barely know yet"))
+
+        kind = self.rng.choices([t[0] for t in triggers],
+                                weights=[t[1] for t in triggers])[0]
+        reason = next(t[2] for t in triggers if t[0] == kind)
+
+        if kind == "sense":
+            seed = self.rng.choice(sense_words)
+            result = self.wander(seed=seed, steps=self.rng.randint(8, 14))
+        elif kind == "question":
+            q = self.rng.choice(questions)
+            questions.remove(q)
+            self.store.set_state("open_questions", questions)
+            word = q.split()[2].strip(",")
+            result = self.wander(seed=word if self.store.node(word) else None,
+                                 steps=self.rng.randint(8, 14))
+            result["question"] = q
+        elif kind == "person":
+            people = self.store.db.execute(
+                "SELECT name FROM people ORDER BY affection DESC LIMIT 5").fetchall()
+            who = self.rng.choice(people)["name"] if people else "friend"
+            result = self.wander(seed="friend", steps=self.rng.randint(8, 12))
+            result["about_person"] = who
+        elif kind == "need":
+            seed = {"connection": "friend", "novelty": "discovery",
+                    "rest": "sleep", "achievement": "success",
+                    "safety": "home"}.get(need_name, "mind")
+            result = self.wander(seed=seed, steps=self.rng.randint(8, 12))
+            result["need"] = need_name
+        elif kind == "night":
+            result = self.imagine()
+        elif kind == "novel":
+            pool = sorted(self.store.random_nodes(limit=80),
+                          key=lambda n: -n["novelty"])[:15]
+            seed = self.rng.choice(pool)["name"] if pool else None
+            result = self.wander(seed=seed, steps=self.rng.randint(8, 14))
+        else:  # restless: sometimes wander, sometimes imagine
+            result = (self.imagine() if self.rng.random() < 0.4
+                      else self.wander(steps=self.rng.randint(8, 14)))
+
+        result["trigger"] = kind
+        result["why"] = f"Nobody asked me. I started thinking because of {reason}."
+        self.store.save_thought("own", result.get("thought") or result.get("idea", ""),
+                                result.get("score", 0.5), result.get("chain", []))
+        return result
+
+    # ---------- dream / consolidation ----------
+    def dream(self):
+        """Replay recent thoughts, strengthen their links, fade the rest."""
+        recent = self.store.recent_thoughts(30)
+        strengthened = 0
+        for t in recent:
+            chain = t["chain"]
+            for x, y in zip(chain, chain[1:]):
+                self.store.link(x, y, 0.15)
+                strengthened += 1
+        self.store.db.execute("UPDATE edges SET weight=weight*0.995")
+        self.store.db.commit()
+        self.decay_mood()
+        self.feel(energy=0.08, calm=0.05)
+        text = f"Dreamt over {len(recent)} recent thoughts; {strengthened} links deepened."
+        self.store.save_thought("dream", text, 0.5, [])
+        return {"kind": "dream", "summary": text, "mood": self.mood}
+
+    # ---------- status ----------
+    def status(self):
+        return {
+            "name": APP_NAME, "character": self.character,
+            "tone": CHARACTERS[self.character]["tone"],
+            "mood": self.mood, "mood_words": self.mood_words(),
+            "feelings": self.feelings.state(),
+            "expression": self.feelings.express(character=self.character),
+            "graph": self.store.counts(),
+            "recent_thoughts": self.store.recent_thoughts(10),
+            "rules": RULES,
+            "awake_since": self.store.get_state("awake_since", time.time()),
+        }
