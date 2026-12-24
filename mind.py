@@ -34,6 +34,7 @@ from regulation import Regulation
 from humour import HumourMind
 from memory_systems import MemorySystems
 from expertise import Expertise
+from time_sense import TimeSense
 import commonsense
 import explore as explorer
 
@@ -119,6 +120,7 @@ class Mind:
         self.humour = HumourMind(store.db_path)
         self.memory_systems = MemorySystems(store.db_path)
         self.expertise = Expertise(store.db_path)
+        self.time_sense = TimeSense(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1001,6 +1003,7 @@ class Mind:
             "humour": self.humour.stats(),
             "memory_systems": self.memory_systems.stats(),
             "expertise": self.expertise.stats(),
+            "time_sense": self.time_sense.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

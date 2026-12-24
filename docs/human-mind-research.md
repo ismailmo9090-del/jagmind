@@ -747,3 +747,19 @@ of competence); learned cue->action patterns with expectancy;
 recognition-primed path acts only with enough valid feedback,
 simulates first otherwise, diagnoses on expectancy violation.
 Test: difficulty adapted, RPD act/diagnose/simulate correct.
+
+## Round 27 (2026-12-24): time sense + prospective memory
+
+Research: prospective vs retrospective duration (Block); event
+boundaries segment time; focal cues retrieve intentions
+spontaneously, nonfocal need monitoring; clock-checking rises near
+deadline; discounting uses subjective delay, vivid future scenes
+reduce it.
+
+Implemented (`time_sense.py`, status `time_sense`): temporal marks
+from event boundaries, retrospective subjective duration from
+boundary density, prospective rate from attention/boredom/load,
+intentions firing by focal cue or due time (no refire), discounted
+value with scene-vividness reducing effective k.
+Test: eventful interval subjectively longer, focal intention fired
+once, vivid scene raised delayed value.
