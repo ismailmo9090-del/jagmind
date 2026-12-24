@@ -49,8 +49,19 @@ def think_task_fast(mind, agent, task, gateway=None):
     # episode purely through "low". They still reach problem_root
     # and appraisal via `words`; they just cannot seed activation.
     seeds=[w for w in words if w not in VERBS and is_concept(w)]
+    # Framing words seed weakly: "budget" inside a stated
+    # constraint ("low budget") describes HOW to solve, not WHAT
+    # the task is about. At full weight it lit customers/shop/
+    # earn and recalled tea-shop episodes for a farming task,
+    # because budget co-occurs with every shop task ever asked.
+    # The same word outside a constraint ("grow the budget")
+    # keeps full domain weight.
+    framing={w for c in deep_mind.constraint_phrases(task)
+             for w in c.split()}
+    def seed_weight(w):
+        return 0.3 if w in framing or w.rstrip("s") in framing else 1.0
     seeds=seeds+[w+"s" for w in seeds]
-    act={w:1.0 for w in seeds}
+    act={w:seed_weight(w) for w in seeds}
     paths={w:[w] for w in seeds}
     try:
         for hop in range(2):
@@ -78,11 +89,14 @@ def think_task_fast(mind, agent, task, gateway=None):
     # farm task. Graph spreading already seeds content-only.
     sem={}; sem_from={}
     for w in words:
-        if w in VERBS or not is_concept(w): continue
+        # framing words do not seed semantic search at all:
+        # budget's PPMI neighbours ARE the shop domain.
+        if w in VERBS or not is_concept(w) or w in framing: continue
         for nb in _timed(lambda w=w: store.semantic_neighbours(w,8),3,[]) or []:
             if not is_concept(nb["name"]): continue
-            if nb["similarity"]>sem.get(nb["name"],0):
-                sem[nb["name"]]=nb["similarity"]; sem_from[nb["name"]]=w
+            weighted=nb["similarity"]*seed_weight(w)
+            if weighted>sem.get(nb["name"],0):
+                sem[nb["name"]]=weighted; sem_from[nb["name"]]=w
     for name,sim in sem.items():
         f=field_of.get(name,"general")
         if is_junk(name,f): continue
@@ -128,7 +142,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         grounded_of=grounded_of,task_fields=task_fields,
         field_bias=steering["field_bias"],act=act)
     root=deep_mind.problem_root(task,words,associations)
-    memories=deep_mind.activated_memories(store,task,words,act)
+    memories=deep_mind.activated_memories(store,task,words,act,framing=framing)
     skeletons=deep_mind.idea_skeletons(task,words,root,associations,
                                        memories,rel_by_word,
                                        method_bias=steering["method_bias"])

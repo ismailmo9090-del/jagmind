@@ -36,17 +36,31 @@ def _clip(s, n):
     s = " ".join(str(s or "").split())
     return s if len(s) <= n else s[:n - 1].rstrip() + "…"
 
-def problem_root(task, words, associations):
+def constraint_phrases(task):
+    """Stated constraints, specific patterns first. "low budget"
+    was missed (only "budget 500"/"low cost" matched), so the mind
+    reported "none stated" for a task that stated its budget --
+    and budget then seeded activation at full domain weight."""
     low = task.lower()
     constraints = []
-    for pat in (r"budget\s*(?:of\s*)?[\d,]+", r"[\d,]+\s*(?:rupees|rs|inr|\$)",
+    for pat in (r"(?:almost\s+no|no|low|small|tight|limited|little|"
+                r"minimal|less|zero)\s+(?:budget|cost|money|effort|"
+                r"time|rent|capital|investment)",
+                r"budget\s*(?:of\s*)?[\d,]+",
+                r"[\d,]+\s*(?:rupees|rs|inr|\$)",
                 r"without\s+\w+(?:\s+\w+)?", r"no\s+\w+(?:\s+\w+)?",
-                r"(?:little|low|minimal|less)\s+(?:effort|time|cost|money)",
                 r"\bsmall\b", r"\bempty\b", r"\bdaily\b", r"\bfree\b"):
         for m in re.finditer(pat, low):
             c = m.group(0).strip()
-            if c not in constraints:
+            # skip phrases already inside a more specific match
+            # ("no budget" inside "almost no budget")
+            if c not in constraints and not any(
+                    c in kept for kept in constraints):
                 constraints.append(c)
+    return constraints
+
+def problem_root(task, words, associations):
+    constraints = constraint_phrases(task)
     inferred = not constraints
     if inferred:
         constraints = ["none stated; assume low cost, reversible first step"]
@@ -82,11 +96,17 @@ def problem_root(task, words, associations):
         "also_touches": needs[1:3],
     }
 
-def activated_memories(store, task, words, act, limit=3):
+def activated_memories(store, task, words, act, limit=3,
+                       framing=()):
     """Episodes lit by activation overlap, with why."""
     # Anchor rule: a memory is lit by a shared concept or by >=2
     # strongly activated associates, never by one generic bridge
     # word ("low/help/small" appear in every domain's episodes).
+    # Framing/constraint words ("budget" in a low-budget farm
+    # task) are weak anchors: alone they recalled tea-shop
+    # episodes for farming. A domain anchor, or framing plus
+    # >=2 strong associates, is required.
+    framing = set(framing) | {w + "s" for w in framing}
     anchors = {w for w in words if is_concept(w)}
     anchors |= {w + "s" for w in anchors}
     scored = []
@@ -96,10 +116,13 @@ def activated_memories(store, task, words, act, limit=3):
         ewords = set(e.get("words") or [])
         matched = [w for w in ewords if act.get(w, 0) > 0.05]
         direct = anchors & ewords
+        domain = direct - framing
         strong = [w for w in matched if act.get(w, 0) > 0.25]
-        if not direct and len(strong) < 2:
+        if not domain and len(strong) < 2:
             continue
-        score = sum(act[w] for w in matched) + 0.6 * len(direct)
+        score = (sum(act[w] for w in matched)
+                 + 0.6 * len(domain)
+                 + 0.15 * len(direct & framing))
         scored.append((score, matched, e))
     scored.sort(key=lambda x: -x[0])
     out, seen = [], set()

@@ -148,6 +148,40 @@ _tea = think_task_fast(_mx, "test",
 assert {"tea", "shop", "customers"} & \
     {a["word"] for a in _tea["inner_state"]["associations"]}
 print("modifier bridge OK exam:", _exw)
+# framing bridge: "budget" inside a stated constraint describes
+# HOW to solve, not WHAT the task is about. Live: a low-budget
+# farming task lit customers/shop/earn, recalled tea-shop
+# episodes, and reported constraints "none stated". Constraint
+# words seed weakly and anchor memories weakly; the same word
+# in its own domain task still works.
+from deep_mind import constraint_phrases
+assert constraint_phrases(
+    "help farmers reduce water waste with low budget") == ["low budget"]
+assert constraint_phrases(
+    "empty shop earn with almost no budget")[0] == "almost no budget"
+_mf = Mind(Store(tempfile.mktemp(suffix=".db")))
+for _t in ("grow a small tea shop with low budget and regular customers",
+           "tea shop customers return when welcome feels warm",
+           "warm welcome brings regular customers to a tea shop",
+           "rain water helps crops grow in farm soil",
+           "farmers save rain water for crops in dry season"):
+    think_task_fast(_mf, "test", _t)
+_farm = think_task_fast(
+    _mf, "test",
+    "help farmers reduce water waste in farming with low budget")
+_fw = [a["word"] for a in _farm["inner_state"]["associations"]]
+assert _farm["inner_state"]["problem_root"]["constraints"] == \
+    ["low budget"], _farm["inner_state"]["problem_root"]
+assert not _farm["inner_state"]["problem_root"]["constraints_inferred"]
+assert not ({"customers", "shop", "earn"} & set(_fw[:4])), _fw
+assert not any("tea shop" in m["gist"] for m in
+               _farm["inner_state"]["activated_memories"]), \
+    _farm["inner_state"]["activated_memories"]
+_tea2 = think_task_fast(
+    _mf, "test", "grow a tea shop with low budget and more customers")
+assert {"tea", "shop", "customers"} & \
+    {a["word"] for a in _tea2["inner_state"]["associations"]}
+print("framing bridge OK farm:", _fw)
 # support backfill migration: drop the column, reopen, counts return
 _path = _m2.store.db_path
 _m2.store.db.execute("ALTER TABLE nodes DROP COLUMN support")
