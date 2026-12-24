@@ -3752,3 +3752,37 @@ incentive dissociation kind0 delta 0.11 vs kind1 2.57; incidental head
 exactly neutral; error delta sign flip uninformative +0.288 vs
 informative -0.460; owner/contaminated head counts unchanged.
 203 Python files, /status 203 keys.
+
+## Round 191 — Confirmation / myside bias (confirmation_mind.py, confb_)
+
+Research: selective exposure meta d~0.36 heterogeneous and reversing
+when uncongenial information is more useful; identical-evidence
+evaluation r~0.245; backlash/polarization rare (Guess & Coppock);
+biased memory sign-unstable; debiasing partial. Central constraint is
+observational equivalence: differential updating is equally consistent
+with accuracy-seeking plus differing credibility priors, so episodes
+train only with blind-recorded evidence quality or swapped-congruence
+pairs. Audit: belief.py hard-codes a threat discount on con-evidence
+(flagged for deprecation, single-writer routing vs confb update head);
+bias.py has no congruence variable; dissonance/hindsight/optimism/
+dual-process/verify cover adjacent stages only.
+
+Implementation: blind quality insert-only and recorded before
+congruence is computed, no code path from agreement to quality,
+agreement never treated as truth; congruence identity c = dir *
+tanh(prior logodds), blind evaluation c_eff=0 by identity; five
+zero-start sign-free heads (exposure premium over structural
+diagnosticity/utility/cost difference, assimilation residual vs blind
+q, update gain deviation vs benchmark, recall residual, scrutiny
+residual), first eval per item only, owner episodes never train and
+owner rating exact, refuse codes owner/unidentifiable/repeat reported.
+Cold predictions exactly 0, exposure choice exactly sigmoid(structural
+D). No manipulation API; felt=False, descriptive_only=True.
+
+Test (fresh DBs): cold exact, exposure P=0.5 at equal structure;
+assimilation contrast 0.544 (+0.274/-0.270); update gain deviation
++0.365/-0.360; scrutiny sign reversed freely (-0.228/+0.225,
+incongruent scrutinised more); exposure premium 1.403 (P=0.803),
+alternating choices premium -0.010; null targets kept weights exactly
+0; owner and unidentifiable episodes bit-identical. 204 Python files,
+/status 204 keys.
