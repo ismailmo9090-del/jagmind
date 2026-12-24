@@ -1507,3 +1507,34 @@ Disparagement humour releases prejudice (prejudiced norm theory), so
 group-identity targets, known harm risk, and punching down are a hard gate
 zeroing willingness regardless of learned payoff. Never claims felt
 amusement.
+
+## Round 105 — Ambiguity / Knightian uncertainty, deeper (ambiguity.py)
+
+Ambiguity (no unique distribution) is distinct from risk. Perceived
+ambiguity (second-order spread) and ambiguity attitude are separate
+parameters. Attitude decomposes into pessimism and likelihood
+insensitivity, yielding the fourfold pattern: aversion for likely gains
+and unlikely losses, seeking for unlikely gains and likely losses.
+Competence modulates aversion (source preference) and reverses for losses;
+competence does not explain aversion away. Comparative ignorance: aversion
+is strongest when a clear alternative is salient in joint evaluation and
+diminishes in isolation (learned here, not hard-coded; identification is
+weak when spread/salience/experience are collinear). Other-knows and blame
+exposure amplify aversion; hedging complementarity has value; maxmin
+worst-case pull and smooth curvature are separate terms. Information
+avoidance: ambiguity-reduction VOI is distinct from risk VOI, and
+irreducible sources get ~zero ambiguity VOI. Aversion is acquired through
+lived experience, matching zero-start learning.
+
+Implemented: per-source second-order spread from lived estimates,
+competence from forecast Brier skill vs own base rate, learned shrink
+ratio for resolution; pairwise-logistic value features (pessimism,
+insensitivity, competence gain/loss split for identification, salience,
+other-knows, blame, hedge, curvature, worst-gap, experience) with L2 so
+separable data cannot send weights to infinity; source residual shrunk
+harder so features explain first; fresh mind premiums exactly 0 and
+value == mu; info_value with amb_reduction and learned avoidance head
+feeding foraging's debt. Tests: comparative-ignorance direction,
+competence gain preference + loss reversal, source preference, fourfold
+sign flip, reducible vs irreducible VOI, valence-driven avoidance,
+hedging premium, strategic other-knows penalty.
