@@ -1673,3 +1673,21 @@ charge depotentiation via SWS->REM sequence measured not assumed; gist
 gain and lure risk two outputs of one variable; insight links only between
 practised co-group traces under REM/edge (no practice, no link); nap = small
 stage shares, no special path. felt_sleep/dreaming_claimed False.
+
+## Round 114 — Person perception / impression formation (social_cognition.py)
+Continuum model: pooled base-rate + context impression (coarse pole, never
+group identity) vs individuating model weighted by motivation/load/
+inconsistency with learned adjustment; inconsistent behaviour under low
+individuation is subtyped as context exception instead of revising the
+global impression. Warmth/competence per individual from lived behaviour;
+updating diagnosticity from lived sign frequencies — rare sign weighs more,
+so negativity-for-warmth and positivity-for-competence emerge from base
+rates, never preset. Thin slices = low precision, wide interval, calibrated
+against outcomes not consensus. Spontaneous trait tags stored unmonitored
+unless goal+resources monitor them. Presentation discounted by per-audience
+learned credibility (gap is variance, not proof of lying). Mind perception
+agency/experience with anthropomorphism pull (cues/effectance/sociality)
+calibrated down by verified capability. Dehumanisation detector scrutiny-
+only, mutates nothing about the person. A second sleep-consolidation
+research stream arrived this round and was ignored as duplicate of Round
+113 (its continuity/sequence modulator ideas noted for future).

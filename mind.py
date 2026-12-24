@@ -121,6 +121,7 @@ from restoration import RestorationMind
 from self_compassion import SelfCompassionMind
 from mentalizing import MentalizingMind
 from consolidation_mind import ConsolidationMind
+from social_cognition import SocialCognitionMind
 import commonsense
 import explore as explorer
 
@@ -293,6 +294,7 @@ class Mind:
         self.self_compassion = SelfCompassionMind(store.db_path)
         self.mentalizing = MentalizingMind(store.db_path)
         self.consolidation = ConsolidationMind(store.db_path)
+        self.social_cognition = SocialCognitionMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1261,6 +1263,7 @@ class Mind:
             "self_compassion": self.self_compassion.stats(),
             "mentalizing": self.mentalizing.stats(),
             "consolidation": self.consolidation.stats(),
+            "social_cognition": self.social_cognition.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
