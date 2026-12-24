@@ -2379,3 +2379,24 @@ domain-bound 1.0 vs 0, sanction-only 0, directiveness 0.802>0.186,
 affected proximity inverse, dissent public 0.074<0.926 breadth
 0.931>0.053, minority flexible delayed 0.907>rigid 0.084, owner-locked
 resolve weight table unchanged. 164 files, /status 164 keys.
+
+## Round 152 — Sensation seeking / risk propensity (2026-12-24)
+Research: Zuckerman facets dissociable (ES vs TAS/DIS/BS), UPPS-P
+separates sensation seeking from urgency/premeditation; optimal-arousal
+physiology failed direct tests (phasic orienting only) so preference is
+a learned utility curve, never a claimed arousal level; DOSPERT
+risk-return decomposition benefit vs perceived risk vs domain attitude,
+domains moderately heterogeneous; propensity can differ while perception
+identical; peer stance not mere presence; developmental peak is
+context/opportunity dependent, no age/sex/genetic prior encoded.
+Implemented sensation_seeking.py (sseek_): stimulation gain from learned
+preferred-intensity curve (fitted from realised intensity x valence),
+global+domain zero-start weights, decomposition output (benefit/
+perception/stimulation/novelty/social/repetition/peer/propensity
+residual), facet readout from learned weights, profile None cold,
+owner harm/irreversible hard veto, safe substitutes can outbid danger.
+Test: cold p=0.5 exactly profile None; bid 2.069>-2.078 stim+nov 2.617;
+domain contrast 4.147>untrained 2.073>0; low-risk p 0.684>0.339 while
+stimulation contrast survives; mu learned 0.693, gain under-stimulated
+0.231>0.179, over-stimulated -0.021 sign flip; peer stance bids
+0.086>0.012>-0.062; veto exact. 165 files, /status 165 keys.
