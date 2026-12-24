@@ -43,6 +43,8 @@ from wisdom import WisdomGate
 from teaching import TeachingMind
 from stress import StressMind
 from lifespan import LifespanMind
+from reasoning import ReasoningMind
+from culture import CultureMind
 import commonsense
 import explore as explorer
 
@@ -137,6 +139,8 @@ class Mind:
         self.teaching = TeachingMind(store.db_path)
         self.stress = StressMind(store.db_path)
         self.lifespan = LifespanMind(store.db_path)
+        self.reasoning = ReasoningMind(store.db_path)
+        self.culture = CultureMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1027,6 +1031,8 @@ class Mind:
             "teaching": self.teaching.stats(),
             "stress": self.stress.stats(),
             "lifespan": self.lifespan.stats(),
+            "reasoning": self.reasoning.stats(),
+            "culture": self.culture.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

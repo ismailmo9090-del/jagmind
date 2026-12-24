@@ -872,3 +872,34 @@ Test: lived mind maturity 0.566 vs fresh 0; saturated region retrieval
 1.556 steps vs 4.0 new region but novel evidence 1.652 vs 1.0;
 horizon flip switched favoured goal meaning<->knowledge; positivity
 present free, zero in accuracy/load.
+
+## Round 36 — Reasoning + causal mind (2026-12-24)
+Mechanism: mental models not logic rules (Johnson-Laird) -- necessary
+= true in all premise-models; believability vs validity separate,
+conflict triggers deliberation (belief bias); Pearl ladder seeing /
+doing (graph surgery) / counterfactual (fix episode residuals);
+abduction ranks rival explanations defeasibly. Implemented
+(`reasoning.py`, status `reasoning`): empty-start causal graph learned
+by BIC structure search over lived episodes, interventional episodes
+weighted (break confounding), see/do/counterfactual queries,
+validity-believability conflict log, abductive rivals with posteriors.
+Test on renamed variables a/b/c: recovered exactly c->a, c->b, a->b;
+association effect 0.666 > intervention effect 0.512 > 0 (confounder
+inflation removed); counterfactual differed from population do;
+belief-bias conflict fired both directions.
+
+## Round 37 — Culture + norms (2026-12-24)
+Mechanism: norm != frequency (Bicchieri empirical vs normative
+expectations, compliance without endorsement); prestige (freely
+conferred) != dominance (coerced), only prestige/valued models
+internalise endorsement; tightness = measured sanction ecology
+(Gelfand), never a label; gossip discounted by learned reporter
+reliability; unsanctioned deviation loosens norms. Implemented
+(`culture.py`, status `culture`): separate empirical/normative Beta
+beliefs per action+context, sanction/approval learning weighted by
+reliability/prestige/closeness, deference kinds, gossip verification,
+public vs private score with pluralistic-ignorance flag. Test with
+nonsense tokens: same act scored opposite by context, tightness
+measured higher where sanctioned and fell after unsanctioned
+deviations, sage endorsement rose while bully coercion did not,
+unreliable gossip discounted.
