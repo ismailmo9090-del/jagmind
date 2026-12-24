@@ -17,6 +17,11 @@ from persistence import restore, save as _snap_save, start_autosave
 
 restore(_DB)
 store = Store()
+try:
+    from corpus import ingest as _ingest_corpus
+    _ingest_corpus(store)  # book knowledge, additive, once/version
+except Exception as _e:
+    print(f"[corpus] ingest skipped: {_e}")
 start_autosave(store.db_path, every=60)
 mind = Mind(store)
 gateway = Gateway(store.db)

@@ -5,3 +5,4 @@ server.log
 .venv/
 *.db-shm
 *.db-wal
+corpus_src/
