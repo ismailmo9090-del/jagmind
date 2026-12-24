@@ -2184,3 +2184,25 @@ harm/no-update resolutions; memory gain high 1.097 > incidental
 1.071 > low 1.005, gap widens after recall successes; horizon
 effect uncertainty topic +0.218 vs novelty topic -0.005.
 154 files, /status 154 keys.
+
+## Round 142 — Habit formation & automaticity deeper (automaticity.py)
+Lally asymptotic growth fitted per habit (amax, k individual; early
+reps gain most; time-to-95% from fitted k), Gardner automaticity not
+frequency. Context multipliers + first-exposure drop sensitivity
+estimated from observed switches (unmeasured when no curve fitted yet
+-- never fabricated); home-context return recovers (Bouton renewal).
+Lapse decay delta and recovery rate k_rec fitted from lived gaps
+(per-lapse deficit slopes), savings ratio learned; single-miss cost
+small because delta is fitted, not a grace rule. Daw reliability
+arbitration: habit precision from fit quality x context certainty vs
+goal uncertainty. Anchor stacking benefit and identity linkage are
+learned covariates; P(next miss) weights learned online.
+felt_effortlessness=False.
+Test: curve recovery amax 0.900 vs 0.596, k 0.078 vs 0.020,
+time-to-95 ordering, diminishing returns; sensitivity single-ctx
+0.599 > varied 0.0 (unmeasured cold), unseen-ctx predict 0.349 <
+home 0.869; lapse delta 0.041, k_rec 0.306 > k 0.078 (savings 3.9x),
+forecast reps gap14 7.0 > gap1 0; arbitration mature 0.999 > young
+0.987, goal uncertainty raises w, unseen ctx lowers w; anchor benefit
+0.65 stacked vs 0.0 control.
+155 files, /status 155 keys.
