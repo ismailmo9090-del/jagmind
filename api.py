@@ -162,9 +162,18 @@ def feelings():
             "expression": mind.feelings.express(character=mind.character)}
 
 
+_status_cache = {"ts": 0, "data": None}
+
 @app.get("/status")
 def status():
-    return mind.status()
+    # Full status walks 200+ modules; cache it so dashboard polling
+    # every 4s cannot blow the free-tier memory limit.
+    now = time.time()
+    if _status_cache["data"] is None or now - _status_cache["ts"] > 30:
+        _status_cache["data"] = mind.status()
+        _status_cache["ts"] = now
+        import gc; gc.collect()
+    return _status_cache["data"]
 
 
 @app.get("/life-story")

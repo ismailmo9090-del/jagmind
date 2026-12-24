@@ -157,7 +157,7 @@ function makeLabel(text){{
  sp.scale.set(34,8.5,1);return sp;
 }}
 async function loadGraph(){{
- const lim=Math.min(900,240+knownWords.size*2);
+ const lim=Math.min(400,240+knownWords.size);
  const g=await (await fetch('/graph?limit='+lim)).json();
  const totalNodes=g.total_nodes||g.nodes.length, totalEdges=g.total_edges||g.edges.length;
  growthTarget=Math.min(1.9,1+Math.log10(1+totalNodes)*0.32+Math.log10(1+totalEdges)*0.2);
