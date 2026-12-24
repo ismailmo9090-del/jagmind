@@ -33,3 +33,14 @@ pip install -r requirements.txt
 python main.py
 # open http://127.0.0.1:8765/dashboard
 ```
+
+## Permanent memory (Supabase)
+Without this, every redeploy wipes what the mind learned.
+1. Create a Supabase project (any name, e.g. jagmind).
+2. SQL Editor -> run `supabase_setup.sql` from this repo.
+3. Project Settings -> API: copy Project URL and service_role key.
+4. Render service -> Environment: set `SUPABASE_URL` and
+   `SUPABASE_SERVICE_KEY`. Never expose the service key publicly;
+   the table has RLS on with no public policies.
+5. Redeploy. Logs should show `[persistence] memory restored` on
+   later restarts and `[persistence] snapshot saved` every few minutes.

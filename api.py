@@ -13,7 +13,11 @@ from dashboard import dashboard_html
 from agent_gateway import Gateway, log_page
 from task_engine import think_task
 
+from persistence import restore, save as _snap_save, start_autosave
+from config import DB_PATH as _DB
+restore(_DB)
 store = Store()
+start_autosave(store.db_path)
 mind = Mind(store)
 gateway = Gateway(store.db_path)
 store.set_state("awake_since", time.time())
@@ -360,4 +364,6 @@ def agent_task(body: AgentTaskIn):
     """Main part: agent brings work, mind breaks it down, connects
     past data, searches the internet, dives deep, imagines, and
     hands back something new with a plan for the body."""
-    return think_task(mind, body.agent, body.task, gateway)
+    result = think_task(mind, body.agent, body.task, gateway)
+    _snap_save(store.db_path)
+    return result

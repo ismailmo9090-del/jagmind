@@ -1,0 +1,80 @@
+"""Permanent memory on Supabase.
+
+Render's filesystem is temporary: every redeploy wipes jagmind.db and
+the mind forgets everything it learned. This module keeps the whole
+SQLite memory as one snapshot row in Supabase Postgres:
+  - on startup: download the latest snapshot (if any) before the mind wakes
+  - every few minutes + after agent tasks: upload a fresh snapshot
+Uses only the standard library (urllib) against Supabase REST.
+Env: SUPABASE_URL, SUPABASE_SERVICE_KEY (service role, server-only).
+Table (see supabase_setup.sql): mind_snapshot(id int pk, data text,
+updated_at timestamptz). data is base64 of the SQLite file.
+"""
+import base64, json, os, sqlite3, threading, time, urllib.request
+
+URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
+KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
+ENABLED = bool(URL and KEY)
+_last_save = 0.0
+
+def _req(method, path, body=None):
+    req = urllib.request.Request(
+        URL + path, method=method,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={"apikey": KEY, "Authorization": f"Bearer {KEY}",
+                 "Content-Type": "application/json",
+                 "Prefer": "resolution=merge-duplicates"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        raw = r.read()
+        return json.loads(raw) if raw else None
+
+def restore(db_path):
+    """Download latest snapshot into db_path. Returns True if restored."""
+    if not ENABLED:
+        return False
+    try:
+        rows = _req("GET", "/rest/v1/mind_snapshot?id=eq.1&select=data")
+        if rows and rows[0].get("data"):
+            with open(db_path, "wb") as f:
+                f.write(base64.b64decode(rows[0]["data"]))
+            print("[persistence] memory restored from Supabase")
+            return True
+    except Exception as e:
+        print(f"[persistence] restore skipped: {e}")
+    return False
+
+def save(db_path, force=False):
+    """Upload a consistent snapshot. Throttled to once per 120s."""
+    global _last_save
+    if not ENABLED:
+        return False
+    now = time.time()
+    if not force and now - _last_save < 120:
+        return False
+    _last_save = now
+    def _do():
+        try:
+            tmp = db_path + ".snap"
+            src = sqlite3.connect(db_path, timeout=10)
+            dst = sqlite3.connect(tmp)
+            src.backup(dst); dst.close(); src.close()
+            with open(tmp, "rb") as f:
+                data = base64.b64encode(f.read()).decode()
+            os.remove(tmp)
+            _req("POST", "/rest/v1/mind_snapshot",
+                 {"id": 1, "data": data})
+            print(f"[persistence] snapshot saved ({len(data)//1024} KB)")
+        except Exception as e:
+            print(f"[persistence] save failed: {e}")
+    threading.Thread(target=_do, daemon=True).start()
+    return True
+
+def start_autosave(db_path, every=240):
+    if not ENABLED:
+        print("[persistence] Supabase not configured; memory is local only")
+        return
+    def loop():
+        while True:
+            time.sleep(every)
+            save(db_path, force=True)
+    threading.Thread(target=loop, daemon=True).start()
