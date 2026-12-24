@@ -2776,3 +2776,51 @@ satisfaction (-0.418) heads; facets separable (standards 0.965
 with alt_search exactly 0 vs alt_search 0.322 with lower
 standards); owner gate left weights and tau byte-identical. 179
 Python files, /status 179 keys.
+
+## Round 167 — Self-determination dynamics deeper
+
+Research: need satisfaction and frustration are distinct asymmetric
+channels — low support is not active thwarting (Vansteenkiste &
+Ryan 2013; Chen et al. 2015 cross-cultural, not moderated by stated
+need valuation); six support/thwart categories separable (Howard et
+al. 2024 meta-analysis); autonomy support complements structure
+rather than replacing it. Regulation continuum ordering holds but
+distances/profile matter (Howard, Gagne & Bureau 2017); external
+regulation is detrimental mainly without autonomous forms (Howard
+et al. 2016), so no RAI scalar is stored — raw vector plus total.
+Introjected avoidance vs approach split (Assor et al. 2009);
+amotivation has four reasons (Legault et al. 2006); causality
+orientations coexist (Hagger & Hamilton 2021); need crafting is
+proactive own-context management with a cost path; extrinsic
+aspiration relative centrality, not mere presence, carries the
+well-being cost (Bradshaw et al. 2023, 105 studies); vitality
+dissociates from happiness (Nix et al. 1999); balance at equal sum
+and daily fluctuation matter (Sheldon & Niemiec 2006; Reis et al.
+2000); relatedness mutuality is not belonging quantity. Audit:
+goals.py global traces with hardcoded effects, intrinsic.py preset
+bid coefficients and normalised shares losing total intensity.
+
+Implemented `sdt_dynamics.py` (`SdtDynamicsMind`, `sdt_*`): per-
+context sat/frust traces that co-occur, separate support/thwart
+inputs per need with low-support as its own feature, structure/
+chaos/rationale/choice/conditional-regard/involvement inputs,
+mutuality/respect/contact/belonging-deficit competing as
+predictors, raw 7-channel regulation vector with profile
+interaction and worth-contingency interactions, amotivation
+reasons, aspiration relative centrality recomputed across active
+goals, balance and within-person deviation features, orientation
+readout EMAs as moderators only, crafting yield/cost heads with
+own-context advisory choice, energy and happiness as separate
+heads, 23 zero-start heads global plus per-context. Owner-locked
+records teach nothing; owner instruction returned exactly.
+
+Test (fresh temp DB + API), all ten design checks: fresh deltas
+exactly 0; sat0 and frust0 both 0.72 simultaneously; thwarting
+distress 0.743 vs low-support-only 0.075 vs support -0.215 learned;
+balance denergy 0.413 vs imbalanced 0.159 at equal sum; regulation
+total 4 vs 0 preserved with rai None; introjected-avoidance
+distress 0.548 vs identified -0.064 at equal persistence ~0.50;
+aspiration centrality denergy -0.276 vs +0.394; crafting candidate
+ranked first (0.391 vs -0.063); owner gate exact with head norms
+unchanged; orientations 0.875 and 0.777 coexisting. 180 Python
+files, /status 180 keys.
