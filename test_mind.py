@@ -818,4 +818,17 @@ _w2 = [a["word"] for a in _slate2]
 assert _w2[:3] == ["crop", "irrigation", "soil"], _w2
 assert "groom" not in _w2, _w2  # visited book word never fills
 print("faint in-field + lived fill OK", _w2)
+_slate3 = _dm.build_associations(
+    [(0.9, "crop"), (0.6, "agriculture"), (0.3, "harvest"),
+     (0.12, "land")],
+    [{"name": "sleep", "field": "life", "support": 6, "visits": 3,
+      "connections": 8, "novelty": 0.2, "lived_support": 6,
+      "source": "lived"}],
+    {w: "nature" for w in ("crop", "agriculture", "harvest", "land")},
+    {}, {"land": ["crop", "land"]}, {}, target=5,
+    grounded_of={w: True for w in
+                 ("crop", "agriculture", "harvest", "land")},
+    task_fields={"nature"}, act={"land": 0.12})
+assert [a["word"] for a in _slate3][:4] == [
+    "crop", "agriculture", "harvest", "land"], _slate3
 print("ALL OK")

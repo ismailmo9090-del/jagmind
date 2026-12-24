@@ -322,6 +322,19 @@ def think_task_fast(mind, agent, task, gateway=None):
           if w not in SEED_WORDS
           and len(seed_links.get(w,()))<2
           and field_of.get(w,"general") not in task_fields}
+    # Derivational echo is not association: confidence lit
+    # confidential (book cluster, wrong sense) and the faint
+    # in-field pass slated it on an exam task. A long shared
+    # prefix with a task word is the same word family talking
+    # to itself, unless the word is everyday lexicon vocabulary.
+    def _prefix(a, b):
+        n = 0
+        for x, y in zip(a, b):
+            if x != y: break
+            n += 1
+        return n
+    weak |= {w for _, w in lit if w not in FIELD_LEXICON
+             and any(_prefix(w, t) >= 7 for t in words)}
     associations=deep_mind.build_associations(
         lit,graph["nodes"],field_of,rel_by_word,paths,sem_from,target=8,
         grounded_of=grounded_of,task_fields=task_fields,

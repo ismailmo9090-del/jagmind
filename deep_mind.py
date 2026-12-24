@@ -243,7 +243,10 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         if a < 0.08 or a >= 0.2 or w in weak:
             continue
         f = field_of.get(w, "general")
-        if f not in (task_fields or ()) or per_field.get(f, 0) >= 3:
+        # cap 5, not main-pass 3: three nature associates
+        # (crop/agriculture/harvest) must not force seed fill
+        # while land/field sit faintly lit in the same field.
+        if f not in (task_fields or ()) or per_field.get(f, 0) >= 5:
             continue
         if grounded_of is not None and not grounded_of.get(w, False):
             continue
