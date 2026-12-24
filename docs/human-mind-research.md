@@ -2320,3 +2320,21 @@ gain(0.05)=0.052 > gain(0.95)=0.031, allocation mid 4 > low 2 > high
 0, agenda value overrides; FOK partial 0.982 > familiarity 0.058,
 JOL still 0.5 (kind separation); bias +0.35 with AUC 1.0.
 161 files, /status 161 keys.
+
+## Round 149 — Helping process layer (helping.py)
+Five sequential stages as conditional probabilities (conjunction,
+bottleneck argmin; bystanders only as ambiguity/danger/known-competent
+interactions), two-sided cost ledger, motive groups with
+identifiability score (collinear history -> motive unknown, never
+"altruistic"), licensing observed/unobserved split, Hamilton r*b-c
+learned sign, norm-activation interaction. Mode choice dependency- vs
+autonomy-oriented outcome heads (other/autonomy/threat), completeness
+x centrality threat learned. Chain credit decays per decision;
+exhaustion/exposure/satisfaction separate accumulators; scope alpha
+zero-start. Gates: deceptive/harm refuse, consent blocks direct
+modes, owner veto, coerced excluded from motive learning.
+Test: stage2 clear 0.923 > blocked 0.072 bottleneck differs; tool
+mode score 1.50 > complete -0.46 high centrality, gap shrinks low;
+identifiability varied 0.173 > collinear 0.0; chain 1.0 -> 0.59 decay;
+scope value equal fresh, alpha 0.90 after choices; gates hold.
+162 files, /status 162 keys.
