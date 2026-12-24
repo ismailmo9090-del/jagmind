@@ -70,20 +70,19 @@ class Mind:
         d=self.homeo.deficits(); top=self.homeo.top_need()
         cur=self.predictor.curiosity()
         acts=["wander","blend","explore","reflect","social","imagine"]
+        reflect_need=max(["safety","calm","grief"],key=lambda k:d.get(k,0))
         need_of={"explore":"seek","social":"care","imagine":"play",
-                 "reflect":"calm","wander":"rage","blend":"grief"}
+                 "reflect":reflect_need,"wander":"rage","blend":"grief"}
         # safety bid rides on reflect via goal relevance below
         bids=[]
         for a in acts:
             need=need_of[a]
             b={"name":a,"need":need,
                "prediction_error":self.surprise_level,
-               "goal_relevance":min(1,d.get(need,0)*3+(.5 if need==top else 0)),
+               "goal_relevance":min(1,d.get(need,0)*3+(.2 if need==top else 0)),
                "emotional_intensity":min(1,d.get(need,0)*3),
-               "novelty":min(1,d.get("seek",0)*2+self.rng.uniform(0,.2)),
+               "novelty":min(1,d.get(need,0)*2+self.rng.uniform(0,.25)),
                "somatic_bias":self.store.marker_bias(seed_words or [a])}
-            if cur["mode"]=="bored" and a=="explore":
-                b["goal_relevance"]=1.0; b["novelty"]=1.0
             if a=="reflect":
                 b["goal_relevance"]=max(b["goal_relevance"],min(1,d.get("safety",0)*3))
             bids.append(b)
@@ -153,7 +152,7 @@ class Mind:
                 for a,b in zip(thought["chain"],thought["chain"][1:]):
                     self.store.link(a,b,.05 if emitted else .01)
                 self.recent_chains=(self.recent_chains+[thought["chain"]])[-20:]
-            self.homeo.serve(need,.16 if emitted else .06)
+            self.homeo.serve(need,.09 if emitted else .03)
             # rotate a small serve so no need starves unnoticed in logs
             self.need_served[need]=self.need_served.get(need,0)+1
             phases.append("LEARN")

@@ -6,7 +6,7 @@ ACTIVITY={"seek":"explore","safety":"reflect","play":"imagine",
 class Homeostasis:
     BASE={"seek":.55,"safety":.7,"play":.5,"care":.5,"calm":.6,"rage":.35,"grief":.35}
     # needs are satisfaction levels; rage/grief satisfaction = resolved
-    DRIFT={"seek":.012,"safety":.004,"play":.01,"care":.008,"calm":.006,"rage":.005,"grief":.005}
+    DRIFT={"seek":.006,"safety":.004,"play":.01,"care":.008,"calm":.006,"rage":.005,"grief":.005}
     def __init__(self):
         self.v=dict(self.BASE); self.emotions={}; self.weights={k:1.0 for k in NEEDS}
         self.served={k:0 for k in NEEDS}
