@@ -3820,3 +3820,36 @@ ease weight 0.0003 (no spurious ease); phi=0 prediction equals
 pre-estimate after training; owner exact and unpaired episode refused
 unidentifiable with weights unchanged. 205 Python files, /status 205
 keys.
+
+## Round 193 — Metacognitive skill-assessment error (dunning_kruger_mind.py, dk_)
+
+Research: descriptive pattern replicates trivially, metacognitive
+interpretation contested and small where artifact-resistant tests find
+it (Krueger & Mueller regression/BTA removal; Gignac & Zajenkowski
+nothing on artifact-resistant tests; Dunkel minimal ~1% variance;
+Jansen Bayesian prior-shrinkage plus some genuine insensitivity).
+Regressing error S-Y on contemporaneous Y manufactures the pattern by
+identity. Audit: metamemory, self-efficacy, impostor, bias, expertise,
+skill modules cover adjacent quantities; none regresses assessment
+error on independently measured skill or contains an artifact control.
+
+Implementation: excess-over-artifact estimator — error regressed on
+lagged independent skill estimate (Cov=0 under null), constant absorbs
+better-than-average, prior features absorb shrinkage, bound-room
+absorbs floor/ceiling; naive contemporaneous slope reported only as
+labelled artifact-prone diagnostic. Six zero-start sign-free heads
+(absolute/relative/peer error, item resolution, feedback update,
+other-resolution), cold error exactly 0, no quartile labels, no
+confidence-peak curve, aggregate descriptive only, never a label or
+diagnosis about anyone. Sequence enforced; owner episodes never train,
+owner value exact. artifact_null_audit simulates unbiased-noisy,
+BTA-only and insensitivity assessors through the same training path
+deterministically. felt_confidence=False, diagnosis_claimed=False.
+
+Test (fresh DB): cold exact all heads; null world naive quartile gap
+0.070 (artifact present in raw data) but lag contrast 0.005 (not
+manufactured); BTA-only const 0.079 detected with contrast 0.009 (not
+misread as DK); insensitivity contrast 0.181; DK stream through public
+API contrast 0.131, lag slope -0.56; item-resolution gradient
+0.437 to 0.662; owner/order episodes untrained, weights unchanged.
+206 Python files, /status 206 keys.
