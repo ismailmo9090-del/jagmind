@@ -73,7 +73,7 @@ for _f, _ws in {
                 "lonely shame proud guilt jealous calm joy love trust "
                 "care hope grief joy",
     "life": "home house family families child children food hunger "
-            "sleep rest people talk listen daily morning night safety play life",
+            "sleep rest people talk listen morning night safety play life",
     "mind": "curiosity wonder imagine dream dreams remember memory "
             "think thinking idea ideas mind attention focus wonder "
             "invention inventions innovation innovations concept concepts",
@@ -108,7 +108,8 @@ NON_CONCEPT = set(
     "important different available possible certain sure ready able "
     "early late recent current whole single several "
     "many much few every each any some such own other "
-    "careful curious asking repairs waste save saves saved".split())
+    "careful curious asking repairs waste save saves saved "
+    "honest dishonest kind cruel polite rude proud humble brave".split())
 
 def is_concept(word):
     """Associates/idea material must be concepts, not glue verbs or
@@ -244,6 +245,24 @@ def extract_relations(text):
             a, b = m.group(1), m.group(2)
             if a == b or a in _STOP or b in _STOP:
                 continue
+            if not is_concept(a):
+                # "asking questions like..." / "when supply ... but
+                # demand": anchor on the concept the glue word
+                # introduces, else drop -- never store glue endpoints.
+                nxt = re.search(r"[a-z][a-z-]{2,}", low[m.end(1):])
+                a = nxt.group(0) if nxt else a
+                if not is_concept(a) or a in _STOP:
+                    continue
+            if not is_concept(b):
+                # "people ... so friends feel safe" / "--cause--> keep
+                # promises": the arrow lands on the concept the verb/
+                # adjective modifies, or it is dropped, never stored
+                # with a glue endpoint a skeleton would borrow.
+                nxt = re.search(r"[a-z][a-z-]{2,}",
+                                low[m.end(2):])
+                b = nxt.group(0) if nxt else b
+                if not is_concept(b) or b == a or b in _STOP:
+                    continue
             if (a, rel, b) in seen:
                 continue
             seen.add((a, rel, b))

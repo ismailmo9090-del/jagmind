@@ -248,7 +248,10 @@ def warnings(store, task, words, skeletons):
         out.append("no red flags; still test small before scaling")
     return out[:4]
 
-# structure each field lends to a problem (transfer frames)
+# Weak prior only: used, and labelled as a prior, when an associate
+# has no lived relation/memory structure of its own to transfer.
+# Presenting this hand-written sentence as "the borrowed structure"
+# for every word of a field was template thought with swapped words.
 FIELD_FRAME = {
     "life": "a daily rhythm people already live by; attach to an existing habit, not a new one",
     "feelings": "a recognition loop; people return where they are known, thanked and remembered",
@@ -289,6 +292,63 @@ def _scores(strength, field, grounded, need_match):
             "score": round(.35 * novelty + .4 * usefulness +
                            .25 * coherence, 3)}
 
+def _lived_structure(w, field, rels, mem):
+    """(structure_text, source) transferred from THIS word's lived
+    relations/memory, not its field label. Relation operators are
+    structural (cause/similar/opposite/part/property, direction
+    matters); the content -- which concepts, which arrow -- is the
+    mind's own. No lived structure -> labelled weak field prior."""
+    usable, seen = [], set()
+    for r in rels or []:
+        a, rel, b = r.get("a"), r.get("rel"), r.get("b")
+        if w not in (a, b) or (a, rel, b) in seen:
+            continue
+        if not (is_concept(a) and is_concept(b)):
+            continue  # pre-gate junk endpoints in old memory
+        seen.add((a, rel, b)); usable.append((a, rel, b))
+        if len(usable) >= 2:
+            break
+    if usable:
+        parts = []
+        for a, rel, b in usable:
+            other = b if a == w else a
+            if rel == "cause" and a == w:
+                parts.append(f"lived arrow '{w}' leads to '{b}': "
+                             f"stage '{w}' so '{b}' follows")
+            elif rel == "cause":
+                parts.append(f"lived arrow '{a}' leads to '{w}': "
+                             f"build the '{a}'-like trigger first")
+            elif rel == "similar":
+                parts.append(f"'{w}' is lived as like '{other}': "
+                             f"copy what already works for '{other}'")
+            elif rel == "opposite":
+                parts.append(f"'{w}' is lived against '{other}': "
+                             f"remove the '{other}' side, visibly")
+            elif rel == "part":
+                parts.append(f"'{w}' lives inside '{other}': embed "
+                             f"it in the larger '{other}' routine")
+            elif rel == "property":
+                parts.append(f"'{w}' lived with '{other}': make "
+                             f"'{other}' the visible proof")
+            else:
+                parts.append(f"lived link '{a}' --{rel}--> '{b}'")
+        return "; ".join(parts), "relation"
+    if mem:
+        return (f"lived episode pattern: \"{mem['gist'][:80]}\"; "
+                f"repeat that pattern, not just the word"), "memory"
+    return (f"no lived structure for '{w}' yet; weak {field} prior "
+            f"only: {FIELD_FRAME.get(field, FIELD_FRAME['general'])}"), \
+        "field-prior"
+
+def _has_structure(w, rel_by_word, memories):
+    rels = rel_by_word.get(w) or []
+    if any(w in (r.get("a"), r.get("b"))
+           and is_concept(r.get("a", "")) and is_concept(r.get("b", ""))
+           for r in rels):
+        return True
+    return any(w in m["gist"].lower() for m in memories)
+
+
 def idea_skeletons(task, words, root, associations, memories,
                    rel_by_word):
     who = _beneficiary(words)
@@ -297,7 +357,10 @@ def idea_skeletons(task, words, root, associations, memories,
     out = []
     # 1) bisociation: transfer remote structure onto the task
     used_fields = set()
-    for a in sorted(associations, key=lambda x: -x["strength"]):
+    for a in sorted(associations,
+                    key=lambda x: (not _has_structure(
+                        x["word"], rel_by_word, memories),
+                        -x["strength"])):
         if len(out) >= 2:
             break
         if a["field"] in used_fields or a["word"] in ADJ:
@@ -308,17 +371,20 @@ def idea_skeletons(task, words, root, associations, memories,
         w, f = a["word"], a["field"]
         rels = rel_by_word.get(w) or []
         mem = next((m for m in memories if w in m["gist"].lower()), None)
+        structure, source = _lived_structure(w, f, rels, mem)
         evidence = (f"{rels[0]['a']} --{rels[0]['rel']}--> {rels[0]['b']}"
-                    if rels else
-                    (f"memory: {mem['gist'][:70]}" if mem else a["why"]))
+                    if source == "relation" else
+                    (f"memory: {mem['gist'][:70]}"
+                     if source == "memory" else a["why"]))
         out.append({
             "method": "bisociation",
             "core_concept": f"Make '{w}' ({f}) the engine, not '{root['object']}'",
             "mechanism": _clip(
-                f"Borrow the {f} structure: {FIELD_FRAME.get(f, FIELD_FRAME['general'])}. "
-                f"Here: build the offer around '{w}' so {who} get {need} "
-                f"every cycle, inside constraint '{constraint}'; the "
-                f"{root['object']} becomes the stage, '{w}' is why they act.", 165),
+                f"Transfer: {structure}. Here: build around '{w}' so "
+                f"{who} get {need} every cycle, inside constraint "
+                f"'{constraint}'; the {root['object']} is the stage, "
+                f"'{w}' is why they act.", 190),
+            "structure_source": source,
             "who_it_serves": who,
             "why_it_works": _clip(
                 f"Causal chain: {evidence}; that feeds {need}; people "
@@ -326,7 +392,7 @@ def idea_skeletons(task, words, root, associations, memories,
                 f"happens as a side effect, not by pushing.", 130),
             "first_step": f"One-cycle test, 5 {who}; measure returns/yes; stay inside '{constraint}'.",
             "risk": "Second cycle drops = novelty, not mechanism; strengthen loop.",
-            **_scores(a["strength"], f, bool(rels or mem),
+            **_scores(a["strength"], f, source != "field-prior",
                       1.0 if NEED_OF.get(w) == need else 0.4),
             "provenance_words": words + [w],
             "provenance_links": [[t, w] for t in words[:3]],
@@ -374,16 +440,30 @@ def idea_skeletons(task, words, root, associations, memories,
     })
     # 4) recombination of two distant associates
     if len(associations) >= 2:
-        ranked = sorted(associations, key=lambda x: -x["strength"])
-        a, b = ranked[0], ranked[-1]
+        ranked = sorted(associations,
+                        key=lambda x: (not _has_structure(
+                            x["word"], rel_by_word, memories),
+                            -x["strength"]))
+        a = ranked[0]
+        b = next((x for x in reversed(ranked)
+                  if x["word"] != a["word"]
+                  and x["field"] != a["field"]), ranked[-1])
+        def _struct(x):
+            mem = next((m for m in memories
+                        if x["word"] in m["gist"].lower()), None)
+            return _lived_structure(x["word"], x["field"],
+                                    rel_by_word.get(x["word"]) or [],
+                                    mem)
+        sa, src_a = _struct(a); sb, src_b = _struct(b)
         out.append({
             "method": "recombination",
             "core_concept": f"'{a['word']}' x '{b['word']}': two loops, one offer",
             "mechanism": _clip(
-                f"Combine {a['field']} structure ({FIELD_FRAME.get(a['field'], '')}) "
-                f"with {b['field']} structure ({FIELD_FRAME.get(b['field'], '')}): "
-                f"'{a['word']}' brings {who} in, '{b['word']}' gives them a "
-                f"reason to return, inside '{constraint}'.", 170),
+                f"Combine [{sa}] with [{sb}]: '{a['word']}' brings "
+                f"{who} in, '{b['word']}' gives them a reason to "
+                f"return, inside '{constraint}'.", 210),
+            "structure_source": (src_a if src_a == src_b else
+                                 f"{src_a}+{src_b}"),
             "who_it_serves": who,
             "why_it_works": (f"Attraction without return dies; return "
                              f"without attraction starves. Together they "
@@ -391,7 +471,7 @@ def idea_skeletons(task, words, root, associations, memories,
             "first_step": f"Prototype both loops on paper; test the return loop first with 5 {who}.",
             "risk": "Two loops can confuse; keep one visible promise.",
             **_scores((a["strength"] + b["strength"]) / 2, a["field"],
-                      False, 0.6),
+                      "field-prior" not in (src_a, src_b), 0.6),
             "provenance_words": words + [a["word"], b["word"]],
             "provenance_links": [[t, a["word"]] for t in words[:2]] +
                                 [[a["word"], b["word"]]],

@@ -208,4 +208,39 @@ for _t in ("chai tastes warm with milk", "people drink chai daily",
     _m6.observe(_t, source="agent")
 assert _m6.store.node("chai")["field"] != "name", _m6.store.node("chai")
 print("proper names OK", _aw6)
+# skeleton structure is lived, not the hand-written field sentence:
+# relation/memory content transfers; no structure = labelled prior.
+# Adjective lexicon words (daily/honest) are not concepts; relation
+# endpoints must be concepts too.
+assert not is_concept("daily") and not is_concept("honest")
+assert extract_relations("people keep promises so friends feel safe") == [] or all(
+    is_concept(a) and is_concept(b) for a, _, b, _ in
+    extract_relations("people keep promises so friends feel safe"))
+from deep_mind import idea_skeletons, FIELD_FRAME
+_root = {"object": "shop", "action": "get",
+         "constraints": ["little effort"],
+         "real_need_underneath": "belonging"}
+_assoc = [{"word": "trust", "field": "feelings", "strength": 0.9,
+           "why": "lit"},
+          {"word": "rain", "field": "nature", "strength": 0.8,
+           "why": "lit"},
+          {"word": "music", "field": "art", "strength": 0.7,
+           "why": "lit"}]
+_rels = {"trust": [{"a": "promises", "rel": "cause", "b": "trust"}],
+         "rain": [{"a": "rain", "rel": "cause", "b": "crops"}]}
+_sk = idea_skeletons("get customers", ["customers"], _root, _assoc,
+                     [], _rels)
+_bi = [x for x in _sk if x["method"] == "bisociation"]
+assert _bi and all(x["structure_source"] == "relation" for x in _bi), _bi
+assert any("promises" in x["mechanism"] for x in _bi), _bi
+assert not any(FIELD_FRAME["feelings"] in x["mechanism"] or
+               FIELD_FRAME["nature"] in x["mechanism"] for x in _bi), _bi
+_sk2 = idea_skeletons("get customers", ["customers"], _root, _assoc,
+                      [], {})
+_bi2 = [x for x in _sk2 if x["method"] == "bisociation"]
+assert _bi2 and all(x["structure_source"] == "field-prior"
+                    and "weak" in x["mechanism"]
+                    and "prior" in x["mechanism"] for x in _bi2), _bi2
+assert max(x["score"] for x in _bi) > max(x["score"] for x in _bi2)
+print("lived skeleton structure OK", [x["mechanism"][:70] for x in _bi])
 print("ALL OK")
