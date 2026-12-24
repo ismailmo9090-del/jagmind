@@ -479,3 +479,24 @@ gates, provenance stored, failures let go.
 
 Test: river/money frames with shared flow/bank structure produced
 emergent inferences and were retained; live ticks pass.
+
+## Round 12 (2026-12-24): biases + dual process
+
+Research: default-intervention dual process (Evans & Stanovich);
+availability, anchoring, confirmation, base-rate neglect, bias
+blind spot (Pronin). Awareness debiasing barely works; structural
+methods do: consider-the-opposite, decision journals, personalised
+feedback (Morewedge), natural frequencies (Gigerenzer), Brier
+calibration (Tetlock).
+
+Implemented (`bias.py`, status `bias_profile`): decision journal
+logging fast confidence with provenance features (recency,
+vividness, anchor, habit strength, affect, one-sided evidence,
+base-rate gap) — no bias labels taught; outcomes update online
+coefficients of the mind's own residual distortions (clamped,
+decaying); correct() shrinks confidence for a context and flags
+when a slow check is needed; Brier score tracked.
+
+Test: 200 lived decisions where vividness inflated confidence
+taught a negative vividness coefficient; correction pulled 0.90
+confidence down and flagged slow check.

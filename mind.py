@@ -20,6 +20,7 @@ from play import PlayDevelopment
 from agent_control import AgentControl
 from social import SocialMind
 from blend import Blender
+from bias import BiasMonitor
 import commonsense
 import explore as explorer
 
@@ -91,6 +92,7 @@ class Mind:
         self.agent_control = AgentControl(store.db_path)
         self.social = SocialMind(store.db_path)
         self.blender = Blender(store.db_path)
+        self.bias = BiasMonitor(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -914,6 +916,7 @@ class Mind:
             "agent_control": self.agent_control.stats(),
             "social": self.social.stats(),
             "creativity": self.blender.stats(),
+            "bias_profile": self.bias.profile(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
