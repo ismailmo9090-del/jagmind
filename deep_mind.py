@@ -1091,8 +1091,29 @@ def _failure_causes(words, root, associations, rel_by_word,
                 aseen.add(ev); arrows.append(r)
     arrows.sort(key=lambda r: (_REL_TIER[rel_source(r)],
                                -_STRUCTURE_RANK.get(r["rel"], 1.0)))
-    mech = next((r for r in arrows
-                 if _STRUCTURE_RANK.get(r["rel"], 1.0) >= 1.5), None)
+    # "Pushing harder, not changing the structure" needs a
+    # mechanism arrow. Rank 1.5 is composition/analogy: a book
+    # bend --part--> road or market --similar--> marketplace is
+    # placement/taxonomy, and dressing it as the structure to
+    # change is template filler with a citation. Book arrows
+    # must reach mechanism rank (>=2: cause/block/require/use/
+    # capability/goal); a lived/request composition arrow was
+    # actually experienced, so changing that composition is a
+    # real structural move and still qualifies. Cause arrows
+    # are held back for the repeat-loop tail below when any
+    # other mechanism exists -- the two tails should not
+    # compete for the same arrow and starve the loop.
+    def _is_mechanism(r):
+        rank = _STRUCTURE_RANK.get(r["rel"], 1.0)
+        return rank >= 2.0 or (rank >= 1.5
+                               and rel_source(r) != "book-relation"
+                               and r["rel"] != "similar")
+    mech_pool = sorted((r for r in arrows if _is_mechanism(r)),
+                       key=lambda r: (r["rel"] == "cause",
+                                      -_STRUCTURE_RANK.get(
+                                          r["rel"], 1.0),
+                                      _REL_TIER[rel_source(r)]))
+    mech = mech_pool[0] if mech_pool else None
     if mech:
         ev = f"{mech['a']} --{mech['rel']}--> {mech['b']}"
         cited.add(ev)
@@ -1212,13 +1233,27 @@ def _relax_grounding(kind, associations, rel_by_word, memories,
                        "; ".join(f"{p} --part--> {whole}"
                                  for p in pieces))
     if kind == "resource":
+        # Idle capacity is what a thing is used for / where it
+        # sits / what it is part of. A prerequisite is the
+        # opposite of idle -- road --requires--> surface does
+        # not make surface borrowable capacity, and claiming it
+        # also starved the inversion mechanism tail of its arrow.
         for r in rels:
-            if r["rel"] in ("requires", "used-for", "location",
-                            "part"):
-                cap = r["b"] if r["a"] in names else r["a"]
-                via = r["a"] if cap == r["b"] else r["b"]
-                return hit(r, [cap, via],
-                           f"{r['a']} --{r['rel']}--> {r['b']}")
+            if r["rel"] not in ("used-for", "location", "part"):
+                continue
+            # Direction decides what could be idle: the place a
+            # thing sits / the whole it belongs to can hold spare
+            # capacity; the thing sitting there / a part of the
+            # associate cannot (bend --part--> road does not make
+            # bend idle capacity). A tool used for the associate
+            # can be idle, so used-for works both ways.
+            if r["rel"] in ("location", "part") \
+                    and r["a"] not in names:
+                continue
+            cap = r["b"] if r["a"] in names else r["a"]
+            via = r["a"] if cap == r["b"] else r["b"]
+            return hit(r, [cap, via],
+                       f"{r['a']} --{r['rel']}--> {r['b']}")
     if names:
         # Associates themselves are the material: parts to rank
         # (time), pieces to start with (difficulty), branches to

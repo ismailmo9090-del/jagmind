@@ -737,6 +737,43 @@ assert any("spending tomorrow evenly across 'trust'" in c["label"]
            and c["source"] == "structural-prior"
            for c in _inv_time_wall["failure_causes"]), _inv_time_wall
 print("inversion wall+carrier OK", _wlabels, "|", _clabels)
+# pushing tail needs a mechanism arrow: a book part/similar link
+# is placement, not structure to change -- it stays an honest
+# prior. A book requires arrow qualifies, cause is reserved
+# for the repeat-loop tail, lived composition still qualifies.
+_inv_place = [x for x in idea_skeletons(
+    "get customers", ["customers"], _root_wall, _assoc_wall, [],
+    {"road": [{"a": "bend", "rel": "part", "b": "road",
+               "evidence": "conceptnet:part"},
+              {"a": "road", "rel": "similar", "b": "street",
+               "evidence": "wordnet:similar"}]})
+    if x["method"] == "inversion"][0]
+_plabels = [c["label"] for c in _inv_place["failure_causes"]]
+assert any(l.startswith("pushing") and "bend" not in l
+           and "street" not in l for l in _plabels), _plabels
+_push_place = [c for c in _inv_place["failure_causes"]
+               if c["label"].startswith("pushing")][0]
+assert _push_place["source"] == "structural-prior", _push_place
+_inv_mech = [x for x in idea_skeletons(
+    "get customers", ["customers"], _root_wall, _assoc_wall, [],
+    {"road": [{"a": "bend", "rel": "part", "b": "road",
+               "evidence": "conceptnet:part"},
+              {"a": "road", "rel": "cause", "b": "travelers",
+               "evidence": "conceptnet:cause"},
+              {"a": "road", "rel": "requires", "b": "surface",
+               "evidence": "conceptnet:requires"}]})
+    if x["method"] == "inversion"][0]
+_mlabels = [c["label"] for c in _inv_mech["failure_causes"]]
+assert any("'road' -> 'surface'" in l for l in _mlabels), _mlabels
+assert any("no 'travelers' loop" in l for l in _mlabels), _mlabels
+_inv_lived_part = [x for x in idea_skeletons(
+    "get customers", ["customers"], _root_wall, _assoc_wall, [],
+    {"road": [{"a": "bend", "rel": "part", "b": "road"}]})
+    if x["method"] == "inversion"][0]
+assert any("'bend' -> 'road'" in c["label"]
+           for c in _inv_lived_part["failure_causes"]), \
+    _inv_lived_part
+print("inversion pushing mechanism OK", _plabels, "|", _mlabels)
 # failure memory must be domain-anchored: one stray chain word
 # (associate, hub, or diluted in a long chain) is not relevance.
 _ms = Store(tempfile.mktemp(suffix=".db"))
