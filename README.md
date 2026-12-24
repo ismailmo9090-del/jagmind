@@ -27,7 +27,7 @@ API docs: http://127.0.0.1:8765/docs
 |---|---|
 | `POST /connect` | Agent introduces itself (name, role, field, character); the mind fits itself to that agent |
 | `POST /observe` | Tell the mind what happened; it learns words, feelings, people |
-| `GET /think?seed=charger` | Association chain from a seed word |
+| `GET /own-thought` | A thought the mind starts by itself |
 | `GET /imagine` | A new idea from pieces that never met |
 | `POST /character` | Switch character pattern (memory and honesty stay) |
 | `POST /feedback` | Did the thought work? The mind learns either way |
@@ -55,3 +55,11 @@ The owner's instruction always stands above the mind.
 
 Free web services sleep after inactivity, so a 24x7 mind needs a
 small paid worker. SQLite then becomes Postgres; nothing else changes.
+
+
+## Independence rule
+
+Examples the owner gives while explaining an idea are explanations,
+never seed content. The mind must think independently: from what
+its senses see, its own curiosity, feelings and memory — not from
+examples pasted into its code.

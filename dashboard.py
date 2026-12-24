@@ -78,13 +78,13 @@ padding:12px 14px;font-size:14.5px;line-height:1.6;margin-top:10px;display:none}
    Bigger node = thought about more. Lines = memory links.</div>
    <div class="legend" id="legend"></div>
    <div style="margin-top:12px">
-    <input id="search" placeholder="Search a word… e.g. charger">
+    <input id="search" placeholder="Search a word it knows…">
     <button onclick="searchWord()">Find in network</button>
    </div>
   </div>
   <div class="panel">
    <h2>Ask its memory — “have you seen this? where?”</h2>
-   <input id="recallq" placeholder="e.g. charger" style="width:62%">
+   <input id="recallq" placeholder="What do you remember seeing?" style="width:62%">
    <button onclick="askRecall()">Recall</button>
    <div class="answer" id="recallout"></div>
   </div>

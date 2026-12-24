@@ -204,7 +204,7 @@ class Store:
                 for r in rows]
 
     def recall(self, query, limit=8):
-        """'Have you seen a charger where that was written?' -> episodes."""
+        """Recall episodes matching a query: seen where, and when."""
         terms = [t for t in query.lower().split() if len(t) > 2]
         hits = []
         for r in self.db.execute(

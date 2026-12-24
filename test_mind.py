@@ -12,8 +12,8 @@ from senses import run_sense
 mind = Mind(Store("test.db"))
 print("== graph seeded:", mind.store.counts())
 
-print("\n== 1. WANDER from 'charger' (the original chain)")
-r = mind.wander(seed="charger", steps=14)
+print("\n== 1. INDEPENDENT THOUGHT (no seed, no example given)")
+r = mind.own_thought()
 print("  ", " → ".join(r["chain"]))
 print("   judge score:", r["score"], "| wake body:", r["wake_body"])
 assert len(r["chain"]) >= 8

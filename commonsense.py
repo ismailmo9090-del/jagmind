@@ -16,7 +16,6 @@ both alive:
 CAUSES = {
     "rain": "roads get wet, people carry umbrellas, farms drink",
     "fever": "body needs rest, water, and a doctor if it stays",
-    "charger": "battery fills, phone wakes up",
     "exam": "stress rises, revision helps, sleep matters",
     "anger": "words get sharp; cooling down first prevents regret",
     "thank": "gratitude grows the relationship",

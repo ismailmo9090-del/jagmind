@@ -6,10 +6,9 @@ The graph grows from here through senses, observation and feedback.
 
 SEED = {
     # everyday life / creator
-    "charger": ("life", ["phone", "battery", "electricity", "travel"]),
-    "phone": ("life", ["app", "camera", "internet", "friends", "charger"]),
+    "phone": ("life", ["app", "camera", "internet", "friends"]),
     "app": ("tech", ["phone", "coding", "startup", "users", "design"]),
-    "battery": ("life", ["charger", "energy", "solar"]),
+    "battery": ("life", ["energy", "solar", "phone"]),
     "rain": ("nature", ["weather", "umbrella", "chai", "roads", "farm"]),
     "chai": ("life", ["rain", "friends", "morning", "conversation"]),
     "shop": ("business", ["market", "customers", "money", "road"]),
@@ -70,7 +69,7 @@ SEED = {
     "weather": ("nature", ["rain", "sun", "farm", "news"]),
     "sun": ("nature", ["solar", "morning", "energy", "sky"]),
     "solar": ("nature", ["sun", "battery", "electricity", "future"]),
-    "electricity": ("tech", ["charger", "computer", "solar", "light"]),
+    "electricity": ("tech", ["computer", "solar", "light"]),
     "farm": ("nature", ["rain", "weather", "food", "village"]),
     "cricket": ("sport", ["play", "india", "stadium", "friends"]),
     "india": ("world", ["cricket", "people", "festival", "future"]),
