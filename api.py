@@ -368,30 +368,47 @@ class AgentTaskIn(BaseModel):
     agent: str = "agent"
     task: str
 
+_jobs = {}
+_job_seq = [0]
+
+@app.get("/agent/result")
+def agent_result(job: int = 0):
+    j = _jobs.get(job)
+    if not j:
+        return {"error": "unknown job", "jobs": list(_jobs)[-5:]}
+    return j
+
 @app.get("/agent/task")
-def agent_task_get(agent: str = "agent", task: str = ""):
+def agent_task_get(agent: str = "agent", task: str = "", wait: int = 0):
     """GET version: many agents (Sarvam etc.) can only fetch GET.
     Same mind, same thinking, reachable by a plain URL."""
     if not task:
         return {"error": "task query parameter required",
                 "example": "/agent/task?agent=Sarvam&task=your+task+here"}
+    # Async by default: agents with short fetch timeouts (Sarvam)
+    # get a job id instantly, mind thinks in background, agent
+    # polls /agent/result?job=N until status=done.
     import threading as _th
-    box = {}
+    _job_seq[0] += 1
+    job_id = _job_seq[0]
+    _jobs[job_id] = {"job": job_id, "status": "thinking",
+                     "agent": agent, "task": task,
+                     "feelings": mind.feelings.express() if hasattr(
+                         mind, "feelings") else "",
+                     "poll": f"/agent/result?job={job_id}"}
     def _run():
         try:
-            box["r"] = think_task(mind, agent, task, gateway)
+            r = think_task(mind, agent, task, gateway)
+            r["job"] = job_id; r["status"] = "done"
+            _jobs[job_id] = r
         except Exception as e:
-            box["r"] = {"error": str(e)}
-    t = _th.Thread(target=_run, daemon=True); t.start(); t.join(45)
-    if "r" not in box:
-        return {"agent": agent, "task": task,
-                "mind_says": "I am still thinking deeply; check "
-                             "/agent/log in a minute for my steps, "
-                             "or ask again.",
-                "feelings": mind.feelings.express() if hasattr(
-                    mind, "feelings") else ""}
-    _snap_save(store.db_path)
-    return box["r"]
+            _jobs[job_id] = {"job": job_id, "status": "error",
+                             "error": str(e)}
+        _snap_save(store.db_path)
+    t = _th.Thread(target=_run, daemon=True); t.start()
+    if wait:
+        t.join(min(wait, 50))
+    return _jobs[job_id]
 
 @app.get("/agent/report")
 def agent_report_get(agent: str = "agent", power: str = "",
