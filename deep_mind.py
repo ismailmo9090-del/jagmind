@@ -618,9 +618,140 @@ def _has_structure(w, rel_by_word, memories):
         return True
     return _lived_mem(memories, w) is not None
 
+# Outcomes a lived arrow can point at that count as failure here.
+# Generic on purpose (harm vocabulary, not domain answers).
+BAD_OUTCOMES = THREAT_WORDS | {
+    "waste", "loss", "debt", "boredom", "loneliness", "failure",
+    "fail", "damage", "harm", "stress", "confusion", "delay",
+    "waiting", "dropout"}
+
+def _failure_causes(words, root, associations, rel_by_word,
+                    failures, who, constraint, need):
+    """Inversion causes earned from evidence, worst first.
+
+    Inversion was the same five hand-written causes and the same
+    core concept on every task, scored grounded=True by fiat --
+    template thought, exactly what bisociation was fixed for.
+    Now: lived failure markers first, then lived arrows into bad
+    outcomes (cause) and protective arrows whose loss reopens the
+    bad outcome (opposite = prevents/reduces), then structural
+    causes named by this task's constraint kind / need / object,
+    labelled as priors. No evidence -> honest structural-prior."""
+    out, seen = [], set()
+    def add(label, cause, removal, source, evidence=""):
+        if label in seen or len(out) >= 5:
+            return
+        seen.add(label)
+        out.append({"label": label, "cause": cause,
+                    "removal": removal, "source": source,
+                    "evidence": evidence})
+    for m in failures or []:
+        thought = _clip(m.get("thought", ""), 70)
+        if thought:
+            add("the failed pattern",
+                f"repeat the pattern that already failed: "
+                f"\"{thought}\"",
+                "break that exact pattern first; change one "
+                "named element and re-measure",
+                "failure-memory", thought)
+    # lived arrows touching task words / associates
+    focus = list(words) + [a["word"] for a in associations]
+    rels, rseen = [], set()
+    for w in focus:
+        for r in rel_by_word.get(w) or []:
+            key = (r.get("a"), r.get("rel"), r.get("b"))
+            if key not in rseen and is_concept(r.get("a", "")) \
+                    and is_concept(r.get("b", "")):
+                rseen.add(key); rels.append(r)
+    for r in rels:  # harmful arrow: a leads to a bad outcome
+        if r["rel"] == "cause" and r["b"] in BAD_OUTCOMES:
+            add(f"{r['a']} -> {r['b']}",
+                f"let '{r['a']}' keep producing '{r['b']}'",
+                f"cut the '{r['a']}' -> '{r['b']}' arrow at its "
+                f"cheapest point",
+                "relation", f"{r['a']} --cause--> {r['b']}")
+    for r in rels:  # protective arrow: losing a reopens b
+        if r["rel"] == "opposite" and r["b"] in BAD_OUTCOMES:
+            add(f"losing {r['a']}",
+                f"drop '{r['a']}', so '{r['b']}' returns",
+                f"protect '{r['a']}' first; it is the lived "
+                f"guard against '{r['b']}'",
+                "relation", f"{r['a']} --opposite--> {r['b']}")
+    # structural priors, specific to this task's wall/need/object
+    kind = constraint_kind((root.get("constraints") or [""])[0]
+                           if not root.get("constraints_inferred")
+                           else "none stated")
+    wall = {
+        "time": (f"spending {constraint} evenly",
+                 f"give {constraint} to low-payoff parts first "
+                 f"and rush the rest",
+                 "rank by payoff per minute; park the rest openly"),
+        "uncertainty": (f"one bet on {constraint}",
+                        f"bet everything on one outcome of "
+                        f"'{constraint}'",
+                        "split into branches that pay either way; "
+                        "buy the cheapest hedge"),
+        "difficulty": (f"the whole {constraint} at once",
+                       f"attack '{constraint}' whole, hardest "
+                       f"part first, with no small win",
+                       "split until the first piece cannot fail"),
+        "resource": (f"owning past {constraint}",
+                     f"own everything upfront and let cost creep "
+                     f"past '{constraint}'",
+                     "borrow idle capacity; cap cost in writing"),
+        "inferred": ("committing before evidence",
+                     "commit money, time or name before any "
+                     "reversible test",
+                     "run the smallest reversible test first"),
+    }[kind]
+    add(wall[0], wall[1], wall[2], "structural-prior")
+    add(f"ignoring {need}",
+        f"serve the surface '{root['object']}' and ignore the "
+        f"{need} need {who} actually have",
+        f"serve {need} first; let '{root['object']}' be the stage",
+        "structural-prior")
+    add(f"pushing {root['object']} harder",
+        f"push '{root['object']}' harder instead of changing "
+        f"the structure around it",
+        "change one structural element, not the pressure",
+        "structural-prior")
+    add("one-time novelty",
+        "rely on one-time novelty with no repeat loop",
+        "build the second-cycle reason before the first launch",
+        "structural-prior")
+    return out
+
+def _bisociation_core(w, f, rels, source, root, who):
+    """Core concept named by the transferred structure itself,
+    not 'Make X the engine' for every associate. Priors keep the
+    plain form; their mechanism already labels them weak."""
+    if source == "relation":
+        for r in rels or []:
+            a, rel, b = r.get("a"), r.get("rel"), r.get("b")
+            if w not in (a, b) or not (is_concept(a)
+                                       and is_concept(b)):
+                continue
+            other = b if a == w else a
+            if rel == "cause" and a == w:
+                return f"Stage '{w}' so '{b}' follows for {who}"
+            if rel == "cause":
+                return f"Build the '{a}' trigger so '{w}' follows"
+            if rel == "similar":
+                return (f"Borrow what works for '{other}' to "
+                        f"move '{w}'")
+            if rel == "opposite":
+                return f"Use '{w}' against '{other}'"
+            if rel == "part":
+                return f"Embed '{w}' inside the '{other}' routine"
+            if rel == "property":
+                return f"Make '{other}' the visible proof of '{w}'"
+    if source == "memory":
+        return f"Repeat the lived '{w}' pattern for {who}"
+    return f"Make '{w}' ({f}) the engine, not '{root['object']}'"
+
 
 def idea_skeletons(task, words, root, associations, memories,
-                   rel_by_word, method_bias=None):
+                   rel_by_word, method_bias=None, failures=None):
     who = _beneficiary(words)
     constraint = constraint_label(root)
     need = root["real_need_underneath"]
@@ -650,7 +781,8 @@ def idea_skeletons(task, words, root, associations, memories,
                      if source == "memory" else a["why"]))
         out.append({
             "method": "bisociation",
-            "core_concept": f"Make '{w}' ({f}) the engine, not '{root['object']}'",
+            "core_concept": _bisociation_core(w, f, rels, source,
+                                              root, who),
             "mechanism": _clip(
                 f"Transfer: {structure}. Here: build around '{w}' so "
                 f"{who} get {need} every cycle, inside constraint "
@@ -669,27 +801,45 @@ def idea_skeletons(task, words, root, associations, memories,
             "provenance_words": words + [w],
             "provenance_links": [[t, w] for t in words[:3]],
         })
-    # 2) inversion: named failure causes, removed one by one
-    causes = [f"ignoring the {need} need underneath",
-              f"pushing '{root['object']}' harder instead of changing structure",
-              "one-time novelty with no repeat loop",
-              f"letting cost/effort creep past '{constraint}'",
-              "no trust marker, so nobody risks the first step"]
+    # 2) inversion: failure causes earned from evidence (lived
+    # failure markers / arrows first, labelled structural priors
+    # after), removed worst-first. Core names the worst cause, so
+    # different tasks invert different things.
+    causes = _failure_causes(words, root, associations,
+                             rel_by_word, failures, who,
+                             constraint, need)
+    lived = [c for c in causes if c["source"] != "structural-prior"]
+    inv_source = ("failure-memory" if any(
+        c["source"] == "failure-memory" for c in causes)
+        else "relation" if lived else "structural-prior")
+    worst = causes[0]
     out.append({
         "method": "inversion",
-        "core_concept": "Guarantee failure, then remove each cause",
+        "core_concept": (f"Remove '{worst['label']}' first "
+                         f"for {who}"),
         "mechanism": _clip(
-            "Failure recipe: " + "; ".join(causes) +
-            ". Mechanism is the exact opposite of each, in order: serve "
-            f"{need} first, change structure not pressure, build a repeat "
-            "loop, cap cost, add a trust marker.", 165),
+            "Failure recipe: " +
+            "; ".join(c["cause"] for c in causes) +
+            ". Removal order: " +
+            "; ".join(c["removal"] for c in causes) + ".", 300),
+        "structure_source": inv_source,
+        "failure_causes": causes,
         "who_it_serves": who,
-        "why_it_works": (f"Each named cause blocks {need}; removing the "
-                         f"worst one unblocks action by {who} without "
-                         f"new resources."),
-        "first_step": "Audit against the 5 causes; fix worst one, re-measure.",
-        "risk": "Changing all five hides which mattered.",
-        **_scores(0.35, "general", True, 0.6),
+        "why_it_works": (
+            (f"Lived evidence names '{worst['label']}' "
+             f"({worst['evidence']}); removing it unblocks "
+             f"{need} for {who} without new resources."
+             if lived else
+             f"No lived failure evidence yet; these are "
+             f"structural priors for a '{constraint}' wall. "
+             f"Removing '{worst['label']}' is the cheapest "
+             f"test of whether {need} is really blocked there.")),
+        "first_step": (f"Fix '{worst['label']}' only; re-measure "
+                       f"before touching the next cause."),
+        "risk": "Changing all causes at once hides which mattered.",
+        **_scores(0.55 if inv_source == "failure-memory"
+                  else 0.45 if lived else 0.3,
+                  "general", bool(lived), 0.6),
         "provenance_words": words, "provenance_links": [],
     })
     # 3) constraint-relax: the move depends on the kind of wall.
@@ -806,4 +956,18 @@ def idea_skeletons(task, words, root, associations, memories,
         sk["feeling_fit"] = fit
         sk["score"] = round(max(0.0, min(1.0, sk["score"] + fit)), 3)
     out.sort(key=lambda s: -s["score"])
-    return out[:4]
+    # Method diversity is the point of skeletons: an honest
+    # structural-prior inversion now scores below two bisociations
+    # and vanished from the slate entirely. Keep the best of each
+    # method, fill remaining slots by score, rank selected by score.
+    picked, methods = [], set()
+    for sk in out:
+        if sk["method"] not in methods:
+            picked.append(sk); methods.add(sk["method"])
+    for sk in out:
+        if len(picked) >= 4:
+            break
+        if sk not in picked:
+            picked.append(sk)
+    picked.sort(key=lambda s: -s["score"])
+    return picked[:4]

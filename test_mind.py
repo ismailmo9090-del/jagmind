@@ -475,6 +475,56 @@ assert _bi2 and all(x["structure_source"] == "field-prior"
                     and "prior" in x["mechanism"] for x in _bi2), _bi2
 assert max(x["score"] for x in _bi) > max(x["score"] for x in _bi2)
 print("lived skeleton structure OK", [x["mechanism"][:70] for x in _bi])
+# inversion causes are earned, not the same five hand-written
+# causes + identical core on every task, scored grounded by fiat.
+_inv_prior = [x for x in _sk2 if x["method"] == "inversion"][0]
+assert _inv_prior["structure_source"] == "structural-prior", _inv_prior
+assert "little effort" in _inv_prior["mechanism"], _inv_prior
+assert "Guarantee failure" not in _inv_prior["core_concept"]
+_root_time = dict(_root, object="exam", action="help",
+                  constraints=["tomorrow"],
+                  real_need_underneath="safety")
+_inv_time = [x for x in idea_skeletons(
+    "help student", ["student"], _root_time, _assoc, [], {})
+    if x["method"] == "inversion"][0]
+assert _inv_time["core_concept"] != _inv_prior["core_concept"], \
+    (_inv_time, _inv_prior)
+assert "tomorrow" in _inv_time["core_concept"] or \
+    "tomorrow" in _inv_time["mechanism"], _inv_time
+# lived protective arrow (practice prevents fear) outranks priors
+# and is cited; bisociation core names its structure, not a frame.
+_rels_inv = {"practice": [{"a": "practice", "rel": "opposite",
+                           "b": "fear"}],
+             "trust": [{"a": "promises", "rel": "cause",
+                        "b": "trust"}]}
+_assoc_inv = [{"word": "practice", "field": "education",
+               "strength": 0.9, "why": "lit"}] + _assoc
+_sk_inv = idea_skeletons("help student", ["student"], _root_time,
+                         _assoc_inv, [], _rels_inv)
+_inv_live = [x for x in _sk_inv if x["method"] == "inversion"][0]
+assert _inv_live["structure_source"] == "relation", _inv_live
+assert "losing practice" in _inv_live["core_concept"], _inv_live
+assert _inv_live["failure_causes"][0]["evidence"] == \
+    "practice --opposite--> fear", _inv_live
+assert _inv_live["score"] > _inv_time["score"], \
+    (_inv_live, _inv_time)
+assert any(("against" in x["core_concept"]
+            or "trigger" in x["core_concept"])
+           and "the engine" not in x["core_concept"]
+           for x in _sk_inv if x["method"] == "bisociation"), _sk_inv
+# lived failure marker beats relation/prior causes
+_inv_fail = [x for x in idea_skeletons(
+    "get customers", ["customers"], _root, _assoc, [], _rels,
+    failures=[{"thought": "coupons brought crowds who never "
+               "returned", "outcome": -1.0}])
+    if x["method"] == "inversion"][0]
+assert _inv_fail["structure_source"] == "failure-memory", _inv_fail
+assert "coupons brought crowds" in _inv_fail["mechanism"], _inv_fail
+# method diversity survives honest prior scoring
+assert {x["method"] for x in _sk2} >= \
+    {"bisociation", "inversion", "constraint-relax"}, _sk2
+print("inversion evidence OK", _inv_live["core_concept"], "|",
+      _inv_prior["core_concept"])
 # closed-class function words are grammar, not concepts: "does" was a
 # live associate. They must not be concepts, nodes, or learned words.
 from predict import words_of as _words_of

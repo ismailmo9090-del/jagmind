@@ -343,9 +343,17 @@ def think_task_fast(mind, agent, task, gateway=None):
         | {w+"s" for w in words})
     root=deep_mind.problem_root(task,words,associations)
     memories=deep_mind.activated_memories(store,task,words,act,framing=framing)
+    # lived failures touching this task feed inversion: without
+    # them it inverted the same hand-written causes every time.
+    try:
+        failures=store.negative_markers(
+            words+[a["word"] for a in associations],limit=2)
+    except Exception:
+        failures=[]
     skeletons=deep_mind.idea_skeletons(task,words,root,associations,
                                        memories,rel_by_word,
-                                       method_bias=steering["method_bias"])
+                                       method_bias=steering["method_bias"],
+                                       failures=failures)
     feelings_deep=deep_mind.feelings_deep(mind,root,words,
                                           appraisal,steering)
     warns=deep_mind.warnings(store,task,words,skeletons)
