@@ -93,4 +93,29 @@ _m2.store.db.execute("ALTER TABLE nodes DROP COLUMN support")
 _m2.store.db.commit()
 assert Store(_path).node("tea")["support"] == 3
 print("task learning OK", _bw, "| unrelated:", _cw)
+# field inference: domain words leave "general" via lexicon +
+# context propagation, so frames/diversity/bisociation can differ;
+# inference alone never grounds a one-off word; news stays world.
+from meaning import infer_fields, is_grounded
+assert infer_fields(["tea", "shop", "customers"])["tea"] == "business"
+assert infer_fields(["quokka", "rain"])["quokka"] == "general"  # 1 vote
+assert infer_fields(["market", "students"], base_field="world") == \
+    {"market": "world", "students": "world"}
+_m3 = Mind(Store(tempfile.mktemp(suffix=".db")))
+_m3.store.add_node("tea", field="general")  # pre-existing general node
+_r = think_task_fast(_m3, "test",
+                     "how can a small tea shop get more customers")
+assert _m3.store.node("tea")["field"] == "business"  # upgraded
+assert _m3.store.node("shop")["field"] == "business"
+assert _r["learned"]["fields"].get("shop") == "business"
+assert not is_grounded("shop", "business", support=1, visits=0,
+                       connections=0)
+think_task_fast(_m3, "test", "tea shop customers return when welcome warm")
+_r3 = think_task_fast(_m3, "test",
+                      "warm welcome brings regular customers to a tea shop")
+_fields3 = {a["field"] for a in _r3["inner_state"]["associations"]}
+assert "business" in _fields3 and len(_fields3) >= 3, _fields3
+assert all("(general)" not in c for c in _r3["candidates"]), \
+    _r3["candidates"]
+print("field inference OK", sorted(_fields3), _r3["candidates"][:2])
 print("ALL OK")

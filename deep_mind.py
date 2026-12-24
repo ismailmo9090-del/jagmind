@@ -113,7 +113,8 @@ def activated_memories(store, task, words, act, limit=3):
 META = {"variation","example","test","bench","sample"}
 
 def build_associations(lit, fill_nodes, field_of, rel_by_word,
-                       paths, sem_from, target=12, grounded_of=None):
+                       paths, sem_from, target=12, grounded_of=None,
+                       task_fields=None):
     """8-12 diverse associations, each with relation + evidence."""
     out, per_field = [], {}
     def add(word, field, strength, why):
@@ -152,7 +153,12 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
     # deterministic jitter seeded by the lit words so different
     # tasks draw different distant associates.
     import hashlib
-    lit_fields = {field_of.get(w, "general") for _, w in lit}
+    # The task's own fields count as lit: a tea-shop task IS business
+    # even when its domain words are task words (excluded from lit),
+    # so grounded business memory may fill; an exam task's fields do
+    # not include business, so shop stays contamination there.
+    lit_fields = {field_of.get(w, "general") for _, w in lit} \
+        | set(task_fields or ())
     seed = ",".join(sorted(w for _, w in lit)) or "cold"
     def fill_key(n):
         name = n["name"]
@@ -161,12 +167,14 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         # A cold/unrelated task must not be filled with whatever
         # domain words were learned most recently (shop/welcome for
         # an exam task is contamination, not remote association):
-        # seed concepts fill cold tasks; general domain words fill
-        # only when this task actually lit the general field.
+        # seed concepts fill cold tasks; domain words (any non-seed
+        # field, general included) fill only when this task actually
+        # lit their field. Activation-lit associates above are
+        # unaffected -- remoteness must be earned by a path, not fill.
         score = (0.45 * (n.get("field") in lit_fields)
                  + 0.35 * (n.get("field") in SEED_FIELDS)
-                 - 0.25 * (n.get("field") == "general"
-                           and "general" not in lit_fields)
+                 - 0.25 * (n.get("field") not in SEED_FIELDS
+                           and n.get("field") not in lit_fields)
                  + 0.30 * min(n.get("support", 0), 4) / 4
                  + 0.20 * min(n.get("connections", 0), 8) / 8
                  + 0.10 * min(n.get("novelty", 0.5), 1.0)

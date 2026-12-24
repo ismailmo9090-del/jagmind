@@ -98,9 +98,13 @@ def think_task_fast(mind, agent, task, gateway=None):
                 g.get("visits", 0), g.get("connections", 0))
     except Exception:
         pass
+    from meaning import FIELD_LEXICON
+    task_fields={field_of.get(w) or FIELD_LEXICON.get(w)
+                 or field_of.get(w+"s") or FIELD_LEXICON.get(w+"s")
+                 for w in words} - {None, "general", "world", "name"}
     associations=deep_mind.build_associations(
         lit,graph["nodes"],field_of,rel_by_word,paths,sem_from,target=8,
-        grounded_of=grounded_of)
+        grounded_of=grounded_of,task_fields=task_fields)
     root=deep_mind.problem_root(task,words,associations)
     memories=deep_mind.activated_memories(store,task,words,act)
     skeletons=deep_mind.idea_skeletons(task,words,root,associations,
@@ -124,7 +128,8 @@ def think_task_fast(mind, agent, task, gateway=None):
         if not store.seen_episode("agent-task", task):
             obs=mind.observe(task, person=agent, source="agent-task")
             learned={"from_task": True,
-                     "new_words": obs["learned_words"][:12]}
+                     "new_words": obs["learned_words"][:12],
+                     "fields": obs.get("fields", {})}
         from meaning import is_meta
         for w in dict.fromkeys(words + [a["word"] for a in associations]):
             if len(w) > 3 and w not in VERBS and not is_meta(w):

@@ -40,6 +40,100 @@ def is_junk(name, field):
 # or integrated into >=3 links. A word sensed once (random Wikipedia
 # "crete/debut/ending" tagged education, novelty 0.9) is a weak trace,
 # not a concept the mind may build ideas on.
+# Field inference: a word learned from an agent task used to stay
+# "general" forever, so field frames, diversity caps and bisociation
+# all collapsed into one bucket (tea/shop/customers = general).
+# Two grounded signals, no domain answers: (1) a small everyday
+# vocabulary whose field is stable across contexts, (2) label
+# propagation -- an unknown word repeatedly keeping company with
+# words of one field in the same episode takes that field, the way
+# distributional semantics assigns category from context. Inference
+# never grounds a word by itself: is_grounded still needs support.
+FIELD_LEXICON = {}
+for _f, _ws in {
+    "business": "shop shops customer customers budget price prices cost "
+                "sell selling sold buy buying market markets money income "
+                "earn earning rent business trade order orders payment "
+                "profit loss salary job jobs work worker workers company",
+    "education": "student students exam exams study studying learn "
+                 "learning teach teacher school college class classes "
+                 "lesson lessons homework question questions answer "
+                 "answers practice skill skills book books reading",
+    "nature": "farm farms farmer farmers crop crops rain water river "
+              "soil seed seeds plant plants tree trees field fields "
+              "irrigation harvest weather season seasons animal animals",
+    "health": "doctor doctors patient patients illness disease pain "
+              "medicine hospital health body fever treatment clinic",
+    "feelings": "fear scared afraid anxiety anxious happy sad angry "
+                "lonely shame proud guilt jealous calm joy love trust "
+                "care hope grief",
+    "life": "home house family families child children food hunger "
+            "sleep rest people talk listen daily morning night",
+    "mind": "curiosity wonder imagine dream dreams remember memory "
+            "think thinking idea ideas mind attention focus",
+    "tech": "computer computers software code coding program programs "
+            "phone phones internet website websites data machine "
+            "machines robot robots",
+    "art": "music song songs story stories film films cinema art "
+           "painting dance theatre poem poems",
+    "sport": "sport sports game games player players team teams match "
+             "matches score scores race races",
+    "science": "science experiment experiments measure measured energy "
+               "gravity atom atoms chemical chemicals physics biology",
+}.items():
+    for _w in _ws.split():
+        FIELD_LEXICON.setdefault(_w, _f)
+
+# Adjectives/verbs/function words are not concepts of a field:
+# propagation must not turn "small/low/stop" into business/nature
+# associates. (Lexicon words keep their field regardless.)
+NON_CONCEPT = set(
+    "small empty little big new more less daily free low high good bad "
+    "warm cold regular first last next same other another own "
+    "stop start increase reduce improve earn grow prevent avoid build "
+    "create find keep bring attract help reach return returns get make "
+    "makes take give gives use using used want wants need needs try "
+    "tastes feels feel felt become becomes happen happens".split())
+
+# Sensed channels with strong provenance keep their field; only the
+# weak defaults (general, Wikipedia-style "education") may be
+# overridden by lexicon/propagation.
+_WEAK_BASE = {"general", "education"}
+
+def infer_fields(words, known_fields=None, base_field="general"):
+    """word -> field for one episode's words.
+
+    known_fields: fields already stored for these words (non-general
+    stored fields are never changed here; add_node enforces that).
+    Propagation needs >=2 votes for one field, strictly ahead of any
+    rival, so a single stray co-word cannot relabel a concept."""
+    known_fields = known_fields or {}
+    votes = Counter()
+    for w in words:
+        f = FIELD_LEXICON.get(w) or known_fields.get(w)
+        if f and f not in ("general", "world", "name"):
+            votes[f] += 1
+    propagated = None
+    if votes:
+        ranked = votes.most_common(2)
+        if ranked[0][1] >= 2 and (len(ranked) == 1
+                                  or ranked[0][1] > ranked[1][1]):
+            propagated = ranked[0][0]
+    out = {}
+    for w in words:
+        stored = known_fields.get(w)
+        if stored and stored not in ("general",):
+            out[w] = stored
+        elif base_field not in _WEAK_BASE:
+            out[w] = base_field
+        elif w in FIELD_LEXICON:
+            out[w] = FIELD_LEXICON[w]
+        elif propagated and w not in NON_CONCEPT:
+            out[w] = propagated
+        else:
+            out[w] = base_field
+    return out
+
 SEED_FIELDS = {"life", "feelings", "mind"}
 def is_grounded(name, field, support=0, visits=0, connections=0):
     if is_junk(name, field):

@@ -41,7 +41,7 @@ class Mind:
             self.last_surprise=surprise
             self.surprise_level=.8*self.surprise_level+.2*surprise
             words=words_of(text)
-            from meaning import extract_relations, proper_nouns
+            from meaning import extract_relations, proper_nouns, infer_fields
             names=proper_nouns(text)
             field_of_source={"news":"world","knowledge":"education",
               "weather":"nature","sport":"sport","cinema":"art",
@@ -50,10 +50,13 @@ class Mind:
               "agent-ask":"general","connect":"life","bench":"general"}
             base_field=field_of_source.get(source,"general")
             learned=[]
+            known={w:(self.store.node(w) or {}).get("field")
+                   for w in words[:25]}
+            fields=infer_fields(words[:25],known,base_field)
             for w in words[:25]:
-                if not self.store.node(w): learned.append(w)
+                if not known.get(w): learned.append(w)
                 # proper nouns (news names/places) tagged junk-field
-                f="name" if w in names and source in ("news","cinema","sport") else base_field
+                f="name" if w in names and source in ("news","cinema","sport") else fields[w]
                 self.store.add_node(w,f,novelty=.9 if w in learned else .5)
             rels=extract_relations(text)
             if rels: self.store.add_relations(rels)
@@ -66,6 +69,7 @@ class Mind:
                               safety=.02, play=.03*surprise)
             return {"surprise":surprise,"expected":expected[:6],
                     "learned_words":learned,"words":words,
+                    "fields":{w:fields[w] for w in learned},
                     "feelings":self.feelings.express()}
     def recall(self,query):
         hits=self.store.recall(query)
