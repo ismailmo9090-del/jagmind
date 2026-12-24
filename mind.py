@@ -85,6 +85,7 @@ class Mind:
                    "imagine":d.get("novelty",0)*.6}.get(a,0)
             b["goal_relevance"]=max(b["goal_relevance"],drive)
             b["emotional_intensity"]=max(b["emotional_intensity"],drive)
+            b["novelty"]=min(1,b["novelty"]+self.rng.uniform(0,.25))
             bids.append(b)
         return bids
     def tick(self,seed_words=(),goal_words=()):
@@ -122,7 +123,7 @@ class Mind:
                                         thought["score"],thought["chain"])
                 for w in thought["chain"]: self.store.visit(w)
                 emitted=True
-                self.homeo.adjust(energy=-.002,novelty=.12,connection=.04,competence=.03)
+                self.homeo.adjust(energy=-.002,novelty=.03,connection=.01,competence=.03)
             self.metrics.append({"tick":self.tick_count,"activity":activity,
                 "coherence":thought["coherence"] if thought else 0,
                 "groundedness":thought["groundedness"] if thought else 0,
