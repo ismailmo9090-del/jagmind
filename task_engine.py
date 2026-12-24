@@ -283,6 +283,22 @@ def think_task_fast(mind, agent, task, gateway=None):
         "new_idea": candidates[0] if candidates else task,
         "candidates": candidates,
         "feelings": feelings,
+        "inner_state": {
+            "activated_memory": [w for a, w in lit[:10]],
+            "remote_associates": [f"{f}: {w}" for f, w, a in remote],
+            "feelings": feelings,
+            "grounded_candidates": candidates,
+        },
+        "language_sense_task": (
+            "You (the agent/body) are this mind's language sense. "
+            "The mind gives you its inner state above: lit memories, "
+            "distant associates, feelings. Do NOT ignore it and do "
+            "NOT answer from your habits alone. Generate 10 ideas "
+            "that genuinely use at least one remote associate or "
+            "grounded memory, then evaluate each for novelty and "
+            "usefulness, pick the best, and build the final answer "
+            "on it. Report back what worked so the mind's links "
+            "learn."),
         "plan": ["Start from the lit memory, not the obvious route.",
                  "Act in small steps.",
                  "Report result to /agent/report so the links "
