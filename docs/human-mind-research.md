@@ -2206,3 +2206,22 @@ forecast reps gap14 7.0 > gap1 0; arbitration mature 0.999 > young
 0.987, goal uncertainty raises w, unseen ctx lowers w; anchor benefit
 0.65 stacked vs 0.0 control.
 155 files, /status 155 keys.
+
+## Round 143 — Social facilitation / audience effects (social_facilitation.py)
+Signed deltas vs matched solo baseline, five separate heads (quality,
+speed, effort, dominant emission, interference) -- never one score.
+Zajonc dominant-correctness x strength carries quality sign; mastery
+flips it. Mere presence vs evaluation potential independent learned
+channels; distraction-conflict interference head may go negative
+(attentional narrowing learnable, not assumed). Audience/coaction,
+mediated presence (co-presence/realism/control), experimenter load,
+and pooled-output loafing (identifiability/indispensability/EIV) all
+separate zero-start learned weights per task/context/head. No solo
+baseline -> no learning, no claim. Untrained or zero social load
+predicts exactly 0.0. felt_presence/anxiety/evaluation=False.
+Test: zero-start exact 0; sign flip quality +0.20 mastered vs -0.20
+novel with dominant +0.30 both; evaluation dissociation diff 0.178;
+interference narrowing diff -0.192; loafing effort diff -0.198 with
+quality exactly 0 both; virtual channel inert exact-equal until
+co-presence moderation trained, then diff 0.195.
+156 files, /status 156 keys.
