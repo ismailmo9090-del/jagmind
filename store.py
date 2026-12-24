@@ -47,6 +47,19 @@ class Store:
         cols = [r[1] for r in self.db.execute("PRAGMA table_info(nodes)")]
         if "last_used" not in cols:
             self.db.execute("ALTER TABLE nodes ADD COLUMN last_used REAL")
+        if "support" not in cols:
+            # Episodes a word was actually lived in, kept on the node
+            # so grounding checks never rescan episode history.
+            self.db.execute(
+                "ALTER TABLE nodes ADD COLUMN support INTEGER DEFAULT 0")
+            from collections import Counter
+            support = Counter()
+            for r in self.db.execute("SELECT words FROM episodes"):
+                for w in set(json.loads(r["words"] or "[]")):
+                    support[w] += 1
+            self.db.executemany(
+                "UPDATE nodes SET support=? WHERE name=?",
+                [(n, w) for w, n in support.items()])
         ecols=[r[1] for r in self.db.execute("PRAGMA table_info(episodes)")]
         if "fragile" not in ecols:
             self.db.execute("ALTER TABLE episodes ADD COLUMN fragile INTEGER DEFAULT 1")
@@ -76,7 +89,11 @@ class Store:
             return name
         self.db.execute(
             "INSERT INTO nodes(name,field,novelty,created) VALUES(?,?,?,?) "
-            "ON CONFLICT(name) DO UPDATE SET novelty=MAX(novelty,excluded.novelty)",
+            "ON CONFLICT(name) DO UPDATE SET "
+            "novelty=MAX(novelty,excluded.novelty), "
+            "field=CASE WHEN field='general' "
+            "AND excluded.field<>'general' THEN excluded.field "
+            "ELSE field END",
             (name, field, novelty, time.time()))
         self.db.commit()
         return name
@@ -188,20 +205,18 @@ class Store:
 
     # ---- graph export for the neural dashboard ----
     def graph(self, limit=220):
-        nodes = [dict(r) for r in self.db.execute(
-            "SELECT name, field, novelty, visits, created, last_used "
-            "FROM nodes ORDER BY visits DESC, created ASC LIMIT ?",
-            (limit,)).fetchall()]
-        # Episode support: in how many distinct episodes a word was
-        # actually lived. One-off sensed words stay weak traces.
-        from collections import Counter
-        support = Counter()
-        for r in self.db.execute(
-                "SELECT words FROM episodes ORDER BY id DESC LIMIT 800"):
-            for w in set(json.loads(r["words"] or "[]")):
-                support[w] += 1
-        for n in nodes:
-            n["support"] = support.get(n["name"], 0)
+        # Most-visited concepts plus the most recently learned ones:
+        # visits alone froze the window on old seed words, so newly
+        # learned domain words could never surface as associates.
+        recent_n = max(1, limit // 3)
+        rows = {}
+        for q, n in (("ORDER BY visits DESC, created ASC", limit - recent_n),
+                     ("ORDER BY created DESC", recent_n)):
+            for r in self.db.execute(
+                    "SELECT name, field, novelty, visits, created, "
+                    f"last_used, support FROM nodes {q} LIMIT ?", (n,)):
+                rows[r["name"]] = dict(r)
+        nodes = list(rows.values())
         names = {n["name"] for n in nodes}
         edges = []
         for r in self.db.execute("SELECT a,b,weight FROM edges WHERE a<b"):
@@ -217,6 +232,18 @@ class Store:
             "SELECT COUNT(*) FROM edges WHERE a<b").fetchone()[0]
         return {"nodes": nodes, "edges": edges,
                 "total_nodes": total_nodes, "total_edges": total_edges}
+
+    def word_grounding(self, words):
+        """Field/support/visits/connections for specific words, even
+        when they fall outside the graph window."""
+        words = [w.lower() for w in dict.fromkeys(words) if w]
+        if not words:
+            return {}
+        q = ",".join("?" * len(words))
+        return {r["name"]: dict(r) for r in self.db.execute(
+            "SELECT name, field, visits, support, "
+            "(SELECT COUNT(*) FROM edges WHERE a=nodes.name) "
+            f"AS connections FROM nodes WHERE name IN ({q})", words)}
 
     def word_detail(self, name):
         node = self.node(name)
@@ -241,8 +268,22 @@ class Store:
         cur = self.db.execute(
             "INSERT INTO episodes(ts,source,person,text,words) VALUES(?,?,?,?,?)",
             (time.time(), source, person, text[:600], json.dumps(words)))
+        for w in set(words):
+            self.db.execute(
+                "UPDATE nodes SET support=support+1 WHERE name=?", (w,))
         self.db.commit()
         return cur.lastrowid
+
+    def seen_episode(self, source, text):
+        """True if this exact (normalised) episode was already lived,
+        so a retried task cannot inflate its own words' support."""
+        norm = " ".join((text or "").lower().split())
+        for r in self.db.execute(
+                "SELECT text FROM episodes WHERE source=? "
+                "ORDER BY id DESC LIMIT 300", (source,)):
+            if " ".join(r["text"].lower().split()) == norm:
+                return True
+        return False
 
     def recent_episodes(self, limit=30):
         rows = self.db.execute(
@@ -368,6 +409,7 @@ class Store:
             "updated=excluded.updated",
             [(w, json.dumps(v), now) for w, v in vectors.items()])
         self.db.commit()
+        self.set_state("embeddings_episodes", self.episode_count())
         return len(vectors)
 
     def embedding(self, word):

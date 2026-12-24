@@ -70,7 +70,10 @@ ONE integrated cognitive loop, ~8 deep systems, 21 source files:
   /agent/report (worked true/false) adjust the exact links/relations
   that produced the candidate.
 - `task_engine.py` — agent task: mind sends a rich inner_state, the
-  body LLM is the language sense and verbalizes it.
+  body LLM is the language sense and verbalizes it. After thinking,
+  the task is observed as an episode (exact retries deduped), so
+  domain words ground over distinct related tasks; the response
+  carries a `learned` field saying what was new.
 - `deep_mind.py` — the mind thinks before the agent speaks:
   problem_root (goal, constraints, hidden assumption, real need),
   activated_memories with why-lit evidence, 8 associations with

@@ -2,7 +2,10 @@
 Activation = graph spreading x field prior + PPMI semantic similarity.
 Inner state: problem root, lit memories, 8-12 associations with
 evidence, mind's own idea skeletons, deep feelings, warnings.
-Provenance stored so feedback adjusts the exact links used."""
+Provenance stored so feedback adjusts the exact links used.
+After thinking, the task itself is observed as an episode (deduped),
+so domain words ground over distinct related tasks instead of the
+mind answering every task from the same seed vocabulary."""
 import threading
 from predict import words_of
 from meaning import field_weight, is_junk, is_grounded
@@ -21,9 +24,11 @@ def think_task_fast(mind, agent, task, gateway=None):
            for w in words_of(task) if len(w)>2]
     store=mind.store
     try:
-        if not store.embedding(words[0]) if words else True:
-            if store.episode_count()>0:
-                _timed(store.rebuild_embeddings,4,None)
+        stale = store.episode_count() - int(
+            store.get_state("embeddings_episodes", 0) or 0)
+        if words and store.episode_count() > 0 and (
+                not store.embedding(words[0]) or stale >= 3):
+            _timed(store.rebuild_embeddings, 4, None)
     except Exception:
         pass
     graph=_timed(lambda: store.graph(300),5,{"nodes":[]}) or {"nodes":[]}
@@ -66,6 +71,11 @@ def think_task_fast(mind, agent, task, gateway=None):
         f=field_of.get(name,"general")
         if is_junk(name,f): continue
         act[name]=act.get(name,0)+sim*0.9*field_weight(f)*specificity(name)
+    try:
+        for name, g in store.word_grounding(list(act)).items():
+            field_of.setdefault(name, g["field"])
+    except Exception:
+        pass
     lit=sorted(((round(a,3),w) for w,a in act.items()
                 if w not in seeds and w.rstrip("s") not in words
                 and w.isalpha() and len(w)>3
@@ -80,6 +90,14 @@ def think_task_fast(mind, agent, task, gateway=None):
         n["name"], n.get("field","general"), n.get("support",0),
         n.get("visits",0), n.get("connections",0))
         for n in graph["nodes"]}
+    try:
+        for name, g in store.word_grounding(
+                [w for _, w in lit]).items():
+            grounded_of[name] = is_grounded(
+                name, g["field"], g.get("support", 0),
+                g.get("visits", 0), g.get("connections", 0))
+    except Exception:
+        pass
     associations=deep_mind.build_associations(
         lit,graph["nodes"],field_of,rel_by_word,paths,sem_from,target=8,
         grounded_of=grounded_of)
@@ -101,6 +119,18 @@ def think_task_fast(mind, agent, task, gateway=None):
                  for r in rels[:4]])
         except Exception:
             pass
+    learned={"from_task": False, "new_words": []}
+    try:
+        if not store.seen_episode("agent-task", task):
+            obs=mind.observe(task, person=agent, source="agent-task")
+            learned={"from_task": True,
+                     "new_words": obs["learned_words"][:12]}
+        from meaning import is_meta
+        for w in dict.fromkeys(words + [a["word"] for a in associations]):
+            if len(w) > 3 and w not in VERBS and not is_meta(w):
+                store.visit(w)
+    except Exception:
+        pass
     public_skeletons=[{k:v for k,v in s.items()
                        if not k.startswith("provenance")}
                       for s in skeletons]
@@ -117,6 +147,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         "candidate_scores":[{"method":s["method"],"score":s["score"]}
                             for s in skeletons],
         "provenance_id":provenance_id,
+        "learned":learned,
         "feelings":feelings,
         "inner_state":{
             "problem_root":root,

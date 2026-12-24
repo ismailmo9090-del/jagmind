@@ -9,7 +9,7 @@ named constraint. Every claim cites its evidence (path, relation,
 episode) so the agent can see WHY, not just four words.
 """
 import re, time
-from meaning import is_junk, is_grounded
+from meaning import is_junk, is_grounded, SEED_FIELDS
 
 # generic human-need lexicon (not domain answers): task words -> need
 NEED_WORDS = {
@@ -133,7 +133,8 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         if grounded_of is not None and not grounded_of.get(w, False):
             continue  # weak one-off trace: lit, but not idea material
         f = field_of.get(w, "general")
-        if per_field.get(f, 0) >= 3 or f == "world":
+        if per_field.get(f, 0) >= (5 if f == "general" else 3) \
+                or f == "world":
             continue
         if w in sem_from:
             why = (f"meaning close to '{sem_from[w]}' in lived "
@@ -157,7 +158,15 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         name = n["name"]
         jitter = int(hashlib.md5((seed + "|" + name).encode())
                      .hexdigest()[:6], 16) / 0xFFFFFF
+        # A cold/unrelated task must not be filled with whatever
+        # domain words were learned most recently (shop/welcome for
+        # an exam task is contamination, not remote association):
+        # seed concepts fill cold tasks; general domain words fill
+        # only when this task actually lit the general field.
         score = (0.45 * (n.get("field") in lit_fields)
+                 + 0.35 * (n.get("field") in SEED_FIELDS)
+                 - 0.25 * (n.get("field") == "general"
+                           and "general" not in lit_fields)
                  + 0.30 * min(n.get("support", 0), 4) / 4
                  + 0.20 * min(n.get("connections", 0), 8) / 8
                  + 0.10 * min(n.get("novelty", 0.5), 1.0)
