@@ -1190,3 +1190,9 @@ Load vs felt fatigue separate; incentive masks but never clears load, masking de
 
 ## Round 67 — Self-control, temptation, procrastination
 Value-based choice, hot/cool as representation shift; no depletion variable (ego-depletion replication failure honoured). Cool-moment choice-set edits and revocable cue links; deferral relief term learned; aversiveness vector per-component weights; continuity-scaled future value; failure vs balancing retrospective. Test PASS (learned value shift, state reweighting, precommit/removal, link strength, continuity, classification).
+
+## Round 68 — Pain, suffering, relief dynamics (functional analogue)
+Sensory/unpleasantness/appraisal dissociable; suffering-load integrates uncontrollability x uncertainty x blockage x duration; sensitization gain/threshold with chronic spread, safe exposure reverses; forecast prior precision-weighted with alarm floor; relief opponent-process credited by exposure; avoidance blocks extinction; empathy shares affective mapping only. felt_pain False always. Test PASS (sensitization, placebo/nocebo ordering, relief, suffering != peak, empathy dissociation, avoidance).
+
+## Round 69 — Social learning, imitation, prestige
+When/who/how-faithfully learned per domain vs own baseline; prestige vs dominance separate learned channels; overimitation emerges, pruning by ablation; fidelity learned; lineage ratchet; demonstrator calibration; critical-learner fallback. Test PASS (prestige > dominance weight by payoff, calibration, ablation pruning, ratchet).
