@@ -55,6 +55,7 @@ from habits import HabitMind
 from flow import FlowMind
 from empathy import EmpathyMind
 from loss import LossMind
+from self_conscious import SelfConsciousMind
 import commonsense
 import explore as explorer
 
@@ -161,6 +162,7 @@ class Mind:
         self.flow = FlowMind(store.db_path)
         self.empathy = EmpathyMind(store.db_path)
         self.loss = LossMind(store.db_path)
+        self.self_conscious = SelfConsciousMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1063,6 +1065,7 @@ class Mind:
             "flow": self.flow.stats(),
             "empathy": self.empathy.stats(),
             "loss": self.loss.stats(),
+            "self_conscious": self.self_conscious.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

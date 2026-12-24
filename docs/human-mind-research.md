@@ -1070,3 +1070,20 @@ searching < yearning; oscillation both orientations; avoidance
 ended higher; forecast yearning >0 with expected unchanged, role
 gap 0.9->0.225 preparedness; dream integrated without raising
 waking expectation.
+
+## Round 48 — Self-conscious emotions (2026-12-24)
+Mechanism: shame/guilt/embarrassment/pride from identity congruence
+x scope/stability/controllability attribution (Tracy & Robins);
+audience amplifies, never classifies (public/private distinction
+failed replication); reparability flips shame to approach (Leach &
+Cidam); embarrassment audience-dependent appeasement; authentic
+pride merited and audience-invariant, hubris as credit-gap risk;
+spiral load discharges on corrective evidence not time; norm
+strength per community learned from sanctions, never preset
+culture. Implemented (`self_conscious.py`, status
+`self_conscious`). Test: shame 1.296/withdraw vs guilt 1.14/repair
+on same event different attribution; embarrassment audience-gated;
+identical shame repair +0.957 with reparable history vs -0.954
+without; earned pride 0.729 vs claimed hubris risk 0.583; spiral
+loads rising on rumination, falling on accepted repair; strict
+community shame 2.013 vs lenient 1.166 learned.
