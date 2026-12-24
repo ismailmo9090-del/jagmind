@@ -2120,3 +2120,16 @@ Test: hi 0.727 > lo 0.17 > never 0; controlling 0.588 > supportive
 0.366; illegitimate 0.834 > legitimate 0.457; boomerang -0.897,
 info +0.497; valuation 0->0.4; proneness A 0.941 > B 0.172; owner
 gate exact, weights unchanged. 150 files, /status 150 keys.
+
+## Round 138 — Sustained attention / vigilance (vigilance.py)
+Per-task d' and criterion trajectories over time-on-task, separate
+learned heads: criterion shift from low prevalence vs sensitivity
+loss from event-rate x demand, different remedies. Decoupling/boredom/
+arousal coefficients learned (can stay ~0), arousal inverted-U derived.
+Break recovery credited at next block; feedback-format features
+separate; expectancy from experienced signal fraction. Untrained
+predicts exactly no decrement; control-only training learns none.
+choose() compares continue/break/feedback by expected loss.
+Test: untrained d unchanged; load d << control; rare-prevalence c up,
+p_hit down, |dd| smaller than load; break d > no-break; choose picks
+break under high miss cost. 151 files, /status 151 keys.
