@@ -3489,3 +3489,44 @@ WTA 20.13 chooser 10.0 WTP 8.35 gap 0.881, possession-only ownership
 below 0.414, keep both ways 0.893 asymmetry 0.787, owner lock capped
 action and floored sharing with weights unchanged. 196 Python
 files, /status 196 keys.
+
+## Round 184 — Goal gradient & endowed progress (goal_gradient_mind.py, gg_)
+
+Research: Hull/Kivetz acceleration near a goal with post-reward resetting;
+Nunes & Dreze endowed progress (reframing, not sunk cost; depends on
+justification and currency; one modest field study, no registered
+replication); Bonezzi middle dip (monitoring reference switches);
+Koo & Fishbach small-area framing (sign flips for prolong goals);
+Cheema & Bagchi visualisation/subgoal attenuation; Huang subgoal phase
+sign; Fishbach attainment-vs-commitment readings; post-goal licensing
+contested (bias-corrected near zero), so drop-off and licensing are
+separate heads with no preset sign. Audit: goals.py shield gradient is
+preset always-positive and is superseded for representation dynamics;
+procrastination (time), landmarks (streaks), MCII (commitment), grit
+(trait) stay distinct; endowment_mind is ownership, unrelated.
+
+Implementation: real vs displayed progress accounting (p_real, p_disp,
+q_disp, endowed_share, illusion_gap always both reported), middle and
+nearest-reference geometry, log marginal-impact operators, frame
+interactions, subgoal geometry with focus split, post-completion reset
+(successor q, just_completed, since_done), moderators as plain numeric
+features. Seven zero-start sign-free heads (effort, act, persist,
+complete, next_act, reengage, log_latency); cold act=0.5 effort=0 at
+every position. Endowed units are recorded as received only, never
+fabricated; no frame/endowment/wording recommendation API; owner rule
+gates bids, owner-directive episodes never train; felt=False. Learning
+rate uses sqrt decay: 1/n decay shrank weights so a genuine middle dip
+could not be represented against collinear p-features (disclosed in
+code). Ablation contribution of endowed features is small because most
+of the representation effect flows through p_disp itself — reported
+honestly, not hidden.
+
+Test (fresh DBs): cold exactly neutral at p=.1/.5/.9; trained effort
+0.994 (p=.9) > 0.193 (p=.1) > 0.013 (p=.5) — acceleration and middle
+dip both learned, neither preset; endowed act 0.861 vs plain 0.127 at
+identical real progress and remaining work, illusion gap reported;
+framing flip learned both ways (early to-date 0.66 > to-go 0.40; late
+to-go 0.599 > to-date 0.375); subgoal next_act commitment reading 0.81
+> attainment reading 0.188; successor reset q=1.0; owner-directive
+episode trained nothing; owner rule refused bid and forced effort
+exactly. 197 Python files, /status 197 keys.
