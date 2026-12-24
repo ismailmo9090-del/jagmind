@@ -3569,3 +3569,40 @@ recall open 0.577 > closed 0.486; ego-threat reversal learnable
 closed 0.411 and plan discharge 0.302 < 0.560; interference plan
 0.218 < 0.462; owner probe left predictions bit-identical, directive
 bid exact, locked release refused. 198 Python files, /status 198 keys.
+
+## Round 186 — Planning fallacy / estimation bias (planning_fallacy_mind.py, pf_)
+
+Research: Buehler inside/outside view (own times underestimated, others'
+not; past-experience connection debiased in-study); Halkjelsvik &
+Jorgensen 2012 — underestimation not universal across fields, small-over/
+large-under may be partly artifact, effort vs calendar routinely
+conflated; Roy memory-bias route (remembered past duration itself
+underestimated); Kruger unpacking lengthens estimates, accuracy gain
+conditional; Forsyth segmentation allocation gap; Newby-Clark worst-case
+does not debias the self; Soll & Klayman intervals too narrow,
+format-dependent; reference-class forecasting causal story disputed
+(strategic misrepresentation vs scope change); feedback improves
+calibration mainly when recorded actuals/intervals are supplied. Audit:
+hope.py already has preset reference-class shrinkage and
+procrastination.py a work-factor EMA — this module deliberately does
+not re-implement a ratio corrector; it adds the conditional structure.
+
+Implementation: scope-adjusted log-ratio error y (raw also reported),
+segmentation gap from parts vs packed estimate, reference-class
+distribution snapshot frozen at open (median/IQR/recall gap, no leakage,
+descriptive until the learned coefficient earns it), effort and calendar
+heads never pooled, residual width head trained by pinball loss at
+caller-stated quantile levels only (width identically 0 at median and
+at cold start), recall head for remembered-vs-recorded gap. Cold start
+corrected_est == est exactly. Owner estimate is final_est, corrected
+reported alongside; owner episodes never train and are excluded from
+reference classes. Single-writer routing rule vs procrastination/hope
+documented in module. No recommendation API; felt=False.
+
+Test (fresh DB): cold exact 10.0 degenerate distribution; 48-episode
+orthogonal factorial learned self/packed +0.594, self/unpacked +0.201,
+other/packed -0.206, other/unpacked -0.599 (own-vs-other and unpacking
+contrasts both learned, neither preset); width phase distribution
+8.4 < 14.93 < 26.54 with median identity; owner episode trained nothing
+and final_est exact; scope-doubled episode y=0 with raw log 2 reported.
+199 Python files, /status 199 keys.
