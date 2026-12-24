@@ -3351,3 +3351,39 @@ versus -0.158, abandonment 0.535 above intact 0.343 and repair
 0.304, period re-filing preserved lifetime failure 3.0, owner rules
 forced immediate start and refused reset. 192 Python files, /status
 192 keys.
+
+## Round 180 - Defaults, status-quo bias, choice architecture audit
+
+The default effect is real but neither universal nor mechanism-pure:
+endorsement inference, effort/attention and reference/endowment
+channels are entangled, heterogeneity is large, some effects are
+null or negative, and bias-corrected syntheses put structural
+defaults at small/undecided. Staying is not irrationality; rational
+switching costs, uncertainty, omission bias, regret avoidance and
+commitment contribute, and status-quo preference is not reducible to
+loss aversion. Opt-in, opt-out and active choice are different
+architectures. Defaults backfire under strong preference, distrust,
+controllingness and mismatch; retention is not welfare, passive
+defaulters regret more, and personalisation trained on passive
+retention self-confirms. Audit: framing owns lambda, choice overload
+owns set size, reactance owns anger, self_control's default was one
+caller bonus.
+
+Implemented default_mind.py (dflt_*): regime codes, setter alignment
+track record, structural effort/action differentials and gain/loss/
+distance decomposition, eleven zero-start heads (stay, choose target,
+active completion, switch later, regret, re-endorsement, threat,
+objection, inferred endorsement, outcome, mismatch) global plus
+context residual, counterfactual audit permuting the default plus
+active variant with invariance gap, mandatory transparency fields
+with undisclosed-architecture flag, personal profile updated only by
+active choices, setter alignment never from passive retention, owner
+lock exact with learning excluded, no manipulation API. Test: cold
+stay 0.5 invariance gap 0, effort 0.679 versus 0.321, endorsement
+aligned 0.679 versus distrusted 0.321, learned gain weight -0.639
+loss +0.161 with probabilities straddling 0.5, controlling-disclosed
+backfire 0.346 versus autonomy 0.54, audit default 0.588 above active
+0.430 gap 0.088, regret 0.793 versus 0.121 and re-endorsement active
+0.713 versus passive 0.167, passive stays created zero personal
+match, owner-locked weights byte-identical. 193 Python files,
+/status 193 keys.
