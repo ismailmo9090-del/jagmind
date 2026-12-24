@@ -2423,3 +2423,27 @@ recommendation API ever. Test: cold sure=gamble=50.0 exact; sure-trained
 untouched lambda still 1; goal shift +-2.387 separate; pseudocertainty
 divergence 0.362; adaptation eta gain 0.8 vs loss 0.2 learned apart.
 166 files, /status 166 keys.
+
+## Round 154 — Divergent thinking pool dynamics (2026-12-24)
+Research: Guilford/Torrance indices heavily confounded by fluency
+(r .79/.62/.56), no composite score, per-idea means; serial-order
+originality rises as fluency falls via suppression/shifting; Mednick
+flat hierarchy not supported (Benedek 2013) -- access dynamics instead;
+dual pathway flexibility OR persistence, route context-learned;
+Geneplore pool/explore emergence; incubation shifts route
+(flexibility up, persistence down); constraints inverted-U review vs
+positive meta -- learned quadratic, peak only if curvature negative;
+evaluation apprehension separated from production blocking, anonymity,
+criteria clarity; semantic distance novelty-only, usefulness separate.
+Implemented divergent.py (dvt_): sessions/idea pool with effective
+fluency (duplicates ~0), effective categories exp(entropy), rarity vs
+own history, mean detail deconfounded, serial trajectory, dominant
+suppression, hierarchy descriptor, novelty/usefulness/adoption heads,
+route recommend abstaining cold, yield/suppress context heads with
+constraint quadratics, park/resume incubation deltas separate.
+Test: cold abstain exact; effective fluency 2.99<raw 4, categories
+2.83, rarity distant 0.99; mean detail orders opposite total;
+hierarchy entropy steep 0.79<flat 1.39; usefulness distant 1.0>dup 0;
+constraint quad -1.66 peak 0.571 learned, monotone quad +0.20 no peak
+claimed; suppression identifiable 0>anonymous -1; incubation
+delta_flex +1.38 delta_persist 0. 167 files, /status 167 keys.
