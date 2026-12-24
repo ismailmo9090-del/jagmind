@@ -55,7 +55,7 @@ def think_task(mind, agent, task, gateway=None):
                         answer=f"[{name}] {detail}")
 
     # 1. Understand the whole
-    obs = _timed(lambda: mind.observe(task, person=agent, source="agent-task"), 15, {}) or {}
+    obs = _timed(lambda: mind.observe(task, person=agent, source="agent-task"), 6, {}) or {}
     step("understand", f"Whole task received. Surprise "
                        f"{obs.get('surprise')}. Feeling: "
                        f"{mind.feelings.express()}")
@@ -65,7 +65,7 @@ def think_task(mind, agent, task, gateway=None):
     # 3. Connect with past data
     memories = []
     for w in words_of(task)[:5]:
-        r = _timed(lambda: mind.recall(w), 6, None)
+        r = _timed(lambda: mind.recall(w), 3, None)
         if isinstance(r, dict) and r.get("found"):
             for m in r.get("memories", [])[:1]:
                 if m.get("source") != "agent-task":
@@ -87,7 +87,7 @@ def think_task(mind, agent, task, gateway=None):
     found = []
     for w in unknown:
         try:
-            info = _timed(lambda: research_word(w), 8, None)
+            info = _timed(lambda: research_word(w), 4, None)
             if info:
                 found.append(f"{w}: {str(info)[:220]}")
                 mind.observe(str(info), source="internet-research")
@@ -113,21 +113,20 @@ def think_task(mind, agent, task, gateway=None):
         pass
     for _ in range(4):
         d = _timed(lambda: mind.sentence_dive.step(
-            drive_words=drive, curiosity_words=set(words_of(task))),
-            8, {}) or {}
+            drive_words=drive, curiosity_words=set(words_of(task))), 4, {}) or {}
         if d.get("sentence"):
             dives.append(d["sentence"])
     step("dive-deep", dives)
     link = None
     try:
-        link = _timed(mind.build_new_link, 8, None)
+        link = _timed(mind.build_new_link, 3, None)
         step("new-link", link.get("thought") if isinstance(link, dict)
              else link)
     except Exception as e:
         step("new-link", f"skipped: {e}")
     imagined = None
     try:
-        imagined = _timed(mind.imagine, 8, None)
+        imagined = _timed(mind.imagine, 3, None)
         step("imagine", imagined.get("thought") if isinstance(imagined, dict)
              else imagined)
     except Exception as e:
