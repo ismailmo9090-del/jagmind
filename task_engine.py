@@ -128,7 +128,7 @@ def think_task(mind, agent, task, gateway=None):
                    "creator","general"}
     for n in graph["nodes"]:
         if n.get("field") in good_fields and n["name"].isalpha() \
-                and len(n["name"]) > 3 and n.get("visits", 0) > 0:
+                and len(n["name"]) > 3 :
             fields.setdefault(n["field"], []).append(n["name"])
     remote = []
     for f, names in fields.items():
