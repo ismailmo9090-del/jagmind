@@ -782,6 +782,35 @@ _sk_land = idea_skeletons(
 assert not any("to work for 'farming'" in x["core_concept"]
                for x in _sk_land), _sk_land
 print("definitional echo honesty OK")
+# placement-only structure is weak structure: water --location-->
+# rain headed a live farm answer at full grounded bonus. A causal
+# arrow at lower strength must outrank it for the bisociation
+# slate, and its score must show the weaker grounding.
+from deep_mind import _structure_rank
+_place = {"water": [{"a": "water", "rel": "location", "b": "rain",
+                     "evidence": "conceptnet:water", "weight": 9}],
+          "trust": [{"a": "trust", "rel": "cause", "b": "loyalty",
+                     "evidence": "lived", "weight": 1}]}
+assert _structure_rank("water", _place, [], ["farmers"]) == 0.5
+assert _structure_rank("trust", _place, [], ["farmers"]) == 3.0
+assert _structure_rank("ghost", _place, [], ["farmers"]) == 0.0
+_sk_place = idea_skeletons(
+    "farmers harvest", ["farmers", "harvest"], _root,
+    [{"word": "water", "field": "nature", "strength": 0.95,
+      "why": "lit"},
+     {"word": "trust", "field": "feelings", "strength": 0.5,
+      "why": "lit"}] + _assoc, [], _place)
+_bi_place = [x for x in _sk_place if x["method"] == "bisociation"]
+assert _bi_place and "trust" in _bi_place[0]["core_concept"], \
+    _bi_place
+assert _bi_place[0]["structure_rank"] == 3.0, _bi_place
+_water_bi = [x for x in _bi_place if "water" in x["core_concept"]]
+if _water_bi:
+    assert _water_bi[0]["structure_rank"] == 0.5
+    assert _water_bi[0]["score"] < _bi_place[0]["score"]
+print("placement rank honesty OK",
+      [(x["core_concept"][:40], x["structure_rank"], x["score"])
+       for x in _bi_place])
 _assoc_vague = [{"word": "market", "field": "business",
                  "strength": 0.9, "why": "lit"}] + _assoc
 _sk_vague = idea_skeletons("get customers", ["customers"], _root,

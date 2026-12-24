@@ -606,13 +606,16 @@ def _beneficiary(words):
     return "people"
 
 def _scores(strength, field, grounded, need_match):
+    # grounded may be a fraction: placement-only structure earns
+    # a fraction of the bonus a mechanism arrow earns.
+    g = max(0.0, min(1.0, float(grounded)))
     novelty = round(min(1.0, 0.45 + (0.3 if field not in
                         ("general", "world") else 0) +
                         0.25 * (1 - strength)), 3)
     usefulness = round(min(1.0, 0.45 + 0.3 * need_match +
-                           (0.2 if grounded else 0)), 3)
+                           0.2 * g), 3)
     coherence = round(min(1.0, 0.3 + 0.5 * strength +
-                          (0.2 if grounded else 0)), 3)
+                          0.2 * g), 3)
     return {"novelty": novelty, "usefulness": usefulness,
             "coherence": coherence,
             "score": round(.35 * novelty + .4 * usefulness +
@@ -857,6 +860,34 @@ def _has_structure(w, rel_by_word, memories, task_words=()):
         return True
     return _lived_mem(memories, w) is not None
 
+# Structure is not binary. "Stage 'water' where 'rain' already
+# is" (location only) headed a live farm answer with the same
+# grounded bonus and slate priority as a causal arrow, because
+# _has_structure was True/False and strength broke the tie.
+# Rank by what the best arrow actually transfers: mechanism
+# (cause/block) > requirement/use > composition/analogy and
+# lived pattern > property > placement. Placement still counts
+# as weak structure; it no longer outranks mechanism.
+_STRUCTURE_RANK = {"cause": 3.0, "opposite": 3.0,
+                   "blocked-by": 3.0, "requires": 2.0,
+                   "used-for": 2.0, "capable": 2.0, "goal": 2.0,
+                   "desires": 2.0, "causes-desire": 2.0,
+                   "entails": 2.0, "symbol": 2.0,
+                   "created-by": 2.0, "receives": 2.0,
+                   "part": 1.5, "has": 1.5, "has-part": 1.5,
+                   "subevent": 1.5, "similar": 1.5,
+                   "property": 1.0, "location": 0.5, "near": 0.5}
+
+def _structure_rank(w, rel_by_word, memories, task_words=()):
+    usable = _usable_rels(w, rel_by_word.get(w) or [], task_words)
+    rank = max((_STRUCTURE_RANK.get(r["rel"], 1.0)
+                for r in usable), default=0.0)
+    if len({r["rel"] for r in usable}) > 1:
+        rank += 0.25  # a second, different mechanism adds a little
+    if _lived_mem(memories, w) is not None:
+        rank = max(rank, 1.5)
+    return rank
+
 # Outcomes a lived arrow can point at that count as failure here.
 # Generic on purpose (harm vocabulary, not domain answers).
 BAD_OUTCOMES = THREAT_WORDS | {
@@ -1005,7 +1036,7 @@ def idea_skeletons(task, words, root, associations, memories,
     # 1) bisociation: transfer remote structure onto the task
     used_fields = set()
     for a in sorted(associations,
-                    key=lambda x: (not _has_structure(
+                    key=lambda x: (-_structure_rank(
                         x["word"], rel_by_word, memories, context),
                         -x["strength"])):
         if len(out) >= 2:
@@ -1036,6 +1067,8 @@ def idea_skeletons(task, words, root, associations, memories,
                 f"'{constraint}'; the {root['object']} is the stage, "
                 f"'{w}' is why they act.", 190),
             "structure_source": source,
+            "structure_rank": _structure_rank(
+                w, rel_by_word, memories, context),
             "who_it_serves": who,
             "why_it_works": _clip(
                 f"Causal chain: {evidence}; that feeds {need}; people "
@@ -1043,7 +1076,9 @@ def idea_skeletons(task, words, root, associations, memories,
                 f"happens as a side effect, not by pushing.", 130),
             "first_step": f"One-cycle test, 5 {who}; measure returns/yes; stay inside '{constraint}'.",
             "risk": "Second cycle drops = novelty, not mechanism; strengthen loop.",
-            **_scores(a["strength"], f, source != "field-prior",
+            **_scores(a["strength"], f,
+                      min(1.0, _structure_rank(
+                          w, rel_by_word, memories, context) / 2),
                       1.0 if NEED_OF.get(w) == need else 0.4),
             "provenance_words": words + [w],
             "provenance_links": [[t, w] for t in words[:3]],
@@ -1170,7 +1205,7 @@ def idea_skeletons(task, words, root, associations, memories,
     # 4) recombination of two distant associates
     if len(associations) >= 2:
         ranked = sorted(associations,
-                        key=lambda x: (not _has_structure(
+                        key=lambda x: (-_structure_rank(
                             x["word"], rel_by_word, memories, context),
                             -x["strength"]))
         a = ranked[0]
@@ -1199,6 +1234,11 @@ def idea_skeletons(task, words, root, associations, memories,
                 f"return, inside '{constraint}'.", 210),
             "structure_source": (src_a if src_a == src_b else
                                  f"{src_a}+{src_b}"),
+            "structure_rank": round((
+                _structure_rank(a["word"], rel_by_word, memories,
+                                context) +
+                _structure_rank(b["word"], rel_by_word, memories,
+                                context)) / 2, 3),
             "who_it_serves": who,
             "why_it_works": _clip(
                 f"{la.capitalize()} brings {who} in through "
@@ -1209,7 +1249,11 @@ def idea_skeletons(task, words, root, associations, memories,
             "first_step": f"Prototype both loops on paper; test the return loop first with 5 {who}.",
             "risk": "Two loops can confuse; keep one visible promise.",
             **_scores((a["strength"] + b["strength"]) / 2, a["field"],
-                      "field-prior" not in (src_a, src_b), 0.6),
+                      min(1.0, (_structure_rank(
+                          a["word"], rel_by_word, memories, context) +
+                          _structure_rank(
+                              b["word"], rel_by_word, memories,
+                              context)) / 4), 0.6),
             "provenance_words": words + [a["word"], b["word"]],
             "provenance_links": [[t, a["word"]] for t in words[:2]] +
                                 [[a["word"], b["word"]]],
