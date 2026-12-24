@@ -95,6 +95,8 @@ from grouping import GroupingMind
 from number_sense import NumberSenseMind
 from prospective import ProspectiveMind
 from source_monitor import SourceMonitorMind
+from leadership import LeadershipMind
+from analogy import AnalogyMind
 import commonsense
 import explore as explorer
 
@@ -241,6 +243,8 @@ class Mind:
         self.number_sense = NumberSenseMind(store.db_path)
         self.prospective = ProspectiveMind(store.db_path)
         self.source_monitor = SourceMonitorMind(store.db_path)
+        self.leadership = LeadershipMind(store.db_path)
+        self.analogy = AnalogyMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1183,6 +1187,8 @@ class Mind:
             "number_sense": self.number_sense.stats(),
             "prospective": self.prospective.stats(),
             "source_monitor": self.source_monitor.stats(),
+            "leadership": self.leadership.stats(),
+            "analogy": self.analogy.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

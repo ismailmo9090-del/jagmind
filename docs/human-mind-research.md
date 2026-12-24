@@ -1250,3 +1250,9 @@ Triggers, focality, monitoring cost, binding by simulation, deactivation/commiss
 
 ## Round 87 — Source monitoring
 Attribution from evidence over immutable ledger, imagination inflation measured, may_assert_real from ledger only. Test PASS.
+
+## Round 88 — Leadership emergence and followership
+Emergence/effectiveness heads, charisma attribution vs credit, identity paths, LMX differentiation, power decay, honesty gate. Test PASS.
+
+## Round 89 — Analogical reasoning
+Retrieval vs mapping weights, one-to-one/systematicity, candidate inferences, schema induction. Test PASS.
