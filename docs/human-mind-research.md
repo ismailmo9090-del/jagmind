@@ -903,3 +903,37 @@ nonsense tokens: same act scored opposite by context, tightness
 measured higher where sanctioned and fell after unsanctioned
 deviations, sage endorsement rose while bully coercion did not,
 unreliable gossip discounted.
+
+## Round 38 — Hope + future thinking (2026-12-24)
+Mechanism: hope = pathways x agency, multiplicative (Snyder);
+optimism bias is asymmetric updating, good news moves expectancy
+more than bad (Sharot); planning fallacy/affective forecasting
+corrected by outside view reference class from own resolved
+forecasts; vivid goal-relevant episodic future thinking lowers
+discounting; mental contrasting gates commitment, fantasy saps it;
+defensive pessimism is a chosen mode, stated != believed.
+Implemented (`hope.py`, status `hope`): redundancy-aware pathways,
+setback-persistence agency, forecast ledger with calibration
+(duration/affect/durability ratios), asymmetric learned update
+rates, vividness-sensitive discounting, contrasting, mode choice
+from lived payoff. Test: duration calibrated 1.0->1.87, affect
+0.9->0.509; good-news update 0.36 vs bad-news 0.06; hope zero with
+no pathways/agency, higher with redundant routes; brace mode
+learned where it paid.
+
+## Round 39 — Belief updating + dissonance (2026-12-24)
+Mechanism: humans under-use evidence and base rates separately
+(Benjamin); confirmation bias emerges from bounded Bayes with
+source-reliability absorption (BIASR); identity-protective cognition
+is a real cost term (Kahan); dissonance routes compete on cost
+(revise/trivialize/derogate/avoid/add consonant); perseverance from
+own explanations outliving retracted evidence; backfire largely
+failed to replicate -- corrections move beliefs toward truth.
+Implemented (`belief.py`, status `beliefs`): log-odds claims,
+learned source reliability, cluster non-independence discount,
+identity load from lived links, affirmation buffer, route costs
+learned from outcomes, explanation residue. Test: identity claim
+moved -0.20 vs neutral -1.81 on same disconfirmation (resistance,
+no backfire), confirming moved more, affirmation enlarged update,
+retraction left p=0.77 residue with explanations vs 0.50 without,
+same-cluster evidence discounted.

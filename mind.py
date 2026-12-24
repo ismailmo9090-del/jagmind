@@ -45,6 +45,8 @@ from stress import StressMind
 from lifespan import LifespanMind
 from reasoning import ReasoningMind
 from culture import CultureMind
+from hope import HopeMind
+from belief import BeliefMind
 import commonsense
 import explore as explorer
 
@@ -141,6 +143,8 @@ class Mind:
         self.lifespan = LifespanMind(store.db_path)
         self.reasoning = ReasoningMind(store.db_path)
         self.culture = CultureMind(store.db_path)
+        self.hope = HopeMind(store.db_path)
+        self.beliefs = BeliefMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1033,6 +1037,8 @@ class Mind:
             "lifespan": self.lifespan.stats(),
             "reasoning": self.reasoning.stats(),
             "culture": self.culture.stats(),
+            "hope": self.hope.stats(),
+            "beliefs": self.beliefs.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
