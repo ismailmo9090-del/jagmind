@@ -2146,3 +2146,17 @@ Honesty gate forces check regardless of intuition validity.
 Test: fast validity A<B, check drive gap >0.2 per domain; conflict
 strong>weak; wicked feedback moves validity less; rat_risk rises;
 honesty gate blocks act_fast. 152 files, /status 152 keys.
+
+## Round 140 — Reputation & gossip (reputation_mind.py)
+Holder-specific ledgers per context/dim, disagreement first-class.
+Assessment learned (standing vs image scoring emerges). Gossip
+weight = fidelity x chain attenuation x independence (echoes add
+salience, almost no evidence). Correction residue learned. Context
+transfer initial zero, learned. Sign-specific decay. Repair attempt
+moves nothing; measured audience response does. Honesty gate:
+unverified/refuted never spreadable as fact; no ranking API.
+Test: standing delta low-recipient smaller, image-scoring control
+equal; fidelity A>B; echo<independent; depth attenuation; context B
+exactly 0.5 before transfer; decay mass down uncertainty up;
+uncorrected<corrected<never-exposed; costly repair > cheap.
+153 files, /status 153 keys.
