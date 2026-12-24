@@ -103,6 +103,7 @@ from contagion import ContagionMind
 from goal_adjustment import GoalAdjustmentMind
 from embodied import EmbodiedMind
 from group_identity import GroupIdentityMind
+from flexibility import FlexibilityMind
 import commonsense
 import explore as explorer
 
@@ -257,6 +258,7 @@ class Mind:
         self.goal_adjustment = GoalAdjustmentMind(store.db_path)
         self.embodied = EmbodiedMind(store.db_path)
         self.group_identity = GroupIdentityMind(store.db_path)
+        self.flexibility = FlexibilityMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1207,6 +1209,7 @@ class Mind:
             "goal_adjustment": self.goal_adjustment.stats(),
             "embodied": self.embodied.stats(),
             "group_identity": self.group_identity.stats(),
+            "flexibility": self.flexibility.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

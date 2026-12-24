@@ -1274,3 +1274,37 @@ Action-scaled affordances, tool incorporation aftereffect, gesture/mismatch/post
 
 ## Round 95 — Group identity and fusion
 Identification vs fusion, contact, dual identity, gate above loyalty. Test PASS.
+
+## Round 96 — Cognitive flexibility & set-shifting (flexibility.py)
+
+Switch costs decompose: a preparation-reducible part plus a residual that
+never reaches zero (stimulus-triggered reconfiguration, task-set inertia).
+Switching INTO a dominant task costs more than into a weak one, because
+performing the weak task required inhibiting the dominant set and that
+inhibition persists. Backward inhibition: ABA sequences cost more than CBA —
+the abandoned set was inhibited and must be deinhibited. Mixing cost
+(repeat trials in a mixed block worse than single-task) is separate from
+local switch cost. Miyake unity/diversity: shifting/updating/inhibition are
+separable-but-correlated; stability and flexibility are two partly
+independent dimensions, not 1-D opposites. Learned control is specific:
+list-wide proportion-switch readiness binds to task sets and context x task
+(CSPC/ISPC), not a global state. Proactive control needs reliable cues;
+reactive control is late correction. WCST perseveration = continuing a
+previously rewarded rule after unannounced change; repeated negative
+feedback eventually signals a rule change and letting-go accelerates.
+Hierarchical rules: switching within one abstract parent is cheaper than
+switching parents.
+
+Implemented: per-task activation/inhibition/strength/support learned from
+lived trials; predict() decomposes switch cost into residual + reducible
+(prep- and readiness-gated) + mixing; backward inhibition on abandonment;
+dominant-competitor inhibition while doing a weak task; pair-specific cost
+EMA; context x task readiness/stability/cue-reliability learned separately
+(stability is NOT 1-readiness); perseveration counting with change-point
+acceleration of support decay; choose() stay-vs-shift with failure-evidence
+pressure. Test: residual>0 after full prep, prep reduces cost, W->D > D->W
+asymmetry, ABA>CBA, mixing>0 only with alternatives, high-switch context
+cheaper than low-switch context (LWPS), perseverates after 2 failures then
+shifts after 8. One honest fix during testing: mere recency (activation)
+must not keep a zero-support set chosen — activation is weighted by support
+and accumulated failure evidence pushes against staying.
