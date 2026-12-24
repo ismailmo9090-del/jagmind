@@ -69,8 +69,18 @@ ONE integrated cognitive loop, ~8 deep systems, 21 source files:
 - Real learning: task candidates carry provenance_id; /feedback and
   /agent/report (worked true/false) adjust the exact links/relations
   that produced the candidate.
-- `task_engine.py` — agent task: mind sends inner_state, the body LLM
-  is the language sense (generate 10, evaluate, pick best).
+- `task_engine.py` — agent task: mind sends a rich inner_state, the
+  body LLM is the language sense and verbalizes it.
+- `deep_mind.py` — the mind thinks before the agent speaks:
+  problem_root (goal, constraints, hidden assumption, real need),
+  activated_memories with why-lit evidence, 8 associations with
+  relation type + evidence path, the mind's own idea_skeletons
+  (bisociation / inversion / constraint-relax / recombination, each
+  with mechanism, causal why, first step, risk, scores),
+  feelings_deep (7 needs, wants/fears, tone for the agent) and
+  warnings (sanity flags + past-failure somatic markers). The agent
+  may improve ONE skeleton, never ignore the mind. English-only:
+  agent translates task in and answer out.
 - `senses.py` / `explore.py` — eyes, ears, curiosity research.
 - `seed.py` — minimal innate drives only; the rest is learned.
 

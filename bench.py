@@ -54,20 +54,30 @@ def _meaning_metrics(mind):
         if expected in top: hits+=1
     tasks=["how can a small tea shop get more customers",
            "how to stop water waste in farming",
-           "empty shop earning with little effort budget"]
-    junk=0; total=0; examples={}
+           "empty shop earning with little effort budget 500 no rent",
+           "student is scared of exams, how to help"]
+    junk=0; total=0; examples={}; assoc_counts=[]; substance=[]
     for t in tasks:
         r=think_task_fast(mind,"bench",t)
-        examples[t]=r["remote_associates"]
-        for ra in r["remote_associates"]:
-            f,w=ra.split(": ",1); total+=1
-            if is_junk(w,f) or w in ("ukraine","christmas","travel","european"):
+        inner=r["inner_state"]
+        examples[t]=[a["word"] for a in inner["associations"]]
+        assoc_counts.append(len(inner["associations"]))
+        for s in inner["idea_skeletons"]:
+            substance.append(1 if all(s.get(k) for k in
+                ("mechanism","why_it_works","first_step","risk",
+                 "core_concept","who_it_serves")) else 0)
+        for a in inner["associations"]:
+            total+=1
+            if is_junk(a["word"],a["field"]) or a["word"] in (
+                    "ukraine","christmas","travel","european"):
                 junk+=1
     eps=max(1,mind.store.episode_count())
     return {"semantic_recall_at_5":round(hits/len(pairs),3),
       "relation_coverage":round(min(1.0,mind.store.relation_count()/eps),3),
       "relations":mind.store.relation_count(),
       "junk_associate_rate":round(junk/max(1,total),3),
+      "skeleton_substance":round(sum(substance)/max(1,len(substance)),3),
+      "association_count_mean":round(sum(assoc_counts)/max(1,len(assoc_counts)),2),
       "example_associates":examples}
 if __name__=="__main__":
     import json; print(json.dumps(run(int(sys.argv[1]) if len(sys.argv)>1 else 500),indent=2))

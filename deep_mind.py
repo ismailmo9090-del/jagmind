@@ -110,12 +110,14 @@ def activated_memories(store, task, words, act, limit=3):
             break
     return out
 
+META = {"variation","example","test","bench","sample"}
+
 def build_associations(lit, fill_nodes, field_of, rel_by_word,
                        paths, sem_from, target=12):
     """8-12 diverse associations, each with relation + evidence."""
     out, per_field = [], {}
     def add(word, field, strength, why):
-        if word in [a["word"] for a in out] or is_junk(word, field):
+        if word in META or word in [a["word"] for a in out] or is_junk(word, field):
             return
         rels = rel_by_word.get(word) or []
         rel = rels[0] if rels else None

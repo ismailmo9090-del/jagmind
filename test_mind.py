@@ -22,4 +22,16 @@ print(b)
 assert all(b[k] > 0 for k in ["mean_coherence","mean_groundedness",
     "novelty_rate","pct_thoughts_with_causal_content","need_diversity",
     "learning_rate"])
+from task_engine import think_task_fast
+import json as _json
+r = think_task_fast(mind, "test", "student is scared of exams, how to help")
+inner = r["inner_state"]
+assert inner["problem_root"]["real_need_underneath"]
+assert 8 <= len(inner["associations"]) <= 12
+assert 3 <= len(inner["idea_skeletons"]) <= 5
+assert all(s["mechanism"] and s["why_it_works"] and s["first_step"]
+           for s in inner["idea_skeletons"])
+assert inner["feelings_deep"]["needs"] and inner["warnings"]
+assert len(_json.dumps(r)) < 9000
+print("deep inner_state OK", len(_json.dumps(r)), "bytes")
 print("ALL OK")
