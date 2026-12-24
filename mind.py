@@ -68,6 +68,8 @@ from boredom import BoredomMind
 from belonging import BelongingMind
 from interoception import InteroceptionMind
 from influence import InfluenceMind
+from personality import PersonalityMind
+from uncertainty import UncertaintyMind
 import commonsense
 import explore as explorer
 
@@ -187,6 +189,8 @@ class Mind:
         self.belonging = BelongingMind(store.db_path)
         self.interoception = InteroceptionMind(store.db_path)
         self.influence = InfluenceMind(store.db_path)
+        self.personality = PersonalityMind(store.db_path)
+        self.uncertainty = UncertaintyMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1102,6 +1106,8 @@ class Mind:
             "belonging": self.belonging.stats(),
             "interoception": self.interoception.stats(),
             "influence": self.influence.stats(),
+            "personality": self.personality.stats(),
+            "uncertainty": self.uncertainty.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),
