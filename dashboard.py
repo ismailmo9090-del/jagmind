@@ -342,9 +342,7 @@ async function refresh(){{
  const dv=s.sentence_dive; const ws=s.workspace||{{}};
  document.getElementById('dive').innerHTML=(dv&&dv.chain&&dv.chain.length)?
   dv.chain.map(n=>{{
-   const raw=esc(n.sentence), foc=esc(n.focus||'');
-   const sent=foc?raw.replace(new RegExp('\\b'+foc.replace(/[.*+?^${{}}()|[\\]\\]/g,'\\$&')+'\\b','i'),
-     '<mark style="background:#fde68a;padding:0 3px;border-radius:4px">$&</mark>'):raw;
+   const sent=esc(n.sentence);
    return `<div class="item" style="margin-left:${{n.depth*18}}px">${{sent}}
     <div class="meta">depth ${{n.depth}}${{n.focus?' · dived into “'+esc(n.focus)+'”':''}}</div></div>`;}}).join('')
   +`<div class="meta">${{dv.sentences_thought}} sentences thought · max depth ${{dv.max_depth}} · ${{dv.backtracks}} backtracks</div>`
