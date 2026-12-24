@@ -31,6 +31,8 @@ from goals import GoalSystem
 from decide import Decider
 from perception import Perception
 from regulation import Regulation
+from humour import HumourMind
+from memory_systems import MemorySystems
 import commonsense
 import explore as explorer
 
@@ -113,6 +115,8 @@ class Mind:
         self.decider = Decider(store.db_path)
         self.perception = Perception(store.db_path)
         self.regulation = Regulation(store.db_path)
+        self.humour = HumourMind(store.db_path)
+        self.memory_systems = MemorySystems(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -992,6 +996,8 @@ class Mind:
             "decisions": self.decider.stats(),
             "perception": self.perception.stats(),
             "regulation": self.regulation.stats(),
+            "humour": self.humour.stats(),
+            "memory_systems": self.memory_systems.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

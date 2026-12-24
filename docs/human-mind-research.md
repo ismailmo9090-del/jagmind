@@ -675,3 +675,60 @@ vs focus as emergent tradeoff.
 Implemented: workspace competition now precision-weights bids
 (reliable sources amplified, noisy attenuated) with hysteresis
 switch cost for stable focus; losers keep mass via noise.
+
+### Round 17 addendum: inner speech form (condensed/expanded)
+
+Deepened research: inner speech varies in form, not just content
+(Alderson-Day & Fernyhough 2015; Fernyhough's expanded/condensed
+distinction; ConDialInt's condensation-dialogality-intentionality
+dimensions). Condensed inner speech is predicative -- only new
+information survives, "thinking in pure meanings" -- and is the
+default for familiar material. Stress and cognitive challenge
+expand it back toward full dialogic turns with an internalised
+other voice. Its function is self-regulation: verbal rules hold
+goals in working memory, rehearse plans and inhibit prepotent
+impulses, which is why private speech rises with task difficulty.
+Repeated self-instruction internalises, needing fewer words.
+
+Implemented (`inner_speech.py`, `Mind.inner_speech`,
+`/inner-speech`, status `inner_speech`): expansion is measured
+from difficulty (surprise), distress and material novelty, and
+shrinks as the same self-instruction is rehearsed (condensation
+learned per instruction). Condensed form keeps only words not
+already in focus; expanded form runs a predictor-grounded plan
+and, when dialogality is high, an other-voice turn built from
+what the predictor expects around the goal but the plan omitted.
+Rehearsal holds the goal in working memory; verbalising the rule
+against a competing habit impulse yields a measured inhibition.
+No canned monologue: every word is lived material.
+
+Test (fresh temp DB): after lived river/water episodes, raising
+surprise and fear expanded the speech (0.72 -> 0.85) and produced
+an other-voice turn; repeated rehearsal raised condensation
+0 -> 0.42; plan coherence 1.0 from learned transitions.
+
+## Round 24 (2026-12-24): humour + social bonding
+
+Research: incongruity-resolution (Suls); benign violation
+simultaneously (Warren & McGraw); laughter as play signal and
+bonding (Bateson, Dunbar, Kurtz & Algoe); teasing gated by
+closeness (Keltner).
+
+Implemented (`humour.py`, status `humour`): violation and benign
+scored separately, amusement only on conjunction with resolution;
+threat/confusion/dull discriminated; play frames per person;
+teasing gate (frame+security+low hurt); shared laughter bonding
+gain > solo. Test: discrimination correct, gate correct.
+
+## Round 25 (2026-12-24): memory systems
+
+Research: episodic/semantic/procedural/priming dissociate
+(Tulving/Squire); semantic abstraction across episodes (CLS);
+schemas guide and distort; priming facilitates without recollection.
+
+Implemented (`memory_systems.py`, status `memory_systems`):
+consolidation replays episodes into semantic claims with support,
+counter and provenance episode ids (established at support>=3);
+priming traces decay and are explicitly not recollection/knowledge.
+Test: recurrent relation established with provenance; priming
+facilitation separate.
