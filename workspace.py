@@ -9,10 +9,11 @@ class Workspace:
         w=weights or {}
         scored=[]
         for b in bids:
-            s=(w.get("error",.35)*b.get("prediction_error",0)
-               +w.get("goal",.25)*b.get("goal_relevance",0)
-               +w.get("affect",.20)*b.get("emotional_intensity",0)
-               +w.get("novelty",.20)*b.get("novelty",0))
+            s=(w.get("prediction_error",w.get("error",.35))*b.get("prediction_error",0)
+               +w.get("goal_relevance",w.get("goal",.25))*b.get("goal_relevance",0)
+               +w.get("emotional_intensity",w.get("affect",.20))*b.get("emotional_intensity",0)
+               +w.get("novelty",.20)*b.get("novelty",0)
+               + b.get("somatic_bias",0))
             if b["name"]==self.last_winner: s*=.55
             scored.append({**b,"salience":round(s,4)})
         scored.sort(key=lambda x:-x["salience"])

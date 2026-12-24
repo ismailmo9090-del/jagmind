@@ -22,6 +22,12 @@ THINK_MIN_SECONDS = 14    # a new self-started thought every 14-38 seconds
 THINK_MAX_SECONDS = 38    # nobody has to say "think" or "imagine"
 DREAM_EVERY = 21600       # consolidate every 6 hours
 JUDGE_WAKE_THRESHOLD = 0.62
+# Global Workspace salience weights (Pillar 1)
+SALIENCE_WEIGHTS = {"prediction_error": .35, "goal_relevance": .25,
+                    "emotional_intensity": .20, "novelty": .20}
+WORKSPACE_SLOTS = 5
+EMIT_THRESHOLD = .30
+DREAM_EVERY_TICKS = 50
 
 # Home location for weather sense (Lucknow)
 HOME_LAT, HOME_LON = 26.85, 80.95
