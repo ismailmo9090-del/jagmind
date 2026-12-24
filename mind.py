@@ -97,6 +97,8 @@ from prospective import ProspectiveMind
 from source_monitor import SourceMonitorMind
 from leadership import LeadershipMind
 from analogy import AnalogyMind
+from habituation import HabituationMind
+from cooperation import CoopMind
 import commonsense
 import explore as explorer
 
@@ -245,6 +247,8 @@ class Mind:
         self.source_monitor = SourceMonitorMind(store.db_path)
         self.leadership = LeadershipMind(store.db_path)
         self.analogy = AnalogyMind(store.db_path)
+        self.habituation = HabituationMind(store.db_path)
+        self.cooperation = CoopMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1189,6 +1193,8 @@ class Mind:
             "source_monitor": self.source_monitor.stats(),
             "leadership": self.leadership.stats(),
             "analogy": self.analogy.stats(),
+            "habituation": self.habituation.stats(),
+            "cooperation": self.cooperation.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

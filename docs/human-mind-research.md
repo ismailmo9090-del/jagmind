@@ -1256,3 +1256,9 @@ Emergence/effectiveness heads, charisma attribution vs credit, identity paths, L
 
 ## Round 89 — Analogical reasoning
 Retrieval vs mapping weights, one-to-one/systematicity, candidate inferences, schema induction. Test PASS.
+
+## Round 90 — Habituation and sensitization
+Dual-process substrate, dishabituation without erasure, specificity, recovery, inverted-U. Test PASS.
+
+## Round 91 — Cooperation and reciprocity
+Learned strategy surface, noise leniency, second-order sanction decline, honesty/antisocial guards. Test PASS.
