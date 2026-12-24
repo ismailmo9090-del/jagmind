@@ -2074,3 +2074,17 @@ fungibility 1.0 -> 0.001; owner cap blocks despite training; joint
 0.797 > singles -0.223, reverse-trained flips; editing gains 0.7
 losses 0.6 both segregate; coupled pain 0.803 vs decoupled -0.19;
 closure pull gain 0.886 vs loss -1.187. 147 files, /status 147 keys.
+
+## Round 135 — Affective forecasting & hedonic adaptation (affective_forecast.py)
+Forecast error decomposed from resolved pairs: focalism, dilution,
+projection bias, immune neglect (expected reframe added back from
+lived domain mean), surrogation; sign-split heads. Hedonic adaptation
+per domain x sign with fitted asymptote (not forced to baseline),
+separate gain/loss lambda, variety/appreciation/aspiration/recurrence
+moderators learned from zero, multiple drifting baselines. Untrained
+returns raw forecast, components None. felt_happiness=False.
+Test: focal corrected 0.846 vs 1.936; immune high-reframe -0.6/dur 3
+vs low -1.7/dur 20; projection hot 1.0 vs cold 3.0; surrogate beats
+simulation; lambda gain>loss and reverse-training flips; variety
+slows adaptation; asym_frac>0.2 incomplete adaptation; domain
+separation. 148 files, /status 148 keys.
