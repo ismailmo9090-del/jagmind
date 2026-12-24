@@ -1,97 +1,40 @@
-"""Seed knowledge: one all-rounder graph across every field.
+"""Innate seed (v2): drives and a tiny sensory vocabulary only.
 
-Each entry: word -> (field, [associated words]).
-The graph grows from here through senses, observation and feedback.
+A human is not born with a dictionary of associations. Almost
+everything must be learned from senses, interaction and feedback.
+Owner examples are never seed content.
 """
 
 SEED = {
-    # everyday life / creator
-    "phone": ("life", ["app", "camera", "internet", "friends"]),
-    "app": ("tech", ["phone", "coding", "startup", "users", "design"]),
-    "battery": ("life", ["energy", "solar", "phone"]),
-    "rain": ("nature", ["weather", "umbrella", "chai", "roads", "farm"]),
-    "chai": ("life", ["rain", "friends", "morning", "conversation"]),
-    "shop": ("business", ["market", "customers", "money", "road"]),
-    "market": ("business", ["shop", "money", "customers", "competition"]),
-    "money": ("business", ["market", "work", "saving", "freedom"]),
-    "customers": ("business", ["shop", "trust", "service"]),
-    # tech / engineering (strong coding knowledge lives here)
-    "coding": ("tech", ["python", "bug", "logic", "app", "computer"]),
-    "python": ("tech", ["coding", "ai", "automation", "data"]),
-    "ai": ("tech", ["python", "agent", "mind", "data", "future"]),
-    "agent": ("tech", ["ai", "tools", "mind", "work"]),
-    "mind": ("mind", ["thinking", "memory", "imagination", "feelings", "agent"]),
-    "thinking": ("mind", ["mind", "question", "imagination", "logic"]),
-    "memory": ("mind", ["mind", "forgetting", "childhood", "learning"]),
-    "imagination": ("mind", ["thinking", "dream", "story", "invention"]),
-    "dream": ("mind", ["sleep", "imagination", "hope"]),
-    "bug": ("tech", ["coding", "patience", "testing"]),
-    "computer": ("tech", ["coding", "internet", "electricity"]),
-    "internet": ("tech", ["computer", "news", "video", "world", "phone"]),
-    "video": ("creator", ["youtube", "camera", "story", "audience"]),
-    "youtube": ("creator", ["video", "audience", "earning", "teaching"]),
-    "teaching": ("education", ["student", "youtube", "patience", "knowledge"]),
-    # education
-    "student": ("education", ["exam", "teacher", "books", "forgetting", "future"]),
-    "exam": ("education", ["student", "stress", "memory", "result"]),
-    "forgetting": ("education", ["memory", "exam", "revision"]),
-    "books": ("education", ["student", "story", "knowledge", "library"]),
-    "knowledge": ("education", ["books", "teaching", "question", "wisdom"]),
-    "question": ("mind", ["curiosity", "knowledge", "thinking"]),
-    "curiosity": ("mind", ["question", "childhood", "discovery", "cat"]),
-    # health / doctor
-    "fever": ("health", ["doctor", "rest", "water", "infection", "thermometer"]),
-    "doctor": ("health", ["fever", "hospital", "care", "trust", "medicine"]),
-    "medicine": ("health", ["doctor", "pharmacy", "recovery"]),
-    "sleep": ("health", ["dream", "rest", "energy", "night"]),
-    "energy": ("health", ["sleep", "food", "battery", "morning"]),
-    "food": ("life", ["hunger", "home", "mother", "energy", "market"]),
-    # feelings / relationships
-    "feelings": ("feelings", ["heart", "love", "anger", "happiness", "mind"]),
-    "heart": ("feelings", ["love", "feelings", "heartbeat"]),
-    "love": ("feelings", ["heart", "trust", "care", "poetry", "time"]),
-    "anger": ("feelings", ["feelings", "friend", "patience", "words"]),
-    "happiness": ("feelings", ["smile", "friends", "success", "music"]),
-    "friend": ("feelings", ["trust", "chai", "anger", "help", "childhood"]),
-    "trust": ("feelings", ["friend", "love", "doctor", "customers", "promise"]),
-    "mother": ("feelings", ["home", "food", "care", "childhood"]),
-    "home": ("life", ["mother", "food", "rest", "family"]),
-    "childhood": ("feelings", ["memory", "friend", "play", "curiosity", "mother"]),
-    "play": ("life", ["childhood", "kite", "cricket", "laughter"]),
-    "kite": ("life", ["play", "sky", "wind", "childhood"]),
-    "poetry": ("art", ["love", "words", "heart", "night"]),
-    "music": ("art", ["song", "happiness", "memory", "rain"]),
-    "song": ("art", ["music", "singer", "feelings"]),
-    "story": ("art", ["books", "imagination", "video", "childhood"]),
-    "film": ("art", ["story", "camera", "audience", "music"]),
-    # world
-    "news": ("world", ["internet", "world", "politics", "weather"]),
-    "weather": ("nature", ["rain", "sun", "farm", "news"]),
-    "sun": ("nature", ["solar", "morning", "energy", "sky"]),
-    "solar": ("nature", ["sun", "battery", "electricity", "future"]),
-    "electricity": ("tech", ["computer", "solar", "light"]),
-    "farm": ("nature", ["rain", "weather", "food", "village"]),
-    "cricket": ("sport", ["play", "india", "stadium", "friends"]),
-    "india": ("world", ["cricket", "people", "festival", "future"]),
-    "future": ("mind", ["hope", "ai", "student", "solar", "dream"]),
-    "hope": ("feelings", ["future", "dream", "patience"]),
-    "patience": ("mind", ["bug", "anger", "hope", "teaching"]),
-    "work": ("business", ["money", "agent", "success", "tired"]),
-    "success": ("business", ["work", "happiness", "youtube", "patience"]),
-    "discovery": ("science", ["curiosity", "science", "invention", "space"]),
-    "science": ("science", ["discovery", "experiment", "space", "doctor"]),
-    "space": ("science", ["stars", "discovery", "sky", "dream"]),
-    "invention": ("science", ["imagination", "discovery", "app", "future"]),
+    "curiosity": ("mind", ["question", "wonder"]),
+    "question": ("mind", ["curiosity"]),
+    "wonder": ("mind", ["curiosity"]),
+    "safety": ("life", ["calm"]),
+    "calm": ("feelings", ["safety"]),
+    "play": ("life", ["joy"]),
+    "joy": ("feelings", ["play"]),
+    "love": ("feelings", ["care", "trust"]),
+    "care": ("feelings", ["love"]),
+    "trust": ("feelings", ["love"]),
+    "hunger": ("life", ["food"]),
+    "food": ("life", ["hunger"]),
+    "sleep": ("life", ["dream", "rest"]),
+    "dream": ("mind", ["sleep"]),
+    "rest": ("life", ["sleep"]),
+    "people": ("life", ["care", "talk"]),
+    "talk": ("life", ["people", "listen"]),
+    "listen": ("life", ["talk"]),
+    "see": ("mind", ["world"]),
+    "hear": ("mind", ["world"]),
+    "world": ("world", ["see", "hear"]),
+    "learn": ("mind", ["curiosity", "question"]),
+    "remember": ("mind", ["learn"]),
+    "imagine": ("mind", ["dream", "wonder"]),
 }
 
 def seed_graph(store):
-    if store.counts()["nodes"] > 0:
-        return 0
-    n = 0
     for word, (field, links) in SEED.items():
-        store.add_node(word, field, novelty=0.6)
-        n += 1
+        store.add_node(word, field=field, novelty=0.2)
         for other in links:
-            store.add_node(other, SEED.get(other, (field, []))[0], novelty=0.6)
-            store.link(word, other, 1.0)
-    return n
+            store.add_node(other, novelty=0.2)
+            store.link(word, other, 0.6)

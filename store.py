@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS episodes(
 
 class Store:
     def __init__(self, path=DB_PATH):
+        self.db_path = path
         self.db = sqlite3.connect(path, check_same_thread=False,
                                   timeout=30)
         self.db.execute("PRAGMA journal_mode=WAL")

@@ -8,6 +8,8 @@ import random, re, threading, time
 from config import APP_NAME, JUDGE_WAKE_THRESHOLD, RULES
 from seed import seed_graph
 from feelings import Feelings
+from predict import Predictor, words_of as predict_words
+from workspace import Workspace
 import commonsense
 import explore as explorer
 
@@ -66,6 +68,9 @@ class Mind:
         seed_graph(store)
         self.mood = store.get_state("mood", dict(BASE_MOOD))
         self.feelings = Feelings(store)
+        self.predictor = Predictor(store.db_path)
+        self.workspace = Workspace()
+        self.last_surprise = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
 
@@ -228,8 +233,23 @@ class Mind:
                 "wake_body": score >= JUDGE_WAKE_THRESHOLD and feas["score"] > 0.4}
 
     # ---------- observation + social understanding ----------
-    @_serialized
     def observe(self, text, person=None, source="agent"):
+        """Predict first, learn from surprise, then observe."""
+        surprise, expected = self.predictor.surprise(text)
+        self.last_surprise = surprise
+        self.predictor.learn_sequence(predict_words(text),
+                                      weight=0.5 + surprise)
+        result = self._observe_body(text, person, source)
+        if isinstance(result, dict):
+            result["surprise"] = surprise
+            result["expected"] = expected[:6]
+        if surprise > 0.65:
+            self.feelings.emotions["curiosity"] = min(
+                1.0, self.feelings.emotions.get("curiosity", 0) + 0.2)
+        return result
+
+    @_serialized
+    def _observe_body(self, text, person=None, source="agent"):
         words = [w for w in re.findall(r"[a-zA-Z\u0900-\u097F]+", text.lower())
                  if w not in STOP and len(w) > 2]
         known = [w for w in words if self.store.node(w)]
@@ -455,28 +475,55 @@ class Mind:
             activity = "cooling down, choosing a kind thought"
         else:
             novelty_hunger = self.feelings.needs.get("novelty", 0.5)
-            roll = self.rng.random()
-            if novelty_hunger > 0.75 or roll < 0.26:
+            connection_hunger = self.feelings.needs.get("connection", 0.5)
+            affect = max(self.feelings.emotions.values(), default=0)
+            open_q = len(self.store.get_state("open_questions", []))
+            bids = [
+                {"name": "explore", "drive": novelty_hunger, "novelty": 0.95,
+                 "affect": affect, "relevance": min(1, open_q / 6)},
+                {"name": "coin", "drive": novelty_hunger * 0.8,
+                 "novelty": 1.0, "affect": affect, "relevance": 0.4},
+                {"name": "build", "drive": novelty_hunger * 0.7,
+                 "novelty": 0.85, "affect": affect, "relevance": 0.5},
+                {"name": "own", "drive": 0.55, "novelty": 0.5,
+                 "affect": affect, "relevance": 0.7},
+                {"name": "imagine", "drive": 0.5, "novelty": 0.8,
+                 "affect": affect, "relevance": 0.45},
+                {"name": "reflect", "drive": connection_hunger,
+                 "novelty": 0.3, "affect": affect, "relevance": 0.6},
+                {"name": "gratitude", "drive": connection_hunger * 0.7,
+                 "novelty": 0.2, "affect": affect, "relevance": 0.5},
+            ]
+            winner, _scored = self.workspace.compete(bids)
+            activity_name = winner["name"] if winner else "own"
+            labels = {"explore": "exploring for new words",
+                      "coin": "inventing a new word",
+                      "build": "building a new connection",
+                      "own": "lost in its own thought",
+                      "imagine": "imagining something that does not exist yet",
+                      "reflect": "thinking about someone it knows",
+                      "gratitude": "feeling grateful"}
+            activity = labels.get(activity_name, activity_name)
+            if activity_name == "explore":
                 result = self.explore()
-                activity = "exploring for new words"
-            elif roll < 0.38:
+            elif activity_name == "coin":
                 result = self.coin_new_word()
-                activity = "inventing a new word"
-            elif roll < 0.50:
+            elif activity_name == "build":
                 result = self.build_new_link()
-                activity = "building a new connection"
-            elif roll < 0.66:
-                result = self.own_thought()
-                activity = "lost in its own thought"
-            elif roll < 0.80:
+            elif activity_name == "imagine":
                 result = self.imagine()
-                activity = "imagining something that does not exist yet"
-            elif roll < 0.90:
+            elif activity_name == "reflect":
                 result = self.reflect_on_person() or self.explore()
-                activity = "thinking about someone it knows"
-            else:
+            elif activity_name == "gratitude":
                 result = self.gratitude_thought()
-                activity = "feeling grateful"
+            else:
+                result = self.own_thought()
+            if isinstance(result, dict):
+                text = str(result.get("thought") or result.get("sentence")
+                           or result.get("chain_text") or "")
+                if text:
+                    self.predictor.learn_sequence(predict_words(text),
+                                                  weight=0.4)
         last = self.store.get_state("current_activity", {})
         if last.get("activity") == activity and neg <= 0.55:
             result = self.imagine()
@@ -668,4 +715,7 @@ class Mind:
             "current_activity": self.store.get_state(
                 "current_activity", {"activity": "waking up"}),
             "episodes_seen": self.store.episode_count(),
+            "prediction": self.predictor.stats(),
+            "last_surprise": self.last_surprise,
+            "conscious": self.workspace.conscious,
         }
