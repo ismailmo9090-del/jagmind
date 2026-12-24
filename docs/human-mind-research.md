@@ -3715,3 +3715,40 @@ contrast 0.002 (target separation); decomposition pred A 0.0, O -0.8,
 C +0.8 (comparative optimism attributed to other-gloom); base slopes
 self 0.0 other 1.0; owner episode bit-identical, owner_p exact.
 202 Python files, /status 202 keys.
+
+## Round 190 — Anchoring and adjustment (anchoring_mind.py, anchr_)
+
+Research: standard comparative anchoring robust (Many Labs 1; 50-year
+meta g~0.82, I^2=94% — heterogeneity is the story); incidental/basic
+anchoring not robust (bias-corrected pooled ~0), so the incidental head
+may stay exactly zero. Mechanisms dissociate: insufficient adjustment
+(self-generated anchors; incentives/forewarning help there only),
+selective accessibility (applicability/overlap/contrast), numeric
+priming (weakest), scale distortion (same-scale transfer). Expertise
+and incentives mixed, hence sign-free. Pull toward an informative
+anchor can be rational: pull and error-delta are separate heads, only
+error conditional on informativeness licenses "bias". Audit: bias.py
+anchor is a caller-invented confidence feature; number_sense anchor
+blend is seeded and never learned (flagged, single-writer routing);
+constructed-preference first valuation is write-only; negotiation
+propose_anchor is the manipulation API this module must not have.
+
+Implementation: sequence-enforced protocol (unanchored u before anchor
+a, first final e trains pull, truth y trains error; contaminated and
+revision episodes stored never trained), three kinds never pooled
+(external-comparative / self-generated / incidental), saturating odd
+basis tanh(d) + d*exp(-d^2/2) plus even tanh^2 asymmetry and moderator
+interactions, plausibility saturation from own interval, error head on
+even basis. Cold estimate equals u exactly for every anchor/kind;
+a=u implies estimate=u at any training level; owner value final
+exactly, never trains; audit returns all arms plus no-anchor, no
+recommended anchor. felt=False, descriptive_only=True.
+
+Test (fresh DB, factorial synthetic generating process labelled as
+such): cold exact; learned assimilation 102.93 > 100 > 96.71 at d=+-2;
+AI_pred 0.155; saturation increment 4->8 (0.0067) below 1->2 (0.0261);
+expertise attenuated 101.03, informativeness amplified 104.82;
+incentive dissociation kind0 delta 0.11 vs kind1 2.57; incidental head
+exactly neutral; error delta sign flip uninformative +0.288 vs
+informative -0.460; owner/contaminated head counts unchanged.
+203 Python files, /status 203 keys.
