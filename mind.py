@@ -58,6 +58,7 @@ from loss import LossMind
 from self_conscious import SelfConsciousMind
 from group_mind import GroupMind
 from love import LoveMind
+from regret import RegretMind
 import commonsense
 import explore as explorer
 
@@ -167,6 +168,7 @@ class Mind:
         self.self_conscious = SelfConsciousMind(store.db_path)
         self.group_mind = GroupMind(store.db_path)
         self.love = LoveMind(store.db_path)
+        self.regret = RegretMind(store.db_path)
         self._last_activity = None
         self.character = store.get_state("character", "friend")
         self.rng = random.Random()
@@ -1072,6 +1074,7 @@ class Mind:
             "self_conscious": self.self_conscious.stats(),
             "group_mind": self.group_mind.stats(),
             "love": self.love.stats(),
+            "regret": self.regret.stats(),
             "memory_reconstruction": self.reconstructor.stats(),
             "narrative_identity": self.narrative.stats(),
             "attachment": self.attachment.stats(),

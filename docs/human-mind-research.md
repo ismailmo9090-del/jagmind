@@ -1114,3 +1114,18 @@ responsive intimacy/commitment high limerence 0.06; intermittent
 passion 0.966 intimacy 0 limerence 0.779; familiar companionate
 0.865 passion decayed 0.139, novelty revived it; stranger saying
 love intimacy 0 commitment 0.037; repair preserved intimacy.
+
+## Round 51 — Regret (2026-12-24)
+Mechanism: regret = forgone gap x agency, disappointment =
+expectation gap x world-share (Zeelenberg); undoing selective by
+exceptionality vs lived norm, closeness of near-miss, controllable
+antecedent ease (Medvec silver/bronze); action/inaction decay and
+forgone romanticisation drift learned from revisit logs, no
+hard-coded crossover; anticipated regret both ways incl inaction;
+regulation routes learned UCB, preparative intention stored.
+Implemented (`regret.py`, status `regret`). Test: self-chosen
+regret 0.82 vs imposed 0 with disappointment reversed 0 vs 1.0;
+near-miss 0.798 > far 0.394; exceptional 0.704 > norm 0.194;
+anticipated variance and inaction regret both positive; temporal
+crossover only after revisit log taught different decays
+(action ~0 vs inaction 0.116 at 180d).
