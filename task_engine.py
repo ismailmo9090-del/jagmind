@@ -1878,6 +1878,14 @@ def _arrow_actionability(a, rel, b, domain, grounded=(),
     a_dom, b_dom = a in dom, b in dom
     if not (a_dom or b_dom):
         return -1.0
+    # a name-only far end (proper name / in no lexicon, not
+    # named by the asker) is not headline material, and a
+    # generic far end on a definitional arrow is demoted
+    # below specific structure (see deep_mind.arrow_specificity)
+    _spec_ok, _spec_dem = deep_mind.arrow_specificity(
+        {"a": a, "rel": rel, "b": b}, domain)
+    if not _spec_ok:
+        return -1.0
     a_grd, b_grd = a in grd, b in grd
     generic = a in _GENERIC_END or b in _GENERIC_END
     root = root or {}
@@ -6209,6 +6217,100 @@ def _mechanism_named(text):
         r"\b(?:used for|so that|leads to|results in|"
         r"depends on|part of|instead of)\b", low))
 
+
+def _headline_specificity(text, task, words, root, domain,
+                          hits, defining_hit, num_hit):
+    """Specificity axes a done headline must name, beyond
+    anchor coverage: a concrete mechanism (not a generic or
+    name-only arrow with task nouns swapped into its tail),
+    a concrete object (a non-generic domain word), and a
+    beneficiary, stated wall, or stated quantity it serves.
+    Stage5: specificity mind 4.025 vs alone 4.725, with
+    water->drink noun-swaps and proper-name visible-proof
+    frames passing the old gate because the tail recited
+    domain words. Returns missing axis names; [] passes.
+    Detection reads the headline's own quoted/paired
+    endpoints against this task's domain -- no wording is
+    generated here."""
+    import re as _re_sp
+    low = (text or "").lower()
+    missing = []
+    anchored = list(domain or ()) + list(words or ())
+    forms = deep_mind._anchored_forms(anchored)
+    # a quoted name-only token is borrowed proper-name
+    # material (moelfre/flygirls/ipiranga): it denotes a
+    # bearer, it states no mechanism, however specific the
+    # tail around it reads
+    for tok in _re_sp.findall(r"'([a-z][a-z\-]*)'", low):
+        if tok not in forms and deep_mind.endpoint_class(
+                tok, anchored) == "name-only":
+            missing.append("name-only:" + tok)
+            break
+    # mechanism endpoint pairs, quoted or not: put X to work
+    # for Y / make X the visible proof of Y / sets X against
+    # Y. Neither end anchored in this task and either end
+    # generic or name-only = noun-swap frame, not a mechanism
+    # for this object/beneficiary/wall
+    _pair_res = (
+        r"put\s+'?([a-z][a-z\-]*)'?\s+to work for\s+'?([a-z][a-z\-]*)'?",
+        r"'?([a-z][a-z\-]*)'?\s+put to work for\s+'?([a-z][a-z\-]*)'?",
+        r"make\s+'?([a-z][a-z\-]*)'?\s+the visible (?:proof|symbol) of\s+'?([a-z][a-z\-]*)'?",
+        r"sets?\s+'?([a-z][a-z\-]*)'?\s+against\s+'?([a-z][a-z\-]*)'?",
+        r"contrast\s+'?([a-z][a-z\-]*)'?\s*/\s*'?([a-z][a-z\-]*)'?",
+    )
+    for pat in _pair_res:
+        m = _re_sp.search(pat, low)
+        if not m:
+            continue
+        x, y = m.group(1), m.group(2)
+        if x in forms or y in forms:
+            continue
+        if deep_mind.endpoint_class(x, anchored) != "specific" \
+                or deep_mind.endpoint_class(y, anchored) != "specific":
+            missing.append("generic-mechanism:" + x + "/" + y)
+            break
+    if "-->" in low:
+        # a raw arrow is evidence notation, not a headline
+        # mechanism a reader can act on; skeleton text quoting
+        # its arrow verbatim headlined bench tasks in one
+        # repeated frame (markets --opposite--> demand ...)
+        missing.append("raw-arrow")
+    # concrete object: at least one non-generic domain hit
+    if not [w for w in hits if w not in _GENERIC_DOMAIN
+            and w not in deep_mind.GENERIC_ENDPOINTS]:
+        missing.append("concrete-object")
+    # beneficiary, stated wall, or stated quantity named
+    who = str((root or {}).get("beneficiary") or
+              deep_mind._beneficiary(words) or "")
+    toks = set(_re_sp.findall(r"[a-z]+", low))
+    # beneficiary may be a person-role the task itself names
+    # (beginner/maker/owner/tailor), not only the PEOPLE list
+    _roles = {f for w in words or ()
+              if str(w).endswith(("er", "or", "ist", "ian",
+                                  "ers", "ors", "ists"))
+              for f in (str(w), str(w) + "s",
+                        str(w).rstrip("s"))}
+    # actor/beneficiary role plurals in the text itself
+    # (passengers, beginners, customers) count too
+    _text_roles = {t for t in toks
+                   if t.endswith(("ers", "ors", "ists", "ians"))
+                   and len(t) > 4}
+    people_hit = bool(toks & set(deep_mind.PEOPLE)) or \
+        bool(toks & _roles) or bool(_text_roles) or (
+            who and bool(_text_hits(text, [who])))
+    # a rich episode headline naming >=3 concrete domain
+    # words carries its beneficiary/wall in the scene itself
+    # (clinic nurse counts stock; bakery loses money when
+    # bread goes stale); the axis exists to catch thin
+    # generic moves, not grounded episodes. Defect frames
+    # with rich tails still fail the mechanism axes above.
+    _rich = len([w for w in hits
+                 if w not in _GENERIC_DOMAIN
+                 and w not in deep_mind.GENERIC_ENDPOINTS]) >= 3
+    if not (people_hit or defining_hit or num_hit or _rich):
+        missing.append("beneficiary-or-wall")
+    return missing
+
 def _idea_anchor_gate(text, task, words, root):
     """False-done gate: an idea may headline as done only
     when it names this task's own anchors. Three axes, all
@@ -6365,6 +6467,11 @@ def _idea_anchor_gate(text, task, words, root):
         # with no relation stated is a false done however
         # many anchors it recites
         return False, ["mechanism"] + missing
+    _spec_missing = _headline_specificity(
+        text, task, words, root, domain, hits,
+        defining_hit=bool(_groups), num_hit=num_hit)
+    if _spec_missing:
+        return False, _spec_missing + missing
     return True, []
 
 def _calibrated_confidence(calibration, status, hypothesis,
@@ -7553,7 +7660,10 @@ def think_task_fast(mind, agent, task, gateway=None):
                    and (r["a"] in _domain_forms
                         or r["b"] in _domain_forms)
                    and r["a"] not in _neg_forms
-                   and r["b"] not in _neg_forms]
+                   and r["b"] not in _neg_forms
+                   and deep_mind.arrow_specificity(
+                       r, deep_mind._domain_words(
+                           words, root, limit=8))[0]]
     # Provenance may only name grounded task words and the
     # neighbours actually slated: unknown task tokens and
     # unslated associates in provenance taught feedback to
@@ -7923,8 +8033,31 @@ def think_task_fast(mind, agent, task, gateway=None):
     # computed with the calibration block above, before the
     # task was observed into memory
     low_reason=None
+    # Unknown-concept ratio: when most content concepts are
+    # in no lexicon and ungrounded, the task is nonsense or
+    # missing its context however brightly one arrow lit
+    # beside it (selective prediction: gate on epistemic
+    # unknownness, not on retrieval strength). No memory/
+    # arrow exception -- a lit arrow about other concepts
+    # does not ground these.
+    # raw words, not `words`: ingestion already stripped
+    # blocked unknowns from `words`, which would hide the
+    # ratio exactly on nonsense input
+    _concepts=[w for w in dict.fromkeys(_raw_words)
+               if len(w)>2 and is_concept(w)]
+    _unknown_concepts=[w for w in _concepts if w in _blocked]
+    _unknown_ratio=(len(_unknown_concepts)/len(_concepts)
+                    if _concepts else 0.0)
     if lang!="english":
         low_reason=unsupported_language_message(lang)
+    elif len(_unknown_concepts)>=2 and _unknown_ratio>0.5:
+        low_reason=("input does not match known concepts "
+                    f"(unknown-concept ratio "
+                    f"{_unknown_ratio:.2f}: "
+                    f"{', '.join(_unknown_concepts[:5])}); "
+                    "possible nonsense or missing context - "
+                    "abstaining even though retrieval lit "
+                    "material beside it")
     elif words and known_ratio<0.35 and not (
             _max_anchors>=2 and (_memory_strength>=0.9
                                  or _case_strength>=1.2)):

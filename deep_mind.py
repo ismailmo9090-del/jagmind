@@ -10,9 +10,9 @@ episode) so the agent can see WHY, not just four words.
 """
 import re, time
 from meaning import (is_junk, is_grounded, is_concept, same_variant,
-                     is_name_only, SEED_FIELDS, SEED_WORDS, SEED_ACTS,
-                     REQUEST_SOURCES, REL_SPECIFICITY, VAGUE_RELS,
-                     FIELD_LEXICON)
+                     is_name_only, is_lexicon_word, SEED_FIELDS,
+                     SEED_WORDS, SEED_ACTS, REQUEST_SOURCES,
+                     REL_SPECIFICITY, VAGUE_RELS, FIELD_LEXICON)
 
 # generic human-need lexicon: abstract need words only. Domain
 # nouns (shop/farm/customers/exam) were removed: they made every
@@ -2777,7 +2777,100 @@ def is_structure_rel(r):
             and not is_name_only(r.get("a") or "")
             and not is_name_only(r.get("b") or ""))
 
-def _usable_rels(w, rels, task_words=()):
+
+# Headline specificity of arrow endpoints. Stage5 audit: 7/26
+# done headlines were one generic used-for arrow (water->drink)
+# with task nouns swapped into the tail, and 4 were a property
+# arrow whose far end was a bare proper name (moelfre, flygirls,
+# ipiranga) or a generic role (member). A proper name denotes
+# its bearer and connotes no transferable structure (Mill;
+# Kripke's rigid designators): "make X the visible proof of Y"
+# built on a name states no mechanism a reader can act on.
+# Specificity is also distinct from concreteness: a mass noun
+# like water is concrete but category-generic (Bolognesi et al.
+# 2020, decoupling concreteness from categorical specificity),
+# so a generic endpoint carries little information about THIS
+# task unless the task itself anchors it. Rules, all general:
+# a name-only endpoint (proper-only, or in no lexicon the mind
+# holds and not named by the asker) is never headline material;
+# a definitional arrow (used-for/property/symbol) with a generic
+# or name-only endpoint the domain does not anchor is not
+# headline material either; any other unanchored generic or
+# foreign definitional arrow is demoted below specific,
+# domain-anchored structure instead of leading by tier alone.
+GENERIC_ENDPOINTS = {
+    "water", "drink", "food", "level", "amount", "number",
+    "thing", "things", "stuff", "way", "time", "day", "days",
+    "life", "world", "place", "part", "kind", "home", "work",
+    "energy", "power", "change", "growth", "result", "effect",
+    "cause", "reason", "idea", "system", "process", "activity",
+    "action", "event", "state", "condition", "quality",
+    "property", "value", "type", "form", "group", "area",
+    "side", "point", "case", "fact", "matter", "question",
+    "problem", "solution", "member", "person", "people",
+    "someone", "something", "others", "human", "humans",
+    "health", "money", "price", "cost", "morning", "evening",
+    "week", "weeks", "year", "years", "month", "months",
+}
+_DEFINITIONAL_HEADLINE_RELS = {"used-for", "property", "symbol"}
+
+def _anchored_forms(words):
+    out = set()
+    for w in words or ():
+        w = str(w or "").lower()
+        if w:
+            out |= {w, w + "s", w.rstrip("s")}
+    return out
+
+def endpoint_class(word, anchored=()):
+    """specific | generic | name-only for one arrow endpoint.
+    Anchored = the asker/domain itself names the word, so it is
+    a referent of this task, not borrowed material."""
+    w = str(word or "").lower()
+    if not w:
+        return "name-only"
+    if w in _anchored_forms(anchored):
+        return "generic" if w in GENERIC_ENDPOINTS else "specific"
+    if is_name_only(w) or not is_lexicon_word(w):
+        return "name-only"
+    if w in GENERIC_ENDPOINTS:
+        return "generic"
+    return "specific"
+
+def arrow_specificity(r, domain=(), task_words=()):
+    """(headline_ok, demotion) for one arrow as headline
+    material beside this domain. demotion 0 leads, 1 generic
+    unanchored endpoint, 2 foreign definitional arrow."""
+    a, rel, b = (str(r.get("a") or "").lower(), r.get("rel"),
+                 str(r.get("b") or "").lower())
+    anchored = list(domain or ()) + list(task_words or ())
+    forms = _anchored_forms(anchored)
+    a_anch, b_anch = a in forms, b in forms
+    ca = endpoint_class(a, anchored)
+    cb = endpoint_class(b, anchored)
+    if (ca == "name-only" and not a_anch) or \
+            (cb == "name-only" and not b_anch):
+        return False, 3
+    if rel in _DEFINITIONAL_HEADLINE_RELS and not (a_anch or b_anch) \
+            and (ca != "specific" or cb != "specific"):
+        # water->drink, dialect->member: neither end is this
+        # task's, and at least one end is generic/name-only, so
+        # the arrow names no concrete mechanism+object here
+        return False, 3
+    if rel in DEFINITIONAL_RELS and not (a_anch or b_anch):
+        return True, 2
+    if rel in DEFINITIONAL_RELS and (
+            (ca == "generic" and not a_anch)
+            or (cb == "generic" and not b_anch)):
+        # demotion is for definitional material only: a
+        # generic endpoint on a cause/requirement arrow is
+        # still a mechanism (water causes crops to grow),
+        # and demoting those reordered lived structure
+        # below book rows on grounded tasks
+        return True, 1
+    return True, 0
+
+def _usable_rels(w, rels, task_words=(), domain=None):
     """Structure relations touching w, lived before book, then
     by specificity. Book relations (ConceptNet/WordNet ingest)
     carry types the lived extractor never emits
@@ -2797,8 +2890,10 @@ def _usable_rels(w, rels, task_words=()):
                 if isinstance(v.get("strength"), (int, float))]
         return max((1.0 - cur / old for old in olds
                     if old > cur), default=0.0)
+    _spec_domain = task_words if domain is None else domain
     for r in sorted(rels or [], key=lambda r: (
             _REL_TIER[rel_source(r)],
+            arrow_specificity(r, _spec_domain)[1],
             REL_SPECIFICITY.get(r.get("rel"), 6),
             bool(r.get("inferred")), _weakened(r),
             -float(r.get("weight") or 0))):
@@ -2807,6 +2902,9 @@ def _usable_rels(w, rels, task_words=()):
             continue
         if not is_structure_rel(r):
             continue
+        if not arrow_specificity(r, _spec_domain)[0]:
+            continue  # name-only / generic foreign definitional
+            # endpoint: activation company, not headline material
         other = b if a == w else a
         if rel == "cause" and b in BAD_OUTCOMES \
                 and rel_source(r) == "book-relation":
@@ -3001,7 +3099,7 @@ def _lived_structure(w, field, rels, mem, task_words=(),
     relations/memory, not its field label. Lived arrows first;
     book arrows are labelled book, never 'lived'. No structure
     -> labelled weak field prior."""
-    ranked = _usable_rels(w, rels, task_words)
+    ranked = _usable_rels(w, rels, task_words, domain=domain)
     # Second arrow must add a different mechanism, not restate
     # the first (bread/fruit both --location--> market).
     usable = ranked[:1] + [r for r in ranked[1:]
@@ -3135,8 +3233,8 @@ _STRUCTURE_RANK = {"cause": 3.0, "opposite": 3.0,
                    "subevent": 1.5, "similar": 1.5,
                    "property": 1.0, "location": 0.5, "near": 0.5}
 
-def _structure_rank(w, rel_by_word, memories, task_words=()):
-    usable = _usable_rels(w, rel_by_word.get(w) or [], task_words)
+def _structure_rank(w, rel_by_word, memories, task_words=(), domain=None):
+    usable = _usable_rels(w, rel_by_word.get(w) or [], task_words, domain=domain)
     rank = max((_STRUCTURE_RANK.get(r["rel"], 1.0)
                 for r in usable), default=0.0)
     if len({r["rel"] for r in usable}) > 1:
@@ -3597,13 +3695,15 @@ def _failure_causes(words, root, associations, rel_by_word,
         mem = _lived_mem(memories, w)
         if mem:
             return "memory", f"memory: {_clip(mem['gist'],70)}"
-        usable = _usable_rels(w, rel_by_word.get(w) or [], context)
+        usable = _usable_rels(w, rel_by_word.get(w) or [], context,
+                              domain=_domain_words(words, root))
         if usable:
             r = usable[0]
             return rel_source(r), f"{r['a']} --{r['rel']}--> {r['b']}"
         return None, ""
     ground = _relax_grounding(kind, associations, rel_by_word,
-                              memories, context)
+                              memories, context,
+                              domain=_domain_words(words, root))
     gn = ground["names"]
     strong = ground["source"] in ("relation", "memory",
                                   "request-relation",
@@ -3848,7 +3948,7 @@ def _bisociation_core(w, f, rels, source, root, who, task_words=(),
     Priors name their missing evidence."""
     dom = ", ".join(domain[:3])
     if source in STRUCTURE_SOURCES:
-        usable = _usable_rels(w, rels, task_words)
+        usable = _usable_rels(w, rels, task_words, domain=domain)
         if usable:
             core = _rel_operator(w, usable[0], source=source, domain=domain, who=who)[0]
             # tail shape from how the material was reached:
@@ -3927,7 +4027,7 @@ def _structure_label(w, rels, source, task_words=()):
     return f"'{w}' (weak prior)"
 
 def _relax_grounding(kind, associations, rel_by_word, memories,
-                     context):
+                     context, domain=None):
     """Named material for the constraint-relax move, from memory.
 
     The relax skeleton was one hand-written paragraph per wall
@@ -3951,7 +4051,7 @@ def _relax_grounding(kind, associations, rel_by_word, memories,
     for a in ranked:
         for r in _usable_rels(a["word"],
                               rel_by_word.get(a["word"]) or [],
-                              context):
+                              context, domain=domain):
             key = (r["a"], r["rel"], r["b"])
             if key not in seen:
                 seen.add(key); rels.append(r)
@@ -4047,9 +4147,9 @@ _TIER_W = {"relation": 1.0, "request-relation": 0.8,
            "field-prior": 0.1}
 
 def _creativity(a, rels, memories, context, root,
-                task_fields=(), negated=()):
+                task_fields=(), negated=(), domain=None):
     w, f = a["word"], a.get("field") or "general"
-    usable = _usable_rels(w, rels or [], context)
+    usable = _usable_rels(w, rels or [], context, domain=domain)
     mem = _lived_mem(memories, w)
     source = (rel_source(usable[0]) if usable else
               "memory" if mem else "field-prior")
@@ -4060,7 +4160,7 @@ def _creativity(a, rels, memories, context, root,
         novelty = {"distant": 0.9, "bridge": 0.7,
                    "companion": 0.55, "remote": 0.95}.get(
                        a.get("why_kind"), 0.4)
-    rank = _structure_rank(w, {w: rels or []}, memories, context)
+    rank = _structure_rank(w, {w: rels or []}, memories, context, domain=domain)
     grounded = max(0.03, min(1.0, rank / 3.0)
                    * _TIER_W.get(source, 0.5)
                    + (0.15 if mem and usable else 0.0))
@@ -4296,7 +4396,8 @@ def idea_skeletons(task, words, root, associations, memories,
     _cand_pool = material + remote_material
     _creat = {a["word"]: _creativity(
         a, rel_by_word.get(a["word"]) or [], memories, context,
-        root, task_fields=task_fields, negated=negated)
+        root, task_fields=task_fields, negated=negated,
+        domain=_domain)
         for a in _cand_pool}
     # Fatigue: the same distant arrow heading every task is
     # a template wearing evidence. A candidate used in recent
@@ -4312,7 +4413,8 @@ def idea_skeletons(task, words, root, associations, memories,
         _cand_pool,
         key=lambda x: (-_creat[x["word"]]["product"],
                        -_structure_rank(x["word"], rel_by_word,
-                                        memories, context),
+                                        memories, context,
+                                        domain=_domain),
                        -x.get("strength", 0)))
     used_fields = set()
     for a in _ranked_cand:
@@ -4351,7 +4453,7 @@ def idea_skeletons(task, words, root, associations, memories,
             strength=a.get('strength'), domain=_domain,
             why_kind=a.get('why_kind', ''),
             anchor=a.get('anchor', ''))
-        _u = _usable_rels(w, rels, context)
+        _u = _usable_rels(w, rels, context, domain=_domain)
         evidence = (f"{_u[0]['a']} --{_u[0]['rel']}--> {_u[0]['b']}"
                     if source in STRUCTURE_SOURCES and _u else
                     (f"memory: {_clip(mem['gist'],70)}"
@@ -4612,14 +4714,16 @@ def idea_skeletons(task, words, root, associations, memories,
             "mechanism": mechanism,
             "structure_source": source,
             "structure_rank": _structure_rank(
-                w, rel_by_word, memories, context),
+                w, rel_by_word, memories, context,
+                domain=_domain),
             "who_it_serves": who,
             "why_it_works": why,
             "first_step": first,
             "risk": risk,
             **_scores(a["strength"], f,
                       min(1.0, _structure_rank(
-                          w, rel_by_word, memories, context) / 2),
+                          w, rel_by_word, memories, context,
+                          domain=_domain) / 2),
                       1.0 if NEED_OF.get(w) == need else 0.4),
             "provenance_words": words + [w],
             "provenance_links": [[t, w] for t in words[:3]],
@@ -4736,7 +4840,7 @@ def idea_skeletons(task, words, root, associations, memories,
                            if not root.get("constraints_inferred")
                            else "none stated")
     ground = _relax_grounding(kind, material, rel_by_word,
-                              memories, context)
+                              memories, context, domain=_domain)
     gn = ground["names"]
     named = ("'" + "', '".join(gn) + "'") if gn else ""
     _domp = _domain_phrase(words, root)
@@ -4997,19 +5101,20 @@ def idea_skeletons(task, words, root, associations, memories,
                                  f"{src_a}+{src_b}"),
             "structure_rank": round((
                 _structure_rank(a["word"], rel_by_word, memories,
-                                context) +
+                                context, domain=_domain) +
                 _structure_rank(b["word"], rel_by_word, memories,
-                                context)) / 2, 3),
+                                context, domain=_domain)) / 2, 3),
             "who_it_serves": who,
             "why_it_works": rec_why,
             "first_step": rec_first,
             "risk": rec_risk,
             **_scores((a["strength"] + b["strength"]) / 2, a["field"],
                       min(1.0, (_structure_rank(
-                          a["word"], rel_by_word, memories, context) +
+                          a["word"], rel_by_word, memories, context,
+                          domain=_domain) +
                           _structure_rank(
                               b["word"], rel_by_word, memories,
-                              context)) / 4), 0.6),
+                              context, domain=_domain)) / 4), 0.6),
             "provenance_words": words + [a["word"], b["word"]],
             "provenance_links": [[t, a["word"]] for t in words[:2]] +
                                 [[a["word"], b["word"]]],
@@ -5047,7 +5152,7 @@ def idea_skeletons(task, words, root, associations, memories,
         if w in echo or w in ADJ or w in _neg_set:
             continue
         for r in _usable_rels(w, rel_by_word.get(w) or [],
-                              context):
+                              context, domain=_domain):
             key = (r["a"], r["rel"], r["b"])
             if r["rel"] not in _ana_rels or key in _used_arrows:
                 continue
@@ -5193,7 +5298,8 @@ def idea_skeletons(task, words, root, associations, memories,
             "mechanism": _amech,
             "structure_source": _asrc,
             "structure_rank": _structure_rank(
-                _aw, rel_by_word, memories, context),
+                _aw, rel_by_word, memories, context,
+                domain=_domain),
             "who_it_serves": who,
             "why_it_works": _clip(
                 f"{_asys} held arrows touch {_sa}/{_sb}; "
