@@ -200,6 +200,12 @@ def _meaning_metrics(mind):
     # (task/associates/counter-evidence) and named in its
     # objection -- a seat arguing from invented words fails
     persp_covered = 0; objection_grounded = 0
+    # computed counterfactuals + curiosity: coverage of the
+    # headline-lever removal on these tasks, mean outcome
+    # delta it actually carries, single-point rate, and
+    # whether every low_confidence task asks its question
+    cf_tasks = 0; cf_entries = 0; cf_spof = 0; cf_deltas = []
+    low_tasks = 0; low_asked = 0; cf_examples = {}
     for t in tasks:
         r = think_task_fast(mind, "bench", t)
         inner = r["inner_state"]
@@ -241,6 +247,26 @@ def _meaning_metrics(mind):
                                       + r"s?\b", objection)
                             for w in ev):
                 objection_grounded += 1
+        cfs = inner.get("counterfactuals") or []
+        if cfs:
+            cf_tasks += 1
+            cf_deltas.append(cfs[0].get("outcome_delta") or 0.0)
+            cf_examples[t] = {
+                "removed": cfs[0].get("removed"),
+                "outcome": cfs[0].get("outcome"),
+                "outcome_delta": cfs[0].get("outcome_delta"),
+                "alternative_path": cfs[0].get(
+                    "alternative_path"),
+                "single_point_of_failure": cfs[0].get(
+                    "single_point_of_failure")}
+        cf_entries += len(cfs)
+        cf_spof += sum(1 for c in cfs
+                       if c.get("single_point_of_failure"))
+        if r.get("status") == "low_confidence":
+            low_tasks += 1
+            q = r.get("curiosity_question") or ""
+            if q.endswith("?") and "'" in q:
+                low_asked += 1
         for s in inner["idea_skeletons"]:
             substance.append(1 if all(s.get(k) for k in
                 ("mechanism", "why_it_works", "first_step", "risk",
@@ -265,6 +291,19 @@ def _meaning_metrics(mind):
           persp_covered / max(1, len(tasks)), 3),
       "objection_grounded_rate": round(
           objection_grounded / max(1, len(tasks)), 3),
+      "counterfactual_coverage": round(
+          cf_tasks / max(1, len(tasks)), 3),
+      "counterfactual_mean_outcome_delta": round(
+          sum(cf_deltas) / max(1, len(cf_deltas)), 3),
+      "counterfactual_spof_rate": round(
+          cf_spof / max(1, cf_entries), 3),
+      "curiosity_question_rate": round(
+          low_asked / low_tasks, 3) if low_tasks else 1.0,
+      "counterfactual_detail": {
+          "tasks": len(tasks), "with_counterfactual": cf_tasks,
+          "entries": cf_entries, "single_point": cf_spof,
+          "low_tasks": low_tasks, "low_with_question": low_asked,
+          "examples": cf_examples},
       "example_associates": examples}
 
 
