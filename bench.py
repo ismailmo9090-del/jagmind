@@ -171,6 +171,7 @@ def run(ticks=500, db=None):
       **held_out,
       **_meaning_metrics(mind),
       **_quality_metrics(mind, m),
+      **_feelings_metrics(),
       "phase_sample": mind.phase_log[-1] if mind.phase_log else None}
     return out
 
@@ -280,6 +281,54 @@ def _quality_metrics(mind, m):
                                "stopword_leaks": len(leaked) + chain_stop,
                                "duplicate_emits": dup,
                                "emitted": len(texts)}}
+
+def _feelings_metrics():
+    """feelings_expression_diversity: distinct expressions /
+    samples over systematically varied states (dominant need x
+    deficit band x trajectory, rotating runner-up need, last
+    appraisal and activity context). Expression must also be
+    stable for an unchanged state and change when state changes;
+    both are reported, not assumed."""
+    from homeostasis import Homeostasis, NEEDS
+    appraised = ["scared of danger and pain", "lost and lonely, missing friends",
+                 "stuck and blocked, angry at the wall",
+                 "trust and care from friends together",
+                 "success and growth, happy progress",
+                 "play and imagine, curious wonder"]
+    activities = ["explore", "social", "imagine", "reflect"]
+    samples = []
+    idx = 0
+    for need in NEEDS:
+        for level in (0.08, 0.38):       # strong / mild deficit
+            for easing in (True, False):  # trajectory direction
+                h = Homeostasis()
+                # history first: where the need was ~a while ago
+                h.v[need] = max(0.0, min(1.0,
+                                level - 0.2 if easing else level + 0.2))
+                h.tick()
+                h.feel(appraised[idx % len(appraised)].split())
+                # exact scenario state: dominant + rotating runner-up
+                h.v = dict(Homeostasis.BASE)
+                h.v[need] = level
+                second = NEEDS[(NEEDS.index(need) + 1 + idx) % len(NEEDS)]
+                if second != need:
+                    h.v[second] = max(0.0, Homeostasis.BASE[second] - 0.12)
+                ctx = {"activity": activities[idx % len(activities)]}
+                samples.append(h.express(ctx))
+                idx += 1
+    h = Homeostasis()
+    stable = h.express() == h.express()
+    before = h.express()
+    h.v["care"] = 0.05
+    changed = h.express() != before
+    return {"feelings_expression_diversity": round(
+                len(set(samples)) / max(1, len(samples)), 3),
+            "feelings_detail": {"samples": len(samples),
+                                "distinct": len(set(samples)),
+                                "stable_same_state": stable,
+                                "changes_with_state": changed,
+                                "examples": samples[:3]}}
+
 
 if __name__ == "__main__":
     import json

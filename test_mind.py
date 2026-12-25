@@ -2558,4 +2558,23 @@ for _i in range(30):
         assert _t.get("coherence", 0) >= 0.5, _t
 print("quality gate hinglish/ask/emit OK", _ask["focus"],
       _ask2["chain"])
+# feelings expression: state-derived diversity, stability, steering
+from bench import _feelings_metrics as _fm
+_f = _fm()
+assert _f["feelings_expression_diversity"] >= 0.7, _f
+assert _f["feelings_detail"]["stable_same_state"], _f
+assert _f["feelings_detail"]["changes_with_state"], _f
+assert b["feelings_expression_diversity"] >= 0.7, b.get(
+    "feelings_expression_diversity")
+from homeostasis import Homeostasis as _H2
+_hx = _H2(); _e1 = _hx.express()
+assert _hx.express() == _e1  # same state, same sentence
+_hx.v["care"] = 0.05
+assert _hx.express() != _e1  # changed state, changed sentence
+assert "safe enough to think clearly" not in _hx.express()
+assert _hx.steering()["top_deficit"] == "care"
+assert _hx.steering()["field_bias"]  # feelings still steer
+print("feelings diversity OK", _f["feelings_expression_diversity"],
+      _f["feelings_detail"]["distinct"], "/",
+      _f["feelings_detail"]["samples"])
 print("ALL OK")

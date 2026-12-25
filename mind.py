@@ -25,7 +25,7 @@ class Feelings:
     def __init__(self,homeo): self.homeo=homeo
     @property
     def emotions(self): return self.homeo.state()["emotions"]
-    def express(self): return self.homeo.express()
+    def express(self,context=None): return self.homeo.express(context)
     def state(self): return self.homeo.state()
 
 class Mind:
@@ -227,7 +227,7 @@ class Mind:
                                  if fields[w]!=book[w]},
                               **{w:fields[w] for w in learned}},
                     "appraisal":appraisal,
-                    "feelings":self.feelings.express()}
+                    "feelings":self.feelings.express({"focus":words[0] if words else None})}
     def recall(self,query):
         ctx=list(self.recent_chains[-1]) if self.recent_chains else []
         _emo=self.homeo.state()["emotions"]
@@ -457,7 +457,7 @@ class Mind:
             self.workspace.contribute("memory",
                 {"episodes":[e["text"][:80] for e in recent_eps],
                  "episodes_full":recent_eps})
-            self.workspace.contribute("emotion",{"feelings":self.feelings.express(),
+            self.workspace.contribute("emotion",{"feelings":self.feelings.express({"activity":activity,"focus":seeds[0] if seeds else None}),
                 "homeostasis":self.homeo.state(),"top_need":top_need})
             self.workspace.contribute("prediction",{"expected":expected[:6],
                 "surprise":self.last_surprise,"curiosity":cur})
@@ -735,7 +735,9 @@ class Mind:
                 "silent":bool(t.get("silent")),
                 "consequence":t.get("consequence"),
                 "wake_body":r["emitted"] and t.get("score",0)>=.62,
-                "feelings":self.feelings.express()}
+                "feelings":self.feelings.express(
+                    {"activity":r["activity"],
+                     "focus":(t.get("chain") or [None])[0]})}
     def imagine(self):
         r=self.tick(seed_words=["imagine","dream","wonder"]); t=r["thought"] or {}
         chain=t.get("chain",[])
@@ -764,7 +766,7 @@ class Mind:
             r=self.store.consolidate(30)
             r["embeddings"]=self.store.rebuild_embeddings()
             self.homeo.adjust(calm=.3,safety=.05); self._save_homeo()
-            return {**r,"feelings":self.feelings.express()}
+            return {**r,"feelings":self.feelings.express({"activity":"reflect"})}
     def feedback(self,thought,worked,result="",provenance_id=None,agent=None,
                  deliberate=False,action="",outcome="",prior=True,method="",fact_ids=None):
         words=words_of(thought or "")

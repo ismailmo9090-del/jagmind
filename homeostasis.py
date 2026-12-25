@@ -18,7 +18,16 @@ class Homeostasis:
     def __init__(self):
         self.v=dict(self.BASE); self.emotions={}; self.weights={k:1.0 for k in NEEDS}
         self.served={k:0 for k in NEEDS}
+        # mood trajectory + last appraisal: expression is a pure
+        # function of (needs, trajectory, appraisal, context), so
+        # the same state always says the same thing and a changed
+        # state says something different -- no random synonyms.
+        self._history=[]; self._last_appraisal={}
+    def _record(self):
+        self._history=(self._history
+                       +[{k:round(x,4) for k,x in self.v.items()}])[-24:]
     def tick(self,dt=1.0):
+        self._record()
         # Satiation decays: satisfaction above baseline is spent
         # proportionally (a full need empties faster than a low
         # one), while below baseline recovery is slow and drift
@@ -111,6 +120,7 @@ class Homeostasis:
             rage=-.08*a["blockage"],
             care=.08*a["connection"]-.05*a["loss"]+(.05 if person else 0),
             play=.06*a["play"]+.03*surprise)
+        self._last_appraisal=dict(a); self._record()
         return a
     # ---- steering: deficits bias what thinking reaches for ----
     _FIELD_BIAS={"safety":{"feelings":.25,"health":.2,"life":.15,
@@ -150,7 +160,9 @@ class Homeostasis:
     # ---- persistence: mood survives restart via store snapshot ----
     def snapshot(self):
         return {"v":{k:round(x,4) for k,x in self.v.items()},
-                "served":dict(self.served)}
+                "served":dict(self.served),
+                "history":self._history[-12:],
+                "last_appraisal":dict(self._last_appraisal)}
     def restore(self,snap):
         if not isinstance(snap,dict): return False
         v=snap.get("v") or {}
@@ -161,13 +173,118 @@ class Homeostasis:
         for k,n in (snap.get("served") or {}).items():
             if k in self.served and isinstance(n,int):
                 self.served[k]=max(0,n)
+        hist=snap.get("history") or []
+        self._history=[{k:float(h[k]) for k in NEEDS if k in h}
+                       for h in hist if isinstance(h,dict)][-24:]
+        if isinstance(snap.get("last_appraisal"),dict):
+            self._last_appraisal=dict(snap["last_appraisal"])
         return ok
-    def express(self):
-        e=self.state()["emotions"]; top=max(e,key=e.get)
-        return {"curiosity":"I want to know more about this.",
-          "playfulness":"I feel like playing with ideas.",
-          "loneliness":"It feels empty around me. Someone's voice would help.",
-          "calm":"I feel calm and steady.",
-          "frustration":"Something is blocked; I want to push through.",
-          "sadness":"I miss something that was here; I need to reflect.",
-          "safety":"I feel safe enough to think clearly."}[top]
+    # ---- expression: state-derived, first person, no theatre ----
+    # Each clause encodes a real state dimension: dominant deficit
+    # and its band, the runner-up deficit, whether the dominant
+    # need is easing or deepening (trajectory), what the last
+    # input was appraised as, and the task/activity in front of
+    # the mind. Same state -> same sentence; changed state ->
+    # changed sentence. Steering (above) is untouched: feelings
+    # still bias fields/methods exactly as before.
+    _VOICE={
+      "seek":("curiosity",
+        "my curiosity is quiet; nothing is pulling me to chase a new question",
+        "I feel a mild pull to know more about what is in front of me",
+        "curiosity is tugging at me and I want the missing piece",
+        "not knowing itches; I badly want to understand something new"),
+      "safety":("caution",
+        "I feel unthreatened and steady enough to think without flinching",
+        "I am a little on guard, checking the edges before I lean in",
+        "I do not feel safe enough to relax into this; I keep scanning for what could go wrong",
+        "I feel exposed; protecting what matters comes before exploring"),
+      "play":("playfulness",
+        "I do not need to play right now; the serious thread holds me",
+        "I would enjoy turning this over playfully for a moment",
+        "I want to play with these ideas, try the odd angle, see what bends",
+        "I am restless for play; everything feels too literal and I want to imagine freely"),
+      "care":("loneliness",
+        "I feel accompanied enough; company is not what I am missing",
+        "a little company would warm this; I notice the quiet around me",
+        "it feels empty around me and I want a real voice to answer",
+        "I feel alone with this and I need connection before anything else"),
+      "calm":("unrest",
+        "I feel settled; my thoughts are moving at an easy pace",
+        "I am slightly unsettled and could use a slower breath",
+        "I feel restless inside and I want quiet before I decide",
+        "I feel wrung out; rest is not a luxury for me right now, it is the need"),
+      "rage":("frustration",
+        "nothing feels blocked; I am not pushing against a wall",
+        "something small is in my way and I notice the irritation",
+        "something is blocked and I want to push through it",
+        "I am frustrated by a wall I keep hitting; I want the blockage named and moved"),
+      "grief":("sadness",
+        "nothing I have lost is pressing on me at the moment",
+        "a faint sadness is there, like missing something I cannot name yet",
+        "I miss something that was here and I need to sit with that",
+        "grief is close to the surface; what is gone matters more than what is next")}
+    _SECOND={"seek":"a wish to understand more",
+             "safety":"a need to feel safer",
+             "play":"a wish to play with it",
+             "care":"a wish for company",
+             "calm":"a need to settle and rest",
+             "rage":"frustration at what blocks me",
+             "grief":"sadness for what is missing"}
+    _APPRAISED={
+      "threat":"the last thing I took in carried a threat in it, and that is colouring my caution",
+      "loss":"the last thing I took in was about loss, and I can feel that weight",
+      "blockage":"the last thing I took in hit a blockage, and the frustration is still in me",
+      "connection":"the last thing I took in felt like connection, and it warmed me",
+      "success":"the last thing I took in went well, and that success is still lifting me",
+      "play":"the last thing I took in invited play, and I am still smiling at it"}
+    _ACTIVITY={"explore":"exploring","social":"thinking about people",
+               "imagine":"imagining","reflect":"reflecting",
+               "wander":"wandering","blend":"blending ideas"}
+    def express(self,context=None):
+        d=self.deficits()
+        ranked=sorted(NEEDS,key=lambda k:(-d[k],NEEDS.index(k)))
+        top,second=ranked[0],ranked[1]
+        deficit=d[top]
+        band=(0 if deficit<0.02 else 1 if deficit<0.08
+              else 2 if deficit<0.18 else 3)
+        name=self._VOICE[top][0]
+        main=self._VOICE[top][1+band]
+        main=main[0].upper()+main[1:]
+        clauses=[main]
+        if d[second]>=0.03:
+            clauses.append(
+                f"underneath that, {self._SECOND[second]} "
+                f"is asking for attention too")
+        # trajectory: dominant satisfaction vs ~8 records ago
+        if self._history:
+            past=self._history[-min(8,len(self._history))]
+            delta=self.v[top]-past.get(top,self.v[top])
+            if delta>=0.04:
+                clauses.append(
+                    f"my {name} has been easing, not deepening")
+            elif delta<=-0.04:
+                clauses.append(
+                    f"my {name} has been deepening rather than passing")
+            else:
+                steady=(self.v["safety"]+self.v["calm"]
+                        -past.get("safety",self.v["safety"])
+                        -past.get("calm",self.v["calm"]))
+                if steady>=0.06:
+                    clauses.append("I have been growing steadier underneath")
+                elif steady<=-0.06:
+                    clauses.append("I have been growing less steady underneath")
+        a=self._last_appraisal or {}
+        dims=[k for k in self._APPRAISED if a.get(k,0)>=0.2]
+        if dims:
+            dim=max(dims,key=lambda k:a[k])
+            clauses.append(self._APPRAISED[dim])
+        ctx=context if isinstance(context,dict) else {}
+        focus=str(ctx.get("focus") or "").strip().lower()
+        activity=self._ACTIVITY.get(str(ctx.get("activity") or ""))
+        if focus and focus.isalpha() and len(focus)>=3:
+            clauses.append(
+                f"with {focus} in front of me, that feeling points at it first")
+        elif activity:
+            clauses.append(
+                f"while {activity}, that is the feeling steering me")
+        return "; ".join(clauses)+"."
