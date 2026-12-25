@@ -384,6 +384,7 @@ def _language_gate_result(agent, task, lang, msg=None):
                          "cases": [], "book_facts": [],
                          "analogies": []},
             "activated_memories": [], "associations": [],
+            "counterfactuals": [],
             "slate_quality": {"associates": 0, "seed_tail": 0,
                               "thin": True},
             "idea_skeletons": [], "feelings_deep": {},
@@ -2667,6 +2668,188 @@ def _hypothesis_idea(words, root, associations, grounded,
         "words": prov_words,
         "move": move_name}
 
+def _lever_and_outcome(a, rel, b, domain_forms):
+    """Which endpoint is pulled and which one moves, by the
+    relation's own direction: a blocker/prerequisite is the
+    lever for the thing it blocks/needs; a cause/intervention
+    acts on its object; created-by reverses. Anything else:
+    the non-domain endpoint is the lever, the domain endpoint
+    the outcome the task cares about."""
+    if rel in ("blocked-by", "requires", "created-by"):
+        return b, a
+    if rel in _ACTION_RELS or rel in ("prevents",):
+        return a, b
+    if a in domain_forms and b not in domain_forms:
+        return b, a
+    return a, b
+
+
+def _counterfactual(run_spread, coherence_factor, removed,
+                    lever, outcome, banned_edges=frozenset(),
+                    banned_nodes=frozenset(),
+                    lever_activation=None, relation_edge=None):
+    """Computed counterfactual, not a narrated one: rerun the
+    task's own spreading + coherence with the headline lever
+    link/associate removed and measure what still arrives at
+    the outcome. The lever is lit at its live activation in
+    both runs and the typed relation under test traverses as
+    an edge in the baseline only (relations sit outside the
+    adjacency graph; banning adjacency alone could never
+    remove a relation that was never an adjacency edge).
+    Semantic/companion channels are held out of both runs,
+    so the delta is the removed piece's own contribution to
+    spread activation. No remaining spread path to a
+    previously reached outcome is a single point of failure,
+    named with its numbers."""
+    def measure(state):
+        forms = _forms(outcome)
+        best = max(forms, key=lambda f: state["act"].get(f, 0.0))
+        return (state["act"].get(best, 0.0), best,
+                coherence_factor(
+                    best, state["seed_links"].get(best, ())),
+                state["paths"].get(best) or [])
+    extra = ({lever: min(1.0, lever_activation)}
+             if lever_activation else None)
+    edges = ({lever: [{"name": outcome,
+                       "weight": relation_edge.get("weight", 1.0),
+                       "lived": relation_edge.get("lived", 1),
+                       "field": relation_edge.get(
+                           "field", "general")}]}
+             if relation_edge else None)
+    base = measure(run_spread(outcome=outcome,
+                              extra_sources=extra,
+                              extra_edges=edges))
+    cut = measure(run_spread(banned_edges=banned_edges,
+                             banned_nodes=banned_nodes,
+                             outcome=outcome,
+                             extra_sources=extra))
+    alt = (cut[3] if cut[0] > 1e-9 and len(cut[3]) >= 2
+           else None)
+    spof = base[0] > 1e-9 and alt is None
+    entry = {"removed": removed, "lever": lever,
+             "outcome": outcome,
+             "outcome_delta": round(base[0] - cut[0], 3),
+             "baseline_activation": round(base[0], 3),
+             "without_activation": round(cut[0], 3),
+             "coherence_delta": round(base[2] - cut[2], 3),
+             "alternative_path": alt,
+             "single_point_of_failure": bool(spof)}
+    if spof:
+        desc = (f"{removed['a']} --{removed['rel']}--> "
+                f"{removed['b']}" if removed.get("kind") == "link"
+                else f"associate {removed.get('word')}")
+        share = (base[0] - cut[0]) / base[0] if base[0] else 0
+        entry["warning"] = (
+            f"single point of failure: without {desc}, spread "
+            f"activation reaching {outcome} falls "
+            f"{base[0]:.3f} to {cut[0]:.3f} "
+            f"({share:.0%} carried by that one piece) and no "
+            f"other spread path reaches {outcome}")
+    elif base[0] <= 1e-9:
+        entry["note"] = (
+            f"spreading never reached {outcome} even before "
+            f"removal; the headline rests on relation evidence, "
+            f"not on activation through {lever}")
+    return entry
+
+
+def _headline_counterfactual(run_spread, coherence_factor,
+                             headline_rels, associations, act,
+                             paths, seed_roots, domain_words,
+                             domain_forms, grounded, seed_tail,
+                             root, words, field_of=None):
+    """The one counterfactual worth computing for this task:
+    the strongest headline lever link (actionability for this
+    domain plus endpoint activation), else the strongest
+    grounded associate. Generic seed fill is never a lever --
+    removing padding proves nothing. [] when neither exists."""
+    try:
+        if headline_rels:
+            def rank(r):
+                return (_arrow_actionability(
+                            r["a"], r["rel"], r["b"], domain_words,
+                            grounded, root=root,
+                            source=deep_mind.rel_source(r),
+                            corroborated=r.get("corroborated"))
+                        + 0.5 * (act.get(r["a"], 0.0)
+                                 + act.get(r["b"], 0.0)))
+            r = max(headline_rels, key=rank)
+            lever, outcome = _lever_and_outcome(
+                r["a"], r["rel"], r["b"], domain_forms)
+            banned = frozenset(
+                {(x, y) for x in _forms(r["a"])
+                 for y in _forms(r["b"])}
+                | {(y, x) for x in _forms(r["a"])
+                   for y in _forms(r["b"])})
+            assoc = {a["word"]: a for a in associations}
+            lever_act = act.get(lever) or (
+                assoc.get(lever, {}).get("strength"))
+            rel_edge = {
+                "weight": r.get("weight") or 1.0,
+                "lived": 0 if deep_mind.rel_source(r)
+                == "book-relation" else 1,
+                "field": (field_of or {}).get(
+                    outcome, assoc.get(outcome, {}).get(
+                        "field", "general"))}
+            entries = [_counterfactual(
+                run_spread, coherence_factor,
+                {"kind": "link", "a": r["a"], "rel": r["rel"],
+                 "b": r["b"],
+                 "source": deep_mind.rel_source(r)},
+                lever, outcome, banned_edges=banned,
+                lever_activation=lever_act,
+                relation_edge=rel_edge)]
+            # Link removal in a dense co-occurrence graph often
+            # costs nothing (another adjacency carries the same
+            # activation); removing the lever associate itself
+            # is the sharper question -- is the outcome's
+            # support routed through that one concept?
+            if lever in assoc and lever not in domain_forms:
+                entries.append(_counterfactual(
+                    run_spread, coherence_factor,
+                    {"kind": "associate", "word": lever,
+                     "strength": assoc[lever].get("strength")},
+                    lever, outcome, banned_nodes=_forms(lever),
+                    lever_activation=lever_act,
+                    relation_edge=rel_edge))
+            return entries
+        cands = [a for a in associations
+                 if a["word"] not in seed_tail
+                 and (a["word"] in grounded
+                      or a.get("relation") != "co-activation")]
+        if not cands:
+            return []
+        top = max(cands, key=lambda a: a.get("strength", 0.0))
+        lever = top["word"]
+        # outcome: the root object when it is a task word the
+        # lever could move, else the seed that lit the lever
+        # (its activation path's origin), else first domain word
+        outcome = None
+        obj = str((root or {}).get("object") or "")
+        for tok in obj.split():
+            if tok in words and tok not in _forms(lever):
+                outcome = tok
+                break
+        if outcome is None:
+            path = paths.get(lever) or []
+            if path and path[0] not in _forms(lever):
+                outcome = seed_roots.get(path[0], path[0])
+        if outcome is None:
+            outcome = next((w for w in domain_words
+                            if w not in _forms(lever)), None)
+        if not outcome:
+            return []
+        return [_counterfactual(
+            run_spread, coherence_factor,
+            {"kind": "associate", "word": lever,
+             "strength": top.get("strength")},
+            lever, outcome, banned_nodes=_forms(lever),
+            lever_activation=act.get(lever)
+            or top.get("strength"))]
+    except Exception:
+        return []
+
+
 def think_task_fast(mind, agent, task, gateway=None):
     # English gate BEFORE ingestion: no embeddings rebuild, no
     # observation, visit, provenance or association may learn
@@ -2833,8 +3016,6 @@ def think_task_fast(mind, agent, task, gateway=None):
     seed_roots.update({w+"s":w for w in seeds})
     seeds=list(seed_roots)
     seed_set=set(seeds)
-    act={w:seed_weight(w) for w in seeds}
-    paths={w:[w] for w in seeds}
     # Context-coherent spreading. Book knowledge arrives as dense
     # cliques (water-fish-boat-lake-ocean, waste-garbage-trash) with
     # saturated weights; plain 2-hop spreading let the clique
@@ -2850,11 +3031,27 @@ def think_task_fast(mind, agent, task, gateway=None):
             try: pools[w]=store.neighbours(w,60)
             except Exception: pools[w]=[]
         return pools[w]
-    seed_links={}; via_lived=set(); best_gain={}
-    def spread(sources,hop_factor,track_seeds=False):
-        cand=[nb["name"] for w,_,_ in sources for nb in pool(w)]
+    def spread(sources,hop_factor,state,track_seeds=False,
+               banned_edges=frozenset(),banned_nodes=frozenset(),
+               allow_targets=frozenset(),extra_edges=None):
+        # state carries act/paths/best_gain/seed_links/via_lived
+        # so the exact same spreading can be rerun counter-
+        # factually (link/associate removed) without touching
+        # the live activation the answer is built on.
+        act=state["act"]; paths=state["paths"]
+        best_gain=state["best_gain"]
+        seed_links=state["seed_links"]; via_lived=state["via_lived"]
+        def neighbours_of(w):
+            # extra_edges: typed relation links the counter-
+            # factual is testing -- relations live outside the
+            # adjacency graph, so without this the headline
+            # link could never carry activation to remove.
+            return pool(w)+list((extra_edges or {}).get(w,()))
+        cand=[nb["name"] for w,_,_ in sources
+              for nb in neighbours_of(w)]
         load_degrees(cand+[w for w,_,_ in sources])
         for w,a,path in sources:
+            if w in banned_nodes: continue
             # framing words never carry activation, even after
             # neighbours boost them past the seed threshold:
             # live path farm -> almost -> earn put a business
@@ -2865,7 +3062,7 @@ def think_task_fast(mind, agent, task, gateway=None):
             # links) says less per link than a specific one
             # (customers, 9), so its outgoing gain is shared out.
             fan=1.0/_math.sqrt(1.0+deg.get(w,0)/12.0)
-            for nb in pool(w):
+            for nb in neighbours_of(w):
                 name=nb["name"]; wt=nb.get("weight",0.5)
                 # never traverse through a glue modifier/verb node:
                 # confidence -> low -> budget re-bridged domains
@@ -2877,7 +3074,11 @@ def think_task_fast(mind, agent, task, gateway=None):
                 # build_associations). Never flow
                 # back into a seed or around a cycle either: paths
                 # read water->fish->ocean->fish as "evidence".
-                if name in seed_set or name in path \
+                if name in banned_nodes \
+                        or (w,name) in banned_edges \
+                        or (name in seed_set
+                            and name not in allow_targets) \
+                        or name in path \
                         or not is_context_word(name) or name in framing \
                         or name.rstrip("s") in framing: continue
                 f=resolve_field(name,field_of.get(
@@ -2931,25 +3132,79 @@ def think_task_fast(mind, agent, task, gateway=None):
                 if gain>best_gain.get(name,0):
                     best_gain[name]=gain; paths[name]=path+[name]
                 act[name]=act.get(name,0)+gain
-    try:
-        spread([(w,act[w],[w]) for w in seeds],1.0,track_seeds=True)
+    def coherence_factor(name,roots):
         # Coherence: linked to several task seeds = this task's
         # sense of the word (irrigation beside water+farming,
         # trust beside shop+customers), not a stray homonym sense
         # (waste as garbage beside farming).
-        for name,roots in seed_links.items():
-            if len(roots)>=2 and name in act and not sense_mismatch(
-                    field_of.get(name,"general"),task_fields):
-                act[name]*=1.0+0.3*(len(roots)-1)
-        eligible=[(w,act[w],paths.get(w,[w])) for w in list(act)
-                  if w not in seed_set and act[w]>=0.12
-                  and not sense_mismatch(
-                      field_of.get(w,"general"),task_fields)
-                  and (w in via_lived
-                       or len(seed_links.get(w,()))>=2)]
-        spread(eligible,0.75)
-    except Exception:
-        pass
+        if len(roots or ())>=2 and not sense_mismatch(
+                field_of.get(name,"general"),task_fields):
+            return 1.0+0.3*(len(roots)-1)
+        return 1.0
+    def run_spread(banned_edges=frozenset(),
+                   banned_nodes=frozenset(),outcome=None,
+                   extra_sources=None,extra_edges=None):
+        """One full spreading pass (hop 1, coherence boost,
+        eligible hop 2) into fresh state. With `outcome`, that
+        node starts at zero and does not seed, so its final
+        activation is what actually arrives at it -- the
+        quantity a counterfactual removal can change.
+        extra_sources light a non-seed lever at its live
+        activation (it already lit in the real pass; the
+        counterfactual asks what its lighting carries to the
+        outcome), extra_edges add the typed relation under
+        test. The live pass is run_spread() with none of it."""
+        targets=_forms(outcome) if outcome else frozenset()
+        extra={w:a for w,a in (extra_sources or {}).items()
+               if w not in banned_nodes and w not in targets}
+        state={"act":{w:(0.0 if w in targets
+                         else seed_weight(w))
+                      for w in seeds if w not in banned_nodes},
+               "paths":{},"best_gain":{},"seed_links":{},
+               "via_lived":set()}
+        for w,a in extra.items():
+            state["act"][w]=max(state["act"].get(w,0.0),a)
+        state["paths"]={w:[w] for w in state["act"]}
+        act=state["act"]; paths=state["paths"]
+        seed_links=state["seed_links"]
+        via_lived=state["via_lived"]
+        try:
+            spread([(w,act[w],[w]) for w in seeds
+                    if w in act and w not in targets],
+                   1.0,state,track_seeds=True,
+                   banned_edges=banned_edges,
+                   banned_nodes=banned_nodes,
+                   allow_targets=targets,extra_edges=extra_edges)
+            # lever source: not a task seed, so it earns no
+            # seed-link coherence credit for its neighbours
+            spread([(w,act[w],[w]) for w in extra
+                    if w not in seed_set],
+                   1.0,state,banned_edges=banned_edges,
+                   banned_nodes=banned_nodes,
+                   allow_targets=targets,extra_edges=extra_edges)
+            for name,roots in seed_links.items():
+                if name in act:
+                    act[name]*=coherence_factor(name,roots)
+            eligible=[(w,act[w],paths.get(w,[w]))
+                      for w in list(act)
+                      if w not in seed_set and w not in extra
+                      and act[w]>=0.12
+                      and not sense_mismatch(
+                          field_of.get(w,"general"),task_fields)
+                      and (w in via_lived
+                           or len(seed_links.get(w,()))>=2)]
+            spread(eligible,0.75,state,
+                   banned_edges=banned_edges,
+                   banned_nodes=banned_nodes,
+                   allow_targets=targets,extra_edges=extra_edges)
+        except Exception:
+            pass
+        return state
+    _spread_state=run_spread()
+    act=_spread_state["act"]; paths=_spread_state["paths"]
+    seed_links=_spread_state["seed_links"]
+    via_lived=_spread_state["via_lived"]
+    best_gain=_spread_state["best_gain"]
     # 2) semantic similarity, remember which task word lit it.
     # Content words only: request verbs ("help/get/make") co-occur
     # with everything ever asked, so help->scared lit fear for a
@@ -3481,6 +3736,21 @@ def think_task_fast(mind, agent, task, gateway=None):
     # a task word is not its own grounded neighbour
     _grounded_neighbours-={w for w in words} | {
         w+"s" for w in words} | {w.rstrip("s") for w in words}
+    # Computed counterfactual on the headline lever, before
+    # ingestion changes the graph under it: remove that link/
+    # associate, rerun spreading+coherence, report what still
+    # reaches the outcome and by which path. A single point
+    # of failure joins warnings so the agent sees it even if
+    # it never opens counterfactuals.
+    counterfactuals=_headline_counterfactual(
+        run_spread,coherence_factor,headline_rels,associations,
+        act,paths,seed_roots,
+        deep_mind._domain_words(words,root,limit=8),
+        _domain_forms,_grounded_neighbours,_seed_tail,root,words,
+        field_of=field_of)
+    for _cf in counterfactuals:
+        if _cf.get("warning"):
+            warns=warns+[_cf["warning"]]
     _prov_allowed=_grounded_task | {a["word"]
                                     for a in associations}
     for _sk in skeletons:
@@ -3847,6 +4117,7 @@ def think_task_fast(mind, agent, task, gateway=None):
             "evidence":{**evidence,"cases":evidence["cases"][:3],"book_facts":evidence["book_facts"][:5],"analogies":evidence["analogies"][:3]},
             "activated_memories":memories,
             "associations":[{**a,"why":_clip_words(a.get("why",""),40)} for a in associations],
+            "counterfactuals":counterfactuals,
             "slate_quality":slate_quality,
             "idea_skeletons":public_skeletons,
             "feelings_deep":{**feelings_deep,"mind_wants":_clip_words(feelings_deep.get("mind_wants",""),80),"mind_fears":_clip_words(feelings_deep.get("mind_fears",""),80),"tone_for_agent":_clip_words(feelings_deep.get("tone_for_agent",""),80)},
