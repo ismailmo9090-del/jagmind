@@ -137,6 +137,9 @@ class Store:
                         "ON facts(goal)")
         self.db.execute("CREATE INDEX IF NOT EXISTS idx_facts_subject "
                         "ON facts(subject)")
+        self.db.execute("CREATE INDEX IF NOT EXISTS "
+                        "idx_episodes_source_id "
+                        "ON episodes(source, id DESC)")
         self.db.commit()
 
     # ---- graph ----
@@ -416,10 +419,20 @@ class Store:
         return rows[:limit]
 
     def counts(self):
+        # Display totals at corpus scale (65k nodes / 390k edge
+        # rows): cache 10s so /status never pays three full
+        # COUNT(*) scans per poll. Counts may lag writes by
+        # <=10s; nothing decision-grade reads them.
+        now = time.time()
+        cached = getattr(self, "_counts_cache", None)
+        if cached and now - cached[0] < 10:
+            return dict(cached[1])
         n = self.db.execute("SELECT COUNT(*) c FROM nodes").fetchone()["c"]
         e = self.db.execute("SELECT COUNT(*) c FROM edges").fetchone()["c"]
         t = self.db.execute("SELECT COUNT(*) c FROM thoughts").fetchone()["c"]
-        return {"nodes": n, "edges": e // 2, "thoughts": t}
+        out = {"nodes": n, "edges": e // 2, "thoughts": t}
+        self._counts_cache = (now, out)
+        return dict(out)
 
     # ---- thoughts ----
     def save_thought(self, kind, text, score, chain):
@@ -688,6 +701,9 @@ class Store:
                 "UPDATE nodes SET support=support+1, "
                 "lived_support=lived_support+1 WHERE name=?", (w,))
         self.db.commit()
+        cache = getattr(self, "_recall_cache", None)
+        if cache:
+            cache.clear()
         return cur.lastrowid
 
     def seen_episode(self, source, text):
@@ -807,24 +823,47 @@ class Store:
         tempered by recency only. Each hit carries recall_score
         and its score_parts."""
         terms = list(dict.fromkeys(
-            t for t in (query or "").lower().split() if len(t) > 2))
+            t for t in (query or "").lower().split() if len(t) > 2))[:8]
         if not terms:
             return []
+        limit = max(1, min(int(limit or 8), 50))
+        cache_key = (tuple(terms), limit,
+                     tuple(sorted(str(w).lower()
+                                  for w in (context_words or [])
+                                  if w)),
+                     str(emotion).strip().lower() if emotion
+                     else None)
+        cached = getattr(self, "_recall_cache", None)
+        if cached is None:
+            cached = self._recall_cache = {}
+        hit = cached.get(cache_key)
+        if hit and time.time() - hit[0] < 30:
+            return [dict(h) for h in hit[1]]
         # SQL pre-filter over ALL episodes, not a recent window:
         # a floor in the formula cannot surface an old episode
         # the fetch already dropped.
         safe = [t for t in terms
                 if all(c.isalnum() or c == "-" for c in t)]
         if safe:
+            # Overlap-ordered cap: SQLite ranks by how many terms
+            # an episode holds before the cap, so an old
+            # high-overlap episode survives the cut that a pure
+            # recency window (LIMIT 3000 by id) would drop, while
+            # Python only scores <=1000 rows. Measured at 30k
+            # episodes: trigram FTS was slower for common terms
+            # (row materialisation dominates), so no FTS table.
             where = " OR ".join("text LIKE ?" for _ in safe)
+            overlap_sql = " + ".join(
+                "(text LIKE ?)" for _ in safe)
             rows = self.db.execute(
                 f"SELECT * FROM episodes WHERE {where} "
-                "ORDER BY id DESC LIMIT 3000",
-                [f"%{t}%" for t in safe]).fetchall()
+                f"ORDER BY ({overlap_sql}) DESC, id DESC "
+                "LIMIT 1000",
+                [f"%{t}%" for t in safe] * 2).fetchall()
         else:
             rows = self.db.execute(
                 "SELECT * FROM episodes ORDER BY id DESC "
-                "LIMIT 2000").fetchall()
+                "LIMIT 1000").fetchall()
         context = {str(w).lower() for w in (context_words or [])
                    if w}
         want_emotion = (str(emotion).strip().lower()
@@ -868,7 +907,11 @@ class Store:
                                  round(workspace_match, 4)}})
         hits.sort(key=lambda h: (-h["recall_score"],
                                  -(h["ts"] or 0)))
-        return hits[:limit]
+        out = hits[:limit]
+        if len(cached) > 128:
+            cached.clear()
+        cached[cache_key] = (time.time(), [dict(h) for h in out])
+        return out
 
     def consolidate(self, limit=30):
         with self.lock:

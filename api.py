@@ -1,9 +1,9 @@
 """FastAPI door: any agent connects here and gets a mind.
 Routes backward compatible; payloads may gain fields."""
-import hmac, os, secrets, threading, time
+import hmac, json, os, secrets, threading, time
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field
 from config import APP_NAME, APP_TAGLINE, VERSION, BUILD, DB_PATH as _DB
@@ -109,6 +109,24 @@ def _language_reject(text):
                   "in English only; calling agent must translate "
                   "the task to English and retry, then translate "
                   "the answer back")
+
+# Serialized-response cache: /graph/full is ~4MB of JSON built
+# from a 60s-cached dict, yet FastAPI re-serialised it on every
+# poll (p95 ~2.5s local). Cache the bytes for the same window;
+# gzip middleware still applies on the wire.
+_json_cache = {}
+def _cached_json(key, ttl, builder):
+    now = time.time()
+    hit = _json_cache.get(key)
+    if hit and now - hit[0] < ttl:
+        return Response(content=hit[1],
+                        media_type="application/json")
+    body = json.dumps(builder(),
+                      separators=(",", ":")).encode()
+    if len(_json_cache) > 16:
+        _json_cache.clear()
+    _json_cache[key] = (now, body)
+    return Response(content=body, media_type="application/json")
 
 @app.middleware("http")
 async def _security(request, call_next):
@@ -267,14 +285,11 @@ def dream():
 def feelings(request: Request, key: str = ""):
     return {**mind.feelings.state(), "expression": mind.feelings.express()}
 
-_status_cache = {"ts": 0, "data": None}
 @app.get("/status")
 def status(request: Request, key: str = ""):
-    now = time.time()
-    if _status_cache["data"] and now - _status_cache["ts"] < 5:
-        return _status_cache["data"]
-    _status_cache.update(ts=now, data=mind.status())
-    return _status_cache["data"]
+    # 5s time budget: dashboard polls reuse one build (counts
+    # themselves are 10s-cached in store.counts).
+    return _cached_json("status", 5, mind.status)
 
 @app.get("/life-story")
 def life_story(request: Request, key: str = ""):
@@ -320,11 +335,13 @@ def processes_route(request: Request, key: str = ""):
 
 @app.get("/graph")
 def graph(request: Request, limit: int = 220, key: str = ""):
-    return store.graph(limit=min(limit, 3000))
+    limit = max(1, min(limit, 3000))
+    return _cached_json(f"graph:{limit}", 60,
+                        lambda: store.graph(limit=limit))
 
 @app.get("/graph/full")
 def graph_full(request: Request, key: str = ""):
-    return store.graph_full()
+    return _cached_json("graph:full", 60, store.graph_full)
 
 # Last task activation, for the dashboard wave: when any agent
 # gives the mind a task, the words it lit up are recorded here
