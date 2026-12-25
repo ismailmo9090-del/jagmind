@@ -145,6 +145,12 @@ class Store:
         name = name.strip().lower()
         if not name:
             return name
+        # One ingestion gate: function words (EN + Hinglish) are
+        # grammar, never nodes -- enforced here so no caller
+        # (observe, corpus, phrases, tasks) can pollute the graph.
+        from predict import STOP
+        if name in STOP:
+            return name
         self.db.execute(
             "INSERT INTO nodes(name,field,novelty,created) VALUES(?,?,?,?) "
             "ON CONFLICT(name) DO UPDATE SET "
@@ -328,7 +334,8 @@ class Store:
     @_locked
     def link(self, a, b, w=1.0):
         a, b = a.strip().lower(), b.strip().lower()
-        if a == b or not a or not b:
+        from predict import STOP
+        if a == b or not a or not b or a in STOP or b in STOP:
             return
         for x, y in ((a, b), (b, a)):
             self.db.execute(
@@ -348,8 +355,10 @@ class Store:
             "n.novelty, n.visits, n.support "
             "FROM edges e JOIN nodes n ON n.name=e.b WHERE e.a=? "
             "ORDER BY e.lived DESC, e.weight DESC LIMIT ?",
-            (name.lower(), limit)).fetchall()
-        return [dict(r) for r in rows]
+            (name.lower(), limit * 2)).fetchall()
+        from predict import STOP
+        return [dict(r) for r in rows
+                if r["name"] not in STOP][:limit]
 
     def degrees(self, names):
         """Real graph degree per word (fan effect). The 300-node
@@ -544,8 +553,13 @@ class Store:
             for r in self.db.execute(
                     "SELECT name, field, novelty, visits, created, "
                     f"last_used, support, lived_support, source FROM nodes {q} "
-                    "LIMIT ?", (n,)):
+                    "LIMIT ?", (n * 2,)):
+                from predict import STOP
+                if r["name"] in STOP or r["field"] == "junk":
+                    continue
                 rows[r["name"]] = dict(r)
+                if len(rows) >= limit:
+                    break
         nodes = list(rows.values())
         names = {n["name"] for n in nodes}
         edges = []
@@ -597,9 +611,11 @@ class Store:
         if cache and time.time() - cache[0] < 60:
             return cache[1]
         with self.lock:
-            rows = self.db.execute(
+            from predict import STOP
+            rows = [r for r in self.db.execute(
                 "SELECT name, field, visits, lived_support "
                 "FROM nodes ORDER BY name").fetchall()
+                if r["name"] not in STOP and r["field"] != "junk"]
             names = [r["name"] for r in rows]
             index = {n: i for i, n in enumerate(names)}
             fields = sorted({(r["field"] or "general") for r in rows})
@@ -659,6 +675,8 @@ class Store:
     @_locked
     def save_episode(self, source, text, words, person=None,
                      emotion=None):
+        from predict import STOP
+        words = [w for w in (words or []) if w not in STOP]
         tag = str(emotion).strip().lower() if emotion else None
         cur = self.db.execute(
             "INSERT INTO episodes(ts,source,person,text,words,emotion) "
@@ -1118,7 +1136,10 @@ class Store:
     @_locked
     def add_relations(self, rels):
         n = 0
+        from predict import STOP
         for a, rel, b, ev in rels:
+            if a in STOP or b in STOP:
+                continue
             # Request-asserted arrows weigh less and never
             # overwrite lived/book evidence; a lived sighting
             # upgrades a request-tagged row's evidence.
@@ -1494,15 +1515,40 @@ class Store:
 
     @_locked
     def demote_function_words(self):
-        """Existing Hinglish/English function-word nodes (hai,
-        than...) are grammar pollution: demote to junk field so
-        they never slate/focus again. Idempotent."""
+        """Migration: existing function-word nodes (hai, than...)
+        are grammar pollution. Low-visit general/world/name/chunk
+        ones are deleted with their edges/relations; any other
+        (corpus/strong-field) ones demote to junk so they never
+        slate/focus/chain again. Seed/coined nodes and episodes
+        are never touched. Idempotent, runs on startup."""
         from predict import STOP
-        cur = self.db.executemany(
-            "UPDATE nodes SET field='junk' WHERE name=? "
-            "AND field<>'junk'", [(w,) for w in STOP])
+        from seed import SEED
+        deleted = 0
+        for w in STOP:
+            if w in SEED:
+                continue
+            row = self.db.execute(
+                "SELECT field, visits FROM nodes WHERE name=?",
+                (w,)).fetchone()
+            if not row or row["field"] == "coined":
+                continue
+            if row["field"] in ("general", "world", "name",
+                                "chunk") \
+                    and (row["visits"] or 0) <= 5:
+                self.db.execute(
+                    "DELETE FROM edges WHERE a=? OR b=?", (w, w))
+                self.db.execute(
+                    "DELETE FROM relations WHERE a=? OR b=?",
+                    (w, w))
+                cur = self.db.execute(
+                    "DELETE FROM nodes WHERE name=?", (w,))
+                deleted += cur.rowcount
+            elif row["field"] != "junk":
+                self.db.execute(
+                    "UPDATE nodes SET field='junk' WHERE name=?",
+                    (w,))
         self.db.commit()
-        return cur.rowcount
+        return deleted
 
     def facts_all(self, limit=400):
         rows = self.db.execute(

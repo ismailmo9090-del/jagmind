@@ -37,6 +37,12 @@ def ingest(store, path=ARTIFACT):
         return None
     nodes, edges, rels = art["nodes"], art["edges"], art["relations"]
     names = [n[0] for n in nodes]
+    # function words are grammar, never book concepts either
+    from predict import STOP
+    keep = {i for i, n in enumerate(names) if n not in STOP}
+    nodes = [n for i, n in enumerate(nodes) if i in keep]
+    edges = [e for e in edges if e[0] in keep and e[1] in keep]
+    rels = [r for r in rels if r[0] in keep and r[2] in keep]
     db = store.db
     with store.lock:
         db.execute("BEGIN")
