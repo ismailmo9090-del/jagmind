@@ -2705,97 +2705,428 @@ def _headline_counterfactual(run_spread, coherence_factor,
         return []
 
 
+def _qlist(words):
+    """Quoted enumeration: 'a', 'b' and 'c'."""
+    quoted = [f"'{w}'" for w in words]
+    if len(quoted) <= 1:
+        return "".join(quoted)
+    return ", ".join(quoted[:-1]) + " and " + quoted[-1]
+
+
+def _ask_context(goal, a, b):
+    """Syntax the ask itself puts around the two endpoints:
+    the raw tokens between them, or -- when they sit side by
+    side and that adjacency is the only relational cue --
+    the phrase trailing the later one (or leading the
+    earlier). Returns a clause fragment or ''."""
+    import re as _re_ctx
+    toks = _re_ctx.findall(r"[a-z][a-z'-]*",
+                           str(goal or "").lower())
+    def pos(w):
+        for i, t in enumerate(toks):
+            if t in (w, w + "s", w.rstrip("s")):
+                return i
+        return -1
+    pa, pb = pos(a), pos(b) if b else -1
+    if pa < 0 or pb < 0 or pa == pb:
+        return ""
+    lo, hi = min(pa, pb), max(pa, pb)
+    between = toks[lo + 1:hi]
+    if between:
+        return (f"the ask putting '{' '.join(between)}' "
+                f"between '{a}' and '{b}'")
+    later = toks[hi]
+    trailing = toks[hi + 1:hi + 5]
+    if trailing:
+        return (f"'{a}' and '{b}' side by side, with "
+                f"'{' '.join(trailing)}' after '{later}'")
+    leading = toks[max(0, lo - 4):lo]
+    if leading:
+        return (f"'{' '.join(leading)}' leading into "
+                f"'{a}' and '{b}' side by side")
+    return f"'{a}' and '{b}' side by side in the ask"
+
+
+def _gap_clauses(p, kind):
+    """Lead clauses for a low-confidence headline, composed
+    from this task's own gap profile: which words are held
+    vs unheld (in task order, domain split named), which
+    associates actually lit vs seed fill, the stated wall
+    or need reading, closest memory overlap, evidence
+    counts by category, the counterfactual, the attempted
+    moves and the ask's action/object. A clause is present
+    only when its signal is, and clauses are ordered by
+    the strength of that signal in this task -- so clause
+    selection, order and shape all follow the evidence,
+    never a rotation. The three strongest clauses lead."""
+    out = []  # (salience, tiebreak, text)
+    words = p["words"]
+    grounded = set(p["grounded"])
+    runs = []
+    for w in words:
+        known = w in grounded
+        if runs and runs[-1][0] == known:
+            runs[-1][1].append(w)
+        else:
+            runs.append([known, [w]])
+    if len(runs) == 1 and runs[0][0]:
+        txt = f"every task word is held: {_qlist(words)}"
+    elif len(runs) == 1:
+        txt = f"none of {_qlist(words)} is grounded yet"
+    else:
+        txt = ", ".join(
+            ("with " if known else "without ")
+            + _qlist(ws) + " held" for known, ws in runs)
+    if p["domain"] and set(p["domain"]) != set(words):
+        if p["dom_unk"] and p["dom_known"]:
+            txt += (f"; unheld domain {_qlist(p['dom_unk'])}, "
+                    f"held domain {_qlist(p['dom_known'])}")
+        elif p["dom_unk"]:
+            txt += f"; domain {_qlist(p['domain'])} all unheld"
+        else:
+            txt += f"; domain {_qlist(p['domain'])} all held"
+    out.append((len(p["unknown"]) / max(1, len(words)), 0, txt))
+    assoc_by = {x["word"]: x for x in p["assoc"]}
+    if p["relevant"]:
+        rel = [w for w in p["relevant"] if w in assoc_by] \
+            or list(p["relevant"])
+        strengths = [assoc_by[w].get("strength") or 0
+                     for w in rel if w in assoc_by]
+        fields = []
+        for w in rel:
+            f = (assoc_by.get(w) or {}).get("field")
+            if f and f not in fields:
+                fields.append(f)
+        txt = f"{_qlist(rel[:4])} lit"
+        if len(rel) > 4:
+            txt += f" and {len(rel) - 4} more"
+        if strengths or fields:
+            txt += " ("
+            if strengths:
+                txt += f"strongest {max(strengths)}"
+            if fields:
+                txt += (", " if strengths else "") \
+                    + " and ".join(fields)
+            txt += ")"
+        out.append((0.35 + 0.5 * (max(strengths)
+                                  if strengths else 0), 1, txt))
+    elif p["seed_tail"]:
+        floor_n = sum(1 for x in p["assoc"]
+                      if (x.get("strength") or 0) <= 0.121)
+        fields = []
+        for x in p["assoc"]:
+            if x.get("field") and x["field"] not in fields:
+                fields.append(x["field"])
+        txt = (f"no tied associate lit; seed fill "
+               f"{_qlist(p['seed_tail'][:3])}"
+               + (f" and {len(p['seed_tail']) - 3} more"
+                  if len(p['seed_tail']) > 3 else "")
+               + f" among {floor_n} at the floor across "
+                 f"{' and '.join(fields)}")
+        out.append((0.22, 1, txt))
+    else:
+        floor_n = sum(1 for x in p["assoc"]
+                      if (x.get("strength") or 0) <= 0.121)
+        txt = (f"no tied associate lit; {floor_n} of "
+               f"{len(p['assoc'])} associates at the floor")
+        out.append((0.18, 1, txt))
+    root = p["root"]
+    if not root.get("constraints_inferred"):
+        txt = f"stated wall {_qlist(root.get('constraints') or [])}"
+        if root.get("real_need_underneath") != "uncertain":
+            txt += f"; {root['real_need_underneath']} need"
+            if root.get("also_touches"):
+                txt += f", also {_qlist(root['also_touches'])}"
+        out.append((0.85, 2, txt))
+    elif root.get("real_need_underneath") != "uncertain":
+        txt = (f"no stated wall; "
+               f"{root['real_need_underneath']} need")
+        if root.get("also_touches"):
+            txt += f", also {_qlist(root['also_touches'])}"
+        out.append((0.45, 2, txt))
+    elif root.get("also_touches"):
+        txt = (f"no stated wall; need uncertain beside "
+               f"{_qlist(root['also_touches'])}")
+        out.append((0.12, 2, txt))
+    if p["mem_n"]:
+        noun = "memory" if p["mem_n"] == 1 else "memories"
+        if p["mem_overlap"]:
+            txt = (f"{p['mem_n']} {noun} lit, closest "
+                   f"sharing {_qlist(p['mem_overlap'])}")
+        else:
+            txt = (f"{p['mem_n']} {noun} lit, none "
+                   f"sharing a task word")
+        out.append((0.25 + 0.2 * len(p["mem_overlap"]), 3, txt))
+    cats = []
+    if p["book"]:
+        rels = []
+        for bk in p["book"]:
+            if bk.get("rel") and bk["rel"] not in rels:
+                rels.append(bk["rel"])
+        cats.append(
+            f"{len(p['book'])} book "
+            f"{'arrow' if len(p['book']) == 1 else 'arrows'} "
+            f"({' and '.join(rels)})")
+    if p["cases_n"]:
+        cats.append(f"{p['cases_n']} structural "
+                    f"{'case' if p['cases_n'] == 1 else 'cases'}")
+    if p["ana_n"]:
+        cats.append(f"{p['ana_n']} "
+                    f"{'analogy' if p['ana_n'] == 1 else 'analogies'}")
+    if cats:
+        txt = ", ".join(cats)
+        if p["book"]:
+            first = p["book"][0]
+            txt += (f", closest '{first.get('a')}' "
+                    f"to '{first.get('b')}'")
+        out.append((0.55, 4, txt))
+    elif p["mem_n"]:
+        out.append((0.3, 4,
+                    "no case, book arrow or analogy joins them"))
+    cf = p["cf"]
+    if cf and kind not in ("spof", "uncorroborated",
+                           "alternative"):
+        delta = cf.get("outcome_delta") or 0
+        if cf.get("single_point_of_failure"):
+            txt = (f"removing '{cf.get('lever')}' leaves "
+                   f"'{cf.get('outcome')}' pathless")
+        elif cf.get("alternative_path"):
+            txt = (f"'{cf.get('outcome')}' still arrives via "
+                   + " then ".join(
+                       f"'{w}'"
+                       for w in cf["alternative_path"])
+                   + f" without '{cf.get('lever')}'")
+        else:
+            txt = (f"removing '{cf.get('lever')}' moves "
+                   f"'{cf.get('outcome')}' by {round(delta, 3)}")
+        out.append((0.3 + min(0.5, abs(delta)), 5, txt))
+    if root.get("action") and root["action"] != "change":
+        held = root.get("object") in grounded
+        txt = (f"the ask is to {root['action']} "
+               f"'{root.get('object')}' "
+               f"({'held' if held else 'unheld'})")
+        out.append((0.32, 6, txt))
+    if p["skel"]:
+        top = p["skel"][0]
+        near = [x for x in p["skel"]
+                if (top.get("score") or 0)
+                - (x.get("score") or 0) <= 0.05]
+        if len(near) >= 3:
+            txt = ("moves nearly tied: "
+                   + _qlist([x["method"] for x in near])
+                   + " within 0.05")
+        elif len(p["skel"]) > 1:
+            second = p["skel"][1]
+            txt = (f"closest move {top['method']} "
+                   f"{top.get('score')}, ahead of "
+                   f"{second['method']} {second.get('score')}, "
+                   f"ungrounded")
+        else:
+            txt = f"only move {top['method']} {top.get('score')}"
+        out.append((0.16, 7, txt))
+    out.sort(key=lambda t: (-t[0], t[1]))
+    return [t[2] for t in out[:3]]
+
+
+def _curiosity_core(kind, a, b, p, facts):
+    """The question itself: shape follows the kind of
+    missing evidence and what else this task holds -- a
+    stated wall, a relevant associate to route through,
+    a closest memory to interrogate, the ask's own syntax
+    between the endpoints, endpoint number agreement."""
+    root = (p or {}).get("root") or {}
+    wall = ""
+    if root and not root.get("constraints_inferred"):
+        wall = (root.get("constraints") or [""])[0]
+    wall = wall or facts.get("constraint") or ""
+    cf = (p or {}).get("cf") or {}
+    if kind == "unknown":
+        if not b:
+            return (f"what does '{a}' change, need or prevent, "
+                    f"and which outcome would show it working?")
+        ctx = _ask_context((p or {}).get("goal"), a, b)
+        if wall:
+            return (f"under '{wall}'"
+                    + (f", {ctx}" if ctx else "")
+                    + f": does '{a}' cause, block or "
+                      f"accompany '{b}'?")
+        if p and p["relevant"]:
+            return (f"through '{p['relevant'][0]}'"
+                    + (f", {ctx}" if ctx else "")
+                    + f": does '{a}' reach '{b}', or is "
+                      f"that company only?")
+        if p and p["mem_overlap"]:
+            return (f"what in the closest memory shows whether "
+                    f"'{a}' moves '{b}' or only keeps it "
+                    f"company"
+                    + (f", {ctx}" if ctx else "") + "?")
+        aux = "do" if a.endswith("s") and not a.endswith(
+            ("ss", "us", "is")) else "does"
+        lead = (ctx[:1].upper() + ctx[1:] + ": ") if ctx else ""
+        return (f"{lead}{aux} '{a}' cause, block, need or "
+                f"accompany '{b}', and what fact shows it?")
+    if kind == "spof":
+        base = facts.get("baseline",
+                         cf.get("baseline_activation"))
+        without = facts.get("without",
+                            cf.get("without_activation"))
+        txt = f"removing '{a}'"
+        if base is not None:
+            txt += f" drops '{b}' from {base} to {without}"
+        txt += " with no other path"
+        if wall:
+            txt += f" under '{wall}'"
+        return (txt + f": what second relationship could "
+                f"reach '{b}' without '{a}'?")
+    if kind == "uncorroborated":
+        rem = cf.get("removed") or {}
+        src = facts.get("source") or rem.get("source") \
+            or rem.get("kind") or "stored"
+        rel = rem.get("rel")
+        delta = facts.get("delta", cf.get("outcome_delta"))
+        txt = f"the {src} arrow '{a}' to '{b}'"
+        if rel:
+            txt += f" claims {rel}"
+        if delta is not None:
+            txt += f" yet removing it moves '{b}' by {delta}"
+        alt = cf.get("alternative_path")
+        if alt:
+            txt += (" while " + " then ".join(
+                f"'{w}'" for w in alt) + " still arrives")
+        return txt + f": what lived fact shows '{a}' moving '{b}'?"
+    if kind == "alternative":
+        alt = facts.get("path") or cf.get("alternative_path") or []
+        if alt:
+            return (f"'{b}' also arrives via "
+                    + " then ".join(f"'{w}'" for w in alt)
+                    + f": is '{a}' doing the work on '{b}', "
+                      f"or is that path, and what fact "
+                      f"separates them?")
+        return (f"does '{a}' move '{b}', or do the two only "
+                f"co-occur?")
+    if kind == "unlinked":
+        assoc = next((x for x in (p or {}).get("assoc") or []
+                      if x["word"] == a), {})
+        strength = facts.get("strength",
+                             assoc.get("strength"))
+        txt = f"'{a}' lit"
+        if assoc.get("field"):
+            txt += f" in {assoc['field']}"
+        if strength is not None:
+            txt += f" at strength {strength}"
+        txt += f" with no headline link to '{b}'"
+        if wall:
+            txt += f" under '{wall}'"
+        return (txt + f": does '{a}' cause, block or enable "
+                f"'{b}', and through what step?")
+    # pair: two domain words, no stated relationship
+    ctx = _ask_context((p or {}).get("goal"), a, b)
+    txt = f"'{a}' and '{b}' are both named"
+    if wall:
+        txt += f" inside '{wall}'"
+    if ctx:
+        txt += f", {ctx}"
+    return (txt + ": which moves which, and what fact "
+            "would settle it?")
+
+
 def _curiosity_question(kind, a, b, detail="", facts=None):
     """One question naming the exact relationship the mind
     cannot yet state, composed from the specifics of the
-    gap: unknown-word counts, the computed counterfactual
-    delta, the alternative path's nodes, an associate's
-    strength, a stated constraint. Structure follows the
-    kind of missing evidence; there is no rotation list.
+    gap. With a gap profile (the task path) the headline
+    leads with the strongest gap clauses for THIS task --
+    held vs unheld words in order, associates lit vs seed
+    fill, wall/need, closest memory, evidence counts,
+    counterfactual, attempted moves -- then asks the
+    missing-relationship question in the shape that
+    evidence dictates. Thin callers (language/nonsense
+    gates) compose from the word lists they hold.
     English only; ends with '?'."""
     a = str(a or "").strip()
     b = str(b or "").strip()
-    detail = str(detail or "").strip()
     facts = facts or {}
     if kind == "language":
         n = facts.get("words")
         return (f"Which English words name the actor, the "
                 f"thing acted on and the outcome in this "
-                f"{a} task"
+                f"'{a}' task"
                 + (f" ({n} words as given)" if n else "")
                 + "?")
+    p = facts.get("profile")
+    if p:
+        clauses = _gap_clauses(p, kind)
+        core = _curiosity_core(kind, a, b, p, facts)
+        txt = "; ".join(clauses) + ": " + core
+        return txt[:1].upper() + txt[1:]
     if kind in ("unknown", "nonsense"):
-        if b:
-            unk, total = facts.get("unknown"), facts.get("total")
-            return (f"'{a}' is ungrounded"
-                    + (f" ({unk} of {total} task words are)"
-                       if unk and total else "")
-                    + f": does '{a}' cause, block, need or "
-                      f"merely accompany '{b}', and what "
-                      f"lived fact shows the direction?")
-        return (f"'{a}' has no grounded neighbour here: "
-                f"what does it change, need or prevent, "
-                f"and which outcome would show it working?")
-    if kind == "spof":
-        base, without = facts.get("baseline"), facts.get("without")
-        return (f"Removing '{a}' drops '{b}' activation "
-                f"{base} to {without} with no other path: "
-                f"what second relationship could reach "
-                f"'{b}' if '{a}' were unavailable?"
-                if base is not None else
-                f"'{a}' is the only path to '{b}': what "
-                f"second relationship could reach '{b}'?")
-    if kind == "uncorroborated":
-        src = facts.get("source") or detail
-        delta = facts.get("delta")
-        return (f"The {src} arrow '{a}' to '{b}' carries "
-                f"delta {delta}: what lived fact shows "
-                f"'{a}' moving '{b}', rather than the two "
-                f"keeping company?"
-                if delta is not None else
-                f"What lived fact, beyond {src or 'the stored arrow'}, "
-                f"shows '{a}' moving '{b}'?")
-    if kind == "alternative":
-        path = facts.get("path") or []
-        return (f"'{b}' also arrives via "
-                f"{' -> '.join(path)}: is '{a}' doing the "
-                f"work on '{b}', or is that path?"
-                if path else
-                f"Does '{a}' move '{b}', or do the two "
-                f"only co-occur?")
-    if kind == "unlinked":
-        strength = facts.get("strength")
-        wall = facts.get("constraint")
-        return (f"'{a}' lit at strength {strength} with no "
-                f"headline link to '{b}'"
-                + (f" under '{wall}'" if wall else "")
-                + f": does '{a}' cause, block or enable "
-                  f"'{b}', and through what step?"
-                if strength is not None else
-                f"How does '{a}' bear on '{b}'"
-                + (f" under {detail}" if detail else "")
-                + "?")
-    # pair: two domain words, no stated relationship
-    wall = facts.get("constraint") or detail
-    return (f"'{a}' and '{b}' are both named"
-            + (f" inside '{wall}'" if wall else "")
-            + f" with no arrow between them: which moves "
-              f"which, and what fact would settle it?")
+        unknown = facts.get("unknown_words") or [a]
+        known = facts.get("known_words") or ([b] if b else [])
+        if known:
+            lead = (f"{_qlist(unknown)} "
+                    f"{'is' if len(unknown) == 1 else 'are'} "
+                    f"ungrounded beside held {_qlist(known)}")
+        else:
+            lead = f"none of {_qlist(unknown)} is grounded yet"
+        lead = lead[:1].upper() + lead[1:]
+        if b and b not in unknown:
+            return (f"{lead}: does '{a}' cause, block, need "
+                    f"or accompany '{b}', and what fact "
+                    f"shows the direction?")
+        return (f"{lead}: what does '{a}' change, need or "
+                f"prevent, and which outcome would show it "
+                f"working?")
+    return _curiosity_core(kind, a, b, None, facts)
 
 
 def _missing_relationship_question(words, grounded_task,
                                    domain_words, associations,
                                    grounded_neighbours, seed_tail,
-                                   counterfactuals, root):
+                                   counterfactuals, root,
+                                   extras=None):
     """Pick the exact missing relationship behind a
     low_confidence task from its own evidence gaps, in
     order: an unknown word's tie to a known anchor; a
     headline arrow that is uncorroborated, single-point, or
     shadowed by an untested alternative path; a grounded
     associate never linked to the domain; finally the two
-    domain words themselves."""
+    domain words themselves. The question is composed
+    from the full gap profile (see _gap_clauses)."""
+    extras = extras or {}
     unknown = [w for w in words if w not in grounded_task]
     anchors = [w for w in domain_words if w in grounded_task]
+    memories = extras.get("memories") or []
+    mem_overlap = []
+    if memories:
+        import re as _re_mem
+        gist = str(memories[0].get("gist")
+                   or memories[0].get("text") or "")
+        toks = set(_re_mem.findall(r"[a-z][a-z'-]*",
+                                   gist.lower()))
+        mem_overlap = [w for w in words
+                       if w in toks or w + "s" in toks]
+    profile = {
+        "words": list(words),
+        "grounded": [w for w in words if w in grounded_task],
+        "unknown": unknown,
+        "domain": list(domain_words),
+        "dom_unk": [w for w in domain_words
+                    if w not in grounded_task],
+        "dom_known": anchors,
+        "assoc": list(associations or []),
+        "relevant": list(extras.get("relevant") or []),
+        "seed_tail": list(seed_tail or []),
+        "root": root or {},
+        "cf": (counterfactuals[0]
+               if counterfactuals else None),
+        "mem_n": len(memories),
+        "mem_overlap": mem_overlap,
+        "book": list(extras.get("book") or []),
+        "cases_n": extras.get("cases_n") or 0,
+        "ana_n": extras.get("ana_n") or 0,
+        "skel": list(extras.get("skel") or []),
+        "goal": (root or {}).get("goal") or "",
+    }
+    facts = {"profile": profile}
     if unknown and len(unknown) * 2 >= max(1, len(words)):
         # anchor on the task's own outcome/domain word, never
         # seed fill that merely lit beside it (quantum tied
@@ -2811,60 +3142,201 @@ def _missing_relationship_question(words, grounded_task,
         if not anchor and associations:
             anchor = associations[0]["word"]
         return _curiosity_question(
-            "unknown", unknown[0], anchor,
-            facts={"unknown": len(unknown),
-                   "total": len(words)})
+            "unknown", unknown[0], anchor, facts=facts)
     if counterfactuals:
         cf = counterfactuals[0]
         lever, outcome = cf.get("lever"), cf.get("outcome")
         if cf.get("single_point_of_failure"):
             return _curiosity_question(
-                "spof", lever, outcome,
-                facts={"baseline": cf["baseline_activation"],
-                       "without": cf["without_activation"]})
+                "spof", lever, outcome, facts=facts)
         if abs(cf.get("outcome_delta") or 0) <= 0.001:
-            src = (cf.get("removed") or {}).get("source")
             return _curiosity_question(
-                "uncorroborated", lever, outcome,
-                facts={"source": src,
-                       "delta": cf.get("outcome_delta")})
+                "uncorroborated", lever, outcome, facts=facts)
         alt = cf.get("alternative_path") or []
         if len(alt) >= 2:
             return _curiosity_question(
-                "alternative", alt[-2], outcome,
-                facts={"path": alt})
-    cands = [a for a in associations
-             if a["word"] in grounded_neighbours
-             and a["word"] not in seed_tail]
+                "alternative", alt[-2], outcome, facts=facts)
+    cands = [x for x in associations
+             if x["word"] in grounded_neighbours
+             and x["word"] not in seed_tail]
     focus = anchors[0] if anchors else (
         domain_words[0] if domain_words else
         (words[0] if words else ""))
+    constraints = (root or {}).get("constraints") or []
+    wall = (constraints[0] if constraints
+            and not (root or {}).get("constraints_inferred")
+            else "")
     if cands and focus:
-        top = max(cands, key=lambda a: a.get("strength", 0.0))
-        constraints = (root or {}).get("constraints") or []
+        top = max(cands, key=lambda x: x.get("strength", 0.0))
         return _curiosity_question(
             "unlinked", top["word"], focus,
-            facts={"strength": top.get("strength"),
-                   "constraint": (constraints[0]
-                                  if constraints
-                                  and not (root or {}).get(
-                                      "constraints_inferred")
-                                  else "")})
+            facts={**facts, "constraint": wall})
     if len(domain_words) >= 2:
-        constraints = (root or {}).get("constraints") or []
         return _curiosity_question(
             "pair", domain_words[0], domain_words[1],
-            facts={"constraint": (constraints[0]
-                                  if constraints
-                                  and not (root or {}).get(
-                                      "constraints_inferred")
-                                  else "")})
+            facts={**facts, "constraint": wall})
     if words:
         obj = str((root or {}).get("object") or "").strip()
         return _curiosity_question(
             "unknown", words[0],
-            obj if obj and obj not in words else "")
-    return _curiosity_question("unknown", "this task", "")
+            obj if obj and obj not in words else "",
+            facts=facts)
+    return _curiosity_question("unknown", "this task", "",
+                               facts=facts)
+
+
+def _ask_low_message(p):
+    """Honest low-confidence ask answer composed from this
+    question's own gap: content words with their roles in
+    ask order, whether the focus itself is held, neighbours
+    lit beside it, typed arrows and common neighbours (the
+    closest chain attempt), candidate episodes and what
+    they share, and the ask's own syntax between focus and
+    target. Clause selection/order follow signal strength;
+    the teach request follows what is missing first."""
+    content, focus, target = p["content"], p["focus"], p["target"]
+    others = p.get("others") or [w for w in content
+                                 if w != focus]
+    out = []
+    parts = []
+    for w in content:
+        if w == focus:
+            label = "focus"
+        elif w == target and target != focus:
+            label = "other end"
+        elif w == p.get("predicate"):
+            label = "predicate"
+        elif w in p["unknown"]:
+            label = "unrecognised"
+        elif w == p.get("subject"):
+            label = "subject"
+        else:
+            label = ""
+        parts.append(f"'{w}' ({label})" if label else f"'{w}'")
+    walk = (", ".join(parts[:-1]) + " and " + parts[-1]
+            if len(parts) > 1 else "".join(parts))
+    out.append((0.5, 0, f"the ask names {walk}"))
+    if p["focus_field"] is None:
+        txt = f"no node held for '{focus}'"
+        if p["unknown"]:
+            txt += (f", and {_qlist(p['unknown'])} "
+                    f"{'is' if len(p['unknown']) == 1 else 'are'}"
+                    f" unrecognised")
+        elif len(p["recognised"]) < len(content):
+            txt += (f"; recognised {_qlist(p['recognised'])}"
+                    if p["recognised"]
+                    else "; no content word recognised")
+        out.append((0.9, 1, txt))
+    else:
+        txt = f"'{focus}' held in {p['focus_field']}"
+        if p["focus_lived"]:
+            txt += f", lived {p['focus_lived']}"
+        if p["unknown"]:
+            txt += (f", while {_qlist(p['unknown'])} "
+                    f"{'is' if len(p['unknown']) == 1 else 'are'}"
+                    f" unrecognised")
+        elif len(p["recognised"]) < len(content):
+            txt += (f"; recognised {_qlist(p['recognised'])}"
+                    if p["recognised"]
+                    else "; no content word recognised")
+        out.append((0.45, 1, txt))
+    nbs = p["neighbours"]
+    if nbs:
+        names = [n[0] for n in nbs]
+        fields = []
+        for n in nbs:
+            if n[1] and n[1] not in fields:
+                fields.append(n[1])
+        in_content = [n for n in names if n in content]
+        txt = f"{_qlist(names[:4])} lit beside '{focus}'"
+        if len(names) > 4:
+            txt += f" and {len(names) - 4} more"
+        if fields:
+            txt += f" ({' and '.join(fields)})"
+        if in_content:
+            txt += f", {_qlist(in_content)} already named"
+        out.append((0.35 + 0.08 * len(nbs), 2, txt))
+    else:
+        out.append((0.3, 2,
+                    f"no neighbour lit beside '{focus}'"))
+    if p["typed"]:
+        rels = []
+        for t in p["typed"]:
+            if t[1] not in rels:
+                rels.append(t[1])
+        ends = [t[2] if t[0] == p["focus_canon"] else t[0]
+                for t in p["typed"]]
+        txt = (f"{len(p['typed'])} typed "
+               f"{'arrow' if len(p['typed']) == 1 else 'arrows'} "
+               f"({' and '.join(rels)}) reaching "
+               f"{_qlist(ends[:3])}")
+        out.append((0.65, 3, txt))
+    else:
+        out.append((0.25, 3,
+                    f"no typed arrow leaves '{focus}'"))
+    if p["common"]:
+        txt = (f"both ends touch {_qlist(p['common'][:3])} "
+               f"without a typed step between them")
+        out.append((0.6, 4, txt))
+    cand = p["cand_eps"]
+    if cand:
+        top_ov, top_src = cand[0]
+        txt = (f"{len(cand)} candidate "
+               f"{'episode' if len(cand) == 1 else 'episodes'}"
+               f", closest sharing {_qlist(top_ov)}")
+        if top_src:
+            txt += f" ({top_src})"
+        txt += (f", none joining '{focus}' with "
+                f"{_qlist(others) if others else 'an answer'}")
+        out.append((0.4 + 0.1 * len(top_ov), 5, txt))
+    else:
+        out.append((0.35, 5,
+                    "no episode shares the question concepts"))
+    if p["fields"]:
+        out.append((0.2, 6,
+                    f"the ask sits in {' and '.join(p['fields'])}"))
+    out.sort(key=lambda t: (-t[0], t[1]))
+    lead = "; ".join(t[2] for t in out[:3])
+    qw = p["qword"]
+    if target == focus:
+        core = (f"so the {qw} relationship around '{focus}' "
+                f"is unknown to me"
+                + (f" beside {_qlist(others)}" if others else ""))
+    elif qw == "why":
+        core = (f"so what cause joins '{focus}' to "
+                f"'{target}' is unknown to me")
+    elif qw == "how":
+        core = (f"so the mechanism carrying '{focus}' to "
+                f"'{target}' is unknown to me")
+    else:
+        core = (f"so what joins '{focus}' to '{target}' "
+                f"is unknown to me")
+    ctx = _ask_context(p["question"], focus, target) \
+        if target != focus else ""
+    if ctx:
+        core += f", {ctx}"
+    if p["focus_field"] is None:
+        teach = (f"Teach me first what '{focus}' is, then "
+                 f"the {qw} step"
+                 + (f" to '{target}'" if target != focus else "")
+                 + ", or answer from your own knowledge "
+                   "and report back.")
+    elif nbs and target != focus:
+        teach = (f"Teach me a fact through '{nbs[0][0]}' "
+                 f"joining '{focus}' and '{target}', or "
+                 f"answer from your own knowledge and "
+                 f"report back.")
+    elif cand:
+        teach = (f"Complete the closest episode into a "
+                 f"{qw} fact about '{focus}', or answer "
+                 f"from your own knowledge and report back.")
+    else:
+        teach = (f"Teach me a fact about '{focus}'"
+                 + (f" and '{target}'"
+                    if target != focus else "")
+                 + ", or answer from your own knowledge "
+                   "and report back.")
+    return f"low_confidence: {lead}; {core}. {teach}"
 
 
 def _calibrated_confidence(calibration, status, hypothesis):
@@ -2933,7 +3405,9 @@ def think_task_fast(mind, agent, task, gateway=None):
                 _unknown[0] if _unknown else "this task",
                 _known[0] if _known else "",
                 detail=f"known-word ratio "
-                       f"{_known_ratio:.2f}"))
+                       f"{_known_ratio:.2f}",
+                facts={"unknown_words": _unknown,
+                       "known_words": _known}))
     if _blocked:
         words=[w for w in words if w not in _blocked
                and w+"s" not in _blocked]
@@ -4284,7 +4758,15 @@ def think_task_fast(mind, agent, task, gateway=None):
         _missing_relationship_question(
             words,_grounded_task,_domain,associations,
             _grounded_neighbours,_seed_tail,counterfactuals,
-            root)
+            root,extras={
+                "relevant":calibration.get("relevant") or [],
+                "memories":memories,
+                "book":evidence.get("book_facts") or [],
+                "cases_n":len(evidence.get("cases") or []),
+                "ana_n":len(evidence.get("analogies") or []),
+                "skel":[{"method":x.get("method"),
+                         "score":x.get("score")}
+                        for x in skeletons]})
         if status=="low_confidence" else None)
     _final_confidence=_calibrated_confidence(
         calibration,status,_hypothesis)
@@ -5899,13 +6381,33 @@ def ask_question(mind, question):
         # the missing relationship; no random rows dressed
         # as evidence, and no book chain invented to fill it
         others = [w for w in _pool_words if w != focus]
-        msg = (f"low_confidence: I do not hold a grounded "
-               f"{qword} answer for '{focus}' yet -- no lived "
-               f"episode or typed relation chain joins {focus}"
-               + (f" to {', '.join(others)}" if others else "")
-               + f", so the {qword} relationship is unknown to "
-                 f"me. Teach me a fact about {focus} or answer "
-                 f"from your own knowledge and report back.")
+        _tcanon = canon(target)[0] if target != focus else gfocus
+        _common = sorted(
+            (_nb_sets.get(gfocus) or set())
+            & (_nb_sets.get(_tcanon) or set())
+            - set(content) - {focus, target, gfocus, _tcanon}) \
+            if target != focus else []
+        msg = _ask_low_message({
+            "question": question, "qword": qword,
+            "content": content, "others": others,
+            "focus": focus, "target": target,
+            "subject": _subject, "predicate": _predicate,
+            "unknown": [w for w in content
+                        if w in _unknown_ask],
+            "recognised": _recognised,
+            "focus_field": (fnode or {}).get("field")
+                           if fnode else None,
+            "focus_lived": (fnode or {}).get("lived_support")
+                           if fnode else None,
+            "focus_canon": gfocus,
+            "neighbours": [(n["name"], n.get("field"),
+                            n.get("lived")) for n in nbs],
+            "typed": [(r["a"], r["rel"], r["b"])
+                      for r in typed_of(gfocus)],
+            "common": _common,
+            "cand_eps": [(list(ov), e.get("source"))
+                         for _n, e, ov in cand_eps],
+            "fields": sorted(task_fields)})
         chain = [focus] + ([target] if target != focus else [])
         return {"mind_says": msg, "status": "low_confidence",
                 "confidence": 0.1,
