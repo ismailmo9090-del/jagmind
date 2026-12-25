@@ -1037,6 +1037,35 @@ _bi_bubble = [x for x in _sk_bubble
 assert _bi_bubble and "burp" not in _bi_bubble[0]["core_concept"], \
     _bi_bubble
 print("object-side book arrow + book-similar honesty OK")
+# a capability/desire whose object is harm is risk knowledge,
+# not a mechanism to stage: animals --capable--> bite headed a
+# live farm answer ("let animals do what it can do: bite",
+# 0.793). Useful capabilities stay structure; lived harm
+# arrows are warnings too, never patterns to repeat.
+for _ev in ("conceptnet:animals", "lived"):
+    assert not is_structure_rel(
+        {"a": "animals", "rel": "capable", "b": "bite",
+         "evidence": _ev}), _ev
+    assert _usable_rels(
+        "animals",
+        [{"a": "animals", "rel": "capable", "b": "bite",
+          "evidence": _ev}], ["farm"]) == [], _ev
+assert not is_structure_rel(
+    {"a": "dog", "rel": "desires", "b": "attack",
+     "evidence": "conceptnet:dog"})
+assert [r["rel"] for r in _usable_rels(
+    "dog", [{"a": "dog", "rel": "capable", "b": "guard",
+             "evidence": "conceptnet:dog"}], ["farm"])] == ["capable"]
+_sk_bite = idea_skeletons(
+    "help farmer earn more", ["farmer", "farm"], _root_farm,
+    [{"word": "animals", "field": "nature", "strength": 0.95,
+      "why": "lit"}] + _assoc_farm, [],
+    {"animals": [{"a": "animals", "rel": "capable", "b": "bite",
+                  "evidence": "conceptnet:animals"}]})
+assert not any("bite" in x["core_concept"]
+               or "bite" in x["mechanism"] for x in _sk_bite), \
+    _sk_bite
+print("harmful capability honesty OK")
 # placement-only structure is weak structure: water --location-->
 # rain headed a live farm answer at full grounded bonus. A causal
 # arrow at lower strength must outrank it for the bisociation

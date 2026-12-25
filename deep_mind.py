@@ -940,7 +940,25 @@ def _twin_similar(r):
         n += 1
     return n >= 4 and n >= min(len(a), len(b)) - 2
 
+# Capabilities/desires whose object is harm to someone are risk
+# knowledge, not a mechanism to stage: the capable operator
+# reads "let 'animals' do what it can do: 'bite'", which headed
+# a live farm answer (bisociation 0.793) ahead of every real
+# mechanism. The arrow stays in memory (inversion can cite it
+# as a failure cause); it never counts as transferable
+# structure, whatever its source -- a lived "dog can bite" is
+# a warning to manage, not a pattern to repeat. Useful
+# capabilities (guard/carry/plow) and hunting (pest control)
+# are untouched.
+HARMFUL_ACTS = {"bite", "sting", "kill", "attack", "scratch",
+                "poison", "harm", "hurt", "injure", "destroy",
+                "steal", "cheat", "fight", "wound", "maul"}
+
 def is_structure_rel(r):
+    if r.get("rel") in ("capable", "goal", "desires",
+                        "causes-desire") \
+            and (r.get("b") or "").rstrip("s") in HARMFUL_ACTS:
+        return False
     # A name endpoint is placement trivia, not transferable
     # structure ("farm --location--> utah" teaches a skeleton
     # nothing it can stage elsewhere). Book similar is
