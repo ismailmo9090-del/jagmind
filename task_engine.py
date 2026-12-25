@@ -36,7 +36,17 @@ def think_task_fast(mind, agent, task, gateway=None):
         pass
     graph=_timed(lambda: store.graph(300),5,{"nodes":[]}) or {"nodes":[]}
     from meaning import FIELD_LEXICON
+    from seed import SEED as _SEED
     def resolve_field(name,fallback="general"):
+        # Innate seed vocabulary keeps its seed field: repair_fields
+        # already lets seed win in the DB (question/learn = mind),
+        # but the lexicon relabelled them education here, so a
+        # never-lived question padded a tea-shop slate as an
+        # education associate and dodged the padding deferral on
+        # exam tasks. Task-field detection below still uses the
+        # lexicon, so an exam task is still an education task.
+        if name in _SEED:
+            return _SEED[name][0]
         # Everyday vocabulary outranks a corpus tag: book ingest
         # labelled classroom "health" and class "tech", which then
         # steered field caps, bisociation and the dashboard label.

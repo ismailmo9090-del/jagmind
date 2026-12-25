@@ -1939,6 +1939,22 @@ assert _r_comp["inner_state"]["slate_quality"]["associates"] == \
     len(_r_comp["inner_state"]["associations"])
 print("category-twin echo + slate quality OK:",
       [s["core_concept"] for s in _twin_skels])
+# Seed vocabulary keeps its seed field on slates: the lexicon
+# relabelled question/learn education, undoing repair_fields'
+# seed-wins rule, so never-lived question padded a live tea-shop
+# slate as an education associate.
+_seedf = Mind(Store(tempfile.mktemp(suffix=".db")))
+for _i in range(4):
+    _seedf.observe("student exam question learn practice teacher "
+                   "school", source="agent-report")
+_r_seedf = think_task_fast(
+    _seedf, "test", "student is scared of exams, how to help")
+for _a in _r_seedf["inner_state"]["associations"]:
+    if _a["word"] in ("question", "learn"):
+        assert _a["field"] == "mind", _a
+print("seed field wins OK:",
+      [(a["word"], a["field"])
+       for a in _r_seedf["inner_state"]["associations"]])
 # Single-anchor sense capture must not head a slate: bubble
 # lived repeatedly beside tea alone, corpus-tagged "people".
 # The glue-field companion exemption stripped its weak status
