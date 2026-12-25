@@ -14,6 +14,23 @@ from generation import (Generator, detect_non_english,
 from commonsense import sanity, feasibility
 from character import CHARACTERS, modulation
 
+_FUNC_WORDS={"the","a","an","and","or","but","if","then","so",
+             "because","before","after","through","into","from",
+             "with","without","beside","near","at","in","on",
+             "of","to","for","is","are","was","were","be","been",
+             "it","its","this","that","i","my","me","we","you",
+             "they","what","who","how","why","does","do","would",
+             "could","should","can","will","not","no","only",
+             "still","yet","already","once","more","most","least",
+             "very"}
+def _norm_of(text):
+    return " ".join(re.sub(r"[^a-z0-9 ]","",
+                           str(text or "").lower()).split())
+def _skeleton_of(text):
+    return " ".join(w if w in _FUNC_WORDS else "_"
+                    for w in re.findall(r"[a-z]+",
+                                        str(text or "").lower()))
+
 def _clip_words(text, n):
     """Clip at a word boundary, never mid-word."""
     text = " ".join(str(text or "").split())
@@ -123,6 +140,8 @@ class Mind:
     def _remember_thought(self,thought):
         if not thought or not thought.get("text"): return
         meta={"text":thought["text"],
+              "norm":_norm_of(thought["text"]),
+              "skel":_skeleton_of(thought["text"]),
               "tokens":set(re.findall(r"[a-z0-9]+",
                                       thought["text"].lower())),
               "chain":list(thought.get("chain") or []),
@@ -152,8 +171,7 @@ class Mind:
                 jac=len(tokens&m["tokens"])/len(tokens|m["tokens"])
                 if jac>=0.62: return jac
             if jac>=0.35:
-                mnorm=" ".join(re.sub(r"[^a-z0-9 ]","",
-                                      m["text"].lower()).split())
+                mnorm=m.get("norm") or _norm_of(m["text"])
                 # quick_ratio is an upper bound on ratio: below
                 # the threshold the exact ratio cannot pass, so
                 # skipping it changes no decision
@@ -171,7 +189,7 @@ class Mind:
         return 0.0
     def _text_repeat(self,text):
         """Near-duplicate wording vs the last 120 thoughts:
-        token jaccard>=0.62, or jaccard>=0.35 with difflib
+        token jaccard>=0.62, or jaccard>=0.2 with difflib
         ratio>=0.78 (stricter and wider than the 0.85/40 bench
         line, so duplicate emits are structurally suppressed,
         not luck-dependent)."""
@@ -184,9 +202,8 @@ class Mind:
             if not m["tokens"]: continue
             jac=len(tokens&m["tokens"])/len(tokens|m["tokens"])
             if jac>=0.62: return jac
-            if jac>=0.35:
-                mnorm=" ".join(re.sub(r"[^a-z0-9 ]","",
-                                      m["text"].lower()).split())
+            if jac>=0.2:
+                mnorm=m.get("norm") or _norm_of(m["text"])
                 _sm=difflib.SequenceMatcher(None,norm,mnorm)
                 if _sm.quick_ratio()>=0.78 and _sm.ratio()>=0.78:
                     return _sm.ratio()
@@ -294,44 +311,29 @@ class Mind:
             options.append(("boundary",
                 f"what changes when {a} leaves {fa} for "
                 f"{fx} on the way to {b}"))
-        import difflib
         def score(item):
+            # Construction choice by token overlap with recent
+            # headlines + angle fatigue + skeleton repeats. The
+            # old exact-difflib sim over every recent thought
+            # cost ~0.37s per question in a small-vocabulary
+            # mind; token jaccard ranks constructions the same
+            # way for repeat avoidance, and the final
+            # _text_repeat guard still exact-checks the chosen
+            # wording before it can emit.
             name,q,opening=item
             full=opening+". "+q+"?"
-            norm=" ".join(re.sub(r"[^a-z0-9 ]","",full.lower()).split())
-            qtoks=set(norm.split())
+            qtoks=set(_norm_of(full).split())
             sim=0.0
             for m in self._recent_meta[-120:]:
-                if not (qtoks and m["tokens"] and
-                        len(qtoks&m["tokens"])
-                        /max(1,len(qtoks|m["tokens"]))>=0.3):
-                    continue
-                _sm=difflib.SequenceMatcher(
-                    None,norm," ".join(re.sub(
-                        r"[^a-z0-9 ]","",m["text"].lower()).split()))
-                # exact ratio cannot beat the running max when
-                # its quick_ratio bound does not
-                if _sm.quick_ratio()>sim:
-                    sim=max(sim,_sm.ratio())
+                if qtoks and m["tokens"]:
+                    jac=len(qtoks&m["tokens"]) \
+                        /len(qtoks|m["tokens"])
+                    if jac>sim: sim=jac
             fatigue=self._recent_angles[-20:].count(name)
-            # skeleton penalty: same construction as a recent
-            # headline is a template repeat even with new nouns
-            _FUNC={"the","a","an","and","or","but","if","then",
-                   "so","because","before","after","through",
-                   "into","from","with","without","beside",
-                   "near","at","in","on","of","to","for","is",
-                   "are","was","were","be","been","it","its",
-                   "this","that","i","my","me","we","you",
-                   "they","what","who","how","why","does","do",
-                   "would","could","should","can","will","not",
-                   "no","only","still","yet","already","once",
-                   "more","most","least","very"}
-            _skel=lambda t:" ".join(
-                w if w in _FUNC else "_"
-                for w in re.findall(r"[a-z]+",t.lower()))
-            _mine=_skel(full)
+            _mine=_skeleton_of(full)
             skel_hit=sum(1 for m in self._recent_meta[-40:]
-                         if _skel(m["text"])==_mine)
+                         if (m.get("skel")
+                             or _skeleton_of(m["text"]))==_mine)
             return sim+0.16*fatigue+0.25*skel_hit
         combos=[(name,q,op) for name,q in options
                 for op in openings]

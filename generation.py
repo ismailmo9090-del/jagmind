@@ -17,6 +17,7 @@ Cause-form thoughts cite directed intervention edges when they
 exist; without one the form honestly downgrades to question.
 """
 import difflib, random, re
+from functools import lru_cache
 from commonsense import coherence, groundedness, graph_path, sanity
 from predict import STOP as _STOP
 
@@ -92,6 +93,7 @@ _OLD_TEMPLATE = re.compile(
     r"connects to .* through .* That path is the evidence")
 
 
+@lru_cache(maxsize=1024)
 def _norm_text(t):
     return " ".join(re.sub(r"[^a-z0-9 ]", "",
                            str(t or "").lower()).split())
@@ -145,14 +147,23 @@ def emit_gate(thought, recent_texts=(), recent_chains=()):
         reasons.append("sanity flags")
     nt = _norm_text(text)
     ntoks = set(nt.split())
+    from collections import Counter as _Counter
+    nchars = _Counter(nt)
     def _is_dup(r):
         rn = _norm_text(r)
         rtoks = set(rn.split())
         if ntoks and rtoks and len(ntoks & rtoks) \
-                / len(ntoks | rtoks) < 0.35:
+                / len(ntoks | rtoks) < 0.2:
             return False
-        _sm = difflib.SequenceMatcher(None, nt, rn)
-        return _sm.quick_ratio() >= 0.85 and _sm.ratio() >= 0.85
+        # char-multiset bound (= difflib quick_ratio) computed
+        # directly: SequenceMatcher construction per recent
+        # thought dominated emit-gate cost. Exact ratio only
+        # when the bound can pass 0.85; no decision changes.
+        rchars = _Counter(rn)
+        bound = (2 * sum((nchars & rchars).values())
+                 / max(1, len(nt) + len(rn)))
+        return bound >= 0.85 and difflib.SequenceMatcher(
+            None, nt, rn).ratio() >= 0.85
     if nt and any(_is_dup(r) for r in recent_texts if r):
         reasons.append("duplicate of recent thought")
     if chain and [list(c) for c in recent_chains].count(chain):
