@@ -208,7 +208,11 @@ _COMPOSITION_WORDS = frozenset(
     "add adds second backs backing attach attaches meeting "
     "swing swings lean leans leaning evenly lopsided "
     "balanced quiet crowd crowds bunch bunches cliff "
-    "cluster clusters spread gathered shortfall close".split())
+    "cluster clusters spread gathered shortfall close "
+    # competition composer's own meta-vocabulary: claims
+    # passing through shared concepts, links weakening, a
+    # shared chain word -- structure words, not topics
+    "pass passes link links share shares word words".split())
 
 
 def content_nouns(text):
@@ -437,7 +441,10 @@ def emit_gate(thought, recent_texts=(), recent_chains=()):
     question may name its prior), no boilerplate/template/
     clipped headline, failure recipe only with lived
     corroboration, no STOP/non-English chain token, and not a
-    near-duplicate (difflib>=0.85) of a recent thought."""
+    near-duplicate (difflib>=0.85) of a recent thought. A
+    competition form is exempt from duplicate-chain: its
+    chain is the contested one, already thought by
+    definition; its wording is still duplicate-checked."""
     t = thought or {}
     text = str(t.get("text") or "")
     low = text.lower()
@@ -514,7 +521,12 @@ def emit_gate(thought, recent_texts=(), recent_chains=()):
             None, nt, rn).ratio() >= 0.85
     if nt and any(_is_dup(r) for r in recent_texts if r):
         reasons.append("duplicate of recent thought")
-    if chain and [list(c) for c in recent_chains].count(chain):
+    # a competition saying's chain is the contested chain by
+    # definition -- it has necessarily been thought before,
+    # and its novelty is the conflict, judged by its wording
+    # above, not by chain novelty
+    if chain and t.get("form")!="competition" \
+            and [list(c) for c in recent_chains].count(chain):
         reasons.append("duplicate chain")
     return {"ok": not reasons, "reasons": reasons}
 

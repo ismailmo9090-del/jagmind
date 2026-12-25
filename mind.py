@@ -214,17 +214,29 @@ class Mind:
                                       thought["text"].lower())),
               "chain":list(thought.get("chain") or []),
               "form":thought.get("form"),
+              # which rival beliefs this saying already
+              # competed against, so the same conflict does
+              # not bid again while a new rival still can
+              "rival_texts":[str(c.get("text") or "")
+                             for c in
+                             thought.get("contradictions")
+                             or []],
               "connection":[str(c).lower() for c in
                             thought.get("connection") or []]}
         self._recent_meta=(self._recent_meta+[meta])[-120:]
         self._recent_texts=(self._recent_texts
                             +[thought["text"]])[-120:]
-    def _repeat_of_recent(self,thought):
+    def _repeat_of_recent(self,thought,own_form=False):
         """Semantic/chain similarity suppression: near-identical
         wording (difflib>=0.80, stricter than the 0.85 bench
         line), token overlap, same chain material, or same
         connection in the same form recently = a repeat, even
-        reworded. Returns the similarity or 0."""
+        reworded. Returns the similarity or 0. With own_form,
+        only sayings in the thought's own form count: a
+        competition thought necessarily reuses the contested
+        chain and quotes the rival, so ordinary recent thoughts
+        on that chain must not suppress its first saying --
+        only an earlier competition saying can."""
         import difflib
         text=str(thought.get("text") or "")
         norm=" ".join(re.sub(r"[^a-z0-9 ]","",text.lower()).split())
@@ -234,6 +246,8 @@ class Mind:
         conn={str(c).lower() for c in thought.get("connection") or []}
         worst=0.0
         for i,m in enumerate(reversed(self._recent_meta[-120:])):
+            if own_form and m.get("form")!=thought.get("form"):
+                continue
             jac=0.0
             if tokens and m["tokens"]:
                 jac=len(tokens&m["tokens"])/len(tokens|m["tokens"])
@@ -255,18 +269,22 @@ class Mind:
                         and thought.get("form")==m.get("form"):
                     return 0.9
         return 0.0
-    def _text_repeat(self,text):
+    def _text_repeat(self,text,form=None):
         """Near-duplicate wording vs the last 120 thoughts:
         token jaccard>=0.58, or jaccard>=0.2 with difflib
         ratio>=0.75 (stricter and wider than the 0.85/40 bench
         line, so duplicate emits are structurally suppressed,
-        not luck-dependent)."""
+        not luck-dependent). With form, only sayings in that
+        form count (a competition saying quotes the rival and
+        the contested chain, so loose overlap with ordinary
+        thoughts is its subject matter, not a repeat)."""
         import difflib
         norm=" ".join(re.sub(r"[^a-z0-9 ]","",
                              str(text or "").lower()).split())
         tokens=set(norm.split())
         if not tokens: return 0.0
         for m in self._recent_meta[-120:]:
+            if form and m.get("form")!=form: continue
             if not m["tokens"]: continue
             jac=len(tokens&m["tokens"])/len(tokens|m["tokens"])
             if jac>=0.58: return jac
@@ -892,6 +910,43 @@ class Mind:
             # suppression walk candidates best-first. Nothing
             # passing -> generate a second wave from fresh
             # material before ever repeating or going silent.
+            _recent_text_list=[m["text"]
+                               for m in self._recent_meta[-120:]]
+            def _rivals_for(chain):
+                # memoised per tick by chain: repeated
+                # candidates and belief revision ask the same
+                # question of the same memory window
+                _key=tuple(chain or [])
+                if _key not in self._rival_cache:
+                    try:
+                        fn=getattr(self.store,
+                                   "contradicting_thoughts",None)
+                        self._rival_cache[_key]=(
+                            fn(list(_key),limit=3) if fn else [])
+                    except Exception:
+                        self._rival_cache[_key]=[]
+                return self._rival_cache[_key]
+            def _strongest_rival(chain):
+                strong=[c for c in _rivals_for(chain)
+                        if float(c.get("score",0) or 0)>=0.55]
+                return max(strong,
+                           key=lambda c:float(
+                               c.get("score",0) or 0),
+                           default=None)
+            def _competition_said(rival):
+                # this exact rival belief already got its
+                # competition saying recently: the conflict
+                # was surfaced, it does not bid again until a
+                # different rival (or the memory window)
+                # makes it new information
+                _rt=str((rival or {}).get("text") or "")
+                return bool(_rt) and any(
+                    m.get("form")=="competition"
+                    and _rt in (m.get("rival_texts") or [])
+                    for m in self._recent_meta[-120:])
+            def _has_rival(t):
+                return _strongest_rival(
+                    t.get("chain") or []) is not None
             def _evaluate(raw_list):
                 # honest budget: evaluation (coherence BFS per
                 # candidate) stops once the tick is over budget
@@ -907,26 +962,47 @@ class Mind:
                         self.recent_chains[-40:],need,
                         broadcast=broadcast,method_bias=bias,
                         recent_forms=_recent_forms))
-                out.sort(key=lambda c:-c["score"])
+                # competition bid: a candidate whose chain a
+                # strong stored belief contradicts is not just
+                # its own claim -- the unresolved conflict is
+                # salient in proportion to the rival's
+                # strength and how far it outranks the claim,
+                # so it bids that salience for the workspace
+                # instead of waiting to survive as an ordinary
+                # thought first (gate/repeat suppression of
+                # the base claim used to bury the conflict).
+                # Only a rival at least as strong as the claim
+                # bids: a weaker rival loses in revision and
+                # rides as a suffix, not a competition form.
+                for c in out:
+                    c["_bid"]=c["score"]
+                    c["_rival_score"]=0.0
+                    if c.get("coherence",0)<0.5:
+                        continue
+                    _rival=_strongest_rival(c.get("chain") or [])
+                    if not _rival:
+                        continue
+                    _rs=float(_rival.get("score",0) or 0)
+                    c["_rival_score"]=_rs
+                    if _rs>=c["score"] \
+                            and not _competition_said(_rival):
+                        # salience scales with how much of
+                        # the rival's chain this candidate
+                        # actually contests: a candidate
+                        # carrying the whole rival chain is
+                        # the purest conflict and bids
+                        # highest, a one-word touch bids less
+                        _chain=set(c.get("chain") or [])
+                        _rchain=set(_rival.get("chain") or [])
+                        _overlap=(len(_chain&_rchain)
+                                  /max(1,min(len(_chain),
+                                             len(_rchain)))
+                                  if _rchain else 0.5)
+                        c["_bid"]=c["score"]+_rs*(
+                            _rs-c["score"])*max(_overlap,0.25)
+                out.sort(key=lambda c:(-c["_bid"],-c["score"]))
                 return out
             cands=_evaluate(raw)
-            _recent_text_list=[m["text"]
-                               for m in self._recent_meta[-120:]]
-            def _has_rival(t):
-                # memoised per tick by chain: repeated
-                # candidates and belief revision ask the same
-                # question of the same memory window
-                _key=tuple(t.get("chain") or [])
-                if _key not in self._rival_cache:
-                    try:
-                        fn=getattr(self.store,
-                                   "contradicting_thoughts",None)
-                        self._rival_cache[_key]=(
-                            fn(t["chain"],limit=3) if fn else [])
-                    except Exception:
-                        self._rival_cache[_key]=[]
-                return any(float(c.get("score",0) or 0)>=0.55
-                           for c in self._rival_cache[_key])
             def _try(cand_list):
                 dup=None
                 fresh=[]
@@ -947,6 +1023,54 @@ class Mind:
                         continue
                     examined+=1
                     t=self.generator.thought(cand,need=need)
+                    if cand.get("_bid",0)>cand.get("score",0):
+                        # the conflict won its bid: belief
+                        # revision forms the competition
+                        # saying first, and it is judged on
+                        # its own wording -- the base claim's
+                        # gate/repeat fate (its chain was
+                        # thought before, its wording may be
+                        # a repeat) must not suppress the
+                        # first saying of the conflict. Only
+                        # an earlier competition saying, or a
+                        # genuine gate failure of the
+                        # competition text itself, holds it.
+                        _rev=self._belief_revision(t,cand)
+                        if _rev.get("form")=="competition":
+                            if emit_gate(
+                                    _rev,
+                                    recent_texts=_recent_text_list,
+                                    recent_chains=(
+                                        self.recent_chains[-40:])
+                                    )["ok"] \
+                                    and not self._repeat_of_recent(
+                                        _rev,own_form=True):
+                                _rev["_revised"]=True
+                                if not fresh:
+                                    # highest bid in the pool:
+                                    # the conflict takes the
+                                    # workspace now
+                                    return cand,_rev,dup
+                                # a stronger ordinary claim
+                                # already bid higher: the
+                                # competition joins the slate
+                                # in bid order and selection
+                                # below decides; unsaid, it
+                                # bids again next tick
+                                fresh.append((cand,_rev))
+                                break
+                            # held: fall through and judge the
+                            # base claim on its own merits,
+                            # without revising it a second time
+                            t={**t,"_revised":True,
+                               "contradictions":
+                               _rev.get("contradictions",[])}
+                        else:
+                            # rival filtered out, or the claim
+                            # outscored it after filtering:
+                            # revision already applied once
+                            t=_rev
+                            t["_revised"]=True
                     gate=emit_gate(t,recent_texts=_recent_text_list,
                                    recent_chains=self.recent_chains[-40:])
                     if not gate["ok"]:
@@ -975,8 +1099,11 @@ class Mind:
                 if _nonq and fresh[0][1].get("form")=="question" \
                         and (_qshare>=0.45
                              or _forms20[-3:]==["question"]*3
-                             or fresh[0][0].get("score",0)
-                             -_nonq[0][0].get("score",0)<=0.15):
+                             or fresh[0][0].get(
+                                 "_bid",fresh[0][0].get("score",0))
+                             -_nonq[0][0].get(
+                                 "_bid",_nonq[0][0].get(
+                                     "score",0))<=0.15):
                     return _nonq[0][0],_nonq[0][1],dup
                 return fresh[0][0],fresh[0][1],dup
             best,thought,dup_best=_try(cands)
@@ -1076,15 +1203,24 @@ class Mind:
                     "silent":True}
             elif thought is not None:
                 thought["silent"]=False
-                # BELIEF REVISION only for gate-passing thoughts;
-                # a competition already said recently, or quoting
-                # boilerplate, is a repeat -- keep the original
-                _rev=self._belief_revision(thought,best)
+                # BELIEF REVISION only for gate-passing thoughts
+                # not already revised in _try (a competition
+                # saying that won its bid there was already
+                # judged on its own wording); a competition
+                # already said recently, or quoting
+                # boilerplate, is a repeat -- keep the original.
+                # Repeat suppression for a competition form
+                # counts only earlier competition sayings.
+                _rev=thought if thought.pop("_revised",False) \
+                    else self._belief_revision(thought,best)
                 if _rev is not thought:
                     _gate=emit_gate(
                         _rev,recent_texts=_recent_text_list,
                         recent_chains=self.recent_chains[-40:])
-                    if not _gate["ok"] or self._repeat_of_recent(_rev):
+                    _repeat=self._repeat_of_recent(
+                        _rev,
+                        own_form=_rev.get("form")=="competition")
+                    if not _gate["ok"] or _repeat:
                         if thought.pop("_rival_repeat",False):
                             _form=self._fallback_form(best,thought)
                             _txt,_cons=self._question_from_evidence(
@@ -1099,7 +1235,11 @@ class Mind:
                                   _rev.get("contradictions",[])}
                 thought=_rev
             if thought and best is not None \
-                    and self._text_repeat(thought.get("text")):
+                    and self._text_repeat(
+                        thought.get("text"),
+                        form="competition"
+                        if thought.get("form")=="competition"
+                        else None):
                 # Fallback question / silent / belief paths did
                 # not pass _try's repeat check: regenerate the
                 # question from material the repeated wording
@@ -1147,6 +1287,7 @@ class Mind:
                         break
             if thought:
                 thought.pop("_rival_repeat",None)
+                thought.pop("_revised",None)
                 # evidence cites the searched material /
                 # episode companions the text names, with
                 # their real attachment, before gate/emit
@@ -1292,13 +1433,47 @@ class Mind:
                 except Exception: pass
             _text,_cons=self.generator.compose_competition(
                 thought,rival,cand_score,rival_score,"rival")
+            _evidence=(f"[lived contradiction] "
+                f"{thought['connection'][0]} and "
+                f"{thought['connection'][-1]} contested: "
+                + str(rival.get("why","contradicting thought"))
+                + f" (rival {rival_score:.2f} against claim "
+                  f"{cand_score:.2f})")
+            # gate annotations describe the text actually
+            # being said: the base claim's unfaithful/name/
+            # sanity verdicts were computed on its wording,
+            # not this competition saying, and inheriting
+            # them suppressed the conflict for faults in a
+            # sentence that is no longer being emitted.
+            # Recompute against the competition's own
+            # evidence: the chain, the connection, and the
+            # rival claim it quotes.
+            _allowed=trace_words(
+                thought.get("chain") or [],
+                thought.get("connection") or [],
+                rival.get("chain") or [],
+                rival.get("text"),rival.get("why"),
+                thought.get("evidence"),_evidence)
+            _name_text=[w.lower() for w in re.findall(
+                            r"(?<=[a-z,;] )[A-Z][a-z]{2,}\b",
+                            _text)
+                        if w.lower() not in _allow
+                        and w.lower() not in
+                        self.generator._social_names()]
+            _name_text+=[w for w in dict.fromkeys(
+                             re.findall(r"[a-z]+",
+                                        _text.lower()))
+                         if w not in _name_text
+                         and self.generator._is_name_word(
+                             w,_allow,tier="text")]
             return {**thought,"form":"competition",
                 "text":_text,
-                "evidence":(f"[lived contradiction] "
-                    f"{thought['connection'][0]} and "
-                    f"{thought['connection'][-1]} contested: "
-                    + str(rival.get("why","contradicting thought"))),
+                "evidence":_evidence,
                 "consequence":_cons,
+                "unfaithful":unfaithful_words(
+                    _text,_allowed),
+                "name_text":_name_text,
+                "sanity_flags":sanity(_text),
                 "contradictions":contra,"causal":False}
         # candidate wins: weaken the losing (old) side's links
         for a,b in zip(rival.get("chain") or [],(rival.get("chain") or [])[1:]):
@@ -1316,6 +1491,17 @@ class Mind:
             thought,rival,cand_score,rival_score,"candidate")
         thought["text"]=(thought["text"].rstrip(".")
                          + "; " + _tail + ".")
+        # the appended tail is judged on its own trace (the
+        # rival it quotes); the base claim's verdicts stand
+        _allowed=trace_words(
+            thought.get("chain") or [],
+            thought.get("connection") or [],
+            rival.get("chain") or [],rival.get("text"),
+            rival.get("why"),thought.get("evidence"))
+        thought["unfaithful"]=list(dict.fromkeys(
+            (thought.get("unfaithful") or [])
+            + unfaithful_words(_tail,_allowed)))
+        thought["sanity_flags"]=sanity(thought["text"])
         return thought
     def _open_question(self,thought,expected):
         q={"question":thought["text"][:200],"chain":thought["chain"],

@@ -2458,6 +2458,57 @@ for _ in range(40):
 assert _comp is not None, [x.get("form") for x in _g4.metrics[-10:]]
 assert _comp.get("evidence") and _comp.get("consequence"), _comp
 print("gap competition OK", _comp["text"][:110])
+# the first competition saying is judged on its own wording:
+# gate-clean and emitted even though its chain was thought
+# before, and the same rival does not bid it again tick after
+# tick once the conflict has been surfaced
+assert (_comp.get("gate") or {}).get("ok"), _comp.get("gate")
+assert _g4._repeat_of_recent(_comp, own_form=True), _comp
+for _ in range(10):
+    _r4b = _g4.tick(seed_words=["practice", "confidence"])
+    assert (_r4b.get("thought") or {}).get("form") \
+        != "competition", _r4b.get("thought")
+from generation import emit_gate as _eg_comp
+_comp_gate = {"text": "A stored claim stands against the new "
+                      "one over alpha and beta.",
+              "form": "competition", "chain": ["alpha", "beta"],
+              "connection": ["alpha", "beta"],
+              "evidence": "[lived contradiction] alpha and "
+                          "beta contested",
+              "coherence": 0.9}
+assert _eg_comp(_comp_gate,
+                recent_chains=[["alpha", "beta"]])["ok"], \
+    _eg_comp(_comp_gate, recent_chains=[["alpha", "beta"]])
+assert not _eg_comp(
+    _comp_gate, recent_texts=[_comp_gate["text"]],
+    recent_chains=[["alpha", "beta"]])["ok"]
+# same mechanism, unrelated domain: no word of the segment
+# above is special-cased
+_g4b = _gap_mind()
+for _ in range(3):
+    _g4b.observe("rain fills wells for farmers in villages",
+                 source="test")
+for _ in range(10):
+    _g4b.tick(seed_words=["rain", "wells"])
+_g4b.observe("rain does not fill wells for farmers",
+             source="test")
+_g4b.observe("rain empties wells and farmers fear drought",
+             source="test")
+_g4b.store.save_thought(
+    "reflect",
+    "rain does not fill wells; rain empties wells for farmers",
+    0.99, ["rain", "wells"])
+_comp_b = None
+for _ in range(40):
+    _r4c = _g4b.tick(seed_words=["rain", "wells"])
+    if (_r4c.get("thought") or {}).get("form") == "competition":
+        _comp_b = _r4c["thought"]
+        break
+assert _comp_b is not None, \
+    [x.get("form") for x in _g4b.metrics[-10:]]
+assert (_comp_b.get("gate") or {}).get("ok"), _comp_b.get("gate")
+print("gap competition bid/gate/repeat OK",
+      _comp_b["text"][:110])
 
 # phrase concepts: adj+noun and verb+object units, negation pairs
 from meaning import phrase_concepts as _phrase_concepts
