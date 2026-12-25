@@ -954,6 +954,29 @@ class Mind:
                 if _alt and not self._text_repeat(_alt):
                     thought={**thought,"text":_alt,
                              "form":"question"}
+                else:
+                    # The regenerated question still repeats
+                    # (same chain material): swap in another
+                    # evaluated candidate that passes the gate
+                    # and is not a near-copy, rather than
+                    # emitting the duplicate. Belief-revision
+                    # suffixes made otherwise-fresh thoughts
+                    # near-copies of earlier revised ones.
+                    for _cand in cands:
+                        if _cand is best or \
+                                _cand.get("coherence",0)<0.5:
+                            continue
+                        _t=self.generator.thought(_cand,need=need)
+                        if self._text_repeat(_t.get("text")) or \
+                                self._repeat_of_recent(_t):
+                            continue
+                        if not emit_gate(
+                                _t,recent_texts=_recent_text_list,
+                                recent_chains=self.recent_chains[-40:]
+                                )["ok"]:
+                            continue
+                        best,thought=_cand,{**_t,"silent":False}
+                        break
             if thought:
                 thought.pop("_rival_repeat",None)
                 thought["gate"]=emit_gate(
