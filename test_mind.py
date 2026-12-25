@@ -2100,4 +2100,38 @@ assert _l_words.index("trust") < min(
     (_l_words.index(w) for w in ("question", "sleep")
      if w in _l_words), default=99), _slate_l
 print("lived-over-seed fill OK:", _l_words)
+# Lived seed vocabulary is memory, not padding: on the live
+# tea-shop slate trust (lived 6, visits 74, unactivated) was
+# absent while never-lived dream/question/safety/rest padded
+# 4/8, because the unactivated-seed cap/deferral treated trust
+# as generic fill and fatigue buried it in the last pass.
+_pad = [{"name": w, "field": f, "support": 2, "visits": 5,
+         "connections": 3, "novelty": 0.5, "lived_support": 0,
+         "source": "lived"}
+        for w, f in (("dream", "mind"), ("question", "education"),
+                     ("safety", "life"), ("rest", "life"),
+                     ("sleep", "life"), ("curiosity", "mind"))]
+_slate_t = _dm.build_associations(
+    [(0.9, "road"), (0.74, "market")],
+    [{"name": "trust", "field": "feelings", "support": 6,
+      "visits": 74, "connections": 3, "novelty": 0.05,
+      "lived_support": 6, "source": "lived"},
+     {"name": "people", "field": "life", "support": 11,
+      "visits": 60, "connections": 3, "novelty": 0.05,
+      "lived_support": 11, "source": "lived"}] + _pad,
+    {"road": "business", "market": "business"}, {}, {}, {},
+    target=8, grounded_of={"road": True, "market": True},
+    task_fields={"business"},
+    act={"road": 0.9, "market": 0.74}, exclude={"shop", "tea"})
+_t_words = [a["word"] for a in _slate_t]
+assert "trust" in _t_words, _slate_t
+assert "people" in _t_words, _slate_t
+# Padding still capped early: lived memory enters before the
+# third never-lived seed, not after all of them.
+_pad_in = [w for w in _t_words
+           if w in ("dream", "question", "safety", "rest",
+                    "sleep", "curiosity")]
+assert _t_words.index("trust") < _t_words.index(_pad_in[2]), \
+    _slate_t
+print("lived seed not padding OK:", _t_words)
 print("ALL OK")

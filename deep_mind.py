@@ -557,11 +557,24 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
     # stay behind seeds) competes; only then may the remaining
     # seeds fill. A seed whose own field
     # is what the task is about (love on a feelings task), or one
-    # the task actually activated, is not generic fill.
-    def _unact_seed(name, f):
-        return (name in SEED_WORDS
-                and (act or {}).get(name, 0) < 0.05
-                and f not in (task_fields or ()))
+    # the task actually activated, is not generic fill. Neither
+    # is a seed word the mind has actually lived (trust lived 6,
+    # people lived 11): the cap/deferral exists for never-lived
+    # padding (dream/question/safety/rest, lived 0), but it also
+    # capped trust, so on a live tea-shop slate trust waited
+    # behind the distant pass and then lost the relevant-all
+    # ranking to padding on fatigue + lit-field bonus. So the
+    # early cap admits at most two unactivated seeds, lived
+    # ones first (padding deferred to the later passes, where
+    # a cold mind still fills from it), and faint distant
+    # memory still competes before any further seeds.
+    def _seed_kind(n, f):
+        if n["name"] not in SEED_WORDS \
+                or (act or {}).get(n["name"], 0) >= 0.05 \
+                or f in (task_fields or ()):
+            return None
+        return ("lived" if (n.get("lived_support") or 0) >= 2
+                else "padding")
     seed_fill_taken = [0]
     for grounded_only, relevant_only, seed_mode in (
             (True, True, "cap"), (True, False, "distant"),
@@ -625,10 +638,11 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                     lived_support=n.get("lived_support"),
                     source=n.get("source")):
                 continue
-            if _unact_seed(n["name"], f) and (
-                    seed_mode == "distant"
-                    or (seed_mode == "cap"
-                        and seed_fill_taken[0] >= 2)):
+            _kind = _seed_kind(n, f)
+            if _kind and (seed_mode == "distant"
+                          or (seed_mode == "cap" and (
+                              _kind == "padding"
+                              or seed_fill_taken[0] >= 2))):
                 continue
             if seed_mode == "distant" \
                     and n["name"] not in SEED_WORDS \
@@ -668,7 +682,7 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                         f"purpose, no path yet")
                 _strength = 0.12
             if add(n["name"], f, _strength, _why) \
-                    and _unact_seed(n["name"], f):
+                    and seed_mode == "cap" and _kind:
                 seed_fill_taken[0] += 1
             if len(out) >= target:
                 return out
