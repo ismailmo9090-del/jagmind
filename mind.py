@@ -65,6 +65,14 @@ class Mind:
         self.relation_repair=store.repair_relations()
         try: store.demote_function_words()
         except Exception: pass
+        # migration: rare/name nodes polluted by circular
+        # own-thought visits demote/decay on start (dream
+        # repeats it); seed/social names are exempt inside
+        try:
+            self.rare_name_repair=store.demote_rare_name_nodes(
+                {w: f for w, (f, _l) in SEED.items()})
+        except Exception:
+            self.rare_name_repair=0
         # request ingredient lists welded lived-strength edges
         # (farmer--musician); decay request-only edges on start
         self.request_edge_repair=store.repair_request_edges()
