@@ -12,7 +12,8 @@ from generation import (Generator, detect_non_english,
                         unsupported_message, emit_gate,
                         NON_ENGLISH_TOKENS, asked_episode,
                         question_echo, trace_words,
-                        unfaithful_words, whole_clause)
+                        unfaithful_words, whole_clause,
+                        compose_life_story)
 from commonsense import sanity, feasibility
 from character import CHARACTERS, modulation
 
@@ -117,6 +118,9 @@ class Mind:
         self._method_stats=self._load_json_state("method_stats",{})
         self.open_questions=self._load_json_state("open_questions",[])
         self.curiosity_log=[]
+        self.play_log=[]
+        self._play_visited=set(self._load_json_state(
+            "play_visited",[]) or [])
         # metacognitive control decisions, logged per tick:
         # strategy, readings, reason (monitoring without a
         # logged control act would be decoration)
@@ -1152,6 +1156,21 @@ class Mind:
             if activity=="social": seeds+=["people","care","talk"]
             if activity=="explore" or cur["mode"]=="bored":
                 seeds+=[r["name"] for r in self.store.random_nodes(limit=4)]
+            # play mode inside the loop: an imagine tick with no
+            # directed seed/goal first plays -- a short undirected
+            # novelty walk with no emit pressure (play_tick emits
+            # nothing); what it discovers seeds the thought that
+            # follows, so play changes what is thought next.
+            _play=None
+            if activity=="imagine" and not seed_words \
+                    and not goal_words:
+                try:
+                    _play=self.play_tick(steps=3)
+                    phases.append("PLAY")
+                    seeds+=(_play.get("discoveries")
+                            or _play.get("novel_nodes") or [])[:2]
+                except Exception:
+                    _play=None
             self.generator.incubation=self.incubation[-1] if self.incubation else None
             # ENRICH before GENERATE: memory/emotion/prediction/goal
             # enter the workspace broadcast first, and the generator
@@ -1801,6 +1820,7 @@ class Mind:
                                      "load":_load},
                     "winner":winner,"slots":self.workspace.slots,"phases":phases,
                     "wallas":wallas,"dream":dream,"curiosity":cur,
+                    "play":_play,
                     "contributions":self.workspace.broadcast()["contributions"],
                     "homeostasis":self.homeo.state(),"surprise":self.last_surprise,
                     "feelings":self.feelings.express(
@@ -2509,6 +2529,155 @@ class Mind:
                          "focus":(t.get("chain") or [None])[0]}),
                 "silent":bool(t.get("silent")),
                 "focus_word":(t.get("chain") or [None])[-1],"depth":len(t.get("chain",[]))}
+    # ---- narrative identity + play/exploration ----
+    def life_story(self,limit=200):
+        """Life-story surface: chapters, turning points,
+        identity claims and contradictions composed only from
+        stored lived episodes (generation.compose_life_story).
+        Request/ask episodes are excluded inside the composer
+        and counted, never narrated as this mind's own life."""
+        eps=list(reversed(self.store.recent_episodes(
+            max(1,min(int(limit or 200),500)))))
+        story=compose_life_story(eps)
+        story["play"]={"sessions":len(self.play_log),
+                       "novel_nodes_visited":len(
+                           self._play_visited),
+                       "last":self.play_log[-1]
+                              if self.play_log else None}
+        return story
+    def play_tick(self,steps=8,seed=None):
+        """Low-stakes exploration with NO emit pressure: walk
+        the real graph preferring novel, rarely-visited and
+        predictor-uncertain (confounded) neighbours -- Schulz
+        & Bonawitz: exploration follows the quality of the
+        evidence, not novelty alone; Bonawitz et al.: a
+        directed/instructed path discovers less, so play is
+        deliberately undirected. Nothing is emitted, no
+        thought or episode is saved; the only writes are node
+        visits, the intrinsic play reward, and curiosity gaps
+        opened by genuine discoveries."""
+        with self.lock:
+            steps=max(1,min(int(steps or 8),40))
+            start=None
+            if seed:
+                toks=re.findall(r"[a-z][a-z-]*",
+                                str(seed).lower())
+                start=next((t for t in toks
+                            if self.store.node(t)),None)
+            if not start:
+                chain=(self.recent_chains[-1]
+                       if self.recent_chains else [])
+                start=next((w for w in reversed(chain)
+                            if self.store.node(w)),None)
+            if not start:
+                pool=self.store.random_nodes(limit=12)
+                start=(min(pool,key=lambda n:(
+                    n.get("visits") or 0))["name"]
+                    if pool else "curiosity")
+            path=[]; novel=[]; discoveries=[]; session=set()
+            unc_sum=0.0; current=start; prev=None
+            for _ in range(steps):
+                node=self.store.node(current) or {}
+                is_novel=current not in self._play_visited
+                try:
+                    unc=float(self.predictor.uncertainty(current))
+                except Exception:
+                    unc=0.5
+                unc_sum+=unc
+                self.store.visit(current)
+                session.add(current)
+                if is_novel:
+                    novel.append(current)
+                    self._play_visited.add(current)
+                step={"node":current,"novel":is_novel,
+                      "visits_before":node.get("visits") or 0,
+                      "novelty":round(float(
+                          node.get("novelty") or 0),4),
+                      "uncertainty":round(unc,4),
+                      "from":prev}
+                path.append(step)
+                if (is_novel and prev and len(discoveries)<2
+                        and (unc>=0.5
+                             or float(node.get("novelty")
+                                      or 0)>=0.7)):
+                    discoveries.append(step)
+                # choose next: novelty + rarity + uncertainty,
+                # penalising anything already played with --
+                # revisiting the familiar earns nothing and is
+                # chosen only when nothing else is reachable.
+                cands=[]
+                for nb in self.store.neighbours(current,limit=30):
+                    name=nb.get("name")
+                    if not name or name==current: continue
+                    try:
+                        u=float(self.predictor.uncertainty(name))
+                    except Exception:
+                        u=0.5
+                    score=(0.45*float(nb.get("novelty") or 0)
+                           +0.35/(1.0+(nb.get("visits") or 0))
+                           +0.30*u
+                           -(0.9 if name in session else 0.0)
+                           -(0.45 if name in self._play_visited
+                             else 0.0)
+                           +self.rng.uniform(0,0.02))
+                    cands.append((score,name))
+                prev=current
+                if cands:
+                    current=max(cands)[1]
+                else:
+                    # dead end: jump, recorded as a jump in the
+                    # path (from=None next step), never dressed
+                    # up as a link that does not exist
+                    pool=[n for n in self.store.random_nodes(
+                        limit=12) if n["name"] not in session]
+                    if not pool: break
+                    current=min(pool,key=lambda n:(
+                        n.get("visits") or 0))["name"]
+                    prev=None
+            # discoveries feed curiosity: an unresolved novel
+            # link opens a measured information gap (which
+            # lowers seek until sensed evidence closes it)
+            opened=[]
+            for d in discoveries:
+                q=self._open_question(
+                    {"text":(f"{d['from']} / {d['node']}: "
+                             f"novel in play, predictor "
+                             f"uncertainty {d['uncertainty']}, "
+                             f"node novelty {d['novelty']}"),
+                     "chain":[d["from"],d["node"]],
+                     "coherence":round(
+                         1.0-d["uncertainty"],4)},
+                    [d["node"]])
+                opened.append({"chain":q.get("chain"),
+                               "info_gain":q.get("info_gain")})
+            reward=self.homeo.exploration_reward(
+                len(novel)/max(1,len(path)),
+                unc_sum/max(1,len(path)))
+            self._save_homeo()
+            try:
+                self._save_json_state(
+                    "play_visited",
+                    sorted(self._play_visited)[-2000:])
+            except Exception:
+                pass
+            record={"tick":self.tick_count,"steps":len(path),
+                    "path":[p["node"] for p in path],
+                    "novel_nodes":novel,
+                    "novel_count":len(novel),
+                    "discoveries":[d["node"]
+                                   for d in discoveries],
+                    "curiosity_opened":opened,
+                    "emitted":False,
+                    "intrinsic_reward":reward[
+                        "intrinsic_reward"]}
+            self.play_log=(self.play_log+[record])[-50:]
+            return {**record,"mode":"play","steps_detail":path,
+                    "reward":reward,
+                    "play_pressure":self.homeo.play_pressure(),
+                    "feelings":self.feelings.express(
+                        {"activity":"imagine",
+                         "focus":path[-1]["node"]
+                                 if path else None})}
     # ---- sleep: replay + prune + recombine ----
     def dream(self):
         with self.lock:
@@ -2667,4 +2836,10 @@ class Mind:
                 "metacognition_log":self.metacognition_log[-5:],
                 "open_questions":self._rank_open_questions()[:5],
                 "curiosity_log":self.curiosity_log[-5:],
+                "play":{"sessions":len(self.play_log),
+                        "novel_nodes_visited":len(
+                            self._play_visited),
+                        "pressure":self.homeo.play_pressure(),
+                        "last":self.play_log[-1]
+                               if self.play_log else None},
                 "rules":RULES,"ticks":self.tick_count}
