@@ -3177,6 +3177,100 @@ assert _r_e["status"] == "done" \
     and _r_e["source"] == "lived", _r_e
 print("book-knowledge ask calibration OK", _done_e, "/20 done")
 
+# --- slice G: hypothesis from associates, fresh corpus ---
+# No seeded/lived facts at all: only book corpus + the tasks
+# themselves (echoes). Strong grounded associates must compose
+# a labelled hypothesis idea instead of low_confidence, while
+# weak slates (channel/bus seed fill) and nonsense stay low.
+from task_engine import _verbalise_arrow as _va_g
+assert _va_g("villages", "cause", "income") == \
+    "villages lead to income"
+assert _va_g("people", "desires", "fair") == "people want fair"
+assert _va_g("business", "cause", "jobs") == \
+    "business leads to jobs"
+assert _va_g("buying", "requires", "villages") == \
+    "villages need buying first"
+_gm = Mind(Store(tempfile.mktemp(suffix=".db")))
+setattr(_gm, "offline", True)
+_ingest_e(_gm.store)  # corpus only; NO seeded facts
+_TASKS_G = (
+    ("tea", "how can a small tea shop keep regular customers "
+     "coming back every morning",
+     {"tea", "shop", "customers", "regular"}),
+    ("python", "how can students learn python programming on "
+     "a phone with daily practice",
+     {"students", "python", "phone", "practice"}),
+    ("village", "how can village farmers get a fair price "
+     "at the mandi", {"village", "farmers", "mandi", "price"}),
+    ("channel", "how can a video channel grow lectures for "
+     "beginners", {"video", "channel", "lectures", "beginners"}),
+    ("electricity", "how can a family reduce the monthly "
+     "electricity bill at home",
+     {"family", "electricity", "bill", "monthly"}),
+    ("hostel", "how can a hostel reduce food waste in the mess",
+     {"hostel", "food", "waste", "mess"}),
+    ("medicines", "how can a village clinic keep essential "
+     "medicines in stock",
+     {"clinic", "medicines", "stock", "essential"}),
+    ("library", "how can a school library get students to "
+     "borrow books every week",
+     {"school", "library", "students", "borrow", "books"}),
+    ("fractions", "how can a teacher help children understand "
+     "fractions with daily examples",
+     {"teacher", "children", "fractions", "examples"}),
+    ("farming", "how can farmers protect crops during dry "
+     "weeks with little water",
+     {"farmers", "crops", "dry", "water"}),
+    ("bakery", "how can a small bakery sell bread before it "
+     "goes stale", {"bakery", "bread", "sell", "stale"}),
+    ("bus", "how can a city bus service reduce waiting time "
+     "at stops", {"city", "bus", "waiting", "stops"}))
+_grams_g = _Counter_d(); _done_g = 0; _hyp_g = 0
+for _name_g, _task_g, _dom_g in _TASKS_G:
+    _r_g = think_task_fast(_gm, "test", _task_g)
+    _idea_g = _r_g["new_idea"] or ""
+    _toks_g = set(_re_d.findall(r"[a-z]+", _idea_g.lower()))
+    if _r_g["status"] == "done" \
+            and len(_dom_g & _toks_g) >= 2:
+        _done_g += 1
+    for _txt_g in [_idea_g] + _r_g["candidates"]:
+        assert "-->" not in _txt_g, (_name_g, _txt_g)
+        assert not _re_d.match(r"\s*\w+ is for \w+",
+                               _txt_g.lower()), (_name_g, _txt_g)
+    # grammar tells from live slot-filled ideas
+    for _bad_g in ("villages grows", "people wants",
+                   "feed mandi", "bakeing", "customers grows"):
+        assert _bad_g not in _idea_g.lower(), (_name_g, _idea_g)
+    if _r_g["new_idea_provenance"]["sources"] == \
+            ["hypothesis:associates"]:
+        _hyp_g += 1
+        # labelled hypothesis, medium confidence, done, and
+        # never dressed as a lived fact
+        assert _r_g["status"] == "done", (_name_g, _r_g)
+        assert 0.4 <= _r_g["confidence"] <= 0.6, _r_g
+        assert _r_g["candidate_ranking"][0]["kind"] == \
+            "hypothesis:associates", _r_g["candidate_ranking"]
+        assert any("not a lived fact" in _w_g for _w_g in
+                   _r_g["inner_state"]["warnings"]), _name_g
+    _seq_g = _re_d.findall(r"[a-z']+", _idea_g.lower())
+    for _g_g in {" ".join(_seq_g[i:i + 4])
+                 for i in range(len(_seq_g) - 3)}:
+        _grams_g[_g_g] += 1
+assert _done_g >= 9, _done_g
+assert _hyp_g >= 9, _hyp_g
+assert _grams_g.most_common(1)[0][1] / len(_TASKS_G) < 0.2, \
+    _grams_g.most_common(3)
+for _q_g in ("how do submarines navigate deep oceans",
+             "flibberty gibbet snorple wuzzle",
+             "how can zorblax quibbles frobnicate the wuzzle"):
+    _u_g = think_task_fast(_gm, "test", _q_g)
+    assert _u_g["status"] == "low_confidence" \
+        and not _u_g["new_idea"], (_q_g, _u_g["status"])
+print("slice G hypothesis-from-associates OK", _done_g,
+      "/12 done,", _hyp_g, "hypotheses, frame",
+      _grams_g.most_common(1)[0])
+
+
 
 # ---- dashboard contract tests (folded from test_dashboard.py, <=25 .py)
 def _dashboard_tests():
