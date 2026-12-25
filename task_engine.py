@@ -468,8 +468,23 @@ def _synthesise_idea(words, root, memories, evidence,
                       str(b.get("source", "book"))))
     # only units touching the task domain or a grounded neighbour
     banned = set(banned or ())
+    # sense gate on synthesis units too: a memory mentioning a
+    # mismatched-sense word (attacks in a channel task) must not
+    # headline the idea just because it shares a task word
+    try:
+        from meaning import (FIELD_LEXICON as _FLS,
+                             sense_mismatch as _SMS)
+        _tf = {_FLS[w] for w in words if w in _FLS}
+    except Exception:
+        _FLS, _SMS, _tf = {}, lambda f, t: False, set()
+    def _sense_ok(text):
+        if not _tf:
+            return True
+        toks = set(_re_s.findall(r"[a-z]+", text.lower()))
+        return not any(w not in words and w in _FLS
+                       and _SMS(_FLS[w], _tf) for w in toks)
     units = [u for u in units
-             if not hits(u[2], banned)
+             if not hits(u[2], banned) and _sense_ok(u[2])
              and (hits(u[2], domain) or hits(u[2],
                                               grounded_neighbours))]
     picked, covered = [], set()
