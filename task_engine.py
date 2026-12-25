@@ -1550,12 +1550,35 @@ def _geometry_headline(text, task, root, domain, who, obj,
         else:
             qty_clause = (f"{cap(qty)} is the scale it "
                           f"has to work at{rel_bit}.")
+    # the object slot is only usable when it names a thing
+    # that can move/be returned for: root object is often
+    # the beneficiary singular ("students seeing student
+    # move") or a compound modifier ("returning for more
+    # village" from village tea shop) -- live nonsense at
+    # high confidence. An unusable object drops out of the
+    # check clause; the beneficiary outcome carries it.
+    _toks_g = _re_gh.findall(r"[a-z]+", str(task).lower())
+    _dom_forms = set()
+    for _d in domain or ():
+        _dom_forms |= _forms(_d)
+    _obj_ok = bool(obj) and not (
+        _forms(obj) & _forms(who)) and not (
+        _forms(obj) & set(deep_mind.PEOPLE)) and not any(
+        _toks_g[i] in _forms(obj)
+        and _toks_g[i + 1] in _dom_forms
+        and _toks_g[i + 1] not in _forms(obj)
+        for i in range(len(_toks_g) - 1))
+    # beside anchor must not repeat the object the same
+    # clause already names ("holding water beside water")
+    _beside_obj = ("" if uncovered and _obj_ok and
+                   _forms(uncovered[0]) & _forms(obj)
+                   else beside)
     # a named beneficiary with no other geometry is seated
     # explicitly; an inferred one never gets this clause
     if who_exp and not (neg or purpose or qty):
         if not _text_hits(text, [who]):
             lead.append(f"{cap(who)} are the ones it has "
-                        f"to work for{beside}.")
+                        f"to work for{_beside_obj}.")
         elif any(m in low for m in (
                 "separates this from noise", "is the sign",
                 "is the signal", "is the check",
@@ -1564,25 +1587,51 @@ def _geometry_headline(text, task, root, domain, who, obj,
             # named beneficiary leads as its judge instead
             # of repeating a second check at the end
             sentences[0] = (f"{cap(who)} judge it on "
-                            f"{obj}{beside}: "
+                            f"{obj}{_beside_obj}: "
+                            + decap(sentences[0])
+                            if _obj_ok else
+                            f"{cap(who)} judge it by what "
+                            f"changes for them{_beside_obj}: "
                             + decap(sentences[0]))
         elif tier <= 1:
-            close.append(f"On read evidence, {who} seeing "
-                         f"{obj} move{beside} decides it.")
+            close.append(
+                f"On read evidence, {who} seeing "
+                f"{obj} move{_beside_obj} decides it."
+                if _obj_ok else
+                f"On read evidence, {who} doing it again "
+                f"unaided{_beside_obj} decides it."
+                if act_class == "learn" else
+                f"On read evidence, whether {who} notice "
+                f"a change they can point to{_beside_obj} "
+                f"decides it.")
         elif act_class == "grow":
             close.append(f"{cap(who)} returning for more "
-                         f"{obj}{beside} is the sign.")
+                         f"{obj}{_beside_obj} is the sign."
+                         if _obj_ok else
+                         f"{cap(who)} returning on their "
+                         f"own{_beside_obj} is the sign.")
         elif act_class == "learn":
             close.append(f"{cap(who)} doing the next "
-                         f"{obj} step unaided{beside} "
-                         f"is the sign.")
+                         f"{obj} step unaided{_beside_obj} "
+                         f"is the sign."
+                         if _obj_ok else
+                         f"{cap(who)} doing the next step "
+                         f"unaided{_beside_obj} is the sign.")
         elif act_class == "maintain":
             close.append(f"{cap(who)} still holding "
                          f"{obj} on an ordinary day"
-                         f"{beside} is the check.")
+                         f"{_beside_obj} is the check."
+                         if _obj_ok else
+                         f"{cap(who)} still holding up on "
+                         f"an ordinary day{_beside_obj} "
+                         f"is the check.")
         else:
             close.append(f"{cap(who)} seeing {obj} move"
-                         f"{beside} is the sign{rel_bit}.")
+                         f"{_beside_obj} is the sign{rel_bit}."
+                         if _obj_ok else
+                         f"{cap(who)} noticing a change "
+                         f"they can point to{_beside_obj} "
+                         f"is the sign{rel_bit}.")
     # beneficiary phrase the people lexicon does not name
     # leads as the seat the move serves; a trailing
     # condition closes as what it must hold under, manner
@@ -1602,6 +1651,9 @@ def _geometry_headline(text, task, root, domain, who, obj,
     elif manner and not (neg or purpose or qty or who_exp
                          or beneficiary):
         close.append(f"{cap(manner)} is how {obj} has "
+                     f"to land{beside}."
+                     if _obj_ok else
+                     f"{cap(manner)} is how it has "
                      f"to land{beside}.")
     if lead:
         sentences[0] = cap(sentences[0])
@@ -2177,6 +2229,10 @@ def _synthesise_idea(words, root, memories, evidence,
                     f"watched{for_who} shows the cut "
                     f"landed{wall_bit}.")
         if act_class == "grow":
+            if who_known and _forms(subj) & _forms(who):
+                return (f" {who} returning on their own "
+                        f"week to week shows it "
+                        f"worked{wall_bit}.")
             if who_known:
                 return (f" {who} returning for more "
                         f"{subj} week to week shows it "
@@ -2185,6 +2241,10 @@ def _synthesise_idea(words, root, memories, evidence,
                     f"not one good day, is the signal"
                     f"{wall_bit}.")
         if act_class == "learn":
+            if _forms(subj) & _forms(who):
+                return (f" {who} doing the next step "
+                        f"unaided, a day later, shows it "
+                        f"held{wall_bit}.")
             return (f" {who} doing the next {subj} step "
                     f"unaided, a day later, shows it "
                     f"held{wall_bit}.")
@@ -7568,9 +7628,18 @@ def think_task_fast(mind, agent, task, gateway=None):
             candidates=([_new_idea]
                         +[c for c in candidates
                           if c!=_new_idea])[:3]
+            # score from the headline's own grounding, not
+            # a fixed sentinel: task words named, grounded
+            # neighbours among them, facts composed
+            _rank_score=round(
+                (12.0 if _hypothesis else 20.0)
+                +3.0*len(_idea_prov["words"][:3])
+                +2.0*len([w for w in _idea_prov["words"]
+                          if w in _grounded_neighbours][:2])
+                +1.0*len(_idea_prov.get("facts") or []),3)
             candidate_ranking=([{
                 "kind":_kind,
-                "score":50.0 if _hypothesis else 99.0,
+                "score":_rank_score,
                 "task_words":_idea_prov["words"][:3],
                 "grounded_neighbours":[
                     w for w in _idea_prov["words"]
@@ -7683,7 +7752,10 @@ def think_task_fast(mind, agent, task, gateway=None):
                     candidates=[_new_idea]
                     candidate_ranking=[{
                         "kind":"typed-arrow:"+str(_src),
-                        "score":40.0,
+                        "score":round(15.0
+                            +3.0*len(_idea_prov["words"][:3])
+                            +2.0*len([e for e in _ends
+                                      if e in _relevant][:2]),3),
                         "task_words":_idea_prov["words"][:3],
                         "grounded_neighbours":[
                             e for e in _ends

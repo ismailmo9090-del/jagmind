@@ -4878,6 +4878,35 @@ for (_t, _phrase), _x in zip(_geom_cases_purge,
     assert _phrase in _x.lower(), (_t, _x)
 print("purge headline geometry OK", _geom_texts_purge[0],
       "|", _geom_texts_purge[1])
+# object slot validation: beneficiary-singular and compound
+# modifier objects must not fill the check clause (live
+# 2026-12-26: "returning for more village", "students
+# seeing student move" at confidence 0.82/0.78)
+_geom_bad_obj = [
+    _geom_purge("Stage the contrast for customers.",
+                "How can a small village tea shop attract "
+                "more customers on a low budget?",
+                {"action": "attract"},
+                ["village", "tea", "shop", "customers"],
+                "customers", "village", "grow",
+                anchors=3, tier=3),
+    _geom_purge("Point student at learn for students.",
+                "How can students remember more before an "
+                "exam without studying longer?",
+                {"action": "remember"},
+                ["student", "exam", "studying"],
+                "students", "student", "learn",
+                anchors=3, tier=1),
+    _geom_purge("Careful irrigation helps crops for "
+                "farmers.", "how can farmers save water",
+                {"action": "save"}, ["water", "crops"],
+                "farmers", "water", "maintain",
+                anchors=2, tier=3)]
+assert "more village" not in _geom_bad_obj[0], _geom_bad_obj
+assert "seeing student move" not in _geom_bad_obj[1], \
+    _geom_bad_obj
+assert "beside water" not in _geom_bad_obj[2], _geom_bad_obj
+print("geometry object-slot guard OK", _geom_bad_obj)
 _emitted_purge = (_tick_texts_purge + _headlines_purge
                   + list(_variant_texts_purge.values()))
 for _phrase, _count in _canned_purge(_emitted_purge).items():
