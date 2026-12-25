@@ -521,23 +521,25 @@ class Homeostasis:
                 text=(f"{dim} in the last input, at "
                       f"{pts(strength)}%, is feeding {e1}")
             elif arousal>=0.55 and valence>=0.3:
-                text=(f"arousal is up at {pts(arousal)}% "
-                      f"with {dim} in the last input")
+                text=(f"the last input stirred things up to "
+                      f"{pts(arousal)}%, mostly {dim}")
             elif arousal>=0.55:
-                text=(f"arousal stands at {pts(arousal)}% "
-                      f"after an input heavy with {dim}")
+                text=(f"things are stirred up to "
+                      f"{pts(arousal)}% after an input heavy "
+                      f"with {dim}")
             elif valence<=-0.3 and speaks_second:
                 text=(f"the cold in the last input speaks to "
                       f"{e2} rather than {e1}, {dim} at "
                       f"{pts(strength)}%")
             elif valence<=-0.55:
-                text=(f"the balance is cold by "
-                      f"{pn(abs(valence))} after "
+                text=(f"the balance leans cold by "
+                      f"{pts(abs(valence))}% after "
                       f"{dim} at {pts(strength)}% in the "
                       f"last input")
             elif valence<=-0.3:
-                text=(f"the last input left the balance cold "
-                      f"by {pn(abs(valence))}, mostly "
+                text=(f"the last input left the balance "
+                      f"leaning cold by {pts(abs(valence))}%, "
+                      f"mostly "
                       f"{dim} at {pts(strength)}%")
             elif valence>=0.3 and speaks_second:
                 text=(f"what arrived last was warm with "
@@ -552,8 +554,8 @@ class Homeostasis:
                       f"at {pts(strength)}%, yet {e1} still "
                       f"leads")
             elif valence>=0.3:
-                text=(f"the balance is warm by "
-                      f"{pn(valence)} from {dim} in "
+                text=(f"the balance leans warm by "
+                      f"{pts(valence)}% from {dim} in "
                       f"the last input")
             elif strength>=0.6:
                 text=(f"the last input carried {dim} strongly "
