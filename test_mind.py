@@ -5744,4 +5744,201 @@ assert not all("nothing around it grounds" in t
 print("final gate seats/arrow/imagine geometry OK",
       _tails_fg[0], "|", _direct_fg[0])
 
+# --- night cycle 1B: simulation / theory of mind / curiosity ---
+# Episodic simulation recombines lived fragments + need +
+# counterfactual branch, labelled simulated not lived; the
+# person model changes social output when episodes differ;
+# curiosity questions rank by information gain and resolve
+# on sense with a belief update. Plus live-rubric defects:
+# feelings trajectory frames, hub/none atoms, imagine seed
+# anchoring, chain nodes named in text.
+import random as _rnd_nb, re as _re_nb
+def _fresh_nb():
+    _m = Mind(Store(tempfile.mktemp(suffix=".db")))
+    _m.offline = True
+    return _m
+_nb = _fresh_nb()
+_nb.observe("Asha said she wants quiet mornings and believes "
+            "rain helps her garden grow",
+            person="Asha", source="test")
+_nb.observe("Asha kept her promise to water the garden when "
+            "rain stayed away", person="Asha", source="test")
+_nb.observe("children play with wooden blocks and discover "
+            "towers fall when bases narrow", source="test")
+_nb.observe("the river carries water past fields where "
+            "farmers watch rain clouds gather", source="test")
+_nb.generator.rng = _rnd_nb.Random(3)
+_sim_c = _nb.generator._imagine_cand({}, "play", ["play"],
+                                     anchor="river")
+_sim = _sim_c["simulation"]
+assert _sim["label"] == "simulated" and _sim["lived"] is False
+assert len(_sim["fragments"]) >= 2, _sim
+assert _sim["need"] == "play" and _sim["need_word"]
+assert _sim_c["chain"][0] == "river", _sim_c["chain"]
+_ep_words_nb = {}
+for _e in _nb.store.recent_episodes(10):
+    _ep_words_nb[_e["id"]] = set(_e["words"])
+for _f in _sim["fragments"]:
+    assert set(_f["words"]) <= _ep_words_nb[_f["episode_id"]], _f
+_branch = _sim["counterfactual"]
+assert _branch and _branch["in_fragment_episodes"] is False
+for _f in _sim["fragments"]:
+    assert _branch["word"] not in _ep_words_nb[_f["episode_id"]]
+_sim_t = _nb.generator.thought(
+    _nb.generator.evaluate(_sim_c, need="play"), need="play")
+assert "simulated" in _sim_t["text"].lower(), _sim_t["text"]
+assert _sim_t["evidence"].startswith(
+    "[simulated, not lived]"), _sim_t["evidence"]
+assert _sim_t["simulation"]["label"] == "simulated"
+assert not _sim_t["unfaithful"], _sim_t
+print("episodic simulation OK", _sim_c["chain"],
+      _branch, "|", _sim_t["text"][:120])
+
+def _social_nb(sentence):
+    _m = _fresh_nb()
+    _m.observe(sentence, person="Asha", source="test")
+    _m.observe("Asha kept her promise to water the garden "
+               "when rain stayed away",
+               person="Asha", source="test")
+    _m.generator.rng = _rnd_nb.Random(5)
+    _c = _m.generator._social_cand({}, "care")
+    _t = _m.generator.thought(
+        _m.generator.evaluate(_c, need="care"), need="care")
+    return _c, _t
+_c1, _t1 = _social_nb(
+    "Asha wants quiet mornings and believes rain helps "
+    "her garden grow")
+_c2, _t2 = _social_nb(
+    "Asha wants loud markets and believes prices decide "
+    "what farmers sell")
+_pm1, _pm2 = _c1["person_model"], _c2["person_model"]
+assert _pm1["wants"] and _pm1["beliefs"], _pm1
+assert _pm1["wants"][0]["episode_id"] is not None
+assert _pm1["provenance_episodes"], _pm1
+assert _pm1["wants"] != _pm2["wants"], (_pm1, _pm2)
+assert _t1["text"] != _t2["text"], (_t1["text"], _t2["text"])
+assert "mornings" in _t1["text"] and "markets" in _t2["text"]
+assert _t1["evidence"].startswith("[person model:"), _t1
+assert _t1["person_model"]["person"] == "Asha"
+print("theory of mind OK", _pm1["wants"], "|", _pm2["wants"])
+
+_cur = _fresh_nb()
+_cur.observe("rain helps crops grow in wet fields because "
+             "water reaches roots", source="test")
+_cur.recent_chains = [["trust", "people"]] * 5
+_q_low = _cur._open_question(
+    {"text": "What joins trust to people?",
+     "chain": ["trust", "people"], "coherence": 0.98},
+    ["trust", "people"])
+_q_high = _cur._open_question(
+    {"text": "What joins rain to crops?",
+     "chain": ["rain", "crops"], "coherence": 0.3},
+    ["rain", "crops"])
+_ranked = _cur._rank_open_questions()
+assert _ranked[0]["chain"] == ["rain", "crops"], _ranked
+assert _q_high["info_gain"] > _q_low["info_gain"], (
+    _q_high, _q_low)
+_edge_before = (_cur.store.edge_weight("rain", "crops")
+                or {}).get("weight") or 0.0
+_seek_before = _cur.homeo.v["seek"]
+_res = _cur.observe(
+    "rain reached the crops and water soaked the fields",
+    source="test")
+assert _res["curiosity_resolved"], _res
+assert _res["curiosity_resolved"]["hit"] >= 0.99
+_edge_after = (_cur.store.edge_weight("rain", "crops")
+               or {}).get("weight") or 0.0
+assert _edge_after > _edge_before, (_edge_before, _edge_after)
+assert _cur.homeo.v["seek"] > _seek_before
+_q_done = [q for q in _cur.open_questions
+           if q["chain"] == ["rain", "crops"]][0]
+assert _q_done["verified"] and _q_done["resolution"][
+    "link_delta"] > 0, _q_done
+print("curiosity OK gain", _q_high["info_gain"], ">",
+      _q_low["info_gain"], "edge", _edge_before, "->",
+      _edge_after)
+
+# imagine seed anchors every returned chain
+for _i in range(5):
+    _im = _nb.imagine(seed="river")
+    assert "river" in _im["chain"], _im
+print("imagine seed anchor OK")
+
+# chain nodes named in text, own/imagine/wander sample
+_bad_nb = 0
+for _i in range(30):
+    _r = (_nb.own_thought() if _i % 3 == 0 else
+          _nb.imagine(seed="river") if _i % 3 == 1
+          else _nb.wander())
+    if not _r["thought"]:
+        continue
+    _toks = set(_re_nb.findall(r"[a-z]+",
+                               _r["thought"].lower()))
+    if any(not set(_re_nb.findall(r"[a-z]+", _w)) <= _toks
+           for _w in _r["chain"]):
+        _bad_nb += 1
+        print("chain missing", _r["chain"], _r["thought"][:160])
+assert _bad_nb == 0, _bad_nb
+print("chain/text faithfulness OK")
+
+# feelings: no canned trajectory frame, skeleton share low
+from homeostasis import Homeostasis as _H_nb, NEEDS as _NEEDS_nb
+from bench import skeleton_of as _skel_nb
+from collections import Counter as _Counter_nb
+_rng_nb = _rnd_nb.Random(11)
+_feel_nb = []
+for _trial in range(240):
+    _h = _H_nb(); _mode = _trial % 6
+    for _i in range(_rng_nb.randint(3, 22)):
+        _h.tick()
+        if _mode == 0:
+            _h.adjust(**{_rng_nb.choice(_NEEDS_nb):
+                         _rng_nb.uniform(-.07, .07)})
+        elif _mode == 1:
+            _h.adjust(seek=-.03, care=.01)
+        elif _mode == 2:
+            _h.adjust(play=.05 if _i % 5 < 3 else -.06)
+        elif _mode == 3:
+            if _i > 8:
+                _h.adjust(care=-.04)
+        elif _mode == 4:
+            _h.adjust(safety=.04 if _i < 6 else -.05,
+                      calm=-.01)
+        else:
+            for _k in _NEEDS_nb:
+                _h.adjust(**{_k: _rng_nb.uniform(-.04, .04)})
+    _feel_nb.append(_h.express(
+        {"activity": _rng_nb.choice(
+            ["explore", "social", "imagine", "reflect"]),
+         "focus": _rng_nb.choice(
+             ["river", "garden", "exam", "shop"])}))
+assert not any("points since" in _t.lower()
+               or "moments ago" in _t.lower()
+               or "unmoved beside" in _t.lower()
+               for _t in _feel_nb)
+_sk_nb = _Counter_nb(_skel_nb(_t) for _t in _feel_nb)
+_top_share_nb = _sk_nb.most_common(1)[0][1] / len(_feel_nb)
+assert _top_share_nb <= 0.08, (_top_share_nb, _sk_nb.most_common(3))
+print("feelings trajectory geometry OK top skeleton share",
+      round(_top_share_nb, 3), "distinct", len(_sk_nb),
+      "/", len(_feel_nb))
+
+# hub/none atoms compose from degree/scan geometry
+_gap_texts = []
+for _chain, _mat in (
+        (["rain", "crops"], ["water", "fields"]),
+        (["trust", "people"], ["care", "promise"]),
+        (["river", "garden"], ["rain", "water"]),
+        (["children", "towers"], ["play", "blocks"])):
+    _txt, _cons = _nb.generator.compose_gap(
+        _chain, form="question", material=_mat, need="seek")
+    _gap_texts.append(_txt)
+    assert "a hub of" not in _txt.lower(), _txt
+    assert "is none of them" not in _txt.lower(), _txt
+    _toks = set(_re_nb.findall(r"[a-z]+", _txt.lower()))
+    assert all(_w in _toks for _w in _chain), (_chain, _txt)
+print("hub/none geometry OK", _gap_texts[0][:120])
+print("night cycle 1B OK")
+
+
 print("ALL OK")

@@ -222,6 +222,10 @@ _COMPOSITION_WORDS = frozenset(
     # wording happened to avoid those verbs won the tick,
     # whatever the deficits steered toward)
     "cross hold holds times land lands pulls firms least "
+    "simulated simulation branch branches branching fragment "
+    "fragments perspective perspectives belief beliefs absent "
+    "provenance episode episodes recurring material no not never "
+    "closer further look looks inside outside "
     "shorter longer stronger direction directions outside "
     "scene scenes".split())
 
@@ -1418,6 +1422,114 @@ class Generator:
                 return []
         return []
 
+    # ---------- person model / episodic simulation ----------
+    # Theory of mind, grounded: a known person's beliefs and
+    # wants are read out of the episodes actually lived with
+    # them (the clause after a want/believe verb in that
+    # episode's own wording, recurring words across their
+    # episodes, feeling tags), each carrying its episode id
+    # as provenance. Nothing is attributed without an episode
+    # behind it, and a different lived history with the same
+    # person builds a different model, chain and thought.
+    _WANT_VERBS = {"wants", "want", "wishes", "wish", "hopes",
+                   "hope", "needs", "need", "prefers", "prefer",
+                   "loves", "likes", "seeks", "seek"}
+    _BELIEF_VERBS = {"believes", "believe", "thinks", "think",
+                     "knows", "know", "expects",
+                     "expect", "feels", "feel", "trusts"}
+    def _person_model(self, person, episodes):
+        name = str((person or {}).get("name") or "")
+        allow = re.findall(r"[a-z]+", name.lower())
+        wants, beliefs = [], []
+        from collections import Counter as _Counter
+        recurring = _Counter(); emotions = _Counter()
+        provenance = []
+        for e in episodes or []:
+            if e.get("id") is not None:
+                provenance.append(e["id"])
+            if e.get("emotion"):
+                emotions[e["emotion"]] += 1
+            words = [w for w in self._clean_chain(
+                        e.get("words") or [], allow)
+                     if w not in allow]
+            recurring.update(set(words))
+            toks = re.findall(r"[a-z]+",
+                              str(e.get("text") or "").lower())
+            for i, tok in enumerate(toks):
+                kind = ("wants" if tok in self._WANT_VERBS
+                        else "beliefs"
+                        if tok in self._BELIEF_VERBS else None)
+                if not kind:
+                    continue
+                negated = any(t in ("not", "never", "no")
+                              for t in toks[max(0, i - 2):i])
+                obj = []
+                for t in toks[i + 1:i + 9]:
+                    if t in ("and", "but", "because", "when",
+                             "while", "so", "that", "to"):
+                        if obj:
+                            break
+                        continue
+                    if t in _STOP or t in allow:
+                        continue
+                    if self.store.node(t) and \
+                            not self._is_name_word(t, allow):
+                        obj.append(t)
+                    if len(obj) >= 3:
+                        break
+                if obj:
+                    entry = {"words": obj, "verb": tok,
+                             "episode_id": e.get("id"),
+                             "source": e.get("source"),
+                             "negated": negated}
+                    sink = wants if kind == "wants" else beliefs
+                    if entry not in sink:
+                        sink.append(entry)
+        recurring_list = [
+            {"word": w, "episodes": n}
+            for w, n in recurring.most_common(6) if n >= 2]
+        perspective = None
+        for entry in wants + beliefs:
+            for w in entry["words"]:
+                perspective = w
+                break
+            if perspective:
+                break
+        if perspective is None and recurring_list:
+            perspective = recurring_list[0]["word"]
+        return {"person": name,
+                "trust": (person or {}).get("trust", 0.5),
+                "affection": (person or {}).get(
+                    "affection", 0.5),
+                "interactions": (person or {}).get(
+                    "interactions", 0),
+                "wants": wants[:4], "beliefs": beliefs[:4],
+                "recurring": recurring_list,
+                "emotions": dict(emotions),
+                "provenance_episodes": provenance,
+                "perspective_word": perspective}
+
+    def _fragment_words(self, episode, prefer, limit):
+        """Words borrowed from one lived episode, in the
+        episode's own order, preferring anchor/need/shared
+        material -- a fragment, not the whole memory."""
+        allow = re.findall(
+            r"[a-z]+",
+            str(episode.get("person") or "").lower())
+        words = [w for w in self._clean_chain(
+                    episode.get("words") or [], allow)
+                 if self.store.node(w)
+                 and w not in _NON_ENGLISH_STRONG]
+        if not words:
+            return []
+        scored = sorted(
+            range(len(words)),
+            key=lambda i: (-(2.0 if words[i] in prefer else 0.0)
+                           - 0.3 * self._lived_common(words[i])
+                           + 0.4 * self._fatigue(words[i])))
+        picked = sorted(scored[:limit])
+        return [words[i] for i in picked]
+
     # ---------- modes ----------
     def _recall_cand(self, broadcast, need, anchor=None,
                      exclude=()):
@@ -1494,85 +1606,302 @@ class Generator:
         fn = getattr(self.store, "person_episodes", None)
         if fn:
             try:
-                eps = fn(p["name"], 8)
+                eps = fn(p["name"], 12)
             except Exception:
                 eps = []
-        if exclude:
-            eps = [e for e in eps
-                   if str(e.get("text", ""))[:60] not in exclude]
-        # the person themselves may stay (socially lived);
-        # other headline names in their episodes may not
+        # the person model is built from every episode lived
+        # with them, before any one moment is chosen to stage
+        model = self._person_model(p, eps)
+        usable = [e for e in eps
+                  if str(e.get("text", ""))[:60] not in exclude]
         allow = re.findall(r"[a-z]+",
                            str(p.get("name") or "").lower())
-        # Simulate from ONE lived moment with this person,
-        # chosen like recall chooses: touching the pressing
-        # need's words counts for it, material just used
-        # counts against it. The old candidate concatenated
-        # the same newest episodes in the same order every
-        # tick, so its chain never changed; once any method
-        # emitted overlapping material, repeat suppression
-        # scored that one chain at zero forever and no fresh
-        # social material was ever generated to recover --
-        # a care deficit could not steer a candidate that
-        # evaluation had permanently buried.
         want = set(NEED_WORDS.get(need, []))
         def _ep_score(e):
             return (1.2 * len(want & set(e.get("words") or []))
                     - 2.6 * self._fatigue(
                         "ep:" + str(e.get("text", ""))[:60])
                     + self.rng.uniform(0, 0.9))
-        for e in sorted(eps, key=_ep_score, reverse=True):
+        for e in sorted(usable, key=_ep_score, reverse=True):
             words = [w for w in self._clean_chain(
                         e.get("words") or [], allow)
                      if self.store.node(w)
                      and w not in _NON_ENGLISH_STRONG]
             chain = self._best_window(words)
             if len(chain) >= 2:
+                # perspective-taking steers the chain itself:
+                # the person's own want/belief word joins when
+                # it keeps field company with the staged
+                # moment, so what they want changes what the
+                # mind simulates, not only how it is worded
+                persp = model.get("perspective_word")
+                if persp and persp not in chain and \
+                        self._pair_coherent(chain[-1], persp):
+                    chain = (chain[:4] + [persp]
+                             if len(chain) >= 5
+                             else chain + [persp])
                 return {"kind": "social", "method": "social",
                         "chain": chain, "person": p,
-                        "episode": e}
-        # no usable episode window: fall back to the need's
-        # own words that exist in the graph, least fatigued
-        # first, so the simulation still has lived material
+                        "person_model": model, "episode": e}
         chain = sorted(
             [w for w in NEED_WORDS.get(need, [])
              if self.store.node(w)],
             key=lambda w: self._fatigue(w))
+        persp = model.get("perspective_word")
+        if persp and persp not in chain:
+            chain = chain[:4] + [persp]
         if len(chain) < 2:
             return None
         return {"kind": "social", "method": "social",
                 "chain": chain[:5], "person": p,
+                "person_model": model,
                 "episode": eps[0] if eps else None}
 
-    def _imagine_cand(self, broadcast, need, seeds, exclude=()):
-        # borrow only from statement episodes: a scene staged
-        # on an asker's question words is echo, not imagination
+    def _imagine_cand(self, broadcast, need, seeds,
+                      exclude=(), anchor=None):
+        """Episodic simulation: a future scene recombined
+        from fragments of distinct lived episodes, steered
+        by the pressing need, with one counterfactual branch
+        -- a graph neighbour of a fragment word that neither
+        fragment episode actually contained. The candidate is
+        labelled simulated, never lived, and carries each
+        fragment's episode provenance. An explicit seed
+        anchors the scene: it heads the chain and fragment
+        choice prefers episodes that lived beside it."""
         eps = [e for e in self._statement_episodes(
                    self._episodes(broadcast))
                if str(e.get("text", ""))[:60] not in exclude]
-        base = []
-        base_ep = None
-        if eps:
-            base_ep = max(eps, key=lambda e: (
-                -1.6 * self._fatigue("ep:" + str(e.get("text", ""))[:60])
-                + self.rng.uniform(0, 0.7)))
-            allow = re.findall(
-                r"[a-z]+",
-                str(base_ep.get("person") or "").lower())
-            base = [w for w in self._clean_chain(
-                        base_ep["words"], allow)
-                    if self.store.node(w)
-                    and w not in _NON_ENGLISH_STRONG][:3]
+        anchor = anchor if (anchor and self.store.node(anchor)
+                            and not self._is_name_word(anchor)) \
+            else None
         need_words = sorted(
-            [w for w in NEED_WORDS.get(need, []) if self.store.node(w)],
+            [w for w in NEED_WORDS.get(need, [])
+             if self.store.node(w)],
             key=lambda w: self._fatigue(w))
-        chain = list(dict.fromkeys(base + need_words + seeds[:1]))[:5]
-        if len(chain) < 2:
-            chain = self._walk(seeds[0], 4) if seeds else chain
+        need_word = need_words[0] if need_words else None
+        if not eps:
+            chain = self._walk(anchor or (seeds[0] if seeds
+                                          else "curiosity"), 4)
+            if anchor and anchor not in chain:
+                chain = [anchor] + chain[:3]
+            if len(chain) < 2:
+                return None
+            return {"kind": "imagine", "method": "imagine",
+                    "chain": chain, "need": need,
+                    "episode": None,
+                    "simulation": {"label": "simulated",
+                                   "lived": False,
+                                   "fragments": [],
+                                   "need": need,
+                                   "need_word": need_word,
+                                   "counterfactual": None,
+                                   "anchor": anchor}}
+        prefer = set(need_words) | ({anchor} if anchor else set())
+        def _frag_score(e, other_words=()):
+            words = set(e.get("words") or [])
+            return (1.4 * len(words & prefer)
+                    + 0.8 * len(words & set(other_words))
+                    - 1.6 * self._fatigue(
+                        "ep:" + str(e.get("text", ""))[:60])
+                    + self.rng.uniform(0, 0.5))
+        frag_a = max(eps, key=lambda e: _frag_score(e))
+        rest = [e for e in eps if e is not frag_a
+                and e.get("id") != frag_a.get("id")]
+        frag_b = None
+        if rest:
+            # second fragment: shared material with the first
+            # (the narrative thread) plus id distance, so the
+            # scene spans lived time instead of restaging one
+            # moment twice
+            def _b_score(e):
+                dist = abs((e.get("id") or 0)
+                           - (frag_a.get("id") or 0))
+                # a bridge the graph actually holds between
+                # the two fragments: recombination across a
+                # real edge coheres, across nothing it is
+                # juxtaposition the gate rightly refuses
+                bridge = 0.0
+                for x in (frag_a.get("words") or [])[:8]:
+                    for y in (e.get("words") or [])[:8]:
+                        if x == y:
+                            bridge = max(bridge, 0.6)
+                            continue
+                        try:
+                            _e = (self.store.edge_weight(x, y)
+                                  or self.store.edge_weight(y, x))
+                        except Exception:
+                            _e = None
+                        if _e:
+                            bridge = max(
+                                bridge,
+                                min(1.0, _e.get("weight") or 0))
+                _shared_n = len(set(e.get("words") or [])
+                                & set(frag_a.get("words")
+                                      or []))
+                return (_frag_score(e, frag_a.get("words") or [])
+                        + 1.5 * bridge
+                        - 0.35 * max(0, _shared_n - 2)
+                        + 0.05 * min(10, dist))
+            frag_b = max(rest, key=_b_score)
+        shared = sorted(set(frag_a.get("words") or [])
+                        & set((frag_b or {}).get("words") or []))
+        prefer |= set(shared)
+        words_a = self._fragment_words(frag_a, prefer, 2)
+        words_b = (self._fragment_words(
+                       frag_b,
+                       (prefer - set(words_a))
+                       | set(shared[:1]), 2)
+                   if frag_b else [])
+        frag_words = list(dict.fromkeys(words_a + words_b))
+        if anchor and anchor not in frag_words:
+            # anchor lived beside a fragment word, or heads
+            # the scene as the seed it was asked to imagine
+            frag_words = [anchor] + frag_words
+        # counterfactual branch: neighbour of a fragment word
+        # (or the anchor) absent from every fragment episode
+        episode_words = set(frag_a.get("words") or []) | set(
+            (frag_b or {}).get("words") or [])
+        branch = None
+        for src in list(dict.fromkeys(
+                frag_words + ([anchor] if anchor else []))):
+            for nb in self._neighbours(src, limit=16):
+                w = nb["name"]
+                if w in episode_words or w in frag_words \
+                        or w == need_word \
+                        or w in _NON_ENGLISH_STRONG \
+                        or self._is_name_word(w, [anchor] if anchor else ()) \
+                        or not self.store.node(w):
+                    continue
+                score = ((nb.get("weight") or 0)
+                         + 0.4 * self._lived_common(w)
+                         - 0.5 * self._fatigue(w)
+                         + (0.5 if self._pair_coherent(src, w)
+                            else -0.5)
+                         + self.rng.uniform(0, 0.2))
+                if branch is None or score > branch[0]:
+                    branch = (score, {"from": src, "word": w,
+                                      "weight": round(
+                                          nb.get("weight") or 0, 3),
+                                      "lived_edge": bool(
+                                          nb.get("lived")),
+                                      "in_fragment_episodes": False})
+        branch = branch[1] if branch else None
+        chain = list(frag_words)
+        for w in (need_word, branch["word"] if branch else None):
+            if w and w not in chain:
+                chain.append(w)
+        if len(chain) > 5:
+            # keep anchor, need and branch; trim fragment
+            # middles, never the scene's steering words
+            keep = []
+            for w in chain:
+                if w in (anchor, need_word,
+                         branch["word"] if branch else None) \
+                        or len(keep) < 3:
+                    keep.append(w)
+            chain = keep[:5]
+            for w in (need_word,
+                      branch["word"] if branch else None):
+                if w and w not in chain:
+                    chain[-1] = w
+        if anchor and anchor not in chain:
+            chain = [anchor] + chain[:4]
         if len(chain) < 2:
             return None
+        # Order/subset the scene by the adjacency the
+        # graph/episodes actually hold: every subset that
+        # keeps a word from each fragment (and the anchor
+        # first) is scored on its consecutive pair support,
+        # so a fragment word that would strand the chain
+        # stays in the simulation's provenance and text
+        # without breaking the chain's coherence. Fragment
+        # order alone left the join between fragments
+        # unrouted and coherence under the emit gate.
+        import itertools as _it
+        _pool = list(dict.fromkeys(chain))
+        def _pair(x, y):
+            try:
+                _e = (self.store.edge_weight(x, y)
+                      or self.store.edge_weight(y, x))
+            except Exception:
+                _e = None
+            _score = 0.0
+            if _e:
+                _w = _e.get("weight") or 0
+                _score = max(_score, _w / (_w + 0.4))
+                if _e.get("lived"):
+                    _score = max(_score, 0.55)
+            try:
+                if self.store.episode_pair(x, y):
+                    _score = max(_score, 0.72)
+            except Exception:
+                pass
+            if not _score and self._pair_coherent(x, y):
+                _score = 0.1
+            return _score
+        _adj = {(x, y): _pair(x, y)
+                for x in _pool for y in _pool if x != y}
+        _branch_word = branch["word"] if branch else None
+        _best = None
+        for _size in range(3, len(_pool) + 1):
+            for _subset in _it.combinations(_pool, _size):
+                if anchor and anchor not in _subset:
+                    continue
+                if words_a and not set(_subset) & set(words_a):
+                    continue
+                if words_b and not set(_subset) & set(words_b):
+                    continue
+                if not set(_subset) & {need_word,
+                                        _branch_word} - {None}:
+                    continue
+                _rest = [w for w in _subset if w != anchor]
+                for _perm in _it.permutations(_rest):
+                    _cand_chain = (([anchor] if anchor else [])
+                                   + list(_perm))
+                    _avg = (sum(_adj[(x, y)] for x, y in
+                                zip(_cand_chain,
+                                    _cand_chain[1:]))
+                            / max(1, len(_cand_chain) - 1))
+                    _score = (_avg + 0.02 * _size
+                              + (0.04 if need_word in _subset
+                                 else 0.0)
+                              + (0.04 if _branch_word in _subset
+                                 else 0.0)
+                              - 0.02 * sum(
+                                  self._fatigue(w)
+                                  for w in _subset))
+                    if _best is None or _score > _best[0]:
+                        _best = (_score, _cand_chain)
+        if _best:
+            chain = _best[1]
+        fragments = []
+        for e, ws in ((frag_a, words_a), (frag_b, words_b)):
+            if e is None:
+                continue
+            fragments.append({
+                "episode_id": e.get("id"),
+                "source": e.get("source"),
+                "person": e.get("person"),
+                "emotion": e.get("emotion"),
+                "words": ws,
+                "gist": self._sentence(
+                    statement_gist(e.get("text"),
+                                   e.get("source")), 110)})
+        simulation = {"label": "simulated", "lived": False,
+                      "fragments": fragments,
+                      "shared_words": shared,
+                      "need": need, "need_word": need_word,
+                      "counterfactual": branch,
+                      "anchor": anchor,
+                      "narrative_span_episodes": (
+                          abs((frag_a.get("id") or 0)
+                              - (frag_b.get("id") or 0))
+                          if frag_b else 0)}
         return {"kind": "imagine", "method": "imagine",
-                "chain": chain, "need": need, "episode": base_ep}
+                "chain": chain, "need": need,
+                "episode": frag_a, "episodes": [
+                    e for e in (frag_a, frag_b) if e],
+                "simulation": simulation}
 
     def _skeleton_cands(self, seeds, need, broadcast):
         """deep_mind skeletons as free-thinking generation methods."""
@@ -1726,7 +2055,8 @@ class Generator:
         for _ in range(2):
             try:
                 c = self._imagine_cand(contrib, need, seeds,
-                                       exclude=_seen_eps)
+                                       exclude=_seen_eps,
+                                       anchor=_anchor0)
             except Exception:
                 c = None
             if not c:
@@ -1799,6 +2129,12 @@ class Generator:
                 r += 0.35
             if c["method"] in ("recall", "social", "imagine"):
                 r += 0.12  # real modes must not starve
+            _sim = c.get("simulation") or {}
+            if len(_sim.get("fragments") or []) >= 2:
+                r += 0.06  # recombined lived fragments
+            _pm = c.get("person_model") or {}
+            if _pm.get("wants") or _pm.get("beliefs"):
+                r += 0.05  # provenanced perspective
             # form fatigue at selection time, on the predicted
             # emitted form: a slate stacked with the dominant
             # form cannot cap it later, however it is scored
@@ -1983,7 +2319,16 @@ class Generator:
         # when a direct candidate bypassed the pool gate
         material = sum(self._lived_common(w) for w in chain) \
             / max(1, len(chain))
+        _sim = cand.get("simulation") or {}
+        _pm = cand.get("person_model") or {}
+        _ground_bonus = (
+            0.03 if len(_sim.get("fragments") or []) >= 2
+            and _sim.get("counterfactual") else
+            0.015 if _sim.get("fragments") else 0.0) + (
+            0.03 if (_pm.get("wants") or _pm.get("beliefs"))
+            else 0.0)
         score = round(max(0, min(1, .36 * coh + .22 * ground
+                                 + _ground_bonus
                                  + .16 * novelty + .14 * value
                                  + .12 * bmatch + bias
                                  + .04 * material
@@ -3269,12 +3614,41 @@ class Generator:
                 gaps.append((0.55 + max(0.0, 0.8 - weak_w), q))
             if ctx.get("person"):
                 p = ctx["person"]
-                gaps.append((0.85,
-                             f"would {p['name']} read {b} "
-                             f"through {a} as care, at trust "
-                             f"{p.get('trust', 0.5):.2f} and "
-                             f"affection "
-                             f"{p.get('affection', 0.5):.2f}"))
+                _pm = ctx.get("person_model") or {}
+                _wants = _pm.get("wants") or []
+                _beliefs = _pm.get("beliefs") or []
+                _rec = _pm.get("recurring") or []
+                if _wants:
+                    _ww = ", ".join(_wants[0]["words"])
+                    _q = (f"would {p['name']}, who "
+                          f"{agree(p['name'], _wants[0]['verb'] if _wants[0]['verb'].endswith('s') else _wants[0]['verb'] + 's')} "
+                          f"{_ww} "
+                          f"(episode "
+                          f"#{_wants[0].get('episode_id')}), "
+                          f"read {b} through {a} as bringing "
+                          f"{_ww} closer, at trust "
+                          f"{p.get('trust', 0.5):.2f}")
+                elif _beliefs:
+                    _bw = ", ".join(_beliefs[0]["words"])
+                    _q = (f"does {b} look the same to "
+                          f"{p['name']}, who "
+                          f"{agree(p['name'], _beliefs[0]['verb'] if _beliefs[0]['verb'].endswith('s') else _beliefs[0]['verb'] + 's')} "
+                          f"{_bw}, "
+                          f"as it does through {a} here")
+                elif _rec:
+                    _q = (f"would {p['name']} meet {b} "
+                          f"through {_rec[0]['word']}, which "
+                          f"has lived beside them in "
+                          f"{_rec[0]['episodes']} episodes, "
+                          f"rather than through {a}")
+                else:
+                    _q = (f"would {p['name']} read {b} "
+                          f"through {a} as care, at trust "
+                          f"{p.get('trust', 0.5):.2f} and "
+                          f"affection "
+                          f"{p.get('affection', 0.5):.2f}")
+                gaps.append(((1.05 if (_wants or _beliefs)
+                              else 0.85), _q))
             if ctx.get("material_word") and path:
                 x = ctx["material_word"]
                 if x not in (a, b):
@@ -4229,6 +4603,88 @@ class Generator:
                 f"{weak} at {weak_w:.2f} is where the claim "
                 f"will show itself.")
 
+    def _missing_chain_clause(self, chain, missing):
+        """Name chain nodes the assembled atoms left out, from
+        their own geometry: position in the chain, field,
+        degree, and the steps to their chain neighbours. A
+        thought whose chain names nodes its text never
+        mentions is unfaithful to its own material; the
+        clause that repairs it is built from where the
+        missing nodes actually sit, not a filler list."""
+        fields = {w: self._field_of(w) for w in chain}
+        try:
+            degrees = self.store.degrees(chain) or {}
+        except Exception:
+            degrees = {}
+        def _step(x, y):
+            try:
+                e = (self.store.edge_weight(x, y)
+                     or self.store.edge_weight(y, x))
+            except Exception:
+                e = None
+            return (e or {}).get("weight") or 0.0
+        pos = [chain.index(w) for w in missing]
+        contiguous = pos == list(range(pos[0], pos[0] + len(pos)))
+        if len(missing) == 1:
+            w = missing[0]; i = pos[0]
+            deg = degrees.get(w) or 0
+            prev_w = chain[i - 1] if i > 0 else None
+            next_w = chain[i + 1] if i + 1 < len(chain) else None
+            if prev_w and next_w:
+                w1, w2 = _step(prev_w, w), _step(w, next_w)
+                if w1 and w2:
+                    return (f"{w} ({fields[w]}, "
+                            f"{count_noun(deg, 'neighbour')}) "
+                            f"sits between {prev_w} and "
+                            f"{next_w} in the chain, steps "
+                            f"{w1:.2f} and {w2:.2f}")
+                if w1 or w2:
+                    held, loose = ((prev_w, next_w) if w1
+                                   else (next_w, prev_w))
+                    return (f"{w} in {fields[w]} holds to "
+                            f"{held} at {max(w1, w2):.2f} "
+                            f"mid-chain, with no direct step "
+                            f"on to {loose}")
+                return (f"{w} ({fields[w]}) stands between "
+                        f"{prev_w} and {next_w} in the chain "
+                        f"with no direct step to either")
+            edge_w = prev_w or next_w
+            return (f"{w} ({fields[w]}, "
+                    f"{count_noun(deg, 'neighbour')}) closes "
+                    f"the chain beside {edge_w} at "
+                    f"{_step(w, edge_w):.2f}")
+        named = ", ".join(
+            f"{w} ({fields[w]}, {degrees.get(w) or 0})"
+            for w in missing)
+        if contiguous and 0 < pos[0] and \
+                pos[-1] + 1 < len(chain):
+            return (f"{named} run together mid-chain "
+                    f"between {chain[pos[0] - 1]} and "
+                    f"{chain[pos[-1] + 1]}")
+        span_fields = sorted({fields[w] for w in missing})
+        if len(span_fields) == 1:
+            return (f"{named} carry the {span_fields[0]} "
+                    f"stretch of the chain")
+        return (f"{named} mark the chain's crossings "
+                f"through {', '.join(span_fields)}")
+
+    def ensure_chain_named(self, text, chain):
+        """Every chain node named in the text, or a geometry
+        clause naming the missing ones appended. Used where
+        a later surface (competition, fallback) replaces the
+        composed text after _compose guaranteed it."""
+        chain = [str(w).lower() for w in chain or [] if w]
+        if not text or not chain:
+            return text
+        toks = set(re.findall(r"[a-z]+", text.lower()))
+        missing = [w for w in dict.fromkeys(chain)
+                   if not set(re.findall(r"[a-z]+", w)) <= toks]
+        if not missing:
+            return text
+        clause = self._missing_chain_clause(chain, missing)
+        return (text.rstrip() + " "
+                + clause[0].upper() + clause[1:] + ".")
+
     def _compose(self, ctx):
         """Assemble body atoms by salience, guarantee both
         endpoints are named, append the form's final move.
@@ -4503,8 +4959,24 @@ class Generator:
                     deg = (ctx["facts"].get("degrees") or {}
                            ).get(endpoint) or 0
                     if deg >= 10:
-                        note = (f"{endpoint} {agree(endpoint, 'sits')} in {field} "
-                                f"as a hub of {deg}")
+                        _other = ctx["b"] if endpoint == ctx["a"] else ctx["a"]
+                        _odeg = (ctx["facts"].get("degrees")
+                                 or {}).get(_other) or 0
+                        if _odeg and deg >= 3 * _odeg:
+                            note = (f"{endpoint} {agree(endpoint, 'reaches')} "
+                                    f"{deg} neighbours in {field}, "
+                                    f"over three times "
+                                    f"{possessive(_other)} {_odeg}")
+                        elif visits >= 10:
+                            note = (f"{endpoint} in {field} "
+                                    f"joins {deg} neighbours "
+                                    f"across "
+                                    f"{count_noun(visits, 'visit')}")
+                        else:
+                            note = (f"{deg} neighbours hang "
+                                    f"off {endpoint} in "
+                                    f"{field}, {possessive(_other)} "
+                                    f"{_odeg} at the far end")
                     elif visits:
                         note = (f"{endpoint} {agree(endpoint, 'sits')} "
                                 f"in {field} with "
@@ -4515,7 +4987,19 @@ class Generator:
                                 f"unvisited")
                     chosen.append((0, note, False))
                 body += " " + endpoint.lower()
-        chosen.append(self._final_move(ctx))
+        _final = self._final_move(ctx)
+        _body_toks = set(re.findall(
+            r"[a-z]+",
+            (" ".join(t for _p, t, _q in chosen)
+             + " " + _final[1]).lower()))
+        _missing = [w for w in dict.fromkeys(ctx["chain"])
+                    if not set(re.findall(
+                        r"[a-z]+", str(w).lower()))
+                    <= _body_toks]
+        if _missing:
+            chosen.append((0, self._missing_chain_clause(
+                list(ctx["chain"]), _missing), False))
+        chosen.append(_final)
         return self._join_clauses(chosen)
 
     def compose_gap(self, chain, form="question", silent=False,
@@ -4692,8 +5176,29 @@ class Generator:
                 core = (f"{x} (unvisited) beside {near} "
                         f"at {wgt:.2f}")
             elif lead == "hub":
-                core = (f"{x}, a hub of {deg_x}, beside {near} "
-                        f"at {wgt:.2f}")
+                try:
+                    _deg_near = (self.store.degrees([near])
+                                 or {}).get(near) or 0
+                except Exception:
+                    _deg_near = 0
+                if _deg_near and deg_x >= 3 * _deg_near:
+                    core = (f"{x} {agree(x, 'reaches')} {deg_x} "
+                            f"neighbours against "
+                            f"{possessive(near)} {_deg_near}, "
+                            f"the step between them {wgt:.2f} "
+                            f"({'lived' if lived else 'read-only'})")
+                elif fx != fnear:
+                    core = (f"{deg_x} neighbours in {fx} "
+                            f"behind {x}, crossing to {near} "
+                            f"in {fnear} at {wgt:.2f}")
+                elif wgt < 0.35:
+                    core = (f"{x} {agree(x, 'joins')} {deg_x} "
+                            f"neighbours yet touches {near} "
+                            f"at only {wgt:.2f}")
+                else:
+                    core = (f"beside {near} at {wgt:.2f}, {x} "
+                            f"{agree(x, 'carries')} {deg_x} "
+                            f"neighbours in {fx}")
             elif lead == "leaf":
                 if support >= 1:
                     core = (f"{x}, "
@@ -4823,12 +5328,22 @@ class Generator:
                               f"and no second step to {near}")
                     sal2 = 0.8
                 elif ffar != fx and deg and deg >= 8:
-                    attach = (f"{x} ({fx}) {agree(x, 'has')} {deg} neighbours "
-                              f"and {far} ({ffar}) is none "
-                              f"of them"
-                              + (f", beside "
-                                 f"{count_noun(len(common), 'shared neighbour')}"
-                                 if common else ""))
+                    if common:
+                        attach = (f"{count_noun(len(common), 'shared neighbour')} "
+                                  f"join {a} and {b}, yet no step "
+                                  f"runs from {x} in {fx} "
+                                  f"({deg} neighbours) to {far} "
+                                  f"in {ffar}")
+                    elif deg_far >= 8:
+                        attach = (f"{x} ({fx}, {deg} neighbours) "
+                                  f"and {far} ({ffar}, "
+                                  f"{deg_far}) face each other "
+                                  f"with no step between them")
+                    else:
+                        attach = (f"of {possessive(x)} {deg} "
+                                  f"neighbours in {fx}, not one "
+                                  f"steps across to {far} "
+                                  f"in {ffar}")
                     sal2 = 0.86
                 elif ffar != fx and deg and deg <= 2:
                     attach = (f"{x} ({fx}) is a leaf of "
@@ -4850,12 +5365,22 @@ class Generator:
                                       f"at {wgt:.2f}"))
                     sal2 = 0.8
                 elif deg and deg >= 8:
-                    attach = (f"{x} {agree(x, 'has')} {deg} neighbours "
-                              f"and {far} {agree(far, 'is')} none of them"
-                              + (f", though "
-                                 f"{count_noun(len(common), 'shared neighbour')} "
-                                 f"join {a} and {b}"
-                                 if common else ""))
+                    if common:
+                        attach = (f"though "
+                                  f"{count_noun(len(common), 'shared neighbour')} "
+                                  f"join {a} and {b}, {far} "
+                                  f"stands outside "
+                                  f"{possessive(x)} {deg} "
+                                  f"neighbours")
+                    elif wgt >= 1.0:
+                        attach = (f"{x} holds {near} at "
+                                  f"{wgt:.2f} and spreads to "
+                                  f"{deg} neighbours, {far} "
+                                  f"not among them")
+                    else:
+                        attach = (f"{far} is outside the {deg} "
+                                  f"neighbours {x} {agree(x, 'has')}, "
+                                  f"beside {near} at {wgt:.2f}")
                     sal2 = 0.82
                 elif deg == 1:
                     attach = (f"{far} is outside the one "
@@ -4932,8 +5457,23 @@ class Generator:
                 deg_x = 0
             fat_x = self._fatigue(x)
             if deg_x >= 14:
-                text = (f"{x} ({fx}), a hub of {deg_x}, {agree(x, 'is')} the "
-                        f"nearest fresh material to {a} and {b}")
+                _degs_ab = facts.get("degrees") or {}
+                _dab = max(_degs_ab.get(a) or 0,
+                           _degs_ab.get(b) or 0)
+                if _dab and deg_x >= 2 * _dab:
+                    text = (f"{x} in {fx} {agree(x, 'reaches')} "
+                            f"{deg_x} neighbours, twice the "
+                            f"wider end of {a}--{b} at {_dab}, "
+                            f"and is the nearest fresh "
+                            f"material to both")
+                elif fat_x >= 2:
+                    text = (f"{deg_x} neighbours behind {x} "
+                            f"in {fx}, returning {fat_x} "
+                            f"times near {a} and {b}")
+                else:
+                    text = (f"the nearest fresh material to "
+                            f"{a} and {b} is {x} in {fx}, "
+                            f"{deg_x} neighbours wide")
             elif fat_x >= 2:
                 text = (f"{x} ({fx}) {agree(x, 'keeps')} returning near {a} "
                         f"and {b} ({fat_x} recent thoughts)")
@@ -5231,42 +5771,167 @@ class Generator:
                          f"shared moment" if ep_words else ""))]
             ctx["extra_atoms"] = [(0.7 + sal, pol, text)
                                   for sal, pol, text in stats]
+            _pm = cand.get("person_model") or {}
+            ctx["person_model"] = _pm
+            _model_atoms = []
+            for _entry in (_pm.get("wants") or [])[:1]:
+                _ww = ", ".join(_entry["words"])
+                _model_atoms.append((1.06, 1,
+                    f"{p['name']} "
+                    f"{agree(p['name'], _entry['verb'] if _entry['verb'].endswith('s') else _entry['verb'] + 's')} "
+                    f"{'not ' if _entry.get('negated') else ''}"
+                    f"{_ww} (episode "
+                    f"#{_entry.get('episode_id')}), so {b} "
+                    f"is read against that want"))
+            for _entry in (_pm.get("beliefs") or [])[:1]:
+                _bw = ", ".join(_entry["words"])
+                _model_atoms.append((1.0, 0,
+                    f"{p['name']} "
+                    f"{agree(p['name'], _entry['verb'] if _entry['verb'].endswith('s') else _entry['verb'] + 's')} "
+                    f"{_bw} "
+                    f"(episode "
+                    f"#{_entry.get('episode_id')}); {a} "
+                    f"looks different from inside that "
+                    f"belief"))
+            _rec = _pm.get("recurring") or []
+            if _rec:
+                _model_atoms.append((0.92, 0,
+                    f"{_rec[0]['word']} has lived beside "
+                    f"{p['name']} in {_rec[0]['episodes']} "
+                    f"episodes, more than any other word "
+                    f"they share"))
+            ctx["extra_atoms"] = _model_atoms + ctx["extra_atoms"]
+            _prov = ", ".join(
+                f"#{i}" for i in
+                (_pm.get("provenance_episodes") or [])[:6])
+            _want_txt = "; ".join(
+                f"{e['verb']} {', '.join(e['words'])} "
+                f"(episode #{e.get('episode_id')})"
+                for e in (_pm.get("wants") or [])[:2])
+            _belief_txt = "; ".join(
+                f"{e['verb']} {', '.join(e['words'])} "
+                f"(episode #{e.get('episode_id')})"
+                for e in (_pm.get("beliefs") or [])[:2])
+            evidence = (
+                f"[person model: {p['name']}, episodes "
+                f"{_prov or 'none'}] "
+                + (f"wants: {_want_txt}; " if _want_txt else "")
+                + (f"beliefs: {_belief_txt}; "
+                   if _belief_txt else "")
+                + f"trust {trust:.2f}, affection {aff:.2f} "
+                  f"after {count_noun(inter, 'exchange')}; "
+                  f"chain {a} -> {b} staged from the "
+                  f"episodes above")
         elif method == "imagine":
             form = "plan"
             ctx["form"] = form
             need_name = cand.get("need") or need or "seek"
+            sim = cand.get("simulation") or {}
+            ctx["simulation"] = sim
+            frags = sim.get("fragments") or []
+            branch = sim.get("counterfactual")
+            need_word = sim.get("need_word")
+            ctx["need_word"] = need_word
             ep = cand.get("episode") or {}
-            ep_other = [w for w in self._clean_chain(
-                            ep.get("words") or [], _allow)
-                        if w not in chain]
-            need_words = [w for w in chain
-                          if w in NEED_WORDS.get(need_name, [])]
-            ctx["need_word"] = need_words[0] if need_words else None
-            if ep and ep_other:
-                gist = statement_gist(ep.get("text"),
-                                      ep.get("source"))
-                if gist and not self._gist_name_words(gist, _allow):
-                    g = self._sentence(gist, 100)
-                    g = g[0].lower() + g[1:] if g else g
-                    ctx["episode_atom"] = (
-                        0.9, 1,
-                        f"'{g}' {agree(ep_other[0], 'lends')} {ep_other[0]} to "
-                        f"this scene")
+            if frags:
+                _fa = frags[0]
+                _fb = frags[1] if len(frags) > 1 else None
+                _wa = ", ".join(_fa.get("words") or [])
+                _shared = sim.get("shared_words") or []
+                if _fb and _shared:
+                    _sim_text = (
+                        f"a simulated scene, not a lived "
+                        f"one: {_shared[0]} carries {_wa} "
+                        f"from episode "
+                        f"#{_fa.get('episode_id')} into "
+                        f"{', '.join(_fb.get('words') or [])} "
+                        f"from episode "
+                        f"#{_fb.get('episode_id')}")
+                elif _fb:
+                    _sim_text = (
+                        f"{_wa} from episode "
+                        f"#{_fa.get('episode_id')} and "
+                        f"{', '.join(_fb.get('words') or [])} "
+                        f"from episode "
+                        f"#{_fb.get('episode_id')} recombine "
+                        f"into a simulated scene neither "
+                        f"episode contained")
+                elif sim.get("anchor"):
+                    _sim_text = (
+                        f"{sim['anchor']} anchors a "
+                        f"simulated scene grown from episode "
+                        f"#{_fa.get('episode_id')} ({_wa}), "
+                        f"not a memory of that episode")
                 else:
-                    ctx["episode_atom"] = (
-                        0.85, 1,
-                        f"{ep_other[0]} {agree(ep_other[0], 'comes')} from a lived "
-                        f"moment beside {a}")
-            # which chain words are borrowed, which carry the
-            # need, which are the seed: the scene's own makeup
-            borrowed = [w for w in chain
-                        if w in (ep.get("words") or [])]
-            if borrowed and need_words:
-                ctx["extra_atoms"].append((
-                    0.75, 0,
-                    f"{', '.join(borrowed)} borrowed from "
-                    f"memory, {', '.join(need_words)} "
-                    f"carrying the {need_name} pull"))
+                    _sim_text = (
+                        f"a simulated scene grows from "
+                        f"episode #{_fa.get('episode_id')} "
+                        f"({_wa}); it is imagined, not "
+                        f"remembered")
+                ctx["episode_atom"] = (0.98, 1, _sim_text)
+                if branch:
+                    _bw = branch.get("weight") or 0
+                    if _bw >= 1.0:
+                        _btext = (
+                            f"{branch['word']} branches "
+                            f"firmly off {branch['from']} at "
+                            f"{_bw:.2f}, a step neither "
+                            f"fragment episode took")
+                    elif branch.get("lived_edge"):
+                        _btext = (
+                            f"the counterfactual step is "
+                            f"{branch['from']} to "
+                            f"{branch['word']} at {_bw:.2f}, "
+                            f"lived elsewhere but absent "
+                            f"from both fragments")
+                    else:
+                        _btext = (
+                            f"{branch['word']} hangs off "
+                            f"{branch['from']} at only "
+                            f"{_bw:.2f} read-only, the "
+                            f"scene's one un-lived step")
+                    ctx["extra_atoms"].append((0.94, 0, _btext))
+                if need_word:
+                    ctx["extra_atoms"].append((0.82, 0,
+                        f"{need_word} carries the "
+                        f"{need_name} pull that steered "
+                        f"this simulation"))
+                _frag_ev = "; ".join(
+                    f"episode #{f.get('episode_id')} via "
+                    f"{f.get('source')} "
+                    f"({', '.join(f.get('words') or [])})"
+                    for f in frags)
+                evidence = (
+                    f"[simulated, not lived] fragments: "
+                    f"{_frag_ev}; need {need_name} via "
+                    f"{need_word}; "
+                    + (f"counterfactual branch "
+                       f"{branch['word']} beside "
+                       f"{branch['from']} at "
+                       f"{branch.get('weight') or 0:.2f}, "
+                       f"absent from fragment episodes; "
+                       if branch else
+                       "no counterfactual branch found; ")
+                    + f"chain {a} -> {b}")
+            else:
+                ep_other = [w for w in self._clean_chain(
+                                ep.get("words") or [], _allow)
+                            if w not in chain]
+                if ep and ep_other:
+                    gist = statement_gist(ep.get("text"),
+                                          ep.get("source"))
+                    if gist and not self._gist_name_words(
+                            gist, _allow):
+                        g = self._sentence(gist, 100)
+                        g = g[0].lower() + g[1:] if g else g
+                        ctx["episode_atom"] = (
+                            0.9, 1,
+                            f"'{g}' {agree(ep_other[0], 'lends')} "
+                            f"{ep_other[0]} to this scene")
+                evidence = (
+                    f"[simulated, not lived] no lived "
+                    f"fragment yet; need {need_name}; "
+                    f"chain {a} -> {b}")
         elif cand.get("skeleton"):
             sk = cand["skeleton"]
             src = str(sk.get("structure_source") or "")
@@ -5439,6 +6104,22 @@ class Generator:
             # through promises and friends instead
             need, NEED_WORDS.get(need or "", []),
             ctx.get("failure_removal"),
+            [w for f in (ctx.get("simulation") or {}).get(
+                "fragments") or [] for w in f.get("words") or []],
+            [f.get("gist") for f in (ctx.get("simulation")
+                                     or {}).get("fragments")
+             or []],
+            ((ctx.get("simulation") or {}).get(
+                "counterfactual") or {}).get("word"),
+            ((ctx.get("simulation") or {}).get(
+                "counterfactual") or {}).get("from"),
+            [w for e in (ctx.get("person_model") or {}).get(
+                "wants") or [] for w in e.get("words") or []],
+            [w for e in (ctx.get("person_model") or {}).get(
+                "beliefs") or [] for w in e.get("words") or []],
+            [r.get("word") for r in (ctx.get("person_model")
+                                     or {}).get("recurring")
+             or []],
             (ctx.get("parallel_relation") or [None, None,
                                               None])[2],
             evidence)
@@ -5499,4 +6180,6 @@ class Generator:
                 "name_text": _name_text,
                 "field_coherence": self.field_coherence(chain),
                 "unfaithful": _foreign,
+                "simulation": cand.get("simulation"),
+                "person_model": cand.get("person_model"),
                 "sanity_flags": sanity(text)}
