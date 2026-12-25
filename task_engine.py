@@ -1335,9 +1335,9 @@ def think_task_fast(mind, agent, task, gateway=None):
                     "value"):
                 continue
             if k=="mechanism" and isinstance(v,str):
-                v=_clip_words(v,170)
+                v=_clip_words(v,160)
             elif k=="why_it_works" and isinstance(v,str):
-                v=_clip_words(v,100)
+                v=_clip_words(v,90)
             elif k=="first_step" and isinstance(v,str):
                 v=_clip_words(v,130)
             elif k=="failure_causes":
@@ -1469,9 +1469,9 @@ def think_task_fast(mind, agent, task, gateway=None):
             _kind="synthesis:"+"+".join(
                 "episode" if ":" in src or src=="case"
                 else "arrow" for src in _idea_prov["sources"])
-            candidates=([_clip_words(_new_idea,220)]
+            candidates=([_clip_words(_new_idea,180)]
                         +[c for c in candidates
-                          if c!=_clip_words(_new_idea,220)])[:3]
+                          if c!=_clip_words(_new_idea,180)])[:3]
             candidate_ranking=([{
                 "kind":_kind,"score":99.0,
                 "task_words":_idea_prov["words"][:3],
@@ -1528,7 +1528,7 @@ def think_task_fast(mind, agent, task, gateway=None):
                       "source":deep_mind.rel_source(r)}
                      for r in headline_rels[:3]],
         "new_idea":_new_idea,
-        "new_idea_provenance":_idea_prov,
+        "new_idea_provenance":{k:_idea_prov.get(k,[]) for k in ("sources","words")},
         "candidates":candidates if not low_reason else [],
         "candidate_ranking":(candidate_ranking
                              if not low_reason else []),
