@@ -284,7 +284,12 @@ class Mind:
             from meaning import is_concept
         except Exception:
             is_concept=lambda w: True
+        _framing={"way","thing","stuff","make","find","get",
+                  "good","bad","best","help","grow","move",
+                  "use","using","work"}
+        _focus_pool=[w for w in content if w not in _framing] or content
         for i,w in enumerate(content):
+            if w not in _focus_pool: continue
             gw,node=node_of(w)
             if not node or node.get("field") in ("junk","name","chunk"):
                 cand=(0.1-i*0.01,w,gw,node,[])
@@ -301,10 +306,7 @@ class Mind:
                        +0.3*len([n for n in nbs if n.get("lived")])
                        +0.05*min(10,len(nbs))-i*0.01
                        +(1.2 if is_concept(w) else -1.2)
-                       -(4.0 if w in {"way","thing","stuff","make",
-                           "find","get","good","bad","best","help",
-                           "grow","move","use","using","work"}
-                         else 0))
+                       -(4.0 if w in _framing else 0))
                 cand=(score,w,gw,node,nbs)
             if best is None or cand[0]>best[0]: best=cand
         _score,focus,gfocus,fnode,nbs=best
@@ -335,8 +337,16 @@ class Mind:
             eps=[]
             try: eps=self.store.recall(focus,limit=6)
             except Exception: eps=[]
-            hit=[e for e in eps if neighbour in (e.get("words") or [])
-                 or neighbour in (e.get("text") or "").lower()]
+            # never cite the asker's own previous question as
+            # lived evidence for itself
+            hit=[e for e in eps
+                 if (neighbour in (e.get("words") or [])
+                     or neighbour in (e.get("text") or "").lower())
+                 and not str(e.get("source") or "").startswith(
+                     ("agent-task", "agent-ask"))
+                 and len(set(content) & set(
+                     words_of(e.get("text") or "")))
+                     < max(2, len(content) * 0.6)]
             rel=rel_partners.get(neighbour)
             if hit:
                 e=hit[0]
