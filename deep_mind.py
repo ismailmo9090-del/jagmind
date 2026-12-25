@@ -209,7 +209,13 @@ META = {"variation","example","test","bench","sample"}
 # episodes) and "budget" surfaced as tea-shop/empty-shop associates
 # through shop co-occurrence alone.
 FRAMING_WORDS = {"budget", "effort", "cost", "rent", "capital",
-                 "investment"}
+                 "investment",
+                 # Request-frame nouns name what is being asked
+                 # for, never idea material: "idea" slated on a
+                 # live empty-shop task as an episode companion
+                 # of "road" (every request episode contains it).
+                 "idea", "suggestion", "tip", "method", "option",
+                 "way"}
 THREAT_WORDS = {"scared", "afraid", "fear", "anxiety", "anxious",
                 "pain", "grief", "anger", "angry", "shame", "guilt",
                 "lonely", "danger", "illness", "hunger"}
@@ -480,8 +486,14 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         # it -- three cold tea-shop slates came back identical.
         # 0.70/log1p(30) sinks a word used three times by
         # ~0.28, past the jitter range, so the tail rotates.
-        fatigue = 0.70 * _math.log1p(n.get("visits", 0)) \
-            / _math.log1p(30)
+        # Saturating fatigue: uncapped, the log term reached
+        # -0.88 at 74 visits and permanently buried the mind's
+        # most-lived words (trust lived 6, people lived 11)
+        # under never-lived seed padding (question/sleep,
+        # support 2 lived 0) on a live tea-shop slate. Rotation
+        # needs a sink, not a burial: cap at -0.55.
+        fatigue = min(0.55, 0.70 * _math.log1p(n.get("visits", 0))
+                      / _math.log1p(30))
         score = (0.60 * relevance
                  # Episode-companion recall is earned relevance
                  # (lived beside the task anchors repeatedly),
@@ -504,7 +516,14 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                  - 0.25 * (n.get("field") not in SEED_FIELDS
                            and n.get("field") not in lit_fields
                            and not bridge.get(name))
-                 + 0.30 * min(n.get("support", 0), 4) / 4
+                 + 0.15 * min(n.get("support", 0), 4) / 4
+                 # Lived support, not ingest support: seed/book
+                 # nodes carry support 2 without ever being
+                 # lived, so the old support bonus paid generic
+                 # padding almost what real memory earned. A
+                 # word the mind actually lived beside its work
+                 # (trust/people/regular) outranks seed fill.
+                 + 0.35 * min(n.get("lived_support") or 0, 6) / 6
                  # Grounded domain memory in a field this TASK is
                  # about outranks generic seed fill. Task fields,
                  # not lit fields: lit_fields is circular (musician

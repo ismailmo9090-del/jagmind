@@ -568,9 +568,19 @@ def think_task_fast(mind, agent, task, gateway=None):
     # Padding labelled "distant on purpose" still reads as
     # association to the agent; name the thinness plainly so
     # it weights skeletons built on the tail accordingly.
+    # A seed word the mind has actually lived (trust/people,
+    # lived_support>=2) is distant memory, not generic padding;
+    # only never-lived seed fill counts toward thinness.
+    try:
+        _lived_of={w:(g.get("lived_support") or 0) for w,g in
+                   store.word_grounding(
+                       [a["word"] for a in associations]).items()}
+    except Exception:
+        _lived_of={}
     _seed_tail=[a["word"] for a in associations
                 if a["word"] in SEED_WORDS
-                and "distant on purpose" in a.get("why","")]
+                and "distant on purpose" in a.get("why","")
+                and _lived_of.get(a["word"],0)<2]
     slate_quality={
         "associates":len(associations),
         "seed_tail":len(_seed_tail),

@@ -2071,4 +2071,33 @@ assert _c_words.index("welcome") < min(
     (_c_words.index(w) for w in ("sleep", "dream", "people")
      if w in _c_words), default=99), _slate_c
 print("companion fill ranking OK:", _c_words)
+# Lived memory outranks seed padding: trust (lived 6, visits 74)
+# was buried under never-lived seeds (question/sleep support 2
+# lived 0) by uncapped fill fatigue on a live tea-shop slate.
+# Request-frame "idea" must never slate, companion or not.
+_slate_l = _dm.build_associations(
+    [(0.9, "market")],
+    [{"name": "trust", "field": "feelings", "support": 6,
+      "visits": 74, "connections": 3, "novelty": 0.05,
+      "lived_support": 6, "source": "lived"},
+     {"name": "question", "field": "mind", "support": 2,
+      "visits": 22, "connections": 3, "novelty": 0.5,
+      "lived_support": 0, "source": "lived"},
+     {"name": "sleep", "field": "life", "support": 2,
+      "visits": 24, "connections": 3, "novelty": 0.5,
+      "lived_support": 0, "source": "lived"},
+     {"name": "idea", "field": "world", "support": 10,
+      "visits": 23, "connections": 3, "novelty": 0.35,
+      "lived_support": 10, "source": "lived"}],
+    {"market": "business"}, {}, {}, {}, target=8,
+    grounded_of={"market": True}, task_fields={"business"},
+    act={"market": 0.9, "idea": 0.19}, exclude={"shop"},
+    companion_from={"idea": ("road", 2)})
+_l_words = [a["word"] for a in _slate_l]
+assert "idea" not in _l_words, _slate_l
+assert "trust" in _l_words, _slate_l
+assert _l_words.index("trust") < min(
+    (_l_words.index(w) for w in ("question", "sleep")
+     if w in _l_words), default=99), _slate_l
+print("lived-over-seed fill OK:", _l_words)
 print("ALL OK")
