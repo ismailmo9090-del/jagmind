@@ -2960,6 +2960,15 @@ class Generator:
                              f"{mid}"))
             return (-1, max(gaps, key=lambda g: g[0])[1], True)
         if form == "warning":
+            _crw = ctx.get("causal_relation")
+            if _crw:
+                _verb = self._REL_VERB.get(_crw.get("rel"),
+                                           "causes")
+                return (-1,
+                        f"{_crw['a']} {agree(_crw['a'], _verb)} "
+                        f"{_crw['b']}, so leaning on {b} "
+                        f"without watching {_crw['a']} "
+                        f"invites the effect blind", False)
             _or = ctx.get("opposition_relation")
             if _or:
                 _verb = self._REL_VERB.get(_or.get("rel"),
@@ -4448,11 +4457,26 @@ class Generator:
                 and ctx.get("failure_label")):
             _ef = evidence_form(facts, path, directed,
                                 method, need)
-            if _ef and _ef != form:
+            # strength order: a directed intervention is
+            # lived proof and outranks plan/analogy defaults;
+            # a typed causal/similarity arrow only replaces a
+            # question default (the gap it answers), never a
+            # warning/analogy/plan the method+need already
+            # earned, and never an inversion's failure search
+            _override = bool(_ef and _ef != form and (
+                directed
+                or (_ef == "warning"
+                    and form in ("question", "analogy", "plan"))
+                or (form == "question"
+                    and method != "inversion")))
+            if _override and not (
+                    form == "warning" and _ef != "warning"
+                    and not directed):
                 form = _ef
                 ctx["form"] = form
             for _r in facts.get("relations") or []:
-                if form == "cause" and _r.get("rel") in (
+                if form in ("cause", "warning") \
+                        and _r.get("rel") in (
                         "cause", "requires", "entails",
                         "causes-desire"):
                     ctx.setdefault("causal_relation", _r)
