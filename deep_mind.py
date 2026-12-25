@@ -305,6 +305,44 @@ def problem_root(task, words, associations):
         "also_touches": needs[1:3],
     }
 
+def _why_lit(direct, matched, act, episode, score):
+    """Why an episode lit, from its own overlap: task anchors
+    it shares vs associates that merely touched it, source,
+    age and score -- not one 'lit via' label for every hit."""
+    direct = sorted(direct, key=lambda w: -act.get(w, 0))
+    via = sorted((w for w in matched if w not in direct),
+                 key=lambda w: -act.get(w, 0))
+    clauses = []
+    if len(direct) >= 2:
+        clauses.append((0.9, "shares task anchors "
+                        + ", ".join(f"'{w}'" for w in direct[:3])
+                        + (f" and {len(direct) - 3} more"
+                           if len(direct) > 3 else "")))
+    elif direct:
+        clauses.append((0.8, f"anchored on '{direct[0]}'"))
+    if via:
+        clauses.append((0.4 + 0.1 * len(via),
+                        f"{len(via)} lit associate"
+                        f"{'s' if len(via) != 1 else ''} "
+                        f"touch it ({', '.join(via[:3])})"))
+    src = episode.get("source") or ""
+    if src in REQUEST_SOURCES:
+        clauses.append((0.55, f"{src} episode, a past "
+                        f"request rather than lived fact"))
+    elif src:
+        clauses.append((0.35, f"{src} episode"))
+    age_d = max(0.0, (time.time() - (episode.get("ts") or 0))
+                / 86400)
+    if age_d >= 30:
+        clauses.append((0.3, f"{int(age_d)} days old"))
+    elif age_d < 1:
+        clauses.append((0.3, "from today"))
+    clauses.append((min(score, 0.85),
+                    f"overlap score {score:.2f}"))
+    clauses.sort(key=lambda c: -c[0])
+    return "; ".join(c[1] for c in clauses[:3])
+
+
 def activated_memories(store, task, words, act, limit=3,
                        framing=()):
     """Episodes lit by activation overlap, with why."""
@@ -354,10 +392,7 @@ def activated_memories(store, task, words, act, limit=3,
         out.append({
             "gist": gist, "source": e["source"],
             "when": time.strftime("%Y-%m-%d", time.gmtime(e["ts"])),
-            "why_lit": "lit via " + ", ".join(
-                (sorted(direct, key=lambda w: -act.get(w, 0))
-                 + sorted((w for w in matched if w not in direct),
-                          key=lambda w: -act[w]))[:4]),
+            "why_lit": _why_lit(direct, matched, act, e, score),
             "strength": round(min(1.0, score / 3), 3)})
         if len(out) >= limit:
             break
@@ -380,6 +415,216 @@ FRAMING_WORDS = {"budget", "effort", "cost", "rent", "capital",
 THREAT_WORDS = {"scared", "afraid", "fear", "anxiety", "anxious",
                 "pain", "grief", "anger", "angry", "shame", "guilt",
                 "lonely", "danger", "illness", "hunger"}
+
+def _assoc_why(kind, word, field, act=None, anchor="",
+               path=(), episodes=0, arrow=None, partners=0,
+               node=None, task_fields=(), echo=False):
+    """Why this associate is on the slate, composed from the
+    evidence that put it there: activation magnitude and
+    band, path length/endpoints, episode company count,
+    bridge arrow and partner count, field relation to the
+    task, and for fill the node's own lived/support/visit/
+    connection/novelty record. Clauses exist only when
+    their signal does and are ordered by that signal's
+    strength here, so two associates admitted for different
+    reasons -- or the same reason at different strength --
+    do not share one label with nouns swapped. The kind is
+    also carried structurally (why_kind/anchor on the
+    association) so downstream never parses this text."""
+    clauses = []  # (salience, contrast?, text)
+    a = float(act) if act is not None else None
+    if kind == "path" and path:
+        hops = len(path) - 1
+        if hops <= 1:
+            ev = f"'{path[0]}' reaches '{word}' in one step"
+        elif hops == 2:
+            ev = (f"'{path[0]}' -> '{path[1]}' -> '{word}' "
+                  f"is the route in")
+        else:
+            ev = (f"{hops} hops from '{path[0]}' through "
+                  f"'{path[-2]}' land on '{word}'")
+        clauses.append((0.9, False, ev))
+    elif kind == "semantic":
+        clauses.append((0.85, False,
+                        f"shares lived contexts with "
+                        f"'{anchor}' (meaning neighbour)"))
+    elif kind == "companion":
+        if episodes >= 4:
+            ev = (f"kept company with '{anchor}' across "
+                  f"{episodes} episodes")
+        elif episodes == 1:
+            ev = f"one episode beside '{anchor}'"
+        else:
+            ev = (f"lived beside '{anchor}' in "
+                  f"{episodes} episodes")
+        clauses.append((0.55 + 0.08 * min(episodes, 5),
+                        False, ev))
+    elif kind == "bridge" and arrow:
+        rel = arrow.get("rel", "")
+        if partners >= 2:
+            ev = (f"{partners} task-side partners, nearest "
+                  f"'{anchor}' by {arrow['a']} --{rel}--> "
+                  f"{arrow['b']}")
+        elif rel in ("cause", "causes", "intervention",
+                     "solves", "prevents"):
+            ev = (f"{arrow['a']} --{rel}--> {arrow['b']} "
+                  f"pulls '{word}' in from '{anchor}'")
+        else:
+            ev = (f"distant {field} memory tied to "
+                  f"'{anchor}' by {arrow['a']} --{rel}--> "
+                  f"{arrow['b']}")
+        clauses.append((0.8, False, ev))
+    elif kind == "distant":
+        n = node or {}
+        lived = n.get("lived_support") or 0
+        if word in SEED_WORDS and lived == 0:
+            clauses.append((0.72, True,
+                            f"'{word}' is seed vocabulary "
+                            f"this task never lit"))
+        elif lived >= 8:
+            clauses.append((0.72, True,
+                            f"'{word}' is deep {field} "
+                            f"memory, lived {lived}, "
+                            f"unreached by this task"))
+        elif lived >= 4:
+            clauses.append((0.7, True,
+                            f"'{word}' lived {lived} "
+                            f"times in {field} memory "
+                            f"this task did not reach"))
+        elif lived >= 2:
+            clauses.append((0.68, True,
+                            f"'{word}' is {field} memory "
+                            f"(lived {lived}) this task "
+                            f"did not reach"))
+        elif a is not None and a >= 0.03:
+            clauses.append((0.7, True,
+                            f"activation only {a:.2f}, no "
+                            f"route from this task to "
+                            f"'{word}'"))
+        else:
+            clauses.append((0.7, True,
+                            f"no activation path from "
+                            f"this task to '{word}'"))
+        if word in SEED_WORDS and lived == 1:
+            clauses.append((0.6, True,
+                            "seed word, lived once"))
+        if (n.get("visits") or 0) >= 8:
+            clauses.append((0.3 + min(n["visits"], 20) / 40,
+                            True, f"already used "
+                            f"{n['visits']} times, fatigue "
+                            f"counted against it"))
+        elif (n.get("visits") or 0) >= 3:
+            clauses.append((0.28 + n["visits"] / 40, True,
+                            f"used {n['visits']} times "
+                            f"before"))
+        if (n.get("connections") or 0) >= 10:
+            clauses.append((0.3 + min(n["connections"], 24) / 60,
+                            True, f"hub word, "
+                            f"{n['connections']} links say "
+                            f"little about this task"))
+        elif (n.get("connections") or 0) >= 5:
+            clauses.append((0.28 + n["connections"] / 60,
+                            False,
+                            f"{n['connections']} links "
+                            f"in {field}"))
+        if (n.get("novelty") or 0) >= 0.7:
+            clauses.append(((n.get("novelty") or 0) * 0.75,
+                            False,
+                            "high novelty against the "
+                            "current slate"))
+        elif (n.get("novelty") or 0) >= 0.5:
+            clauses.append(((n.get("novelty") or 0) * 0.7,
+                            False, f"novelty "
+                            f"{n['novelty']:.2f} against "
+                            f"the slate"))
+        if (n.get("support") or 0) >= 4 and lived < 2:
+            clauses.append((0.3 + min(n["support"], 8) / 40,
+                            False,
+                            f"support {n['support']} "
+                            f"without much lived use"))
+        elif (n.get("support") or 0) >= 2 and lived < 2:
+            clauses.append((0.28 + n["support"] / 40, False,
+                            f"support {n['support']}, "
+                            f"lived {lived}"))
+        _src = n.get("source") or ""
+        if _src in ("conceptnet", "wordnet"):
+            clauses.append((0.52, True,
+                            f"{_src} node, book knowledge "
+                            f"rather than lived memory"))
+        elif _src and _src not in ("seed",):
+            clauses.append((0.33, False,
+                            f"entered memory via {_src}"))
+    elif kind == "faint":
+        clauses.append((0.75, False,
+                        f"faintly lit at {a:.2f} inside "
+                        f"the task's own {field} field"
+                        if a is not None else
+                        f"faint {field} activation"))
+    else:  # spread
+        clauses.append((0.7, False,
+                        f"{field} spread reached it "
+                        f"without a named path"))
+    if a is not None and kind not in ("faint", "distant"):
+        if a >= 0.8:
+            clauses.append((a, False,
+                            f"strongly lit ({a:.2f})"))
+        elif a >= 0.45:
+            clauses.append((a, False, f"lit at {a:.2f}"))
+        elif a >= 0.2:
+            clauses.append((0.5, True,
+                            f"only {a:.2f} activation"))
+        elif a > 0:
+            clauses.append((0.55, True,
+                            f"barely lit ({a:.2f})"))
+    if field in (task_fields or ()):
+        if kind in ("distant", "bridge", "companion"):
+            clauses.append((0.48, False,
+                            f"same {field} field as the "
+                            f"task"))
+    elif kind == "distant" and field in SEED_FIELDS:
+        clauses.append((0.44, True,
+                        f"glue field {field}, not the "
+                        f"task's"))
+    elif kind == "distant":
+        clauses.append((0.46, True,
+                        f"foreign {field} field"))
+    elif field in SEED_FIELDS:
+        if kind in ("path", "semantic") and (a or 0) < 0.45:
+            clauses.append((0.44, True,
+                            f"glue field {field}, not "
+                            f"the task's"))
+    elif kind in ("path", "semantic", "spread"):
+        clauses.append((0.46, True,
+                        f"foreign {field} field"))
+    if echo:
+        clauses.append((0.95, True,
+                        "synonym echo of the task, "
+                        "admitted only to complete a "
+                        "short slate"))
+    clauses.sort(key=lambda c: -c[0])
+    picked = [c for c in clauses if c[0] >= 0.42][:4]
+    if len(picked) < 2:
+        picked = clauses[:2]
+    # evidence clause leads when it names an anchor/path;
+    # the rest follow in salience order
+    picked.sort(key=lambda c: (
+        0 if c[2].startswith(("'", "shares", "kept",
+                              "one episode", "lived beside",
+                              "distant")) or "--" in c[2]
+        or "hops" in c[2] else 1, -c[0]))
+    text = picked[0][2]
+    for _sal, contrast, clause in picked[1:]:
+        text += ("; though " if contrast else "; ") + clause
+    return text
+
+
+def _is_distant(a):
+    """Distant fill, by structured kind when present, else
+    by the legacy label text (externally built slates)."""
+    if a.get("why_kind"):
+        return a["why_kind"] == "distant"
+    return "distant on purpose" in a.get("why", "")
+
 
 def build_associations(lit, fill_nodes, field_of, rel_by_word,
                        paths, sem_from, target=12, grounded_of=None,
@@ -406,7 +651,7 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
     # the tail relaxes it only when nothing else can fill.
     field_cap = max(4, (target + 1) // 2)
     book_taken = [0]
-    def add(word, field, strength, why):
+    def add(word, field, strength, why, kind="", anchor=""):
         # framing/constraint words are never idea material:
         # "budget" itself surfaced as a farm-task associate.
         if word in exclude or word.rstrip("s") in exclude:
@@ -445,7 +690,9 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             "strength": round(min(1.0, strength), 3),
             "relation": (f"{rel['a']} --{rel['rel']}--> {rel['b']}"
                          if rel else "co-activation"),
-            "why": _clip(why, 50)})
+            "why": _clip(why, 240),
+            **({"why_kind": kind} if kind else {}),
+            **({"anchor": anchor} if anchor else {})})
         per_field[field] = per_field.get(field, 0) + 1
         if word in book_only:
             book_taken[0] += 1
@@ -491,13 +738,19 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                                    else 3) or f == "world":
             continue
         if w in sem_from:
-            why = (f"meaning close to '{sem_from[w]}' in lived "
-                   f"memory (PPMI cosine)")
+            _k, _anch = "semantic", sem_from[w]
+            why = _assoc_why(_k, w, f, act=a, anchor=_anch,
+                             task_fields=task_fields)
         elif paths.get(w):
-            why = "activation path " + " -> ".join(paths[w][-4:])
+            _k, _anch = "path", paths[w][0]
+            why = _assoc_why(_k, w, f, act=a, anchor=_anch,
+                             path=paths[w][-4:],
+                             task_fields=task_fields)
         else:
-            why = f"lit by spreading activation in {f} field"
-        add(w, f, a / max_act, why)
+            _k, _anch = "spread", ""
+            why = _assoc_why(_k, w, f, act=a,
+                             task_fields=task_fields)
+        add(w, f, a / max_act, why, kind=_k, anchor=_anch)
         if len(out) >= target:
             return out
     # Faint but in-field: a grounded domain word this task actually
@@ -531,17 +784,25 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             # this leaf keeps only the last-resort tail.
         if grounded_of is not None and not grounded_of.get(w, False):
             continue
-        why = (f"lived beside '{companion_from[w][0]}' in "
-               f"{companion_from[w][1]} episode"
-               f"{'s' if companion_from[w][1] != 1 else ''} "
-               f"(episode recall)"
-               if companion_from and w in companion_from else
-               f"meaning close to '{sem_from[w]}' in lived "
-               f"memory (PPMI cosine)" if w in sem_from else
-               "activation path " + " -> ".join(paths[w][-4:])
-               if paths.get(w) else
-               f"lit by spreading activation in {f} field")
-        add(w, f, a / max_act, why)
+        if companion_from and w in companion_from:
+            _k, _anch = "companion", companion_from[w][0]
+            why = _assoc_why(_k, w, f, act=a, anchor=_anch,
+                             episodes=companion_from[w][1],
+                             task_fields=task_fields)
+        elif w in sem_from:
+            _k, _anch = "semantic", sem_from[w]
+            why = _assoc_why(_k, w, f, act=a, anchor=_anch,
+                             task_fields=task_fields)
+        elif paths.get(w):
+            _k, _anch = "path", paths[w][0]
+            why = _assoc_why(_k, w, f, act=a, anchor=_anch,
+                             path=paths[w][-4:],
+                             task_fields=task_fields)
+        else:
+            _k, _anch = "faint", ""
+            why = _assoc_why(_k, w, f, act=a,
+                             task_fields=task_fields)
+        add(w, f, a / max_act, why, kind=_k, anchor=_anch)
     # Fill must not be the same grounded seed words for every task
     # (sleep/safety/love/...). Rank by field-match with what actually
     # lit up, novelty, moderate connectivity, low visits, plus a
@@ -843,31 +1104,38 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             # generic seed, all below real lit associates.
             _act_n = (act or {}).get(n["name"], 0)
             if companion_from and n["name"] in companion_from:
-                _why = (f"lived beside "
-                        f"'{companion_from[n['name']][0]}' in "
-                        f"{companion_from[n['name']][1]} episode"
-                        f"{'s' if companion_from[n['name']][1] != 1 else ''} "
-                        f"(episode recall)")
+                _k = "companion"
+                _anch = companion_from[n["name"]][0]
+                _why = _assoc_why(
+                    _k, n["name"], f, act=_act_n, anchor=_anch,
+                    episodes=companion_from[n["name"]][1],
+                    task_fields=task_fields)
                 _strength = 0.16 + 0.06 * min(_act_n, 1.0) ** 0.5
             elif bridge.get(n["name"]):
                 _br = bridge_rel[n["name"]]
-                _why = (f"bridged to "
-                        f"'{sorted(bridge[n['name']])[0]}' by "
-                        f"{_br['a']} --{_br['rel']}--> {_br['b']}; "
-                        f"distant {f} memory with a path")
+                _k = "bridge"
+                _anch = sorted(bridge[n["name"]])[0]
+                _why = _assoc_why(
+                    _k, n["name"], f, act=_act_n, anchor=_anch,
+                    arrow=_br,
+                    partners=len(bridge[n["name"]]),
+                    task_fields=task_fields)
                 _strength = (0.14
                              + 0.04 * min(len(bridge[n["name"]]), 2)
                              + 0.06 * min(_act_n, 1.0) ** 0.5)
             elif _act_n >= 0.03:
-                _why = (f"{'faintly lit' if _act_n < 0.2 else 'lit'} "
-                        f"by this task (activation {_act_n:.2f}), "
-                        f"held from lead slate; grounded {f} memory")
+                _k, _anch = "faint", ""
+                _why = _assoc_why(_k, n["name"], f, act=_act_n,
+                                  task_fields=task_fields)
                 _strength = 0.10 + 0.10 * min(_act_n, 1.0) ** 0.5
             else:
-                _why = (f"grounded {f} memory; distant on "
-                        f"purpose, no path yet")
+                _k, _anch = "distant", ""
+                _why = _assoc_why(_k, n["name"], f, act=_act_n,
+                                  node=n,
+                                  task_fields=task_fields)
                 _strength = 0.12
-            _added = add(n["name"], f, _strength, _why)
+            _added = add(n["name"], f, _strength, _why,
+                         kind=_k, anchor=_anch)
             if _added and seed_mode == "cap" and _kind:
                 seed_fill_taken[0] += 1
             if _added and seed_mode == "distant":
@@ -901,42 +1169,305 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         f = field_of.get(w, "general")
         if f == "world" or per_field.get(f, 0) >= cap:
             continue
-        why = ("activation path " + " -> ".join(paths[w][-4:])
-               if paths.get(w) else
-               f"lit by spreading activation in {f} field")
-        add(w, f, a / max_act, why)
+        if paths.get(w):
+            _k, _anch = "path", paths[w][0]
+            why = _assoc_why(_k, w, f, act=a, anchor=_anch,
+                             path=paths[w][-4:],
+                             task_fields=task_fields,
+                             echo=bool(allow_echo and w in echo))
+        else:
+            _k, _anch = "spread", ""
+            why = _assoc_why(_k, w, f, act=a,
+                             task_fields=task_fields,
+                             echo=bool(allow_echo and w in echo))
+        add(w, f, a / max_act, why, kind=_k, anchor=_anch)
     return out
 
 def feelings_deep(mind, root, words, appraisal=None, steering=None):
+    """Tone/wants/fears composed from the measured state:
+    deficit ranking with magnitudes and gaps, appraisal
+    dimensions actually present, steering risk/method bias,
+    and this task's object, beneficiary, domain words,
+    stated wall and need reading. Clause selection, order
+    and count follow signal strength, so a safety-hungry
+    mind on a threat task, a care-hungry mind with a named
+    beneficiary, and a settled mind with slack do not
+    share one canned tone with nouns swapped."""
     st = mind.homeo.state()
     needs, deficits = st["needs"], st["deficits"]
-    top = max(deficits, key=deficits.get)
+    ranked = sorted(deficits, key=lambda k: -deficits[k])
+    top, second = ranked[0], ranked[1]
+    d1, d2 = deficits[top], deficits[second]
+    gap = d1 - d2
+    pressing = [k for k in ranked if deficits[k] >= 0.03]
     appraisal = appraisal or mind.homeo.appraise(words)
     steering = steering or mind.homeo.steering()
-    if appraisal["threat"] > 0 or appraisal["loss"] > 0.3 \
-            or deficits.get("safety", 0) > 0.12:
-        tone = "reassure first, plan second; small safe steps, no pressure"
-    elif deficits.get("care", 0) > 0.12:
-        tone = "warm and personal; use names, belonging before selling"
-    elif deficits.get("play", 0) > 0.12:
-        tone = "playful challenge; make it a game, invite curiosity"
+    risk = steering.get("risk_appetite", 0.5)
+    root = root or {}
+    obj = root.get("object") or "the task"
+    action = root.get("action") or "change"
+    need = root.get("real_need_underneath") or "uncertain"
+    also = root.get("also_touches") or []
+    wall = ""
+    if root.get("constraints") and \
+            not root.get("constraints_inferred"):
+        wall = str(root["constraints"][0])
+    wall_kind = constraint_kind(wall) if wall else ""
+    dom = _domain_words(words, root, limit=4)
+    who = _beneficiary(words)
+    dims = sorted(((k, v) for k, v in appraisal.items()
+                   if k not in ("valence", "arousal") and v > 0),
+                  key=lambda kv: -kv[1])
+    valence = appraisal.get("valence", 0)
+    arousal = appraisal.get("arousal", 0)
+
+    # ---- tone: strongest signals first -------------------
+    tone_clauses = []  # (salience, contrast, text)
+    for dim, val in dims[:2]:
+        if dim == "threat":
+            tone_clauses.append((0.6 + val, False,
+                f"threat reads {val:.2f} in the ask, so "
+                f"name what could hurt {who} around "
+                f"'{obj}' before any plan"
+                if val >= 0.3 else
+                f"a thread of threat ({val:.2f}) runs "
+                f"through '{obj}'; keep the first step "
+                f"reversible for {who}"))
+        elif dim == "loss":
+            tone_clauses.append((0.55 + val, False,
+                f"loss reads {val:.2f}; acknowledge what "
+                f"{who} already lost beside '{obj}' "
+                f"before replacing it"
+                if val >= 0.3 else
+                f"some loss ({val:.2f}) colours '{obj}'; "
+                f"do not rush {who} past it"))
+        elif dim == "blockage":
+            tone_clauses.append((0.5 + val, False,
+                f"blockage reads {val:.2f}; point at the "
+                f"exact wall in '{wall or obj}' rather "
+                f"than urging {who} harder"))
+        elif dim == "connection":
+            tone_clauses.append((0.45 + val, False,
+                f"connection reads {val:.2f}; speak to "
+                f"{who} by name and keep '{obj}' "
+                f"something done together"))
+        elif dim == "success":
+            tone_clauses.append((0.45 + val, False,
+                f"success reads {val:.2f}; build on what "
+                f"already worked for {who} around "
+                f"'{obj}' instead of starting over"))
+        elif dim == "play":
+            tone_clauses.append((0.45 + val, False,
+                f"play reads {val:.2f}; make '{obj}' a "
+                f"game {who} can try, fail and retry"))
+    _tone_by_need = {
+        "safety": (f"safety is short by {d1:.2f}, so "
+                   f"small checked steps on '{obj}', "
+                   f"nothing irreversible for {who}"
+                   if top == "safety" else
+                   f"safety shortfall {deficits['safety']:.2f} "
+                   f"asks for a checked first step"),
+        "care": (f"care is short by {deficits['care']:.2f}; "
+                 f"{who} matter more than the '{obj}' "
+                 f"mechanism, belonging before selling"),
+        "play": (f"play is short by {deficits['play']:.2f}; "
+                 f"invite a strange combination of "
+                 f"{_domain_phrase(words, root)} and let "
+                 f"{who} react"),
+        "seek": (f"seeking is short by "
+                 f"{deficits['seek']:.2f}; show {who} "
+                 f"something about '{obj}' they have not "
+                 f"seen, not the obvious route"),
+        "calm": (f"calm is short by {deficits['calm']:.2f}; "
+                 f"slow the {action} of '{obj}' down, one "
+                 f"thing at a time for {who}"),
+        "rage": (f"rage is short by {deficits['rage']:.2f}; "
+                 f"be direct about what blocks '{obj}' "
+                 f"and push there, no softening"),
+        "grief": (f"grief is short by "
+                  f"{deficits['grief']:.2f}; honour what "
+                  f"was lost around '{obj}' before "
+                  f"offering {who} a replacement"),
+    }
+    for k in pressing[:3]:
+        tone_clauses.append((deficits[k] * 2.2, False,
+                             _tone_by_need[k]))
+    if risk >= 0.65:
+        tone_clauses.append((0.5, False,
+            f"risk appetite {risk:.2f} can carry a bold "
+            f"first move on '{obj}'"))
+    elif risk <= 0.25:
+        tone_clauses.append((0.55, True,
+            f"risk appetite only {risk:.2f}; prove the "
+            f"'{obj}' move small before asking {who} "
+            f"to commit"))
+    if wall:
+        tone_clauses.append((0.52, True,
+            f"inside '{wall}' ({wall_kind}), so the "
+            f"tone stays honest about that wall"))
+    if valence <= -0.3 and arousal >= 0.4:
+        tone_clauses.append((0.62, False,
+            f"valence {valence:.2f} at arousal "
+            f"{arousal:.2f}; lower the temperature "
+            f"before problem-solving '{obj}'"))
+    elif valence >= 0.3:
+        tone_clauses.append((0.42, False,
+            f"valence {valence:.2f} is warm; keep the "
+            f"momentum {who} brought to '{obj}'"))
+    if need != "uncertain":
+        tone_clauses.append((0.46, False,
+            f"{need} is the need under '{obj}'"
+            + (f", {' and '.join(also[:2])} also "
+               f"touched" if also else "")
+            + f"; speak to that, {who} first"))
+    elif len(dom) >= 3:
+        tone_clauses.append((0.44, True,
+            f"need uncertain beside "
+            f"{_domain_phrase(words, root)}; ask "
+            f"before assuming what {who} want"))
+    if pressing:
+        tone_clauses.append((0.35 + d1, False,
+            f"{' and '.join(pressing[:2])} pressing "
+            f"({top} short {d1:.2f}"
+            + (f", {second} {d2:.2f}" if d2 >= 0.03
+               else "") + f") beside '{obj}'"))
     else:
-        tone = "calm and direct; one clear step, then check feelings"
-    want = {"seek": "to discover something new here, not repeat the obvious",
-            "safety": "to feel this is safe and under control",
-            "play": "to play with this, try a strange combination",
-            "care": "to feel connected; people matter more than the trick",
-            "calm": "quiet, unhurried thinking before acting",
-            "rage": "to push through whatever is blocked",
-            "grief": "to honour what was lost before replacing it"}[top]
+        tone_clauses.append((0.35, False,
+            f"no need presses hard (largest {top} "
+            f"{d1:.2f}); direct and unhurried on "
+            f"'{obj}' for {who}"))
+    tone_clauses.sort(key=lambda c: -c[0])
+    picked = [c for c in tone_clauses if c[0] >= 0.45][:4]
+    if len(picked) < 2:
+        picked = tone_clauses[:2]
+    tone = picked[0][2]
+    for _sal, contrast, clause in picked[1:]:
+        tone += ("; though " if contrast else "; ") + clause
+
+    # ---- wants: top deficit, tied runner-up, slack -------
+    _want_core = {
+        "seek": (f"find what '{dom[0]}' does that "
+                 f"'{dom[1]}' does not, beside '{obj}'"
+                 if len(dom) >= 2 else
+                 f"discover something new about '{obj}' "
+                 f"rather than repeat the known route"),
+        "safety": (f"know '{obj}' cannot hurt {who} "
+                   f"before it is scaled"
+                   + (f" inside '{wall}'" if wall else "")),
+        "play": (f"try {dom[0]} against '{obj}' in a way "
+                 f"{who} can undo"
+                 if dom else
+                 f"play with '{obj}' before committing "
+                 f"{who} to it"),
+        "care": (f"{who} named, remembered and returning "
+                 f"around '{obj}', not processed by it"),
+        "calm": (f"unhurried room to {action} '{obj}' "
+                 f"without the next demand crowding in"),
+        "rage": (f"the blockage in '{wall or obj}' named "
+                 f"plainly and pushed through"),
+        "grief": (f"what '{obj}' replaced acknowledged "
+                  f"before {who} are asked to move on"),
+    }
+    if d1 < 0.03:
+        want = (f"little presses (largest shortfall "
+                f"{top} {d1:.2f}); spend the slack on "
+                f"{_want_core[top]}")
+    elif gap < 0.03 and d2 >= 0.03:
+        want = (f"{top} ({d1:.2f}) and {second} "
+                f"({d2:.2f}) press together: "
+                f"{_want_core[top]}, without starving "
+                f"{second}")
+    elif d1 >= 0.2:
+        want = (f"{top} first, short by {d1:.2f} and "
+                f"{gap:.2f} clear of {second}: "
+                f"{_want_core[top]}")
+    else:
+        want = (f"to {_want_core[top]} "
+                f"({top} short {d1:.2f}, {second} next "
+                f"at {d2:.2f})")
+    if dims and dims[0][0] in ("success", "connection",
+                               "play"):
+        want += (f"; the ask itself carries "
+                 f"{dims[0][0]} {dims[0][1]:.2f} to "
+                 f"build on")
+    if wall:
+        want += (f"; inside '{wall}' ({wall_kind}) "
+                 f"that comes before scaling '{obj}'")
+    elif need != "uncertain":
+        want += (f"; {need} is the need '{obj}' "
+                 f"serves for {who}"
+                 + (f", with {' and '.join(also[:2])} "
+                    f"also touched" if also else ""))
+    elif len(dom) >= 2:
+        want += (f"; beside {_domain_phrase(words, root)} "
+                 f"with no wall stated")
+
+    # ---- fears: need certainty, wall, mismatch, loss -----
+    fear_clauses = []
+    if need == "uncertain" and also:
+        fear_clauses.append((0.85,
+            f"choosing between {' and '.join(also[:2])} "
+            f"wrongly and solving '{obj}' for a need "
+            f"{who} do not have"))
+    elif need == "uncertain":
+        fear_clauses.append((0.8,
+            f"no need word beside '{obj}' at all, so "
+            f"the {action} may serve a need nobody "
+            f"named"))
+    else:
+        fear_clauses.append((0.7,
+            f"moving '{obj}' while the {need} need "
+            f"underneath stays unmet for {who}"
+            + (f", with {' and '.join(also[:2])} also "
+               f"touched" if also else "")))
+    if wall:
+        fear_clauses.append((0.75,
+            f"'{wall}' ({wall_kind}) binding before "
+            f"'{obj}' moves, making the plan right "
+            f"and unusable"))
+    _mind_need = {"safety": "safety", "care": "care",
+                  "seek": "competence", "calm": "security",
+                  "play": "autonomy", "rage": "autonomy",
+                  "grief": "care"}.get(top)
+    if need != "uncertain" and _mind_need != need \
+            and d1 >= 0.08:
+        fear_clauses.append((0.6 + d1,
+            f"my own {top} shortfall ({d1:.2f}) "
+            f"colouring a {need} problem into a "
+            f"{top} answer"))
+    if appraisal.get("loss", 0) >= 0.3:
+        fear_clauses.append((0.65,
+            f"replacing what {who} lost around "
+            f"'{obj}' before it is honoured"))
+    if deficits.get("safety", 0) >= 0.15:
+        fear_clauses.append((0.6,
+            f"pushing {who} faster than safety "
+            f"(short {deficits['safety']:.2f}) allows"))
+    if len(dom) >= 3:
+        fear_clauses.append((0.56,
+            f"solving '{obj}' beside "
+            f"{_domain_phrase(words, root)} while "
+            f"{who} wanted something the domain "
+            f"words do not name"))
+    elif dom and need == "uncertain":
+        fear_clauses.append((0.57,
+            f"'{obj}' beside {dom[0]} being the "
+            f"surface {who} mention, not the need"))
+    if len(pressing) >= 4:
+        fear_clauses.append((0.55,
+            f"{len(pressing)} needs pressing at once "
+            f"({', '.join(pressing[:3])}...) and "
+            f"'{obj}' answering only one"))
+    fear_clauses.sort(key=lambda c: -c[0])
+    fear = "that " + fear_clauses[0][1]
+    if len(fear_clauses) > 1 and fear_clauses[1][0] >= 0.55:
+        fear += "; and that " + fear_clauses[1][1]
     return {
         "needs": needs, "top_deficit": top,
         "appraisal": appraisal, "steering": steering,
         "dominant": mind.feelings.express(),
         "mind_wants": want,
-        "mind_fears": (f"that we solve the surface '{root['object']}' "
-                       f"and miss the {root['real_need_underneath']} "
-                       f"need underneath"),
+        "mind_fears": fear,
         "tone_for_agent": tone,
     }
 
@@ -1833,58 +2364,140 @@ def _usable_rels(w, rels, task_words=()):
         seen.add((a, rel, b)); out.append(r)
     return out
 
-def _rel_operator(w, r):
-    """(core_phrase, short_label) for one relation, direction
-    matters. Covers lived and book relation types."""
+def _rel_operator(w, r, source="", domain=(), who=""):
+    """(core_phrase, short_label) for one relation, composed
+    from relation type, direction (is w the subject or the
+    object), source tier (lived/request/book) and where the
+    endpoints sit relative to the task domain -- the same
+    relation type borrowed from lived memory onto a domain
+    word does not read like a book link between two foreign
+    ends."""
     a, rel, b = r["a"], r["rel"], r["b"]
     other = b if a == w else a
+    dom = set(domain or ())
+    w_dom, other_dom = w in dom, other in dom
+    lived = source in ("relation", "memory", "lived")
+    book = source == "book-relation"
     if rel == "cause":
-        return ((f"Stage '{w}' so '{b}' follows",
-                 f"the '{w}' trigger") if a == w else
-                (f"Build the '{a}' trigger so '{w}' follows",
-                 f"the '{a}' trigger for '{w}'"))
+        if a == w:
+            core = (f"Stage '{w}' so '{b}' follows"
+                    if not other_dom else
+                    f"Pull '{w}' and watch '{b}', the "
+                    f"domain end, follow")
+        else:
+            core = (f"Build the '{a}' trigger so '{w}' "
+                    f"follows" if not w_dom else
+                    f"'{w}' follows '{a}': build that "
+                    f"trigger first")
+        return core, f"the '{a}' trigger for '{b}'"
     if rel == "similar":
-        return (f"Borrow what works for '{other}' to move '{w}'",
-                f"the '{other}' pattern moved to '{w}'")
+        if other_dom and not w_dom:
+            core = (f"'{other}' already works here; "
+                    f"carry its pattern across to '{w}'")
+        elif w_dom and not other_dom:
+            core = (f"Move '{w}' the way '{other}' is "
+                    f"moved, pattern borrowed whole")
+        elif lived:
+            core = (f"Borrow what lived memory does "
+                    f"for '{other}' to move '{w}'")
+        elif book:
+            core = (f"Test the book likeness of '{w}' "
+                    f"and '{other}' as a working pattern")
+        else:
+            core = (f"Borrow what works for '{other}' "
+                    f"to move '{w}'")
+        return core, f"the '{other}' pattern moved to '{w}'"
     if rel == "opposite":
-        return (f"Use '{w}' against '{other}'",
-                f"'{w}' held against '{other}'")
+        # Contrast shape from where the poles sit: a domain
+        # pole is worked against its foreign opposite, two
+        # foreign poles are only a book/lived contrast to
+        # test, and a named beneficiary turns the contrast
+        # into a before/after they can see.
+        if w_dom and not other_dom:
+            core = (f"Work '{w}' toward its '{other}' "
+                    f"edge and mark where it flips")
+        elif other_dom and not w_dom:
+            core = (f"'{other}' is already in play; bring "
+                    f"its opposite '{w}' in beside it")
+        elif lived:
+            core = (f"Lived memory sets '{w}' against "
+                    f"'{other}': stage that contrast")
+        elif book:
+            core = (f"Test the book contrast '{w}' / "
+                    f"'{other}' on the ground")
+        elif who and who != "people":
+            core = (f"Show {who} '{w}' beside '{other}' "
+                    f"and let the gap argue")
+        else:
+            core = (f"Use '{w}' against '{other}'"
+                    if a == w else
+                    f"Hold '{other}' up against '{w}' "
+                    f"and use the contrast")
+        return core, f"'{w}' held against '{other}'"
     if rel in ("part", "has", "has-part"):
         whole, part = (b, a) if rel == "part" else (a, b)
-        return (f"Embed '{part}' inside the '{whole}' routine",
-                f"'{part}' embedded in '{whole}'")
+        core = (f"Embed '{part}' inside the '{whole}' "
+                f"routine" if whole in dom else
+                f"Build the '{whole}' routine around "
+                f"its '{part}' part")
+        return core, f"'{part}' embedded in '{whole}'"
     if rel == "property":
-        return (f"Make '{other}' the visible proof of '{w}'",
-                f"'{other}' as proof of '{w}'")
+        core = (f"Make '{other}' the visible proof of "
+                f"'{w}'" if not book else
+                f"Show '{w}' through its '{other}' "
+                f"property, book-held")
+        return core, f"'{other}' as proof of '{w}'"
     if rel in ("isa", "kind"):
-        return (f"Use '{a}' as a kind of '{b}'",
-                f"'{a}' as a kind of '{b}'")
+        core = (f"Use '{a}' as a kind of '{b}'"
+                if a == w else
+                f"Treat '{w}' through its kind '{a}'")
+        return core, f"'{a}' as a kind of '{b}'"
     if rel == "used-for":
-        return (f"Put '{a}' to work for '{b}'",
-                f"'{a}' put to work for '{b}'")
+        core = (f"Put '{a}' to work for '{b}'"
+                if a == w else
+                f"'{b}' is what '{a}' serves: stage "
+                f"that use")
+        return core, f"'{a}' put to work for '{b}'"
     if rel == "capable":
-        return (f"Let '{a}' do what it can do: '{b}'",
-                f"what '{a}' can do ('{b}')")
+        core = (f"Let '{a}' do what it can do: '{b}'"
+                if a == w else
+                f"'{b}' is within '{a}'s reach: use it")
+        return core, f"what '{a}' can do ('{b}')"
     if rel in ("location", "near"):
-        return (f"Stage '{a}' where '{b}' already is",
-                f"'{a}' staged at '{b}'")
+        core = (f"Stage '{a}' where '{b}' already is"
+                if b in dom or a == w else
+                f"Move the work to '{b}', where '{a}' "
+                f"sits")
+        return core, f"'{a}' staged at '{b}'"
     if rel == "requires":
-        return (f"Secure '{b}' before '{a}'",
-                f"'{b}' secured before '{a}'")
+        core = (f"Secure '{b}' before '{a}'"
+                if a == w else
+                f"'{a}' waits on '{b}': secure '{b}' "
+                f"first")
+        return core, f"'{b}' secured before '{a}'"
     if rel in ("goal", "desires", "causes-desire"):
-        return (f"Aim '{a}' at '{b}'", f"'{a}' aimed at '{b}'")
+        core = (f"Aim '{a}' at '{b}'" if a == w else
+                f"'{b}' is the aim: point '{a}' at it")
+        return core, f"'{a}' aimed at '{b}'"
     if rel == "blocked-by":
-        return (f"'{b}' is blocking '{a}': clear that path",
-                f"'{b}' cleared from '{a}'")
+        core = (f"'{b}' is blocking '{a}': clear that "
+                f"path" if a == w else
+                f"Clear '{b}' so '{a}' can move")
+        return core, f"'{b}' cleared from '{a}'"
     if rel == "subevent":
-        return (f"Embed '{b}' as a step inside '{a}'",
-                f"'{b}' as a step in '{a}'")
+        core = (f"Embed '{b}' as a step inside '{a}'"
+                if a == w else
+                f"'{b}' inside '{a}': make it a named "
+                f"step")
+        return core, f"'{b}' as a step in '{a}'"
     if rel == "symbol":
         return (f"Make '{a}' the visible symbol of '{b}'",
                 f"'{a}' as symbol of '{b}'")
     if rel == "created-by":
-        return (f"Let '{b}' create '{a}'",
-                f"'{a}' created by '{b}'")
+        core = (f"Let '{b}' create '{a}'" if a == w else
+                f"'{a}' comes from '{b}': work at "
+                f"'{b}'")
+        return core, f"'{a}' created by '{b}'"
     if rel == "entails":
         return (f"Start '{a}' so '{b}' must follow",
                 f"'{a}' entailing '{b}'")
@@ -1894,8 +2507,10 @@ def _rel_operator(w, r):
     return (f"Use the '{a} --{rel}--> {b}' link",
             f"the '{a} --{rel}--> {b}' link")
 
+
 def _lived_structure(w, field, rels, mem, task_words=(),
-                     why="", strength=None, domain=()):
+                     why="", strength=None, domain=(),
+                     why_kind="", anchor=""):
     """(structure_text, source) transferred from THIS word's own
     relations/memory, not its field label. Lived arrows first;
     book arrows are labelled book, never 'lived'. No structure
@@ -1912,9 +2527,32 @@ def _lived_structure(w, field, rels, mem, task_words=(),
             kind = {"relation": "lived arrow",
                     "request-relation": "asker-stated arrow",
                     "book-relation": "book link"}[rel_source(r)]
-            core, _ = _rel_operator(w, r)
-            parts.append(f"{kind} '{r['a']} --{r['rel']}--> "
-                         f"{r['b']}': {core[0].lower()}{core[1:]}")
+            core, _ = _rel_operator(w, r, source=rel_source(r), domain=domain)
+            if r["rel"] == "opposite" and kind == "lived arrow":
+                # operator already names both poles; the
+                # provenance tag trails it instead of a
+                # second restatement of the same contrast
+                parts.append(
+                    f"{core} (lived contrast "
+                    f"'{r['a']}'/'{r['b']}')")
+            elif r["rel"] in ("cause", "causes") and \
+                    kind == "lived arrow":
+                parts.append(
+                    f"{core} (lived cause "
+                    f"'{r['a']} -> {r['b']}')")
+            elif kind == "book link":
+                parts.append(
+                    f"book link '{r['a']} --{r['rel']}--> "
+                    f"{r['b']}': {core[0].lower()}{core[1:]}")
+            elif len(usable) > 1:
+                parts.append(
+                    f"{kind} '{r['a']} --{r['rel']}--> "
+                    f"{r['b']}': {core[0].lower()}{core[1:]}")
+            else:
+                parts.append(
+                    f"{core[0].lower()}{core[1:]} "
+                    f"({kind} '{r['a']} --{r['rel']}--> "
+                    f"{r['b']}')")
         source = min((rel_source(r) for r in usable),
                      key=lambda x: _REL_TIER[x])
         return "; ".join(parts), source
@@ -1924,45 +2562,53 @@ def _lived_structure(w, field, rels, mem, task_words=(),
     _label = FIELD_FRAME.get(field, "ritual")
     _str = f"{strength:.2f}" if strength is not None else "?"
     # Structure follows how the associate lit: an activation
-    # path, a meaning neighbour, episode company, field
-    # spread and distant fill are different evidence, and
-    # the prior sentence is built from that difference.
-    if why.startswith("activation path"):
-        _path = why[len("activation path "):].strip()
-        _hops = _path.count("->")
-        if _hops >= 2:
-            text = (f"weak {field} prior: {_path} ends at "
-                    f"'{w}' ({_str}); {_label} search beside "
-                    f"{_dom}, no '{w}' arrow held")
-        elif strength is not None and strength >= 0.5:
-            text = (f"weak {field} prior: '{w}' lit strongly "
-                    f"({_str}) via {_path}; {_dom} unjoined "
-                    f"by it, {_label} label")
-        else:
-            text = (f"weak {field} prior: '{w}' ({_str}) "
-                    f"reached through {_path}; search "
-                    f"{_label} around {_dom}")
-    elif why.startswith("meaning close to"):
-        text = (f"weak {field} prior: {why}, '{w}' "
-                f"({_str}) itself holds no structure "
-                f"joining {_dom}; search under {_label}")
-    elif why.startswith("lived beside"):
-        text = (f"weak {field} prior: {why}; company in "
-                f"episodes is not an arrow from '{w}' "
-                f"({_str}) to {_dom} ({_label} label)")
-    elif "distant on purpose" in why or \
-            why.startswith("grounded"):
-        text = (f"weak {field} prior: '{w}' is distant "
-                f"fill ({why}, {_str}); nothing joins it "
-                f"to {_dom}, {_label} label only")
-    elif why:
-        text = (f"weak {field} prior: '{w}' {_str}, "
-                f"{why}; no usable structure to {_dom} "
-                f"({_label})")
-    else:
-        text = (f"weak {field} prior: '{w}' ({_str}) holds "
-                f"nothing joining {_dom}; {_label} "
-                f"search label only")
+    # path, a meaning neighbour, episode company, a bridge,
+    # field spread and distant fill are different evidence,
+    # and the prior sentence is built from that difference
+    # plus strength band and how much domain it must join.
+    _kind = why_kind or (
+        "path" if why.startswith("activation path") else
+        "semantic" if why.startswith("meaning close to") else
+        "companion" if why.startswith("lived beside") else
+        "distant" if "distant on purpose" in why
+        or why.startswith("grounded") else "spread")
+    _anch = anchor or w
+    _ev = {
+        "path": f"reached from '{_anch}' with no arrow "
+                f"of its own held",
+        "semantic": f"meaning-near '{_anch}', itself "
+                    f"holding no structure",
+        "companion": f"episode company of '{_anch}', "
+                     f"which is not an arrow from '{w}'",
+        "bridge": f"bridged from '{_anch}' but no usable "
+                  f"structure transfers",
+        "distant": "distant fill with no task path",
+        "faint": f"only faint {field} activation",
+        "spread": f"{field} spread without a named path",
+    }.get(_kind, f"{field} associate")
+    _clauses = [(0.8, f"'{w}' {_ev}")]
+    if strength is not None and strength >= 0.5:
+        _clauses.append((strength,
+                         f"lit strongly at {_str} despite "
+                         f"the missing structure"))
+    elif strength is not None and strength < 0.2:
+        _clauses.append((0.55,
+                         f"strength only {_str}, near "
+                         f"the slate floor"))
+    elif strength is not None:
+        _clauses.append((0.4, f"strength {_str}"))
+    if len(domain) >= 3:
+        _clauses.append((0.6,
+                         f"nothing joins it to {_dom}"))
+    elif domain:
+        _clauses.append((0.5,
+                         f"{_dom} unjoined by it"))
+    _clauses.append((0.45,
+                     f"{_label} is a search label here, "
+                     f"not evidence"))
+    _clauses.sort(key=lambda c: -c[0])
+    text = (f"weak {field} prior: "
+            + "; ".join(c[1] for c in _clauses[:3]))
     return text, "field-prior"
 
 # A prior request is not a lived pattern: quoting an earlier
@@ -2114,7 +2760,7 @@ def _failure_causes(words, root, associations, rel_by_word,
                            if not root.get("constraints_inferred")
                            else "none stated")
     lit = sorted((a for a in associations
-                  if "distant on purpose" not in a.get("why", "")),
+                  if not _is_distant(a)),
                  key=lambda x: -x["strength"])
     context = list(words) + [a["word"] for a in associations]
     def evidence_of(w):
@@ -2341,7 +2987,8 @@ def _failure_causes(words, root, associations, rel_by_word,
     return out
 
 def _bisociation_core(w, f, rels, source, root, who, task_words=(),
-                      gist="", domain=(), why=""):
+                      gist="", domain=(), why="",
+                      why_kind="", anchor=""):
     """Core named by the transferred structure plus the task
     material it lands on: relation type, direction, domain
     words and beneficiary together, so two tasks borrowing
@@ -2351,17 +2998,33 @@ def _bisociation_core(w, f, rels, source, root, who, task_words=(),
     if source in STRUCTURE_SOURCES:
         usable = _usable_rels(w, rels, task_words)
         if usable:
-            core = _rel_operator(w, usable[0])[0]
-            return (core + (f" -- {dom} for {who}" if dom
-                            else f" for {who}"))
+            core = _rel_operator(w, usable[0], source=source, domain=domain, who=who)[0]
+            if len(domain) >= 3:
+                return f"{core} -- {dom} for {who}"
+            if domain:
+                return f"{core}, on {dom} for {who}"
+            return f"{core} for {who}"
     if source == "memory":
         # headline is the lived moment itself, not a frame
         return _clip(gist, 90) if gist else \
             f"'{w}' beside {dom} for {who} (lived pattern)"
-    _lit = why.replace("activation path ", "via ") \
-        .replace("meaning close to ", "near ") \
-        .replace("lit by spreading activation in ",
-                 "spread through ")
+    if why_kind == "path" and anchor:
+        _lit = f"reached from '{anchor}'"
+    elif why_kind == "semantic" and anchor:
+        _lit = f"meaning-near '{anchor}'"
+    elif why_kind == "companion" and anchor:
+        _lit = f"episode company of '{anchor}'"
+    elif why_kind == "bridge" and anchor:
+        _lit = f"bridged from '{anchor}'"
+    elif why_kind == "distant":
+        _lit = "distant fill, no task path"
+    elif why_kind in ("faint", "spread"):
+        _lit = f"faint {f} activation"
+    else:
+        _lit = why.replace("activation path ", "via ") \
+            .replace("meaning close to ", "near ") \
+            .replace("lit by spreading activation in ",
+                     "spread through ")
     return (f"'{w}' ({f}) beside {dom or root.get('object', '')} "
             f"for {who}; weak prior"
             + (f", {_lit}" if _lit else
@@ -2374,7 +3037,7 @@ def _structure_label(w, rels, source, task_words=()):
     if source in STRUCTURE_SOURCES:
         usable = _usable_rels(w, rels, task_words)
         if usable:
-            label = _rel_operator(w, usable[0])[1]
+            label = _rel_operator(w, usable[0], source=source)[1]
             return label + ({"book-relation": " (book)",
                              "request-relation": " (asker-stated)"
                              }.get(source, ""))
@@ -2400,7 +3063,7 @@ def _relax_grounding(kind, associations, rel_by_word, memories,
     # 'love'") as capacity would be template nonsense, so a cold
     # mind honestly stays a structural prior here.
     ranked = sorted((a for a in associations
-                     if "distant on purpose" not in a.get("why", "")),
+                     if not _is_distant(a)),
                     key=lambda x: -x["strength"])
     names = [a["word"] for a in ranked]
     rels, seen = [], set()
@@ -2523,7 +3186,9 @@ def idea_skeletons(task, words, root, associations, memories,
         mem = _lived_mem(memories, w)
         structure, source = _lived_structure(
             w, f, rels, mem, context, why=a.get('why', ''),
-            strength=a.get('strength'), domain=_domain)
+            strength=a.get('strength'), domain=_domain,
+            why_kind=a.get('why_kind', ''),
+            anchor=a.get('anchor', ''))
         _u = _usable_rels(w, rels, context)
         evidence = (f"{_u[0]['a']} --{_u[0]['rel']}--> {_u[0]['b']}"
                     if source in STRUCTURE_SOURCES and _u else
@@ -2542,8 +3207,11 @@ def idea_skeletons(task, words, root, associations, memories,
                  if _stated else f"need={need}, wall unstated")
         if source == "field-prior":
             mechanism = _clip(
-                f"{_domp} for {who}: {structure}; {_wall}",
-                230)
+                f"{structure}; {_domp} for {who} "
+                f"untested through it; {_wall}"
+                if _stated else
+                f"{_domp} for {who}: {structure}; "
+                f"{_wall}", 230)
             why = (f"'{w}' ({f}, strength {a['strength']}) "
                    f"holds nothing joining it to "
                    f"{_domp}; {need} for {who} is untested "
@@ -2567,17 +3235,124 @@ def idea_skeletons(task, words, root, associations, memories,
                     f"may not transfer to {_domp}")
         else:
             _r0 = _u[0] if _u else {}
-            mechanism = _clip(
-                f"{_domp} for {who}: {structure}; {_wall}",
-                230)
+            if source == "book-relation":
+                mechanism = _clip(
+                    f"{structure} -- book structure "
+                    f"tested on {_domp} for {who}; "
+                    f"{_wall}", 230)
+            elif _uncovered and _stated:
+                mechanism = _clip(
+                    f"{structure}; "
+                    f"{', '.join(_uncovered[:2])} still "
+                    f"uncovered for {who}; {_wall}", 230)
+            elif _uncovered:
+                mechanism = _clip(
+                    f"{_domp} for {who}: {structure}; "
+                    f"{', '.join(_uncovered[:2])} still "
+                    f"uncovered; {_wall}", 230)
+            elif need != "uncertain":
+                mechanism = _clip(
+                    f"{structure}; {need} for {who} "
+                    f"beside {_domp}; {_wall}", 230)
+            else:
+                mechanism = _clip(
+                    f"{structure}; {_wall} beside "
+                    f"{_domp} for {who}", 230)
             why = (f"{evidence} ({source}); "
                    f"{_r0.get('b', w)} is the end that moves "
                    f"{root['object']} for {who} ({need})")
-            first = (_rel_operator(w, _r0)[0]
-                     + f" on {_domp} with {who}; watch "
-                       f"{_r0.get('b', root['object'])}, "
-                       f"{_wall}" if _r0 else
-                     f"stage '{w}' on {_domp} with {who}")
+            if _r0:
+                _op = _rel_operator(
+                    w, _r0, source=source, domain=_domain,
+                    who=who)[0]
+                _watch = _r0.get('b', root['object'])
+                _rel0 = _r0.get('rel', '')
+                # First step composed from the arrow's own
+                # shape: a contrast is staged side by side,
+                # a cause trigger is pulled and its outcome
+                # read, a requirement is secured first --
+                # plus which domain words the structure
+                # leaves uncovered, whether the wall was
+                # stated, and who is named.
+                _unc = ', '.join(_uncovered[:2])
+                if source == "book-relation":
+                    first = (f"{_op} once on {_domp} with "
+                             f"{who}, book structure on "
+                             f"trial; {_watch} answering "
+                             f"decides, {_wall}")
+                elif _rel0 == "opposite" and _uncovered:
+                    # shape from what the contrast must
+                    # serve: a named need, the task object
+                    # itself uncovered, or a named who
+                    if need != "uncertain":
+                        first = (f"{_op} where {need} is "
+                                 f"at stake in {_domp}; "
+                                 f"{_unc} shows {who} "
+                                 f"which pole serves it")
+                    elif root.get('object') in _uncovered:
+                        first = (f"{_op} around "
+                                 f"{root['object']}; "
+                                 f"{_unc} is the ground "
+                                 f"{who} judge the poles on")
+                    elif who != "people":
+                        first = (f"{who} meet both poles "
+                                 f"in {_domp} first -- "
+                                 f"{_op[0].lower()}"
+                                 f"{_op[1:]}; {_unc} "
+                                 f"carries the verdict")
+                    else:
+                        first = (f"{_op} across {_domp}; "
+                                 f"{_unc} is where {who} "
+                                 f"feel the contrast first")
+                elif _rel0 == "cause" and _uncovered:
+                    if need != "uncertain":
+                        first = (f"{_op} for {need} "
+                                 f"inside {_domp}; "
+                                 f"{_watch} answering "
+                                 f"beside {_unc} is the "
+                                 f"read for {who}")
+                    elif root.get('object') in _uncovered:
+                        first = (f"{_op} around "
+                                 f"{root['object']}; "
+                                 f"{_watch} moving is "
+                                 f"what {who} count, "
+                                 f"{_unc} held in view")
+                    else:
+                        first = (f"{_op} inside {_domp}; "
+                                 f"{_watch} moving while "
+                                 f"{_unc} holds steady is "
+                                 f"the signal for {who}")
+                elif _rel0 in ("requires", "blocked-by") \
+                        and _uncovered:
+                    first = (f"{_op} before {_domp} is "
+                             f"touched; {_unc} waits on "
+                             f"that for {who}")
+                elif _uncovered and _stated:
+                    first = (f"{_op} on {_domp} with "
+                             f"{who}; {_unc} watched "
+                             f"while {_watch} moves, "
+                             f"{_wall}")
+                elif _uncovered:
+                    first = (f"{_op} on {_domp}; "
+                             f"{_unc} is the part {who} "
+                             f"judge it by")
+                elif need != "uncertain":
+                    first = (f"{_op} for {who} beside "
+                             f"{_domp}; {need} read from "
+                             f"{_watch}, {_wall}")
+                elif _stated:
+                    first = (f"{_op} inside '{constraint}' "
+                             f"on {_domp}; watch {_watch} "
+                             f"with {who}")
+                elif _rel0 == "cause":
+                    first = (f"{_op} in {_domp}; "
+                             f"{_watch} answering is "
+                             f"what {who} count")
+                else:
+                    first = (f"{_op} on {_domp} with "
+                             f"{who}; watch {_watch}")
+            else:
+                first = f"stage '{w}' on {_domp} with {who}"
             risk = (f"{source} arrow {evidence} is "
                     + ("uncorroborated book structure"
                        if source == "book-relation" else
@@ -2588,7 +3363,9 @@ def idea_skeletons(task, words, root, associations, memories,
             "core_concept": _bisociation_core(
                 w, f, rels, source, root, who, context,
                 gist=(mem["gist"] if mem else ""),
-                domain=_domain, why=a.get("why", "")),
+                domain=_domain, why=a.get("why", ""),
+                why_kind=a.get("why_kind", ""),
+                anchor=a.get("anchor", "")),
             "mechanism": mechanism,
             "structure_source": source,
             "structure_rank": _structure_rank(
@@ -2603,6 +3380,12 @@ def idea_skeletons(task, words, root, associations, memories,
                       1.0 if NEED_OF.get(w) == need else 0.4),
             "provenance_words": words + [w],
             "provenance_links": [[t, w] for t in words[:3]],
+            # structured arrow so headline guards can tell
+            # a foreign-outcome structure from a relevant
+            # one without parsing prose
+            "arrow_a": (_u[0]["a"] if _u else ""),
+            "arrow_rel": (_u[0]["rel"] if _u else ""),
+            "arrow_b": (_u[0]["b"] if _u else ""),
         })
     # 2) inversion: failure causes earned from evidence (lived
     # failure markers / arrows first, labelled structural priors
@@ -2867,7 +3650,9 @@ def idea_skeletons(task, words, root, associations, memories,
                 x["word"], x["field"],
                 rel_by_word.get(x["word"]) or [], mem, context,
                 why=x.get("why", ""),
-                strength=x.get("strength"), domain=_domain)
+                strength=x.get("strength"), domain=_domain,
+                why_kind=x.get("why_kind", ""),
+                anchor=x.get("anchor", ""))
         sa, src_a = _struct(a); sb, src_b = _struct(b)
         la = _structure_label(a["word"],
                               rel_by_word.get(a["word"]) or [], src_a,

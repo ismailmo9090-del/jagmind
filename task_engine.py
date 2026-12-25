@@ -28,6 +28,30 @@ def _timed(fn, seconds, default=None):
     except Exception:
         return default
 
+def _evidence_why(clauses, fact, task_overlap, overlap):
+    """Case why from its scored signals, strongest first,
+    plus source/strength/endpoint facts that are true of
+    this case -- clause set and order follow the evidence."""
+    parts = sorted(clauses, key=lambda c: -c[0])
+    out = [c[1] for c in parts[:3]]
+    src = fact.get("source") or ""
+    if src in ("lived", "sensed", "observed", "bench"):
+        out.append(f"{src} memory")
+    elif src:
+        out.append(f"from {src}, not lived")
+    if fact.get("rel") and fact.get("subject"):
+        out.append(f"about '{fact['subject']}' "
+                   f"--{fact['rel']}--> "
+                   f"'{fact.get('object')}'")
+    if not out:
+        out.append("shares "
+                   + (", ".join(sorted(task_overlap)[:3])
+                      or ", ".join(sorted(overlap)[:3])
+                      or "no task word")
+                   + " with the task")
+    return "; ".join(out)
+
+
 def build_evidence(store, task, words, root, associations, rels,
                    suppress=(), neighbour_words=()):
     """Evidence, not templated ideas: whole facts, structural
@@ -120,22 +144,34 @@ def build_evidence(store, task, words, root, associations, rels,
                        for w in _fact_toks):
                     continue
             score = 0.0
-            why = []
+            # why clauses carry their own score contribution;
+            # the emitted why is ordered by what actually
+            # carried this case in, and names the shared
+            # words/walls/mechanisms themselves -- not one
+            # label per signal pasted in fixed order.
+            why = []  # (contribution, clause)
             if f.get("goal") and f["goal"] == sig["goal"] \
                     and sig["goal"] != "open":
-                score += 2.0; why.append("same goal shape")
+                score += 2.0
+                why.append((2.0, f"both are {sig['goal']} "
+                            f"problems"))
             shared_k = set((f.get("constraints") or "")
                            .split(",")) & _sig_kinds
             if shared_k:
                 score += 1.5 * len(shared_k)
-                why.append("same walls: " + ",".join(
-                    sorted(shared_k)))
+                why.append((1.5 * len(shared_k),
+                            "shared wall"
+                            + ("s " if len(shared_k) > 1
+                               else " ")
+                            + " and ".join(sorted(shared_k))))
             shared_m = set((f.get("mechanism") or "")
                            .split(",")) & _sig_mech
             if shared_m:
                 score += 1.0 * len(shared_m)
-                why.append("same mechanism: " + ",".join(
-                    sorted(shared_m)))
+                why.append((1.0 * len(shared_m),
+                            "mechanism "
+                            + " and ".join(sorted(shared_m))
+                            + " in both"))
             score += 0.15 * len(overlap)
             # A lived fact sharing several of the task's own
             # domain words IS evidence for this task, whatever
@@ -145,8 +181,10 @@ def build_evidence(store, task, words, root, associations, rels,
             # the answer sitting in memory.
             if len(task_overlap) >= 3:
                 score += 2.0
-                why.append("lived fact on task words: "
-                           + ",".join(sorted(task_overlap)[:5]))
+                why.append((2.0, f"{len(task_overlap)} task "
+                            f"words in the fact itself: "
+                            + ", ".join(
+                                sorted(task_overlap)[:5])))
             # a lived causal fact whose words lit up is a case
             # even when goal/constraint signatures differ: the
             # mechanism (cause) is the shared structure. The
@@ -158,8 +196,10 @@ def build_evidence(store, task, words, root, associations, rels,
                                 "solves") \
                     and len(task_overlap) >= 2:
                 score += 1.7
-                why.append("causal mechanism, lit words: "
-                           + ",".join(sorted(task_overlap)[:4]))
+                why.append((1.7, f"{f.get('rel')} fact "
+                            f"touching "
+                            + ", ".join(
+                                sorted(task_overlap)[:4])))
             # One shared word is contact, not a case, unless
             # that word is an endpoint of the fact's own
             # relation (the fact is ABOUT it) or the structure
@@ -187,7 +227,8 @@ def build_evidence(store, task, words, root, associations, rels,
                                  if f.get("rel") else None),
                     "structure_match": round(score, 2),
                     "task_overlap": sorted(task_overlap),
-                    "why": "; ".join(why) or "word overlap",
+                    "why": _evidence_why(
+                        why, f, task_overlap, overlap),
                     "strength": f.get("strength")})
     except Exception:
         cases = []
@@ -294,10 +335,27 @@ def build_evidence(store, task, words, root, associations, rels,
                 _near = set(neighbour_words) | word_set
                 if r["a"] not in _near and r["b"] not in _near:
                     continue
+                _near_a = r["a"] in _near
+                _near_b = r["b"] in _near
+                if _near_a and _near_b:
+                    _maps = (f"both ends already near this "
+                             f"task; the {rel} step between "
+                             f"'{r['a']}' and '{r['b']}' is "
+                             f"the part to test here")
+                elif _near_a:
+                    _maps = (f"'{r['a']}' is task-side; what "
+                             f"plays '{r['b']}'s {rel} role "
+                             f"in this problem is open")
+                elif _near_b:
+                    _maps = (f"'{r['b']}' is task-side; what "
+                             f"stands where '{r['a']}' "
+                             f"stands, {rel}-wise, is open")
+                else:
+                    _maps = (f"same {rel} shape, foreign "
+                             f"ends; only the shape maps")
                 analogies.append({
                     "case": f"{r['a']} --{rel}--> {r['b']}",
-                    "maps_to": (f"a task concept --{rel}--> ? "
-                                "in this problem"),
+                    "maps_to": _maps,
                     "source": "book"})
                 if len(analogies) >= 5:
                     break
@@ -754,39 +812,77 @@ def _verbalise_arrow(a, rel, b):
 
 def _arrow_tail(a, style, obj="", who=""):
     """Supporting-arrow clause composed from the arrow's own
-    endpoints, relation direction and the task object/
-    beneficiary: a prerequisite is checked at its subject, a
-    blocker at the blocking end, a cause at its outcome.
-    No fixed tail sentence is reused across relations."""
+    endpoints, relation direction, and where the task
+    object/beneficiary sit relative to those endpoints:
+    a prerequisite is checked at its subject, a blocker at
+    the blocking end, a cause at its outcome, and a known
+    beneficiary is named only when they are not already an
+    endpoint. No fixed tail is reused across relations."""
     x, rel, y = a["a"], a["rel"], a["b"]
     verb = _verbalise_arrow(x, rel, y)
+    who_known = bool(who) and who != "people"
+    for_who = (f" for {who}" if who_known
+               and who not in (x, y) else "")
     if style == "test":
         if rel == "requires":
-            return (f" {y} {_agree(y, 'needs', 'need')} {x} "
-                    f"first, so {x} is checked before "
-                    f"{obj or y} is judged.")
+            if obj and obj not in (x, y):
+                return (f" {obj} waits on {y}: {x} is "
+                        f"checked first{for_who}.")
+            return (f" {y} {_agree(y, 'needs', 'need')} "
+                    f"{x} first, so {x} is secured before "
+                    f"anything is judged{for_who}.")
         if rel == "blocked-by":
-            return (f" {y} blocks {x}; {obj or x} moves "
-                    f"only once {y} is cleared for "
-                    f"{who or 'the beneficiary'}.")
+            if obj and obj not in (x, y):
+                return (f" {y} blocks {x}, and {obj} "
+                        f"moves only once {y} is cleared"
+                        f"{for_who}.")
+            return (f" Clearing {y} off {x} is the "
+                    f"precondition{for_who}; until then "
+                    f"{x} stays stuck.")
         if rel in ("solves", "intervention"):
-            return (f" {x} moves {y}: {y} changing is the "
-                    f"reading, {obj or y} unchanged is not.")
+            if obj and obj not in (x, y):
+                return (f" {x} moves {y}, and {obj} "
+                        f"changing{for_who} is how it "
+                        f"shows.")
+            return (f" {verb}: {y} changing{for_who} "
+                    f"shows it, {y} unchanged does not.")
         if rel == "prevents":
-            return (f" {x} guards against {y}; {y} starting "
-                    f"means {x} arrived after the moment "
-                    f"that mattered.")
+            return (f" {x} guards against {y}; if {y} "
+                    f"starts anyway{for_who}, {x} arrived "
+                    f"after the moment that mattered.")
         if rel == "created-by":
-            return (f" {y} makes {x}, so {y} is where "
-                    f"{obj or x} is changed, not {x} itself.")
+            if obj and obj not in (x, y):
+                return (f" {y} makes {x}, so {obj} is "
+                        f"changed at {y}{for_who}, not "
+                        f"at {x} itself.")
+            return (f" Change {y}, since {verb}"
+                    f"{for_who}.")
+        if rel in ("cause", "causes"):
+            if obj and obj not in (x, y):
+                return (f" {verb}; {obj} is read after "
+                        f"{y} moves{for_who}.")
+            return (f" {verb}, so {y} is the outcome "
+                    f"to watch{for_who}.")
         return f" {verb}."
-    # problem-side supporting link: the arrow itself, with
-    # its role in this task named by relation type
-    role = {"blocked-by": "blocker", "requires": "prerequisite",
-            "solves": "lever", "intervention": "lever",
-            "prevents": "guard", "cause": "cause",
-            "created-by": "source"}.get(rel, rel)
-    return f" {verb} ({role} beside {obj or x})."
+    # problem-side supporting link: role wording follows
+    # the relation and whether the object is an endpoint
+    if rel == "blocked-by":
+        return (f" {y} is the blocker on {x}"
+                + (f" beside {obj}" if obj
+                   and obj not in (x, y) else "")
+                + f"{for_who}.")
+    if rel == "requires":
+        return (f" {x} cannot start without {y}"
+                f"{for_who}.")
+    if rel in ("solves", "intervention"):
+        return (f" {x} is the lever on {y}{for_who}.")
+    if rel == "prevents":
+        return (f" {x} is the guard against {y}"
+                f"{for_who}.")
+    if rel == "created-by":
+        return f" {y} is where {x} comes from{for_who}."
+    return f" {verb}{for_who}."
+
 
 # Relations that name a lever, a blocker or a prerequisite:
 # acting on one endpoint moves the other. Definitional
@@ -945,7 +1041,9 @@ def _episode_role(clause):
     return "plain"
 
 _SKELETON_META = ("memory:", "lived:", "weak prior",
-                  "nothing joining", "nothing held",
+                  "prior:", "distant fill",
+                  "nothing joins", "nothing joining",
+                  "nothing held",
                   "search label",
                   "borrow idle", "idle capacity",
                   "beside '", "owning past", "ignoring idle",
@@ -1225,47 +1323,134 @@ def _synthesise_idea(words, root, memories, evidence,
     def short(s, n=150):
         return whole_clause((s or "").strip().rstrip("."), n)
 
+    # Action direction, beneficiary known-ness and where
+    # obj/who sit relative to the evidence decide clause
+    # shape below -- the same wall or check on different
+    # task structure does not read as one tail.
+    if action in ("reduce", "stop", "prevent", "avoid",
+                  "cut", "fix"):
+        act_class = "decrease"
+    elif action in ("protect", "save", "keep", "maintain"):
+        act_class = "maintain"
+    elif action in ("learn", "teach", "prepare", "revise",
+                    "improve"):
+        act_class = "learn"
+    elif action in ("grow", "increase", "attract", "earn",
+                    "build", "get", "bring", "help", "sell"):
+        act_class = "grow"
+    else:
+        act_class = "change"
+    who_known = who != "people" or "people" in words
+    for_who = f" for {who}" if who_known else ""
+
     def constraint_tail():
-        # Only a stated wall is named, and the clause is
-        # built from its kind plus the object/beneficiary it
-        # binds -- not one tail per kind pasted everywhere.
+        # Only a stated wall is named; the clause is built
+        # from wall kind x action direction x beneficiary,
+        # so a money wall on a cut task, a deadline on a
+        # learning task and uncertainty beside a named
+        # beneficiary are different constructions.
         if not stated:
             return ""
         if kind == "time":
-            return (f" {obj} for {who} is fitted inside "
-                    f"'{stated}', in that order.")
+            if act_class == "learn":
+                return (f" Inside '{stated}', {who} get "
+                        f"one finished {obj} piece before "
+                        f"the rest is attempted.")
+            if act_class == "decrease":
+                return (f" '{stated}' bounds it: cut "
+                        f"{obj} first{for_who}, refine "
+                        f"after.")
+            return (f" Fit {obj} inside '{stated}'"
+                    f"{for_who} first; scope beyond that "
+                    f"waits.")
         if kind == "uncertainty":
-            return (f" '{stated}' may not hold, so a fallback "
-                    f"for {obj} stands beside the first "
-                    f"version for {who}.")
+            if act_class == "maintain":
+                return (f" '{stated}' may not hold, so "
+                        f"{obj} needs a second way to "
+                        f"hold{for_who}.")
+            return (f" Because '{stated}' may not hold, "
+                    f"a fallback for {obj} stands beside "
+                    f"the first version{for_who}.")
         if kind == "difficulty":
-            return (f" '{stated}' is split until {who} can "
-                    f"start the first piece of {obj}.")
-        return (f" Inside '{stated}', what {who} already "
-                f"have around {obj} is reused before new "
-                f"spending.")
+            if act_class == "learn":
+                return (f" Split '{stated}' until {who} "
+                        f"can start the first {obj} piece "
+                        f"unaided.")
+            return (f" '{stated}' is split into pieces "
+                    f"{who} can finish, hardest core "
+                    f"last, around {obj}.")
+        # resource wall
+        if act_class == "decrease":
+            return (f" Inside '{stated}', cut {obj} "
+                    f"where {who} already pay for it "
+                    f"before buying anything new.")
+        if act_class == "grow":
+            return (f" Inside '{stated}', reuse what "
+                    f"{who} already hold around {obj} "
+                    f"before new spending.")
+        return (f" Within '{stated}', what exists "
+                f"around {obj} is used first{for_who}.")
+
+    def check_clause(subject=None, extra=()):
+        # Falsifier from action direction, the subject
+        # actually moved (obj or an arrow endpoint), the
+        # beneficiary and any stated wall.
+        subj = subject or obj
+        wall_bit = (f" inside '{stated}'"
+                    if kind == "time" and stated else "")
+        if act_class == "decrease":
+            if subj == obj:
+                return (f" {subj} falling{for_who} after "
+                        f"the change, not before it, is "
+                        f"the test{wall_bit}.")
+            return (f" {subj} falling while {obj} is "
+                    f"watched{for_who} shows the cut "
+                    f"landed{wall_bit}.")
+        if act_class == "grow":
+            if who_known:
+                return (f" {who} returning for more "
+                        f"{subj} week to week shows it "
+                        f"worked{wall_bit}.")
+            return (f" {subj} growing week to week, "
+                    f"not one good day, is the signal"
+                    f"{wall_bit}.")
+        if act_class == "learn":
+            return (f" {who} doing the next {subj} step "
+                    f"unaided, a day later, shows it "
+                    f"held{wall_bit}.")
+        if act_class == "maintain":
+            return (f" {subj} still holding{for_who} on "
+                    f"an ordinary day, not a best day, "
+                    f"is the check{wall_bit}.")
+        if subj != obj and who_known and extra:
+            return (f" {who} seeing {subj} move on "
+                    f"{extra[0]} while {obj} stays put "
+                    f"shows it landed{wall_bit}.")
+        if subj != obj and who_known:
+            return (f" {who} seeing {subj} move while "
+                    f"{obj} stays put shows it landed"
+                    f"{wall_bit}.")
+        if subj != obj and len(extra) >= 2:
+            return (f" {subj} moving while "
+                    f"{extra[0]} and {extra[1]} stay "
+                    f"as they are, with {obj} "
+                    f"unchanged, is the signal"
+                    f"{wall_bit}.")
+        if subj != obj and extra:
+            return (f" {subj} moving on {extra[0]} "
+                    f"while {obj} holds still "
+                    f"separates this from noise"
+                    f"{wall_bit}.")
+        if subj != obj:
+            return (f" {subj} moving{for_who} while "
+                    f"{obj} is held steady separates "
+                    f"this from noise{wall_bit}.")
+        return (f" {subj} moving{for_who} while the "
+                f"rest stays put separates this from "
+                f"noise{wall_bit}.")
 
     def goal_check():
-        # Check clause from the action direction and the
-        # object/beneficiary actually named.
-        if action in ("reduce", "stop", "prevent", "avoid",
-                      "cut", "fix", "protect", "save"):
-            return (f" {obj} "
-                    f"{_agree(obj, 'falling', 'falling')} "
-                    f"for {who} is the reading.")
-        if action in ("grow", "increase", "attract", "earn",
-                      "build", "get", "bring"):
-            return (f" {obj} "
-                    f"{_agree(obj, 'growing', 'growing')} "
-                    f"week to week for {who} is the reading.")
-        if action in ("learn", "teach", "prepare", "revise",
-                      "improve"):
-            return (f" {who} doing the next {obj} step "
-                    f"unaided is the reading.")
-        if action in ("keep", "maintain"):
-            return (f" {obj} still holding for {who} on an "
-                    f"ordinary day is the reading.")
-        return ""
+        return check_clause()
 
     lever = next((u for u in picked if u["kind"] == "episode"
                   and u["role"] == "lever"), None)
@@ -1326,6 +1511,27 @@ def _synthesise_idea(words, root, memories, evidence,
                       "without": "without"}.get(
                           problem["parts"][1], "beside")
             text += f" {_bconn.capitalize()} {blocker}."
+        if problem is None and len(episodes) == 1 \
+                and not arrows:
+            # a lone lever episode quoted bare repeats
+            # verbatim across tasks; the check/beneficiary
+            # clause is composed from this task's obj/who
+            _extra = [d for d in domain
+                      if d not in text.lower()
+                      and d not in _GENERIC_DOMAIN]
+            if obj and obj not in text.lower() \
+                    and len(_extra) >= 2:
+                text += (f" {cap(_extra[0])} and "
+                         f"{_extra[1]} are where {who} "
+                         f"meet {obj}; watch those, "
+                         f"not the episode alone.")
+            elif obj and obj not in text.lower():
+                text += check_clause(obj)
+            elif who_known and who not in text.lower():
+                text += (f" {who} returning to {obj} "
+                         f"is how it shows.")
+            else:
+                text += check_clause(obj)
         second = next((u for u in episodes if u is not lever
                        and u is not problem), None)
         if second is not None:
@@ -1351,23 +1557,49 @@ def _synthesise_idea(words, root, memories, evidence,
                    if w not in _GENERIC_DOMAIN
                    and w not in ("water", "food")]
         _watch = " and ".join(_strong[:2]) or obj
-        text = (f"{cap(causes[0])}; {causes[1]}. "
-                f"{cap(_watch)} for {who} is re-read after "
-                f"the earlier cause is addressed.")
+        # two causes: order and re-read clause follow
+        # whether the beneficiary/object sit inside the
+        # cause clauses themselves
+        _who_in = who in " ".join(causes).lower()
+        if _who_in:
+            text = (f"{cap(causes[0])}; {causes[1]}. "
+                    f"{cap(_watch)} is re-read once the "
+                    f"earlier cause is addressed.")
+        elif len(_strong) >= 2:
+            text = (f"{cap(causes[1])} beside "
+                    f"{causes[0]}: address the earlier "
+                    f"cause, then re-read {_watch}"
+                    f"{for_who}.")
+        else:
+            text = (f"{cap(causes[0])}; {causes[1]}. "
+                    f"Fix the earlier cause first, then "
+                    f"watch {obj}{for_who}.")
     elif problem is not None:
         main, conn, sub = problem["parts"]
+        _actor = _actor_of(problem["clause"])
         if conn == "because" and sub:
-            text = (f"{cap(short(sub))} first, before "
-                    f"{short(main)} is treated as the "
-                    f"problem for {who}.")
+            if _actor and _actor != who:
+                text = (f"{cap(short(sub))} first: "
+                        f"{short(main)} is the symptom "
+                        f"{_actor} show, not the problem "
+                        f"to treat{for_who}.")
+            else:
+                text = (f"{cap(short(sub))} first, "
+                        f"before {short(main)} is treated "
+                        f"as the problem{for_who}.")
         elif conn == "when" and sub:
             text = (f"When {short(sub)}, {short(main)}: "
-                    f"that moment is redesigned for {who}, "
-                    f"around {obj}.")
+                    f"redesign that moment around {obj}"
+                    f"{for_who}, not the whole routine.")
         elif conn == "without" and sub:
             text = (f"{cap(short(sub))} supplied first; "
-                    f"{short(main)} follows its absence "
-                    f"for {who}.")
+                    f"{short(main)} follows its absence"
+                    f"{for_who}.")
+        elif conn and sub:
+            text = (f"{cap(short(main))} {conn} "
+                    f"{short(sub)}: change one element "
+                    f"{who} control in that sequence and "
+                    f"watch {obj}.")
         else:
             text = (f"{cap(short(problem['clause']))}. "
                     f"One element {who} control in that "
@@ -1384,42 +1616,137 @@ def _synthesise_idea(words, root, memories, evidence,
         else:
             text = f"{cap(short(u['clause']))}."
         if obj and obj not in text.lower():
-            text += f" {cap(obj)} for {who} is the reading."
+            text += check_clause(obj)
     elif arrows:
+        # Arrow-only headline composed from the arrow's
+        # structure: relation type/direction, action
+        # direction, evidence tier/score, where obj and
+        # who sit relative to the endpoints, extra domain
+        # material, a second arrow's relation and the
+        # stated wall. Lived evidence leads with the
+        # arrow itself; book evidence leads with the move
+        # and cites the arrow after. A generic beneficiary
+        # is not named; a named one is. Clause set, order
+        # and connectives therefore follow this task's
+        # evidence, not one frame per relation.
         a = arrows[0]
         rel, x, y = a["rel"], a["a"], a["b"]
+        # an outcome arrow whose outcome end is foreign
+        # to the task (rain->crops on a shelter/cyclist/
+        # kettle task) is evidence, not an idea: running
+        # it "at full scale" aimed at an unrelated object
+        # is slot-filling, so it does not headline and
+        # the skeleton/hypothesis path decides instead
+        _foreign_outcome = (
+            rel in ("cause", "causes", "solves",
+                    "intervention", "prevents")
+            and y not in domain
+            and obj not in (x, y) and who not in (x, y))
         verb = _verbalise_arrow(x, rel, y)
+        tier = a.get("tier") or 1
+        score = a.get("arrow_score") or 0
+        extra_dom = [d for d in domain
+                     if d not in (x, y, obj, who)
+                     and d not in _GENERIC_DOMAIN][:2]
+        ground_bit = ""
+        if x in grounded and y not in grounded:
+            ground_bit = f", {x} already grounded here"
+        elif y in grounded and x not in grounded:
+            ground_bit = f", {y} already grounded here"
         if rel == "requires":
-            text = (f"{cap(x)} secured before {y} for "
-                    f"{who}: {verb}.")
+            move = (f"secure {y} before {obj} is judged"
+                    if obj not in (x, y) else
+                    f"secure {y} first, since {x} "
+                    f"cannot start without it")
         elif rel == "blocked-by":
-            text = (f"{cap(y)} cleared from {x} for {who}: "
-                    f"{verb}; {obj} is bound by {y} until "
-                    f"then.")
+            move = (f"clear {y} off {x}, which binds "
+                    f"{obj} until then"
+                    if obj not in (x, y) else
+                    f"clear {y} off {x} before anything "
+                    f"else moves")
         elif rel in ("solves", "intervention"):
-            text = (f"{cap(x)} put to work on {y} for "
-                    f"{who}, smallest usable form first: "
-                    f"{verb}.")
+            move = (f"put {x} to work on {y}"
+                    + (", smallest usable form first"
+                       if score < 3.5 or kind == "resource"
+                       else "")
+                    + (f", aimed at {obj}"
+                       if obj not in (x, y) else ""))
         elif rel == "prevents":
-            text = (f"{cap(x)} placed before {y} starts "
-                    f"for {who}: {verb}.")
+            move = f"place {x} before {y} starts"
         elif rel == "created-by":
-            text = (f"{cap(y)} changed, since {verb}; "
-                    f"{obj} for {who} moves through {y}.")
-        elif action in ("reduce", "stop", "prevent",
-                        "avoid", "cut", "fix"):
-            text = (f"{cap(x)} cut where it feeds {y} for "
-                    f"{who}: {verb}.")
+            move = (f"change {y}, where {x} comes from"
+                    + (f", so {obj} moves through {y}"
+                       if obj not in (x, y) else ""))
+        elif rel in ("cause", "causes"):
+            if act_class == "decrease":
+                move = (f"cut {x} where it feeds {y}"
+                        if obj not in (x,) else
+                        f"cut {obj} at the {x} end, "
+                        f"before it reaches {y}")
+            elif act_class == "learn":
+                move = (f"practise the {x} step until "
+                        f"{y} follows without prompting")
+            elif act_class == "maintain":
+                move = (f"hold the {x}-to-{y} link "
+                        f"steady on ordinary days")
+            elif act_class == "grow":
+                move = (f"work the {x}-to-{y} link so "
+                        f"{y} grows"
+                        + (f" and {obj} with it"
+                           if obj not in (x, y) else ""))
+            else:
+                if score >= 4.0 and obj not in (x, y) \
+                        and extra_dom:
+                    move = (f"run {x} toward {y} at "
+                            f"full scale, aimed at "
+                            f"{obj}")
+                elif score >= 4.0 and who_known:
+                    move = (f"work the {x}-to-{y} link "
+                            f"at full scale")
+                elif score >= 4.0:
+                    move = (f"put the {x}-to-{y} link "
+                            f"to work at full scale")
+                elif obj in (x, y):
+                    move = (f"test the {x}-to-{y} link "
+                            f"small, {obj} is the end "
+                            f"that must move")
+                else:
+                    move = (f"test the {x}-to-{y} link "
+                            f"small before scaling it "
+                            f"toward {obj}")
         else:
-            text = (f"{cap(x)} worked on first with {who}: "
-                    f"{verb}; {y} "
-                    f"{_agree(y, 'growing', 'growing')} is "
-                    f"the reading.")
-        if len(arrows) > 1:
-            a2 = arrows[1]
-            text += (f" {_verbalise_arrow(a2['a'], a2['rel'], a2['b']).capitalize()} "
-                     f"bounds it.")
-        text += goal_check()
+            move = f"work through {x} toward {y}"
+        if who_known and who not in (x, y):
+            move += f" with {who}"
+        if extra_dom and len(extra_dom) == 1:
+            move += f", on {extra_dom[0]}"
+        elif len(extra_dom) >= 2 and tier >= 3:
+            move += (f", across {extra_dom[0]} and "
+                     f"{extra_dom[1]}")
+        elif len(extra_dom) >= 2:
+            move += (f", where {extra_dom[0]} meets "
+                     f"{extra_dom[1]}")
+        move += ground_bit
+        evidence = verb
+        if _foreign_outcome:
+            text = ""
+        else:
+            if tier >= 3:
+                text = f"{cap(evidence)}: {move}."
+            elif tier == 2:
+                text = f"{cap(move)}; {evidence}."
+            else:
+                text = f"{cap(move)} ({evidence})."
+            if len(arrows) > 1:
+                a2 = arrows[1]
+                text += _arrow_tail(a2, "test", obj, who)
+            # check subject is the endpoint the action
+            # moves: outcome end for cause/solves,
+            # object otherwise
+            _subj = y if rel in ("cause", "causes",
+                                 "solves",
+                                 "intervention") else obj
+            text += check_clause(_subj, extra=extra_dom)
     if text:
         text += constraint_tail()
         # evidence not already quoted rides after the
@@ -1440,8 +1767,14 @@ def _synthesise_idea(words, root, memories, evidence,
         if len(domain_hits(text)) < 2 and len(domain) >= 2:
             _missing = [d for d in domain
                         if d not in domain_hits(text)][:2]
-            text = text.rstrip(".") + (
-                f", on {' and '.join(_missing)} for {who}.")
+            if len(_missing) == 1:
+                text = text.rstrip(".") + (
+                    f" -- {_missing[0]} is the ground "
+                    f"it has to work on{for_who}.")
+            elif _missing:
+                text = text.rstrip(".") + (
+                    f"; {_missing[0]} and {_missing[1]} "
+                    f"are where {who} meet it.")
         if not text.endswith((".", "?", "!")):
             text += "."
         prov_words = []
@@ -1452,16 +1785,71 @@ def _synthesise_idea(words, root, memories, evidence,
             "sources": [u["source"] for u in picked],
             "facts": [u["text"] for u in picked],
             "words": prov_words}
-    # no actionable fact material: a clean skeleton mechanism
-    # may headline; meta narration about memory may not
+    # no actionable fact material: a clean skeleton may
+    # headline; meta narration about memory may not. The
+    # headline is composed from the skeleton's own method,
+    # source tier, score and parts (core/mechanism/first
+    # step/why), not always core-colon-mechanism: a lived
+    # bisociation leads with its first step, an inversion
+    # with its removal, a book structure cites its
+    # mechanism, a prior names its mechanism alone.
     for sk in skeletons or []:
         mech = whole_clause(sk.get("mechanism", ""), 220)
         core = whole_clause(sk.get("core_concept", ""), 120)
-        cand = f"{core}: {mech}" if core else mech
-        if mech and _skeleton_headline_ok(cand, domain):
-            return cand, {"sources": ["skeleton"],
-                          "facts": [cand],
-                          "words": domain_hits(cand)}
+        first = whole_clause(sk.get("first_step", ""), 160)
+        why = whole_clause(sk.get("why_it_works", ""), 140)
+        method = sk.get("method") or ""
+        source = sk.get("structure_source") or ""
+        score = sk.get("score") or 0
+        # a prior skeleton may headline only in its
+        # original core:mechanism form passing the gate;
+        # variant joins must not smuggle weak-prior meta
+        # narration past _SKELETON_META into a done answer
+        _orig = f"{core}: {mech}" if core else mech
+        if sk.get("arrow_rel") in ("cause", "causes",
+                "solves", "intervention", "prevents") \
+                and sk.get("arrow_b") not in domain \
+                and obj not in (sk.get("arrow_a"),
+                                sk.get("arrow_b")) \
+                and who not in (sk.get("arrow_a"),
+                                sk.get("arrow_b")):
+            continue
+        if source in ("field-prior", "structural-prior",
+                      "") and not _skeleton_headline_ok(
+                          _orig, domain):
+            continue
+        cands = []
+        # core and first step are composed from the same
+        # operator, so joining them verbatim repeats the
+        # move ("Build the X trigger...; Build the X
+        # trigger on ..."): when the first step already
+        # carries the core's operator, it headlines alone
+        # with its own domain/wall/check material.
+        _head = core.split(" -- ")[0].split(", on ")[0]
+        _dup = bool(_head and first
+                    and _head.lower() in first.lower())
+        if method == "inversion" and first:
+            cands.append(first if _dup or not core
+                         else f"{core}. {first}")
+        if source in ("relation", "memory") and first \
+                and score >= 0.45:
+            cands.append(first if _dup or not core
+                         else f"{core}; {first}")
+        if method == "recombination" and why:
+            cands.append(f"{core} -- {why}" if core
+                         else why)
+        if method == "constraint-relax":
+            cands.append(mech)
+            if core and _head.lower() not in mech.lower():
+                cands.append(f"{core}: {mech}")
+        if core and _head.lower() not in mech.lower():
+            cands.append(f"{core}: {mech}")
+        cands.append(mech)
+        for cand in cands:
+            if cand and _skeleton_headline_ok(cand, domain):
+                return cand, {"sources": ["skeleton"],
+                              "facts": [cand],
+                              "words": domain_hits(cand)}
     return "", {"sources": [], "facts": [], "words": []}
 
 
@@ -1771,15 +2159,18 @@ def _hypothesis_idea(words, root, associations, grounded,
         # the slate labels it; a lit associate carries its path
         if (not w or w in (seed_tail or ())
                 or w in _GENERIC_END or strength < 0.20
+                or a.get("why_kind") == "distant"
                 or "distant on purpose" in why
                 or why.startswith("grounded ")):
             continue
         if grounded and w not in grounded:
             continue
         anchor = ""
+        if a.get("anchor") in domain_forms:
+            anchor = domain_forms[a["anchor"]]
         m = _re_h.search(
             r"activation path ([a-z\- >]+?)(?:$| \()", why)
-        if m:
+        if m and not anchor:
             path = [t.strip() for t in m.group(1).split("->")]
             anchor = next((domain_forms[t] for t in path
                            if t in domain_forms), "")
@@ -1921,21 +2312,23 @@ def _hypothesis_idea(words, root, associations, grounded,
                 constraint = str(c)
                 break
     wall = ""
+    wall_kind = ""
     if constraint and _re_h.search(
             r"budget|money|cost|rent|capital|transport|"
             r"spending|buying|adding|deadline|tomorrow|"
             r"tonight|week|month|uncertain|unreliable|"
             r"expensive|rupees|\d", constraint):
         kind = deep_mind.constraint_kind(constraint)
+        wall_kind = kind
         if kind == "time":
-            wall = f", inside {constraint} ({kind})"
+            wall = f", fitted inside {constraint}"
         elif kind == "uncertainty":
             wall = (f", fallback ready if {constraint} "
                     f"does not hold")
         elif constraint.startswith("without"):
             wall = f", {constraint}"
         else:
-            wall = f", within {constraint} ({kind})"
+            wall = f", reusing what exists inside {constraint}"
     persons = by_role.get("person", [])
     role_persons = [e for e in persons
                     if e["word"] in _HYP_ROLE_PERSON]
@@ -1943,18 +2336,14 @@ def _hypothesis_idea(words, root, associations, grounded,
 
     def _add(score, name, text, drivers):
         # A move supplies only its intervention clause (the
-        # method, with slots validated above). The check
-        # sentence and the evidence clause are composed here
-        # from this task's drivers (anchor, field, strength),
-        # measurable, action direction, place and
-        # beneficiary -- so the same move on different
-        # evidence does not share a canned falsifier tail.
+        # method, with slots validated above). Evidence,
+        # check and wall placement are composed here from
+        # this task's drivers (anchor, field relation to
+        # the domain, strength band, driver count), action
+        # direction, measurable type, place, beneficiary
+        # known-ness and wall kind -- so the same move on
+        # different evidence does not share one skeleton.
         drivers = [d for d in drivers if d]
-        _dir = {"decrease": "falling", "grow": "rising",
-                "learn": "unaided", "maintain": "holding",
-                "change": "moving"}[act]
-        _ctx = place_domain or obj
-        _drv = drivers[0]["word"] if drivers else obj
         _reading = (measurable if measurable in _MASS_NOUN
                     or measurable in ("practice", "waiting",
                                       "stock", "waste")
@@ -1962,46 +2351,204 @@ def _hypothesis_idea(words, root, associations, grounded,
                     else _plural(measurable))
         _where = (f"at the {place_domain}" if place_domain
                   else f"beside {obj}")
-        # Check wording follows the action direction: a
-        # decrease is read as a fall, learning as unaided
-        # performance, maintenance as holding -- not one
-        # falsifier frame for every hypothesis.
+        _drv = drivers[0]["word"] if drivers else obj
+        _people_meas = measurable in _HYP_PEOPLE
+        # check shape: action direction x measurable type
+        # x place x beneficiary
         if act == "decrease":
-            check = (f" {measure_verb.capitalize()} "
-                     f"{_reading} {_where} before/after; "
-                     f"falling {_reading} for {who} "
-                     f"validates the {_drv} move.")
+            if _people_meas:
+                check = (f" Fewer {_reading} {_where} "
+                         f"after, counted the same way, "
+                         f"validates the {_drv} move.")
+            elif place_domain:
+                check = (f" {measure_verb.capitalize()} "
+                         f"{_reading} {_where} before "
+                         f"and after; falling {_reading} "
+                         f"for {who} validates it.")
+            else:
+                check = (f" Falling {_reading} for {who}, "
+                         f"measured before/after beside "
+                         f"{obj}, is the test.")
         elif act == "grow":
-            check = (f" Before/after {_reading} {_where}: "
-                     f"rising {_reading} among {who} is "
-                     f"the {_drv} signal.")
+            if _people_meas and who_known:
+                check = (f" {who} returning {_where} "
+                         f"week to week, not one busy "
+                         f"day, is the {_drv} signal.")
+            elif place_domain:
+                check = (f" Before/after {_reading} "
+                         f"{_where}: rising {_reading} "
+                         f"among {who} is the signal.")
+            else:
+                check = (f" Rising {_reading} for {who} "
+                         f"beside {obj}, sustained past "
+                         f"the first week, separates this "
+                         f"from noise.")
         elif act == "learn":
-            check = (f" {who} unaided on {_reading} "
-                     f"{_where}, a day later, is the "
-                     f"{_drv} reading.")
+            if place_domain:
+                check = (f" {who} unaided on {_reading} "
+                         f"{_where}, a day later, is the "
+                         f"{_drv} reading.")
+            else:
+                check = (f" A day later {who} handle "
+                         f"{_reading} without the prompt; "
+                         f"that, not same-day recall, "
+                         f"tests it.")
         elif act == "maintain":
-            check = (f" {_reading.capitalize()} holding "
-                     f"{_where} on ordinary days, for "
-                     f"{who}, tests the {_drv} move.")
+            if place_domain:
+                check = (f" {_reading.capitalize()} "
+                         f"holding {_where} on ordinary "
+                         f"days, for {who}, tests the "
+                         f"{_drv} move.")
+            else:
+                check = (f" {_reading.capitalize()} "
+                         f"still holding for {who} when "
+                         f"nobody is watching {obj} is "
+                         f"the check.")
         else:
-            check = (f" {measure_verb.capitalize()} "
-                     f"{_reading} {_where}; {_reading} "
-                     f"moving for {who} separates the "
-                     f"{_drv} move from noise.")
+            if len(drivers) >= 2:
+                check = (f" {measure_verb.capitalize()} "
+                         f"{_reading} {_where}; "
+                         f"{_reading} moving for {who} "
+                         f"separates the {_drv} move "
+                         f"from noise.")
+            else:
+                check = (f" {_reading.capitalize()} "
+                         f"moving for {who} {_where}, "
+                         f"while the rest stays put, is "
+                         f"the reading.")
+        # wall placement by kind: a deadline leads, an
+        # uncertain wall trails as a fallback sentence, a
+        # resource wall sits between move and check
+        body = text.rstrip(".")
+        wall_sentence = ""
+        if wall and body.endswith(wall):
+            body = body[:-len(wall)]
+            if wall_kind == "time":
+                body = (f"inside {constraint}: "
+                        + body)
+            elif wall_kind == "uncertainty":
+                wall_sentence = (f" If {constraint} does "
+                                 f"not hold, the fallback "
+                                 f"is the same {name} move "
+                                 f"at half scale for "
+                                 f"{who}.")
+            elif wall_kind == "resource":
+                wall_sentence = (f" Inside {constraint}, "
+                                 f"what {who} already "
+                                 f"hold around {obj} is "
+                                 f"reused first.")
+            else:
+                body = body + wall
+        # evidence clause: anchored drivers lead when
+        # strong, trail when faint; field relation to the
+        # task domain is named, second driver joins when
+        # it brings a different field
         anchored = [d for d in drivers if d.get("anchor")]
-        if anchored:
-            d0 = anchored[0]
-            evidence = (f"{d0['word']} lit beside "
-                        f"{d0['anchor']} ({d0['field']}, "
-                        f"{d0['strength']:.2f}); ")
-            text = evidence + text.rstrip(".") + "." + check
-        elif drivers:
+        evidence_lead = ""
+        evidence_tail = ""
+        if drivers:
             d0 = drivers[0]
-            text = (text.rstrip(".")
-                    + f" ({d0['word']}, {d0['field']}, "
-                      f"{d0['strength']:.2f})." + check)
-        else:
-            text = text.rstrip(".") + "." + check
+            # field relation named through the actual
+            # field, the object and the anchor, so two
+            # same-field drivers on different tasks do
+            # not share one evidence parenthesis
+            if d0["field"] in domain_fields:
+                _field_rel = (
+                    f"{d0['field']} ground, same as "
+                    f"{obj}" if d0.get("anchor") == obj
+                    else f"{d0['field']} field beside "
+                         f"{obj}"
+                    if d0["strength"] >= 0.5 else
+                    f"faint {d0['field']} signal "
+                    f"near {obj}")
+            elif d0["field"] in _glue:
+                _field_rel = (
+                    f"glue {d0['field']} holding "
+                    f"{d0.get('anchor') or obj} in "
+                    f"place")
+            else:
+                _field_rel = (
+                    f"{d0['field']} evidence, foreign "
+                    f"to {obj}")
+            if anchored:
+                ev = (f"{d0['word']} lit beside "
+                      f"{d0['anchor']} ({_field_rel}, "
+                      f"{d0['strength']:.2f})")
+            else:
+                ev = (f"{d0['word']} ({_field_rel}, "
+                      f"{d0['strength']:.2f})")
+            if len(drivers) >= 2 and \
+                    drivers[1]["field"] != d0["field"]:
+                ev += (f" with {drivers[1]['word']} "
+                       f"({drivers[1]['field']})")
+            if d0["strength"] >= 0.5 and anchored:
+                evidence_lead = ev + "; "
+            elif anchored:
+                evidence_tail = f" ({ev})"
+            else:
+                evidence_tail = f" ({ev})"
+        # grounding clause only when a slot relation is
+        # actually present: driver anchored on the object,
+        # driver naming the place, beneficiary unnamed, or
+        # measurable being the people themselves
+        ground = ""
+        if drivers and drivers[0].get("anchor") == obj:
+            # anchored on the object: say what that
+            # anchoring buys for this beneficiary/action
+            if who_known:
+                ground = (f" {drivers[0]['word']} hangs "
+                          f"on {obj}, the thing {who} "
+                          f"actually touch.")
+            elif act in ("grow", "learn"):
+                ground = (f" The {drivers[0]['word']} "
+                          f"evidence sits on {obj}, "
+                          f"where growth would show "
+                          f"first.")
+            else:
+                ground = (f" {drivers[0]['word']} is "
+                          f"tied to {obj} directly, so "
+                          f"the move is testable there.")
+        elif drivers and place_domain and \
+                drivers[0]["word"] == place_domain:
+            ground = (f" {place_domain.capitalize()} is "
+                      f"both the evidence and the place "
+                      f"{who} meet it.")
+        elif not who_known and _people_meas:
+            ground = (f" Who exactly returns is unnamed "
+                      f"in the task, so {_reading} are "
+                      f"counted, not assumed.")
+        elif len(drivers) >= 2 and \
+                drivers[0]["field"] != drivers[1]["field"]:
+            _gap = drivers[0]["strength"] - \
+                drivers[1]["strength"]
+            if _gap >= 0.3:
+                ground = (f" {drivers[0]['word']} "
+                          f"({drivers[0]['field']}) "
+                          f"carries it; "
+                          f"{drivers[1]['word']} "
+                          f"({drivers[1]['field']}) "
+                          f"only backs {who} up.")
+            elif act in ("decrease", "maintain"):
+                ground = (f" {drivers[1]['field']} "
+                          f"({drivers[1]['word']}) "
+                          f"checks what "
+                          f"{drivers[0]['field']} "
+                          f"({drivers[0]['word']}) "
+                          f"suggests for {obj}.")
+            elif who_known:
+                ground = (f" {who} get two readings: "
+                          f"{drivers[0]['word']} from "
+                          f"{drivers[0]['field']}, "
+                          f"{drivers[1]['word']} from "
+                          f"{drivers[1]['field']}.")
+            else:
+                ground = (f" {drivers[0]['field']} "
+                          f"and {drivers[1]['field']} "
+                          f"both touch {obj}, through "
+                          f"{drivers[0]['word']} and "
+                          f"{drivers[1]['word']}.")
+        text = (evidence_lead + body + evidence_tail
+                + "." + ground + wall_sentence + check)
         moves.append((score, name, text, drivers))
 
     # stage the offer where a gathering place already draws who
@@ -2451,8 +2998,25 @@ def _hypothesis_idea(words, root, associations, grounded,
     _drv_fields = "/".join(sorted({d["field"]
                                    for d in drivers[:2]})) \
         or lead["field"]
-    label = (f"Hypothesis from {_drv_words} "
-             f"({_drv_fields}): ")
+    _anchored = [d for d in drivers if d.get("anchor")]
+    if len(drivers) >= 2 and len({d["field"]
+                                  for d in drivers[:2]}) > 1:
+        label = (f"Hypothesis joining "
+                 f"{drivers[0]['word']} "
+                 f"({drivers[0]['field']}) and "
+                 f"{drivers[1]['word']} "
+                 f"({drivers[1]['field']}): ")
+    elif _anchored:
+        label = (f"Hypothesis anchored on "
+                 f"{_anchored[0]['anchor']} via "
+                 f"{_drv_words} ({_drv_fields}): ")
+    elif len(drivers) == 1:
+        label = (f"Hypothesis from {_drv_words} alone "
+                 f"({_drv_fields}, "
+                 f"{drivers[0]['strength']:.2f}): ")
+    else:
+        label = (f"Hypothesis from {_drv_words} "
+                 f"({_drv_fields}): ")
     text = label + body
     # honesty + slot gates on the composed text itself: >=2
     # known domain words named, no raw arrow, no trivial
@@ -3185,19 +3749,82 @@ def _missing_relationship_question(words, grounded_task,
                                facts=facts)
 
 
+def _ask_low_evidence(focus, target, common, cand_eps,
+                      neighbours, typed, recognised=(),
+                      unknown=(), fields=(), predicate=None):
+    """Low-confidence evidence string from what was
+    actually found: common neighbours, candidate
+    episodes, neighbours lit, typed arrows -- each
+    present only when it exists."""
+    parts = []
+    if common:
+        parts.append(f"both ends touch "
+                     f"{', '.join(common[:3])} with no "
+                     f"typed step between them")
+    if cand_eps:
+        _ov0 = cand_eps[0][2] if len(cand_eps[0]) > 2 \
+            else cand_eps[0][0]
+        parts.append(f"{len(cand_eps)} candidate "
+                     f"{'episode' if len(cand_eps) == 1 else 'episodes'}, "
+                     f"closest sharing "
+                     f"{', '.join(sorted(_ov0))}")
+    if typed:
+        rels = []
+        for r in typed:
+            if r["rel"] not in rels:
+                rels.append(r["rel"])
+        parts.append(f"{len(typed)} typed arrows off "
+                     f"{focus} ({' and '.join(rels[:3])}), "
+                     f"none reaching {target}")
+    elif neighbours:
+        _lived_nb = sum(1 for n in neighbours
+                        if (n.get("lived") if isinstance(n, dict)
+                            else len(n) > 2 and n[2]))
+        if _lived_nb:
+            parts.append(f"{len(neighbours)} neighbours "
+                         f"lit beside {focus} "
+                         f"({_lived_nb} lived), none "
+                         f"reaching {target}")
+        else:
+            parts.append(f"{len(neighbours)} neighbours "
+                         f"lit beside {focus}, no typed "
+                         f"arrow to {target}")
+    if unknown:
+        parts.append(f"{', '.join(unknown[:3])} "
+                     f"unrecognised"
+                     + (f" beside recognised "
+                        f"{', '.join(recognised[:3])}"
+                        if recognised else ""))
+    elif recognised and predicate:
+        parts.append(f"only the predicate '{predicate}' "
+                     f"recognised of the content words")
+    if fields:
+        parts.append(f"ask fields: {' and '.join(fields)}")
+    if not parts:
+        parts.append(f"nothing held joins {focus} and "
+                     f"{target}: no episode, neighbour "
+                     f"or typed arrow")
+    return "; ".join(parts)
+
+
 def _ask_low_message(p):
     """Honest low-confidence ask answer composed from this
     question's own gap: content words with their roles in
     ask order, whether the focus itself is held, neighbours
-    lit beside it, typed arrows and common neighbours (the
-    closest chain attempt), candidate episodes and what
-    they share, and the ask's own syntax between focus and
-    target. Clause selection/order follow signal strength;
-    the teach request follows what is missing first."""
+    lit beside it (and how many lived), typed arrows and
+    common neighbours (the closest chain attempt),
+    candidate episodes and what they share, and the ask's
+    own syntax between focus and target. Clause salience
+    is computed from those magnitudes, clause wording from
+    their sub-shape, and lead length from how many signals
+    are strong -- so two unknown-focus asks with different
+    recognised words, neighbours or candidates do not
+    share one skeleton. The teach request follows what is
+    missing first."""
     content, focus, target = p["content"], p["focus"], p["target"]
     others = p.get("others") or [w for w in content
                                  if w != focus]
-    out = []
+    out = []  # (salience, tiebreak, text)
     parts = []
     for w in content:
         if w == focus:
@@ -3215,31 +3842,50 @@ def _ask_low_message(p):
         parts.append(f"'{w}' ({label})" if label else f"'{w}'")
     walk = (", ".join(parts[:-1]) + " and " + parts[-1]
             if len(parts) > 1 else "".join(parts))
-    out.append((0.5, 0, f"the ask names {walk}"))
-    if p["focus_field"] is None:
-        txt = f"no node held for '{focus}'"
-        if p["unknown"]:
-            txt += (f", and {_qlist(p['unknown'])} "
-                    f"{'is' if len(p['unknown']) == 1 else 'are'}"
-                    f" unrecognised")
-        elif len(p["recognised"]) < len(content):
-            txt += (f"; recognised {_qlist(p['recognised'])}"
-                    if p["recognised"]
-                    else "; no content word recognised")
-        out.append((0.9, 1, txt))
+    if p.get("predicate") and len(content) > 3:
+        names_txt = (f"the ask puts '{p['predicate']}' "
+                     f"between {walk}")
+    elif target == focus:
+        names_txt = f"the ask circles '{focus}' beside {walk}"
+    elif len(content) <= 2:
+        names_txt = f"only {walk} to work from"
     else:
+        names_txt = f"the ask names {walk}"
+    out.append((0.35 + 0.05 * len(content), 0, names_txt))
+    unk_frac = len(p["unknown"]) / max(1, len(content))
+    if p["focus_field"] is None:
+        if p["unknown"] and len(p["unknown"]) == len(content):
+            txt = (f"no node held for '{focus}' and none "
+                   f"of the content words recognised")
+        elif p["unknown"]:
+            txt = (f"no node held for '{focus}', and "
+                   f"{_qlist(p['unknown'])} "
+                   f"{'is' if len(p['unknown']) == 1 else 'are'}"
+                   f" unrecognised beside recognised "
+                   f"{_qlist(p['recognised'])}")
+        elif p["recognised"]:
+            txt = (f"'{focus}' itself is not held, though "
+                   f"{_qlist(p['recognised'])} "
+                   f"{'is' if len(p['recognised']) == 1 else 'are'}"
+                   f" recognised")
+        else:
+            txt = f"no node held for '{focus}'"
+        out.append((0.65 + 0.35 * unk_frac, 1, txt))
+    else:
+        lived = p["focus_lived"] or 0
         txt = f"'{focus}' held in {p['focus_field']}"
-        if p["focus_lived"]:
-            txt += f", lived {p['focus_lived']}"
+        if lived >= 3:
+            txt += f", lived {lived} times"
+        elif lived:
+            txt += f", lived only {lived} time" + \
+                ("s" if lived != 1 else "")
+        else:
+            txt += ", never lived"
         if p["unknown"]:
             txt += (f", while {_qlist(p['unknown'])} "
                     f"{'is' if len(p['unknown']) == 1 else 'are'}"
                     f" unrecognised")
-        elif len(p["recognised"]) < len(content):
-            txt += (f"; recognised {_qlist(p['recognised'])}"
-                    if p["recognised"]
-                    else "; no content word recognised")
-        out.append((0.45, 1, txt))
+        out.append((0.4 + 0.05 * min(lived, 4), 1, txt))
     nbs = p["neighbours"]
     if nbs:
         names = [n[0] for n in nbs]
@@ -3247,15 +3893,25 @@ def _ask_low_message(p):
         for n in nbs:
             if n[1] and n[1] not in fields:
                 fields.append(n[1])
+        lived_n = sum(1 for n in nbs if n[2])
         in_content = [n for n in names if n in content]
-        txt = f"{_qlist(names[:4])} lit beside '{focus}'"
-        if len(names) > 4:
-            txt += f" and {len(names) - 4} more"
-        if fields:
-            txt += f" ({' and '.join(fields)})"
+        if lived_n >= 2:
+            txt = (f"{_qlist(names[:4])} lit beside "
+                   f"'{focus}', {lived_n} of them lived")
+        elif len(names) > 4:
+            txt = (f"{_qlist(names[:4])} and "
+                   f"{len(names) - 4} more lit beside "
+                   f"'{focus}'")
+        else:
+            txt = f"{_qlist(names)} lit beside '{focus}'"
+        if len(fields) >= 2:
+            txt += f" across {' and '.join(fields)}"
+        elif fields:
+            txt += f" ({fields[0]})"
         if in_content:
             txt += f", {_qlist(in_content)} already named"
-        out.append((0.35 + 0.08 * len(nbs), 2, txt))
+        out.append((0.3 + 0.07 * len(nbs)
+                    + 0.05 * lived_n, 2, txt))
     else:
         out.append((0.3, 2,
                     f"no neighbour lit beside '{focus}'"))
@@ -3266,59 +3922,141 @@ def _ask_low_message(p):
                 rels.append(t[1])
         ends = [t[2] if t[0] == p["focus_canon"] else t[0]
                 for t in p["typed"]]
-        txt = (f"{len(p['typed'])} typed "
-               f"{'arrow' if len(p['typed']) == 1 else 'arrows'} "
-               f"({' and '.join(rels)}) reaching "
-               f"{_qlist(ends[:3])}")
-        out.append((0.65, 3, txt))
+        if len(rels) >= 3:
+            txt = (f"{len(p['typed'])} typed arrows "
+                   f"({' and '.join(rels[:3])}...) "
+                   f"reach {_qlist(ends[:3])}, none "
+                   f"arriving at '{target}'")
+        elif len(p["typed"]) == 1:
+            txt = (f"one typed arrow, {rels[0]} to "
+                   f"'{ends[0]}', and it stops there")
+        else:
+            txt = (f"{len(p['typed'])} typed arrows "
+                   f"({' and '.join(rels)}) reaching "
+                   f"{_qlist(ends[:3])}")
+        out.append((0.45 + 0.06 * len(p["typed"])
+                    + 0.04 * len(rels), 3, txt))
     else:
         out.append((0.25, 3,
                     f"no typed arrow leaves '{focus}'"))
     if p["common"]:
-        txt = (f"both ends touch {_qlist(p['common'][:3])} "
-               f"without a typed step between them")
-        out.append((0.6, 4, txt))
+        if len(p["common"]) >= 3:
+            txt = (f"both ends touch "
+                   f"{_qlist(p['common'][:3])} and more, "
+                   f"without a typed step between them")
+        else:
+            txt = (f"both ends touch "
+                   f"{_qlist(p['common'])} without a "
+                   f"typed step between them")
+        out.append((0.5 + 0.08 * len(p["common"]), 4, txt))
     cand = p["cand_eps"]
     if cand:
         top_ov, top_src = cand[0]
-        txt = (f"{len(cand)} candidate "
-               f"{'episode' if len(cand) == 1 else 'episodes'}"
-               f", closest sharing {_qlist(top_ov)}")
+        if len(top_ov) >= 3:
+            txt = (f"closest of {len(cand)} candidate "
+                   f"episodes shares {_qlist(top_ov)}")
+        elif len(cand) == 1:
+            txt = (f"one candidate episode shares "
+                   f"{_qlist(top_ov)}")
+        else:
+            txt = (f"{len(cand)} candidate episodes, "
+                   f"closest sharing {_qlist(top_ov)}")
         if top_src:
             txt += f" ({top_src})"
         txt += (f", none joining '{focus}' with "
                 f"{_qlist(others) if others else 'an answer'}")
-        out.append((0.4 + 0.1 * len(top_ov), 5, txt))
+        out.append((0.35 + 0.09 * len(top_ov), 5, txt))
     else:
         out.append((0.35, 5,
-                    "no episode shares the question concepts"))
+                    "no episode shares the question "
+                    "concepts"))
+    _rec_ratio = len(p["recognised"]) / max(1, len(content))
+    if _rec_ratio < 0.5:
+        out.append((0.48, 6,
+                    f"only {_qlist(p['recognised']) or 'nothing'} "
+                    f"of {len(content)} content words "
+                    f"recognised"))
+    elif _rec_ratio < 1.0 and p["unknown"]:
+        out.append((0.4, 6,
+                    f"{len(p['recognised'])} of "
+                    f"{len(content)} content words "
+                    f"recognised, {_qlist(p['unknown'])} "
+                    f"not"))
+    _wf = p.get("word_fields") or {}
+    _target_field = _wf.get(target)
+    _other_fields = []
+    for w in others:
+        f = _wf.get(w)
+        if f and f not in _other_fields:
+            _other_fields.append(f)
+    if _target_field and target != focus:
+        out.append((0.44, 6,
+                    f"'{target}' sits in {_target_field}"
+                    + (f" while '{focus}' has no field "
+                       f"held" if p["focus_field"] is None
+                       else f" beside '{focus}' in "
+                            f"{p['focus_field']}")))
+    elif _other_fields:
+        out.append((0.4, 6,
+                    f"the rest of the ask sits in "
+                    f"{' and '.join(_other_fields)}"))
     if p["fields"]:
-        out.append((0.2, 6,
-                    f"the ask sits in {' and '.join(p['fields'])}"))
+        if len(p["fields"]) >= 3:
+            out.append((0.32, 6,
+                        f"the ask spreads across "
+                        f"{' and '.join(p['fields'])}"))
+        else:
+            out.append((0.2, 6,
+                        f"the ask sits in "
+                        f"{' and '.join(p['fields'])}"))
     out.sort(key=lambda t: (-t[0], t[1]))
-    lead = "; ".join(t[2] for t in out[:3])
+    # lead length follows evidence richness: every strong
+    # signal is named, weak ones are not padded in
+    lead_parts = [t[2] for t in out if t[0] >= 0.42][:4]
+    if len(lead_parts) < 2:
+        lead_parts = [t[2] for t in out[:2]]
+    lead = "; ".join(lead_parts)
     qw = p["qword"]
     if target == focus:
-        core = (f"so the {qw} relationship around '{focus}' "
-                f"is unknown to me"
-                + (f" beside {_qlist(others)}" if others else ""))
+        core = (f"so the {qw} relationship around "
+                f"'{focus}' is unknown to me"
+                + (f" beside {_qlist(others)}"
+                   if others else ""))
+    elif p["common"]:
+        core = (f"so whether '{focus}' moves '{target}' "
+                f"through {_qlist(p['common'][:2])} or "
+                f"only shares their company is unknown "
+                f"to me")
     elif qw == "why":
         core = (f"so what cause joins '{focus}' to "
                 f"'{target}' is unknown to me")
     elif qw == "how":
-        core = (f"so the mechanism carrying '{focus}' to "
-                f"'{target}' is unknown to me")
-    else:
-        core = (f"so what joins '{focus}' to '{target}' "
+        core = (f"so the mechanism carrying '{focus}' "
+                f"to '{target}' is unknown to me")
+    elif qw == "what":
+        core = (f"so what '{focus}' is to '{target}' "
                 f"is unknown to me")
+    else:
+        core = (f"so what joins '{focus}' to "
+                f"'{target}' is unknown to me")
     ctx = _ask_context(p["question"], focus, target) \
         if target != focus else ""
     if ctx:
         core += f", {ctx}"
-    if p["focus_field"] is None:
-        teach = (f"Teach me first what '{focus}' is, then "
-                 f"the {qw} step"
-                 + (f" to '{target}'" if target != focus else "")
+    if p["focus_field"] is None and p["unknown"]:
+        teach = (f"Teach me first what '{focus}' is"
+                 + (f" and {_qlist(p['unknown'][:2])}"
+                    if len(p["unknown"]) > 1 else "")
+                 + f", then the {qw} step"
+                 + (f" to '{target}'"
+                    if target != focus else "")
+                 + ", or answer from your own knowledge "
+                   "and report back.")
+    elif p["focus_field"] is None:
+        teach = (f"Teach me first what '{focus}' is, "
+                 f"then the {qw} step"
+                 + (f" to '{target}'"
+                    if target != focus else "")
                  + ", or answer from your own knowledge "
                    "and report back.")
     elif nbs and target != focus:
@@ -3329,7 +4067,8 @@ def _ask_low_message(p):
     elif cand:
         teach = (f"Complete the closest episode into a "
                  f"{qw} fact about '{focus}', or answer "
-                 f"from your own knowledge and report back.")
+                 f"from your own knowledge and report "
+                 f"back.")
     else:
         teach = (f"Teach me a fact about '{focus}'"
                  + (f" and '{target}'"
@@ -4211,7 +4950,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         _lived_of={}
     _seed_tail=[a["word"] for a in associations
                 if a["word"] in SEED_WORDS
-                and "distant on purpose" in a.get("why","")
+                and deep_mind._is_distant(a)
                 and _lived_of.get(a["word"],0)<2]
     slate_quality={
         "associates":len(associations),
@@ -4264,7 +5003,7 @@ def think_task_fast(mind, agent, task, gateway=None):
     _grounded_neighbours={
         a["word"] for a in associations
         if a["word"] not in _seed_tail
-        and ("distant on purpose" not in a.get("why","")
+        and (not deep_mind._is_distant(a)
              or _lived_of.get(a["word"],0)>=2
              or a["field"] in task_fields)}
     _grounded_neighbours |= {r[k] for r in headline_rels
@@ -4325,9 +5064,15 @@ def think_task_fast(mind, agent, task, gateway=None):
         _why=_a.get("why","")
         _raw_a=round(
             raw_act.get(_w, act.get(_w,0.0)/act_scale),3)
-        _lit=_why.startswith(("activation path","meaning close",
-                              "lived beside","lit by this task"))
+        _kind=_a.get("why_kind","")
+        _lit=(_kind in ("path","semantic","companion",
+                        "bridge","faint")
+              or _why.startswith(("activation path",
+                                  "meaning close",
+                                  "lived beside",
+                                  "lit by this task")))
         _fill=(_w in _seed_tail or _w in suppress
+               or _kind == "distant"
                or "distant on purpose" in _why
                or _why.startswith("grounded "))
         _rel=0.0
@@ -4468,7 +5213,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         for k,v in s.items():
             if k.startswith("provenance") or k in (
                     "structure_rank","novelty","groundedness",
-                    "value"):
+                    "value","arrow_a","arrow_rel","arrow_b"):
                 continue
             if k=="mechanism" and isinstance(v,str):
                 v=whole_clause(v,170)
@@ -4569,6 +5314,16 @@ def think_task_fast(mind, agent, task, gateway=None):
             # trivial definitional headline
             if b.get("actionability", 0) <= 0:
                 continue
+            # bare outcome arrow with a foreign outcome
+            # end is evidence, not a headline candidate
+            if b["rel"] in ("cause","causes","solves",
+                            "intervention","prevents") \
+                    and b["b"] not in _content \
+                    and root.get("object") not in \
+                        (b["a"], b["b"]) \
+                    and root.get("beneficiary") not in \
+                        (b["a"], b["b"]):
+                continue
             _txt=_verbalise_arrow(b["a"],b["rel"],b["b"])
             _th=_hits(_txt,_content)
             # a book arrow's far end must be an associate or
@@ -4589,13 +5344,41 @@ def think_task_fast(mind, agent, task, gateway=None):
             # hits on the full text: clipping first cut the
             # domain words out of the relax mechanism and
             # dropped the best-grounded skeleton entirely
-            _txt=f"{_sk['core_concept']}: {_sk['mechanism']}"
+            # candidate text composed like the headline:
+            # core+mechanism verbatim repeats the operator
+            # and truncates at the pool clip, so a first
+            # step carrying the operator, or a mechanism
+            # already carrying it, stands alone
+            _core=_sk.get("core_concept") or ""
+            _mech=_sk.get("mechanism") or ""
+            _first=_sk.get("first_step") or ""
+            _head=_core.split(" -- ")[0].split(", on ")[0]
+            if _first and _head and \
+                    _head.lower() in _first.lower():
+                _txt=_first
+            elif _head and _head.lower() in _mech.lower():
+                _txt=_mech
+            elif len(_core)+len(_mech) > 190:
+                _txt=_mech or _core
+            else:
+                _txt=f"{_core}: {_mech}" if _core else _mech
             _th=_hits(_substantive(_txt),_content)
             _gh=_hits(_substantive(_txt),_grounded_neighbours)
             _src=str(_sk.get("structure_source") or "")
             _tier=max((_src_rank.get(p,0.5)
                        for p in _src.split("+")),default=0.5)
-            if len([w for w in _th if w not in _GENERIC_DOMAIN])>=2 and (_gh or _tier>=2) and _skeleton_headline_ok(_txt,_content):
+            _orig=f"{_core}: {_mech}" if _core else _mech
+            _foreign_outcome=(
+                _sk.get("arrow_rel") in ("cause","causes",
+                    "solves","intervention","prevents")
+                and _sk.get("arrow_b") not in _content
+                and root.get("object") not in
+                    (_sk.get("arrow_a"),_sk.get("arrow_b"))
+                and root.get("beneficiary") not in
+                    (_sk.get("arrow_a"),_sk.get("arrow_b")))
+            if _foreign_outcome:
+                continue
+            if len([w for w in _th if w not in _GENERIC_DOMAIN])>=2 and (_gh or _tier>=2) and _skeleton_headline_ok(_txt,_content) and _skeleton_headline_ok(_orig,_content):
                 _pool.append((_txt,3*len(_th)+min(2,len(_gh))
                               +2*_tier+_sk.get("score",0),
                               f"skeleton:{_sk['method']}:{_src}",
@@ -4833,11 +5616,11 @@ def think_task_fast(mind, agent, task, gateway=None):
             "problem_root":root,
             "evidence":{**evidence,"cases":evidence["cases"][:3],"book_facts":evidence["book_facts"][:5],"analogies":evidence["analogies"][:3]},
             "activated_memories":memories,
-            "associations":[{**a,"why":_clip_words(a.get("why",""),40)} for a in associations],
+            "associations":[{k:v for k,v in a.items() if k not in ("why_kind","anchor")} | {"why":_clip_words(a.get("why",""),85)} for a in associations],
             "counterfactuals":counterfactuals,
             "slate_quality":slate_quality,
             "idea_skeletons":public_skeletons,
-            "feelings_deep":{**feelings_deep,"mind_wants":_clip_words(feelings_deep.get("mind_wants",""),80),"mind_fears":_clip_words(feelings_deep.get("mind_fears",""),80),"tone_for_agent":_clip_words(feelings_deep.get("tone_for_agent",""),80)},
+            "feelings_deep":{**feelings_deep,"mind_wants":_clip_words(feelings_deep.get("mind_wants",""),105),"mind_fears":_clip_words(feelings_deep.get("mind_fears",""),115),"tone_for_agent":_clip_words(feelings_deep.get("tone_for_agent",""),115)},
             "perspectives":_persp["perspectives"],
             "counter_evidence":_persp["counter_evidence"],
             "bias_flags":_persp["bias_flags"],
@@ -6305,23 +7088,104 @@ def ask_question(mind, question):
                  "asker-stated": "asker-stated knowledge, not "
                                  "lived experience",
                  "lived": "lived relation memory"}[source]
+        # Answer composed from the chain's own structure:
+        # hop count, relation types, source tier, inferred
+        # steps, mechanism nodes and unjoined concepts
+        # decide which clauses exist and their order.
+        _inferred_n = sum(1 for r in rows if r.get("inferred"))
+        _clauses = []
         if kind == "between":
-            says = (f"{body}. Read as one chain ({rel_types}), "
+            if len(rows) == 1:
+                _clauses.append((0.9,
+                    f"one {relationship} step joins "
+                    f"{focus} to {end_word} directly; "
                     f"that is {qword} {focus} reaches "
-                    f"{end_word} in {label}; the mechanism "
-                    f"step is {mechanism}; hops: {path}.")
+                    f"{end_word}"))
+            elif len(rows) >= 3:
+                _clauses.append((0.9,
+                    f"read across {len(rows)} steps "
+                    f"({rel_types}), that is {qword} "
+                    f"{focus} reaches {end_word}"))
+            else:
+                _clauses.append((0.9,
+                    f"read as one {rel_types} chain, "
+                    f"that is {qword} {focus} reaches "
+                    f"{end_word}"))
+        elif relationship in ("cause", "causes"):
+            if qword == "why":
+                _clauses.append((0.9,
+                    f"the cause held is {mechanism}, "
+                    f"which is why {focus} matters here"))
+            elif qword == "how":
+                _clauses.append((0.9,
+                    f"{focus} works through {mechanism}; "
+                    f"that cause is what memory holds"))
+            elif len(_pool_words) >= 3:
+                _clauses.append((0.9,
+                    f"beside {', '.join(_pool_words[:3])}, "
+                    f"the cause held is {mechanism}; "
+                    f"that is {qword} {focus} matters"))
+            else:
+                _clauses.append((0.9,
+                    f"memory holds {mechanism} as the "
+                    f"cause around {focus}, which is "
+                    f"{qword} it matters"))
+        elif relationship in ("requires", "blocked-by"):
+            _clauses.append((0.9,
+                f"the {relationship} step held for "
+                f"{focus} is {mechanism}; that is "
+                f"{qword} it runs"))
+        elif qword == "what":
+            _clauses.append((0.9,
+                f"what {focus} is, in held terms: "
+                f"{mechanism} ({relationship})"))
         else:
-            says = (f"{body}. The mechanism held for {focus} "
-                    f"is {mechanism} ({relationship}); that "
-                    f"is {qword} the {source} side runs, in "
-                    f"{label}")
+            _clauses.append((0.9,
+                f"the mechanism held for {focus} is "
+                f"{mechanism} ({relationship}); that "
+                f"is {qword} the held side runs"))
+        if mech_nodes and kind == "between":
+            _clauses.append((0.75,
+                f"the mechanism step runs through "
+                f"{', '.join(mech_nodes)}: {mechanism}"))
+        if _inferred_n:
+            _clauses.append((0.8,
+                f"{_inferred_n} of {len(rows)} steps "
+                f"{'is' if _inferred_n == 1 else 'are'} "
+                f"inferred by kind, discounted"))
+        if len(rows) == 1 and source == "lived":
+            _clauses.append((0.6,
+                f"one lived hop, {path}, nothing "
+                f"inferred between them"))
+        elif source == "book":
+            _clauses.append((0.62,
+                f"book knowledge over {len(rows)} "
+                f"{'hop' if len(rows) == 1 else 'hops'}: "
+                f"{path}, not lived experience"))
+        else:
+            _clauses.append((0.6,
+                f"held in {label} over {len(rows)} "
+                f"{'hop' if len(rows) == 1 else 'hops'}: "
+                f"{path}"))
+        if kind != "between":
             others = [w for w in _pool_words if w != focus]
             if others:
-                says += (f"; no held chain joins {focus} to "
-                         f"{', '.join(others)} directly, so "
-                         f"that last step is the caller's to "
-                         f"make from this mechanism")
-            says += f"; hops: {path}."
+                _clauses.append((0.7,
+                    f"no held chain joins {focus} to "
+                    f"{', '.join(others)} directly, so "
+                    f"that last step is the caller's to "
+                    f"make from this mechanism"))
+        # the answer must speak to the question word
+        # asked, whatever branch composed it
+        if qword and qword not in (body + " " + " ".join(
+                c[1] for c in _clauses)).lower():
+            _clauses.append((0.85,
+                f"that is {qword} {focus} runs here"))
+        _clauses.sort(key=lambda c: -c[0])
+        says = body + ". " + "; ".join(
+            c[1][:1].upper() + c[1][1:]
+            if i == 0 else c[1]
+            for i, c in enumerate(_clauses)) + "."
         ranked = []
         for r in rows:
             touched = [w for w in _pool_words
@@ -6341,15 +7205,25 @@ def ask_question(mind, question):
                 # every row shares a question concept, or the
                 # chain neighbour it was walked through
                 "question_overlap": touched or neighbours})
-        evidence = ("; ".join(
+        _ev_rows = "; ".join(
             (f"[inferred:isa via {r.get('via')}] "
              if r.get("inferred")
              else f"[{source} relation] ")
             + f"{r['a']} --{r['rel']}--> {r['b']}"
             for r in rows)
-            + f" joins {focus} and {end_word}; "
-              f"relationship={relationship}; "
-              f"mechanism={mechanism}; hops {path}")
+        if kind == "between":
+            evidence = (f"{_ev_rows} joins {focus} and "
+                        f"{end_word} in {len(rows)} hops; "
+                        f"relationship={relationship}; "
+                        f"mechanism={mechanism}; "
+                        f"hops {path}")
+        else:
+            evidence = (f"mechanism={mechanism} for "
+                        f"{focus}; {_ev_rows}; "
+                        f"relationship={relationship}; "
+                        f"no direct chain to "
+                        f"{', '.join(w for w in _pool_words if w != focus) or end_word}; "
+                        f"hops {path}")
         coherence = 0.72 if kind == "between" else 0.66
         _ask_conf = round(min(0.86, max(0.45,
             0.48 + 0.055 * cscore
@@ -6407,7 +7281,11 @@ def ask_question(mind, question):
             "common": _common,
             "cand_eps": [(list(ov), e.get("source"))
                          for _n, e, ov in cand_eps],
-            "fields": sorted(task_fields)})
+            "fields": sorted(task_fields),
+            "word_fields": {w: (FIELD_LEXICON.get(w)
+                                or (canon(w)[1] or {})
+                                .get("field"))
+                            for w in content}})
         chain = [focus] + ([target] if target != focus else [])
         return {"mind_says": msg, "status": "low_confidence",
                 "confidence": 0.1,
@@ -6417,8 +7295,14 @@ def ask_question(mind, question):
                 "focus": focus, "focus_word": focus,
                 "depth": len(chain), "surprise": 1.0,
                 "connection": [focus, target],
-                "evidence": (f"no grounded episode or typed "
-                             f"chain joins {focus} and {target}"),
+                "evidence": _ask_low_evidence(
+                    focus, target, _common, cand_eps,
+                    nbs, typed_of(gfocus),
+                    recognised=_recognised,
+                    unknown=[w for w in content
+                             if w in _unknown_ask],
+                    fields=sorted(task_fields),
+                    predicate=_predicate),
                 "evidence_ranked": [], "analogies": [],
                 "relationship": None, "mechanism": "",
                 "hops": [], "coherence": 0.2, "source": None,
@@ -6557,29 +7441,52 @@ def ask_question(mind, question):
     says = says[:1].upper() + says[1:]
     if not says.endswith("."):
         says += "."
+    # Relationship clause from what joins the concepts:
+    # a held non-book arrow, the episode's own mechanism
+    # clause, or bare co-occurrence -- plus chain length,
+    # episode source and question word.
+    _ov = sorted(eps[0][2]) if len(eps[0]) > 2 else []
     if rel and rel_src != "book-relation":
-        says += (f" The relationship held is "
-                 f"{_verbalise_arrow(rel['a'], rel['rel'], rel['b'])}"
-                 f" ({rel['rel']}), and that is {qword} "
-                 f"{focus} reaches {target} through "
-                 f"{path} in lived memory.")
+        if len(chain) >= 4:
+            says += (f" The held link is "
+                     f"{_verbalise_arrow(rel['a'], rel['rel'], rel['b'])}"
+                     f" ({rel['rel']}); {qword} {focus} "
+                     f"reaches {target} through {path} "
+                     f"in lived memory.")
+        else:
+            says += (f" {_verbalise_arrow(rel['a'], rel['rel'], rel['b']).capitalize()}"
+                     f" is the {rel['rel']} relationship "
+                     f"held, joining {focus} to {target} "
+                     f"through {path}.")
     elif mech_clause:
         says += (f" The {mech_kind} inside it -- "
                  f"{mech_clause} -- is {qword} {focus} "
-                 f"reaches {target}: the grounded hops are "
-                 f"{path}.")
+                 f"reaches {target}"
+                 + (f"; grounded hops {path}."
+                    if len(chain) > 2 else "."))
     else:
-        says += (f" That lived episode is {qword} {focus} "
-                 f"and {target} are joined "
-                 f"({relationship}); hops: {path}.")
-    evidence = (f"[lived episode via {e.get('source')}] "
+        says += (f" That {e.get('source') or 'lived'} "
+                 f"episode joins {focus} and {target} "
+                 f"by co-occurrence"
+                 + (f" on {', '.join(_ov[:3])}"
+                    if _ov else "")
+                 + f"; hops: {path}.")
+    if len(eps) > 1:
+        says += (f" {len(eps)} episodes touch the "
+                 f"question; this one shares "
+                 f"{', '.join(_ov[:3]) or 'the most'}.")
+    evidence = (f"[{e.get('source') or 'lived'} episode] "
                 f"\"{whole_clause(e.get('text') or '', 240)}\" "
-                f"joins {focus} and {target}; "
-                f"relationship={relationship}; hops {path}")
+                f"joins {focus} and {target}"
+                + (f" on {', '.join(_ov[:4])}" if _ov else "")
+                + f"; relationship={relationship}; "
+                  f"hops {path}")
     if rel:
         evidence += (f"; [{rel_src} relation] "
                      f"{rel['a']} --{rel['rel']}--> "
                      f"{rel['b']}")
+    if mech_clause and not rel:
+        evidence += f"; {mech_kind} clause: {mech_clause}"
     coherence = 0.85
     return {"mind_says": says, "status": "done",
             "confidence": 0.85,
