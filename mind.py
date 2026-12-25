@@ -108,6 +108,29 @@ class Mind:
         self._method_stats=self._load_json_state("method_stats",{})
         self.open_questions=self._load_json_state("open_questions",[])
         self.curiosity_log=[]
+        # tick count is lived time, not process time: restore it
+        # from the store so a redeploy does not rewind the mind
+        # to tick 0 while thoughts/open questions keep their
+        # ticks. Floor at the newest opened_tick already stored
+        # (pre-persistence rows), never below it.
+        try:
+            _stored_tick=int(store.get_state("tick_count") or 0)
+        except Exception:
+            _stored_tick=0
+        _opened_floor=max(
+            [int(q.get("opened_tick") or 0)
+             for q in self.open_questions
+             if isinstance(q,dict)] or [0])
+        self.tick_count=max(_stored_tick,_opened_floor)
+        # same continuity for the prediction-error level: a
+        # restart must not jump it back to the 0.5 prior while
+        # the predictor's learned transitions persist
+        try:
+            _sl=store.get_state("surprise_level")
+            if _sl is not None:
+                self.surprise_level=max(0.0,min(1.0,float(_sl)))
+        except Exception:
+            pass
     def request_started(self):
         with self._req_lock:
             self._inflight+=1; self._last_request=time.time()
@@ -320,6 +343,9 @@ class Mind:
             surprise,expected=self.predictor.surprise(text)
             self.last_surprise=surprise
             self.surprise_level=.8*self.surprise_level+.2*surprise
+            try: self.store.set_state(
+                "surprise_level",round(self.surprise_level,6))
+            except Exception: pass
             words=words_of(text)
             from meaning import (extract_relations, proper_nouns,
                                  infer_fields, REQUEST_SOURCES,
@@ -588,6 +614,8 @@ class Mind:
             goal_words=[w for w in goal_words
                         if str(w).lower() not in NON_ENGLISH_TOKENS]
             self.tick_count+=1
+            try: self.store.set_state("tick_count",self.tick_count)
+            except Exception: pass
             phases=[]
             # SENSE (internal: needs + recent episodes read every tick)
             self.homeo.tick(); top_need=self.homeo.top_need()

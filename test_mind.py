@@ -4606,4 +4606,26 @@ print("purge acceptance failures:", _purge_failures)
 assert not _purge_failures, _purge_failures
 print("template purge acceptance OK")
 
+# --- tick/surprise continuity across restart (2026-12-25 audit) ---
+# tick_count used to reset to 0 on deploy while open_questions
+# kept opened_tick 150+ and thoughts persisted: incoherent.
+_tp = tempfile.mktemp(suffix=".db")
+_tm = Mind(Store(_tp)); _tm.offline = True
+for _ in range(3):
+    _tm.tick()
+_tm.observe("rain helps crops grow in fields", source="test")
+assert _tm.tick_count == 3, _tm.tick_count
+_tm2 = Mind(Store(_tp)); _tm2.offline = True
+assert _tm2.tick_count == 3, _tm2.tick_count
+assert abs(_tm2.surprise_level - _tm.surprise_level) < 1e-6
+_tm2.tick()
+assert _tm2.tick_count == 4
+# pre-persistence floor: stored opened_tick ahead of tick state
+_tm2.open_questions = [{"question": "q", "chain": ["rain"],
+                        "opened_tick": 156, "verified": False}]
+_tm2._save_json_state("open_questions", _tm2.open_questions)
+_tm3 = Mind(Store(_tp)); _tm3.offline = True
+assert _tm3.tick_count >= 156, _tm3.tick_count
+print("tick continuity OK", _tm3.tick_count)
+
 print("ALL OK")
