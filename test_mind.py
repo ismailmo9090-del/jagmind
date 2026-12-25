@@ -4066,4 +4066,50 @@ _r_n = _bm.ask_question("why do planets orbit the sun")
 assert _r_n["focus"] == "planets" \
     and _r_n["status"] == "done", _r_n
 print("subject-anchor ask OK", _r_n["chain"])
+
+# --- calibration: relevance-weighted confidence ---
+# Irrelevant associates (seed fill / glue / off-domain) must
+# not raise confidence; abstention caps it and suppresses the
+# headline slate to relevant associates; raw peak preserved.
+from task_engine import _calibrated_confidence as _cc_cal
+from bench import _calibration_scores as _cs_cal
+assert _cc_cal({"evidence_strength": 9.0, "known_ratio": 1.0},
+               "low_confidence", False) <= 0.35
+assert _cc_cal({"evidence_strength": 0.0, "known_ratio": 0.1},
+               "done", False) <= 0.1
+_hyp_lo = _cc_cal({"raw_factor": 0.2, "associate_strength": 0.1,
+                   "book_strength": 0.0}, "done", True)
+_hyp_hi = _cc_cal({"raw_factor": 0.9, "associate_strength": 1.5,
+                   "book_strength": 0.5}, "done", True)
+assert 0.4 <= _hyp_lo < _hyp_hi <= 0.6, (_hyp_lo, _hyp_hi)
+_sc = _cs_cal([(0.9, 1, "done"), (0.1, 0, "low_confidence")])
+assert _sc["brier"] < 0.02 and _sc["ece"] < 0.11, _sc
+assert _sc["coverage_risk"]["0.5"]["risk"] == 0.0, _sc
+_r_cal = think_task_fast(
+    _gm, "test",
+    "how can a video channel grow lectures for beginners")
+_cal = _r_cal["calibration"]
+assert _cal["raw_peak"] > 0 and "audio" in (
+    _cal["relevant_associates"]
+    + _cal["irrelevant_associates"]), _cal
+for _a_cal in _r_cal["inner_state"]["associations"]:
+    assert "relevance" in _a_cal \
+        and "raw_activation" in _a_cal, _a_cal
+    if _a_cal["word"] in _cal["irrelevant_associates"]:
+        assert _a_cal["relevance"] == 0.0, _a_cal
+assert not ({"food", "rest", "dream", "coding"}
+            & set(_cal["relevant_associates"])), _cal
+_u_cal = think_task_fast(
+    _gm, "test", "how do submarines navigate deep oceans")
+assert _u_cal["status"] == "low_confidence", _u_cal
+assert _u_cal["confidence"] <= 0.35, _u_cal
+assert _u_cal["activated"] == \
+    _u_cal["calibration"]["relevant_associates"], _u_cal
+assert _u_cal["inner_state"]["slate_quality"]["abstained"] \
+    is True, _u_cal
+assert _u_cal["inner_state"]["slate_quality"]["suppressed"] == \
+    _u_cal["calibration"]["irrelevant_associates"], _u_cal
+print("calibration relevance/confidence OK",
+      _r_cal["status"], _r_cal["confidence"], _cal)
+
 print("ALL OK")

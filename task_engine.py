@@ -358,6 +358,15 @@ def _language_gate_result(agent, task, lang, msg=None):
     return {
         "agent": agent, "task": task,
         "status": "low_confidence", "confidence": 0.0,
+        "calibration": {"evidence_strength": 0.0,
+                        "case_strength": 0.0,
+                        "book_strength": 0.0,
+                        "associate_strength": 0.0,
+                        "raw_peak": 0.0, "raw_factor": 0.0,
+                        "known_ratio": 0.0,
+                        "relevant_associates": [],
+                        "irrelevant_associates": [],
+                        "hypothesis": False},
         "low_confidence_reason": msg, "language": lang,
         "loop": {"mode": "agent_language_sense",
                  "note": "no server LLM key configured; calling "
@@ -2667,6 +2676,33 @@ def _hypothesis_idea(words, root, associations, grounded,
         "words": prov_words,
         "move": move_name}
 
+
+def _calibrated_confidence(calibration, status, hypothesis):
+    """Confidence as P(grounded answer correct), from the
+    relevance-weighted features only. A hypothesis from
+    associates stays medium (0.4-0.6) and moves with relevant
+    associate strength and the raw activation peak, never
+    with slate size. Abstention caps confidence: a mind that
+    will not answer does not get to report 0.64 while doing
+    so (the refrigerator task did, on irrelevant associates).
+    """
+    import math as _math_c
+    f = calibration or {}
+    if hypothesis and status == "done":
+        conf = (0.38
+                + 0.22 * f.get("raw_factor", 0.0)
+                * min(1.0, f.get("associate_strength", 0.0) / 1.2)
+                + 0.08 * min(1.0, f.get("book_strength", 0.0)))
+        return round(min(0.6, max(0.4, conf)), 3)
+    conf = 1.0 - _math_c.exp(
+        -f.get("evidence_strength", 0.0) / 2.6)
+    conf *= 0.55 + 0.45 * f.get("known_ratio", 1.0)
+    if status != "done":
+        conf = min(conf, 0.35)
+    if f.get("known_ratio", 1.0) < 0.35:
+        conf = min(conf, 0.1)
+    return round(min(0.97, max(0.0, conf)), 3)
+
 def think_task_fast(mind, agent, task, gateway=None):
     # English gate BEFORE ingestion: no embeddings rebuild, no
     # observation, visit, provenance or association may learn
@@ -2921,6 +2957,11 @@ def think_task_fast(mind, agent, task, gateway=None):
                     d=deg.get(name,0)
                     if d<=2: rarity=0.4
                     elif d<=4: rarity=0.7
+                # specificity(name) is the target-side fan: a
+                # hub target (people/food/rest) is lit by
+                # everything, so each arrival there says less
+                # about this task -- damped by the target's own
+                # degree, alongside the source fan above
                 gain=(a*min(wt,1.6)*0.35*field_weight(f)
                       *specificity(name)*fan*hop_factor*coherence
                       *rarity*(1.35 if lived else 0.65))
@@ -2999,8 +3040,11 @@ def think_task_fast(mind, agent, task, gateway=None):
                 and name not in SEED_WORDS \
                 and len(seed_links.get(name,()))<2:
             coherence=0.4
+        # target-side fan in the semantic channel too, at full
+        # specificity: the sqrt-softened version let hub words
+        # (food/rest/dream) arrive near-undamped via PPMI
         act[name]=act.get(name,0)+sim*1.4*field_weight(f) \
-            *_math.sqrt(specificity(name))*coherence
+            *specificity(name)*coherence
     try:
         for name, g in store.word_grounding(list(act)).items():
             # A "general" placeholder (word absent from the cached
@@ -3020,8 +3064,17 @@ def think_task_fast(mind, agent, task, gateway=None):
     # unchanged; a truly faint task (max <0.05) stays faint.
     peak=max([a for w,a in act.items() if w not in seed_set]
              +[0.0])
+    # Preserve the raw peak and per-word raw activation before
+    # rescaling: the rescale erases how faint retrieval really
+    # was, and confidence must still see it (a task whose best
+    # associate lit at raw 0.06 is not as grounded as one at
+    # raw 0.6, however identical their rescaled slates look).
+    raw_peak=peak
+    raw_act={w:a for w,a in act.items() if w not in seed_set}
+    act_scale=1.0
     if 0.05<=peak<0.9:
         scale=min(0.9/peak,6.0)
+        act_scale=scale
         for w in act:
             if w not in seed_set: act[w]*=scale
     # Episode-companion recall: domain words that repeatedly
@@ -3481,6 +3534,121 @@ def think_task_fast(mind, agent, task, gateway=None):
     # a task word is not its own grounded neighbour
     _grounded_neighbours-={w for w in words} | {
         w+"s" for w in words} | {w.rstrip("s") for w in words}
+    # ---- relevance-weighted calibration --------------------
+    # Confidence may only be raised by evidence about THIS
+    # task: cases overlapping task words, actionable book
+    # arrows touching the domain, and associates that are
+    # grounded AND tied to the task (in-field with shared
+    # domain company, multi-seed convergence, companion
+    # repetition, or a typed arrow to a domain word). Seed
+    # fill, distant padding and glue-field associates (food/
+    # rest/dream beside a channel task) and in-field words
+    # sharing no company with the domain (coding beside a
+    # lecture-channel task: tech field, zero shared neighbours
+    # with video/channel/lecture/beginner) count exactly 0,
+    # however strongly the rescaled slate lit them. The raw
+    # pre-rescale peak scales associate evidence, so faint
+    # retrieval stays faint in confidence.
+    _glue_fields={"life","feelings","mind","people","general"}
+    _domain_nb=set()
+    for _dw in deep_mind._domain_words(words,root,limit=8):
+        try:
+            _domain_nb|={n["name"] for n in
+                         store.neighbours_light(_dw,24)}
+        except Exception:
+            pass
+    _relevant=[]; _irrelevant=[]; _assoc_strength=0.0
+    for _a in associations:
+        _w=_a["word"]; _f=_a.get("field","general")
+        _why=_a.get("why","")
+        _a["raw_activation"]=round(
+            raw_act.get(_w, act.get(_w,0.0)/act_scale),3)
+        _lit=_why.startswith(("activation path","meaning close",
+                              "lived beside","lit by this task"))
+        _fill=(_w in _seed_tail or _w in suppress
+               or "distant on purpose" in _why
+               or _why.startswith("grounded "))
+        _rel=0.0
+        if _lit and not _fill and not sense_mismatch(
+                _f,task_fields) and not (
+                _f in _glue_fields and _f not in task_fields):
+            _grounded=(_w in _grounded_neighbours
+                       or bool(grounded_of.get(_w)))
+            _multi=len(seed_links.get(_w,()))>=2
+            _comp=_w in companion_earned
+            _typed=any(
+                (r["b"] if r["a"]==_w else r["a"])
+                in _domain_forms
+                for r in rel_by_word.get(_w) or [])
+            try:
+                _shared=len(({n["name"] for n in
+                              store.neighbours_light(_w,24)}
+                             & (_domain_nb|_domain_forms))
+                            -{_w})
+            except Exception:
+                _shared=0
+            if not _grounded:
+                _rel=0.2 if (_f in task_fields and _shared) else 0.0
+            elif _f in task_fields and (
+                    _multi or _comp or _typed or _shared>=2
+                    or _lived_of.get(_w,0)>=2):
+                _rel=1.0
+            elif _f in task_fields and _shared>=1:
+                _rel=0.6
+            elif (_multi or _comp) and _shared>=1:
+                _rel=0.7
+            elif _typed:
+                _rel=0.5
+        _a["relevance"]=_rel
+        if _rel>0:
+            _relevant.append(_w)
+            _assoc_strength+=_rel*float(_a.get("strength") or 0)
+        else:
+            _irrelevant.append(_w)
+    _raw_factor=raw_peak/(raw_peak+0.12) if raw_peak>0 else 0.0
+    _assoc_strength=min(2.5,_assoc_strength) \
+        *(0.35+0.65*_raw_factor)
+    _tier_w={"lived":1.0,"sensed":1.0,"observed":1.0,
+             "test":1.0,"bench":1.0,"agent-report":0.7,
+             "request":0.55,"agent-task":0.55,"agent-ask":0.55}
+    _case_strength=min(3.0,sum(
+        min(2.0,0.7*len(c.get("task_overlap") or []))
+        *_tier_w.get(str(c.get("source") or ""),0.6)
+        for c in evidence["cases"]))
+    _book_strength=min(1.5,sum(
+        min(1.0,(b.get("actionability") or 0)/3.0)
+        *(1.0 if (b.get("corroborated")
+                  or b.get("source")!="book-relation") else 0.5)
+        for b in evidence["book_facts"]
+        if (b.get("actionability") or 0)>0))
+    evidence_strength=round(
+        _case_strength+_book_strength+_assoc_strength,3)
+    # known ratio BEFORE the task is observed into memory:
+    # ingesting the task first made its own words "known"
+    try:
+        _forms=[{w,w+"s",w.rstrip("s")} for w in words]
+        _grounding=store.word_grounding(
+            [f for fs in _forms for f in fs])
+        known_ratio=(len([fs for fs in _forms
+                           if fs & set(_grounding)
+                           or fs & SEED_WORDS or fs & set(_FL0)])
+                     /len(words)) if words else 0.0
+    except Exception:
+        known_ratio=1.0
+    calibration={
+        "evidence_strength":evidence_strength,
+        "case_strength":round(_case_strength,3),
+        "book_strength":round(_book_strength,3),
+        "associate_strength":round(_assoc_strength,3),
+        "raw_peak":round(raw_peak,3),
+        "raw_factor":round(_raw_factor,3),
+        "known_ratio":round(known_ratio,3),
+        "relevant_associates":_relevant,
+        "irrelevant_associates":_irrelevant}
+    slate_quality.update({
+        "relevant":len(_relevant),
+        "irrelevant":_irrelevant,
+        "raw_peak":round(raw_peak,3)})
     _prov_allowed=_grounded_task | {a["word"]
                                     for a in associations}
     for _sk in skeletons:
@@ -3547,31 +3715,9 @@ def think_task_fast(mind, agent, task, gateway=None):
     # Confidence: language, nonsense, weak retrieval. Never fill
     # the gap with generic advice dressed as done.
     lang=detect_language(task)
-    known=0
-    try:
-        grounding=store.word_grounding(words)
-        from meaning import FIELD_LEXICON as _FL
-        known=len([w for w in words if w in grounding
-                   or w in SEED_WORDS or w in _FL
-                   or w.rstrip("s") in _FL])
-    except Exception:
-        known=len(words)
-    known_ratio=(known/len(words)) if words else 0
-    evidence_strength=(len(evidence["cases"])*2
-                       # trivial definitional book rows are not
-                       # retrieval strength: ocean-is-for-fish
-                       # made an unknown task look grounded
-                       + len([b for b in evidence["book_facts"]
-                              if b.get("actionability", 0) > 0])
-                       + len(associations)-len(_seed_tail)
-                       # in-field grounded neighbours are real
-                       # retrieval (market/banks beside a tea
-                       # shop), not seed padding: counting only
-                       # non-seed associates left that task
-                       # low_confidence with a grounded slate
-                       + len([a for a in associations
-                              if a["word"] in _grounded_neighbours
-                              and a["field"] in task_fields]))
+    # known_ratio + relevance-weighted evidence_strength were
+    # computed with the calibration block above, before the
+    # task was observed into memory
     low_reason=None
     if lang!="english":
         low_reason=unsupported_language_message(lang)
@@ -3580,7 +3726,7 @@ def think_task_fast(mind, agent, task, gateway=None):
                     f"(known-word ratio {known_ratio:.2f}); "
                     "possible nonsense or missing context - ask "
                     "one clarifying question, do not invent advice")
-    elif evidence_strength<3:
+    elif evidence_strength<1.2:
         low_reason=("weak retrieval: few facts/associations lit; "
                     "teach the mind relevant facts or ask one "
                     "question before answering")
@@ -3802,12 +3948,17 @@ def think_task_fast(mind, agent, task, gateway=None):
         if len(_chain)>=5: break
     _surprise=round(1.0-(associations[0]["strength"]
                          if associations else 0.0),3)
+    slate_quality["abstained"]=status!="done"
+    if status!="done":
+        slate_quality["suppressed"]=list(_irrelevant)
     result={
         "agent":agent,"task":task,"status":status,
         # hypothesis from associates: medium confidence,
         # honestly below a lived-fact answer, above a guess
-        "confidence":(0.5 if _hypothesis else
-                      round(min(1.0,evidence_strength/14),3)),
+        "confidence":_calibrated_confidence(
+            calibration,status,_hypothesis),
+        "calibration":{**calibration,
+                       "hypothesis":bool(_hypothesis)},
         "low_confidence_reason":low_reason,
         "language":lang,
         "loop":loop or {
@@ -3821,9 +3972,18 @@ def think_task_fast(mind, agent, task, gateway=None):
         # through the same gate as associates: raw lit headed a
         # live tea-shop answer with effort/commissary/bookshop/
         # boutique -- framing + book leaves the slate rejected.
-        "activated":[a["word"] for a in associations],
-        "remote_associates":[f"{a['field']}: {a['word']}"
-                             for a in associations],
+        # On abstention the headline slate is suppressed to
+        # the relevant associates only (often none): padding
+        # presented as activation is what the agent builds on.
+        # The full slate stays in inner_state, each associate
+        # annotated with relevance + raw_activation.
+        "activated":([a["word"] for a in associations]
+                     if status=="done" else list(_relevant)),
+        "remote_associates":(
+            [f"{a['field']}: {a['word']}" for a in associations]
+            if status=="done" else
+            [f"{a['field']}: {a['word']}" for a in associations
+             if a["word"] in _relevant]),
         "relations":[{**{k:r[k] for k in ("a","rel","b")},
                       "source":deep_mind.rel_source(r)}
                      for r in headline_rels[:3]],
