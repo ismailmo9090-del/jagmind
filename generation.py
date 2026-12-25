@@ -334,8 +334,19 @@ class Generator:
                     - 1.6 * self._fatigue("ep:" + str(e.get("text", ""))[:60])
                     + self.rng.uniform(0, 0.7))
         e = max(eps, key=_ep_score)
-        chain = [w for w in e["words"] if self.store.node(w)
-                 and w not in _NON_ENGLISH_STRONG][:5]
+        words = [w for w in e["words"] if self.store.node(w)
+                 and w not in _NON_ENGLISH_STRONG]
+        # window rotation: the same episode can honestly yield
+        # different chains (different sub-moments), fatigued by
+        # how often its opening word was used recently
+        if len(words) > 3:
+            start = min(range(len(words) - 2),
+                        key=lambda i: self._fatigue(words[i]))
+            chain = words[start:start + 5]
+            if len(chain) < 3:
+                chain = words[-5:]
+        else:
+            chain = words[:5]
         if len(chain) < 2:
             return None
         feeling = e.get("emotion") or (
@@ -519,8 +530,16 @@ class Generator:
             ep = max(eps, key=lambda e: (
                 -1.6 * self._fatigue("ep:" + str(e.get("text", ""))[:60])
                 + self.rng.uniform(0, 0.7)))
-            ws = [w for w in ep["words"] if self.store.node(w)
-                  and w not in _NON_ENGLISH_STRONG][:5]
+            _ws = [w for w in ep["words"] if self.store.node(w)
+                   and w not in _NON_ENGLISH_STRONG]
+            if len(_ws) > 3:
+                _st = min(range(len(_ws) - 2),
+                          key=lambda i: self._fatigue(_ws[i]))
+                ws = _ws[_st:_st + 5]
+                if len(ws) < 3:
+                    ws = _ws[-5:]
+            else:
+                ws = _ws[:5]
             if len(ws) >= 3:
                 pool.append({"kind": "scene", "method": "scene",
                              "chain": ws, "episode": ep})
@@ -617,7 +636,7 @@ class Generator:
         # forms that have been absent (all six must stay alive)
         form = FORM_BY_METHOD.get(cand.get("method"), "question")
         form_count = list(recent_forms[-20:]).count(form)
-        form_penalty = min(0.16, 0.02 * form_count)
+        form_penalty = min(0.22, 0.03 * form_count)
         if len(recent_forms) >= 10 and form_count == 0:
             form_penalty -= 0.05
         goals = set(goal_words) | set(NEED_WORDS.get(need, []))
@@ -640,7 +659,16 @@ class Generator:
                 "paths": paths, "broadcast_match": round(bmatch, 3),
                 "repeat_similarity": round(max_jac, 3)}
 
-    # ---------- thought forms ----------
+    # ---------- evidence-derived composition ----------
+    # No fixed sentence frame with swapped nouns: each thought
+    # is assembled from clauses built out of the actual evidence
+    # of that moment (episode wording, path edges and their
+    # lived/book status, field crossings, weakest link weight,
+    # feeling tag, person trust/affection, skeleton structure
+    # source, failure-cause source), ordered by the salience of
+    # those facts. Method/form labels only guide the search;
+    # wording derives from content and construction varies by
+    # evidence type.
     def _sentence(self, text, limit=170):
         """First whole sentence(s) up to limit; never a _clip
         truncation with an ellipsis in a headline."""
@@ -652,6 +680,52 @@ class Generator:
             if sep in cut:
                 return cut.rsplit(sep, 1)[0].rstrip(".,;")
         return cut.rsplit(" ", 1)[0].rstrip(".,;")
+
+    def _facts(self, chain, path):
+        fields = {w: (self.store.node(w) or {}).get("field",
+                                                    "general")
+                  for w in chain}
+        edges = []
+        for x, y in zip(path or [], (path or [])[1:]):
+            try:
+                e = self.store.edge_weight(x, y) \
+                    or self.store.edge_weight(y, x)
+            except Exception:
+                e = None
+            edges.append((x, y, (e or {}).get("weight") or 0.0,
+                          bool(e and e.get("lived"))))
+        weakest = min(edges, key=lambda e: e[2]) if edges else None
+        crossings = [(x, fields.get(x), fields.get(y))
+                     for x, y, _w, _l in edges
+                     if fields.get(x) != fields.get(y)]
+        lived_frac = (sum(1 for e in edges if e[3])
+                      / len(edges)) if edges else 0.0
+        return {"fields": fields, "edges": edges,
+                "weakest": weakest, "crossings": crossings,
+                "lived_frac": lived_frac}
+
+    @staticmethod
+    def _assemble(clauses):
+        """Join fact clauses; connector choice follows clause
+        kinds (contrast/cause/sequence), not a fixed frame."""
+        out = ""
+        for kind, text in clauses:
+            text = text.strip().rstrip(".")
+            if not text:
+                continue
+            if not out:
+                out = text[0].upper() + text[1:]
+            elif kind == "contrast":
+                out += f", but {text}"
+            elif kind == "cause":
+                out += f", because {text}"
+            elif kind == "question":
+                out += f". {text[0].upper() + text[1:]}?"
+            else:
+                out += f"; {text}"
+        if out and not out.endswith("?"):
+            out += "."
+        return out
 
     def thought(self, cand, need=None):
         chain = [w for w in cand["chain"]
@@ -669,27 +743,7 @@ class Generator:
             if len(self._path_cache) > 600:
                 self._path_cache.clear()
             self._path_cache[_pk] = (self._cache_age, path, s)
-        ev_path = " -> ".join(path) if path else f"{a} -> {b}"
-        directed = self._directed(chain)
-        form = FORM_BY_METHOD.get(method, "question")
-        if method in ("walk", "incubation"):
-            # the dominant need shapes the form: seeking asks,
-            # safety/rage warn, play analogises, calm plans.
-            # (Every walk as a question made question templates
-            # the duplicate source.)
-            form = {"seek": "question", "safety": "warning",
-                    "play": "analogy", "care": "analogy",
-                    "calm": "plan", "rage": "warning",
-                    "grief": "question"}.get(need, "question")
-        if need == "safety" and method == "blend":
-            form = "warning"
-        if need == "seek" and method == "recall" \
-                and hash(tuple(chain)) % 2:
-            form = "question"
         if not path and len(chain) > 2:
-            # the chain itself is a path when every adjacent edge
-            # exists (BFS depth misses 4-hop episode chains);
-            # that is one provenanced path citing both endpoints
             ok = True
             for x, y in zip(chain, chain[1:]):
                 try:
@@ -702,123 +756,138 @@ class Generator:
                     break
             if ok:
                 path = list(chain)
-                ev_path = " -> ".join(path)
-        # FIX5: one provenanced path/episode, both tokens, tagged
+        ev_path = " -> ".join(path) if path else f"{a} -> {b}"
+        facts = self._facts(chain, path)
+        fields, weakest = facts["fields"], facts["weakest"]
+        weak = weakest[1] if weakest else mid
+        weak_w = weakest[2] if weakest else 0.0
+        directed = self._directed(chain)
+        form = FORM_BY_METHOD.get(method, "question")
+        if method in ("walk", "incubation"):
+            form = {"seek": "question", "safety": "warning",
+                    "play": "analogy", "care": "analogy",
+                    "calm": "plan", "rage": "warning",
+                    "grief": "question"}.get(need, "question")
+        if need == "safety" and method == "blend":
+            form = "warning"
+        if need == "seek" and method == "recall" \
+                and hash(tuple(chain)) % 2:
+            form = "question"
         evidence = self._evidence_for(cand, a, b, path)
         connection = [a, b]
         consequence = ""
         text = ""
-        pick = hash((tuple(chain), method, need)) % 12
         if method == "recall" and cand.get("episode"):
             e = cand["episode"]
-            tag = cand.get("feeling_tag") or "no feeling tag stored"
+            tag = cand.get("feeling_tag") or ""
             evidence = self._episode_evidence(e, a, b) \
-                + f" (feeling then: {tag})"
+                + (f" (feeling then: {tag})" if tag else "")
+            gist = self._sentence(e.get("text", ""), 110)
+            gist = gist[0].lower() + gist[1:] if gist else ""
             others = [w for w in e.get("words") or []
                       if w not in (a, b)]
             other = others[0] if others else mid
+            memory = ("fact", f"in that memory, {gist}")
+            feeling = ("fact", f"{tag} was attached to {b} then") \
+                if tag and tag != "safety" else None
             if form == "question":
-                variants = [
-                    f"That memory of {a} still asks something: "
-                    f"what has changed since {b} mattered that way?",
-                    f"Remembering {a} beside {other}, I wonder: "
-                    f"does {b} still mean what it meant then?",
-                    f"Why does {a} return with {b} attached, "
-                    f"when {other} was there too?",
-                    f"If {a} happened again without {other}, "
-                    f"would {b} still follow?"]
-                text = variants[pick % len(variants)]
-                consequence = (f"Answering it would tell me whether "
-                               f"{b} still carries the same weight now.")
+                ask = ("question",
+                       f"does {b} still carry that meaning, "
+                       f"or has {other} changed it since")
+                clauses = [memory, ask] if not feeling else \
+                    [feeling, memory, ask]
+                consequence = (f"Answering tells me whether {b} "
+                               f"still weighs what it weighed "
+                               f"beside {other}.")
             else:
                 form = "cause"
-                variants = [
-                    f"Rebuilding that moment: {a} led into {b} while "
-                    f"I felt {tag}. It means {b} is not neutral for "
-                    f"me now; it arrives with that feeling attached.",
-                    f"That episode still colours {b}: {a} came first, "
-                    f"{tag} was the weather inside. Now {b} means "
-                    f"both the thing and the old weather.",
-                    f"Memory says {a} and {b} belong together, tagged "
-                    f"{tag}. The tag, not the fact, may be steering "
-                    f"me today.",
-                    f"{other} was in that scene with {a}, and {b} "
-                    f"came out of it tagged {tag}. I should check "
-                    f"the tag before trusting the lesson.",
-                    f"When {a} and {other} were together, {b} "
-                    f"followed and I felt {tag}. That sequence, "
-                    f"not {b} alone, is what I actually remember."]
-                text = variants[pick % len(variants)]
-                consequence = (f"Next time {b} appears I should expect "
-                               f"the old feeling first, then check "
-                               f"whether the present earns it.")
+                present = ("cause",
+                           f"{b} still arrives with {other} "
+                           f"beside it in my mind")
+                clauses = [memory, present] if not feeling else \
+                    [feeling, memory, present]
+                consequence = (f"Expect the old feeling at {b} "
+                               f"first, then check whether the "
+                               f"present earns it.")
+            text = self._assemble([c for c in clauses if c])
         elif method == "social" and cand.get("person"):
             p = cand["person"]
             trust = p.get("trust", 0.5)
             aff = p.get("affection", 0.5)
-            mood = ("guarded" if trust < 0.45 else
-                    "warm" if aff > 0.6 else "careful but open")
+            inter = p.get("interactions", 0)
+            ep_words = [w for w in
+                        (cand.get("episode") or {}).get("words") or []
+                        if w not in (a, b)]
+            other = ep_words[0] if ep_words else mid
             form = "warning" if trust < 0.5 else "question"
+            trust_clause = ("fact",
+                f"{p['name']} trusts me at {trust:.2f} after "
+                f"{inter} exchanges")
+            aff_clause = ("fact",
+                f"affection sits at {aff:.2f}, "
+                + ("warm enough to ask plainly" if aff > 0.6
+                   else "not warm enough to assume"))
             if form == "warning":
-                variants = [
-                    f"{p['name']} may feel {mood} with me, "
-                    f"because trust sits at {trust:.2f} after our "
-                    f"last exchanges. Pushing for {b} now could "
-                    f"cost more trust than it gains.",
-                    f"Careful with {p['name']}: trust at "
-                    f"{trust:.2f} says {mood}, so reaching for "
-                    f"{b} through {a} could read as pressure.",
-                    f"{p['name']} has given me {p.get('interactions', 0)} "
-                    f"exchanges and trust is only {trust:.2f}; "
-                    f"{b} asked for now may cost the relationship."]
-                text = variants[pick % len(variants)]
+                risk = ("contrast",
+                        f"pushing for {b} through {a} now could "
+                        f"cost more trust than it gains")
+                clauses = [trust_clause, risk, aff_clause] \
+                    if trust < 0.35 else [aff_clause, trust_clause,
+                                          risk]
                 consequence = (f"Repair before request: one kept "
-                               f"promise around {a} first.")
+                               f"promise around {other} first.")
             else:
-                variants = [
-                    f"How would {p['name']} read this? With trust "
-                    f"at {trust:.2f} they may feel {mood}, so "
-                    f"{b} lands gently, as care.",
-                    f"If I bring {b} to {p['name']} through {a}, "
-                    f"will they hear care or a request? Trust at "
-                    f"{trust:.2f} suggests care, if I ask plainly.",
-                    f"What does {p['name']} need from {a} before "
-                    f"{b} would feel welcome rather than assumed?"]
-                text = variants[pick % len(variants)]
-                consequence = (f"Asking through {a} keeps the door "
-                               f"open; assuming would close it.")
+                ask = ("question",
+                       f"would {p['name']} hear {b} as care "
+                       f"through {a}, or as a request")
+                clauses = [trust_clause, ask] if aff <= 0.6 else \
+                    [aff_clause, trust_clause, ask]
+                consequence = (f"Asking through {a} keeps the "
+                               f"door open; assuming closes it.")
+            text = self._assemble(clauses)
         elif method == "imagine":
             form = "plan"
             need_name = cand.get("need") or need or "seek"
-            variants = [
-                f"Imagine {a} opening into {b}: the scene works if "
-                f"{mid} carries the middle. First small version: "
-                f"stage {a}, watch whether {b} follows on its own.",
-                f"Picture {b} arriving through {mid}, with {a} as "
-                f"the door. Test it at the smallest scale that "
-                f"could honestly fail.",
-                f"What if {a} were arranged so {b} becomes the "
-                f"natural next scene, {mid} doing the quiet work? "
-                f"Build that arrangement once and observe.",
-                f"Stage {a} beside {mid} and leave room for {b}: "
-                f"if {b} does not arrive, the gap itself shows "
-                f"what my {need_name} need was really asking for.",
-                f"Borrow the shape of {a} to rehearse {b}: run "
-                f"the scene once through {mid}, small enough "
-                f"that failing costs nothing but information."]
-            text = variants[pick % len(variants)]
-            consequence = (f"If {b} does not follow, the scene was "
-                           f"wishful; the missing piece is the lesson.")
+            stages = " then ".join(chain)
+            ep = cand.get("episode") or {}
+            ep_other = [w for w in ep.get("words") or []
+                        if w not in chain]
+            scene = ("fact", f"stage {stages}"
+                     + (f", crossing from {fields.get(a)} "
+                        f"into {fields.get(b)}"
+                        if fields.get(a) != fields.get(b)
+                        else ""))
+            feed = ("fact", f"the {need_name} need is what "
+                            f"this scene is really feeding")
+            gap = ("contrast", f"if {b} does not follow {mid}, "
+                               f"the gap names the missing piece")
+            clauses = [scene, feed, gap]
+            if ep:
+                borrow = ("fact",
+                          f"the scene borrows "
+                          f"{ep_other[0] if ep_other else a} "
+                          f"from a lived moment beside {a}")
+                clauses.insert(0, borrow)
+            # construction follows the driving need: seeking
+            # leads with the test, rage with the gap, play
+            # with the scene itself
+            if need_name == "seek":
+                clauses = [gap, scene, feed] + \
+                    ([borrow] if ep else [])
+            elif need_name == "rage":
+                clauses = [feed, gap, scene]
+            elif need_name in ("safety", "calm"):
+                clauses = [feed, scene, gap]
+            text = self._assemble(clauses)
+            consequence = (f"Run the smallest version through "
+                           f"{mid}; failure there is information, "
+                           f"not defeat.")
         elif cand.get("skeleton"):
             sk = cand["skeleton"]
             src = str(sk.get("structure_source") or "")
             consequence = (f"First step: {sk.get('first_step', '')} "
                            f"Risk: {sk.get('risk', '')}")
             if method == "inversion":
-                # Warning/inversion boilerplate rule: name real
-                # failure material with lived/relation evidence,
-                # or downgrade to an honest question. A failure
-                # recipe is spoken only with lived corroboration.
                 causes = sk.get("failure_causes") or []
                 grounded = [c for c in causes
                             if c.get("source") in (
@@ -837,17 +906,25 @@ class Generator:
                                 f"{self._sentence(worst.get('evidence'), 150)} "
                                 f"joins {a} and {b}")
                     label = self._sentence(worst.get("label"), 90)
-                    variants = [
-                        f"Warning from memory: {label} is what "
-                        f"breaks {a} before {b} can hold. Deal "
-                        f"with that failure first, then retest {b}.",
-                        f"The failure I actually have evidence for "
-                        f"is {label}; it sits between {a} and {b}. "
-                        f"Removing it is the first honest move.",
-                        f"Before reaching for {b}, face {label}: "
-                        f"memory names it as the block on {a}, "
-                        f"not a guess about what might fail."]
-                    text = variants[pick % len(variants)]
+                    ev_gist = self._sentence(
+                        worst.get("evidence"), 110)
+                    if worst.get("source") == "failure-memory":
+                        clauses = [
+                            ("fact", f"memory names the failure: "
+                                     f"{ev_gist}"),
+                            ("fact", f"{label} sits between {a} "
+                                     f"and {b}"),
+                            ("fact", f"deal with it before "
+                                     f"reaching for {b}")]
+                    else:
+                        clauses = [
+                            ("fact", f"the arrow in memory is "
+                                     f"{ev_gist}"),
+                            ("contrast", f"{label} blocks {a} "
+                                         f"before {b} can hold"),
+                            ("fact", f"remove that block first, "
+                                     f"then retest {b}")]
+                    text = self._assemble(clauses)
                     consequence = (
                         f"First step: {self._sentence(worst.get('removal') or sk.get('first_step'), 130)}. "
                         f"Risk: {sk.get('risk', '')}")
@@ -856,41 +933,54 @@ class Generator:
                     evidence = (self._path_evidence(a, b, path)
                                 + "; no lived failure evidence yet, "
                                   "structural prior only")
-                    variants = [
-                        f"What actually breaks between {a} and {b} "
-                        f"in lived experience? I have the path "
-                        f"{ev_path} but no failure memory naming "
-                        f"the weak point, so I should observe "
-                        f"{mid} before warning anyone.",
-                        f"Where would {a} fail on the way to {b}? "
-                        f"Memory holds the connection through "
-                        f"{mid}, not a failure, so the honest "
-                        f"move is to watch {mid} under pressure.",
-                        f"Is {mid} the fragile link from {a} to "
-                        f"{b}, or is that only a guess? No lived "
-                        f"failure names it yet; a small test "
-                        f"around {mid} would earn the warning.",
-                        f"What would I need to see break near {a} "
-                        f"before I could honestly warn about {b}? "
-                        f"Until then {mid} is a question, not "
-                        f"a culprit."]
-                    text = variants[pick % len(variants)]
-                    consequence = (f"Observe or test {mid} small; "
+                    clauses = [
+                        ("fact", f"memory holds {ev_path}"),
+                        ("contrast", f"no failure in it names "
+                                     f"where {a} breaks toward {b}"),
+                        ("question", f"is {weak} the fragile "
+                                     f"step, or only a guess")]
+                    if facts["lived_frac"] < 0.5:
+                        clauses.insert(1, ("fact",
+                            "most of that path is book knowledge, "
+                            "not lived"))
+                    text = self._assemble(clauses)
+                    consequence = (f"Observe or test {weak} small; "
                                    f"a real failure or success "
                                    f"would earn a warning.")
             else:
                 core = self._sentence(sk.get("core_concept"), 150)
-                cores = {
-                    "analogy": f"Like a borrowed engine: {core}.",
-                    "warning": f"Warning first: {core}.",
-                    "plan": f"Plan worth testing: {core}."}
-                text = cores.get(form, core + ".")
                 why = self._sentence(sk.get("why_it_works"), 150)
+                clauses = []
+                if src == "relation":
+                    clauses.append(("fact",
+                        f"a lived arrow around {a} gives "
+                        f"this its structure"))
+                core_clause = ("fact",
+                               core[0].lower() + core[1:]
+                               if core else core)
+                crossing_clause = None
+                if fields.get(a) != fields.get(b):
+                    crossing_clause = ("fact",
+                        f"it crosses from {fields.get(a)} "
+                        f"into {fields.get(b)} at {mid}")
+                # clause order follows the evidence: a field
+                # crossing leads when the structure is only a
+                # prior, the core leads when memory grounds it
+                if crossing_clause and src in (
+                        "structural-prior", "field-prior",
+                        "association", ""):
+                    clauses += [crossing_clause, core_clause]
+                else:
+                    clauses.append(core_clause)
+                    if crossing_clause:
+                        clauses.append(crossing_clause)
                 if why and not any(p in why.lower()
                                    for p in _BOILERPLATE):
-                    text += (f" It serves "
-                             f"{sk.get('who_it_serves', 'people')} "
-                             f"because {why[0].lower() + why[1:]}.")
+                    clauses.append(("cause",
+                                    why[0].lower() + why[1:]))
+                clauses.append(("fact",
+                    f"it serves {sk.get('who_it_serves', 'people')}"))
+                text = self._assemble(clauses)
                 if src:
                     evidence = (self._evidence_for(cand, a, b, path)
                                 + f" (skeleton structure: {src})")
@@ -902,117 +992,103 @@ class Generator:
                 evidence = (f"[lived intervention edge] {d['a']} => "
                             f"{d['b']} (weight {d.get('weight')}, "
                             f"deliberate action before outcome)")
-                text = (f"When I deliberately did {d['a']}, {d['b']} "
-                        f"followed. That is earned causation, not "
-                        f"co-occurrence, so {d['a']} is a lever I "
-                        f"can pull again.")
+                strength = ("strong" if (d.get("weight") or 0) >= 1.5
+                            else "modest")
+                text = self._assemble([
+                    ("fact", f"when I deliberately did {d['a']}, "
+                             f"{d['b']} followed"),
+                    ("fact", f"that {strength} intervention edge "
+                             f"is earned causation, not "
+                             f"co-occurrence"),
+                    ("fact", f"{d['a']} is a lever I can pull "
+                             f"again")])
                 consequence = (f"Pull {d['a']} when {d['b']} is "
                                f"wanted; watch for the same outcome.")
             else:
                 form = "question"
         if not text:
-            # weakest real link on the path names the material
-            weak = mid
-            if path and len(path) > 2:
-                weights = []
-                for x, y in zip(path, path[1:]):
-                    try:
-                        e = self.store.edge_weight(x, y)
-                    except Exception:
-                        e = None
-                    weights.append(((e or {}).get("weight") or 0, y))
-                weak = min(weights)[1] if weights else mid
+            # generic forms assembled from path facts: weakest
+            # edge, field crossings, lived/book mix, chain length
+            crossing = facts["crossings"][0] \
+                if facts["crossings"] else None
+            bookish = facts["lived_frac"] < 0.5
             if form == "warning":
-                variants = [
-                    f"Careful around {a}: the path to {b} runs "
-                    f"through {ev_path}, and {weak} is the link "
-                    f"most likely to break first under pressure.",
-                    f"The route from {a} to {b} leans on {weak}; "
-                    f"if {weak} gives way, {b} was never really "
-                    f"reached, only imagined.",
-                    f"Before trusting {a} to deliver {b}, check "
-                    f"{weak}: that step in {ev_path} carries "
-                    f"more weight than its evidence earns.",
-                    f"{weak} worries me. {a} reaches {b} only "
-                    f"through it, and a single weak step can "
-                    f"quietly undo the whole chain.",
-                    f"Do not lean hard on {b} yet: {a} connects "
-                    f"to it through {mid}, and {weak} has not "
-                    f"been tested under any real load.",
-                    f"A warning from the shape of memory itself: "
-                    f"{ev_path} looks like a bridge, but {weak} "
-                    f"is a plank, not a beam."]
-                text = variants[pick % len(variants)]
+                clauses = []
+                if weakest and not weakest[3]:
+                    clauses.append(("fact",
+                        f"{weak} is only book knowledge on the "
+                        f"way from {a} to {b}"))
+                elif weakest and weak_w < 0.8:
+                    clauses.append(("fact",
+                        f"the {weakest[0]} to {weak} step is "
+                        f"thin, weight {weak_w:.2f}"))
+                else:
+                    clauses.append(("fact",
+                        f"{a} reaches {b} through {ev_path}"))
+                if crossing:
+                    clauses.append(("fact",
+                        f"the crossing from {crossing[1]} into "
+                        f"{crossing[2]} happens at {crossing[0]}"))
+                clauses.append(("contrast",
+                    f"leaning on {b} before {weak} is tested "
+                    f"risks the whole chain"))
+                text = self._assemble(clauses)
                 consequence = (f"Strengthen {weak} before "
                                f"leaning on {b}.")
             elif form == "analogy":
-                variants = [
-                    f"{a} is to {b} what {mid} is to both: "
-                    f"{ev_path}. The resemblance suggests "
-                    f"borrowing how {a} works to move {b}.",
-                    f"Borrow {a}'s engine for {b}: {mid} already "
-                    f"joins them in memory ({ev_path}), so the "
-                    f"transfer has a real axle to turn on.",
-                    f"Like {a} reaching {mid}, {b} might be "
-                    f"reached by the same move one step further "
-                    f"along {ev_path}.",
-                    f"Think of {mid} as a hinge: {a} swings on "
-                    f"one side, {b} on the other, and the hinge "
-                    f"is the part worth copying.",
-                    f"{b} could wear {a}'s clothes for a day: "
-                    f"the path {ev_path} shows they already "
-                    f"share {mid} as common ground.",
-                    f"An analogy with teeth: whatever makes {a} "
-                    f"lead to {mid} might, turned once, make "
-                    f"{mid} lead to {b}."]
-                text = variants[pick % len(variants)]
-                consequence = (f"Try the borrowed move once, small, "
-                               f"and see if {b} answers.")
+                clauses = []
+                if fields.get(a) != fields.get(b):
+                    clauses.append(("fact",
+                        f"{a} lives in {fields.get(a)}, {b} in "
+                        f"{fields.get(b)}, and {mid} joins them"))
+                    clauses.append(("fact",
+                        f"borrowing how {a} reaches {mid} could "
+                        f"move {b} the same way"))
+                else:
+                    clauses.append(("fact",
+                        f"{a}, {mid} and {b} share the "
+                        f"{fields.get(a)} field"))
+                    clauses.append(("fact",
+                        f"the move from {a} to {mid} turned once "
+                        f"more may reach {b}"))
+                if bookish:
+                    clauses.append(("contrast",
+                        "the path is mostly book knowledge, so "
+                        "the transfer is unproven"))
+                text = self._assemble(clauses)
+                consequence = (f"Try the borrowed move through "
+                               f"{mid} once, small, and see if "
+                               f"{b} answers.")
             elif form == "plan":
-                variants = [
-                    f"To reach {b}, start at {a} and walk "
-                    f"{ev_path} one honest step at a time.",
-                    f"Plan: begin with {a}, earn {mid}, then "
-                    f"check whether {b} is actually closer "
-                    f"before committing further.",
-                    f"Smallest route to {b}: {a} first, {weak} "
-                    f"tested early, because that is where "
-                    f"{ev_path} is thinnest.",
-                    f"Stage it: {a} today, {mid} next, and only "
-                    f"then ask whether {b} has moved at all. "
-                    f"Each stage can stop the plan honestly.",
-                    f"Work backwards from {b} to {weak}, fix "
-                    f"that link, then let {a} do what it "
-                    f"already knows how to do.",
-                    f"One reversible step toward {b}: strengthen "
-                    f"{mid} beside {a} and watch for any "
-                    f"movement at the far end."]
-                text = variants[pick % len(variants)]
-                consequence = (f"Each step either firms the path or "
-                               f"shows where it was imagined.")
+                steps = path or chain
+                clauses = [("fact",
+                    " then ".join(steps) if len(steps) > 2 else
+                    f"start at {a}, earn {b}")]
+                if weakest:
+                    clauses.append(("fact",
+                        f"test {weak} early, where the path is "
+                        f"thinnest at weight {weak_w:.2f}"))
+                clauses.append(("contrast",
+                    f"stop if {b} does not move; each stage "
+                    f"can end the plan honestly"))
+                text = self._assemble(clauses)
+                consequence = (f"Each step either firms the path "
+                               f"or shows where it was imagined.")
             else:
                 form = "question"
-                variants = [
-                    f"Why does {a} keep arriving near {b}? "
-                    f"The path {ev_path} is evidence of contact, "
-                    f"not yet of cause.",
-                    f"Is {mid} really carrying {a} toward {b}, "
-                    f"or do they only share a neighbourhood "
-                    f"in memory?",
-                    f"What would change if {a} stopped: would "
-                    f"{b} still arrive through {mid}?",
-                    f"Which came first in my memory, {a} or "
-                    f"{b}, and does {mid} explain the order "
-                    f"or only witness it?",
-                    f"How would I know if {a} truly moved {b}, "
-                    f"rather than {weak} moving both at once?",
-                    f"Does {b} need {a} at all, or is {mid} "
-                    f"sufficient on its own?"]
-                text = variants[pick % len(variants)]
-                consequence = (f"A deliberate test around {a} would "
-                               f"separate cause from coincidence.")
-        # evidence must cite BOTH connection tokens exactly, from
-        # one provenanced path/episode -- never another thought's
+                clauses = [("fact",
+                    f"memory holds {ev_path}")]
+                if bookish:
+                    clauses.append(("contrast",
+                        "that contact is mostly book knowledge, "
+                        "not lived cause"))
+                clauses.append(("question",
+                    f"does {mid} truly carry {a} toward {b}, "
+                    f"or does {weak} move both"))
+                text = self._assemble(clauses)
+                consequence = (f"A deliberate test around {a} "
+                               f"would separate cause from "
+                               f"coincidence.")
         if not all(w.lower() in evidence.lower()
                    for w in connection[:2]):
             evidence = self._evidence_for(cand, connection[0],

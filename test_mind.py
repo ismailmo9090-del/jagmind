@@ -2609,6 +2609,63 @@ assert b["stopword_leak_rate"] == 0.0, b["stopword_leak_rate"]
 print("english gate + emit gate OK", _ask["status"],
       _ask2["chain"], "dup pairs30", _pairs30,
       "bench dup", b["duplicate_emit_rate"])
+# NO TEMPLATES (owner hard rule): wording is composed from the
+# evidence/state of the moment. Function-word skeleton (content
+# blanked) must spread: different evidence -> different
+# structure; no skeleton dominates bench headlines; frame
+# strings are gone from every surface touched here.
+import re as _re_skel
+_FUNC = set("the a an and or but if then so because before after "
+            "through into from with without beside near at in on "
+            "of to for is are was were be been it its this that i "
+            "my me we you they he she what who how why does do did "
+            "would could should can will not no only still yet "
+            "already once more most least very".split())
+def _skeleton(_t):
+    return " ".join(_w if _w in _FUNC else "_"
+                    for _w in _re_skel.findall(r"[a-z]+",
+                                               _t.lower()))
+_sk30 = [_skeleton(_t) for _t in _texts30]
+assert len(set(_sk30)) / len(_sk30) >= 0.55, (
+    len(set(_sk30)), _sk30)
+assert b["thought_skeleton_max_share"] < 0.15, (
+    b["thought_skeleton_max_share"],
+    b["thought_skeletons_distinct"])
+assert b["template_instances"] == 0
+for _frame in ("two beliefs compete", "warning first:",
+               "plan worth testing:", "like a borrowed engine:",
+               "i feel safe enough to think clearly"):
+    assert not any(_frame in _t.lower() for _t in _texts30), _frame
+# same chain, different evidence -> differently structured text
+from generation import Generator as _Gen
+_gen = _Gen(_q1.store)
+_base_cand = {"chain": ["rain", "water", "crops"],
+              "coherence": 0.72, "groundedness": 0.8,
+              "novelty": 0.5, "score": 0.6}
+_t_walk = _gen.thought({**_base_cand, "method": "walk"},
+                       need="seek")
+_t_recall = _gen.thought(
+    {**_base_cand, "method": "recall",
+     "episode": {"id": 99, "source": "test",
+                 "text": "rain helps crops grow because water "
+                         "reaches fields",
+                 "words": ["rain", "water", "crops", "fields"]},
+     "feeling_tag": "curiosity"}, need="calm")
+_t_inv = _gen.thought(
+    {**_base_cand, "method": "inversion",
+     "skeleton": {"core_concept": "x", "mechanism": "y",
+                  "structure_source": "structural-prior",
+                  "who_it_serves": "farmers",
+                  "why_it_works": "z", "first_step": "s",
+                  "risk": "r", "failure_causes": []}},
+    need="safety")
+_sk_ev = {_skeleton(_t["text"])
+          for _t in (_t_walk, _t_recall, _t_inv)}
+assert len(_sk_ev) == 3, (_t_walk["text"], _t_recall["text"],
+                           _t_inv["text"])
+print("no-template skeleton OK", len(set(_sk30)), "/30",
+      "bench max share", b["thought_skeleton_max_share"],
+      "distinct", b["thought_skeletons_distinct"])
 # feelings expression: state-derived diversity, stability, steering
 from bench import _feelings_metrics as _fm
 _f = _fm()

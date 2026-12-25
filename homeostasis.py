@@ -238,51 +238,106 @@ class Homeostasis:
                "imagine":"imagining","reflect":"reflecting",
                "wander":"wandering","blend":"blending ideas"}
     def express(self,context=None):
-        # Compact by design: the expression rides in task
-        # payloads twice, so it is one main clause (dominant
-        # need + deficit band) plus the single strongest
-        # modifier among runner-up deficit, mood trajectory,
-        # recent appraisal and task context. Every dimension
-        # can steer the sentence; none is random theatre.
+        # Composed from the state of this moment, not a fixed
+        # frame: clauses are built from each live signal
+        # (dominant deficit + its exact intensity, runner-up,
+        # trajectory direction/rate, last appraisal + strength,
+        # task focus/activity) and ordered by salience, so a
+        # state led by appraisal reads differently from one led
+        # by trajectory or by the task in front of the mind.
+        # Compact: the expression rides in task payloads twice.
         d=self.deficits()
         ranked=sorted(NEEDS,key=lambda k:(-d[k],NEEDS.index(k)))
         top,second=ranked[0],ranked[1]
         deficit=d[top]
-        band=(0 if deficit<0.02 else 1 if deficit<0.08
-              else 2 if deficit<0.18 else 3)
         name=self._VOICE[top][0]
-        main=self._VOICE[top][1+band]
-        mods=[]
+        ctx=context if isinstance(context,dict) else {}
+        focus=str(ctx.get("focus") or "").strip().lower()
+        if not (focus.isalpha() and len(focus)>=3):
+            focus=""
+        activity=self._ACTIVITY.get(str(ctx.get("activity") or ""))
+        intensity=("barely" if deficit<0.02 else
+                   "a little" if deficit<0.08 else
+                   "clearly" if deficit<0.18 else "sharply")
+        # main clause: need verb + intensity + focus object
+        obj=f" {focus}" if focus else ""
+        main={
+          "seek":(f"I want to understand{obj or ' something new'}"
+                  if deficit>=0.02 else "my curiosity is quiet"),
+          "safety":(f"I feel {intensity} unsafe" if deficit>=0.08
+                    else "I feel steady and safe"
+                    if deficit<0.02 else "I am a little on guard"),
+          "play":(f"I want to play with{obj or ' ideas'}"
+                  if deficit>=0.02 else "play can wait"),
+          "care":(f"I feel {intensity} alone and need connection"
+                  if deficit>=0.08 else
+                  "company would warm this" if deficit>=0.02
+                  else "I feel accompanied"),
+          "calm":(f"I feel {intensity} restless"
+                  if deficit>=0.02 else "I feel settled"),
+          "rage":(f"a blockage frustrates me {intensity}"
+                  if deficit>=0.02 else "nothing feels blocked"),
+          "grief":(f"I miss what was here, {intensity}"
+                   if deficit>=0.08 else
+                   "a faint sadness lingers" if deficit>=0.02
+                   else "no loss presses on me")}[top]
+        signals=[(deficit+0.06,"main",main)]
         if d[second]>=0.03:
-            mods.append((d[second],
-                         f"with {self._SECOND[second]} beneath"))
+            signals.append((d[second],"second",
+                            f"{self._SECOND[second]} beneath"))
         if self._history:
             past=self._history[-min(8,len(self._history))]
             delta=self.v[top]-past.get(top,self.v[top])
+            rate=("fast" if abs(delta)>=0.15 else
+                  "steadily" if abs(delta)>=0.07 else "slowly")
             if delta>=0.04:
-                mods.append((delta,f"my {name} easing"))
+                signals.append((delta,"trajectory",
+                                f"my {name} easing {rate}"))
             elif delta<=-0.04:
-                mods.append((-delta,f"my {name} deepening"))
+                signals.append((-delta,"trajectory",
+                                f"my {name} deepening {rate}"))
             else:
                 steady=(self.v["safety"]+self.v["calm"]
                         -past.get("safety",self.v["safety"])
                         -past.get("calm",self.v["calm"]))
                 if steady>=0.06:
-                    mods.append((steady/2,"growing steadier"))
+                    signals.append((steady/2,"trajectory",
+                                    "growing steadier"))
                 elif steady<=-0.06:
-                    mods.append((-steady/2,"growing less steady"))
+                    signals.append((-steady/2,"trajectory",
+                                    "growing less steady"))
         a=self._last_appraisal or {}
         dims=[k for k in self._APPRAISED if a.get(k,0)>=0.2]
         if dims:
             dim=max(dims,key=lambda k:a[k])
-            mods.append((0.12*a[dim],self._APPRAISED[dim]))
-        ctx=context if isinstance(context,dict) else {}
-        focus=str(ctx.get("focus") or "").strip().lower()
-        activity=self._ACTIVITY.get(str(ctx.get("activity") or ""))
-        if focus and focus.isalpha() and len(focus)>=3:
-            mods.append((0.045,f"{focus} has my attention"))
-        elif activity:
-            mods.append((0.04,f"while {activity}"))
-        if mods:
-            main+="; "+max(mods,key=lambda m:m[0])[1]
-        return main+"."
+            strength="strongly" if a[dim]>=0.5 else "faintly"
+            _dim_noun={"threat":"a threat","loss":"loss",
+                       "blockage":"a blockage",
+                       "connection":"connection",
+                       "success":"success","play":"play"}[dim]
+            signals.append((0.14*a[dim],"appraisal",
+                            f"last input felt {strength} "
+                            f"like {_dim_noun}"))
+        if activity and not focus:
+            signals.append((0.04,"context",f"while {activity}"))
+        elif focus and top not in ("seek","play"):
+            signals.append((0.045,"context",
+                            f"my attention is on {focus}"))
+        signals.sort(key=lambda x:-x[0])
+        chosen=signals[:2]
+        if len(chosen)>1:
+            # payload budget: intensity adverb yields when a
+            # modifier clause already carries state detail
+            chosen=[(sc,kind,clause.replace(
+                f" {intensity} "," ").replace(
+                f", {intensity}","")) if kind=="main"
+                else (sc,kind,clause)
+                for sc,kind,clause in chosen]
+        # main clause keeps its verb; a leading modifier clause
+        # is capitalised and the main follows after a comma
+        first=chosen[0][2]
+        text=first[0].upper()+first[1:]
+        if len(chosen)>1:
+            joiner=", " if chosen[0][1]!="main" else "; "
+            text+=joiner+chosen[1][2]
+        return text+"."

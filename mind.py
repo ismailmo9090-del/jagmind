@@ -153,114 +153,108 @@ class Mind:
         return 0.0
     def _question_from_evidence(self,cand,thought,silent=False):
         """A grounded-but-repeated (or ungrounded) thought becomes
-        a question from DIFFERENT evidence material and a fresh
-        angle (cause/counterfactual/boundary/mechanism/time/
-        cost/evidence/person), chosen least-similar to recent
-        thoughts and least-recently-used angle. Chain/connection/
-        evidence are preserved, so provenance stays honest."""
+        a question composed from the actual gap: what material
+        sits near the chain (episode words vs neighbours, their
+        fields), what is missing (a path, a failure, a test),
+        and which construction has not been used recently.
+        Chain/connection/evidence are preserved, so provenance
+        stays honest. No fixed angle frame with swapped nouns:
+        opening and question both derive from this moment's
+        material and gap type."""
         chain=list(thought.get("chain") or cand.get("chain") or [])
         a,b=chain[0],chain[-1]
         mid=chain[1] if len(chain)>1 else a
-        # different evidence material: episode words, neighbours
-        material=[]
         ep=(cand or {}).get("episode") or {}
-        material+=[w for w in ep.get("words") or []
-                   if w not in chain]
+        ep_material=[w for w in ep.get("words") or []
+                     if w not in chain]
+        nb_material=[]
         for w in (a,b):
             try:
-                material+=[n["name"] for n in
-                           self.store.neighbours(w,limit=8)
-                           if n["name"] not in chain
-                           and n["name"] not in NON_ENGLISH_TOKENS]
+                nb_material+=[n["name"] for n in
+                              self.store.neighbours(w,limit=8)
+                              if n["name"] not in chain
+                              and n["name"] not in NON_ENGLISH_TOKENS]
             except Exception:
                 pass
-        material=list(dict.fromkeys(material))
+        material=list(dict.fromkeys(ep_material+nb_material))
         _used=[w for c in self.recent_chains[-12:] for w in c]
         material.sort(key=lambda w:_used.count(w))
         x=material[0] if material else mid
         y=material[1] if len(material)>1 else x
-        angles=[
-            ("counterfactual",
-             f"If {a} stopped, would {b} still arrive through "
-             f"{mid}, or was {x} doing the real work?"),
-            ("counterfactual",
-             f"Remove {a} from the picture: does {b} survive "
-             f"on {x} alone, or collapse without its partner?"),
-            ("counterfactual",
-             f"Suppose {mid} vanished tomorrow. Would {a} "
-             f"find another road to {b}, perhaps through {y}?"),
-            ("mechanism",
-             f"How exactly does {mid} carry {a} toward {b}: "
-             f"what changes in {x} along the way?"),
-            ("mechanism",
-             f"What is the moving part between {a} and {b}? "
-             f"Is it {mid} itself, or something {x} supplies?"),
-            ("mechanism",
-             f"Trace it slowly: {a}, then {mid}, then {b}. "
-             f"Which step does the work, and which only follows?"),
-            ("boundary",
-             f"Where does the {a} to {b} link break: does it "
-             f"survive without {x}, or only inside that setting?"),
-            ("boundary",
-             f"Does {a} still lead to {b} outside the world "
-             f"of {x}, or is the link local to that place?"),
-            ("boundary",
-             f"At what point does {mid} stop helping {a} "
-             f"reach {b} and start getting in the way?"),
-            ("evidence",
-             f"What lived fact would prove {a} leads to {b} "
-             f"rather than merely sitting beside {y} in memory?"),
-            ("evidence",
-             f"What would I need to observe near {x} before "
-             f"claiming {a} and {b} are truly connected?"),
-            ("evidence",
-             f"Which memory would settle whether {mid} joins "
-             f"{a} to {b}, instead of merely witnessing both?"),
-            ("time",
-             f"Has the {a} and {b} connection changed since "
-             f"{x} entered my memory, or is it the same old path?"),
-            ("time",
-             f"Was {a} closer to {b} before {y} arrived, "
-             f"or has time only made the path look shorter?"),
-            ("time",
-             f"If I met {a} again a year from now, would "
-             f"{b} still be standing beside it through {mid}?"),
-            ("cost",
-             f"What does leaning on {mid} cost when {a} is "
-             f"used to reach {b}, and who pays that cost?"),
-            ("cost",
-             f"Who loses if {a} is pushed toward {b} "
-             f"through {x}, and is that price ever named?"),
-            ("cost",
-             f"Is reaching {b} from {a} worth what {mid} "
-             f"demands, or is there a cheaper road via {y}?"),
-            ("cause",
-             f"Does {a} cause {b} through {mid}, or does {y} "
-             f"cause both and make them look connected?"),
-            ("cause",
-             f"Could {x} be the hidden parent of both {a} "
-             f"and {b}, making their link an illusion?"),
-            ("cause",
-             f"If {b} changed first, would {a} follow? "
-             f"Testing the arrow backwards through {mid} "
-             f"would tell me its true direction."),
-            ("person",
-             f"Who would notice first if {a} stopped leading "
-             f"to {b}, and what would they say changed?"),
-            ("person",
-             f"Whose day changes when {mid} connects {a} "
-             f"to {b}, and have they ever been asked?"),
-            ("person",
-             f"If someone lived inside {x}, how would the "
-             f"{a} and {b} link look from their side?")]
+        fx=(self.store.node(x) or {}).get("field","general")
+        fa=(self.store.node(a) or {}).get("field","general")
+        # opening constructions from where the fresh material
+        # came from; chosen jointly with the question by
+        # similarity/skeleton fatigue below
+        openings = []
+        if ep_material:
+            openings.append(
+                f"that episode beside {a} left {x} untested "
+                f"on the way to {b}")
+            openings.append(
+                f"{x} was in that episode with {a}, yet "
+                f"{b} was never tested through it")
+        if nb_material:
+            openings.append(
+                f"{x} neighbours {a} in the {fx} field, yet "
+                f"{b} remains untested through it")
+            openings.append(
+                f"memory links {a} to {x}, but the road "
+                f"onward to {b} is unwalked")
+            openings.append(
+                f"beside {a} sits {x}; beyond it, {b} is "
+                f"still only a guess")
         if silent:
-            angles=[(name,f"I cannot yet connect {a} to {b} "
-                          f"with evidence; "+q[0].lower()+q[1:])
-                    for name,q in angles]
+            openings.append(
+                f"nothing in memory honestly joins {a} "
+                f"to {b} yet")
+        if not openings:
+            openings.append(
+                f"I have circled {a} and {b} before; "
+                f"the untested part is {x}")
+        # question constructions, each tied to a gap type that
+        # this material actually presents
+        options=[]
+        if fx!=fa:
+            options.append(("boundary",
+                f"does the link survive crossing from {fa} "
+                f"into {fx} at {x}"))
+        if ep_material:
+            options.append(("time",
+                f"has {x} changed what {b} means since that "
+                f"episode, or is the old meaning still steering"))
+        if nb_material:
+            options.append(("mechanism",
+                f"how would {x} carry {a} toward {b} in "
+                f"practice, step by step"))
+            options.append(("cause",
+                f"could {y} be causing both {a} and {b}, "
+                f"making {mid} look like a bridge"))
+        options.append(("counterfactual",
+            f"if {mid} vanished, would {a} find another road "
+            f"to {b}, perhaps through {x}"))
+        options.append(("evidence",
+            f"what lived fact near {x} would prove {a} leads "
+            f"to {b} rather than merely sitting beside it"))
+        options.append(("cost",
+            f"who pays if {a} is pushed toward {b} through "
+            f"{x}, and is that price ever named"))
+        options.append(("person",
+            f"who would notice first if {a} stopped leading "
+            f"to {b} through {mid}"))
+        if len(chain)>=4:
+            options.append(("mechanism",
+                f"which step in {' then '.join(chain)} does "
+                f"the real work, and which only follows"))
+        if fx!=fa:
+            options.append(("boundary",
+                f"what changes when {a} leaves {fa} for "
+                f"{fx} on the way to {b}"))
         import difflib
         def score(item):
-            name,q=item
-            norm=" ".join(re.sub(r"[^a-z0-9 ]","",q.lower()).split())
+            name,q,opening=item
+            full=opening+". "+q+"?"
+            norm=" ".join(re.sub(r"[^a-z0-9 ]","",full.lower()).split())
             qtoks=set(norm.split())
             sim=max([difflib.SequenceMatcher(
                 None,norm," ".join(re.sub(
@@ -268,13 +262,32 @@ class Mind:
                 if qtoks and m["tokens"] and len(qtoks&m["tokens"])
                 /max(1,len(qtoks|m["tokens"]))>=0.3 else 0
                 for m in self._recent_meta[-60:]] or [0])
-            fatigue=self._recent_angles[-20:].count(
-                name+":"+q[:24])
-            return sim+0.10*fatigue
-        name,q=min(angles,key=score)
-        self._recent_angles=(self._recent_angles
-                             +[name+":"+q[:24]])[-60:]
-        return q
+            fatigue=self._recent_angles[-20:].count(name)
+            # skeleton penalty: same construction as a recent
+            # headline is a template repeat even with new nouns
+            _FUNC={"the","a","an","and","or","but","if","then",
+                   "so","because","before","after","through",
+                   "into","from","with","without","beside",
+                   "near","at","in","on","of","to","for","is",
+                   "are","was","were","be","been","it","its",
+                   "this","that","i","my","me","we","you",
+                   "they","what","who","how","why","does","do",
+                   "would","could","should","can","will","not",
+                   "no","only","still","yet","already","once",
+                   "more","most","least","very"}
+            _skel=lambda t:" ".join(
+                w if w in _FUNC else "_"
+                for w in re.findall(r"[a-z]+",t.lower()))
+            _mine=_skel(full)
+            skel_hit=sum(1 for m in self._recent_meta[-40:]
+                         if _skel(m["text"])==_mine)
+            return sim+0.16*fatigue+0.25*skel_hit
+        combos=[(name,q,op) for name,q in options
+                for op in openings]
+        name,q,opening=min(combos,key=score)
+        self._recent_angles=(self._recent_angles+[name])[-60:]
+        return (opening[0].upper()+opening[1:]+". "
+                +q[0].upper()+q[1:]+"?")
     # ---- method-level metacognition ----
     def method_stats(self):
         out={}
@@ -584,15 +597,36 @@ class Mind:
                           f"{round(nbs[0].get('weight') or 0,2)})")
                 coherence=0.6 if lived else 0.5
                 if not lived: status="low_confidence"
-            if status=="done":
-                says=(f"{focus} relates to {neighbour} because "
-                      f"{evidence}.")
+            # answer composed from the evidence type itself:
+            # episode wording, relation arrow, or edge facts
+            if hit:
+                _gist=_clip_words(hit[0].get("text",""),120)
+                says=(f"In memory, {_gist} -- that lived moment "
+                      f"is where {focus} and {neighbour} meet.")
+            elif rel:
+                _verb={"cause":"leads to","solves":"solves",
+                       "used-for":"is used for",
+                       "blocked-by":"is blocked by",
+                       "requires":"requires"}.get(
+                           rel["rel"],f"--{rel['rel']}-->")
+                says=(f"{rel['a']} {_verb} {rel['b']}"
+                      + (f", from lived evidence joining "
+                         f"{focus} and {neighbour}."
+                         if src=="lived" else
+                         f" -- {src} knowledge only, not lived "
+                         f"experience of {focus}; teach me or "
+                         f"answer from your own knowledge."))
+            elif status=="done":
+                says=(f"{focus} and {neighbour} are linked in "
+                      f"lived memory at weight "
+                      f"{round(nbs[0].get('weight') or 0,2)}; "
+                      f"that edge is the evidence.")
             else:
-                says=(f"I have no lived memory of {focus} yet; the "
-                      f"closest grounded path is {focus} -> "
-                      f"{neighbour} ({evidence}). Treat that as "
-                      f"book knowledge, not experience, and teach "
-                      f"me or answer from your own knowledge.")
+                says=(f"Only a book edge joins {focus} to "
+                      f"{neighbour} at weight "
+                      f"{round(nbs[0].get('weight') or 0,2)}; "
+                      f"I have not lived it, so teach me or "
+                      f"answer from your own knowledge.")
         else:
             status="low_confidence"; coherence=0.2
             evidence=(f"[ungrounded] no grounded path yet for "
@@ -702,7 +736,7 @@ class Mind:
                 if self.method_stats().get(_m,{}).get("tried",0)<5:
                     bias[_m]=bias.get(_m,0)+.05
             # GENERATE (DMN) from the enriched broadcast
-            raw=self.generator.candidates(seeds or ["curiosity"],goal_words,n=10,
+            raw=self.generator.candidates(seeds or ["curiosity"],goal_words,n=14,
                 broadcast=broadcast,activity=activity,need=need,
                 method_bias=bias,anchored=bool(seed_words),
                 anchor_words=list(seed_words))
@@ -955,13 +989,26 @@ class Mind:
             for a,b in zip(thought["chain"],thought["chain"][1:]):
                 try: self.store.adjust_link(a,b,-.08)
                 except Exception: pass
+            _gap=rival_score-cand_score
+            _gap_word=("far stronger" if _gap>=0.2 else
+                       "stronger" if _gap>=0.08 else
+                       "barely stronger")
+            _chain_words=" and ".join(thought["connection"][:2])
+            if _gap>=0.08:
+                _text=(f"Memory already holds "
+                       f"'{_quote(rival.get('text',''))}', "
+                       f"{_gap_word} at {rival_score:.2f} than "
+                       f"the new claim about {_chain_words} at "
+                       f"{cand_score:.2f}; I weaken the new "
+                       f"claim until a deliberate test decides.")
+            else:
+                _text=(f"'{_quote(thought['text'])}' But "
+                       f"'{_quote(rival.get('text',''))}' sits "
+                       f"at {rival_score:.2f} against "
+                       f"{cand_score:.2f} on {_chain_words}; "
+                       f"holding both until a test separates them.")
             return {**thought,"form":"competition",
-                "text":(f"Two beliefs compete: '{_quote(thought['text'])}' "
-                        f"against '{_quote(rival.get('text',''))}'. "
-                        f"The older belief is stronger "
-                        f"({rival_score:.2f} vs {cand_score:.2f}), so I "
-                        f"hold both and weaken the new claim until a "
-                        f"deliberate test decides."),
+                "text":_text,
                 "evidence":(f"[lived contradiction] "
                     f"{thought['connection'][0]} and "
                     f"{thought['connection'][-1]} contested: "
@@ -974,9 +1021,16 @@ class Mind:
             try: self.store.adjust_link(a,b,-.05)
             except Exception: pass
         thought["contradictions"]=contra
-        thought["text"]+=(" An older belief disagreed "
-                           f"('{_quote(rival.get('text',''),80)}'); this "
-                           "one is stronger, so the old links weaken.")
+        _gap=cand_score-rival_score
+        thought["text"]+=(
+            f" Memory once said '{_quote(rival.get('text',''),80)}' "
+            f"at {rival_score:.2f}; this claim at "
+            f"{cand_score:.2f} is "
+            + ("far stronger, so the old links weaken."
+               if _gap>=0.2 else
+               "stronger, so the old links weaken."
+               if _gap>=0.08 else
+               "barely stronger, so both stay under watch."))
         return thought
     def _open_question(self,thought,expected):
         q={"question":thought["text"][:200],"chain":thought["chain"],

@@ -291,6 +291,25 @@ def _quality_metrics(mind, m):
                 None, nt, " ".join(u.lower().split())).ratio() >= 0.85
                 for u in texts[max(0, i - 40):i]):
             dup += 1
+    # template audit: function-word skeleton of each headline
+    # (content words blanked). A fixed frame with swapped nouns
+    # would show one skeleton dominating; composed wording
+    # spreads across many skeletons.
+    _FUNC = set("the a an and or but if then so because before "
+                "after through into from with without beside near "
+                "at in on of to for is are was were be been it its "
+                "this that i my me we you they he she what who how "
+                "why does do did would could should can will not "
+                "no only still yet already once more most least "
+                "very".split())
+    def _skeleton(t):
+        import re as _re
+        return " ".join(w if w in _FUNC else "_"
+                        for w in _re.findall(r"[a-z]+", t.lower()))
+    _skels = [_skeleton(t) for t in texts]
+    _skel_counts = {}
+    for _sk in _skels:
+        _skel_counts[_sk] = _skel_counts.get(_sk, 0) + 1
     boiler = sum(1 for t in texts if any(
         phrase in t.lower() for phrase in (
             "committing before testing",
@@ -299,6 +318,10 @@ def _quality_metrics(mind, m):
     return {"ask_relevance_rate": round(rel / len(questions), 3),
             "language_gate_ok": bool(gate_ok),
             "boilerplate_instances": boiler,
+            "thought_skeletons_distinct": len(_skel_counts),
+            "thought_skeleton_max_share": round(
+                max(_skel_counts.values()) / max(1, len(texts)), 4)
+                if _skel_counts else 0,
             "stopword_leak_rate": round(
                 (len(leaked) + chain_stop) / chain_words, 4),
             "duplicate_emit_rate": round(
