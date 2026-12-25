@@ -117,6 +117,10 @@ class Mind:
         self._method_stats=self._load_json_state("method_stats",{})
         self.open_questions=self._load_json_state("open_questions",[])
         self.curiosity_log=[]
+        # metacognitive control decisions, logged per tick:
+        # strategy, readings, reason (monitoring without a
+        # logged control act would be decoration)
+        self.metacognition_log=[]
         # tick count is lived time, not process time: restore it
         # from the store so a redeploy does not rewind the mind
         # to tick 0 while thoughts/open questions keep their
@@ -523,7 +527,22 @@ class Mind:
                 evidence+"; " if evidence else "")
                 +"; ".join(citations)}
         return thought
-    # ---- method-level metacognition ----
+    # ---- habit vs goal-directed method control ----
+    # Two systems bid for how the mind thinks next, as in the
+    # Daw model-based/model-free account: a HABIT system reads
+    # cached values -- a method that repeatedly succeeded in
+    # THIS context is reached for again without deliberation
+    # -- and a GOAL-DIRECTED system computes from the current
+    # need what should serve it now. Neither wins by fiat:
+    # arbitration weights each by its reliability here. Habit
+    # reliability is its context-matched track record (many
+    # successes in a context like this one = sure; a habit
+    # formed elsewhere is a cached value whose outcome has
+    # been devalued by the context change, so it is
+    # discounted by context similarity, not merely outvoted).
+    # Goal reliability is how clearly a need presses: a deep
+    # single deficit gives the goal model a definite answer,
+    # a flat need state leaves it guessing and habit rules.
     def method_stats(self):
         out={}
         for m,st in (self._method_stats or {}).items():
@@ -535,12 +554,272 @@ class Mind:
         # bias in score units: proven methods up, failing methods down
         return {m:round((st["rate"]-.5)*.24,3)
                 for m,st in self.method_stats().items() if st["tried"]>=2}
-    def _record_method(self,method,success):
+    def _context_tokens(self,need=None,words=()):
+        """The context a habit is keyed to: the need being
+        served and the fields of the material in front of the
+        mind. Fields, not words -- a habit formed thinking
+        about feelings/life material should transfer to new
+        feelings/life material and fail to transfer to
+        science/tech, which is exactly the generalisation a
+        cached value does and does not make."""
+        toks=set()
+        if need: toks.add("need:"+str(need))
+        for w in words or ():
+            f=(self.store.node(str(w).lower()) or {}).get("field")
+            if f and f!="general": toks.add("field:"+f)
+        return toks
+    def _record_method(self,method,success,context=()):
         if not method: return
         st=self._method_stats.setdefault(method,{"tried":0,"success":0.0})
         st["tried"]=int(st.get("tried",0))+1
         st["success"]=float(st.get("success",0))+float(success)
+        ctx="|".join(sorted(context or ()))
+        if ctx:
+            contexts=st.setdefault("contexts",{})
+            c=contexts.setdefault(ctx,{"tried":0,"success":0.0})
+            c["tried"]=int(c.get("tried",0))+1
+            c["success"]=float(c.get("success",0))+float(success)
+            c["last_tick"]=self.tick_count
+            # bounded memory: keep the contexts with the most
+            # lived evidence, forget the thinnest first
+            if len(contexts)>12:
+                for k in sorted(contexts,
+                        key=lambda k:contexts[k].get("tried",0))[:-12]:
+                    del contexts[k]
         self._save_json_state("method_stats",self._method_stats)
+    def habit_strength(self,method,context=()):
+        """Cached value of a method in this context, in
+        [0,1], with its reliability. Strength grows with
+        repeated success (log, so the tenth success adds
+        less than the second -- overtraining makes habit,
+        then saturates) and is discounted by how far the
+        current context sits from every context the habit
+        was actually formed in (Jaccard over context
+        tokens). A method with only global history (recorded
+        before contexts existed) holds a weak, unkeyed habit:
+        it transfers everywhere a little and nowhere much."""
+        st=(self._method_stats or {}).get(method) or {}
+        tried=int(st.get("tried",0)); succ=float(st.get("success",0))
+        if tried<2:
+            return {"strength":0.0,"reliability":0.0,
+                    "context_match":0.0,"tried":tried}
+        import math
+        ctx=set(context or ())
+        best_match=0.0; matched_tried=0.0; matched_succ=0.0
+        for key,c in (st.get("contexts") or {}).items():
+            toks=set(key.split("|")) if key else set()
+            if not toks or not ctx:
+                continue
+            match=len(toks&ctx)/max(1,len(toks|ctx))
+            if match>best_match:
+                best_match=match
+            # evidence weighted by resemblance: successes in a
+            # near context count almost fully, in a far one
+            # barely -- devaluation by context change
+            matched_tried+=match*int(c.get("tried",0))
+            matched_succ+=match*float(c.get("success",0))
+        if st.get("contexts"):
+            rate=((matched_succ+1)/(matched_tried+2)
+                  if matched_tried else 0.5)
+            repetition=math.log1p(matched_succ)/math.log1p(12)
+            strength=max(0.0,min(1.0,
+                repetition*max(0.0,(rate-0.35)/0.65)))
+            reliability=min(1.0,matched_tried/8.0)*best_match
+        else:
+            rate=(succ+1)/(tried+2)
+            repetition=math.log1p(succ)/math.log1p(12)
+            strength=0.4*max(0.0,min(1.0,
+                repetition*max(0.0,(rate-0.35)/0.65)))
+            reliability=0.3*min(1.0,tried/8.0)
+            best_match=0.0
+        return {"strength":round(strength,3),
+                "reliability":round(reliability,3),
+                "context_match":round(best_match,3),
+                "matched_tried":round(matched_tried,2),
+                "tried":tried}
+    def habit_goal_bias(self,need=None,words=()):
+        """Arbitrated method bias for this tick, plus the
+        arbitration record. Habit bid = strength scaled into
+        score units; goal bid = the homeostasis steering for
+        the pressing needs (what serves the goal now). Each
+        is weighted by its reliability in this context:
+        habit by its context-matched record, goal by need
+        clarity (top deficit against the runner-up). When
+        the context changes under a strong habit, its
+        reliability collapses and the goal bid -- computed
+        from the new need -- overrides it; in the habit's
+        home context with no pressing need, the cached
+        method simply runs, which is what habit is for."""
+        context=self._context_tokens(need,words)
+        steering=self.homeo.steering()["method_bias"]
+        d=self.homeo.deficits()
+        ranked=sorted(d.values(),reverse=True)
+        clarity=(ranked[0]-ranked[1]) if len(ranked)>1 else ranked[0]
+        goal_reliability=max(0.15,min(1.0,
+            0.35+2.2*ranked[0]+1.5*clarity))
+        methods=set(self._method_stats or {})|set(steering)
+        bias={}; record={}
+        for m in methods:
+            h=self.habit_strength(m,context)
+            habit_bid=0.30*h["strength"]
+            goal_bid=float(steering.get(m,0.0))
+            w_h=h["reliability"]; w_g=goal_reliability
+            total=(w_h*habit_bid+w_g*goal_bid)/max(0.05,w_h+w_g) \
+                if (habit_bid or goal_bid) else 0.0
+            # a proven-failing method is suppressed by both
+            # systems: cached failure is still cached
+            stats=self.method_stats().get(m)
+            if stats and stats["tried"]>=3 and stats["rate"]<0.4:
+                total-=0.10*(0.4-stats["rate"])/0.4
+            if total:
+                bias[m]=round(max(-0.3,min(0.35,total)),3)
+            if h["strength"]>0 or goal_bid:
+                record[m]={"habit_strength":h["strength"],
+                    "habit_reliability":h["reliability"],
+                    "context_match":h["context_match"],
+                    "goal_bid":round(goal_bid,3),
+                    "goal_reliability":round(goal_reliability,3),
+                    "bias":bias.get(m,0.0),
+                    "controller":("habit" if w_h*abs(habit_bid)
+                                  >=w_g*abs(goal_bid)
+                                  else "goal")}
+        return bias,{"context":sorted(context),
+                     "goal_reliability":round(goal_reliability,3),
+                     "methods":record}
+    # ---- metacognitive monitor / control (Nelson & Narens) ----
+    def _monitor_candidate(self,cand,margin=0.0):
+        """Monitoring: the meta level's estimate of how
+        uncertain the object level is about THIS candidate,
+        and its feeling of knowing -- whether the material
+        feels stored and recognisable even where the path
+        to it is weak. Uncertainty is read off the evidence
+        the candidate actually carries (coherence of its
+        chain, groundedness of its steps, field coherence,
+        repetition, a rival belief contesting it, the
+        predictor's uncertainty continuing it, and how
+        proven its method is), never off its wording.
+        Feeling of knowing is cue familiarity plus partial
+        accessibility (lived support and neighbours on the
+        chain words): Hart's judgment that unrecalled
+        material would be recognised. The gap between the
+        two is the control signal -- high FOK with weak
+        grounding says the answer is in there, search;
+        low FOK with high uncertainty says it is not, ask
+        or abstain rather than confabulate."""
+        chain=[str(w).lower() for w in cand.get("chain") or []]
+        coh=float(cand.get("coherence",0) or 0)
+        ground=float(cand.get("groundedness",0) or 0)
+        fcoh=float(cand.get("field_coherence",0) or 0)
+        repeat=float(cand.get("repeat_similarity",0) or 0)
+        rival=float(cand.get("_rival_score",0) or 0)
+        stats=self.method_stats().get(cand.get("method")) or {}
+        tried=int(stats.get("tried",0))
+        method_unc=(1.0/(1.0+tried**0.5)
+                    + (0.5 if tried>=3
+                       and stats.get("rate",0.5)<0.4 else 0.0))
+        try:
+            pred_unc=(sum(self.predictor.uncertainty(w)
+                          for w in chain)/len(chain)
+                      if chain else 1.0)
+        except Exception:
+            pred_unc=0.5
+        uncertainty=(0.26*(1-coh)+0.20*(1-ground)
+                     +0.14*(1-fcoh)+0.10*repeat
+                     +0.08*min(1.0,rival)
+                     +0.10*min(1.0,method_unc)
+                     +0.07*pred_unc
+                     +0.05*max(0.0,0.12-margin)/0.12)
+        familiarity=0.0; accessibility=0.0
+        for w in chain:
+            node=self.store.node(w) or {}
+            lived=node.get("lived_support") or 0
+            familiarity+=min(1.0,lived/3.0)
+            try:
+                accessibility+=1.0 if self.store.neighbours(
+                    w,limit=1) else 0.0
+            except Exception:
+                pass
+        if chain:
+            familiarity/=len(chain); accessibility/=len(chain)
+        if cand.get("episode"):
+            familiarity=min(1.0,familiarity+0.25)
+        fok=max(0.0,min(1.0,0.6*familiarity+0.4*accessibility))
+        return {"uncertainty":round(max(0.0,min(1.0,uncertainty)),3),
+                "feeling_of_knowing":round(fok,3),
+                "fok_gap":round(fok-ground,3),
+                "coherence":coh,"groundedness":ground,
+                "method_tried":tried}
+    def _metacognitive_control(self,cands,load=None):
+        """Control: what the meta level DOES with the
+        monitoring readings, as one logged decision for the
+        slate. Proceed when a candidate is sure enough;
+        search more when the best material feels known but
+        unretrieved (FOK gap) and load leaves control budget
+        to spend; ask a curiosity question when uncertainty
+        is high but the cue is partly familiar (the question
+        names the actual weak link); abstain when nothing
+        feels stored -- an honest silent question instead of
+        a claim. Cognitive load prices search: under high
+        load the same uncertainty asks/abstains sooner
+        (effort traded against confidence). Thresholds move
+        with load, so the same slate can proceed rested and
+        abstain overloaded -- the decision, its readings and
+        its reason are logged either way."""
+        load=load or self.homeo.cognitive_load()
+        load_v=float(load.get("load",0.3))
+        scored=sorted(cands or [],
+                      key=lambda c:-c.get("_bid",c.get("score",0)))
+        readings=[]
+        for i,cand in enumerate(scored):
+            margin=(cand.get("score",0)
+                    -scored[i+1].get("score",0)
+                    if i+1<len(scored) else 0.12)
+            mon=self._monitor_candidate(cand,margin=margin)
+            cand["metacognition"]=mon
+            readings.append({"method":cand.get("method"),
+                             "chain":list(cand.get("chain") or []),
+                             **mon})
+        if not scored:
+            decision={"strategy":"abstain","reason":"empty slate",
+                      "load":load,"readings":[]}
+            return decision
+        best=scored[0]; mon=best["metacognition"]
+        unc=mon["uncertainty"]; fok=mon["feeling_of_knowing"]
+        # a candidate sure enough anywhere in the slate is
+        # proceeded with: control filters the slate to what
+        # monitoring trusts, it does not hold the whole tick
+        # hostage to its most uncertain member
+        proceed_at=0.40-0.08*load_v
+        sure=[c for c in scored
+              if c["metacognition"]["uncertainty"]<=proceed_at]
+        if sure:
+            strategy="proceed"; reason=(
+                f"{len(sure)} candidate(s) at uncertainty "
+                f"<= {proceed_at:.2f}; best "
+                f"{sure[0]['metacognition']['uncertainty']:.2f}")
+        elif unc<=0.62 and mon["fok_gap"]>=0.15 \
+                and load_v<0.70:
+            strategy="search_more"; reason=(
+                f"feeling of knowing {fok:.2f} over "
+                f"groundedness {mon['groundedness']:.2f}: "
+                f"material feels stored, path weak")
+        elif fok>=0.35:
+            strategy="ask_curiosity"; reason=(
+                f"uncertainty {unc:.2f} with partial "
+                f"familiarity {fok:.2f}: ask about the "
+                f"weak link instead of claiming")
+        else:
+            strategy="abstain"; reason=(
+                f"uncertainty {unc:.2f}, feeling of knowing "
+                f"only {fok:.2f}: nothing feels stored")
+        trusted=sure
+        decision={"strategy":strategy,"reason":reason,
+                  "uncertainty":unc,"feeling_of_knowing":fok,
+                  "fok_gap":mon["fok_gap"],"load":load,
+                  "proceed_threshold":round(proceed_at,3),
+                  "trusted":len(trusted),
+                  "readings":readings[:8]}
+        return decision
     # ---- SENSE / PREDICT / LEARN ----
     def observe(self,text,person=None,source="agent"):
         with self.lock:
@@ -888,18 +1167,19 @@ class Mind:
             self.workspace.contribute("goal",{"need":need,"activity":activity})
             phases.append("ENRICH")
             broadcast=self.workspace.broadcast()
-            bias=dict(self.method_bias())
-            # feelings steer method selection in proportion to
-            # each deficit (homeostasis.steering): a pressing
-            # need bids for the mode that serves it on every
-            # tick, not only when its activity won the bid --
-            # the flat activity-match bonus below alone meant
-            # a care deficit of .05 and one of .55 steered
-            # social simulation identically, and repeat
-            # suppression buried it either way.
-            for _m,_w in self.homeo.steering()[
-                    "method_bias"].items():
-                bias[_m]=bias.get(_m,0)+_w
+            # habit vs goal-directed arbitration: the cached
+            # method that repeatedly succeeded in a context
+            # like this one bids from habit; the pressing
+            # need bids goal-directedly for the mode that
+            # serves it now (homeostasis.steering, inside the
+            # arbitration). Reliability in THIS context
+            # weights the two, so a context change devalues
+            # the habit and the goal overrides it, while in
+            # the habit's home context it simply runs.
+            bias,_arbitration=self.habit_goal_bias(
+                need,list(seeds)+list(goal_words))
+            _load=self.homeo.cognitive_load()
+            _meta_waves=[]  # per-wave slate + control decision
             # method fatigue + activity match + skeleton exploration:
             # without this recall/imagine win every tick on groundedness
             _recent=[x.get("method") for x in self.metrics[-15:]]
@@ -1022,7 +1302,29 @@ class Mind:
                         c["_bid"]=c["score"]+_rs*(
                             _rs-c["score"])*max(_overlap,0.25)
                 out.sort(key=lambda c:(-c["_bid"],-c["score"]))
-                return out
+                # WORKING MEMORY + METACOGNITIVE CONTROL:
+                # the evaluated pool is long-term activation;
+                # what the mind can actually hold and compare
+                # is a slate of capacity_chunks chunks (load
+                # moves capacity inside Cowan's 3-5), related
+                # associates chunking into one slot. The
+                # monitor then reads uncertainty/FOK per held
+                # candidate and control decides the strategy
+                # for the slate; on proceed, only candidates
+                # monitoring trusts stay in the slate.
+                slate,_slate_info=self.generator.focus_slate(
+                    out,capacity=_load["capacity_chunks"])
+                _decision=self._metacognitive_control(
+                    slate,load=_load)
+                if _decision["strategy"]=="proceed":
+                    _thr=_decision["proceed_threshold"]
+                    slate=[c for c in slate
+                           if c["metacognition"]
+                           ["uncertainty"]<=_thr] or slate
+                _meta_waves.append(
+                    {"working_memory":_slate_info,
+                     "decision":_decision})
+                return slate
             cands=_evaluate(raw)
             def _try(cand_list):
                 dup=None
@@ -1128,13 +1430,38 @@ class Mind:
                     return _nonq[0][0],_nonq[0][1],dup
                 return fresh[0][0],fresh[0][1],dup
             best,thought,dup_best=_try(cands)
-            if thought is None and _elapsed()<=_budget*0.6:
+            # metacognitive control in action: search_more
+            # runs a targeted second wave even though a
+            # thought exists -- monitoring said the material
+            # feels stored but the path is weak, so control
+            # spends budget searching the felt-known chain's
+            # neighbourhood before claiming. A searched
+            # candidate replaces the first only if it is
+            # actually surer; the switch (or its absence) is
+            # logged on the decision.
+            _first_decision=(_meta_waves[0]["decision"]
+                             if _meta_waves else {})
+            _search_more=(_first_decision.get("strategy")
+                          =="search_more" and thought is not None
+                          and best is not None)
+            if (thought is None or _search_more) \
+                    and _elapsed()<=_budget*0.6:
                 # second wave: fresh seeds (rotated graph material
                 # + neighbours), anchored waves stay on the anchor.
                 # Over budget, the dup/silent fallback below is
                 # the honest answer instead of a second full
                 # generation holding the lock.
-                if seed_words:
+                if _search_more and not seed_words:
+                    seeds2=list(best.get("chain") or [])
+                    for w in list(seeds2):
+                        try:
+                            seeds2+=[n["name"] for n in
+                                     self.store.neighbours(w,limit=6)
+                                     if n["name"]
+                                     not in NON_ENGLISH_TOKENS]
+                        except Exception:
+                            pass
+                elif seed_words:
                     seeds2=list(seed_words)
                     for w in seed_words:
                         try:
@@ -1164,7 +1491,25 @@ class Mind:
                     cands2=[]
                 best2,thought2,dup2=_try(cands2)
                 cands=cands+cands2
-                if thought2 is not None:
+                if _search_more:
+                    _first_decision["searched"]=True
+                    _old_unc=(best.get("metacognition") or {}
+                              ).get("uncertainty",1.0)
+                    _new_unc=((best2 or {}).get("metacognition")
+                              or {}).get("uncertainty",1.0)
+                    if thought2 is not None and (
+                            _new_unc<=_old_unc-0.05
+                            or thought2.get("score",0)
+                            >=thought.get("score",0)+0.05):
+                        _first_decision["switched_to"]={
+                            "method":best2.get("method"),
+                            "chain":list(best2.get("chain") or []),
+                            "uncertainty":_new_unc,
+                            "from_uncertainty":_old_unc}
+                        best,thought=best2,thought2
+                    else:
+                        _first_decision["switched_to"]=None
+                elif thought2 is not None:
                     best,thought=best2,thought2
                 elif dup_best is None:
                     dup_best=dup2
@@ -1306,9 +1651,54 @@ class Mind:
                             continue
                         best,thought=_cand,{**_t,"silent":False}
                         break
+            # METACOGNITIVE CONTROL, final act: if monitoring
+            # trusted nothing in the slate, the claim does
+            # not go out as a claim. Ask converts it to a
+            # curiosity question composed from the weak
+            # link's own evidence; abstain silences it at
+            # low confidence. A competition thought is
+            # exempt -- surfacing the conflict IS the honest
+            # response to that uncertainty. A searched slate
+            # that came back sure proceeds untouched.
+            _final_decision=(_meta_waves[-1]["decision"]
+                             if _meta_waves else {})
+            if _first_decision.get("searched") \
+                    and _final_decision.get("strategy") \
+                    =="search_more":
+                # searched the felt-known neighbourhood and
+                # nothing surer surfaced: proceed with the
+                # best searched candidate, logged as such --
+                # not a silent claim at first-wave confidence
+                _final_decision["searched_exhausted"]=True
+                _final_decision["reason"]=(
+                    _final_decision.get("reason","")
+                    +"; searched, nothing surer surfaced")
+            if thought and best is not None \
+                    and thought.get("form")!="competition" \
+                    and not thought.get("silent") \
+                    and _final_decision.get("strategy") in (
+                        "ask_curiosity","abstain"):
+                _abstain=_final_decision["strategy"]=="abstain"
+                if thought.get("form")!="question" or _abstain:
+                    _txt,_cons=self._question_from_evidence(
+                        best,thought,silent=_abstain,
+                        form="question",need=need)
+                    if _txt and not self._text_repeat(_txt):
+                        thought={**thought,"text":_txt,
+                                 "consequence":_cons,
+                                 "form":"question"}
+                thought["silent"]=bool(_abstain)
+                if _abstain:
+                    thought["score"]=min(
+                        thought.get("score",0),0.29)
+                    thought["silent_reason"]=(
+                        "metacognitive abstention: "
+                        +_final_decision.get("reason",""))
             if thought:
                 thought.pop("_rival_repeat",None)
                 thought.pop("_revised",None)
+                if best is not None and best.get("metacognition"):
+                    thought["metacognition"]=best["metacognition"]
                 # evidence cites the searched material /
                 # episode companions the text names, with
                 # their real attachment, before gate/emit
@@ -1346,10 +1736,15 @@ class Mind:
                 self.recent_chains=(self.recent_chains+[thought["chain"]])[-40:]
             if thought:
                 # success is quality-weighted, not just emitted:
-                # methods whose thoughts score higher earn higher rates
+                # methods whose thoughts score higher earn higher
+                # rates, keyed to the context they succeeded in
+                # so repetition there becomes habit and a later
+                # context change can devalue it
                 self._record_method(thought.get("method"),
                     thought.get("score",0) if emitted
-                    else 0.35*thought.get("score",0))
+                    else 0.35*thought.get("score",0),
+                    context=self._context_tokens(
+                        need,thought.get("chain") or []))
                 if thought.get("form")=="question":
                     self._open_question(thought,expected)
             self._curiosity_verify(activity)
@@ -1385,8 +1780,25 @@ class Mind:
                 "form":thought.get("form") if thought else None,
                 "method":thought.get("method") if thought else None,
                 "chain":thought.get("chain",[]) if thought else [],
+                "strategy":_final_decision.get("strategy"),
+                "uncertainty":(thought.get("metacognition") or {}
+                               ).get("uncertainty") if thought else None,
                 "text":thought.get("text","") if thought else ""})
+            self.metacognition_log=(self.metacognition_log+[{
+                "tick":self.tick_count,
+                "strategy":_final_decision.get("strategy"),
+                "reason":_final_decision.get("reason"),
+                "uncertainty":_final_decision.get("uncertainty"),
+                "feeling_of_knowing":
+                    _final_decision.get("feeling_of_knowing"),
+                "searched":bool(_first_decision.get("searched")),
+                "switched":bool(_first_decision.get("switched_to")),
+                "load":_load}])[-100:]
             return {"activity":activity,"need":need,"thought":thought,"emitted":emitted,
+                    "metacognition":{"decision":_final_decision,
+                                     "waves":_meta_waves,
+                                     "arbitration":_arbitration,
+                                     "load":_load},
                     "winner":winner,"slots":self.workspace.slots,"phases":phases,
                     "wallas":wallas,"dream":dream,"curiosity":cur,
                     "contributions":self.workspace.broadcast()["contributions"],
@@ -2165,11 +2577,15 @@ class Mind:
             except Exception:
                 pass
         if method:
-            self._record_method(method,1.0 if worked else 0.0)
+            self._record_method(method,1.0 if worked else 0.0,
+                context=self._context_tokens(
+                    self.homeo.top_need(),words))
         elif prov and prov.get("candidate"):
             self._record_method(str(prov["candidate"]).split(":")[0]
                                 if ":" in str(prov["candidate"]) else "",
-                                1.0 if worked else 0.0)
+                                1.0 if worked else 0.0,
+                                context=self._context_tokens(
+                                    self.homeo.top_need(),words))
         self.store.add_marker(thought or "",words,self.homeo.top_need(),1.0 if worked else -1.0)
         # Work the outcome against the persisted prediction:
         # confidence + features from provenance, scored in the
@@ -2236,6 +2652,8 @@ class Mind:
                 "recent_thoughts":self.store.recent_thoughts(10),
                 "predictor":self.predictor.stats(),
                 "method_stats":self.method_stats(),
+                "cognitive_load":self.homeo.cognitive_load(),
+                "metacognition_log":self.metacognition_log[-5:],
                 "open_questions":self._rank_open_questions()[:5],
                 "curiosity_log":self.curiosity_log[-5:],
                 "rules":RULES,"ticks":self.tick_count}

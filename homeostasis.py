@@ -205,6 +205,46 @@ class Homeostasis:
                 "risk_appetite":round(max(0.0,min(1.0,
                     .5+d.get("play",0)+d.get("seek",0)
                     -1.5*d.get("safety",0))),3)}
+    # ---- cognitive load: feelings set the control budget ----
+    def cognitive_load(self):
+        """Load on working memory / metacognitive control, in
+        [0,1], derived only from the lived need state (which
+        persists, so load survives restart with the mood).
+
+        Cognitive-load theory separates the load intrinsic to
+        the material (elements that must be held together)
+        from extraneous load that spends the same limited
+        workspace without advancing the task. Here the
+        intrinsic part is how many needs press at once --
+        each pressing need is an element the next thought is
+        being steered by simultaneously -- and the extraneous
+        part is threat/unrest: a deep safety or calm deficit
+        and a strongly arousing last appraisal occupy control
+        that would otherwise search, compare and chunk.
+        The mind reads this to size its working-memory slate
+        (Cowan's three-to-five chunks) and to price further
+        search in its metacognitive control decision: under
+        high load, searching more is dearer, so the monitor
+        asks or abstains sooner instead of grinding."""
+        d=self.deficits()
+        pressing=[k for k in NEEDS if d[k]>=0.03]
+        intrinsic=len(pressing)/len(NEEDS)
+        # deficit depth as a fraction of the settling level,
+        # so needs with different baselines compare honestly
+        depth=lambda k:min(1.0,d[k]/max(self.BASE[k],0.01))
+        extraneous=(0.55*depth("safety")+0.30*depth("calm")
+                    +0.15*float((self._last_appraisal or {})
+                                .get("arousal",0.0) or 0.0))
+        load=max(0.0,min(1.0,0.45*intrinsic+0.55*extraneous))
+        # focus-of-attention capacity in chunks: the measured
+        # human range is three to five, about four; load moves
+        # this mind inside that range, never outside it
+        capacity=3 if load>=0.55 else 5 if load<=0.18 else 4
+        return {"load":round(load,3),
+                "intrinsic":round(intrinsic,3),
+                "extraneous":round(extraneous,3),
+                "pressing":pressing,
+                "capacity_chunks":capacity}
     # ---- persistence: mood survives restart via store snapshot ----
     def snapshot(self):
         return {"v":{k:round(x,4) for k,x in self.v.items()},

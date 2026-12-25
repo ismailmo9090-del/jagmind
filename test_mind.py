@@ -6107,4 +6107,140 @@ assert _done_nc >= 3, _done_nc
 print("night cycle 1 creativity OK done", _done_nc)
 
 
+# --- night cycle 2A: metacognition, habit vs goal, WM slate ---
+# Monitoring estimates uncertainty + feeling of knowing per
+# candidate; control switches strategy on those readings.
+# Habit is context-keyed cached success; a context change
+# devalues it and the goal-directed bid overrides. The
+# working-memory slate holds chunks, not candidates:
+# related associates chunk, strangers each take a slot.
+import tempfile as _tf2
+_mc = Mind(Store(_tf2.mktemp(suffix=".db"))); _mc.offline = True
+_mc.observe("people talk and trust grows with care", source="test")
+_mc.observe("rain helps crops grow in fields", source="test")
+def _cand2(chain, coh, ground, fcoh=1.0, method="recall",
+           score=0.6, ep=None, repeat=0.0, rival=0.0):
+    c = {"chain": chain, "coherence": coh,
+         "groundedness": ground, "field_coherence": fcoh,
+         "method": method, "score": score, "_bid": score,
+         "repeat_similarity": repeat, "_rival_score": rival}
+    if ep:
+        c["episode"] = {"text": ep}
+    return c
+_sure = _mc._metacognitive_control(
+    [_cand2(["people", "trust", "care"], 0.95, 0.95)])
+assert _sure["strategy"] == "proceed", _sure
+# feeling of knowing over weak grounding: search, don't claim
+_fok = _mc._metacognitive_control(
+    [_cand2(["people", "trust", "care"], 0.45, 0.2,
+            ep="people talk and trust grows with care")])
+assert _fok["strategy"] == "search_more", _fok
+assert _fok["fok_gap"] >= 0.15, _fok
+# same slate under high cognitive load: search is priced
+# out, control asks instead -- load moves the strategy
+_fok_loaded = _mc._metacognitive_control(
+    [_cand2(["people", "trust", "care"], 0.45, 0.2,
+            ep="people talk and trust grows with care")],
+    load={"load": 0.85, "capacity_chunks": 3})
+assert _fok_loaded["strategy"] == "ask_curiosity", _fok_loaded
+# high uncertainty, partly familiar cue: ask about weak link
+_ask = _mc._metacognitive_control(
+    [_cand2(["people", "trust", "care"], 0.15, 0.1, fcoh=0.2,
+            method="never-tried", repeat=1.0, rival=1.0)])
+assert _ask["strategy"] == "ask_curiosity", _ask
+# nothing feels stored: abstain, never confabulate
+_abs = _mc._metacognitive_control(
+    [_cand2(["zxqw", "fnord", "blorp"], 0.2, 0.05, fcoh=0.2,
+            method="walk")])
+assert _abs["strategy"] == "abstain", _abs
+assert _abs["feeling_of_knowing"] < 0.35, _abs
+# a sure candidate anywhere in the slate is proceeded with
+_mixed = _mc._metacognitive_control([
+    _cand2(["zxqw", "fnord"], 0.2, 0.05, fcoh=0.2,
+           method="walk", score=0.9),
+    _cand2(["people", "trust", "care"], 0.95, 0.95,
+           score=0.8)])
+assert _mixed["strategy"] == "proceed" \
+    and _mixed["trusted"] == 1, _mixed
+# habit: repeated success in one context, devalued outside it
+_ctx_home = _mc._context_tokens(
+    "care", ["people", "trust", "care", "love"])
+for _ in range(10):
+    _mc._record_method("recall", 0.9, context=_ctx_home)
+_h_home = _mc.habit_strength("recall", _ctx_home)
+_h_away = _mc.habit_strength(
+    "recall", _mc._context_tokens("seek",
+                                  ["rain", "crops", "fields"]))
+assert _h_home["strength"] > 0.5 \
+    and _h_home["context_match"] == 1.0, _h_home
+assert _h_away["strength"] == 0.0 \
+    and _h_away["reliability"] == 0.0, _h_away
+_mc.homeo.v = dict(_mc.homeo.BASE)  # settled: no goal press
+_bias_home, _arb_home = _mc.habit_goal_bias(
+    "care", ["people", "trust"])
+assert _bias_home.get("recall", 0) > 0.1, _bias_home
+assert _arb_home["methods"]["recall"]["controller"] == "habit", \
+    _arb_home
+_mc.homeo.v["seek"] = 0.05  # goal presses, context changed
+_bias_away, _arb_away = _mc.habit_goal_bias(
+    "seek", ["rain", "crops", "fields"])
+assert _bias_away.get("recall", 0) < _bias_home["recall"], \
+    (_bias_home, _bias_away)
+assert _bias_away.get("blend", 0) \
+    > _bias_away.get("recall", 0), _bias_away
+assert _arb_away["methods"]["blend"]["controller"] == "goal", \
+    _arb_away
+# working memory: capacity is chunks; chunking changes slate
+_unrel = [_cand2([a, b], 0.8, 0.8) for a, b in [
+    ("zxqa", "zxqb"), ("zxqc", "zxqd"), ("zxqe", "zxqf"),
+    ("zxqg", "zxqh"), ("zxqi", "zxqj"), ("zxqk", "zxql"),
+    ("zxqm", "zxqn"), ("zxqo", "zxqp")]]
+_slate_u, _info_u = _mc.generator.focus_slate(
+    [dict(c) for c in _unrel], capacity=4)
+assert len(_slate_u) == 4 and _info_u["dropped"] == 4 \
+    and _info_u["chunks_used"] == 4, _info_u
+_rel = [_cand2(["trust", x], 0.8, 0.8) for x in
+        ["care", "love", "talk", "people", "prices", "shop",
+         "friend", "listen"]]
+_slate_r, _info_r = _mc.generator.focus_slate(
+    [dict(c) for c in _rel], capacity=4)
+assert len(_slate_r) == 8 and _info_r["chunks_used"] <= 3, \
+    _info_r
+_slate_3, _info_3 = _mc.generator.focus_slate(
+    [dict(c) for c in _unrel], capacity=3)
+assert len(_slate_3) == 3, _info_3
+# cognitive load sizes capacity inside Cowan's 3-5 range
+_mc.homeo.v = dict(_mc.homeo.BASE)
+_load_low = _mc.homeo.cognitive_load()
+assert _load_low["capacity_chunks"] == 5, _load_low
+_mc.homeo.v.update({"safety": 0.05, "calm": 0.05,
+                    "seek": 0.05, "care": 0.05, "play": 0.05})
+_load_high = _mc.homeo.cognitive_load()
+assert _load_high["load"] > _load_low["load"] \
+    and _load_high["capacity_chunks"] == 3, _load_high
+# integration: every tick logs a control decision, holds a
+# bounded slate, and carries the monitor reading on the
+# thought; lived material proceeds, seed-only material
+# searches or asks instead of claiming at full confidence
+_mc2 = Mind(Store(_tf2.mktemp(suffix=".db"))); _mc2.offline = True
+for _t in ["rain helps crops grow in fields",
+           "people talk and trust grows with care",
+           "practice improves memory and confidence"]:
+    _mc2.observe(_t, source="test")
+_strats = []
+for _ in range(6):
+    _r = _mc2.tick()
+    _d = _r["metacognition"]["decision"]
+    _strats.append(_d["strategy"])
+    _wm = _r["metacognition"]["waves"][0]["working_memory"]
+    assert _wm["held"] <= _wm["capacity_chunks"] * 3, _wm
+    assert 3 <= _wm["capacity_chunks"] <= 5, _wm
+    assert (_r["thought"] or {}).get("metacognition"), _r
+assert "proceed" in _strats, _strats
+assert len(_mc2.metacognition_log) == 6, _mc2.metacognition_log
+assert _mc2.status()["cognitive_load"]["capacity_chunks"] \
+    in (3, 4, 5)
+print("night cycle 2A metacognition OK", _strats,
+      _h_home, _info_u["held"], _info_r["held"])
+
 print("ALL OK")
