@@ -18,6 +18,7 @@ _TEMPLATE = r"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 --glass:rgba(255,255,255,.5);--glass-line:rgba(255,255,255,.82);
 --glass-grad:linear-gradient(135deg,rgba(255,255,255,.58),rgba(255,255,255,.34) 46%,rgba(255,255,255,.46))}
 *{box-sizing:border-box}
+html{scroll-padding-top:86px}
 body{margin:0;color:var(--ink);
 font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
 -webkit-font-smoothing:antialiased;
@@ -26,16 +27,20 @@ background:
  radial-gradient(1000px 620px at 92% 0%,rgba(23,58,94,.18),transparent 62%),
  radial-gradient(760px 520px at 55% 112%,rgba(47,111,78,.15),transparent 60%),
  linear-gradient(180deg,#f8f5ee,#f3efe6)}
-header{display:flex;align-items:center;gap:14px;padding:15px 28px;
-position:sticky;top:0;z-index:20;background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(250,247,240,.42));
+header{display:flex;align-items:center;gap:14px;padding:12px 28px;
+position:sticky;top:0;z-index:30;background:linear-gradient(180deg,rgba(253,251,246,.94),rgba(250,247,240,.88));
+box-shadow:0 6px 22px rgba(28,43,51,.08);
 backdrop-filter:blur(18px) saturate(1.45);-webkit-backdrop-filter:blur(18px) saturate(1.45);
 border-bottom:1px solid var(--line)}
 .logo{width:41px;height:41px;border-radius:12px;display:grid;place-items:center;
 background:linear-gradient(145deg,#1d4a78,#102c47);font-weight:700;color:#f7ead2;
 font-size:19px;box-shadow:0 6px 16px rgba(16,44,71,.28),inset 0 1px 0 rgba(255,255,255,.35)}
-header h1{font-size:20px;margin:0;font-weight:720;letter-spacing:-.015em}
-header .sub{color:var(--muted);font-size:13px;margin-top:1px}
-.live{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--muted);
+header>div:nth-child(2){min-width:0}
+header h1{font-size:20px;margin:0;font-weight:720;letter-spacing:-.015em;
+white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .sub{color:var(--muted);font-size:13px;margin-top:1px;
+white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.live{margin-left:auto;flex:none;display:flex;align-items:center;gap:8px;color:var(--muted);
 font-size:13px;background:var(--glass);border:1px solid var(--glass-line);
 border-radius:999px;padding:7px 14px;box-shadow:0 4px 14px rgba(28,43,51,.07);
 backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
@@ -44,28 +49,47 @@ box-shadow:0 0 0 4px rgba(47,158,95,.16);animation:pulse 2.6s ease-in-out infini
 @keyframes pulse{0%,100%{box-shadow:0 0 0 3px rgba(47,158,95,.18)}
 50%{box-shadow:0 0 0 7px rgba(47,158,95,.05)}}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));
-gap:14px;padding:22px 28px 0;max-width:1460px;margin:0 auto}
+gap:14px;padding:18px 28px 0;max-width:1460px;margin:0 auto;min-height:104px}
 .stat{background:var(--glass-grad);border:1px solid var(--glass-line);border-radius:18px;
-padding:16px 18px;box-shadow:0 10px 28px rgba(28,43,51,.09),inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(255,255,255,.35);
+padding:13px 18px;min-width:0;box-shadow:0 10px 28px rgba(28,43,51,.09),inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(255,255,255,.35);
 backdrop-filter:blur(18px) saturate(1.45);-webkit-backdrop-filter:blur(18px) saturate(1.45)}
-.stat b{font-size:27px;display:block;font-weight:730;letter-spacing:-.02em;color:var(--deep)}
+.stat b{font-size:26px;display:block;font-weight:730;letter-spacing:-.02em;color:var(--deep);
+white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stat span{color:var(--muted);font-size:13px}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 392px;gap:16px;
-padding:16px 28px 30px;max-width:1460px;margin:0 auto}
+padding:16px 28px 30px;max-width:1460px;margin:0 auto;align-items:start}
+.layout>div{min-width:0}
+#recent,#episodes{max-height:520px;overflow-y:auto;padding-right:6px}
+#processes{max-height:460px;overflow-y:auto;padding-right:6px}
+#recent::-webkit-scrollbar,#episodes::-webkit-scrollbar,
+#processes::-webkit-scrollbar{width:6px}
+#recent::-webkit-scrollbar-thumb,#episodes::-webkit-scrollbar-thumb,
+#processes::-webkit-scrollbar-thumb{background:rgba(23,58,94,.25);border-radius:6px}
 @media(max-width:1050px){.layout{grid-template-columns:1fr;padding:14px 14px 24px}
 .stats{padding:16px 14px 0}header{padding:13px 16px}}
 .panel{background:var(--glass-grad);border:1px solid var(--glass-line);border-radius:18px;
-padding:20px 22px;margin-bottom:16px;
+padding:20px 22px;margin-bottom:16px;scroll-margin-top:86px;min-width:0}
 box-shadow:0 12px 32px rgba(28,43,51,.09),inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(255,255,255,.35);
 backdrop-filter:blur(18px) saturate(1.45);-webkit-backdrop-filter:blur(18px) saturate(1.45)}
 .panel h2{font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;
 color:var(--muted);margin:0 0 14px;font-weight:650}
-#scene{width:100%;height:650px;border-radius:16px;overflow:hidden;position:relative;
-background:radial-gradient(720px 520px at 50% 42%,#1a3d63 0%,#122c49 46%,#0b1e33 100%);
+.panel.compact{padding:14px 18px}
+.panel.compact h2{margin-bottom:7px}
+.locked-note{display:flex;gap:8px;align-items:center;color:var(--muted);
+font-size:13px;line-height:1.45;background:rgba(23,58,94,.06);
+border:1px dashed rgba(23,58,94,.24);border-radius:10px;padding:8px 11px;margin-top:10px}
+.panel.compact .locked-note{margin-top:0}
+.answer .locked-note{margin-top:0;border:0;background:none;padding:0}
+.panel.flash{animation:flash 1.1s ease}
+@keyframes flash{0%{box-shadow:0 0 0 3px rgba(217,147,13,.55)}
+100%{box-shadow:0 12px 32px rgba(28,43,51,.09)}}
+#scene{width:100%;height:min(650px,max(340px,calc(100dvh - 286px)));
+border-radius:16px;overflow:hidden;position:relative;
+background:radial-gradient(720px 520px at 50% 42%,#16324f 0%,#102a44 46%,#0b1e33 100%);
 border:1px solid rgba(16,44,71,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),
 inset 0 -40px 80px rgba(0,0,0,.28);touch-action:none;cursor:grab}
 #scene:active{cursor:grabbing}
-@media(max-width:640px){#scene{height:520px}.panel{padding:16px}}
+@media(max-width:640px){.panel{padding:16px}}
 #scene canvas{display:block}
 .glassbar{position:absolute;z-index:4;display:flex;align-items:center;gap:8px;
 background:rgba(13,32,52,.46);border:1px solid rgba(255,255,255,.22);
@@ -121,6 +145,23 @@ border-radius:999px;padding:4px 12px;margin:3px;font-size:13px;cursor:pointer}
 border-radius:13px;padding:13px 15px;font-size:14.5px;line-height:1.65;
 margin-top:12px;display:none}
 footer{max-width:1460px;margin:0 auto;padding:0 28px 28px;color:var(--muted);font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row input{flex:1 1 200px;width:auto;min-width:0}
+.row button{margin:0}
+.chain,.item,.meta{overflow-wrap:anywhere}
+.tag{max-width:100%;overflow-wrap:anywhere}
+@media(max-width:640px){
+ html{scroll-padding-top:76px}.panel{scroll-margin-top:76px}
+ header{gap:10px;padding:10px 14px}.logo{width:36px;height:36px;flex:none}
+ header h1{font-size:17px}header .sub{font-size:12px}
+ .live{padding:6px 10px;font-size:12px;max-width:42%}
+ .live #livetext{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .stats{display:flex;overflow-x:auto;padding:14px 14px 2px;min-height:92px;
+  scrollbar-width:none}.stats::-webkit-scrollbar{display:none}
+ .stat{flex:0 0 146px;padding:11px 14px}.stat b{font-size:22px}
+ footer{padding:0 14px 22px}
+ #legendbar span:nth-child(n+7){display:none}
+ input{width:100%}}
 </style></head><body>
 <header>
  <div class="logo">J</div>
@@ -150,7 +191,7 @@ footer{max-width:1460px;margin:0 auto;padding:0 28px 28px;color:var(--muted);fon
    out to the whole mind · click a sphere to fly to it and see its links ·
    double-click to dive close · shift-drag to pan. <span id="growth"></span></div>
    <div id="taskout"></div>
-   <div style="margin-top:12px">
+   <div class="row" style="margin-top:12px">
     <input id="search" placeholder="Search a word it knows…"
       onkeydown="if(event.key==='Enter')searchWord()">
     <button onclick="searchWord()">Fly to word</button>
@@ -158,15 +199,18 @@ footer{max-width:1460px;margin:0 auto;padding:0 28px 28px;color:var(--muted);fon
   </div>
   <div class="panel">
    <h2>Ask its memory — “have you seen this? where?”</h2>
-   <input id="recallq" placeholder="What do you remember seeing?" style="width:62%"
-     onkeydown="if(event.key==='Enter')askRecall()">
-   <button onclick="askRecall()">Recall</button>
+   <div class="row">
+    <input id="recallq" placeholder="What do you remember seeing?"
+      onkeydown="if(event.key==='Enter')askRecall()">
+    <button onclick="askRecall()">Recall</button>
+   </div>
    <div class="answer" id="recallout"></div>
   </div>
-  <div class="panel">
+  <div class="panel" id="episodes-panel">
    <h2>What it is seeing · eyes and ears, with sources</h2>
    <div id="episodes">loading…</div>
   </div>
+  <div class="panel"><h2>Recent thoughts</h2><div id="recent"></div></div>
  </div>
  <div>
   <div class="panel">
@@ -185,12 +229,11 @@ footer{max-width:1460px;margin:0 auto;padding:0 28px 28px;color:var(--muted);fon
   <div class="panel"><h2>Parallel streams · all at once</h2>
    <div id="processes">waking…</div></div>
   <div class="panel"><h2>Feelings</h2><div id="mood">…</div></div>
-  <div class="panel"><h2>Word inspector</h2>
+  <div class="panel" id="inspector-panel"><h2>Word inspector</h2>
    <div id="detail" class="meta">Click any sphere in the mind to fly to it and see
    its connections, when it was learned, when it was last used, and the
    thoughts it appeared in.</div>
   </div>
-  <div class="panel"><h2>Recent thoughts</h2><div id="recent"></div></div>
  </div>
 </div>
 <footer>__APP_NAME__ · a mind that thinks, sees, hears, feels and works in parallel.
@@ -221,7 +264,9 @@ const ofetch=(u,opts={})=>fetch(u,{...opts,headers:{...(opts.headers||{}),...(OW
    /imagine); memory routes (/episodes /recall /word/*
    /agent/result, POST /sense /dream) are never even fetched
    without an owner key, so the network log stays 401-free. */
-const LOCKED='<div class="meta">Owner-locked — open this page once with ?key=OWNER_KEY to see memories.</div>';
+const LOCKED='<div class="locked-note"><span aria-hidden="true">\u{1F512}</span>'+
+ '<span>Owner-locked — memories stay private. Open this page once '+
+ 'with ?key=OWNER_KEY to view them.</span></div>';
 
 /* ================= the living mind =================
    One real shaded sphere per word (InstancedMesh, count ==
@@ -741,11 +786,31 @@ function animate(){
   }
  }
 }
+let sizedW=0,sizedH=0;
 function resize(){
  const w=box.clientWidth,h=box.clientHeight;
+ if(!w||!h||(w===sizedW&&h===sizedH))return;
+ sizedW=w;sizedH=h;
  camera.aspect=w/h;renderer.setSize(w,h);applyCam();
 }
-addEventListener('resize',resize);
+/* Panel height fits the viewport at load: measure where the globe
+   actually starts (header + stat cards + panel heading above it)
+   and size it so its bottom edge — the task bar — is on screen.
+   Capped at the full 650px on tall screens, floored so the mind
+   stays usable on short ones. Document-top based, so scrolling
+   never resizes it. */
+function fitScene(){
+ const docTop=box.getBoundingClientRect().top+window.scrollY;
+ const avail=window.innerHeight-docTop-14;
+ const h=Math.round(Math.max(320,Math.min(650,avail)));
+ if(Math.abs(box.clientHeight-h)>2)box.style.height=h+'px';
+ resize();
+}
+let resizeQueued=false;
+addEventListener('resize',()=>{
+ if(resizeQueued)return;resizeQueued=true;
+ requestAnimationFrame(()=>{resizeQueued=false;fitScene();});
+});
 
 async function loadGraph(){
  const g=await (await ofetch('/graph/full')).json();
@@ -824,6 +889,7 @@ async function refresh(){
    ['Mood',typeof s.feelings==='string'?s.feelings:(s.mood_words||'')]]
   .map(([k,v])=>`<div class="stat"><b>${esc(
    typeof v==='number'?v.toLocaleString():v)}</b><span>${esc(k)}</span></div>`).join('');
+ fitScene();
  const recent=s.recent_thoughts||[];const latest=recent[0];
  document.getElementById('now').innerHTML=latest?
   `<div class="chain">${esc((latest.chain||[]).length?latest.chain.join(' → '):latest.text)}</div>
@@ -880,7 +946,7 @@ document.addEventListener('click',e=>{
  if(t){const idx=idxByName.get(t.dataset.w.toLowerCase());
   if(idx!==undefined)selectWord(idx,42);else inspect(t.dataset.w);}
 });
-resize();animate();
+fitScene();animate();
 loadGraph().then(()=>pollActivation())
  .catch(()=>setTimeout(()=>loadGraph().catch(()=>{}),3000));
 refresh().catch(()=>setTimeout(refresh,3000));
