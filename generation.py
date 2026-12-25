@@ -2341,6 +2341,82 @@ class Generator:
                 "field_coherence": fcoh,
                 "repeat_similarity": round(max_jac, 3)}
 
+    # ---------- working-memory slate ----------
+    def _chunk_related(self, a, b):
+        """Two candidates chunk together when long-term memory
+        already treats their material as one unit: they share
+        a chain associate, come from the same lived episode
+        or person, or a stored edge joins an associate of one
+        to an associate of the other. Same method alone does
+        NOT chunk -- a strategy is not an associate, and
+        chunking by label would let one mode fill the slate
+        while calling itself one item."""
+        ca = [str(w).lower() for w in a.get("chain") or []]
+        cb = [str(w).lower() for w in b.get("chain") or []]
+        if set(ca) & set(cb):
+            return True
+        ea = str((a.get("episode") or {}).get("text", ""))[:60]
+        eb = str((b.get("episode") or {}).get("text", ""))[:60]
+        if ea and ea == eb:
+            return True
+        pa = str((a.get("person") or {}).get("name", ""))
+        pb = str((b.get("person") or {}).get("name", ""))
+        if pa and pa == pb:
+            return True
+        for x in ca:
+            for y in cb:
+                try:
+                    if self.store.edge_weight(x, y) \
+                            or self.store.edge_weight(y, x):
+                        return True
+                except Exception:
+                    return False
+        return False
+
+    def focus_slate(self, cands, capacity=4, chunk_size=3):
+        """The focus of attention holds `capacity` CHUNKS, not
+        `capacity` candidates (Cowan: about four chunks,
+        three to five). Candidates arrive ranked; each is
+        admitted if it chunks with material already held
+        (related associates ride in the same slot, up to
+        `chunk_size` per chunk so one knot cannot swallow
+        the slate) or if a chunk slot is still free.
+        Unrelated candidates beyond capacity are not held --
+        they are counted as dropped, never silently compared
+        anyway, so chunking measurably changes how many
+        candidates the mind can consider at once: a slate of
+        mutually related material holds more thoughts than a
+        slate of strangers at the same capacity."""
+        capacity = max(1, int(capacity))
+        chunks = []          # list of lists of candidates
+        slate, dropped = [], 0
+        for cand in cands or []:
+            home = None
+            for chunk in chunks:
+                if len(chunk) >= chunk_size:
+                    continue
+                if any(self._chunk_related(cand, held)
+                       for held in chunk):
+                    home = chunk
+                    break
+            if home is None and len(chunks) < capacity:
+                home = []
+                chunks.append(home)
+            if home is None:
+                dropped += 1
+                continue
+            home.append(cand)
+            slate.append(cand)
+            cand["wm_chunk"] = chunks.index(home)
+        info = {"capacity_chunks": capacity,
+                "chunks_used": len(chunks),
+                "chunk_sizes": [len(c) for c in chunks],
+                "held": len(slate), "dropped": dropped,
+                "chunk_chains": [[list(c.get("chain") or [])
+                                   for c in chunk]
+                                  for chunk in chunks]}
+        return slate, info
+
     # ---------- evidence-derived composition ----------
     # No fixed sentence frame with swapped nouns: each thought
     # is assembled from clauses built out of the actual evidence
