@@ -304,7 +304,12 @@ def build_evidence(store, task, words, root, associations, rels,
             # admit a foreign case, and internal/meta facts
             # never surface as evidence.
             _verdict = deep_mind.memory_relevance(
-                f.get("text") or "", f.get("source"), words,
+                f.get("text") or "", f.get("source"),
+                list(words) + [t for c in
+                               (root or {}).get("constraints")
+                               or [] for t in
+                               _re_ev.findall(r"[a-z]+",
+                                              str(c).lower())],
                 subject=[(root or {}).get("object"),
                          (root or {}).get("beneficiary")],
                 task_text=task)
@@ -6706,8 +6711,10 @@ def ask_question(mind, question):
     qword = next((w for w in _raw[:3] if w in _qwords), "what")
     if lang != "english":
         msg = unsupported_language_message(lang)
-        return {"mind_says": msg, "status": "low_confidence",
-                "confidence": 0.0,
+        _assess = deep_mind.ask_confidence(recognised=False)
+        return {"mind_says": msg, "status": _assess["status"],
+                "confidence": _assess["confidence"],
+                "groundedness": _assess,
                 "low_confidence_reason": msg, "language": lang,
                 "question_word": qword,
                 "chain": [], "sentence_chain": [], "focus": None,
@@ -6727,8 +6734,10 @@ def ask_question(mind, question):
     if not content:
         msg = ("low_confidence: no content word to focus on in "
                "that question; ask it with the thing itself named")
-        return {"mind_says": msg, "status": "low_confidence",
-                "confidence": 0.0,
+        _assess = deep_mind.ask_confidence(recognised=False)
+        return {"mind_says": msg, "status": _assess["status"],
+                "confidence": _assess["confidence"],
+                "groundedness": _assess,
                 "low_confidence_reason": msg, "language": "english",
                 "question_word": qword,
                 "chain": [], "sentence_chain": [], "focus": None,
@@ -6876,7 +6885,14 @@ def ask_question(mind, question):
             continue
         _seen_ep.add(txt)
         ov = overlap_words(txt)
-        if len(ov) >= _need_overlap:
+        # relevance gate, same verdict as task memories:
+        # one bridge word or an internal/meta episode is
+        # not ask evidence (moon beside a headline episode,
+        # blind/library inside an attempt report)
+        if len(ov) >= _need_overlap and \
+                deep_mind.memory_relevance(
+                    txt, e.get("source"), content,
+                    task_text=question)["ok"]:
             cand_eps.append((len(ov), e, ov))
     cand_eps.sort(key=lambda x: -x[0])
 
@@ -8248,13 +8264,37 @@ def ask_question(mind, question):
                         f"{', '.join(w for w in _pool_words if w != focus) or end_word}; "
                         f"hops {path}")
         coherence = 0.72 if kind == "between" else 0.66
-        _ask_conf = round(min(0.86, max(0.45,
-            0.48 + 0.055 * cscore
-            - 0.07 * sum(1 for r in rows
-                         if r.get("inferred")))), 3)
-        return {"mind_says": says, "status": "done",
-                "confidence": _ask_conf,
-                "low_confidence_reason": None,
+        # status/confidence from the assessor on the chain
+        # actually walked: subject, target and its company,
+        # mechanism-shaped partial answers capped below a
+        # chain that reaches the target
+        _tcanon_a = canon(target)[0] if target != focus \
+            else gfocus
+        _assess = deep_mind.ask_confidence(
+            rows=rows, nodes=nodes,
+            subject=[focus, gfocus],
+            target=[target, _tcanon_a, end_word]
+            if kind == "between" else [target, _tcanon_a],
+            target_neighbours=(
+                (_nb_sets.get(_tcanon_a) or set())
+                | typed_nb(_tcanon_a)),
+            evidence_text=evidence,
+            mechanism=(kind != "between"))
+        _status = _assess["status"]
+        _low = None
+        if _status != "done":
+            _low = (f"low_confidence: held chain {path} "
+                    f"assesses { _assess['confidence']:.2f} "
+                    f"(relevance {_assess['relevance']:.2f}, "
+                    f"specificity "
+                    f"{_assess.get('specificity', 0):.2f}); "
+                    f"not a grounded answer to {qword} "
+                    f"{focus} reaches {target}")
+            says = _low + ". Partial mechanism held: " + says
+        return {"mind_says": says, "status": _status,
+                "confidence": _assess["confidence"],
+                "groundedness": _assess,
+                "low_confidence_reason": _low,
                 "language": "english", "question_word": qword,
                 "chain": chain, "sentence_chain": list(chain),
                 "focus": focus, "focus_word": focus,
@@ -8270,7 +8310,7 @@ def ask_question(mind, question):
                 "coherence": coherence,
                 "source": source,
                 "book_chain_score": round(cscore, 3),
-                "silent": False,
+                "silent": _status != "done",
                 "content_words": content}
 
     if not eps:
@@ -8284,6 +8324,18 @@ def ask_question(mind, question):
             & (_nb_sets.get(_tcanon) or set())
             - set(content) - {focus, target, gfocus, _tcanon}) \
             if target != focus else []
+        # neighbours named in an abstention pass the same
+        # relevance bar: typed-relation endpoints of the
+        # focus, in-field company, or question concepts --
+        # co-occurrence neighbours (headline/landing beside
+        # moon) are leakage even inside a refusal
+        _typed_ends = {r[k] for r in typed_of(gfocus)
+                       for k in ("a", "b")}
+        _rel_nbs = [n for n in nbs
+                    if n["name"] in _typed_ends
+                    or n["name"] in content
+                    or (n.get("field") in task_fields
+                        and task_fields)]
         msg = _ask_low_message({
             "question": question, "qword": qword,
             "content": content, "others": others,
@@ -8298,7 +8350,7 @@ def ask_question(mind, question):
                            if fnode else None,
             "focus_canon": gfocus,
             "neighbours": [(n["name"], n.get("field"),
-                            n.get("lived")) for n in nbs],
+                            n.get("lived")) for n in _rel_nbs],
             "typed": [(r["a"], r["rel"], r["b"])
                       for r in typed_of(gfocus)],
             "common": _common,
@@ -8310,8 +8362,13 @@ def ask_question(mind, question):
                                 .get("field"))
                             for w in content}})
         chain = [focus] + ([target] if target != focus else [])
-        return {"mind_says": msg, "status": "low_confidence",
-                "confidence": 0.1,
+        _assess = deep_mind.ask_confidence(
+            rows=[], nodes=chain, subject=[focus, gfocus],
+            target=[target],
+            recognised=recognised_ratio >= 0.35)
+        return {"mind_says": msg, "status": _assess["status"],
+                "confidence": _assess["confidence"],
+                "groundedness": _assess,
                 "low_confidence_reason": msg,
                 "language": "english", "question_word": qword,
                 "chain": chain, "sentence_chain": list(chain),
@@ -8320,7 +8377,7 @@ def ask_question(mind, question):
                 "connection": [focus, target],
                 "evidence": _ask_low_evidence(
                     focus, target, _common, cand_eps,
-                    nbs, typed_of(gfocus),
+                    _rel_nbs, typed_of(gfocus),
                     recognised=_recognised,
                     unknown=[w for w in content
                              if w in _unknown_ask],
@@ -8511,9 +8568,31 @@ def ask_question(mind, question):
     if mech_clause and not rel:
         evidence += f"; {mech_kind} clause: {mech_clause}"
     coherence = 0.85
-    return {"mind_says": says, "status": "done",
-            "confidence": 0.85,
-            "low_confidence_reason": None,
+    # status/confidence from the assessor: lived episodes
+    # joining >=2 question concepts, plus any held typed
+    # row, calibrated -- not a fixed 0.85 for every lived
+    # answer however thin the join
+    _strong_ov = [w for w in _ov if w not in _GENERIC_DOMAIN]
+    _assess = deep_mind.ask_confidence(
+        rows=[rel] if rel else [], nodes=chain,
+        subject=[focus, gfocus], target=[target],
+        target_neighbours=typed_nb(canon(target)[0])
+        if target != focus else (),
+        evidence_text=evidence,
+        lived_episodes=len(eps),
+        episode_overlap=len(_strong_ov))
+    _status = _assess["status"]
+    _low = None
+    if _status != "done":
+        _low = (f"low_confidence: lived material beside "
+                f"{focus} assesses "
+                f"{_assess['confidence']:.2f}; it does not "
+                f"join {focus} to {target} firmly enough")
+        says = _low + ". " + says
+    return {"mind_says": says, "status": _status,
+            "confidence": _assess["confidence"],
+            "groundedness": _assess,
+            "low_confidence_reason": _low,
             "language": "english", "question_word": qword,
             "chain": chain, "sentence_chain": list(chain),
             "focus": focus, "focus_word": focus,
@@ -8528,5 +8607,5 @@ def ask_question(mind, question):
             "hops": hops,
             "coherence": coherence,
             "source": "lived",
-            "silent": False,
+            "silent": _status != "done",
             "content_words": content}

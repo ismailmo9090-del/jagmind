@@ -445,9 +445,15 @@ def memory_relevance(text, source="", anchors=(), framing=(),
     the episode -- the evidence the verdict rests on."""
     toks = re.findall(r"[a-z]+", str(text or "").lower())
     tok_set = set(toks)
+    # caller framing names constraint tokens; only resource
+    # framing (budget/cost/idea...) is weak-anchor material.
+    # A defining trait inside a wall ("without fear") stays
+    # a strong anchor, or the anchor count shrinks until a
+    # one-word bridge passes as a narrow task.
     framing_forms = set()
     for w in framing or ():
-        framing_forms |= _anchor_forms(w)
+        if str(w).lower() in FRAMING_WORDS:
+            framing_forms |= _anchor_forms(w)
     strong_anchors = []
     for w in anchors or ():
         w = str(w or "").lower()
@@ -486,11 +492,14 @@ def memory_relevance(text, source="", anchors=(), framing=(),
     subj_forms = set()
     for s_ in subj:
         subj_forms |= _anchor_forms(s_)
-    single_ok = bool(head_shared) and (
-        bool(subj_forms & set().union(
-            *(_anchor_forms(w) for w in head_shared)))
-        or (len(strong_anchors) <= 3
-            and head_shared[0] == strong_anchors[0]))
+    # one anchor suffices only on a narrow task (<=2 strong
+    # anchors) where that anchor heads both task and
+    # episode: on a wider task a head-shared beneficiary
+    # carried a python episode into an exam task on
+    # "students" alone, the exam/fear anchors unnamed
+    single_ok = bool(head_shared) and \
+        len(strong_anchors) <= 2 and \
+        head_shared[0] == strong_anchors[0]
     ok = (not internal) and (
         len(shared) >= 2
         or (len(shared) == 1 and single_ok)
@@ -521,8 +530,13 @@ def activated_memories(store, task, words, act, limit=3,
     for e in store.recent_episodes(300):
         if e["text"].strip().lower() == task.strip().lower():
             continue
+        # constraint tokens were stripped from words
+        # upstream; they are defining anchors for relevance
+        # (fear in "without fear"), so they rejoin here --
+        # resource framing stays weak via the gate itself
         verdict = memory_relevance(
-            e["text"], e.get("source"), words,
+            e["text"], e.get("source"),
+            list(words) + sorted(framing),
             framing=framing, subject=subject, task_text=task)
         if not verdict["ok"]:
             continue
