@@ -144,9 +144,15 @@ def emit_gate(thought, recent_texts=(), recent_chains=()):
     if t.get("sanity_flags"):
         reasons.append("sanity flags")
     nt = _norm_text(text)
-    if nt and any(difflib.SequenceMatcher(
-            None, nt, _norm_text(r)).ratio() >= 0.85
-            for r in recent_texts if r):
+    ntoks = set(nt.split())
+    def _is_dup(r):
+        rn = _norm_text(r)
+        rtoks = set(rn.split())
+        if ntoks and rtoks and len(ntoks & rtoks) \
+                / len(ntoks | rtoks) < 0.35:
+            return False
+        return difflib.SequenceMatcher(None, nt, rn).ratio() >= 0.85
+    if nt and any(_is_dup(r) for r in recent_texts if r):
         reasons.append("duplicate of recent thought")
     if chain and [list(c) for c in recent_chains].count(chain):
         reasons.append("duplicate chain")
@@ -190,6 +196,23 @@ class Generator:
         # rotates to fresh material instead of re-emitting the
         # same chain in new wording (semantic suppression).
         self._recent_material = []
+        # bounded caches: coherence/graph-path/neighbours are the
+        # tick bottleneck (BFS over DB neighbours per chain pair);
+        # entries expire by evaluate-call age as the graph learns
+        self._cache_age = 0
+        self._coh_cache = {}
+        self._path_cache = {}
+        self._nb_cache = {}
+
+    def _neighbours(self, word, limit=30):
+        hit = self._nb_cache.get(word)
+        if hit and self._cache_age - hit[0] < 300:
+            return hit[1][:limit]
+        nbs = self.store.neighbours(word, limit=limit)
+        if len(self._nb_cache) > 600:
+            self._nb_cache.clear()
+        self._nb_cache[word] = (self._cache_age, nbs)
+        return nbs
 
     def _fatigue(self, key):
         return self._recent_material.count(key)
@@ -241,7 +264,7 @@ class Generator:
         chain = [start]
         cur = start
         for _ in range(steps - 1):
-            nbs = [n for n in self.store.neighbours(cur)
+            nbs = [n for n in self._neighbours(cur)
                    if n["name"] not in chain
                    and n["name"] not in _NON_ENGLISH_STRONG]
             if not nbs:
@@ -379,7 +402,7 @@ class Generator:
         anchor = seeds[0]
         assoc, seen = [], set()
         for s in seeds[:3]:
-            for nb in self.store.neighbours(s, limit=12):
+            for nb in self._neighbours(s, limit=12):
                 w = nb["name"]
                 if w in seen or w in seeds \
                         or w in _NON_ENGLISH_STRONG:
@@ -431,7 +454,8 @@ class Generator:
     # ---------- candidate pool ----------
     def candidates(self, seed_words, goal_words=(), n=5,
                    broadcast=None, activity=None, need=None,
-                   method_bias=None, anchored=False, anchor_words=()):
+                   method_bias=None, anchored=False, anchor_words=(),
+                   light=False):
         broadcast = broadcast or {}
         contrib = broadcast.get("contributions") or broadcast
         # ENRICH material: prediction + episodes bias the seeds
@@ -462,8 +486,9 @@ class Generator:
                                      and anchor_words[0]
                                      not in _NON_ENGLISH_STRONG
                                      and self.store.node(anchor_words[0])) else None
-        pool += self._skeleton_cands([anchor] if anchor else seeds,
-                                     need, contrib)
+        if not light:
+            pool += self._skeleton_cands(
+                [anchor] if anchor else seeds, need, contrib)
         # graph walks / blend / scene / incubation stay in the pool
         start = anchor or (self.rng.choice(seeds) if seeds else "curiosity")
         pool.append({"kind": "walk", "method": "walk",
@@ -554,8 +579,17 @@ class Generator:
                  need=None, broadcast=None, method_bias=None,
                  recent_forms=()):
         chain = cand["chain"]
-        coh, paths = coherence(self.store, chain)
-        ground = groundedness(self.store, chain)
+        self._cache_age += 1
+        _key = tuple(chain)
+        _hit = self._coh_cache.get(_key)
+        if _hit and self._cache_age - _hit[0] < 300:
+            coh, paths, ground = _hit[1], _hit[2], _hit[3]
+        else:
+            coh, paths = coherence(self.store, chain)
+            ground = groundedness(self.store, chain)
+            if len(self._coh_cache) > 600:
+                self._coh_cache.clear()
+            self._coh_cache[_key] = (self._cache_age, coh, paths, ground)
         fields = {(self.store.node(w) or {}).get("field", "general")
                   for w in chain}
         recent = {w for c in recent_chains for w in c}
@@ -626,20 +660,55 @@ class Generator:
         method = cand.get("method") or cand.get("kind") or "walk"
         a, b = chain[0], chain[-1]
         mid = chain[1] if len(chain) > 1 else a
-        path, s = graph_path(self.store, a, b)
+        _pk = (a, b)
+        _phit = self._path_cache.get(_pk)
+        if _phit and self._cache_age - _phit[0] < 300:
+            path, s = _phit[1], _phit[2]
+        else:
+            path, s = graph_path(self.store, a, b)
+            if len(self._path_cache) > 600:
+                self._path_cache.clear()
+            self._path_cache[_pk] = (self._cache_age, path, s)
         ev_path = " -> ".join(path) if path else f"{a} -> {b}"
         directed = self._directed(chain)
         form = FORM_BY_METHOD.get(method, "question")
-        if need == "safety" and method in ("walk", "blend"):
+        if method in ("walk", "incubation"):
+            # the dominant need shapes the form: seeking asks,
+            # safety/rage warn, play analogises, calm plans.
+            # (Every walk as a question made question templates
+            # the duplicate source.)
+            form = {"seek": "question", "safety": "warning",
+                    "play": "analogy", "care": "analogy",
+                    "calm": "plan", "rage": "warning",
+                    "grief": "question"}.get(need, "question")
+        if need == "safety" and method == "blend":
             form = "warning"
-        if need == "seek" and method == "recall":
+        if need == "seek" and method == "recall" \
+                and hash(tuple(chain)) % 2:
             form = "question"
+        if not path and len(chain) > 2:
+            # the chain itself is a path when every adjacent edge
+            # exists (BFS depth misses 4-hop episode chains);
+            # that is one provenanced path citing both endpoints
+            ok = True
+            for x, y in zip(chain, chain[1:]):
+                try:
+                    e = self.store.edge_weight(x, y) \
+                        or self.store.edge_weight(y, x)
+                except Exception:
+                    e = None
+                if not e:
+                    ok = False
+                    break
+            if ok:
+                path = list(chain)
+                ev_path = " -> ".join(path)
         # FIX5: one provenanced path/episode, both tokens, tagged
         evidence = self._evidence_for(cand, a, b, path)
         connection = [a, b]
         consequence = ""
         text = ""
-        pick = hash((tuple(chain), method, need)) % 5
+        pick = hash((tuple(chain), method, need)) % 12
         if method == "recall" and cand.get("episode"):
             e = cand["episode"]
             tag = cand.get("feeling_tag") or "no feeling tag stored"
@@ -863,7 +932,16 @@ class Generator:
                     f"reached, only imagined.",
                     f"Before trusting {a} to deliver {b}, check "
                     f"{weak}: that step in {ev_path} carries "
-                    f"more weight than its evidence earns."]
+                    f"more weight than its evidence earns.",
+                    f"{weak} worries me. {a} reaches {b} only "
+                    f"through it, and a single weak step can "
+                    f"quietly undo the whole chain.",
+                    f"Do not lean hard on {b} yet: {a} connects "
+                    f"to it through {mid}, and {weak} has not "
+                    f"been tested under any real load.",
+                    f"A warning from the shape of memory itself: "
+                    f"{ev_path} looks like a bridge, but {weak} "
+                    f"is a plank, not a beam."]
                 text = variants[pick % len(variants)]
                 consequence = (f"Strengthen {weak} before "
                                f"leaning on {b}.")
@@ -877,7 +955,16 @@ class Generator:
                     f"transfer has a real axle to turn on.",
                     f"Like {a} reaching {mid}, {b} might be "
                     f"reached by the same move one step further "
-                    f"along {ev_path}."]
+                    f"along {ev_path}.",
+                    f"Think of {mid} as a hinge: {a} swings on "
+                    f"one side, {b} on the other, and the hinge "
+                    f"is the part worth copying.",
+                    f"{b} could wear {a}'s clothes for a day: "
+                    f"the path {ev_path} shows they already "
+                    f"share {mid} as common ground.",
+                    f"An analogy with teeth: whatever makes {a} "
+                    f"lead to {mid} might, turned once, make "
+                    f"{mid} lead to {b}."]
                 text = variants[pick % len(variants)]
                 consequence = (f"Try the borrowed move once, small, "
                                f"and see if {b} answers.")
@@ -890,7 +977,16 @@ class Generator:
                     f"before committing further.",
                     f"Smallest route to {b}: {a} first, {weak} "
                     f"tested early, because that is where "
-                    f"{ev_path} is thinnest."]
+                    f"{ev_path} is thinnest.",
+                    f"Stage it: {a} today, {mid} next, and only "
+                    f"then ask whether {b} has moved at all. "
+                    f"Each stage can stop the plan honestly.",
+                    f"Work backwards from {b} to {weak}, fix "
+                    f"that link, then let {a} do what it "
+                    f"already knows how to do.",
+                    f"One reversible step toward {b}: strengthen "
+                    f"{mid} beside {a} and watch for any "
+                    f"movement at the far end."]
                 text = variants[pick % len(variants)]
                 consequence = (f"Each step either firms the path or "
                                f"shows where it was imagined.")
@@ -907,7 +1003,11 @@ class Generator:
                     f"{b} still arrive through {mid}?",
                     f"Which came first in my memory, {a} or "
                     f"{b}, and does {mid} explain the order "
-                    f"or only witness it?"]
+                    f"or only witness it?",
+                    f"How would I know if {a} truly moved {b}, "
+                    f"rather than {weak} moving both at once?",
+                    f"Does {b} need {a} at all, or is {mid} "
+                    f"sufficient on its own?"]
                 text = variants[pick % len(variants)]
                 consequence = (f"A deliberate test around {a} would "
                                f"separate cause from coincidence.")
