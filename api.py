@@ -139,6 +139,11 @@ def _language_reject(text):
 # gzip middleware still applies on the wire.
 _json_cache = {}
 _json_refreshing = set()
+_json_locks = {}
+_json_locks_guard = threading.Lock()
+def _json_lock(key):
+    with _json_locks_guard:
+        return _json_locks.setdefault(key, threading.Lock())
 def _cached_json(key, ttl, builder, request=None):
     # Stale-while-revalidate + PRE-GZIPPED bytes: GZipMiddleware
     # recompressing 4.6MB graph JSON per poll saturated the
@@ -190,20 +195,27 @@ def _cached_json(key, ttl, builder, request=None):
             threading.Thread(target=_refresh,
                              daemon=True).start()
         return _serve(hit)
-    body = json.dumps(builder(),
-                      separators=(",", ":")).encode()
-    # Evict oldest unpinned entries (varied /graph?limit= values
-    # must not flush the pre-gzipped graph:full/status packs and
-    # force a multi-megabyte rebuild on the next dashboard poll).
-    while len(_json_cache) >= 16:
-        _victim = next((k for k in _json_cache
-                        if k not in ("graph:full", "status")
-                        and k != key), None)
-        if _victim is None:
-            break
-        _json_cache.pop(_victim, None)
-    _json_cache[key] = _pack(body)
-    return _serve(_json_cache[key])
+    # Single-flight first build: the startup warm thread and the
+    # first dashboard poll used to build the multi-megabyte
+    # graph pack concurrently, doubling CPU on the free tier.
+    with _json_lock(key):
+        hit = _json_cache.get(key)
+        if hit:
+            return _serve(hit)
+        body = json.dumps(builder(),
+                          separators=(",", ":")).encode()
+        # Evict oldest unpinned entries (varied /graph?limit=
+        # values must not flush the pre-gzipped graph:full/status
+        # packs and force a rebuild on the next dashboard poll).
+        while len(_json_cache) >= 16:
+            _victim = next((k for k in _json_cache
+                            if k not in ("graph:full", "status")
+                            and k != key), None)
+            if _victim is None:
+                break
+            _json_cache.pop(_victim, None)
+        _json_cache[key] = _pack(body)
+        return _serve(_json_cache[key])
 
 @app.middleware("http")
 async def _security(request, call_next):
