@@ -420,17 +420,19 @@ class Store:
         self.db.commit()
 
 
-    def _cached_read(self, key, builder):
+    def _cached_read(self, key, builder, ttl=2.0):
         """Read cache keyed on the commit generation: graph_path
         BFS asked neighbours() ~1,400x per tick and coherence
         re-asked edge_weight/episode_pair per candidate pair, each
         a SQL round trip on the shared connection. Entries die on
-        the next committed write (generation bump in _LockedConn)
-        and after 2s regardless, so a read is never served across
-        a write; within one tick/task the repeats are free."""
+        the next committed write (generation bump in _LockedConn),
+        so a read is never served across a write. Graph reads
+        pass a long ttl: with the 2s default every spaced live
+        ask rebuilt the whole typed frontier cold (5-13s asks),
+        while the generation check already guards correctness."""
         gen = self._commit_gen
         hit = self._read_cache.get(key)
-        if hit and hit[0] == gen and time.time() - hit[1] < 2.0:
+        if hit and hit[0] == gen and time.time() - hit[1] < ttl:
             return hit[2]
         value = builder()
         if len(self._read_cache) > 4096:
@@ -457,7 +459,7 @@ class Store:
             return [dict(r) for r in rows
                     if r["name"] not in STOP][:limit]
         return [dict(r) for r in self._cached_read(
-            ("neighbours", name.lower(), limit), build)]
+            ("neighbours", name.lower(), limit), build, ttl=120)]
 
     def neighbours_light(self, name, limit=30):
         """Name+weight only, no nodes JOIN: graph_path BFS asked
@@ -472,7 +474,8 @@ class Store:
             return [dict(r) for r in rows
                     if r["name"] not in STOP][:limit]
         return [dict(r) for r in self._cached_read(
-            ("neighbours_light", name.lower(), limit), build)]
+            ("neighbours_light", name.lower(), limit), build,
+            ttl=120)]
 
     def degrees(self, names):
         """Real graph degree per word (fan effect). The 300-node
@@ -492,8 +495,21 @@ class Store:
                 "SELECT * FROM nodes WHERE name=?",
                 (name.lower(),)).fetchone()
             return dict(r) if r else None
-        hit = self._cached_read(("node", name.lower()), build)
+        hit = self._cached_read(("node", name.lower()), build,
+                                ttl=120)
         return dict(hit) if hit else None
+
+    def node_fields(self, names):
+        """Batch field lookup: an ask frontier checks junk/
+        name/chunk for hundreds of hop endpoints; one query
+        for the batch instead of a node() round trip each."""
+        names = [n.lower() for n in dict.fromkeys(names) if n]
+        if not names:
+            return {}
+        q = ",".join("?" * len(names))
+        return {r["name"]: r["field"] for r in self.db.execute(
+            f"SELECT name, field FROM nodes WHERE name IN ({q})",
+            names)}
 
     @_locked
     def visit(self, name):
@@ -1620,7 +1636,7 @@ class Store:
                 words + words).fetchall()
             return [dict(r) for r in rows]
         return [dict(r) for r in self._cached_read(
-            ("typed_relations", tuple(words)), build)]
+            ("typed_relations", tuple(words)), build, ttl=120)]
 
     def relation_degrees(self, words):
         """Typed-relation count per word: which spelling of a

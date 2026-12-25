@@ -485,7 +485,7 @@ def run_llm_loop(task, evidence, root):
 
 _REL_VERB = {
     "cause": "{a} leads to {b}", "causes": "{a} leads to {b}",
-    "requires": "{b} needs {a} first",
+    "requires": "{a} needs {b} first",
     "used-for": "{a} is for {b}", "capable": "{a} can {b}",
     "desires": "{a} wants {b}", "prevents": "{a} stops {b}",
     "blocked-by": "{b} blocks {a}", "location": "{a} sits at {b}",
@@ -592,19 +592,148 @@ _REL_AGREE = {
     "manner": ("follows a {b} pattern",
                "follow a {b} pattern", False),
 }
+# Mass/abstract nouns take no indefinite article: "sunlight
+# is a energy" and "body has leg" were live grammar defects
+# from one fixed frame per relation. Article choice is read
+# off the endpoint word itself (plural, mass, abstract
+# suffix, vowel sound), never off the question.
+_MASS_NOUN = {
+    "energy", "light", "heat", "water", "air", "food", "rain",
+    "snow", "weather", "music", "knowledge", "information",
+    "health", "happiness", "love", "time", "work", "sleep",
+    "rest", "electricity", "gravity", "photosynthesis",
+    "nourishment", "sustenance", "fitness", "yeast", "disease",
+    "sweat", "money", "traffic", "homework", "research",
+    "evidence", "advice", "furniture", "equipment", "software",
+    "hardware", "exercise", "fun", "pain", "death", "life",
+    "nature", "space", "sky", "earth", "blood", "milk",
+    "bread", "rice", "tea", "coffee", "sugar", "salt",
+    "oxygen", "hydrogen", "carbon", "iron", "gold", "wood",
+    "paper", "glass", "plastic", "oil", "gas", "fire",
+    "darkness", "silence", "peace", "freedom", "trust",
+    "care", "help", "support", "growth", "change", "power",
+    "thunder", "lightning", "shade", "shelter", "warmth",
+    "comfort",
+    "strength", "speed", "pressure", "temperature", "weight"}
+_ABSTRACT_SUFFIX = ("ness", "tion", "sion", "ity", "ment",
+                    "ance", "ence", "ship", "ism", "sis",
+                    "ture", "dom", "hood")
+_THE_PLACE = {"sky", "universe", "earth", "world", "air",
+              "sea", "ocean", "ground", "sun", "moon"}
+
+
+def _article(w):
+    """'a'/'an'/'' for a singular countable endpoint word."""
+    w = str(w or "").lower().strip()
+    head = w.split("-")[-1] if w else ""
+    if not w or _is_plural(w) or w in _MASS_NOUN \
+            or head in _MASS_NOUN \
+            or w.endswith(_ABSTRACT_SUFFIX):
+        return ""
+    if w[0] in "aeiou" or w.startswith(("hour", "honest")):
+        return "an"
+    return "a"
+
+def _with_article(w):
+    art = _article(w)
+    return f"{art} {w}" if art else str(w)
+
+def _gerund(w):
+    w = str(w or "").lower()
+    if w.endswith("ing"):
+        return w
+    if w.endswith("ie"):
+        return w[:-2] + "ying"
+    if w.endswith("e") and not w.endswith(("ee", "ye", "oe")) \
+            and len(w) > 2:
+        return w[:-1] + "ing"
+    if len(w) >= 3 and w[-1] not in "aeiouwxy" \
+            and w[-2] in "aeiou" and w[-3] not in "aeiou":
+        return w + w[-1] + "ing"
+    return w + "ing"
+
+def _used_for_object(b):
+    """used-for object: an action reads as a gerund (muscle
+    is used for walking, machine for cooking), a thing or
+    process noun stays itself (leaf for photosynthesis,
+    food for energy)."""
+    from meaning import FIELD_LEXICON as _FL_U
+    w = str(b or "").lower()
+    if _is_plural(w) or w in _MASS_NOUN or w in _FL_U \
+            or w.endswith(_ABSTRACT_SUFFIX) or "-" in w \
+            or w.endswith("ing"):
+        return w
+    return _gerund(w)
 
 def _verbalise_arrow(a, rel, b):
     """An arrow in words derived from its own relation type, so
     different evidence reads differently, not one frame.
-    Verb agreement follows the actual subject endpoint."""
-    sing, plur, flipped = _REL_AGREE.get(
-        rel, ("connects to", "connect to", False))
-    subj, other = (b, a) if flipped else (a, b)
-    verb = _agree(subj, sing, plur)
-    if "{a}" in verb or "{b}" in verb:
-        return f"{subj} " + verb.format(a=a, b=b)
-    return f"{subj} {verb} {other}"
-
+    Articles/gerunds come from the endpoint words.
+    """
+    a, b, rel = str(a), str(b), str(rel or "")
+    def be(x):
+        return "are" if _is_plural(x.lower()) else "is"
+    def v(x, sing, plur):
+        return plur if _is_plural(x.lower()) else sing
+    if rel in ("isa", "kind"):
+        if _article(b):
+            return f"{a} {be(a)} {_with_article(b)}"
+        return f"{a} {be(a)} a kind of {b}"
+    if rel in ("has", "has-part"):
+        tail = " as a part" if rel == "has-part" else ""
+        return f"{a} {v(a, 'has', 'have')} " \
+            f"{_with_article(b)}{tail}"
+    if rel in ("part", "part-of"):
+        return f"{a} {be(a)} part of {_with_article(b)}"
+    if rel == "used-for":
+        return f"{a} {be(a)} used for {_used_for_object(b)}"
+    if rel == "capable":
+        return f"{a} {be(a)} capable of {_gerund(b)}"
+    if rel == "desires":
+        return f"{a} {v(a, 'wants', 'want')} {_with_article(b)}"
+    if rel == "goal":
+        return f"{a} {v(a, 'aims', 'aim')} at {_with_article(b)}"
+    if rel == "causes-desire":
+        return f"{a} {v(a, 'creates', 'create')} a want for " \
+            f"{_with_article(b)}"
+    if rel == "location":
+        place = (f"the {b}" if b.lower() in _THE_PLACE
+                 else _with_article(b))
+        return f"{a} {be(a)} found in {place}"
+    if rel == "manner":
+        return f"{a} {v(a, 'follows', 'follow')} " \
+            f"{_with_article(b)} pattern"
+    if rel in ("subevent", "entails", "receives"):
+        sing, plur = {"subevent": ("includes", "include"),
+                      "entails": ("brings", "bring"),
+                      "receives": ("receives", "receive")}[rel]
+        return f"{a} {v(a, sing, plur)} {_with_article(b)}"
+    if rel in ("cause", "causes"):
+        return f"{a} {v(a, 'leads', 'lead')} to " \
+            f"{_with_article(b)}"
+    if rel == "created-by":
+        return f"{b} {v(b, 'makes', 'make')} {_with_article(a)}"
+    if rel == "near":
+        return f"{a} {be(a)} near {_with_article(b)}"
+    if rel == "requires":
+        # a requires b: a needs b first, not the reverse
+        return f"{a} {v(a, 'needs', 'need')} {b} first"
+    if rel == "prevents":
+        return f"{a} {v(a, 'stops', 'stop')} {b}"
+    if rel == "blocked-by":
+        return f"{b} {v(b, 'blocks', 'block')} {a}"
+    if rel == "intervention":
+        return f"{a} {v(a, 'moves', 'move')} {b}"
+    if rel == "property":
+        return f"{a} {be(a)} {b}"
+    if rel == "related":
+        return f"{a} {be(a)} linked with {b}"
+    if rel == "similar":
+        return f"{a} {be(a)} like {b}"
+    if rel == "opposite":
+        return f"{a} {be(a)} the opposite of {b}"
+    frame = _REL_VERB.get(rel, "{a} connects to {b}")
+    return frame.format(a=a, b=b)
 
 def _arrow_tail(a, style):
     """Supporting-arrow clause, worded by the arrow's own
@@ -3446,11 +3575,101 @@ def ask_question(mind, question):
             _nb_sets[gw] = set()
     _node_cache = {}
     _degree_cache = {}
+    # Ask-local relation caches: expand lookahead, mechanism
+    # relevance and bonus all walk the same frontier nodes;
+    # without these each candidate re-queried the store.
+    _typed_cache = {}
+    _edge_nb_cache = {}
+
+    def typed_of(name):
+        if name not in _typed_cache:
+            try:
+                _typed_cache[name] = store.typed_relations([name])
+            except Exception:
+                _typed_cache[name] = []
+        return _typed_cache[name]
+
+    def typed_nb(name):
+        return {(r["b"] if r["a"] == name else r["a"])
+                for r in typed_of(name)}
+
+    def edge_nb(name):
+        if name not in _edge_nb_cache:
+            try:
+                _edge_nb_cache[name] = {
+                    n["name"] for n in
+                    store.neighbours_light(name, limit=40)}
+            except Exception:
+                _edge_nb_cache[name] = set()
+        return _edge_nb_cache[name]
+
+    for _gw in _qcanon:
+        _edge_nb_cache[_gw] = _nb_sets.get(_gw, set())
+    _other_canons = [gw for gw in _qcanon if gw != gfocus]
+    _other_edge = set().union(
+        *(edge_nb(gw) for gw in _other_canons)) \
+        if _other_canons else set()
+    _other_typed = set().union(
+        *(typed_nb(gw) for gw in _other_canons)) \
+        if _other_canons else set()
+    _relevance_cache = {}
+
+    def mech_relevance(rows, nodes):
+        """Does this mechanism plausibly join focus to the
+        other concepts asked about? Semantic overlap of the
+        mechanism nodes with those concepts' own company
+        (edge + typed neighbours), a direct link to one of
+        them, or composition of the focus itself (bread has
+        yeast, fish has gills). Sleep aims at rest shares no
+        company with memory; sleep includes a dream shares
+        thought. Returns (shared_edge, shared_typed, direct,
+        composition)."""
+        key = tuple(nodes)
+        if key in _relevance_cache:
+            return _relevance_cache[key]
+        excl = {gfocus} | set(nodes) | set(_qcanon)
+        se = st = end_se = end_st = 0
+        direct = False
+
+        def specific(shared):
+            # a generic hub neighbour (water, burn, blow:
+            # typed degree over 150) is company everything
+            # keeps, not evidence this mechanism joins the
+            # target; chemosynthesis/thought/geoid are
+            if not shared:
+                return 0
+            degs = degrees_of(sorted(shared))
+            return len([w for w in shared
+                        if degs.get(w, 0) <= 150])
+
+        for m in nodes[1:]:
+            en, tn = edge_nb(m), typed_nb(m)
+            se += specific((en & _other_edge) - excl)
+            st += specific((tn & _other_typed) - excl)
+            if m == nodes[-1]:
+                end_se = specific((en & _other_edge) - excl)
+                end_st = specific((tn & _other_typed) - excl)
+            if (en | tn) & set(_other_canons):
+                direct = True
+        composition = bool(rows) and (
+            (rows[0]["rel"] in ("has", "has-part")
+             and rows[0]["a"] == gfocus)
+            or (rows[0]["rel"] in ("part", "part-of")
+                and rows[0]["b"] == gfocus
+                and len(nodes) > 1
+                and rows[0]["a"] == nodes[1]))
+        out = (se, st, direct, composition, end_se, end_st)
+        _relevance_cache[key] = out
+        return out
 
     def degrees_of(names):
+        # typed degree, not edge degree: corpus edges cap near
+        # 34 per node so body/plant/universe hubs all looked
+        # equally specific; typed rows separate them (349/300)
         missing = [n for n in names if n not in _degree_cache]
         if missing:
-            _degree_cache.update(store.degrees(missing))
+            _degree_cache.update(
+                store.relation_degrees(missing))
             for n in missing:
                 _degree_cache.setdefault(n, 0)
         return {n: _degree_cache[n] for n in names}
@@ -3486,11 +3705,16 @@ def ask_question(mind, question):
         if mids:
             degs = degrees_of(mids)
             for m in mids:
-                if any(m in s for s in _nb_sets.values()):
-                    score += 0.6
+                # an intermediate keeping company with BOTH
+                # sides corroborates; company with one side
+                # only is a detour that happens to start here
+                if m in _nb_sets.get(gfocus, ()):
+                    score += 0.3
+                if m in _other_edge:
+                    score += 0.45
                 if node_field(m) in task_fields:
                     score += 0.25
-                score -= 0.01 * min(40, degs.get(m, 0))
+                score -= 0.003 * min(250, degs.get(m, 0))
                 if m in _GENERIC_DOMAIN:
                     score -= 0.8
         for r, frm in zip(rows, nodes):
@@ -3524,14 +3748,30 @@ def ask_question(mind, question):
                  "what": {"isa", "property", "has", "kind"}}
         if any(r["rel"] in _qrel.get(qword, ()) for r in rows):
             score += 0.5
+        # a want/aim running INTO the focus (walk aims at
+        # exercise) classifies the intermediate as a form of
+        # the focus; it is not the focus's mechanism
+        if rows[0]["rel"] in ("goal", "desires",
+                              "causes-desire") \
+                and rows[0]["b"] == nodes[0]:
+            score -= 1.2
         for r1, r2, mid in zip(rows, rows[1:], nodes[1:]):
+            v_in = r1["b"] == mid and r2["b"] == mid
+            v_out = r1["a"] == mid and r2["a"] == mid
+            # co-membership V: both concepts merely sit in /
+            # belong to the same hub (planet and sun found in
+            # the universe) joins nothing, however specific
+            # each placement row looks alone
+            if (v_in or v_out) and {r1["rel"], r2["rel"]} <= {
+                    "location", "isa", "kind", "property",
+                    "part", "part-of", "has", "has-part",
+                    "near"}:
+                score -= 1.2
             # both steps specific: a constituent link into
             # the intermediate (leaf related plant, leaf is
             # for photosynthesis) is mechanism structure,
             # not a V detour
             if min(_RELQ[r1["rel"]], _RELQ[r2["rel"]]) >= 1.9:
-                v_in = r1["b"] == mid and r2["b"] == mid
-                v_out = r1["a"] == mid and r2["a"] == mid
                 if v_in or v_out:
                     score -= 1.2
                     if v_out and r1["rel"] in (
@@ -3542,6 +3782,42 @@ def ask_question(mind, question):
                         # amnesia), not sleep's mechanism
                         score -= 0.8
         return score
+
+    def _shells(w):
+        """Irregular-plural shells of one concept: leaves/
+        leaf, men/man, studies/study are one concept however
+        the corpus shells them."""
+        out = {w}
+        if len(w) > 4 and w.endswith("ves"):
+            out.update((w[:-3] + "f", w[:-3] + "fe"))
+        if w.endswith("men"):
+            out.add(w[:-3] + "man")
+        if len(w) > 4 and w.endswith("ies"):
+            out.add(w[:-3] + "y")
+        return out
+
+    def _variant_pool(pool):
+        """Precomputed variant sets for a small pool, so the
+        frontier checks each hop endpoint with set lookups
+        instead of pairwise same_variant calls (the ask
+        latency profile's top cost)."""
+        shells, bases = set(), set()
+        for w in pool:
+            shells |= _shells(w)
+            bases |= set(base_forms(w))
+        return shells, bases, tuple(pool)
+
+    def _is_variant(other, pool_sets):
+        shells, bases, pool = pool_sets
+        if other in shells or base_forms(other) & bases:
+            return True
+        if len(other) >= 5:
+            for w in pool:
+                if len(w) >= 5 and abs(len(w) - len(other)) <= 2 \
+                        and (w.startswith(other)
+                             or other.startswith(w)):
+                    return True
+        return False
 
     def book_chain():
         """Best typed chain out of the focus concept.
@@ -3561,12 +3837,18 @@ def ask_question(mind, question):
                          "causes-desire"},
                  "what": {"isa", "property", "has", "kind"}}
 
+        _q_pool = _variant_pool(list(_qcanon))
+        _focus_nb = _nb_sets.get(gfocus, set())
+
         def expand(node, rows, nodes, next_frontier):
-            if expansions[0] > 300:
+            # beam frontier caps in the caller keep expansions
+            # near 70; this is only a runaway guard
+            if expansions[0] > 120:
                 return
             expansions[0] += 1
+            node_pool = _variant_pool(nodes)
             hops = []
-            for r in store.typed_relations([node]):
+            for r in typed_of(node):
                 if r["rel"] not in _RELQ:
                     continue
                 other = r["b"] if r["a"] == node else r["a"]
@@ -3576,17 +3858,16 @@ def ask_question(mind, question):
                 # (leaf -> trees -> leaves) is a loop, and a
                 # spelling of a question concept is that
                 # concept, never an intermediate
-                if any(same_variant(other, n) for n in nodes):
+                if _is_variant(other, node_pool):
                     continue
-                if other not in _qcanon and any(
-                        same_variant(other, q) for q in _qcanon):
+                if other not in _qcanon \
+                        and _is_variant(other, _q_pool):
                     continue
                 if other in STOP or other in _framing \
                         or other in _GENERIC_DOMAIN:
                     continue
-                if other not in _qcanon and not is_concept(other):
-                    continue
-                if node_field(other) in ("junk", "name", "chunk"):
+                if other not in _qcanon \
+                        and not is_concept(other):
                     continue
                 # relevance-guided frontier: a hop landing on
                 # or beside another question concept, or on a
@@ -3610,52 +3891,155 @@ def ask_question(mind, question):
                     _q -= 0.7
                 if other in _qcanon:
                     _q += 2.0
-                elif any(other in s for s in _nb_sets.values()):
+                elif other in _other_edge or other in _focus_nb:
                     _q += 0.8
-                if len(rows) < 2 and other not in _qcanon:
-                    for r2 in store.typed_relations([other]):
-                        if r2["rel"] not in _RELQ:
-                            continue
-                        far = r2["b"] if r2["a"] == other \
-                            else r2["a"]
-                        if far in _qcanon and far != gfocus:
-                            _q += 1.2
-                            break
-                        if r2["a"] == other \
-                                and _RELQ[r2["rel"]] >= 2.0:
-                            _q += 1.0
-                            break
                 hops.append((_q, r, other))
+            # junk/name/chunk filter in one batch query for
+            # the whole frontier, not a node() call per hop
+            missing = [o for _q, _r, o in hops
+                       if o not in _node_cache]
+            if missing:
+                try:
+                    _node_cache.update(
+                        store.node_fields(missing))
+                except Exception:
+                    pass
+                for o in missing:
+                    _node_cache.setdefault(o, None)
+            hops = [h for h in hops if _node_cache.get(h[2])
+                    not in ("junk", "name", "chunk")]
             hops.sort(key=lambda h: -h[0])
+            # lookahead only for the strongest hops: scanning
+            # every neighbour's typed rows was a latency tail
+            # and a hop ranked below the top 36 on its own
+            # step does not become the mechanism by lookahead
+            if len(rows) < 2:
+                boosted = []
+                for i, (_q, r, other) in enumerate(hops):
+                    if i < 36 and other not in _qcanon:
+                        for r2 in typed_of(other):
+                            if r2["rel"] not in _RELQ:
+                                continue
+                            far = r2["b"] if r2["a"] == other \
+                                else r2["a"]
+                            if far in _qcanon \
+                                    and far != gfocus:
+                                _q += 1.2
+                                break
+                            if r2["a"] == other \
+                                    and _RELQ[r2["rel"]] >= 2.0:
+                                _q += 1.0
+                                break
+                    boosted.append((_q, r, other))
+                hops = boosted
+                hops.sort(key=lambda h: -h[0])
+            hop_cap = (18, 14, 12)[min(2, len(rows))]
             seen_other = set()
             for _q, r, other in hops:
                 if other in seen_other:
                     continue  # best typed row per neighbour
                 seen_other.add(other)
-                if len(seen_other) > 18:
+                if len(seen_other) > hop_cap:
                     break
                 nrows, nnodes = rows + [r], nodes + [other]
+                score = chain_score(nrows, nnodes)
                 if other in _qcanon and other != gfocus:
-                    between.append((chain_score(nrows, nnodes),
-                                    nrows, nnodes))
+                    between.append((score, nrows, nnodes))
                     continue
                 if len(nrows) == 2 or (
                         len(nrows) == 1
                         and (_RELQ[r["rel"]] >= 2.0
                              or (qword == "what" and r["rel"] in
                                  ("isa", "kind", "property")))):
-                    mechanism.append((chain_score(nrows, nnodes),
-                                      nrows, nnodes))
-                next_frontier.append((other, nrows, nnodes))
+                    mechanism.append((score, nrows, nnodes))
+                # beam score: chain quality plus company with
+                # either side of the question
+                beam = score
+                if other in _other_edge:
+                    beam += 0.6
+                if other in _other_typed:
+                    beam += 0.6
+                if other in _focus_nb:
+                    beam += 0.4
+                next_frontier.append(
+                    (beam, other, nrows, nnodes))
 
         _between_bar = {1: 1.15, 2: 1.5, 3: 2.2}
+
+        def _bearing(c):
+            """A between chain must carry a mechanism-bearing
+            step, not only placement/property labels: planet
+            and sun both found in the universe, food found in
+            a refrigerator, and sky is blue (the questioned
+            property restated) all technically arrived and
+            explained nothing. Arrival by becoming (embryo
+            is a plant) and a what-question's definition do
+            carry the answer."""
+            rows, nodes = c[1], c[2]
+            # a want/aim into the focus (walk aims at
+            # exercise, muscle is used for walking) only
+            # classifies the intermediate as a form of the
+            # focus; it does not join focus to target
+            if rows[0]["rel"] in ("goal", "desires",
+                                  "causes-desire") \
+                    and rows[0]["b"] == nodes[0]:
+                return False
+            # placement-first or weak-arrival multi-hop
+            # chains only technically arrive (cake found in
+            # a refrigerator -> cooking -> food; sky used
+            # for rain -> water found in rain -> water is
+            # blue; leaf found in trees -> falling -> fall
+            # linked with autumn)
+            if len(rows) >= 2 and rows[0]["rel"] in (
+                    "location", "requires", "blocked-by"):
+                return False
+            if len(rows) >= 2 and rows[-1]["rel"] in (
+                    "related", "similar", "manner", "opposite",
+                    "property", "location", "near"):
+                return False
+            if len(rows) == 3 and sum(
+                    r["rel"] in (
+                        "cause", "causes", "prevents",
+                        "requires", "used-for", "created-by",
+                        "causes-desire", "blocked-by",
+                        "capable", "desires", "goal", "entails",
+                        "subevent", "has", "has-part",
+                        "receives") for r in rows) < 2:
+                return False
+            if any(r["rel"] in (
+                    "cause", "causes", "prevents", "requires",
+                    "used-for", "created-by", "causes-desire",
+                    "blocked-by", "capable", "desires", "goal",
+                    "entails", "subevent", "has", "has-part",
+                    "receives") for r in rows):
+                return True
+            if qword == "what" and any(
+                    r["rel"] in ("isa", "kind", "property",
+                                 "has", "has-part")
+                    for r in rows):
+                return True
+            # becoming: embryo is a plant. Not placement
+            # into a class (salad found in a refrigerator,
+            # salad is a kind of food) and not a mutual
+            # classification loop (star is a sun, sun is a
+            # star, for why planets move in ellipses)
+            if rows[-1]["rel"] in ("isa", "kind") \
+                    and rows[-1]["a"] == nodes[-2] \
+                    and rows[0]["rel"] not in (
+                        "location", "isa", "kind", "opposite",
+                        "similar", "near", "manner") \
+                    and not any(
+                        r["rel"] in ("isa", "kind")
+                        and r["a"] == nodes[-1]
+                        and r["b"] == nodes[-2]
+                        for r in typed_of(nodes[-1])):
+                return True
+            return False
 
         def passing_between(length):
             cands = [c for c in between if len(c[1]) == length
                      and c[0] >= _between_bar[length]
-                     and (any(_RELQ[r["rel"]] >= 1.3
-                              for r in c[1])
-                          or (length >= 2 and c[0] >= 1.5))]
+                     and _bearing(c)]
             return max(cands, key=lambda c: c[0]) if cands \
                 else None
 
@@ -3664,11 +4048,31 @@ def ask_question(mind, question):
         # to another question concept cannot be beaten by a
         # mechanism or a longer detour, so deeper levels
         # only run when the short chains honestly fail
-        _frontier = [(gfocus, [], [gfocus])]
+        # Beam frontier: depth-2 used to expand all 324
+        # two-hop nodes and depth-3 hit the 300-expansion
+        # guard, which is where live ask latency lived.
+        # Keep the strongest 48 two-hop chains by beam score
+        # (chain quality + company with both question sides,
+        # at most two chains per intermediate node); a
+        # passing three-hop chain is among them or it was a
+        # detour that only technically arrived.
+        _frontier = [(0.0, gfocus, [], [gfocus])]
         for _depth in (1, 2, 3):
             _next = []
-            for _node, _rows, _nodes in _frontier:
+            for _beam, _node, _rows, _nodes in _frontier:
                 expand(_node, _rows, _nodes, _next)
+            if _depth == 2 and len(_next) > 48:
+                _next.sort(key=lambda c: -c[0])
+                kept, per_node = [], {}
+                for cand in _next:
+                    if per_node.get(cand[1], 0) >= 2:
+                        continue
+                    per_node[cand[1]] = \
+                        per_node.get(cand[1], 0) + 1
+                    kept.append(cand)
+                    if len(kept) >= 48:
+                        break
+                _next = kept
             _frontier = _next
             if _depth < 3:
                 _hit = passing_between(_depth)
@@ -3688,25 +4092,103 @@ def ask_question(mind, question):
         # company with by a question concept, or sharing
         # neighbours with the other concept asked about.
         def mechanism_ok(rows, nodes):
+            # detour through the target to its own part
+            # (vaccines -> body -> body has a leg): the part
+            # named is the target's anatomy, not a mechanism
+            # joining focus to target
+            if any(n in _other_canons for n in nodes[1:]):
+                return False
+            # capable of a plural noun (fish can pets) is a
+            # corpus row with the wrong object type, not an
+            # ability; a real ability names a base action
+            if any(r["rel"] == "capable" and _is_plural(r["b"])
+                   for r in rows):
+                return False
             if len(rows) == 2 and rows[0]["rel"] in (
                     "capable", "desires", "goal", "cause",
                     "causes", "causes-desire", "opposite",
-                    "similar"):
-                # outcome/antonym-first chain (plant can
-                # bloom, bloom has floral-leaf; moon opposite
-                # sun, sun is for light): the working part
-                # named is the outcome's or the antonym's,
-                # not the focus's
+                    "similar", "used-for", "location"):
+                # outcome/antonym/function/placement-first
+                # chain (plant can bloom, bloom has
+                # floral-leaf; sky is used for flying, fly
+                # leads to a float; bread found in a
+                # refrigerator, bread is used for nutrition):
+                # the working part named is the outcome's,
+                # the placed thing's or the container's
+                # neighbour's, not the focus's
                 return False
             if len(rows) == 2 and any(
                     r["rel"] in ("isa", "kind")
-                    and {r["a"], r["b"]} == {nodes[1], gfocus}
-                    for r in store.typed_relations([nodes[1]])):
+                    and {r["a"], r["b"]} == {v, gfocus}
+                    for v in variants(nodes[1])
+                    for r in typed_of(v)):
                 # intermediate is a kindred whole entity
-                # (tree is a plant, tree is for shade), not a
-                # constituent of the focus; its mechanism is
-                # its own, not the focus's
+                # (tree is a plant, trees has leaves, for why
+                # plants need sunlight), not a constituent of
+                # the focus; its mechanism is its own
                 return False
+            if len(rows) == 2 and (
+                    (rows[0]["rel"] in ("part", "part-of")
+                     and rows[0]["a"] == gfocus
+                     and rows[0]["b"] == nodes[1])
+                    or (rows[0]["rel"] in ("has", "has-part")
+                        and rows[0]["a"] == nodes[1]
+                        and rows[0]["b"] == gfocus)):
+                # intermediate is the whole containing the
+                # focus (leaf is part of a tree, tree is used
+                # for shade): the whole's function or parts
+                # are not the focus's mechanism
+                return False
+            if len(rows) == 2:
+                # is the intermediate a constituent of the
+                # focus or of a kindred whole (leaf is part
+                # of a tree, tree is a plant; cloud is part
+                # of sky), or merely a related whole entity
+                # (sun/earth beside moon, earth beside
+                # planet)? A related whole's function is
+                # its own (sun is used for heat, for tides);
+                # its anatomy is its own too (earth has an
+                # atmosphere, for ellipses) unless the part
+                # named is a force/process that can act on
+                # the target (earth has gravity)
+                def constituent_evidence(mid):
+                    for r in typed_of(mid):
+                        if r["rel"] in ("part", "part-of") \
+                                and r["a"] == mid:
+                            whole = r["b"]
+                            if whole == gfocus or any(
+                                    x["rel"] in ("isa", "kind")
+                                    and x["a"] == whole
+                                    and x["b"] == gfocus
+                                    for x in typed_of(whole)):
+                                return True
+                        if r["rel"] in ("has", "has-part") \
+                                and r["a"] == gfocus \
+                                and r["b"] == mid:
+                            return True
+                    return False
+
+                mid, end = nodes[1], nodes[-1]
+                if rows[1]["rel"] == "used-for" \
+                        and rows[1]["a"] == mid \
+                        and rows[0]["rel"] in ("related",
+                                               "similar") \
+                        and not constituent_evidence(mid):
+                    return False
+                if rows[1]["rel"] in ("has", "has-part") \
+                        and rows[1]["a"] == mid \
+                        and rows[0]["rel"] in ("related",
+                                               "similar") \
+                        and not constituent_evidence(mid) \
+                        and not any(
+                            r["rel"] in ("isa", "kind")
+                            and r["a"] == end
+                            and r["b"] in (
+                                "force", "energy", "process",
+                                "attraction", "power",
+                                "mechanism", "function")
+                            for r in typed_of(end)):
+                    return False
             aligned = False
             for i, (r, frm) in enumerate(zip(rows, nodes)):
                 if r["a"] != frm:
@@ -3740,15 +4222,106 @@ def ask_question(mind, question):
                 aligned = True
             if not aligned:
                 return False
+            # a chain whose only aligned specific steps are
+            # prerequisites/blockers names inputs, not a
+            # working mechanism (exercise needs run first,
+            # run needs stretch first, for stronger muscles)
+            aligned_rels = {r["rel"] for r, frm in
+                            zip(rows, nodes) if r["a"] == frm}
+            if aligned_rels and not aligned_rels & {
+                    "cause", "causes", "prevents", "used-for",
+                    "created-by", "causes-desire", "capable",
+                    "desires", "goal", "entails", "subevent",
+                    "has", "has-part", "receives"}:
+                return False
+            # Mechanism chain quality gate: the mechanism
+            # must plausibly join BOTH concepts. With another
+            # concept asked about, it needs semantic overlap
+            # with that concept (shared company or a direct
+            # link) or be composition of the focus itself;
+            # otherwise it is a true fact about the focus
+            # that answers a different question (sleep aims
+            # at rest for memory, leaf photosynthesis for
+            # autumn colour) and the honest answer is low.
+            if _other_canons:
+                se, st, direct, composition, end_se, end_st = \
+                    mech_relevance(rows, nodes)
+                if not composition and not direct \
+                        and se + st == 0:
+                    return False
+                # the END node is the mechanism named; mid
+                # company alone (trees keeps shade company
+                # with sunlight, leaves share nothing) does
+                # not make the end relevant to the target
+                if not direct and end_se == 0 \
+                        and end_st < 2 and se + st < 6 \
+                        and not (composition
+                                 and len(rows) == 1):
+                    # typed-only sibling overlap (exercise
+                    # leads to an injury, burn shared with
+                    # muscle) is classification company, not
+                    # the end joining the target; edge
+                    # company or strong typed overlap is
+                    return False
+                # a lone function/appetite step off the focus
+                # (sky is used for rain, for why the sky is
+                # blue) needs strong typed overlap of its
+                # object with the target, not one neighbour
+                if len(rows) == 1 and rows[0]["rel"] in (
+                        "used-for", "desires", "goal") \
+                        and not direct and end_st < 2:
+                    return False
+                # a lone prerequisite/blocker is an input to
+                # the focus, not its working mechanism
+                # (exercise needs run first, for stronger
+                # muscles)
+                if len(rows) == 1 and rows[0]["rel"] in (
+                        "requires", "blocked-by") \
+                        and not direct and end_se == 0:
+                    return False
+                # a want/aim whose object shares nothing
+                # with the target is the focus's appetite,
+                # not this question's mechanism
+                if any(r["rel"] in ("goal", "desires",
+                                    "causes-desire")
+                       and r["b"] not in _other_canons
+                       for r in rows) and not direct \
+                        and se + st == 0:
+                    return False
+                # used-for alone (sky is used for rain, for
+                # why the sky is blue) needs typed-company
+                # overlap with the target, not one shared
+                # edge neighbour like water
+                aligned_rels = {r["rel"] for r, frm in
+                                zip(rows, nodes)
+                                if r["a"] == frm}
+                if aligned_rels and aligned_rels <= {
+                        "used-for", "related", "similar",
+                        "isa", "kind"} and not composition \
+                        and not direct and st == 0:
+                    return False
+                # has/has-part of an unrelated whole at the
+                # second step names that whole's anatomy
+                # unless it overlaps the target (earth has
+                # gravity, for tides) or the whole is a
+                # constituent of the focus
+                constituent = len(rows) == 2 and \
+                    rows[0]["rel"] in ("has", "has-part",
+                                       "part", "part-of") \
+                    and {rows[0]["a"], rows[0]["b"]} == \
+                    {gfocus, nodes[1]}
+                if len(rows) == 2 and rows[1]["rel"] in (
+                        "has", "has-part") \
+                        and rows[1]["a"] == nodes[1] \
+                        and not constituent and not direct \
+                        and se + st == 0:
+                    return False
             mids = nodes[1:]
             if any(m in s for m in mids
                    for s in _nb_sets.values()):
                 return True
             return any(node_field(m) in task_fields
                        for m in mids)
-
-        _end_nb_cache = {}
-        _typed_nb_cache = {}
 
         def mechanism_bonus(rows, nodes):
             end = nodes[-1]
@@ -3760,11 +4333,28 @@ def ask_question(mind, question):
             # part, and must clear a higher bar alone
             aligned = {r["rel"] for r, frm in zip(rows, nodes)
                        if r["a"] == frm}
+            se, st, _direct, _comp, end_se, end_st = \
+                mech_relevance(rows, nodes)
             bonus = 0.0
-            if aligned & {"has", "has-part", "part", "part-of"}:
+            # composition bonus only when the part belongs
+            # to the focus or its constituent, or the part
+            # itself overlaps the target (earth has gravity
+            # for tides); a kindred whole's parts (trees has
+            # leaves for sunlight) earn nothing. Function
+            # bonus likewise only for a constituent's
+            # function, not a related whole's (sun is used
+            # for heat, for tides).
+            constituent = _comp or (
+                len(rows) == 2 and rows[0]["rel"] in (
+                    "has", "has-part", "part", "part-of")
+                and {rows[0]["a"], rows[0]["b"]} ==
+                {gfocus, nodes[1]})
+            if aligned & {"has", "has-part", "part",
+                          "part-of"} and (
+                    constituent or end_se + end_st > 0):
                 bonus += 1.1
             if aligned & {"used-for"}:
-                bonus += 0.2
+                bonus += 0.6 if constituent else 0.2
             if aligned & {"cause", "causes"}:
                 bonus += 0.4
             if qword == "what" and aligned & {
@@ -3779,46 +4369,15 @@ def ask_question(mind, question):
             # mechanism whose intermediate/end already keep
             # company with that concept's neighbours
             # (photosynthesis/sunlight share chemosynthesis,
-            # earth/gravity share ocean/geoid with tide) is
-            # this question's mechanism; garden has flowers
-            # and sun is for light share nothing with sunlight
+            # earth/gravity share geoid with tide) is this
+            # question's mechanism; garden has flowers and
+            # sun is for light share nothing with sunlight
             # or tides and earn nothing here
-            shared = 0
-            for m in nodes[1:]:
-                if m not in _end_nb_cache:
-                    try:
-                        _end_nb_cache[m] = {
-                            n["name"] for n in
-                            store.neighbours_light(m, limit=40)}
-                    except Exception:
-                        _end_nb_cache[m] = set()
-                for gw, s in _nb_sets.items():
-                    if gw != gfocus:
-                        shared += len((_end_nb_cache[m] & s)
-                              - {gfocus} - set(nodes))
-            bonus += 0.35 * min(3, shared)
-            # typed-company overlap too: photosynthesis and
-            # sunlight share chemosynthesis as a typed
-            # neighbour, garden/flowers share nothing typed
-            # with sunlight
-            typed_shared = 0
-            for m in nodes[1:]:
-                if m not in _typed_nb_cache:
-                    _typed_nb_cache[m] = {
-                        r["b"] if r["a"] == m else r["a"]
-                        for r in store.typed_relations([m])}
-                for gw in _qcanon:
-                    if gw == gfocus:
-                        continue
-                    if gw not in _typed_nb_cache:
-                        _typed_nb_cache[gw] = {
-                            r["b"] if r["a"] == gw else r["a"]
-                            for r in store.typed_relations([gw])}
-                    typed_shared += len(
-                        (_typed_nb_cache[m]
-                         & _typed_nb_cache[gw])
-                        - {gfocus, gw} - set(nodes))
-            bonus += 0.35 * min(2, typed_shared)
+            bonus += 0.35 * min(3, se) + 0.35 * min(2, st)
+            # the named mechanism end overlapping the target
+            # (photosynthesis/sunlight, gravity/tide) counts
+            # double over intermediate company
+            bonus += 0.5 * min(2, end_se + end_st)
             bonus -= 0.01 * min(
                 40, degrees_of([end]).get(end, 0))
             return bonus
@@ -3827,10 +4386,16 @@ def ask_question(mind, question):
                      2: 2.8}
         best_mechanism = None
         for length in (1, 2):
+            # only the strongest chains by chain score can
+            # clear the bar after bonus; evaluating relevance
+            # for every collected candidate was the ask
+            # latency tail on hub foci
+            pool = sorted(
+                (c for c in mechanism if len(c[1]) == length),
+                key=lambda c: -c[0])[:150]
             cands = [(c[0] + mechanism_bonus(c[1], c[2]),
-                      c[1], c[2]) for c in mechanism
-                     if len(c[1]) == length
-                     and mechanism_ok(c[1], c[2])]
+                      c[1], c[2]) for c in pool
+                     if mechanism_ok(c[1], c[2])]
             cands = [c for c in cands
                      if c[0] >= _mech_bar[length]]
             if cands:

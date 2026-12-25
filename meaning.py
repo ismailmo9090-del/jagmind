@@ -214,6 +214,7 @@ _ED_NOUNS = {"garden", "kitchen", "chicken", "speed", "greed",
              "hydrogen", "citizen", "heaven", "eleven", "seven",
              "dozen", "linen", "woollen"}
 
+@lru_cache(maxsize=32768)
 def is_context_word(word):
     """PPMI context dimensions: content words, verbs included.
     "return/brings/feels" are how welcome lives beside customers;
@@ -254,6 +255,7 @@ def is_context_word(word):
     return (word.replace("-", "").isalpha() and not is_meta(word)
             and word not in NON_CONCEPT)
 
+@lru_cache(maxsize=32768)
 def is_concept(word):
     """Associate/idea material: a context word that names a thing.
     No noun sense in WordNet = action/state, not a concept:
