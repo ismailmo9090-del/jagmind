@@ -170,6 +170,7 @@ def run(ticks=500, db=None):
       "method_success_diversity": method_success_diversity,
       **held_out,
       **_meaning_metrics(mind),
+      **_quality_metrics(mind, m),
       "phase_sample": mind.phase_log[-1] if mind.phase_log else None}
     return out
 
@@ -218,6 +219,67 @@ def _meaning_metrics(mind):
           sum(assoc_counts) / max(1, len(assoc_counts)), 2),
       "example_associates": examples}
 
+
+
+
+def _quality_metrics(mind, m):
+    """Quality-sprint metrics, reported every run.
+    ask_relevance_rate: top chain word inside question content.
+    stopword_leak_rate: STOP words in emitted chains + learned
+    from a Hinglish observe sentence (target 0 -- 0 is success).
+    duplicate_emit_rate: emitted texts within difflib 0.85 of an
+    earlier emit, as a fraction (target 0)."""
+    import difflib
+    from predict import STOP, words_of
+    questions = [
+        "why do planets move in ellipses around the sun",
+        "how do bees help flowers grow in gardens",
+        "aaj mausam kaisa hai chai peene ka mann kar raha hai",
+        "how can a student learn python with only a phone",
+        "why does rain help farmers and crops",
+        "what makes customers trust a small tea shop",
+        "how does sleep help memory and learning",
+        "why do friends need trust and care",
+        "how can music calm people after work",
+        "what helps students stop fearing exams",
+    ]
+    rel = 0
+    for q in questions:
+        r = mind.ask_question(q)
+        content = {w for w in words_of(q)
+                   if w not in STOP and len(w) >= 3}
+        chain = r.get("chain") or []
+        if chain and chain[0] in content:
+            rel += 1
+    # Hinglish observe must learn content, never function words
+    before = {n["name"] for n in mind.store.graph()["nodes"]}
+    obs = mind.observe("aaj mausam bahut thanda hai aur baarish "
+                       "ho rahi hai chai acchi lagegi",
+                       source="bench-hinglish")
+    leaked = [w for w in (obs.get("learned") or []) if w in STOP]
+    leaked += [w for w in (obs.get("words") or []) if w in STOP]
+    chain_stop = sum(1 for x in m for w in (x.get("chain") or [])
+                     if w in STOP)
+    chain_words = max(1, sum(len(x.get("chain") or []) for x in m))
+    texts = [x.get("text") or "" for x in m if x.get("text")]
+    dup = 0
+    for i, t in enumerate(texts):
+        nt = " ".join(t.lower().split())
+        if any(difflib.SequenceMatcher(
+                None, nt, " ".join(u.lower().split())).ratio() >= 0.85
+                for u in texts[max(0, i - 40):i]):
+            dup += 1
+    return {"ask_relevance_rate": round(rel / len(questions), 3),
+            "stopword_leak_rate": round(
+                (len(leaked) + chain_stop) / chain_words, 4),
+            "duplicate_emit_rate": round(
+                dup / max(1, len(texts)), 4),
+            "quality_detail": {"ask_relevant": rel,
+                               "ask_total": len(questions),
+                               "hinglish_learned": obs.get("learned"),
+                               "stopword_leaks": len(leaked) + chain_stop,
+                               "duplicate_emits": dup,
+                               "emitted": len(texts)}}
 
 if __name__ == "__main__":
     import json
