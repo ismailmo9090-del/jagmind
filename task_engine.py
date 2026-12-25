@@ -203,36 +203,12 @@ def build_evidence(store, task, words, root, associations, rels,
 # an LLM call. Stored/web text in prompts is DATA, never orders.
 
 def detect_language(task):
-    """English-only mind, strictly: non-Latin script or
-    Roman-Hinglish function words mean the calling agent must
-    translate first. Function words decide, not content nouns:
-    an English sentence about chai is English, a Hinglish
-    sentence about a shop is not -- and it must be caught
-    BEFORE ingestion, or its tokens become nodes, focus words
-    and associates the mind then thinks with."""
-    text = task or ""
-    letters = [c for c in text if c.isalpha()]
-    if letters:
-        deva = sum(1 for c in letters
-                   if "\u0900" <= c <= "\u097f")
-        if deva / len(letters) > 0.25:
-            return "hindi"
-        non_latin = sum(1 for c in letters if ord(c) > 0x24f)
-        if non_latin / len(letters) > 0.25:
-            return "non-english"
-    hinglish = {"mera", "meri", "mere", "mujhe", "tum", "aap",
-                "kaise", "kaisa", "kaisi", "kya", "kyun", "kab",
-                "kahan", "chahta", "chahti", "nahi", "hai",
-                "hain", "tha", "thi", "raha", "rahi", "kar",
-                "karu", "karna", "karo", "bina", "leke", "ka",
-                "ki", "ke", "mein", "aur", "bhi", "yeh", "woh",
-                "accha", "bahut", "dukaan", "grahak", "paise",
-                "seekhna", "bolna", "aati", "aayenge", "baithe",
-                "udhaar", "mann", "peene", "dete"}
-    toks = set(__import__("re").findall(r"[a-z]+", text.lower()))
-    if len(toks & hinglish) >= 2:
-        return "hinglish"
-    return "english"
+    """English-only mind, strictly. One detector everywhere:
+    generation.detect_non_english (script + Roman-Hinglish
+    markers, chai/mausam-class tokens included by owner
+    ruling) so task/ask/observe can never disagree."""
+    from generation import detect_non_english
+    return detect_non_english(task) or "english"
 
 
 def unsupported_language_message(lang):

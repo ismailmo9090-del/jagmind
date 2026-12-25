@@ -13,7 +13,8 @@ from character import CHARACTERS
 from senses import run_sense, SENSES
 from dashboard import dashboard_html
 from agent_gateway import Gateway, log_page
-from task_engine import think_task_fast, detect_language
+from task_engine import (think_task_fast, detect_language,
+                         ask_question as _scoped_ask)
 from persistence import restore, save as _snap_save, start_autosave
 
 restore(_DB)
@@ -476,7 +477,7 @@ def agent_ask(body: AskIn):
                                "back to the user language."}
     # scoped to THIS question first, before think_task observes
     # it as an episode (else the question becomes its own evidence)
-    scoped = mind.ask_question(body.question)
+    scoped = _scoped_ask(mind, body.question)
     try:
         question_surprise = mind.predictor.surprise(
             body.question)[0]
@@ -512,6 +513,8 @@ def agent_ask(body: AskIn):
             "coherence": scoped["coherence"],
             "evidence_text": scoped["evidence"],
             "evidence": ev,
+            "evidence_ranked": scoped.get("evidence_ranked", []),
+            "analogies": scoped.get("analogies", []),
             "associations": result.get("activated"),
             "problem_root": inner.get("problem_root"),
             "language_sense_task":

@@ -2685,4 +2685,60 @@ assert _hx.steering()["field_bias"]  # feelings still steer
 print("feelings diversity OK", _f["feelings_expression_diversity"],
       _f["feelings_detail"]["distinct"], "/",
       _f["feelings_detail"]["samples"])
+
+# --- quality5 integration: gate contract, superset, sense, village,
+# dashboard markers, corpus v2 (slices B/C/D asserts) ---
+import gzip as _gz, json as _j5
+from dashboard import dashboard_html as _dh5
+_html5 = _dh5("JagMind", "tag")
+for _m in ("hideTip", "wait=50", "LOCKED", "glass-grad"):
+    assert _m in _html5, _m
+assert "still thinking" not in _html5
+_art5 = _j5.loads(_gz.open("corpus.json.gz", "rt").read())
+assert _art5.get("version") == 2, _art5.get("version")
+assert len(_art5["nodes"]) >= 70000, len(_art5["nodes"])
+_f5 = {}
+for _n in _art5["nodes"]:
+    _f5[_n[1]] = _f5.get(_n[1], 0) + 1
+assert _f5.get("cyber", 0) >= 700, _f5
+assert _f5.get("business", 0) >= 3900, _f5
+assert _f5.get("tech", 0) >= 10500, _f5
+print("dashboard+corpus v2 OK", _f5.get("cyber"),
+      _f5.get("business"), _f5.get("tech"))
+# sense + village + new_idea on a lived-memory mind
+_vm = Mind(Store(tempfile.mktemp(suffix=".db")))
+setattr(_vm, "offline", True)
+_vm.observe("farmers sell vegetables at the village mandi "
+            "every morning", source="test")
+_vm.observe("a phone app can show mandi prices to farmers "
+            "in the village", source="test")
+_vm.observe("students learn python on a phone with practice",
+            source="test")
+_vr = think_task_fast(
+    _vm, "test",
+    "how can a phone app help village farmers sell crops "
+    "at the mandi for a fair price")
+assert _vr["status"] == "done" and _vr["new_idea"], _vr["status"]
+_dom = {"village", "farmer", "farmers", "mandi", "app",
+        "crop", "crops", "phone", "price", "prices"}
+_hits = lambda t: len(_dom & set(
+    __import__("re").findall(r"[a-z]+", str(t).lower())))
+assert _hits(_vr["new_idea"]) >= 2, _vr["new_idea"]
+for _s in _vr["inner_state"]["idea_skeletons"]:
+    assert _hits(_s["mechanism"]) >= 2, _s["mechanism"]
+    assert _hits(_s["first_step"]) >= 1, _s["first_step"]
+    assert "town" not in _s["mechanism"].lower().split()
+print("village new_idea OK", _vr["new_idea"][:110])
+# language gate exact + no ingestion
+from task_engine import detect_language as _dl5
+assert _dl5("aaj mausam kaisa hai chai peeyun") == "hinglish"
+assert _dl5("How do bees find flowers?") == "english"
+_hr = think_task_fast(_vm, "test",
+                      "mujhe batao aaj mausam kaisa hai")
+assert _hr["status"] == "low_confidence"
+assert _hr["low_confidence_reason"].startswith(
+    "unsupported language (hinglish): mind thinks in "
+    "English only"), _hr["low_confidence_reason"]
+assert not _hr.get("activated") and not _hr.get("candidates")
+print("language gate exact OK")
 print("ALL OK")
