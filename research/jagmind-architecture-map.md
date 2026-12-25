@@ -64,3 +64,18 @@ sense and translates. No LLM calls in the thinking loop.
 - `causal_content` share, question-form share, novelty slope first100→last100
 - Existing guardrails unchanged: duplicate emit ~0, template 0, stopword
   leak 0, ask relevance 1.0, feelings diversity 1.0, test_mind ALL OK
+
+## Built 2026-12-25 (beyond-human round 1, live `4af8d2d`)
+
+- Multi-perspective simulation + counter-evidence + bias flags in
+  `inner_state` (bench: perspective_coverage 1.0, objection_grounded 1.0).
+- Computed counterfactuals on the headline lever (bench coverage 1.0, mean
+  outcome delta 0.348) + `curiosity_question` naming the missing relationship
+  on every low-confidence task.
+- Relevance-weighted calibrated confidence with raw-peak preservation and
+  outcome-scored feedback (bench ECE 0.083, Brier 0.066, coverage@0.5 risk 0;
+  unknown-task mean confidence 0.43 → 0.05).
+- Isa-inheritance inferred relations in ask chains, labelled and discounted
+  (planets → earth → gravity live; inferred planet-has-gravity when taught).
+- Still open: belief versioning table, question-form/causal share, novelty
+  decay, ask confidence field on all paths, steering effect size.
