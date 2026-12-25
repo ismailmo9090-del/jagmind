@@ -96,8 +96,10 @@ def build_evidence(store, task, words, root, associations, rels,
                 why.append("causal mechanism, lit words: "
                            + ",".join(sorted(overlap)[:4]))
             if score >= 2.0:
+                from generation import whole_clause as _wc
                 cases.append({
-                    "fact_id": f["id"], "text": f["text"][:300],
+                    "fact_id": f["id"],
+                    "text": _wc(f["text"], 340),
                     "source": f["source"],
                     "relation": (f"{f['subject']} --{f['rel']}--> "
                                  f"{f['object']}"
@@ -417,7 +419,7 @@ def _synthesise_idea(words, root, memories, evidence,
     low_confidence instead of done+empty.
     Returns (text, provenance_dict)."""
     import re as _re_s
-    from generation import _clip as _clip_words
+    from generation import whole_clause
     domain = deep_mind._domain_words(words, root, limit=8)
     def hits(text, pool):
         low = (text or "").lower()
@@ -433,16 +435,38 @@ def _synthesise_idea(words, root, memories, evidence,
                                                 "agent-ask")):
             continue  # a past request is not a fact
         seen.add(gist)
-        units.append((3, "episode", gist, gist.rstrip("."),
-                      f"lived:{m.get('source', 'episode')}"))
+        clause = whole_clause(gist, 220)
+        if len(clause.split()) >= 3:
+            units.append((3, "episode", gist, clause,
+                          f"lived:{m.get('source', 'episode')}"))
     for c in (evidence or {}).get("cases", []):
         txt = (c.get("text") or "").strip()
         if txt and txt not in seen:
             seen.add(txt)
             tier = 3 if c.get("source") not in (
                 "book", "book-relation") else 1
-            units.append((tier, "episode", txt, txt.rstrip("."),
-                          str(c.get("source", "case"))))
+            # a relation fact stored as "a --rel--> b (from:
+            # <episode>)" headlines as its verbalised arrow plus
+            # the whole episode clause it came from, never as
+            # the raw arrow with a clipped parenthetical
+            rel = c.get("relation") or ""
+            m_arrow = _re_s.match(
+                r"(.+?) --(.+?)--> (.+)", rel)
+            if m_arrow and "(from:" in txt:
+                episode = txt.split("(from:", 1)[1].strip()
+                episode = episode[:-1] if episode.endswith(")") \
+                    else episode
+                clause = (_verbalise_arrow(
+                              m_arrow.group(1), m_arrow.group(2),
+                              m_arrow.group(3))
+                          + ": " + whole_clause(episode, 200))
+                kind = "arrow"
+            else:
+                clause = whole_clause(txt, 220)
+                kind = "episode"
+            if len(clause.split()) >= 3:
+                units.append((tier, kind, txt, clause,
+                              str(c.get("source", "case"))))
     for r in headline_rels or []:
         txt = f"{r['a']} --{r['rel']}--> {r['b']}"
         if txt in seen:
@@ -515,7 +539,7 @@ def _synthesise_idea(words, root, memories, evidence,
         clauses = [u[3] for u in picked]
         if kinds == ["episode", "episode"] or \
                 set(kinds) == {"episode"}:
-            text = (f"{clauses[0].capitalize()}; "
+            text = (f"{clauses[0][:1].upper()+clauses[0][1:]}; "
                     f"{clauses[1]}. "
                     f"For {phrase}, the opening sits where those "
                     f"two moments meet"
@@ -523,17 +547,17 @@ def _synthesise_idea(words, root, memories, evidence,
                        if neighbours else "")
                     + f" -- inside '{constraint}', for {who}.")
         elif kinds[0] == "arrow" and kinds[1] == "episode":
-            text = (f"{clauses[0].capitalize()}, and lived "
+            text = (f"{clauses[0][:1].upper()+clauses[0][1:]}, and lived "
                     f"memory adds: {clauses[1]}. "
                     f"On {phrase} that makes the arrow the lever "
                     f"for {who}, inside '{constraint}'.")
         elif kinds[0] == "episode" and kinds[1] == "arrow":
-            text = (f"{clauses[0].capitalize()}. "
-                    f"{clauses[1].capitalize()} -- so on "
+            text = (f"{clauses[0][:1].upper()+clauses[0][1:]}. "
+                    f"{clauses[1][:1].upper()+clauses[1][1:]} -- so on "
                     f"{phrase}, {who} gain when that link is "
                     f"made visible inside '{constraint}'.")
         else:
-            text = (f"{clauses[0].capitalize()}; "
+            text = (f"{clauses[0][:1].upper()+clauses[0][1:]}; "
                     f"{clauses[1]}. "
                     f"Chained on {phrase}, those links give {who} "
                     f"a path inside '{constraint}'.")
@@ -541,21 +565,27 @@ def _synthesise_idea(words, root, memories, evidence,
             text += f" Also held: {picked[2][3]}."
     elif len(picked) == 1 and skeletons:
         best = skeletons[0]
-        text = (f"{picked[0][3].capitalize()}. "
-                f"{best['mechanism']}")
+        text = (f"{picked[0][3][:1].upper()+picked[0][3][1:]}. "
+                f"{whole_clause(best['mechanism'], 220)}")
     elif skeletons:
         best = skeletons[0]
-        text = f"{best['core_concept']}: {best['mechanism']}"
+        text = (f"{whole_clause(best['core_concept'], 120)}: "
+                f"{whole_clause(best['mechanism'], 220)}")
         picked = []
     else:
         return "", {"sources": [], "words": []}
+    # budget by dropping whole trailing clauses, never by
+    # clipping mid-sentence into a dangling fragment
+    text = whole_clause(text, 420)
     if len(hits(text, domain)) < 2 and len(domain) >= 2:
         text = text.rstrip(".") + f" -- on {phrase}."
+    if text and not text.endswith((".", "?", "!")):
+        text += "."
     prov_words = []
     for w in domain + neighbours:
         if w in hits(text, [w]) and w not in prov_words:
             prov_words.append(w)
-    return _clip_words(text, 320), {
+    return text, {
         "sources": [u[4] for u in picked],
         "facts": [u[2] for u in picked],
         "words": prov_words}
@@ -1349,7 +1379,7 @@ def think_task_fast(mind, agent, task, gateway=None):
                 store.visit(w)
     except Exception:
         pass
-    from generation import _clip as _clip_words
+    from generation import _clip as _clip_words, whole_clause
     def _public_skeleton(s):
         out={}
         for k,v in s.items():
@@ -1358,13 +1388,13 @@ def think_task_fast(mind, agent, task, gateway=None):
                     "value"):
                 continue
             if k=="mechanism" and isinstance(v,str):
-                v=_clip_words(v,160)
+                v=whole_clause(v,220)
             elif k=="why_it_works" and isinstance(v,str):
-                v=_clip_words(v,90)
+                v=whole_clause(v,140)
             elif k=="first_step" and isinstance(v,str):
-                v=_clip_words(v,130)
+                v=whole_clause(v,180)
             elif k=="failure_causes":
-                v=[{k2:(_clip_words(v2,60) if k2 in
+                v=[{k2:(whole_clause(v2,90) if k2 in
                         ("cause","removal") else v2)
                     for k2,v2 in c.items()
                     if not (k2=="evidence" and not v2)}
@@ -1471,7 +1501,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         for _txt,_score,_kind,_th,_gh in _pool:
             if _txt in _seen_c: continue
             _seen_c.add(_txt)
-            candidates.append(_clip_words(_txt,150))
+            candidates.append(whole_clause(_txt,240))
             candidate_ranking.append({
                 "kind":_kind,"score":round(_score,3),
                 "task_words":_th[:3],"grounded_neighbours":_gh[:2]})
@@ -1508,9 +1538,9 @@ def think_task_fast(mind, agent, task, gateway=None):
             _kind="synthesis:"+"+".join(
                 "episode" if ":" in src or src=="case"
                 else "arrow" for src in _idea_prov["sources"])
-            candidates=([_clip_words(_new_idea,180)]
+            candidates=([_new_idea]
                         +[c for c in candidates
-                          if c!=_clip_words(_new_idea,180)])[:3]
+                          if c!=_new_idea])[:3]
             candidate_ranking=([{
                 "kind":_kind,"score":99.0,
                 "task_words":_idea_prov["words"][:3],

@@ -2741,4 +2741,53 @@ assert _hr["low_confidence_reason"].startswith(
     "English only"), _hr["low_confidence_reason"]
 assert not _hr.get("activated") and not _hr.get("candidates")
 print("language gate exact OK")
+# --- slice A1: no dangling fact fragments in headlines ---
+from generation import whole_clause as _wc_a
+assert _wc_a("farmers sell crops to a;") == "farmers sell crops"
+assert _wc_a("prices fall because there is no.") == "prices fall"
+assert "..." not in _wc_a(
+    "bread dough rises because yeast releases gas bubbles "
+    "that stretch the gluten network until heat sets the crumb",
+    70)
+_fm = Mind(Store(tempfile.mktemp(suffix=".db")))
+setattr(_fm, "offline", True)
+for _fact in (
+        "farmers in the village sell vegetables at the mandi "
+        "every morning because there is no cold storage near "
+        "their homes and prices fall by noon",
+        "a phone app can show mandi prices to village farmers "
+        "so they sell crops to a buyer who pays a fair price "
+        "instead of the first middleman",
+        "regular customers return to the tea shop every "
+        "morning because the owner remembers how each person "
+        "likes their tea and greets them by name",
+        "students learn python faster when they run small "
+        "programs daily and read error messages carefully "
+        "instead of copying long tutorials"):
+    _fm.observe(_fact, source="test")
+_DANGLE_A = {"a", "an", "the", "to", "of", "for", "with",
+             "and", "or", "but", "because", "so", "when",
+             "while", "that", "than", "into", "from", "by",
+             "at", "on", "in", "is", "are", "no", "instead"}
+for _task_a, _dom_a in (
+        ("how can village farmers get a fair price at the "
+         "mandi", {"village", "farmers", "mandi", "price"}),
+        ("how can a tea shop keep regular customers coming "
+         "back", {"tea", "shop", "customers"}),
+        ("how can students learn python programming on a "
+         "phone", {"students", "python", "programming"})):
+    _ra = think_task_fast(_fm, "test", _task_a)
+    assert _ra["status"] == "done" and _ra["new_idea"], _ra
+    for _txt_a in [_ra["new_idea"]] + _ra["candidates"]:
+        assert "..." not in _txt_a, _txt_a
+        for _seg_a in __import__("re").split(r"[.;]", _txt_a):
+            _toks_a = __import__("re").findall(
+                r"[a-z']+", _seg_a.lower())
+            assert not _toks_a or _toks_a[-1] not in _DANGLE_A, \
+                _txt_a
+    assert len(_dom_a & set(__import__("re").findall(
+        r"[a-z]+", _ra["new_idea"].lower()))) >= 2, \
+        _ra["new_idea"]
+    assert _ra["new_idea_provenance"]["words"], _ra
+print("whole-clause headlines OK")
 print("ALL OK")

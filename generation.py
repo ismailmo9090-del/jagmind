@@ -170,11 +170,96 @@ ROOT_NEED = {"seek": "competence", "safety": "security",
              "play": "play", "care": "care", "calm": "calm",
              "rage": "autonomy", "grief": "care"}
 def _clip(text, n):
-    """Word-boundary clip: never cut mid-word."""
+    """Whole-clause clip (see whole_clause below): the old
+    word-boundary clip + ellipsis severed clauses mid-thought
+    and every surface quoting it inherited the fragment."""
+    return whole_clause(text, n)
+
+# Words a complete clause never ends on. Stored facts and gists
+# were hard-clipped upstream ("sell crops to a", "because there
+# is no"), and headline composition then quoted the fragment as
+# if it were a sentence. whole_clause is the one repair every
+# headline surface shares: cut only at a clause boundary, then
+# strip any dangling tail the stored text already carried.
+_DANGLING_END = set(
+    "a an the to of for with and or but because so when while "
+    "that than into from by at on in is are was were be been "
+    "being no not their its his her each instead before after "
+    "until as if there here very more most other another same "
+    "such which who whom whose where can could will would "
+    "shall should may might must do does did have has had "
+    "having then".split())
+_SUBORDINATE_START = set(
+    "because when while so that and but or if until before "
+    "after instead than as which who where".split())
+
+def _trim_dangling(text):
     text = " ".join(str(text or "").split())
-    if len(text) <= n:
-        return text
-    return text[:n].rsplit(" ", 1)[0] + "..."
+    text = text.replace("...", " ").replace("…", " ")
+    text = " ".join(text.split())
+    while text:
+        # an unmatched opening parenthesis is a truncated aside
+        if text.count("(") > text.count(")"):
+            text = text[:text.rfind("(")].rstrip(" ,;:")
+            continue
+        if text.count('"') % 2:
+            text = text.replace('"', "", 1) \
+                if text.rfind('"') == 0 else \
+                text[:text.rfind('"')] + text[text.rfind('"') + 1:]
+            text = " ".join(text.split())
+            continue
+        closed = text.endswith(")")
+        core = text[:-1].rstrip() if closed else text
+        core = core.rstrip(".,;:!?-–—> ")
+        if not core:
+            return ""
+        toks = core.split()
+        last = toks[-1].strip("'\"()[]").lower()
+        if last in _DANGLING_END or last in ("--", "->", "-->"):
+            text = " ".join(toks[:-1])
+            continue
+        # a short subordinate tail with no room for its own
+        # predicate ("... , because prices") is a fragment of
+        # the clause it hangs from: drop the tail, keep the
+        # complete main clause before it
+        seg_at = max(core.rfind(", "), core.rfind("; "))
+        if seg_at > 0:
+            seg = core[seg_at + 2:].split()
+            if seg and seg[0].strip("'\"").lower() \
+                    in _SUBORDINATE_START and len(seg) <= 4:
+                text = core[:seg_at]
+                continue
+        return core + (")" if closed else "")
+    return ""
+
+def whole_clause(text, limit=None):
+    """Text cut to whole clauses only: never an ellipsis, never
+    a dangling conjunction/article/preposition ending, never a
+    subordinate clause severed from its predicate. With a limit,
+    the cut lands on the latest clause boundary inside it (a
+    sentence end, a semicolon/comma, or just before a
+    subordinating conjunction, which leaves the main clause
+    complete) instead of mid-clause at a word boundary."""
+    text = " ".join(str(text or "").split())
+    text = text.replace("...", " ").replace("…", " ")
+    text = " ".join(text.split())
+    if limit and len(text) > limit:
+        cut = text[:limit]
+        best = -1
+        for floor in (30, 12):
+            for sep in (". ", "; ", ", ", " because ", " when ",
+                        " while ", " so that ", " instead ",
+                        " until ", " before ", " after ", " -- "):
+                at = cut.rfind(sep)
+                if at > best and at >= floor:
+                    best = at
+            if best > 0:
+                break
+        if best > 0:
+            text = cut[:best]
+        else:
+            text = cut.rsplit(" ", 1)[0] if " " in cut else cut
+    return _trim_dangling(text)
 
 
 FORM_BY_METHOD = {"recall": "cause", "social": "warning",
@@ -672,14 +757,7 @@ class Generator:
     def _sentence(self, text, limit=170):
         """First whole sentence(s) up to limit; never a _clip
         truncation with an ellipsis in a headline."""
-        text = " ".join(str(text or "").split())
-        if len(text) <= limit:
-            return text.rstrip(".")
-        cut = text[:limit]
-        for sep in (". ", "; ", ", "):
-            if sep in cut:
-                return cut.rsplit(sep, 1)[0].rstrip(".,;")
-        return cut.rsplit(" ", 1)[0].rstrip(".,;")
+        return whole_clause(text, limit)
 
     def _facts(self, chain, path):
         fields = {w: (self.store.node(w) or {}).get("field",

@@ -43,11 +43,10 @@ ADJ = set("small empty little big new more less daily free low high "
           "regular warm cold first last same other".split())
 
 def _clip(s, n):
-    """Word-boundary clip: never cut mid-word."""
-    s = " ".join(str(s or "").split())
-    if len(s) <= n:
-        return s
-    return s[:n].rsplit(" ", 1)[0] + "..."
+    """Whole-clause clip: quoted gists/mechanisms must never be
+    severed mid-clause ("...stretch the") or end in ellipsis."""
+    from generation import whole_clause
+    return whole_clause(s, n)
 
 def constraint_phrases(task):
     """Stated constraints, specific patterns first. "low budget"
@@ -290,8 +289,12 @@ def activated_memories(store, task, words, act, limit=3,
         scored.append((score, matched, e, direct))
     scored.sort(key=lambda x: -x[0])
     out, seen = [], set()
+    from generation import whole_clause
     for score, matched, e, direct in scored:
-        gist = _clip(e["text"], 70)
+        # a gist is quoted as a clause downstream, so it must be
+        # whole clauses, not a 70-char clip severed mid-thought
+        # ("...stretch the"); the limit only picks the boundary
+        gist = whole_clause(e["text"], 160)
         if gist in seen:
             continue
         seen.add(gist)
