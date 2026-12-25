@@ -349,7 +349,25 @@ def request_weight(words):
     top = votes.most_common(1)[0][1]
     return 1.0 if top / sum(votes.values()) >= 0.6 else REQUEST_WEIGHT
 
+# Ingestion-gate lexicon structures are built ONCE and cached:
+# the POS lexicon alone is ~29k words, so rebuilding the union
+# set on every is_lexicon_word call cost ~11ms a word and was
+# 62% of think_task_fast at corpus scale (seen_episode alone
+# re-normalised up to 300 stored episodes through it per task).
+# Corpus ingest invalidates the caches (invalidate_lexicon_
+# cache) so a newer artifact is recognised without a restart.
 _BOOK_LEXICON = None
+_LEXICON_WORDS = None
+_LEXICON_CACHE = {}
+
+def invalidate_lexicon_cache():
+    """Drop cached book/lexicon structures; next use rebuilds.
+    Called by corpus ingest, the only event that can change
+    what the book knows."""
+    global _BOOK_LEXICON, _LEXICON_WORDS
+    _BOOK_LEXICON = None
+    _LEXICON_WORDS = None
+    _LEXICON_CACHE.clear()
 
 def book_lexicon():
     """Concept names in the shipped corpus artifact, as a
@@ -370,114 +388,32 @@ def book_lexicon():
             _BOOK_LEXICON = frozenset()
     return _BOOK_LEXICON
 
-def is_lexicon_word(word):
-    """Word (or a morphological variant) the mind can already
-    place: everyday/seed vocabulary, the POS lexicon, or the
-    book corpus. Anything else is unknown until taught."""
-    w = (word or "").lower()
-    if not w:
-        return False
-    variants = {w, w + "s"} | set(base_forms(w))
-    if "-" in w:
-        variants |= set(w.split("-"))
-    return bool(variants & (set(FIELD_LEXICON) | SEED_WORDS
-                            | NON_CONCEPT | NON_NOUN
-                            | PROPER_ONLY | META_WORDS)) \
-        or bool(variants & book_lexicon())
-
-def ingestion_gate(text, words, existing=(), proper=(),
-                   request=False):
-    """Which unknown words this ingestion may NOT learn.
-
-    A question/task asserts nothing about a word it merely
-    names: unknown/non-lexicon words in an ask or task must
-    not become lived nodes or episode words (live: fnord/
-    blorp/qqq/zxqw probed once, then headlined own thoughts
-    as lived memory). The one exception is a declarative
-    taught fact with known context in the same text ("zorblax
-    is a small robot that helps students learn python", or a
-    declarative clause inside a task) -- that is teaching, and
-    the new word is learned beside the known words anchoring
-    it. A proper name in declarative text is a referent, not
-    nonsense. Mostly-unknown text (known ratio <= 0.5 with at
-    least two unknown words, or nothing known at all) teaches
-    nothing at all: no episode, no support inflation for the
-    few known words riding along.
-
-    existing: words already grounded (book node, or a word a
-    declarative episode taught earlier); a node created by an
-    earlier probe does not count -- callers check provenance.
-    Returns (blocked:set, teach_nothing:bool, known_ratio)."""
-    uniq = list(dict.fromkeys(words or []))
-    if not uniq:
-        return set(), False, 1.0
-    existing, proper = set(existing), set(proper)
-    known = {w for w in uniq
-             if w in existing or is_lexicon_word(w)}
-    unknown = [w for w in uniq if w not in known]
-    if not unknown:
-        return set(), False, 1.0
-    # proper names are real referents for the ratio even when
-    # a question may not teach them as lived concepts
-    placed = known | (set(unknown) & proper)
-    known_ratio = len(placed) / len(uniq)
-    taught = set()
-    for sent in re.findall(r"[^.!?;\n]+[.!?;]?", text or ""):
-        s = sent.strip()
-        if not s or s.endswith("?") or _is_question(
-                s.lower().rstrip(".!;")):
-            continue
-        toks = re.findall(r"[a-z][a-z-]*", s.lower())
-        if request and toks and toks[0] in NON_CONCEPT:
-            continue  # imperative instruction, not a taught fact
-        swords = set(words_of(s))
-        anchors = swords & placed
-        if len(anchors) >= 2 and len(anchors) / max(
-                1, len(swords)) >= 0.4:
-            taught |= swords & set(unknown)
-    blocked = set(unknown) - taught
-    if not request:
-        blocked -= proper
-    teach_nothing = not placed or (
-        len(unknown) >= 2 and known_ratio <= 0.5
-        and not taught)
-    return blocked, teach_nothing, known_ratio
-
-_BOOK_LEXICON = None
-
-def book_lexicon():
-    """Concept names in the shipped corpus artifact, as a
-    recognition lexicon only: a word the book knows (tea,
-    pheromone) is English the mind can place even before corpus
-    ingest creates its node, while fnord/blorp/qqq are in no
-    lexicon at all. Loaded once; absent artifact -> empty."""
-    global _BOOK_LEXICON
-    if _BOOK_LEXICON is None:
-        try:
-            import gzip, json, os
-            path = os.path.join(os.path.dirname(
-                os.path.abspath(__file__)), "corpus.json.gz")
-            with gzip.open(path, "rt", encoding="utf-8") as f:
-                _BOOK_LEXICON = frozenset(
-                    n[0] for n in json.load(f)["nodes"])
-        except Exception:
-            _BOOK_LEXICON = frozenset()
-    return _BOOK_LEXICON
+def _lexicon_words():
+    global _LEXICON_WORDS
+    if _LEXICON_WORDS is None:
+        _LEXICON_WORDS = frozenset(FIELD_LEXICON) | SEED_WORDS \
+            | NON_CONCEPT | NON_NOUN | PROPER_ONLY | META_WORDS
+    return _LEXICON_WORDS
 
 def is_lexicon_word(word):
     """Word (or a morphological variant) the mind can already
     place: everyday/seed vocabulary, the POS lexicon, or the
-    book corpus. Anything else is unknown until taught."""
+    book corpus. Anything else is unknown until taught.
+    Memoised per word against the build-once lexicon sets."""
     w = (word or "").lower()
     if not w:
         return False
+    hit = _LEXICON_CACHE.get(w)
+    if hit is not None:
+        return hit
     variants = {w, w + "s"} | set(base_forms(w))
     if "-" in w:
         variants |= set(w.split("-"))
-    return bool(variants & (set(FIELD_LEXICON) | SEED_WORDS
-                            | NON_CONCEPT | NON_NOUN
-                            | PROPER_ONLY | META_WORDS)) \
+    hit = bool(variants & _lexicon_words()) \
         or bool(variants & book_lexicon())
+    if len(_LEXICON_CACHE) < 200000:
+        _LEXICON_CACHE[w] = hit
+    return hit
 
 def ingestion_gate(text, words, existing=(), proper=(),
                    request=False):

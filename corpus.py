@@ -84,6 +84,15 @@ def ingest(store, path=ARTIFACT):
     # book relations just changed: drop the analogy pool cache
     if hasattr(store, "_analogy_cache"):
         store._analogy_cache = {}
+    if hasattr(store, "_seen_norm_cache"):
+        store._seen_norm_cache = {}
+    # the book itself changed: ingestion-gate lexicon caches
+    # rebuild on next use instead of recognising the old book
+    try:
+        from meaning import invalidate_lexicon_cache
+        invalidate_lexicon_cache()
+    except Exception:
+        pass
     store.set_state("corpus_version", version)
     store.set_state("corpus_ingested_at", time.time())
     from collections import Counter

@@ -896,10 +896,23 @@ class Store:
         target = norm(text)
         if not target:
             return False
+        # normalised forms of stored episodes are cached by id:
+        # re-normalising up to 300 episode texts through the
+        # lexicon gate on every task was a per-request corpus
+        # tax. Episode text never changes once saved; corpus
+        # ingest clears the cache (lexicon may have changed).
+        cache = getattr(self, "_seen_norm_cache", None)
+        if cache is None:
+            cache = self._seen_norm_cache = {}
+        if len(cache) > 4000:
+            cache.clear()
         for r in self.db.execute(
-                "SELECT text FROM episodes WHERE source=? "
+                "SELECT id, text FROM episodes WHERE source=? "
                 "ORDER BY id DESC LIMIT 300", (source,)):
-            if norm(r["text"]) == target:
+            known = cache.get(r["id"])
+            if known is None:
+                known = cache[r["id"]] = norm(r["text"])
+            if known == target:
                 return True
         return False
 
