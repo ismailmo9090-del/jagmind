@@ -3257,23 +3257,33 @@ def _headline_counterfactual(run_spread, coherence_factor,
                              headline_rels, associations, act,
                              paths, seed_roots, domain_words,
                              domain_forms, grounded, seed_tail,
-                             root, words, field_of=None):
-    """The one counterfactual worth computing for this task:
-    the strongest headline lever link (actionability for this
-    domain plus endpoint activation), else the strongest
-    grounded associate. Generic seed fill is never a lever --
-    removing padding proves nothing. [] when neither exists."""
+                             root, words, field_of=None,
+                             negated=(), memory_words=()):
+    """The counterfactual worth computing for this task.
+
+    The old choice -- strongest headline link, else strongest
+    associate against the root object -- reported delta 0 in
+    dense graphs even when a real lever existed: the outcome
+    was a seed whose activation other seeds carried, or a
+    node spread never reached. Lever choice is now a small
+    weighted search (min-cut in spirit): candidate removals
+    from headline links, from actual spread paths (the
+    penultimate node on a path to a grounded outcome is a
+    lever by construction), and from grounded associates
+    against domain outcomes, each rerun through spreading
+    and scored by measured delta. The headline link wins
+    when it is informative; otherwise the most informative
+    removal is reported. When no candidate moves anything,
+    the first candidate returns with its honest 0. Generic
+    seed fill and forbidden means are never levers."""
     try:
-        if headline_rels:
-            def rank(r):
-                return (_arrow_actionability(
-                            r["a"], r["rel"], r["b"], domain_words,
-                            grounded, root=root,
-                            source=deep_mind.rel_source(r),
-                            corroborated=r.get("corroborated"))
-                        + 0.5 * (act.get(r["a"], 0.0)
-                                 + act.get(r["b"], 0.0)))
-            r = max(headline_rels, key=rank)
+        assoc = {a["word"]: a for a in associations}
+        neg_forms = {f for t in negated or ()
+                     for f in (t, t + "s")}
+        candidates = []  # (priority, evaluate) higher first
+        seen_pairs = set()
+
+        def link_candidate(r, priority):
             lever, outcome = _lever_and_outcome(
                 r["a"], r["rel"], r["b"], domain_forms)
             banned = frozenset(
@@ -3281,7 +3291,6 @@ def _headline_counterfactual(run_spread, coherence_factor,
                  for y in _forms(r["b"])}
                 | {(y, x) for x in _forms(r["a"])
                    for y in _forms(r["b"])})
-            assoc = {a["word"]: a for a in associations}
             lever_act = act.get(lever) or (
                 assoc.get(lever, {}).get("strength"))
             rel_edge = {
@@ -3291,61 +3300,196 @@ def _headline_counterfactual(run_spread, coherence_factor,
                 "field": (field_of or {}).get(
                     outcome, assoc.get(outcome, {}).get(
                         "field", "general"))}
-            entries = [_counterfactual(
-                run_spread, coherence_factor,
-                {"kind": "link", "a": r["a"], "rel": r["rel"],
-                 "b": r["b"],
-                 "source": deep_mind.rel_source(r)},
-                lever, outcome, banned_edges=banned,
-                lever_activation=lever_act,
-                relation_edge=rel_edge)]
-            # Link removal in a dense co-occurrence graph often
-            # costs nothing (another adjacency carries the same
-            # activation); removing the lever associate itself
-            # is the sharper question -- is the outcome's
-            # support routed through that one concept?
+            def evaluate():
+                return _counterfactual(
+                    run_spread, coherence_factor,
+                    {"kind": "link", "a": r["a"],
+                     "rel": r["rel"], "b": r["b"],
+                     "source": deep_mind.rel_source(r)},
+                    lever, outcome, banned_edges=banned,
+                    lever_activation=lever_act,
+                    relation_edge=rel_edge)
+            candidates.append((priority, evaluate))
             if lever in assoc and lever not in domain_forms:
-                entries.append(_counterfactual(
+                def evaluate_assoc():
+                    return _counterfactual(
+                        run_spread, coherence_factor,
+                        {"kind": "associate", "word": lever,
+                         "strength": assoc[lever].get(
+                             "strength")},
+                        lever, outcome,
+                        banned_nodes=_forms(lever),
+                        lever_activation=lever_act,
+                        relation_edge=rel_edge)
+                candidates.append((priority - 0.5,
+                                   evaluate_assoc))
+            return lever, outcome
+
+        def assoc_candidate(lever, outcome, priority):
+            if not lever or not outcome or lever == outcome \
+                    or lever in neg_forms \
+                    or outcome in neg_forms \
+                    or lever in seed_tail:
+                return
+            key = (lever, outcome)
+            if key in seen_pairs:
+                return
+            seen_pairs.add(key)
+            lever_act = act.get(lever) or (
+                assoc.get(lever, {}).get("strength"))
+            def evaluate():
+                return _counterfactual(
                     run_spread, coherence_factor,
                     {"kind": "associate", "word": lever,
-                     "strength": assoc[lever].get("strength")},
-                    lever, outcome, banned_nodes=_forms(lever),
-                    lever_activation=lever_act,
-                    relation_edge=rel_edge))
-            return entries
-        cands = [a for a in associations
-                 if a["word"] not in seed_tail
-                 and (a["word"] in grounded
-                      or a.get("relation") != "co-activation")]
-        if not cands:
+                     "strength": assoc.get(lever, {}).get(
+                         "strength")},
+                    lever, outcome,
+                    banned_nodes=_forms(lever),
+                    lever_activation=lever_act)
+            candidates.append((priority, evaluate))
+
+        if headline_rels:
+            def rank(r):
+                return (_arrow_actionability(
+                            r["a"], r["rel"], r["b"],
+                            domain_words, grounded, root=root,
+                            source=deep_mind.rel_source(r),
+                            corroborated=r.get("corroborated"))
+                        + 0.5 * (act.get(r["a"], 0.0)
+                                 + act.get(r["b"], 0.0)))
+            for i, r in enumerate(sorted(
+                    headline_rels, key=rank, reverse=True)[:3]):
+                if r["a"] in neg_forms or r["b"] in neg_forms:
+                    continue
+                seen_pairs.add(
+                    link_candidate(r, 100.0 - 10 * i))
+        # path-through pairs: lever sits on the actual spread
+        # path to a grounded/domain outcome, so removing it
+        # measures a routed contribution, not a guess
+        outcome_pool = ((set(domain_words) | set(grounded)
+                        | set(memory_words)
+                        | {a["word"] for a in associations
+                           if a["word"] not in seed_tail})
+                        - (SEED_WORDS - set(domain_words)))
+        path_pairs = []
+        for outcome, path in (paths or {}).items():
+            if outcome not in outcome_pool or len(path) < 3:
+                continue
+            lever = path[-2]
+            if lever in domain_forms or lever in seed_tail \
+                    or lever in neg_forms \
+                    or not is_concept(lever) \
+                    or not is_concept(outcome):
+                continue
+            path_pairs.append((act.get(outcome, 0.0),
+                               lever, outcome))
+        for weight, lever, outcome in sorted(
+                path_pairs, reverse=True)[:5]:
+            assoc_candidate(lever, outcome, 50.0 + weight)
+        # grounded levers against domain outcomes, strongest
+        # activation first; root object is the preferred
+        # outcome when it is a task word
+        lever_pool = [a["word"] for a in associations
+                      if a["word"] not in seed_tail
+                      and (a["word"] in grounded
+                           or a.get("relation")
+                           != "co-activation")]
+        lever_pool += [w for w in grounded
+                       if w in act and w not in domain_forms
+                       and w not in lever_pool]
+        # words the lit memories carry (index, rainwater)
+        # are levers even when the slate padded past them
+        lever_pool += [w for w in memory_words
+                       if w in act and w not in domain_forms
+                       and w not in lever_pool
+                       and w not in SEED_WORDS]
+        lever_pool.sort(key=lambda w: -act.get(w, 0.0))
+        obj = next((tok for tok in str(
+            (root or {}).get("object") or "").split()
+            if tok in words), None)
+        for lever in lever_pool[:5]:
+            outcomes = []
+            if obj and obj not in _forms(lever):
+                outcomes.append(obj)
+            outcomes += [w for w in domain_words
+                         if w not in _forms(lever)
+                         and w not in outcomes]
+            for j, outcome in enumerate(outcomes[:3]):
+                assoc_candidate(
+                    lever, outcome,
+                    (45.0 if lever in memory_words else 10.0)
+                    + act.get(lever, 0.0) - j)
+        # seed-edge removals: in a dense graph the informative
+        # cut is often one adjacency into the outcome (limit
+        # -> server), not a whole associate whose contribution
+        # other seeds replace. Removing that edge measures
+        # exactly what that link carries.
+        edge_pairs = []
+        for outcome in domain_words[:4]:
+            for lever in domain_words[:6]:
+                if lever != outcome and lever not in neg_forms \
+                        and outcome not in neg_forms:
+                    edge_pairs.append(
+                        (act.get(lever, 0.0), lever, outcome))
+        for weight, lever, outcome in sorted(
+                edge_pairs, reverse=True)[:6]:
+            if (lever, outcome) in seen_pairs:
+                continue
+            seen_pairs.add((lever, outcome))
+            banned = frozenset(
+                {(x, y) for x in _forms(lever)
+                 for y in _forms(outcome)}
+                | {(y, x) for x in _forms(lever)
+                   for y in _forms(outcome)})
+            def evaluate_edge(lever=lever, outcome=outcome,
+                              banned=banned):
+                return _counterfactual(
+                    run_spread, coherence_factor,
+                    {"kind": "link", "a": lever,
+                     "rel": "co-activation", "b": outcome,
+                     "source": "spread"},
+                    lever, outcome, banned_edges=banned)
+            candidates.append((40.0 + weight, evaluate_edge))
+        if not candidates:
             return []
-        top = max(cands, key=lambda a: a.get("strength", 0.0))
-        lever = top["word"]
-        # outcome: the root object when it is a task word the
-        # lever could move, else the seed that lit the lever
-        # (its activation path's origin), else first domain word
-        outcome = None
-        obj = str((root or {}).get("object") or "")
-        for tok in obj.split():
-            if tok in words and tok not in _forms(lever):
-                outcome = tok
-                break
-        if outcome is None:
-            path = paths.get(lever) or []
-            if path and path[0] not in _forms(lever):
-                outcome = seed_roots.get(path[0], path[0])
-        if outcome is None:
-            outcome = next((w for w in domain_words
-                            if w not in _forms(lever)), None)
-        if not outcome:
-            return []
-        return [_counterfactual(
-            run_spread, coherence_factor,
-            {"kind": "associate", "word": lever,
-             "strength": top.get("strength")},
-            lever, outcome, banned_nodes=_forms(lever),
-            lever_activation=act.get(lever)
-            or top.get("strength"))]
+        candidates.sort(key=lambda c: -c[0])
+        evaluated = []
+        for priority, evaluate in candidates[:8]:
+            entry = evaluate()
+            evaluated.append((priority, entry))
+            delta = entry.get("outcome_delta") or 0.0
+            base = entry.get("baseline_activation") or 0.0
+            if priority >= 100.0 and delta > 0.005:
+                # headline link is informative: keep the
+                # associate-removal companion when it exists
+                out = [entry]
+                for p2, ev2 in candidates:
+                    if p2 == priority - 0.5:
+                        out.append(ev2())
+                        break
+                return out
+        def _outcome_weight(e):
+            outcome = e.get("outcome") or ""
+            if outcome in domain_words \
+                    or outcome in domain_forms:
+                return 1.0
+            if outcome in assoc or outcome in grounded:
+                return 0.7
+            return 0.45  # memory-only outcome: real, peripheral
+        informative = [((e.get("outcome_delta") or 0.0)
+                         * _outcome_weight(e), p, e)
+                       for p, e in evaluated
+                       if (e.get("outcome_delta") or 0) > 0.005
+                       and (e.get("baseline_activation")
+                            or 0) > 0]
+        if informative:
+            informative.sort(key=lambda x: (x[0], x[1]),
+                             reverse=True)
+            return [informative[0][2]]
+        if not any((e.get("baseline_activation") or 0) > 0
+                   for _, e in evaluated):
+            return []  # spread reached no outcome at all
+        return [evaluated[0][1]]  # honest 0, named as such
     except Exception:
         return []
 
@@ -4312,7 +4456,9 @@ def _grounded_perspectives(persp, memories, evidence, status,
             pass  # seated only on a lit episode
         elif role == "sceptic":
             if generic(seat.get("objection")) \
-                    or generic(fears):
+                    or generic(fears) \
+                    or "pass over" in wants.lower() \
+                    or "scaled" in fears.lower():
                 continue
         elif role.startswith("operator/payer"):
             named = ":" in role
@@ -5404,7 +5550,13 @@ def think_task_fast(mind, agent, task, gateway=None):
         act,paths,seed_roots,
         deep_mind._domain_words(words,root,limit=8),
         _domain_forms,_grounded_neighbours,_seed_tail,root,words,
-        field_of=field_of)
+        field_of=field_of,negated=_negated,
+        memory_words={t for m in memories
+                      if not _positive_mention(
+                          m.get("gist"),_negated)
+                      for t in __import__("re").findall(
+                          r"[a-z]+",(m.get("gist") or "")
+                          .lower())})
     for _cf in counterfactuals:
         if _cf.get("warning"):
             warns=warns+[_cf["warning"]]
