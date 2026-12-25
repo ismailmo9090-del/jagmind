@@ -135,6 +135,8 @@ def build_evidence(store, task, words, root, associations, rels,
         not b["corroborated"],
         -(b["weight"] or 0)))
     book = book[:8]
+    for _b in book:
+        _b.pop("task_overlap", None)
     # cross-domain analogies: same relation shape, other subjects
     analogies = []
     try:
@@ -226,7 +228,7 @@ def detect_language(task):
                 "ki", "ke", "mein", "aur", "bhi", "yeh", "woh",
                 "accha", "bahut", "dukaan", "grahak", "paise",
                 "seekhna", "bolna", "aati", "aayenge", "baithe",
-                "udhaar", "mann", "peene", "dete", "late"}
+                "udhaar", "mann", "peene", "dete"}
     toks = set(__import__("re").findall(r"[a-z]+", text.lower()))
     if len(toks & hinglish) >= 2:
         return "hinglish"
@@ -1167,15 +1169,28 @@ def think_task_fast(mind, agent, task, gateway=None):
     except Exception:
         pass
     from generation import _clip as _clip_words
-    public_skeletons=[{k:(_clip_words(v,180) if k in ("mechanism",
-                        "why_it_works") and isinstance(v,str)
-                        else v)
-                       for k,v in s.items()
-                       if not k.startswith("provenance")
-                       and k not in ("structure_rank",
-                                     "novelty","groundedness",
-                                     "value")}
-                      for s in skeletons]
+    def _public_skeleton(s):
+        out={}
+        for k,v in s.items():
+            if k.startswith("provenance") or k in (
+                    "structure_rank","novelty","groundedness",
+                    "value"):
+                continue
+            if k=="mechanism" and isinstance(v,str):
+                v=_clip_words(v,150)
+            elif k=="why_it_works" and isinstance(v,str):
+                v=_clip_words(v,130)
+            elif k=="first_step" and isinstance(v,str):
+                v=_clip_words(v,150)
+            elif k=="failure_causes":
+                v=[{k2:(_clip_words(v2,70) if k2 in
+                        ("cause","removal") else v2)
+                    for k2,v2 in c.items()
+                    if not (k2=="evidence" and not v2)}
+                   for c in v]
+            out[k]=v
+        return out
+    public_skeletons=[_public_skeleton(s) for s in skeletons]
     candidates=[]; candidate_ranking=[]
     # Confidence: language, nonsense, weak retrieval. Never fill
     # the gap with generic advice dressed as done.
@@ -1275,11 +1290,11 @@ def think_task_fast(mind, agent, task, gateway=None):
         for _txt,_score,_kind,_th,_gh in _pool:
             if _txt in _seen_c: continue
             _seen_c.add(_txt)
-            candidates.append(_clip_words(_txt,260))
+            candidates.append(_clip_words(_txt,170))
             candidate_ranking.append({
                 "kind":_kind,"score":round(_score,3),
                 "task_words":_th,"grounded_neighbours":_gh})
-            if len(candidates)>=5: break
+            if len(candidates)>=3: break
     # new_idea is the highest grounded candidate when done;
     # an empty headline on a done task hid the answer in
     # inner_state. Low confidence stays empty, honestly.
@@ -1336,7 +1351,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         "candidate_scores":[{"method":s["method"],"score":s["score"]}
                             for s in skeletons],
         # ask superset fields from this question
-        "mind_says":_new_idea or (low_reason or ""),
+        "mind_says":(_clip_words(best["core_concept"],100) if best and _new_idea else (low_reason or "")),
         "chain":_chain,"sentence_chain":list(_chain),
         "focus":_focus_word,"focus_word":_focus_word,
         "depth":len(_chain),"surprise":_surprise,
@@ -1356,11 +1371,11 @@ def think_task_fast(mind, agent, task, gateway=None):
             "problem_root":root,
             "evidence":evidence,
             "activated_memories":memories,
-            "associations":[{**a,"why":_clip_words(a.get("why",""),70)} for a in associations],
+            "associations":[{**a,"why":_clip_words(a.get("why",""),50)} for a in associations],
             "slate_quality":slate_quality,
             "idea_skeletons":public_skeletons,
             "feelings_deep":feelings_deep,
-            "warnings":warns,
+            "warnings":[_clip_words(w,130) for w in warns],
         },
         "language_sense_task":(
             "Loop: A understand goal/givens/constraints/hidden "
