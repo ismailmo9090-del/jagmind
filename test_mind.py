@@ -2824,6 +2824,10 @@ def _skeleton(_t):
 _sk30 = [_skeleton(_t) for _t in _texts30]
 assert len(set(_sk30)) / len(_sk30) >= 0.55, (
     len(set(_sk30)), _sk30)
+# smoke bound here; the strict purge bar (< 0.02 tick, <= 0.02
+# every surface, zero canned frames) is the collected
+# acceptance gate at the end of this file, so one run lists
+# every failing surface instead of stopping at the first
 assert b["thought_skeleton_max_share"] < 0.15, (
     b["thought_skeleton_max_share"],
     b["thought_skeletons_distinct"])
@@ -4414,5 +4418,191 @@ assert _gm.store.feedback_records(1)[0]["features"][
     "relevant"] == _cal["relevant"]
 print("provenance/feedback calibration OK",
       _fb_cal["calibration"]["brier_contribution"])
+
+# --- TEMPLATE PURGE acceptance (slice D, measurement) ---
+# Bar: tick skeleton max share < 0.02; no frame > 2% on any
+# emitted surface (tick/own/imagine/think/task/ask/feelings,
+# bench surface_frame_share, n >= 100 probed per surface);
+# zero known canned frames in emitted output over ticks and
+# tasks; same chain with different evidence -> different
+# structure; different tasks -> no shared skeleton. Failures
+# are collected and asserted together so a single run reports
+# every surface/phrase still over the bar. Generic checks
+# only: skeletons and phrase absence, never expected answers.
+# Seeded RNGs where the mind exposes them; bench sample sizes
+# carry the margin against unseedable store randomness.
+from bench import (skeleton_of as _skel_purge,
+                   canned_counts as _canned_purge,
+                   CANNED_PHRASES as _CANNED_PURGE)
+_purge_failures = []
+if not b["thought_skeleton_max_share"] < 0.02:
+    _purge_failures.append(
+        ("tick_skeleton_max_share",
+         b["thought_skeleton_max_share"],
+         b["thought_skeletons_distinct"]))
+for _surf, _info in sorted(b["surface_frame_share"].items()):
+    print("purge surface", _surf, "n", _info["n"],
+          "distinct", _info["distinct_skeletons"],
+          "max_share", _info["max_share"],
+          "top", _info["top_count"], _info["top_skeleton"][:90])
+    if _info["max_share"] > 0.02:
+        _purge_failures.append(
+            ("surface_frame_share", _surf, _info["max_share"],
+             _info["n"], _info["distinct_skeletons"],
+             _info["top_skeleton"]))
+for _phrase in _CANNED_PURGE:
+    _count = b["canned_phrase_counts"].get(_phrase, 0)
+    if _count:
+        _purge_failures.append(
+            ("canned_phrase_in_bench_surfaces", _phrase, _count))
+# fresh seeded mind: same-chain/different-evidence structure
+# and different-task skeletons, plus canned scan over the
+# ticks and task headlines this section itself emits
+import random as _random_purge
+_pm = Mind(Store(tempfile.mktemp(suffix=".db")))
+setattr(_pm, "offline", True)
+_pm.rng = _random_purge.Random(20261225)
+_pm.generator.rng = _random_purge.Random(20261226)
+for _s in ["rain helps crops grow because water reaches fields",
+           "students learn by asking questions like curious children",
+           "trust grows when people keep promises so friends feel safe",
+           "sleep helps memory consolidate because rest repairs the mind",
+           "markets move when supply changes but demand stays steady",
+           "music calms people after work like rest for the body",
+           "friends talk and care for people instead of staying alone",
+           "curiosity makes questions grow therefore learning deepens",
+           "customers like warm tea in a small shop near home",
+           "farmers save water because careful irrigation helps crops"]:
+    _pm.observe(_s, source="purge-test",
+                person="Asha" if _s.startswith("friends")
+                else None)
+_tick_texts_purge = [(_pm.tick().get("thought") or {})
+                     .get("text") or "" for _ in range(60)]
+from generation import Generator as _GenPurge
+_base_purge = {"chain": ["rain", "water", "crops"],
+               "coherence": 0.72, "groundedness": 0.8,
+               "novelty": 0.5, "score": 0.6}
+_variants_purge = [
+    ("walk-seek", {**_base_purge, "method": "walk"}, "seek"),
+    ("walk-safety", {**_base_purge, "method": "walk"},
+     "safety"),
+    ("walk-play", {**_base_purge, "method": "walk"}, "play"),
+    ("blend-seek", {**_base_purge, "method": "blend"}, "seek"),
+    ("recall-rain-episode",
+     {**_base_purge, "method": "recall",
+      "episode": {"id": 1, "source": "purge-test",
+                  "text": "rain helps crops grow because "
+                          "water reaches fields",
+                  "words": ["rain", "water", "crops",
+                            "fields"]},
+      "feeling_tag": "curiosity"}, "calm"),
+    ("recall-irrigation-episode",
+     {**_base_purge, "method": "recall",
+      "episode": {"id": 2, "source": "purge-test",
+                  "text": "farmers save water because careful "
+                          "irrigation helps crops during "
+                          "dry weeks",
+                  "words": ["farmers", "water", "irrigation",
+                            "crops", "dry", "weeks"]},
+      "feeling_tag": "grief"}, "grief"),
+    ("inversion-skeleton",
+     {**_base_purge, "method": "inversion",
+      "skeleton": {"core_concept": "irrigation",
+                   "mechanism": "timed watering",
+                   "structure_source": "structural-prior",
+                   "who_it_serves": "farmers",
+                   "why_it_works": "roots drink deeper",
+                   "first_step": "measure soil",
+                   "risk": "dry wells",
+                   "failure_causes": []}}, "safety"),
+    ("social-low-trust",
+     {**_base_purge, "method": "social",
+      "person": {"name": "Asha", "trust": 0.3,
+                 "affection": 0.4, "interactions": 2},
+      "episode": {"words": ["friends", "talk", "care"]}},
+     "care"),
+    ("social-high-trust",
+     {**_base_purge, "method": "social",
+      "person": {"name": "Asha", "trust": 0.85,
+                 "affection": 0.9, "interactions": 40},
+      "episode": {"words": ["friends", "talk", "care"]}},
+     "care"),
+    ("imagine-episode",
+     {**_base_purge, "method": "imagine",
+      "episode": {"words": ["rain", "fields", "harvest"]}},
+     "play"),
+]
+_variant_texts_purge = {}
+for _name, _cand, _need in _variants_purge:
+    _gen_purge = _GenPurge(
+        _pm.store, rng=_random_purge.Random(7))
+    _variant_texts_purge[_name] = _gen_purge.thought(
+        _cand, need=_need)["text"]
+_seen_skel_purge = {}
+for _name, _text in _variant_texts_purge.items():
+    _skel = _skel_purge(_text)
+    if _skel in _seen_skel_purge:
+        _purge_failures.append(
+            ("same_chain_different_evidence_same_structure",
+             _seen_skel_purge[_skel], _name, _skel))
+    _seen_skel_purge.setdefault(_skel, _name)
+print("purge same-chain variants distinct",
+      len(_seen_skel_purge), "/", len(_variant_texts_purge))
+_tasks_purge = [
+    "how can a small tea shop get more customers",
+    "how to stop water waste in farming",
+    "student is scared of exams, how to help",
+    "how can friends build trust by keeping promises",
+    "how does sleep help memory and learning",
+    "how can music calm people after work",
+    "why do markets move when supply changes",
+    "how can farmers save water so crops grow",
+    "how can students learn by asking questions",
+    "how do submarines navigate deep oceans",
+    "what helps a village library lend more books",
+    "design a morning routine for a night-shift nurse",
+    "why does bread dough rise in a warm kitchen",
+    "plan a low-cost birthday for twenty children",
+    "how can a bus driver reduce fuel use in traffic",
+    "what makes a good apology after breaking a promise",
+    "teach a beginner to juggle three balls safely",
+    "how should a gardener protect tomatoes from frost",
+    "reduce noise in a shared student hostel room",
+    "why do bees return to the same flowers",
+    "write a checklist for opening a bakery at dawn",
+    "how can grandparents learn video calls confidently",
+    "stop a bicycle chain from rusting in monsoon",
+    "what questions should a tenant ask before renting",
+]
+_headlines_purge = []
+for _task in _tasks_purge:
+    _r = think_task_fast(_pm, "purge-test", _task)
+    _headlines_purge.append(
+        _r.get("new_idea") or _r.get("curiosity_question")
+        or _r.get("low_confidence_reason") or "")
+_seen_task_purge = {}
+for _task, _headline in zip(_tasks_purge, _headlines_purge):
+    if not _headline:
+        _purge_failures.append(
+            ("different_tasks_empty_headline", _task))
+        continue
+    _skel = _skel_purge(_headline)
+    if _skel in _seen_task_purge:
+        _purge_failures.append(
+            ("different_tasks_shared_skeleton",
+             _seen_task_purge[_skel], _task, _skel))
+    _seen_task_purge.setdefault(_skel, _task)
+print("purge different-task headlines distinct",
+      len(_seen_task_purge), "/", len(_tasks_purge))
+_emitted_purge = (_tick_texts_purge + _headlines_purge
+                  + list(_variant_texts_purge.values()))
+for _phrase, _count in _canned_purge(_emitted_purge).items():
+    if _count:
+        _purge_failures.append(
+            ("canned_phrase_in_ticks_tasks", _phrase, _count,
+             len(_emitted_purge)))
+print("purge acceptance failures:", _purge_failures)
+assert not _purge_failures, _purge_failures
+print("template purge acceptance OK")
 
 print("ALL OK")

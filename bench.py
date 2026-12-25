@@ -10,8 +10,25 @@ think_task_fast association contains a fact word. The anchor-only
 queries never contain the target words, so nothing is taught by
 the measurement itself. Bench is offline: mind.offline is set so
 curiosity verification must not make sense/network calls.
+
+Template-purge measurement (slice D): every emitted surface
+(tick, own-thought, imagine, think/wander, task headline or
+curiosity question, ask answer, feelings expression over
+systematically varied states) is reduced to a normalized
+skeleton -- content words and numbers become slots, function
+and relation words plus sentence punctuation are kept -- and
+the largest skeleton share per surface is reported. The
+acceptance bar is max share <= 0.02 on every surface (tick
+headline share < 0.02) with zero known canned frame phrases.
+Sample sizes are >= 100 per probed surface so a 2% share is
+arithmetically reachable and one incidental collision does
+not decide the verdict; feelings are sampled over varied
+states, never one state repeated (same state must stay
+stable). Python RNGs are seeded; store SQL RANDOM() is not
+seedable from here, so the margin above is the anti-flake
+measure, not exact replay.
 """
-import os, re, sys, tempfile
+import os, random, re, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 # Fresh-domain held-out facts: (anchor, target words, fact text).
@@ -27,6 +44,395 @@ _HELD_OUT = [
 ]
 _OLD_TEMPLATE = re.compile(
     r"connects to .* through .* That path is the evidence")
+
+# Function + relation words kept in a skeleton; every other
+# word (and every number) is a content slot. Relation words
+# (because/through/beside/whether/...) are kept because a
+# frame is exactly a fixed arrangement of them around slots.
+FUNCTION_WORDS = frozenset(
+    "the a an and or but if then so because before after "
+    "through into from with without beside near at in on of "
+    "to for is are was were be been being am has have had "
+    "it its this that these those i my me we our you your "
+    "they their he she his her what who whom whose which "
+    "where when while until unless how why does do did "
+    "would could should can will shall may might must not "
+    "no nor only still yet already once more most least "
+    "very than as like unlike against toward towards upon "
+    "within between among across behind beyond under over "
+    "per via therefore thus hence however instead rather "
+    "whether either neither both each every any some none "
+    "all same other another there here".split())
+
+# Known canned frames from the template purge. Matching is on
+# normalized text (lowercase, punctuation -> space), so
+# "evidence, not hope" counts as "evidence not hope". The
+# neighbours frame is the whole construction, not the word.
+CANNED_PHRASES = (
+    "neighbours-frame", "unwalked", "it serves people",
+    "evidence not hope", "nothing in memory honestly joins",
+    "perhaps through", "remains untested")
+_NEIGHBOURS_FRAME = re.compile(
+    r"\bneighbours\b.+\bin the\b.+\bfield\b")
+
+
+def skeleton_of(text):
+    """Normalized frame skeleton of one emitted text."""
+    out = []
+    for tok in re.findall(r"[a-z]+|\d+(?:\.\d+)?|[.?!;:]",
+                          str(text or "").lower()):
+        if tok in FUNCTION_WORDS or tok in ".?!;:":
+            out.append(tok)
+        else:
+            out.append("_")
+    return " ".join(out)
+
+
+def _normalized(text):
+    return " ".join(re.sub(r"[^a-z0-9 ]", " ",
+                           str(text or "").lower()).split())
+
+
+def canned_counts(texts):
+    """Per-phrase count of texts containing a canned frame."""
+    counts = {p: 0 for p in CANNED_PHRASES}
+    for text in texts:
+        norm = _normalized(text)
+        for phrase in CANNED_PHRASES:
+            if phrase == "neighbours-frame":
+                hit = bool(_NEIGHBOURS_FRAME.search(norm))
+            else:
+                hit = phrase in norm
+            if hit:
+                counts[phrase] += 1
+    return counts
+
+
+def frame_share(texts):
+    """Skeleton concentration of one surface's emitted texts."""
+    texts = [t for t in texts if t and str(t).strip()]
+    counts = {}
+    for text in texts:
+        skel = skeleton_of(text)
+        counts[skel] = counts.get(skel, 0) + 1
+    top_skel, top_count = (max(counts.items(),
+                               key=lambda kv: kv[1])
+                           if counts else ("", 0))
+    return {"n": len(texts),
+            "distinct_skeletons": len(counts),
+            "max_share": round(top_count / max(1, len(texts)), 4),
+            "top_count": top_count,
+            "top_skeleton": top_skel,
+            "canned": canned_counts(texts)}
+
+
+# Surface probe fixtures: varied everyday tasks/questions,
+# a minority inside the bench mind's lived samples and the
+# rest outside them, so done headlines and honest
+# low-confidence questions are both measured. Inputs vary in
+# syntax as well as topic; nothing here is tuned to an answer.
+_SURFACE_TASKS = [
+    "how can a small tea shop get more customers",
+    "how to stop water waste in farming",
+    "student is scared of exams, how to help",
+    "how can friends build trust by keeping promises",
+    "how does sleep help memory and learning",
+    "how can music calm people after work",
+    "why do markets move when supply changes",
+    "how can farmers save water so crops grow",
+    "how can students learn by asking questions",
+    "empty shop earning with little effort and no rent",
+    "what helps a village library lend more books",
+    "design a morning routine for a night-shift nurse",
+    "why does bread dough rise in a warm kitchen",
+    "plan a low-cost birthday for twenty children",
+    "how can a bus driver reduce fuel use in traffic",
+    "what makes a good apology after breaking a promise",
+    "teach a beginner to juggle three balls safely",
+    "how should a gardener protect tomatoes from frost",
+    "reduce noise in a shared student hostel room",
+    "why do bees return to the same flowers",
+    "write a checklist for opening a bakery at dawn",
+    "how can grandparents learn video calls confidently",
+    "stop a bicycle chain from rusting in monsoon",
+    "what questions should a tenant ask before renting",
+    "how do submarines navigate deep oceans",
+    "improve handwriting for a left-handed schoolchild",
+    "why does a refrigerator keep food cold in summer",
+    "plan a walking route for elderly neighbours",
+    "how can a tailor waste less cloth per shirt",
+    "what causes a ceiling fan to wobble at high speed",
+    "organise a tool library for a housing society",
+    "how should a goalkeeper practise penalty saves",
+    "keep cut flowers fresh for a week without chemicals",
+    "why do onions make cooks cry while chopping",
+    "design a rain shelter for street vendors",
+    "how can a choir rehearse when half the singers are away",
+    "what makes a bridge safe during floods",
+    "teach a dog to wait calmly at the front door",
+    "how can a pharmacy reduce waiting time at the counter",
+    "plan meals for a hostel kitchen on a tight budget",
+    "why does metal feel colder than wood indoors",
+    "how should a photographer shoot portraits at noon",
+    "reduce plastic waste at a weekly vegetable market",
+    "what helps a toddler sleep through the night",
+    "how can a chess beginner stop blundering pieces",
+    "arrange a small workshop so tools stay findable",
+    "why do mirrors fog up after a hot shower",
+    "how can a village pond stay clean through summer",
+    "prepare a first aid kit for a school trip",
+    "what makes a good password people can remember",
+    "how should a singer protect her voice in winter",
+    "plan a study timetable around a part-time job",
+    "why does ice float instead of sinking",
+    "how can a cobbler attract younger customers",
+    "keep a shared fridge fair among five roommates",
+    "what causes hiccups and how do they stop",
+    "design a poster that elders can read from far",
+    "how can a farmer store onions without spoilage",
+    "teach fractions using pieces of roti",
+    "why do stars appear to twinkle at night",
+    "how should a lifeguard scan a crowded pool",
+    "reduce queue jumping at a railway ticket window",
+    "what helps a shy child speak in class",
+    "how can a print shop cut paper waste",
+    "plan a garden that survives a two-week holiday",
+    "why does a balloon shrink in cold air",
+    "how can a tailor shop handle festival rush orders",
+    "keep mosquitoes away from a balcony garden",
+    "what makes a joke land with a mixed-age audience",
+    "how should a cyclist ride safely in heavy rain",
+    "organise documents before applying for a passport",
+    "why do leaves change colour in autumn",
+    "how can a community kitchen serve food faster",
+    "teach a new driver to reverse into a tight spot",
+    "what causes a kettle to whistle when water boils",
+    "design a reading corner in a one-room home",
+    "how can a shopkeeper remember regulars preferences",
+    "plan a cricket practice for mixed skill levels",
+    "why does soap remove grease from plates",
+    "how should a beekeeper move a hive safely",
+    "reduce electricity bills in a small office",
+    "what helps a writer finish a stalled story",
+    "how can a school reduce litter in the playground",
+    "prepare a home for an elderly parent moving in",
+    "why do rainbows appear after rain",
+    "how can a potter price handmade cups fairly",
+    "keep a laptop battery healthy for years",
+    "what makes a team meeting end on time",
+    "how should a swimmer breathe during freestyle",
+    "plan a neighbourhood cleanup with fifty volunteers",
+    "why does bread go stale faster in a fridge",
+    "how can a library help job seekers without internet",
+    "teach a child to tie shoelaces independently",
+    "what causes the moon to change shape",
+    "design a bus stop bench that stays dry",
+    "how can a dairy farmer keep milk fresh longer",
+    "reduce arguments over shared household chores",
+    "why do cats sleep so much during the day",
+    "how should a tailor measure for a wedding outfit",
+    "plan a science fair project about soil",
+    "what helps a singer remember long lyrics",
+    "how can a market vendor display fruit attractively",
+]
+_SURFACE_QUESTIONS = [
+    "why do planets move in ellipses around the sun",
+    "how do bees help flowers grow in gardens",
+    "how does cold weather make people want warm tea",
+    "how can a student learn python with only a phone",
+    "why does rain help farmers and crops",
+    "what makes customers trust a small tea shop",
+    "how does sleep help memory and learning",
+    "why do friends need trust and care",
+    "how can music calm people after work",
+    "what helps students stop fearing exams",
+    "how do submarines navigate deep oceans",
+    "why does the moon shine at night",
+    "what makes bread rise in an oven",
+    "how do birds know where to fly in winter",
+    "why is the sea salty but rivers are not",
+    "what causes thunder after lightning",
+    "how do plants make food from sunlight",
+    "why do we yawn when we are tired",
+    "what makes ice melt faster in salt water",
+    "how do spiders build webs without getting stuck",
+    "why does a bicycle stay upright while moving",
+    "what causes the seasons to change",
+    "how do fish breathe under water",
+    "why do onions sting the eyes",
+    "what makes a rainbow appear in the sky",
+    "how do magnets attract iron but not wood",
+    "why does metal expand when heated",
+    "what causes a shadow to grow longer at evening",
+    "how do ants find their way back home",
+    "why do we dream while sleeping",
+    "what makes soap bubbles round",
+    "how does a refrigerator keep food cold",
+    "why do leaves fall from trees in autumn",
+    "what causes hiccups after eating fast",
+    "how do airplanes stay in the air",
+    "why is the sky blue during the day",
+    "what makes a drum produce different sounds",
+    "how do earthworms help soil stay fertile",
+    "why do cats purr when they are content",
+    "what causes a mirage on a hot road",
+    "how does yeast turn dough into bread",
+    "why do mirrors reverse left and right",
+    "what makes a compass needle point north",
+    "how do frogs change from tadpoles",
+    "why does hot water freeze sometimes faster",
+    "what causes the tides in the ocean",
+    "how do bees make honey from nectar",
+    "why do we see lightning before hearing thunder",
+    "what makes a kite fly in steady wind",
+    "how does a seed know which way is up",
+    "why do wounds heal with a scab",
+    "what causes a balloon to rise when filled with helium",
+    "how do owls hunt in darkness",
+    "why does a pendulum keep swinging",
+    "what makes glass transparent but wood opaque",
+    "how do rivers carve valleys over time",
+    "why do babies cry when they are hungry",
+    "what causes a sneeze when dust enters the nose",
+    "how does a thermometer measure temperature",
+    "why do stars twinkle but planets shine steadily",
+    "what makes a boat float on water",
+    "how do silkworms produce silk thread",
+    "why does a candle flame point upward",
+    "what causes an echo in an empty hall",
+    "how do chameleons change their colour",
+    "why do we get goosebumps in cold weather",
+    "what makes a wheel roll easier than sliding",
+    "how does a battery store electrical energy",
+    "why do rain clouds look dark grey",
+    "what causes a rainbow to form an arc",
+    "how do bats navigate using sound",
+    "why does a spinning top stay balanced",
+    "what makes a sponge absorb water",
+    "how do volcanoes form new land",
+    "why do eyes blink without thinking",
+    "what causes a headache after long screen use",
+    "how does a parachute slow a falling person",
+    "why do frogs croak louder before rain",
+    "what makes a violin string produce high notes",
+    "how do trees survive winter without leaves",
+    "why does a magnet lose strength when dropped",
+    "what causes a whirlpool in a draining sink",
+    "how do penguins stay warm in icy water",
+    "why do we feel dizzy after spinning",
+    "what makes a bridge able to carry heavy trucks",
+    "how does a camera capture an image",
+    "why do mosquitoes bite some people more",
+    "what causes a rainbow trout to change colour",
+    "how do snails move without legs",
+    "why does a rubber band stretch and return",
+    "what makes a fire need oxygen to burn",
+    "how do dolphins communicate underwater",
+    "why do clocks tick at a steady rate",
+    "what causes a sand dune to shift shape",
+    "how does a lever lift a heavy stone",
+    "why do humans need sleep every night",
+    "what makes a diamond sparkle in light",
+    "how do caterpillars turn into butterflies",
+    "why does a lake freeze from the top down",
+    "what causes a comet to grow a tail",
+    "how do roots absorb water from soil",
+]
+_THINK_SEEDS = [
+    "rain", "trust", "sleep", "music", "curiosity", "tea",
+    "water", "memory", "friends", "markets", "crops",
+    "students", "questions", "care", "work", "home",
+    "fields", "people", "learning", "rest", "supply",
+    "demand", "promises", "children"]
+
+
+def _feelings_surface_samples():
+    """Feelings expressions over systematically varied states:
+    dominant need x deficit x trajectory x runner-up deficit,
+    rotating appraisal, activity and focus. 112 states, so a
+    repeated frame above 2% is a real concentration, while a
+    single repeated skeleton is not decisive."""
+    from homeostasis import Homeostasis, NEEDS
+    appraised = ["scared of danger and pain",
+                 "lost and lonely, missing friends",
+                 "stuck and blocked, angry at the wall",
+                 "trust and care from friends together",
+                 "success and growth, happy progress",
+                 "play and imagine, curious wonder"]
+    activities = ["explore", "social", "imagine", "reflect",
+                  "wander", "blend"]
+    focus = ["rain", "memory", "trust", "music", "water",
+             "questions", "sleep", "markets"]
+    samples = []
+    idx = 0
+    for need in NEEDS:
+        for deficit in (0.04, 0.12, 0.24, 0.38):
+            for easing in (True, False):
+                for runner_deficit in (0.05, 0.16):
+                    h = Homeostasis()
+                    level = max(0.02,
+                                Homeostasis.BASE[need] - deficit)
+                    h.v[need] = max(0.0, min(
+                        1.0, level - 0.2 if easing
+                        else level + 0.2))
+                    h.tick()
+                    h.feel(appraised[idx % len(appraised)]
+                           .split())
+                    h.v = dict(Homeostasis.BASE)
+                    h.v[need] = level
+                    second = NEEDS[(NEEDS.index(need) + 1 + idx)
+                                   % len(NEEDS)]
+                    if second != need:
+                        h.v[second] = max(
+                            0.02, Homeostasis.BASE[second]
+                            - runner_deficit)
+                    samples.append(h.express({
+                        "activity": activities[
+                            idx % len(activities)],
+                        "focus": focus[idx % len(focus)]}))
+                    idx += 1
+    return samples
+
+
+def _surface_metrics(mind, tick_texts):
+    """Per-surface frame share over emitted headline texts.
+
+    tick reuses the bench tick headlines; own/imagine/think
+    are probed 120 times each on the live mind; task emits
+    its headline idea or, when abstaining, its curiosity
+    question; ask emits its answer text; feelings uses the
+    varied-state samples above."""
+    from task_engine import think_task_fast
+    surfaces = {"tick": list(tick_texts)}
+    surfaces["own"] = [mind.own_thought().get("thought") or ""
+                       for _ in range(120)]
+    surfaces["imagine"] = [mind.imagine().get("idea") or ""
+                           for _ in range(120)]
+    surfaces["think"] = [
+        mind.wander(seed=_THINK_SEEDS[i % len(_THINK_SEEDS)])
+        .get("thought") or "" for i in range(120)]
+    task_texts = []
+    for task in _SURFACE_TASKS:
+        r = think_task_fast(mind, "bench-surface", task)
+        task_texts.append(r.get("new_idea")
+                          or r.get("curiosity_question")
+                          or r.get("low_confidence_reason")
+                          or "")
+    surfaces["task"] = task_texts
+    surfaces["ask"] = [
+        (mind.ask_question(q).get("mind_says") or "")
+        for q in _SURFACE_QUESTIONS]
+    surfaces["feelings"] = _feelings_surface_samples()
+    per_surface = {name: frame_share(texts)
+                   for name, texts in surfaces.items()}
+    canned_total = {p: sum(info["canned"][p]
+                           for info in per_surface.values())
+                    for p in CANNED_PHRASES}
+    return {"surface_frame_share": per_surface,
+            "frame_max_share_overall": max(
+                (info["max_share"]
+                 for info in per_surface.values()), default=0),
+            "canned_phrase_counts": canned_total}
 
 
 def _held_out_measure(mind, observed_at, measured_at):
@@ -85,6 +491,11 @@ def run(ticks=500, db=None):
     # offline bench: no sense/network calls (curiosity verification
     # is gated on this flag by the coordinator)
     setattr(mind, "offline", True)
+    # seeded Python RNGs: same measurement conditions every
+    # run (store SQL RANDOM() remains unseeded; see header)
+    mind.rng = random.Random(20261225)
+    if getattr(mind, "generator", None) is not None:
+        mind.generator.rng = random.Random(20261226)
     samples = ["rain helps crops grow because water reaches fields",
                "students learn by asking questions like curious children",
                "trust grows when people keep promises so friends feel safe",
@@ -174,6 +585,11 @@ def run(ticks=500, db=None):
       **_feelings_metrics(),
       **_calibration_metrics(mind),
       "phase_sample": mind.phase_log[-1] if mind.phase_log else None}
+    # template-purge surfaces last, so counts/phase above keep
+    # their tick-phase meaning and the probe cannot pollute
+    # the metrics it is compared against
+    out.update(_surface_metrics(
+        mind, [x.get("text") or "" for x in m]))
     return out
 
 
@@ -467,22 +883,13 @@ def _quality_metrics(mind, m):
                 None, nt, " ".join(u.lower().split())).ratio() >= 0.85
                 for u in texts[max(0, i - 40):i]):
             dup += 1
-    # template audit: function-word skeleton of each headline
-    # (content words blanked). A fixed frame with swapped nouns
-    # would show one skeleton dominating; composed wording
-    # spreads across many skeletons.
-    _FUNC = set("the a an and or but if then so because before "
-                "after through into from with without beside near "
-                "at in on of to for is are was were be been it its "
-                "this that i my me we you they he she what who how "
-                "why does do did would could should can will not "
-                "no only still yet already once more most least "
-                "very".split())
-    def _skeleton(t):
-        import re as _re
-        return " ".join(w if w in _FUNC else "_"
-                        for w in _re.findall(r"[a-z]+", t.lower()))
-    _skels = [_skeleton(t) for t in texts]
+    # template audit: normalized skeleton of each headline
+    # (skeleton_of: content/numbers slotted, function and
+    # relation words + punctuation kept). A fixed frame with
+    # swapped nouns would show one skeleton dominating;
+    # composed wording spreads across many skeletons. The
+    # per-surface version of this audit is _surface_metrics.
+    _skels = [skeleton_of(t) for t in texts]
     _skel_counts = {}
     for _sk in _skels:
         _skel_counts[_sk] = _skel_counts.get(_sk, 0) + 1
