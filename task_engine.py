@@ -66,6 +66,23 @@ def build_evidence(store, task, words, root, associations, rels,
             # sense field (attacks in a channel-growth task)
             # must not headline just because it shares a task
             # word: sense selection applies to facts too
+            overlap = word_set & set(f.get("words") or [])
+            _fact_forms = set()
+            for _fw in f.get("words") or []:
+                _fact_forms |= {_fw, _fw + "s", _fw.rstrip("s")}
+            task_overlap = {
+                w for w in words
+                if {w, w + "s", w.rstrip("s")} & _fact_forms}
+            # Sense gate, proportional: a rich lived episode
+            # almost always mentions some word from another
+            # field (students in a hostel-mess episode, market
+            # in a tea episode); dropping the whole fact for
+            # ANY such token made relevance collapse exactly
+            # when lived memory got rich (tea/electricity went
+            # low_confidence live). A fact is foreign-sense
+            # only when mismatched-field tokens outnumber its
+            # task overlap (cyber attacks/accounts beside one
+            # shared "students" on an exam task).
             try:
                 from meaning import (FIELD_LEXICON as _FLX,
                                      sense_mismatch as _smx)
@@ -74,20 +91,15 @@ def build_evidence(store, task, words, root, associations, rels,
                     __import__("re").findall(
                         r"[a-z]+",
                         str(f.get("text") or "").lower()))
-                if _tf and any(
-                        w not in words and w in _FLX
-                        and _smx(_FLX[w], _tf)
-                        for w in _fact_toks):
+                _mismatch = {
+                    w for w in _fact_toks
+                    if w not in words and w in _FLX
+                    and _smx(_FLX[w], _tf)}
+                if _tf and len(_mismatch) >= 2 and \
+                        len(_mismatch) > len(task_overlap):
                     continue
             except Exception:
                 pass
-            overlap = word_set & set(f.get("words") or [])
-            _fact_forms = set()
-            for _fw in f.get("words") or []:
-                _fact_forms |= {_fw, _fw + "s", _fw.rstrip("s")}
-            task_overlap = {
-                w for w in words
-                if {w, w + "s", w.rstrip("s")} & _fact_forms}
             # Relevance gate: a lived/asker fact sharing no task
             # word is foreign material for this task however
             # well its goal/mechanism shape matches (village
@@ -113,13 +125,34 @@ def build_evidence(store, task, words, root, associations, rels,
                            + ",".join(sorted(task_overlap)[:5]))
             # a lived causal fact whose words lit up is a case
             # even when goal/constraint signatures differ: the
-            # mechanism (cause) is the shared structure
+            # mechanism (cause) is the shared structure. The
+            # overlap must be with the TASK's words, not merely
+            # associates: an electricity fact sharing only
+            # "waste" entered hostel evidence on associate
+            # overlap + goal shape.
             if f.get("rel") in ("cause", "intervention",
-                                "solves") and len(overlap) >= 2:
+                                "solves") \
+                    and len(task_overlap) >= 2:
                 score += 1.7
                 why.append("causal mechanism, lit words: "
-                           + ",".join(sorted(overlap)[:4]))
-            if score >= 2.0:
+                           + ",".join(sorted(task_overlap)[:4]))
+            # One shared word is contact, not a case, unless
+            # that word is an endpoint of the fact's own
+            # relation (the fact is ABOUT it) or the structure
+            # match is overwhelming. "morning" carried a bakery
+            # fact into tea evidence; "waste" carried an
+            # electricity fact into hostel evidence.
+            _strong_overlap = {
+                w for w in task_overlap
+                if w not in _GENERIC_DOMAIN}
+            _endpoint = {
+                str(f.get("subject") or ""),
+                str(f.get("object") or "")}
+            _relevant_case = (
+                len(_strong_overlap) >= 2
+                or bool(_strong_overlap & _endpoint)
+                or score >= 4.5)
+            if score >= 2.0 and _relevant_case:
                 from generation import whole_clause as _wc
                 cases.append({
                     "fact_id": f["id"],
@@ -184,12 +217,27 @@ def build_evidence(store, task, words, root, associations, rels,
             break
     _src_tier = {"relation": 0, "request-relation": 1,
                  "book-relation": 2}
+    # Actionable mechanism arrows first; trivial definitional
+    # rows (channel used-for swim, toilet used-for waste,
+    # mineral is-for health) are demoted below every arrow
+    # that connects the task domain to a lever or outcome,
+    # and dropped once enough actionable evidence exists.
+    _domain_b = deep_mind._domain_words(words, root, limit=8)
+    for _b in book:
+        _b["actionability"] = round(_arrow_actionability(
+            _b["a"], _b["rel"], _b["b"], _domain_b,
+            neighbour_words, root,
+            source=_b["source"],
+            corroborated=_b["corroborated"]), 2)
     book.sort(key=lambda b: (
+        -b["actionability"],
         -len(b["task_overlap"]),
         _src_tier.get(b["source"], 2),
         not b["corroborated"],
         -(b["weight"] or 0)))
-    book = book[:8]
+    _actionable = [b for b in book if b["actionability"] > 0]
+    book = (_actionable[:8] if len(_actionable) >= 3
+            else book[:8])
     for _b in book:
         _b.pop("task_overlap", None)
     # cross-domain analogies: same relation shape, other subjects
@@ -454,6 +502,171 @@ def _verbalise_arrow(a, rel, b):
     different evidence reads differently, not one frame."""
     frame = _REL_VERB.get(rel, "{a} connects to {b}")
     return frame.format(a=a, b=b)
+
+# Relations that name a lever, a blocker or a prerequisite:
+# acting on one endpoint moves the other. Definitional
+# relations (used-for/part/isa/location/has) only say what a
+# thing IS; headlining them produced live nonsense ideas
+# ("channel is for swim", "toilet is for waste", "mineral is
+# for health; wheat is for flour").
+_ACTION_RELS = {"cause": 2.0, "causes": 2.0, "blocked-by": 2.6,
+                "requires": 2.6, "intervention": 2.8,
+                "solves": 2.8, "prevents": 2.6,
+                "created-by": 1.2}
+_GENERIC_END = {"people", "person", "thing", "things", "stuff",
+                "someone", "something", "others", "human",
+                "humans", "live", "life", "world", "way",
+                "time", "day", "part", "kind", "place"}
+
+def _forms(w):
+    w = str(w or "").lower()
+    return {w, w + "s", w.rstrip("s")}
+
+def _arrow_actionability(a, rel, b, domain, grounded=(),
+                         root=None, source="", corroborated=False):
+    """Score an arrow as idea material for THIS task.
+
+    >0 only when the relation connects a task-domain word to
+    a lever/outcome somebody could act on. Trivial
+    definitional arrows score <=0 unless the far end is an
+    action the task itself asks for (a tool used-for the
+    goal verb), which earns a low supporting score. Generic
+    endpoints (person wants fair, people used-for talk) never
+    headline. Uncorroborated book arrows need both ends
+    anchored (domain or grounded neighbour): cooks-->hostel
+    and waste-->toilet are corpus noise, not mechanisms."""
+    a, b, rel = str(a or "").lower(), str(b or "").lower(), \
+        str(rel or "").lower()
+    if not a or not b or deep_mind.same_variant(a, b):
+        return -1.0
+    dom = set()
+    for w in domain or ():
+        dom |= _forms(w)
+    grd = set()
+    for w in grounded or ():
+        grd |= _forms(w)
+    a_dom, b_dom = a in dom, b in dom
+    if not (a_dom or b_dom):
+        return -1.0
+    a_grd, b_grd = a in grd, b in grd
+    generic = a in _GENERIC_END or b in _GENERIC_END
+    root = root or {}
+    goal_verb = str(root.get("action") or "")
+    obj = str(root.get("object") or "")
+    if rel in ("used-for", "capable", "desires", "causes-desire",
+               "goal"):
+        # definitional unless it creates an action: the far
+        # end is the task's own goal verb / a gerund action
+        # and the near end is a domain tool or actor
+        action_end = b if rel != "desires" else b
+        if a_dom and not generic and (
+                action_end == goal_verb
+                or action_end.endswith("ing")
+                and action_end.rstrip("ing") in
+                {goal_verb, goal_verb.rstrip("e")}):
+            return 0.6
+        if rel in ("desires", "causes-desire", "goal") \
+                and a_dom and b_dom and not generic:
+            return 0.4  # named actor wants named outcome
+        return -1.0
+    if rel not in _ACTION_RELS:
+        return -1.0  # part/isa/location/has/property/...
+    if generic:
+        return -1.0
+    score = _ACTION_RELS[rel]
+    score += 1.2 * (a_dom + b_dom)
+    score += 0.8 * (a_grd + b_grd)
+    if obj and obj in (a, b):
+        score += 0.8  # touches the thing to be moved
+    if source in ("book-relation", "book") and not corroborated:
+        # corpus-only mechanism: both ends must be anchored
+        # in this task, else it is a stray clique arrow
+        if not ((a_dom or a_grd) and (b_dom or b_grd)):
+            return -0.5
+        score -= 0.7
+    elif source == "request-relation":
+        score -= 0.2
+    return score
+
+# Episode polarity/connective reading: an episode is a lever
+# (somebody did something and it worked), a problem (a cause
+# is named), or both. Synthesis composes the intervention
+# from those roles instead of narrating two moments inside a
+# fixed frame.
+_NEG_STEMS = ("ran out", "run out", "lose", "loses", "lost",
+              "forget", "waste", "late", "strict", "fear",
+              "confus", "miss", "leak", "bunch", "stale",
+              "empty", "fall", "leave", "skip", "throw",
+              "unsold", "cannot", "fail", "break", "queue",
+              "wait long", "no cold", "no storage", "quiet",
+              "rises", "rise in", "goes stale", "throw away",
+              "repeats the same", "only in the final")
+_POS_STEMS = ("help", "cut", "return", "grow", "remember",
+              "count", "order", "space", "keep", "share",
+              "understand", "finish", "borrow", "display",
+              "recommend", "stitch", "confirm", "switch",
+              "greet", "solve", "survive", "rotate", "sell",
+              "buy", "show", "learn", "practice", "check",
+              "track", "early", "fair", "warm", "welcome")
+_CONNECTIVES = ("because", "so that", "instead of", "when",
+                "before", "after", "without", "while", "so")
+
+def _episode_parts(clause):
+    """Split an episode clause at its first connective into
+    (main, connective, subordinate). No connective -> plain."""
+    import re as _re_p
+    low = (clause or "").lower()
+    best = None
+    for conn in _CONNECTIVES:
+        m = _re_p.search(r"\b" + _re_p.escape(conn) + r"\b", low)
+        if m and m.start() > 8 and (best is None
+                                    or m.start() < best[0]):
+            best = (m.start(), m.end(), conn)
+    if not best:
+        return clause.strip(), "", ""
+    start, end, conn = best
+    return (clause[:start].strip(" ,;"), conn,
+            clause[end:].strip(" ,;"))
+
+def _episode_role(clause):
+    """'lever', 'problem' or 'plain' from polarity stems in
+    the main clause first, then the whole clause."""
+    main, conn, sub = _episode_parts(clause)
+    def pol(text):
+        low = " " + (text or "").lower() + " "
+        neg = sum(1 for s in _NEG_STEMS if s in low)
+        pos = sum(1 for s in _POS_STEMS if s in low)
+        return pos, neg
+    pos, neg = pol(main)
+    if pos == neg:
+        pos, neg = pol(clause)
+    if neg > pos:
+        return "problem"
+    if pos > neg:
+        return "lever"
+    return "plain"
+
+_SKELETON_META = ("memory:", "lived:", "with no wall",
+                  "borrow idle", "design rule", "measured pass",
+                  "serving care", "object:", "idle capacity",
+                  "beside '", "points at '", "owning past",
+                  "ignoring idle", "carried into")
+
+def _skeleton_headline_ok(text, domain):
+    """A skeleton may headline only when its own substantive
+    text is an intervention on >=2 domain words, not meta
+    narration about memory/constraints quoting the task."""
+    import re as _re_k
+    low = (text or "").lower()
+    if any(m in low for m in _SKELETON_META):
+        return False
+    sub = _re_k.sub(
+        r"'(?:[a-z][a-z\-]*)'(?:\s*,\s*'[a-z][a-z\-]*')*"
+        r"(?:\s+and\s+'[a-z][a-z\-]*')?", " ", low)
+    hits = [w for w in domain if w not in _GENERIC_DOMAIN
+            and _re_k.search(r"\b" + _re_k.escape(w) + r"s?\b",
+                             sub)]
+    return len(hits) >= 2 and _quoted_memory_ok(text, domain)
 
 def _synthesise_idea(words, root, memories, evidence,
                      headline_rels, skeletons, grounded_neighbours,
