@@ -405,10 +405,7 @@ def activated_memories(store, task, words, act, limit=3,
             "when": time.strftime("%Y-%m-%d", time.gmtime(e["ts"])),
             "why_lit": _why_lit(direct, matched, act, e, score),
             "strength": round(min(1.0, score / 3), 3),
-            "confidence": _conf,
-            "source_tier": ("request" if e["source"]
-                            in REQUEST_SOURCES else "lived"),
-            "connection": _conn})
+            "confidence": _conf})
         if len(out) >= limit:
             break
     return out
@@ -717,13 +714,13 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                 [rel], [rel["a"], rel["b"]],
                 subject=[rel["a"]], target=[rel["b"]])
             _conf = round(_g["confidence"] * _kind_factor
-                          * (0.75 + 0.25 * min(1.0, strength)), 3)
+                          * (0.75 + 0.25 * min(1.0, strength)), 2)
             _tier = rel_source(rel)
             _conn = [rel["a"], rel["b"]]
             _versions = _g["belief_versions"]
         else:
             _conf = round(min(0.45, (0.16 + 0.3 * min(
-                1.0, strength)) * _kind_factor), 3)
+                1.0, strength)) * _kind_factor), 2)
             _tier = "co-activation"
             _conn = ([anchor, word] if anchor
                      and _token_in(why, anchor)
@@ -732,11 +729,16 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         out.append({
             "word": word, "field": field,
             "strength": round(min(1.0, strength), 3),
-            "relation": (f"{rel['a']} --{rel['rel']}--> {rel['b']}"
+            "relation": ((f"book: {rel['a']} --{rel['rel']}--> "
+                          f"{rel['b']}" if _tier
+                          == "book-relation" else
+                          f"asker: {rel['a']} --{rel['rel']}--> "
+                          f"{rel['b']}" if _tier
+                          == "request-relation" else
+                          f"{rel['a']} --{rel['rel']}--> {rel['b']}")
                          if rel else "co-activation"),
             "why": _clip(why, 240),
-            "confidence": _conf, "source_tier": _tier,
-            "connection": _conn,
+            "confidence": _conf,
             **({"belief_versions": _versions} if _versions
                else {}),
             **({"why_kind": kind} if kind else {}),
@@ -2360,9 +2362,20 @@ def _usable_rels(w, rels, task_words=()):
     quoted as 'lived' -- both dishonest. Vague types are not
     structure at all (see VAGUE_RELS)."""
     out, seen = [], set()
+    def _weakened(r):
+        # a belief revised down from a stronger version ranks
+        # below an unweakened peer of the same tier/specificity;
+        # its history stays on the row (belief_versions), it
+        # just no longer leads as if nothing argued with it
+        cur = float(r.get("weight") or 0)
+        olds = [v["strength"] for v in belief_versions(r)
+                if isinstance(v.get("strength"), (int, float))]
+        return max((1.0 - cur / old for old in olds
+                    if old > cur), default=0.0)
     for r in sorted(rels or [], key=lambda r: (
             _REL_TIER[rel_source(r)],
             REL_SPECIFICITY.get(r.get("rel"), 6),
+            bool(r.get("inferred")), _weakened(r),
             -float(r.get("weight") or 0))):
         a, rel, b = r.get("a"), r.get("rel"), r.get("b")
         if w not in (a, b) or (a, rel, b) in seen:
@@ -4057,7 +4070,7 @@ def idea_skeletons(task, words, root, associations, memories,
             if _assoc.get("why_kind") == "distant" \
                     and not _assoc.get("anchor"):
                 conf = round(conf * 0.75, 3)
-            sk["evidence"] = (f"{sk['arrow_a']} "
+            sk["_evidence"] = (f"{sk['arrow_a']} "
                               f"--{sk['arrow_rel']}--> "
                               f"{sk['arrow_b']}")
             sk["connection"] = [sk["arrow_a"], sk["arrow_b"]]
@@ -4072,16 +4085,16 @@ def idea_skeletons(task, words, root, associations, memories,
             if src == "memory":
                 conf = round(min(0.78, 0.52 + 0.2 * float(
                     _assoc.get("strength") or 0)), 3)
-                sk["evidence"] = _clip(sk["mechanism"], 160)
+                sk["_evidence"] = _clip(sk["mechanism"], 160)
             else:  # field-prior: a search label, not evidence
                 conf = round(min(0.35, 0.2 + 0.15 * float(
                     _assoc.get("strength") or 0)), 3)
                 _dom0 = _domain[0] if _domain else _w
-                sk["evidence"] = (f"no typed arrow held "
+                sk["_evidence"] = (f"no typed arrow held "
                                   f"joining {_w} to {_dom0}")
             sk["connection"] = [c for c in (
                 (_domain[0] if _domain else None), _w)
-                if c and _token_in(sk["evidence"], c)] or [_w]
+                if c and _token_in(sk["_evidence"], c)] or [_w]
             sk["groundedness"] = {"relevance": round(
                 conf, 3), "source_mix": {src: 1},
                 "reaches_target": False}
@@ -4094,20 +4107,20 @@ def idea_skeletons(task, words, root, associations, memories,
                              + (0.08 if src == "failure-memory"
                                 else 0.0)), 3) if _causes else 0.2
             _worst = _causes[0] if _causes else {}
-            sk["evidence"] = (_worst.get("evidence")
+            sk["_evidence"] = (_worst.get("evidence")
                               or _clip(_worst.get("cause")
                                        or sk["mechanism"], 160))
             _m = re.match(r"(.+?) --(.+?)--> (.+)",
-                          sk["evidence"])
+                          sk["_evidence"])
             sk["connection"] = ([_m.group(1), _m.group(3)]
                                 if _m else [c for c in _domain
                                             if _token_in(
-                                                sk["evidence"],
+                                                sk["_evidence"],
                                                 c)][:2]
                                 or [c for c in (
                                     list(_domain) + list(words)
                                     + constraint.split())
-                                    if _token_in(sk["evidence"],
+                                    if _token_in(sk["_evidence"],
                                                  c)][:2]
                                 or list(words[:1]))
             sk["groundedness"] = {
@@ -4124,12 +4137,12 @@ def idea_skeletons(task, words, root, associations, memories,
                     "request-relation": 0.55,
                     "book-relation": 0.52,
                     "association": 0.42}.get(src, 0.3)
-            sk["evidence"] = (sk.get("grounding_evidence")
+            sk["_evidence"] = (sk.get("grounding_evidence")
                               or _clip(sk["mechanism"], 160))
             sk["connection"] = [c for c in (
                 list(sk.get("provenance_words") or [])
                 + list(_domain))
-                if _token_in(sk["evidence"], c)][:2] \
+                if _token_in(sk["_evidence"], c)][:2] \
                 or list(words[:1])
             sk["groundedness"] = {"relevance": conf,
                                   "source_mix": {src: 1},
@@ -4143,18 +4156,21 @@ def idea_skeletons(task, words, root, associations, memories,
             if src == "field-prior+field-prior":
                 conf = min(conf, 0.32)
             _pair = list(sk.get("provenance_words") or [])[-2:]
-            sk["evidence"] = _clip(
+            sk["_evidence"] = _clip(
                 " with ".join(_pair) + ": " + sk["mechanism"]
                 if len(_pair) == 2 else sk["mechanism"], 180)
             sk["connection"] = [c for c in _pair
-                                if _token_in(sk["evidence"],
+                                if _token_in(sk["_evidence"],
                                              c)] or _pair[:1]
             sk["groundedness"] = {"relevance": round(
                 min(1.0, _rank / 3), 3),
                 "source_mix": {src: 1},
                 "reaches_target": conf >= 0.45}
-        sk["confidence"] = conf
-        sk["abstain"] = conf < 0.45
+        sk["groundedness"]["evidence"] = sk.pop("_evidence", "")
+        sk["groundedness"]["connection"] = sk.pop(
+            "connection", [])
+        sk["groundedness"]["abstain"] = conf < 0.45
+        sk["confidence"] = round(conf, 2)
         if versions:
             sk["belief_versions"] = versions
     # feelings steer ranking: a safety-hungry mind favours removing
