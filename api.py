@@ -1,9 +1,9 @@
 """FastAPI door: any agent connects here and gets a mind.
 Routes backward compatible; payloads may gain fields."""
-import hmac, os, secrets, threading, time
+import hmac, json, os, secrets, threading, time
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field
 from config import APP_NAME, APP_TAGLINE, VERSION, BUILD, DB_PATH as _DB
@@ -13,7 +13,7 @@ from character import CHARACTERS
 from senses import run_sense, SENSES
 from dashboard import dashboard_html
 from agent_gateway import Gateway, log_page
-from task_engine import think_task_fast
+from task_engine import think_task_fast, detect_language
 from persistence import restore, save as _snap_save, start_autosave
 
 restore(_DB)
@@ -47,11 +47,19 @@ app.add_middleware(GZipMiddleware, minimum_size=1024)
 # owner sets JAGMIND_REQUIRE_KEY=1, but a presented wrong key is
 # always rejected, and owner-gated memory routes enforce
 # OWNER_KEY (constant-time, header or legacy ?key=) whenever set.
-# Memory-bearing routes are ALL owner-gated, not just /episodes:
-# /recall, /tasks and /agent/log quote lived episodes and agent
-# exchanges verbatim, and /agent/result job ids are sequential,
-# so any of them left open leaks the mind's memory to anyone who
-# knows the URL even after the owner sets OWNER_KEY.
+# Gate contract (Mission V2): ONLY memory-bearing routes are
+# owner-gated when OWNER_KEY is set -- /episodes, /recall,
+# /tasks, /life-story, /agent/log, /agent/log-page,
+# /inner-speech, /agent/result, /word/{name}. They quote lived
+# episodes / agent exchanges verbatim (and /agent/result job ids
+# are sequential), so left open they leak memory to anyone who
+# knows the URL. Everything else stays public keyless even with
+# OWNER_KEY set: /status, /own-thought, /imagine, /think,
+# /sentence-chain, /sentence-dive, /feelings, /graph,
+# /graph/full, /processes, /attachment and /activation (task and
+# idea text redacted keyless; activated words are vocabulary).
+# /agent/task?wait=N returns the finished result inline, so the
+# dashboard never needs to poll gated /agent/result keyless.
 def _owner_ok(request, key=""):
     # gate semantics: no OWNER_KEY configured -> route stays open
     owner = os.environ.get("OWNER_KEY", "")
@@ -72,6 +80,73 @@ def _gate(request, key=""):
     """Memory routes: owner key required whenever OWNER_KEY set."""
     if not _owner_ok(request, key):
         raise HTTPException(401, "owner key required for memories")
+
+# --- English-only ingestion gate --------------------------------
+# The mind thinks in English only. Non-English input is rejected
+# at the API door BEFORE any observe/learn call, with the same
+# low_confidence message task_engine uses, so a Hindi task can
+# never be ingested as an episode and then merely labelled.
+# Detection: shared detect_language (Devanagari script + Roman
+# Hinglish function words) plus a generic non-Latin-script check
+# for every other script. No per-language tuning.
+def _unsupported_language(text):
+    lang = detect_language(text or "")
+    if lang != "english":
+        return lang
+    letters = [c for c in (text or "") if c.isalpha()]
+    if letters:
+        non_latin = sum(1 for c in letters if ord(c) > 0x24F)
+        if non_latin / len(letters) > 0.25:
+            return "non-english"
+    return None
+
+def _language_reject(text):
+    """(language, exact message) or None when English."""
+    lang = _unsupported_language(text)
+    if not lang:
+        return None
+    return lang, (f"unsupported language ({lang}): mind thinks "
+                  "in English only; calling agent must translate "
+                  "the task to English and retry, then translate "
+                  "the answer back")
+
+# Serialized-response cache: /graph/full is ~4MB of JSON built
+# from a 60s-cached dict, yet FastAPI re-serialised it on every
+# poll (p95 ~2.5s local). Cache the bytes for the same window;
+# gzip middleware still applies on the wire.
+_json_cache = {}
+_json_refreshing = set()
+def _cached_json(key, ttl, builder):
+    # Stale-while-revalidate: an expired entry is served as-is
+    # and rebuilt in a background thread, so no poll ever pays
+    # the rebuild (status/graph-full p95 spikes were exactly
+    # the unlucky poll after TTL expiry). First-ever build is
+    # synchronous.
+    now = time.time()
+    hit = _json_cache.get(key)
+    if hit:
+        if now - hit[0] >= ttl and key not in _json_refreshing:
+            _json_refreshing.add(key)
+            def _refresh():
+                try:
+                    body = json.dumps(
+                        builder(),
+                        separators=(",", ":")).encode()
+                    _json_cache[key] = (time.time(), body)
+                except Exception:
+                    pass
+                finally:
+                    _json_refreshing.discard(key)
+            threading.Thread(target=_refresh,
+                             daemon=True).start()
+        return Response(content=hit[1],
+                        media_type="application/json")
+    body = json.dumps(builder(),
+                      separators=(",", ":")).encode()
+    if len(_json_cache) > 16:
+        _json_cache.clear()
+    _json_cache[key] = (now, body)
+    return Response(content=body, media_type="application/json")
 
 @app.middleware("http")
 async def _security(request, call_next):
@@ -170,32 +245,34 @@ def connect(body: ConnectIn):
 
 @app.post("/observe")
 def observe(body: ObserveIn):
+    rej = _language_reject(body.text)
+    if rej:
+        lang, msg = rej
+        return {"status": "low_confidence",
+                "low_confidence_reason": msg, "language": lang,
+                "learned_words": [], "words": [],
+                "feelings": mind.feelings.express()}
     return mind.observe(body.text, person=body.person, source=body.source)
 
 @app.get("/think")
 def think(request: Request, seed: str = "", steps: int = 5, key: str = ""):
-    _gate(request, key)
     return mind.wander(seed=seed or None, steps=steps)
 
 @app.get("/own-thought")
 def own_thought(request: Request, key: str = ""):
-    _gate(request, key)
     return mind.own_thought()
 
 @app.get("/sentence-dive")
 def sentence_dive(request: Request, key: str = ""):
-    _gate(request, key)
     return mind.sentence_dive_step()
 
 @app.get("/sentence-chain")
 def sentence_chain(request: Request, key: str = ""):
-    _gate(request, key)
     t = mind.own_thought()
     return {"chain": t["chain"], "thought": t["thought"]}
 
 @app.get("/imagine")
 def imagine(request: Request, seed: str = "", key: str = ""):
-    _gate(request, key)
     return mind.imagine()
 
 @app.post("/character")
@@ -226,18 +303,13 @@ def dream():
 
 @app.get("/feelings")
 def feelings(request: Request, key: str = ""):
-    _gate(request, key)
     return {**mind.feelings.state(), "expression": mind.feelings.express()}
 
-_status_cache = {"ts": 0, "data": None}
 @app.get("/status")
 def status(request: Request, key: str = ""):
-    _gate(request, key)
-    now = time.time()
-    if _status_cache["data"] and now - _status_cache["ts"] < 5:
-        return _status_cache["data"]
-    _status_cache.update(ts=now, data=mind.status())
-    return _status_cache["data"]
+    # 5s time budget: dashboard polls reuse one build (counts
+    # themselves are 10s-cached in store.counts).
+    return _cached_json("status", 5, mind.status)
 
 @app.get("/life-story")
 def life_story(request: Request, key: str = ""):
@@ -249,7 +321,6 @@ def life_story(request: Request, key: str = ""):
 
 @app.get("/attachment")
 def attachment(request: Request, person: str = "", key: str = ""):
-    _gate(request, key)
     return {"person": person,
             "homeostasis": mind.homeo.state(),
             "note": "connection deficit steers social reflection"}
@@ -279,19 +350,18 @@ def tasks(request: Request, key: str = ""):
 
 @app.get("/processes")
 def processes_route(request: Request, key: str = ""):
-    _gate(request, key)
     from parallel import processes
     return {"processes": processes()}
 
 @app.get("/graph")
 def graph(request: Request, limit: int = 220, key: str = ""):
-    _gate(request, key)
-    return store.graph(limit=min(limit, 3000))
+    limit = max(1, min(limit, 3000))
+    return _cached_json(f"graph:{limit}", 60,
+                        lambda: store.graph(limit=limit))
 
 @app.get("/graph/full")
 def graph_full(request: Request, key: str = ""):
-    _gate(request, key)
-    return store.graph_full()
+    return _cached_json("graph:full", 60, store.graph_full)
 
 # Last task activation, for the dashboard wave: when any agent
 # gives the mind a task, the words it lit up are recorded here
@@ -317,8 +387,12 @@ def _record_activation(agent, task, result):
 
 @app.get("/activation")
 def activation(request: Request, key: str = ""):
-    _gate(request, key)
-    return _activation
+    # Public for the dashboard wave, but task/idea text is memory:
+    # keyless callers get seq/ts/agent + activated vocabulary only.
+    # The owner (presented key) still sees the full record.
+    if _owner_presented(request, key):
+        return _activation
+    return {**_activation, "task": "", "idea": ""}
 
 @app.get("/word/{name}")
 def word(request: Request, name: str, key: str = ""):
@@ -384,9 +458,30 @@ def agent_ask(body: AskIn):
     """Answer FROM the question: seeded by its words, evidence
     cited, honest low_confidence when the mind lacks knowledge.
     Never a recent sentence-stack unrelated to the question."""
+    rej = _language_reject(body.question)
+    if rej:
+        lang, msg = rej
+        return {"mind_says": msg, "status": "low_confidence",
+                "low_confidence_reason": msg, "language": lang,
+                "chain": [], "sentence_chain": [], "focus": None,
+                "focus_word": None, "depth": 0, "surprise": 0.0,
+                "connection": [], "coherence": 0.0,
+                "evidence_text": "", "evidence": {},
+                "associations": [], "problem_root": None,
+                "language_sense_task": msg,
+                "provenance_id": None,
+                "feelings": mind.feelings.express(),
+                "instruction": "Translate the question to English "
+                               "and retry; translate the answer "
+                               "back to the user language."}
     # scoped to THIS question first, before think_task observes
     # it as an episode (else the question becomes its own evidence)
     scoped = mind.ask_question(body.question)
+    try:
+        question_surprise = mind.predictor.surprise(
+            body.question)[0]
+    except Exception:
+        question_surprise = mind.last_surprise
     result = think_task_fast(mind, body.agent, body.question,
                              gateway)
     inner = result.get("inner_state") or {}
@@ -403,8 +498,16 @@ def agent_ask(body: AskIn):
     gateway.log(body.agent, "ask", "agent->mind->agent",
                 question=body.question, answer=answer,
                 meta={"status": status})
+    # Superset of the pre-7d3bb92 shape: sentence_chain /
+    # focus_word / depth / surprise restored, populated from
+    # THIS question (scoped chain; surprise from observing it
+    # inside think_task), alongside the newer chain/focus.
     return {"mind_says": answer, "status": status,
             "chain": scoped["chain"], "focus": scoped["focus"],
+            "sentence_chain": scoped["chain"],
+            "focus_word": scoped["focus"],
+            "depth": len(scoped["chain"]),
+            "surprise": question_surprise,
             "connection": scoped["connection"],
             "coherence": scoped["coherence"],
             "evidence_text": scoped["evidence"],
@@ -442,10 +545,35 @@ def agent_log(request: Request, limit: int = 100, key: str = ""):
     return {"entries": gateway.entries(max(1, min(limit, 200)))}
 
 @app.get("/agent/log-page", response_class=HTMLResponse)
-def agent_log_page():
+def agent_log_page(request: Request, key: str = ""):
+    _gate(request, key)
     return log_page(APP_NAME)
 
 _jobs = {}; _job_seq = [0]
+def _task_language_reject(agent, task):
+    """Full task shape, low_confidence, nothing ingested."""
+    rej = _language_reject(task)
+    if not rej:
+        return None
+    lang, msg = rej
+    return {"agent": agent, "task": task,
+            "status": "low_confidence", "confidence": 0.0,
+            "low_confidence_reason": msg, "language": lang,
+            "loop": {"mode": "agent_language_sense", "note": msg},
+            "activated": [], "remote_associates": [],
+            "relations": [], "new_idea": "", "candidates": [],
+            "candidate_scores": [], "provenance_id": None,
+            "learned": {"from_task": False, "new_words": []},
+            "feelings": mind.feelings.express(),
+            "inner_state": {"problem_root": None, "evidence": {},
+                            "activated_memories": [],
+                            "associations": [],
+                            "slate_quality": {},
+                            "idea_skeletons": [],
+                            "feelings_deep": {},
+                            "warnings": [msg]},
+            "language_sense_task": msg,
+            "plan": ["Translate the task to English and retry."]}
 @app.get("/agent/result")
 def agent_result(request: Request, job: int = 0, key: str = ""):
     # Job ids are sequential and results quote the task verbatim:
@@ -465,6 +593,11 @@ def agent_task_get(agent: str = "agent", task: str = "", wait: int = 0):
         return {"error": "task query parameter required",
                 "example": "/agent/task?agent=Sarvam&task=your+task+here&wait=20"}
     _job_seq[0] += 1; job_id = _job_seq[0]
+    rejected = _task_language_reject(agent, task)
+    if rejected is not None:
+        rejected["job"] = job_id
+        _jobs[job_id] = rejected
+        return rejected
     _jobs[job_id] = {"job": job_id, "status": "thinking", "agent": agent,
                      "task": task, "feelings": mind.feelings.express(),
                      "poll": f"/agent/result?job={job_id}"}
@@ -507,6 +640,9 @@ def agent_report_get(agent: str = "agent", power: str = "",
 
 @app.post("/agent/task")
 def agent_task(body: AgentTaskIn):
+    rejected = _task_language_reject(body.agent, body.task)
+    if rejected is not None:
+        return rejected
     result = think_task_fast(mind, body.agent, body.task, gateway)
     _record_activation(body.agent, body.task, result)
     _snap_save(store.db_path)
