@@ -122,6 +122,10 @@ def build_evidence(store, task, words, root, associations, rels):
                     if r in _ANA][:3]:
             for r in store.analogy_relations(
                     rel, word_set, limit=4):
+                # tautology/variant analogies teach nothing:
+                # entertain--requires-->entertaining headed live
+                if deep_mind.same_variant(r["a"], r["b"]):
+                    continue
                 analogies.append({
                     "case": f"{r['a']} --{rel}--> {r['b']}",
                     "maps_to": (f"a task concept --{rel}--> ? "

@@ -301,8 +301,9 @@ class Mind:
                        +0.3*len([n for n in nbs if n.get("lived")])
                        +0.05*min(10,len(nbs))-i*0.01
                        +(1.2 if is_concept(w) else -1.2)
-                       -(1.5 if w in {"way","thing","stuff","make",
-                           "find","get","good","bad","best","help"}
+                       -(4.0 if w in {"way","thing","stuff","make",
+                           "find","get","good","bad","best","help",
+                           "grow","move","use","using","work"}
                          else 0))
                 cand=(score,w,gw,node,nbs)
             if best is None or cand[0]>best[0]: best=cand
