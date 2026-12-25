@@ -420,6 +420,19 @@ _REL_VERB = {
     "part-of": "{a} is part of {b}", "isa": "{a} is a {b}",
     "created-by": "{b} makes {a}", "has": "{a} has {b}",
     "intervention": "{a} moves {b}",
+    # book-corpus relation types an ask chain can walk; each
+    # clause is built from the row's own type, so a property
+    # step never reads like a cause step
+    "property": "{a} is {b}", "related": "{a} is linked with {b}",
+    "similar": "{a} is like {b}", "kind": "{a} is a kind of {b}",
+    "part": "{a} is part of {b}",
+    "has-part": "{a} has {b} as a part",
+    "opposite": "{a} is the opposite of {b}",
+    "goal": "{a} aims at {b}",
+    "causes-desire": "{a} creates a want for {b}",
+    "subevent": "{a} includes {b}", "entails": "{a} brings {b}",
+    "receives": "{a} receives {b}", "near": "{a} is near {b}",
+    "manner": "{a} follows a {b} pattern",
 }
 
 # Bridge words that appear in every domain's episodes: sharing
@@ -1776,21 +1789,27 @@ def think_task_fast(mind, agent, task, gateway=None):
 def ask_question(mind, question):
     """Scoped ask with a grounded multi-hop explanation.
 
-    The answer is composed from evidence ranked by THIS
-    question: lived episodes sharing at least two question
-    concepts (a single generic bridge word -- "read" lit a
-    python episode for a goalkeeper question -- is contact,
-    not an answer), typed relations joining question concepts,
-    and the mechanism clause inside the top episode. mind_says
-    names the question word, the relationship/mechanism, and
-    the evidence hops focus -> mechanism -> target. No such
-    evidence -> honest low_confidence naming what is missing,
-    with no random evidence rows. Book-only paths are labelled
-    book knowledge, never lived experience. English gate first;
-    old ask fields populated from this question as a superset.
+    Evidence is ranked by THIS question, in provenance order:
+    lived episodes sharing at least two question concepts (a
+    single generic bridge word is contact, not an answer) win
+    first; when no lived episode joins the concepts, a typed
+    relation chain walked from the focus concept through the
+    corpus -- concept -> mechanism -> concept, up to three
+    hops, ending on another question concept or on a named
+    mechanism -- counts as a grounded book explanation and
+    answers done, labelled book knowledge, never lived
+    experience. A chain of only vague links (related/similar
+    company-keeping), a sibling-transfer detour, or no chain
+    at all is honest low_confidence naming what is missing,
+    with no random evidence rows: every row returned shares a
+    question concept or a chain neighbour. Focus is the
+    central noun concept of the question, not its verb frame
+    (see/visit/protect) and not a generic hub (body/food).
+    English gate first; old ask fields are a superset.
     """
     import re as _re_q
     from generation import whole_clause
+    from meaning import base_forms
     lang = detect_language(question)
     _qwords = ("why", "how", "what", "when", "where", "who",
                "which", "can", "could", "does", "do", "is", "are")
@@ -1806,7 +1825,7 @@ def ask_question(mind, question):
                 "connection": [], "evidence": "",
                 "evidence_ranked": [], "analogies": [],
                 "relationship": None, "mechanism": "",
-                "hops": [], "coherence": 0.0,
+                "hops": [], "coherence": 0.0, "source": None,
                 "silent": True, "content_words": []}
     from predict import STOP
     content = []
@@ -1826,45 +1845,83 @@ def ask_question(mind, question):
                 "connection": [], "evidence": "",
                 "evidence_ranked": [], "analogies": [],
                 "relationship": None, "mechanism": "",
-                "hops": [], "coherence": 0.0,
+                "hops": [], "coherence": 0.0, "source": None,
                 "silent": True, "content_words": []}
     store = mind.store
     from meaning import FIELD_LEXICON
     task_fields = {FIELD_LEXICON[w] for w in content
                    if w in FIELD_LEXICON}
 
-    def forms(w):
-        return {w, w + "s", w.rstrip("s"),
-                w[:-2] if w.endswith("es") else w}
+    def variants(w):
+        vs = {w, w + "s"} | set(base_forms(w))
+        if len(w) > 4 and w.endswith("ves"):
+            vs.update((w[:-3] + "f", w[:-3] + "fe"))
+        if w.endswith("men"):
+            vs.add(w[:-3] + "man")
+        return vs
+
+    _canon_cache = {}
+
+    def canon(w):
+        """The spelling of this concept the graph actually
+        wired: ellipses->ellipse, bees->bee, flowers->flower
+        (the plural shell carries almost no typed arrows)."""
+        if w not in _canon_cache:
+            cands = [v for v in variants(w) if store.node(v)]
+            if not cands:
+                _canon_cache[w] = (w, None)
+            else:
+                degs = store.relation_degrees(cands)
+                best = max(cands, key=lambda v: (
+                    degs.get(v, 0), v == w, -len(v)))
+                _canon_cache[w] = (best, store.node(best))
+        return _canon_cache[w]
 
     def overlap_words(text):
         toks = set(_re_q.findall(r"[a-z]+", (text or "").lower()))
-        return [w for w in content if forms(w) & toks]
+        return [w for w in content if variants(w) & toks]
 
-    def node_of(w):
-        n = store.node(w)
-        if n:
-            return w, n
-        for v in (w.rstrip("s"), w + "s"):
-            n = store.node(v)
-            if n:
-                return v, n
-        return w, None
-
-    # focus is a thing the question is about, not its verb frame:
-    # "how do goalkeepers read..." focuses goalkeepers, and the
-    # evidence score below can then honestly find nothing held
+    # focus is a thing the question is about, not its verb
+    # frame: "how do vaccines protect the body" focuses
+    # vaccines, "why do we see lightning" focuses lightning.
+    # Non-noun content (move/need/attract/breathe) is frame;
+    # phenomenon words with a noun sense (fly/melt/rise) stay
+    # available as the target the chain must reach.
     _framing = {"way", "thing", "stuff", "make", "find", "get",
                 "good", "bad", "best", "help", "helps", "grow",
                 "move", "use", "using", "work", "connected",
                 "relate", "relates", "read", "leave", "return",
                 "prefer", "remember", "learn", "improve", "lose",
                 "block", "cause", "causes", "meet", "keep",
-                "come", "coming", "back", "daily", "regular"}
+                "come", "coming", "back", "daily", "regular",
+                "see", "look", "watch", "hear", "feel", "need",
+                "visit", "protect", "attract", "change"}
     _pool_words = [w for w in content
                    if w not in _framing
                    and w not in deep_mind.VERBS
-                   and w not in deep_mind.ADJ] or content
+                   and w not in deep_mind.ADJ
+                   and is_concept(w)] or content
+    _grounded_pool = [w for w in _pool_words
+                      if canon(w)[1]
+                      and canon(w)[1].get("field") not in
+                      ("junk", "name", "chunk")]
+    if _grounded_pool:
+        _pool_words = _grounded_pool
+
+    # how much of the question is real English the mind can
+    # place at all: nonsense words are neither nodes nor known
+    # verb/adjective frame, and a mostly-nonsense question
+    # must stay honest even if one word happens to exist
+    try:
+        from pos_lexicon import NON_NOUN as _NON_NOUN
+    except Exception:
+        _NON_NOUN = set()
+    _recognised = [w for w in content
+                   if canon(w)[1] or w in _framing
+                   or w in deep_mind.VERBS or w in deep_mind.ADJ
+                   or w in _NON_NOUN
+                   or base_forms(w) & _NON_NOUN]
+    recognised_ratio = len(_recognised) / max(1, len(content))
 
     def episodes_for(query, limit=8):
         try:
@@ -1897,15 +1954,22 @@ def ask_question(mind, question):
             cand_eps.append((len(ov), e, ov))
     cand_eps.sort(key=lambda x: -x[0])
 
+    _hub_degrees = store.degrees(
+        [canon(w)[0] for w in _pool_words])
     best = None
     for i, w in enumerate(content):
         if w not in _pool_words:
             continue
-        gw, node = node_of(w)
+        gw, node = canon(w)
         ep_hits = sum(1 for _n, _e, ov in cand_eps if w in ov)
+        # subject position and hub penalty: the central noun
+        # is usually named first and is specific; body/food/
+        # sun keep company with everything and explain nothing
+        place = max(0.0, 1.9 - 0.5 * i)
+        hub = 0.02 * min(40, _hub_degrees.get(gw, 0))
         if not node or node.get("field") in ("junk", "name",
                                              "chunk"):
-            score = 2.0 * ep_hits + 0.1 - i * 0.01
+            score = 2.0 * ep_hits + place - 1.5
             nbs = []
         else:
             nbs = [n for n in store.neighbours(gw, limit=24)
@@ -1917,14 +1981,15 @@ def ask_question(mind, question):
                                          n.get("field",
                                                "general")),
                        task_fields)]
-            score = (2.0 * ep_hits
+            score = (2.0 * ep_hits + place - hub
                      + 1.5 * min(3, node.get("lived_support") or 0)
                      + 1.0 * len([n for n in nbs
                                   if n["name"] in content])
                      + 0.3 * len([n for n in nbs
                                   if n.get("lived")])
-                     + 0.05 * min(10, len(nbs)) - i * 0.01
-                     + (1.2 if is_concept(w) else -1.2))
+                     + 0.05 * min(10, len(nbs))
+                     + (1.2 if is_concept(w) else -1.2)
+                     - (0.8 if w in _GENERIC_DOMAIN else 0.0))
         cand = (score, w, gw, node, nbs)
         if best is None or cand[0] > best[0]:
             best = cand
@@ -1937,44 +2002,613 @@ def ask_question(mind, question):
     # by the evidence itself
     target = None
     for w in content:
-        if w == focus or w in _framing \
-                or w in _GENERIC_DOMAIN \
-                or w in deep_mind.VERBS or w in deep_mind.ADJ:
+        if w == focus or w not in _pool_words:
             continue
         joined = sum(1 for _n, _e, ov in eps
                      if w in ov and focus in ov)
         if joined and (target is None or joined > target[1]):
             target = (w, joined)
     target = target[0] if target else next(
-        (w for w in content if w != focus
-         and w not in _framing), focus)
+        (w for w in _pool_words if w != focus), focus)
 
+    # ---- typed relation chain through the corpus ----------
+    # How much mechanism a relation type specifies. Vague
+    # company-keeping (related/similar) may carry a chain
+    # between specific steps but can never be the whole
+    # explanation; context/derived are labels, not links.
+    _RELQ = {"cause": 3.0, "causes": 3.0, "intervention": 3.0,
+             "prevents": 2.8, "requires": 2.8,
+             "used-for": 2.6, "created-by": 2.6,
+             "causes-desire": 2.6, "blocked-by": 2.6,
+             "capable": 2.4, "desires": 2.4, "goal": 2.4,
+             "entails": 2.4, "subevent": 2.2, "has": 2.1,
+             "has-part": 2.0, "part": 1.9, "part-of": 1.9,
+             "receives": 1.8, "property": 1.7,
+             "location": 1.3, "isa": 1.1, "near": 1.0,
+             "kind": 0.9, "manner": 0.8, "related": 0.7,
+             "similar": 0.6,
+             "opposite": 0.8}  # an antonym step is no mechanism
+    _VAGUE = {"related", "similar", "manner", "kind", "opposite"}
+    _qcanon = {}
+    for w in _pool_words:
+        gw, node = canon(w)
+        if node and gw not in _qcanon:
+            _qcanon[gw] = w
+    _nb_sets = {}
+    for gw in _qcanon:
+        try:
+            _nb_sets[gw] = {n["name"] for n in
+                            store.neighbours_light(gw, limit=40)}
+        except Exception:
+            _nb_sets[gw] = set()
+    _node_cache = {}
+    _degree_cache = {}
+
+    def degrees_of(names):
+        missing = [n for n in names if n not in _degree_cache]
+        if missing:
+            _degree_cache.update(store.degrees(missing))
+            for n in missing:
+                _degree_cache.setdefault(n, 0)
+        return {n: _degree_cache[n] for n in names}
+
+    def node_field(name):
+        if name not in _node_cache:
+            n = store.node(name)
+            _node_cache[name] = (n or {}).get("field")
+        return _node_cache[name]
+
+    def chain_score(rows, nodes):
+        """Whole-chain quality from this moment's evidence:
+        specific steps earn, extra hops and generic-hub
+        intermediates cost, an intermediate the question
+        concepts already keep company with (edge graph)
+        corroborates. Detours cost: a V at the intermediate
+        (cats desires play, dogs desires sleep; alcohol
+        causes sleep and amnesia) is sibling transfer or a
+        confounder, not a mechanism running through it;
+        walking parent->child down an isa arrow narrows to a
+        subclass example; a specific arrow walked backwards
+        is weaker than one running with the chain."""
+        score = sum(_RELQ[r["rel"]] * (0.55 + 0.45 * min(
+            1.0, r.get("weight") or 0.0)) for r in rows)
+        score -= 0.85 * (len(rows) - 1)
+        if any(_RELQ[r["rel"]] >= 2.0 for r in rows):
+            score += 0.5
+        if all(r["rel"] in _VAGUE for r in rows):
+            score -= 1.2
+        if len(rows) == 1 and rows[0]["rel"] not in _VAGUE:
+            score += 0.4
+        mids = nodes[1:-1]
+        if mids:
+            degs = degrees_of(mids)
+            for m in mids:
+                if any(m in s for s in _nb_sets.values()):
+                    score += 0.6
+                if node_field(m) in task_fields:
+                    score += 0.25
+                score -= 0.01 * min(40, degs.get(m, 0))
+                if m in _GENERIC_DOMAIN:
+                    score -= 0.8
+        for r, frm in zip(rows, nodes):
+            if r["a"] != frm and _RELQ[r["rel"]] >= 2.0:
+                score -= 0.9  # specific arrow walked backwards
+            if r["rel"] in ("isa", "kind") and r["b"] == frm:
+                score -= 0.9  # parent -> subclass detour
+            if r["rel"] == "opposite":
+                score -= 0.7
+        # a specific first step running out of the focus
+        # itself (sleep includes dream, moon linked with
+        # earth) is the chain starting inside the question
+        if rows[0]["a"] == nodes[0] \
+                and _RELQ[rows[0]["rel"]] >= 1.9:
+            score += 0.6
+        # arrival by becoming: embryo isa plant is how a seed
+        # reaches plants, not a label stuck on afterwards;
+        # arrival by vague company (shade linked with
+        # sunlight) is the chain only technically arriving
+        if rows[-1]["rel"] in ("isa", "kind") \
+                and rows[-1]["a"] == nodes[-2]:
+            score += 0.6
+        if len(rows) >= 2 and rows[-1]["rel"] in _VAGUE:
+            score -= 0.5
+        # the question word asks for a kind of step: how
+        # wants capability/means, why wants cause/wanting,
+        # what wants kind/property/composition
+        _qrel = {"how": {"capable", "used-for", "requires"},
+                 "why": {"cause", "causes", "desires", "goal",
+                         "causes-desire"},
+                 "what": {"isa", "property", "has", "kind"}}
+        if any(r["rel"] in _qrel.get(qword, ()) for r in rows):
+            score += 0.5
+        for r1, r2, mid in zip(rows, rows[1:], nodes[1:]):
+            # both steps specific: a constituent link into
+            # the intermediate (leaf related plant, leaf is
+            # for photosynthesis) is mechanism structure,
+            # not a V detour
+            if min(_RELQ[r1["rel"]], _RELQ[r2["rel"]]) >= 1.9:
+                v_in = r1["b"] == mid and r2["b"] == mid
+                v_out = r1["a"] == mid and r2["a"] == mid
+                if v_in or v_out:
+                    score -= 1.2
+                    if v_out and r1["rel"] in (
+                            "cause", "causes", "causes-desire"):
+                        # the intermediate causes the focus
+                        # and the next thing: a confounder
+                        # (alcohol -> sleep, alcohol ->
+                        # amnesia), not sleep's mechanism
+                        score -= 0.8
+        return score
+
+    def book_chain():
+        """Best typed chain out of the focus concept.
+
+        Returns (kind, rows, nodes, score) where kind is
+        "between" (ends on another question concept) or
+        "mechanism" (focus -> mechanism -> concept, the
+        mechanism named, when the corpus holds no chain to
+        the other concept), or None when nothing held clears
+        the bar -- the honest-unknown case."""
+        if not fnode or recognised_ratio < 0.5:
+            return None
+        between, mechanism = [], []
+        expansions = [0]
+        _qrel = {"how": {"capable", "used-for", "requires"},
+                 "why": {"cause", "causes", "desires", "goal",
+                         "causes-desire"},
+                 "what": {"isa", "property", "has", "kind"}}
+
+        def expand(node, rows, nodes, next_frontier):
+            if expansions[0] > 300:
+                return
+            expansions[0] += 1
+            hops = []
+            for r in store.typed_relations([node]):
+                if r["rel"] not in _RELQ:
+                    continue
+                other = r["b"] if r["a"] == node else r["a"]
+                if other == node or other in nodes:
+                    continue
+                # a spelling of a node already on the chain
+                # (leaf -> trees -> leaves) is a loop, and a
+                # spelling of a question concept is that
+                # concept, never an intermediate
+                if any(same_variant(other, n) for n in nodes):
+                    continue
+                if other not in _qcanon and any(
+                        same_variant(other, q) for q in _qcanon):
+                    continue
+                if other in STOP or other in _framing \
+                        or other in _GENERIC_DOMAIN:
+                    continue
+                if other not in _qcanon and not is_concept(other):
+                    continue
+                if node_field(other) in ("junk", "name", "chunk"):
+                    continue
+                # relevance-guided frontier: a hop landing on
+                # or beside another question concept, or on a
+                # concept holding a specific step of its own
+                # (leaf is for photosynthesis), is explored
+                # before a merely specific hop elsewhere; the
+                # row kept per neighbour is the one this
+                # question word asks for (bird capable fly for
+                # how, not bird desires fly)
+                _q = _RELQ[r["rel"]] * (0.55 + 0.45 * min(
+                    1.0, r.get("weight") or 0.0))
+                if r["rel"] in _qrel.get(qword, ()):
+                    _q += 0.5
+                if r["a"] == node and _RELQ[r["rel"]] >= 1.9:
+                    _q += 0.3
+                if r["a"] != node and _RELQ[r["rel"]] >= 2.0:
+                    _q -= 0.9
+                if r["rel"] in ("isa", "kind") and r["b"] == node:
+                    _q -= 0.9
+                if r["rel"] == "opposite":
+                    _q -= 0.7
+                if other in _qcanon:
+                    _q += 2.0
+                elif any(other in s for s in _nb_sets.values()):
+                    _q += 0.8
+                if len(rows) < 2 and other not in _qcanon:
+                    for r2 in store.typed_relations([other]):
+                        if r2["rel"] not in _RELQ:
+                            continue
+                        far = r2["b"] if r2["a"] == other \
+                            else r2["a"]
+                        if far in _qcanon and far != gfocus:
+                            _q += 1.2
+                            break
+                        if r2["a"] == other \
+                                and _RELQ[r2["rel"]] >= 2.0:
+                            _q += 1.0
+                            break
+                hops.append((_q, r, other))
+            hops.sort(key=lambda h: -h[0])
+            seen_other = set()
+            for _q, r, other in hops:
+                if other in seen_other:
+                    continue  # best typed row per neighbour
+                seen_other.add(other)
+                if len(seen_other) > 18:
+                    break
+                nrows, nnodes = rows + [r], nodes + [other]
+                if other in _qcanon and other != gfocus:
+                    between.append((chain_score(nrows, nnodes),
+                                    nrows, nnodes))
+                    continue
+                if len(nrows) == 2 or (
+                        len(nrows) == 1
+                        and (_RELQ[r["rel"]] >= 2.0
+                             or (qword == "what" and r["rel"] in
+                                 ("isa", "kind", "property")))):
+                    mechanism.append((chain_score(nrows, nnodes),
+                                      nrows, nnodes))
+                next_frontier.append((other, nrows, nnodes))
+
+        _between_bar = {1: 1.15, 2: 1.5, 3: 2.2}
+
+        def passing_between(length):
+            cands = [c for c in between if len(c[1]) == length
+                     and c[0] >= _between_bar[length]
+                     and (any(_RELQ[r["rel"]] >= 1.3
+                              for r in c[1])
+                          or (length >= 2 and c[0] >= 1.5))]
+            return max(cands, key=lambda c: c[0]) if cands \
+                else None
+
+        # breadth-first by chain length, matching the
+        # selection rule: a passing direct or two-hop chain
+        # to another question concept cannot be beaten by a
+        # mechanism or a longer detour, so deeper levels
+        # only run when the short chains honestly fail
+        _frontier = [(gfocus, [], [gfocus])]
+        for _depth in (1, 2, 3):
+            _next = []
+            for _node, _rows, _nodes in _frontier:
+                expand(_node, _rows, _nodes, _next)
+            _frontier = _next
+            if _depth < 3:
+                _hit = passing_between(_depth)
+                if _hit:
+                    return ("between", _hit[1], _hit[2], _hit[0])
+        # only a three-hop between chain can still pass here;
+        # shorter ones were settled in the phased walk above
+        best_between = passing_between(3)
+        # mechanism fallback: focus -> mechanism -> concept
+        # where a specific step runs WITH the chain out of
+        # the focus or its intermediate (bread has yeast,
+        # leaf is for photosynthesis, earth has gravity) --
+        # a reversed possession (apple has core) or an effect
+        # caused by a merely-related neighbour (bacteria
+        # causes stink) names no mechanism of the focus.
+        # The mechanism must also be corroborated: kept
+        # company with by a question concept, or sharing
+        # neighbours with the other concept asked about.
+        def mechanism_ok(rows, nodes):
+            if len(rows) == 2 and rows[0]["rel"] in (
+                    "capable", "desires", "goal", "cause",
+                    "causes", "causes-desire", "opposite",
+                    "similar"):
+                # outcome/antonym-first chain (plant can
+                # bloom, bloom has floral-leaf; moon opposite
+                # sun, sun is for light): the working part
+                # named is the outcome's or the antonym's,
+                # not the focus's
+                return False
+            if len(rows) == 2 and any(
+                    r["rel"] in ("isa", "kind")
+                    and {r["a"], r["b"]} == {nodes[1], gfocus}
+                    for r in store.typed_relations([nodes[1]])):
+                # intermediate is a kindred whole entity
+                # (tree is a plant, tree is for shade), not a
+                # constituent of the focus; its mechanism is
+                # its own, not the focus's
+                return False
+            aligned = False
+            for i, (r, frm) in enumerate(zip(rows, nodes)):
+                if r["a"] != frm:
+                    continue
+                if _RELQ[r["rel"]] < 2.0 and not (
+                        qword == "what" and i == 0
+                        and r["rel"] in ("isa", "kind",
+                                         "property")):
+                    # a what-question's mechanism is its
+                    # definition (gravity is a force)
+                    continue
+                if i > 0 and r["rel"] not in (
+                        "has", "has-part", "part", "part-of",
+                        "used-for", "requires", "blocked-by",
+                        "created-by"):
+                    # an effect/want/ability of a neighbour
+                    # (bacteria causes stink, attraction
+                    # creates a want for flirt) is not the
+                    # focus mechanism; composition or function
+                    # of a constituent is (earth has gravity,
+                    # leaf is for photosynthesis)
+                    continue
+                if i > 0 and rows[0]["rel"] in (
+                        "capable", "desires", "goal", "cause",
+                        "causes", "causes-desire"):
+                    # the intermediate is an outcome of the
+                    # focus (plant can bloom), so its own
+                    # parts are the outcome's mechanism, not
+                    # the focus's
+                    continue
+                aligned = True
+            if not aligned:
+                return False
+            mids = nodes[1:]
+            if any(m in s for m in mids
+                   for s in _nb_sets.values()):
+                return True
+            return any(node_field(m) in task_fields
+                       for m in mids)
+
+        _end_nb_cache = {}
+        _typed_nb_cache = {}
+
+        def mechanism_bonus(rows, nodes):
+            end = nodes[-1]
+            # composition and process name a mechanism (bread
+            # has yeast, fish has gills, leaf is for
+            # photosynthesis); a bare ability or want whose
+            # object is not asked about (plant can bloom,
+            # fish can pets) is an outcome, not the working
+            # part, and must clear a higher bar alone
+            aligned = {r["rel"] for r, frm in zip(rows, nodes)
+                       if r["a"] == frm}
+            bonus = 0.0
+            if aligned & {"has", "has-part", "part", "part-of"}:
+                bonus += 1.1
+            if aligned & {"used-for"}:
+                bonus += 0.2
+            if aligned & {"cause", "causes"}:
+                bonus += 0.4
+            if qword == "what" and aligned & {
+                    "isa", "kind", "property"}:
+                bonus += 0.8
+            if aligned and aligned <= {"capable", "desires",
+                                       "goal", "related",
+                                       "similar", "isa", "kind",
+                                       "subevent", "entails"}:
+                bonus -= 0.4
+            # relevance to the other concept asked about: a
+            # mechanism whose intermediate/end already keep
+            # company with that concept's neighbours
+            # (photosynthesis/sunlight share chemosynthesis,
+            # earth/gravity share ocean/geoid with tide) is
+            # this question's mechanism; garden has flowers
+            # and sun is for light share nothing with sunlight
+            # or tides and earn nothing here
+            shared = 0
+            for m in nodes[1:]:
+                if m not in _end_nb_cache:
+                    try:
+                        _end_nb_cache[m] = {
+                            n["name"] for n in
+                            store.neighbours_light(m, limit=40)}
+                    except Exception:
+                        _end_nb_cache[m] = set()
+                for gw, s in _nb_sets.items():
+                    if gw != gfocus:
+                        shared += len((_end_nb_cache[m] & s)
+                              - {gfocus} - set(nodes))
+            bonus += 0.35 * min(3, shared)
+            # typed-company overlap too: photosynthesis and
+            # sunlight share chemosynthesis as a typed
+            # neighbour, garden/flowers share nothing typed
+            # with sunlight
+            typed_shared = 0
+            for m in nodes[1:]:
+                if m not in _typed_nb_cache:
+                    _typed_nb_cache[m] = {
+                        r["b"] if r["a"] == m else r["a"]
+                        for r in store.typed_relations([m])}
+                for gw in _qcanon:
+                    if gw == gfocus:
+                        continue
+                    if gw not in _typed_nb_cache:
+                        _typed_nb_cache[gw] = {
+                            r["b"] if r["a"] == gw else r["a"]
+                            for r in store.typed_relations([gw])}
+                    typed_shared += len(
+                        (_typed_nb_cache[m]
+                         & _typed_nb_cache[gw])
+                        - {gfocus, gw} - set(nodes))
+            bonus += 0.35 * min(2, typed_shared)
+            bonus -= 0.01 * min(
+                40, degrees_of([end]).get(end, 0))
+            return bonus
+
+        _mech_bar = {1: 2.6 if qword == "what" else 3.0,
+                     2: 2.8}
+        best_mechanism = None
+        for length in (1, 2):
+            cands = [(c[0] + mechanism_bonus(c[1], c[2]),
+                      c[1], c[2]) for c in mechanism
+                     if len(c[1]) == length
+                     and mechanism_ok(c[1], c[2])]
+            cands = [c for c in cands
+                     if c[0] >= _mech_bar[length]]
+            if cands:
+                best_mechanism = max(cands, key=lambda c: c[0])
+                break
+        if best_between and best_mechanism:
+            # a chain reaching the other concept normally
+            # wins; a much stronger short mechanism beats a
+            # weak three-hop detour that only technically
+            # arrives (tree/shade/opposite to sunlight vs
+            # leaf/photosynthesis)
+            if len(best_between[1]) == 3 and \
+                    best_mechanism[0] > best_between[0] + 0.2:
+                return ("mechanism", best_mechanism[1],
+                        best_mechanism[2], best_mechanism[0])
+            return ("between", best_between[1],
+                    best_between[2], best_between[0])
+        if best_between:
+            return ("between", best_between[1],
+                    best_between[2], best_between[0])
+        if best_mechanism:
+            return ("mechanism", best_mechanism[1],
+                    best_mechanism[2], best_mechanism[0])
+        return None
+
+    chain_found = None if eps else book_chain()
+
+    if chain_found:
+        kind, rows, nodes, cscore = chain_found
+        end_word = _qcanon.get(nodes[-1], nodes[-1])
+        chain = [focus] + nodes[1:-1] + [end_word] \
+            if len(nodes) > 1 else [focus]
+        chain = list(dict.fromkeys(chain))
+        hops = [{"from": a, "to": b, "via": r["rel"]}
+                for a, b, r in zip(chain, chain[1:], rows)]
+        primary = max(rows, key=lambda r: _RELQ[r["rel"]])
+        relationship = primary["rel"]
+        mech_nodes = nodes[1:-1] if kind == "between" \
+            else nodes[1:]
+        mechanism = "; ".join(
+            _verbalise_arrow(r["a"], r["rel"], r["b"])
+            for r in rows if _RELQ[r["rel"]] >= 2.0) or \
+            _verbalise_arrow(primary["a"], primary["rel"],
+                             primary["b"])
+        if mech_nodes:
+            mechanism = (", ".join(mech_nodes) + ": "
+                         + mechanism)
+        clauses = [_verbalise_arrow(r["a"], r["rel"], r["b"])
+                   for r in rows]
+        _joiner = {"cause": "so", "causes": "so",
+                   "requires": "and before that",
+                   "desires": "and that wanting runs through",
+                   "goal": "and that aim runs through",
+                   "used-for": "and that serves",
+                   "isa": "and that kind is",
+                   "location": "and there"}
+        body = clauses[0][:1].upper() + clauses[0][1:]
+        for clause, r in zip(clauses[1:], rows[1:]):
+            body += ("; " + _joiner.get(r["rel"], "and") + " "
+                     + clause)
+        rel_types = "+".join(r["rel"] for r in rows)
+        path = " -> ".join(chain)
+        tiers = {deep_mind.rel_source(r) for r in rows}
+        source = ("book" if "book-relation" in tiers else
+                  "asker-stated" if "request-relation" in tiers
+                  else "lived")
+        label = {"book": "book knowledge, not lived experience",
+                 "asker-stated": "asker-stated knowledge, not "
+                                 "lived experience",
+                 "lived": "lived relation memory"}[source]
+        if kind == "between":
+            says = (f"{body}. Read as one chain ({rel_types}), "
+                    f"that is {qword} {focus} reaches "
+                    f"{end_word} in {label}; the mechanism "
+                    f"step is {mechanism}; hops: {path}.")
+        else:
+            says = (f"{body}. The mechanism held for {focus} "
+                    f"is {mechanism} ({relationship}); that "
+                    f"is {qword} the {source} side runs, in "
+                    f"{label}")
+            others = [w for w in _pool_words if w != focus]
+            if others:
+                says += (f"; no held chain joins {focus} to "
+                         f"{', '.join(others)} directly, so "
+                         f"that last step is the caller's to "
+                         f"make from this mechanism")
+            says += f"; hops: {path}."
+        ranked = []
+        for r in rows:
+            touched = [w for w in _pool_words
+                       if canon(w)[0] in (r["a"], r["b"])]
+            neighbours = [n for n in (r["a"], r["b"])
+                          if n in nodes]
+            ranked.append({
+                "kind": deep_mind.rel_source(r),
+                "text": f"{r['a']} --{r['rel']}--> {r['b']}",
+                "source": source,
+                "a": r["a"], "rel": r["rel"], "b": r["b"],
+                # every row shares a question concept, or the
+                # chain neighbour it was walked through
+                "question_overlap": touched or neighbours})
+        evidence = ("; ".join(
+            f"[{source} relation] {r['a']} --{r['rel']}--> "
+            f"{r['b']}" for r in rows)
+            + f" joins {focus} and {end_word}; "
+              f"relationship={relationship}; "
+              f"mechanism={mechanism}; hops {path}")
+        coherence = 0.72 if kind == "between" else 0.66
+        return {"mind_says": says, "status": "done",
+                "low_confidence_reason": None,
+                "language": "english", "question_word": qword,
+                "chain": chain, "sentence_chain": list(chain),
+                "focus": focus, "focus_word": focus,
+                "depth": len(chain),
+                "surprise": round(1.0 - coherence, 3),
+                "connection": [focus, end_word],
+                "evidence": evidence,
+                "evidence_ranked": ranked,
+                "analogies": [],
+                "relationship": relationship,
+                "mechanism": mechanism,
+                "hops": hops,
+                "coherence": coherence,
+                "source": source,
+                "book_chain_score": round(cscore, 3),
+                "silent": False,
+                "content_words": content}
+
+    if not eps:
+        # honest unknown: name the question, the focus, and
+        # the missing relationship; no random rows dressed
+        # as evidence, and no book chain invented to fill it
+        others = [w for w in _pool_words if w != focus]
+        msg = (f"low_confidence: I do not hold a grounded "
+               f"{qword} answer for '{focus}' yet -- no lived "
+               f"episode or typed relation chain joins {focus}"
+               + (f" to {', '.join(others)}" if others else "")
+               + f", so the {qword} relationship is unknown to "
+                 f"me. Teach me a fact about {focus} or answer "
+                 f"from your own knowledge and report back.")
+        chain = [focus] + ([target] if target != focus else [])
+        return {"mind_says": msg, "status": "low_confidence",
+                "low_confidence_reason": msg,
+                "language": "english", "question_word": qword,
+                "chain": chain, "sentence_chain": list(chain),
+                "focus": focus, "focus_word": focus,
+                "depth": len(chain), "surprise": 1.0,
+                "connection": [focus, target],
+                "evidence": (f"no grounded episode or typed "
+                             f"chain joins {focus} and {target}"),
+                "evidence_ranked": [], "analogies": [],
+                "relationship": None, "mechanism": "",
+                "hops": [], "coherence": 0.2, "source": None,
+                "silent": True, "content_words": content}
+
+    # ---- lived path: episodes outrank book knowledge -----
     rels = []
     try:
-        rels = store.relations_for(content + [gfocus], limit=24,
-                                   core=content)
+        rels = store.relations_for(
+            content + [canon(w)[0] for w in content],
+            limit=24, core=content)
     except Exception:
         rels = []
     _MECH_REL = {"cause": 0, "blocked-by": 1, "requires": 2,
                  "solves": 3, "intervention": 4, "used-for": 5,
                  "capable": 6, "causes-desire": 7,
                  "created-by": 8, "desires": 9, "goal": 10}
-    ep_toks = set()
-    if eps:
-        ep_toks = set(_re_q.findall(
-            r"[a-z]+", (eps[0][1].get("text") or "").lower()))
+    ep_toks = set(_re_q.findall(
+        r"[a-z]+", (eps[0][1].get("text") or "").lower()))
+    _content_variants = set().union(
+        *(variants(w) for w in content)) if content else set()
     joined_rels = []
     for r in rels:
-        a_in = bool(forms(r["a"]) & set().union(
-            *(forms(w) for w in content))) if content else False
-        b_in = bool(forms(r["b"]) & set().union(
-            *(forms(w) for w in content))) if content else False
+        a_in = bool(variants(r["a"]) & _content_variants)
+        b_in = bool(variants(r["b"]) & _content_variants)
         if same_variant(r["a"], r["b"]):
             continue
         if a_in and b_in:
             joined_rels.append(r)
-        elif eps and ((a_in and r["b"] in ep_toks)
-                      or (b_in and r["a"] in ep_toks)) and \
+        elif ((a_in and r["b"] in ep_toks)
+              or (b_in and r["a"] in ep_toks)) and \
                 r.get("rel") in _MECH_REL:
             joined_rels.append(r)
     joined_rels.sort(key=lambda r: (
@@ -1986,28 +2620,22 @@ def ask_question(mind, question):
 
     # mechanism clause inside the top episode: the subordinate
     # clause is where the working part lives
-    mech_clause, mech_kind, main_clause = "", None, ""
-    if eps:
-        txt = whole_clause(eps[0][1].get("text") or "", 320)
-        m = _re_q.search(
-            r"\b(because|when|while|so that|so|instead of|"
-            r"until|before|after)\b", txt.lower())
-        if m and m.start() > 12:
-            main_clause = txt[:m.start()].rstrip(" ,;")
-            mech_clause = whole_clause(txt[m.end():], 200)
-            mech_kind = {"because": "cause", "when": "condition",
-                         "while": "condition", "so": "result",
-                         "so that": "result",
-                         "instead of": "contrast",
-                         "until": "limit", "before": "sequence",
-                         "after": "sequence"}[m.group(1)]
-        else:
-            main_clause = txt
+    mech_clause, mech_kind = "", None
+    txt = whole_clause(eps[0][1].get("text") or "", 320)
+    m = _re_q.search(
+        r"\b(because|when|while|so that|so|instead of|"
+        r"until|before|after)\b", txt.lower())
+    if m and m.start() > 12:
+        mech_clause = whole_clause(txt[m.end():], 200)
+        mech_kind = {"because": "cause", "when": "condition",
+                     "while": "condition", "so": "result",
+                     "so that": "result",
+                     "instead of": "contrast",
+                     "until": "limit", "before": "sequence",
+                     "after": "sequence"}[m.group(1)]
     relationship = (rel["rel"] if rel else mech_kind
-                    or ("lived co-occurrence" if eps else None))
+                    or "lived co-occurrence")
 
-    # grounded hops: focus -> mechanism concepts (from the
-    # episode/relation itself) -> target
     mech_words = []
     if rel:
         for w in (rel["a"], rel["b"]):
@@ -2027,17 +2655,17 @@ def ask_question(mind, question):
                 and w.rstrip("s") not in deep_mind.VERBS \
                 and w not in {"releases", "blocks", "skip",
                               "remembers", "resting", "formed",
-                              "grows", "leaves", "returns", "replays",
-                              "likes", "shorter", "run"}:
+                              "grows", "leaves", "returns",
+                              "replays", "likes", "shorter",
+                              "run"}:
             mech_words.append(w)
     chain = [focus]
     for w in mech_words + [target] + \
-            [w for w in content if eps and w in eps[0][2]
+            [w for w in content if w in eps[0][2]
              and w not in _framing]:
         if w not in chain and len(chain) < 5:
             chain.append(w)
-    hops = [{"from": a, "to": b,
-             "via": relationship or "evidence"}
+    hops = [{"from": a, "to": b, "via": relationship}
             for a, b in zip(chain, chain[1:])]
 
     ranked = []
@@ -2051,7 +2679,10 @@ def ask_question(mind, question):
         ranked.append({
             "kind": deep_mind.rel_source(r),
             "text": f"{r['a']} --{r['rel']}--> {r['b']}",
-            "source": deep_mind.rel_source(r),
+            "source": ("book" if deep_mind.rel_source(r)
+                       == "book-relation" else
+                       deep_mind.rel_source(r)),
+            "a": r["a"], "rel": r["rel"], "b": r["b"],
             "question_overlap": sorted(
                 set(overlap_words(f"{r['a']} {r['b']}")))})
     _tier = {"lived-episode": 0, "relation": 1, "lived-edge": 1,
@@ -2061,7 +2692,7 @@ def ask_question(mind, question):
         _tier.get(e["kind"], 2)))
 
     analogies = []
-    if eps or (rel and rel_src != "book-relation"):
+    if rel and rel_src != "book-relation" or eps:
         _near = set(content) | {n["name"] for n in nbs} | {focus}
         try:
             for arel in ("cause", "blocked-by", "requires"):
@@ -2079,84 +2710,38 @@ def ask_question(mind, question):
         except Exception:
             analogies = []
 
-    if not eps and not rel:
-        # honest unknown: name the question, the focus, and the
-        # missing relationship; no random rows dressed as rows
-        others = [w for w in content if w != focus]
-        msg = (f"low_confidence: I do not hold a grounded "
-               f"{qword} answer for '{focus}' yet -- no lived "
-               f"episode or relation joins {focus}"
-               + (f" to {', '.join(others)}" if others else "")
-               + f", so the {qword} relationship is unknown to "
-                 f"me. Teach me a fact about {focus} or answer "
-                 f"from your own knowledge and report back.")
-        return {"mind_says": msg, "status": "low_confidence",
-                "low_confidence_reason": msg,
-                "language": "english", "question_word": qword,
-                "chain": chain, "sentence_chain": list(chain),
-                "focus": focus, "focus_word": focus,
-                "depth": len(chain), "surprise": 1.0,
-                "connection": [focus, target],
-                "evidence": (f"no grounded episode or relation "
-                             f"joins {focus} and {target}"),
-                "evidence_ranked": [], "analogies": [],
-                "relationship": None, "mechanism": "",
-                "hops": [], "coherence": 0.2,
-                "silent": True, "content_words": content}
-
-    # compose from the evidence: episode clause first, then the
-    # named relationship/mechanism, then the grounded hops.
-    # Connector wording follows the evidence type and the
-    # question word asked, never one frame for every answer.
     path = " -> ".join(chain)
-    if eps:
-        e = eps[0][1]
-        says = whole_clause(e.get("text") or "", 320)
-        says = says[:1].upper() + says[1:]
-        if not says.endswith("."):
-            says += "."
-        if rel and rel_src != "book-relation":
-            says += (f" The relationship held is "
-                     f"{_verbalise_arrow(rel['a'], rel['rel'], rel['b'])}"
-                     f" ({rel['rel']}), and that is {qword} "
-                     f"{focus} reaches {target} through "
-                     f"{path} in lived memory.")
-        elif mech_clause:
-            says += (f" The {mech_kind} inside it -- "
-                     f"{mech_clause} -- is {qword} {focus} "
-                     f"reaches {target}: the grounded hops are "
-                     f"{path}.")
-        else:
-            says += (f" That lived episode is {qword} {focus} "
-                     f"and {target} are joined "
-                     f"({relationship}); hops: {path}.")
-        status, reason, coherence = "done", None, 0.85
-        evidence = (f"[lived episode via {e.get('source')}] "
-                    f"\"{whole_clause(e.get('text') or '', 240)}\" "
-                    f"joins {focus} and {target}; "
-                    f"relationship={relationship}; hops {path}")
-        if rel:
-            evidence += (f"; [{rel_src} relation] "
-                         f"{rel['a']} --{rel['rel']}--> "
-                         f"{rel['b']}")
+    e = eps[0][1]
+    says = whole_clause(e.get("text") or "", 320)
+    says = says[:1].upper() + says[1:]
+    if not says.endswith("."):
+        says += "."
+    if rel and rel_src != "book-relation":
+        says += (f" The relationship held is "
+                 f"{_verbalise_arrow(rel['a'], rel['rel'], rel['b'])}"
+                 f" ({rel['rel']}), and that is {qword} "
+                 f"{focus} reaches {target} through "
+                 f"{path} in lived memory.")
+    elif mech_clause:
+        says += (f" The {mech_kind} inside it -- "
+                 f"{mech_clause} -- is {qword} {focus} "
+                 f"reaches {target}: the grounded hops are "
+                 f"{path}.")
     else:
-        # book/request relation only: name it, label it honestly
-        says = (f"{_verbalise_arrow(rel['a'], rel['rel'], rel['b'])[:1].upper()}"
-                f"{_verbalise_arrow(rel['a'], rel['rel'], rel['b'])[1:]}"
-                f" -- that {rel['rel']} relationship is {qword} "
-                f"{focus} connects to {target} in "
-                f"{'book knowledge' if rel_src == 'book-relation' else 'asker-stated knowledge'}, "
-                f"not lived experience; hops: {path}.")
-        status = "low_confidence"
-        reason = (f"low_confidence: no lived memory of focus "
-                  f"'{focus}' yet; closest path is "
-                  f"{rel_src} knowledge, not experience")
-        coherence = 0.5
-        evidence = (f"[{rel_src} relation] {rel['a']} "
-                    f"--{rel['rel']}--> {rel['b']} joins "
-                    f"{focus} and {target}; hops {path}")
-    return {"mind_says": says, "status": status,
-            "low_confidence_reason": reason,
+        says += (f" That lived episode is {qword} {focus} "
+                 f"and {target} are joined "
+                 f"({relationship}); hops: {path}.")
+    evidence = (f"[lived episode via {e.get('source')}] "
+                f"\"{whole_clause(e.get('text') or '', 240)}\" "
+                f"joins {focus} and {target}; "
+                f"relationship={relationship}; hops {path}")
+    if rel:
+        evidence += (f"; [{rel_src} relation] "
+                     f"{rel['a']} --{rel['rel']}--> "
+                     f"{rel['b']}")
+    coherence = 0.85
+    return {"mind_says": says, "status": "done",
+            "low_confidence_reason": None,
             "language": "english", "question_word": qword,
             "chain": chain, "sentence_chain": list(chain),
             "focus": focus, "focus_word": focus,
@@ -2170,5 +2755,6 @@ def ask_question(mind, question):
             "mechanism": mech_clause,
             "hops": hops,
             "coherence": coherence,
-            "silent": status == "low_confidence",
+            "source": "lived",
+            "silent": False,
             "content_words": content}
