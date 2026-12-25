@@ -4676,4 +4676,115 @@ assert any(t["kind"] == "sense" and t["score"] != 0.55
 print("sense digestion OK", _sr1["score"], _sr2["score"],
       "|", _sr1["thought"][:160])
 
+
+# --- slice D: digest counts, feelings coherence, journal ---
+# a named new-word count must equal listed words + stated rest
+import re as _re_d
+for _n in (1, 5, 8, 20):
+    _fresh = [f"word{i}" for i in range(_n)]
+    _txt = _senses._digest(_sm, "news", ["x"], [{
+        "surprise": .5, "words": _fresh + ["rain"],
+        "learned_words": _fresh, "appraisal": {}}])[0]
+    _m = _re_d.search(
+        r"(\d+) of its words w(?:as|ere) new to me: ([^;.]+)",
+        _txt)
+    _listed = [w for w in _m.group(2).split(", ")
+               if not w.startswith("and ")]
+    _more = int(_re_d.search(r"and (\d+) more",
+                             _m.group(2)).group(1)) \
+        if "more" in _m.group(2) else 0
+    assert int(_m.group(1)) == len(_listed) + _more, _txt
+print("digest count/list OK")
+# emotions is one pressure scale: its max is top_need_emotion,
+# settled needs show zero pressure, steering grows with deficit
+import random as _rnd_d
+from homeostasis import Homeostasis as _HD, NEEDS as _ND
+_rng_d = _rnd_d.Random(7)
+for _i in range(300):
+    _h = _HD(); _h.v = {k: _rng_d.random() for k in _ND}
+    _st = _h.state()
+    assert max(_st["emotions"],
+               key=_st["emotions"].get) == \
+        _st["top_need_emotion"], _st
+    assert _h.express() == _h.express()
+assert all(v == 0 for v in _HD().state()["emotions"].values())
+_mags = []
+for _care in (0.5, 0.3, 0.1):
+    _h = _HD(); _h.v["care"] = _care
+    _s = _h.steering()
+    _mags.append(sum(abs(x) for x in _s["field_bias"].values()))
+assert _mags == sorted(_mags) and _mags[-1] > _mags[0], _mags
+print("feelings coherence OK", _mags)
+# journal: life after the snapshot survives a wipe; a staler
+# local DB never overwrites newer remote life (fake remote)
+import persistence as _per
+import sqlite3 as _sq_d, json as _js_d, os as _os_d
+_rows_d = {}; _stamp_d = [0]
+def _fake_req(method, path, body=None):
+    if method == "POST":
+        _stamp_d[0] += 1
+        _rows_d[body["id"]] = {"data": body["data"],
+                               "updated_at": _stamp_d[0]}
+        return None
+    _rid = int(path.split("id=eq.")[1].split("&")[0])
+    _row = _rows_d.get(_rid)
+    if not _row:
+        return []
+    if "select=updated_at" in path:
+        return [{"updated_at": _row["updated_at"]}]
+    return [dict(_row)]
+_saved_per = (_per.ENABLED, _per._req, _per._base_marker,
+              _per._base_remote, _per._known_stamp,
+              _per._remote_floor)
+try:
+    _per.ENABLED = True; _per._req = _fake_req
+    _per._base_marker = None; _per._base_remote = False
+    _per._known_stamp = {}; _per._remote_floor = None
+    _dbp = tempfile.mktemp(suffix=".db")
+    _db = _sq_d.connect(_dbp)
+    _db.executescript(
+        "CREATE TABLE nodes(name TEXT PRIMARY KEY, source TEXT);"
+        "CREATE TABLE edges(a TEXT,b TEXT,lived INTEGER);"
+        "CREATE TABLE relations(a TEXT,b TEXT,evidence TEXT);"
+        "CREATE TABLE thoughts(id INTEGER PRIMARY KEY, ts REAL,"
+        " kind TEXT, text TEXT, score REAL, chain TEXT);"
+        "CREATE TABLE episodes(id INTEGER PRIMARY KEY, ts REAL,"
+        " source TEXT, person TEXT, text TEXT, words TEXT,"
+        " emotion TEXT);"
+        "CREATE TABLE state(key TEXT PRIMARY KEY, value TEXT);")
+    for _i in range(3):
+        _db.execute("INSERT INTO thoughts VALUES"
+                    "(?,0,'t',?,.5,'[]')", (_i + 1, f"t{_i}"))
+    _db.execute("INSERT INTO state VALUES('tick_count','5')")
+    _db.commit()
+    assert _per._upload_base(_dbp)
+    _db.execute("INSERT INTO thoughts VALUES"
+                "(4,0,'t','after',.5,'[]')")
+    _db.execute("UPDATE state SET value='9' "
+                "WHERE key='tick_count'")
+    _db.commit(); _db.close()
+    assert _per._upload_delta(_dbp) is True
+    _os_d.remove(_dbp)
+    _per._base_marker = None; _per._base_remote = False
+    _per._known_stamp = {}
+    assert _per.restore(_dbp) is True
+    assert _per._marker(_dbp) == (4, 9, 4, 0), \
+        _per._marker(_dbp)
+    # stale local (2 lived) must not overwrite the snapshot
+    _db = _sq_d.connect(_dbp)
+    _db.execute("DELETE FROM thoughts WHERE id>2")
+    _db.execute("UPDATE state SET value='3' "
+                "WHERE key='tick_count'")
+    _db.commit(); _db.close()
+    _before = _rows_d[1]["data"]
+    _per._base_marker = None; _per._base_remote = False
+    _per._known_stamp = {}; _per._remote_floor = None
+    assert _per._upload_base(_dbp) is False
+    assert _rows_d[1]["data"] == _before
+    print("journal continuity OK")
+finally:
+    (_per.ENABLED, _per._req, _per._base_marker,
+     _per._base_remote, _per._known_stamp,
+     _per._remote_floor) = _saved_per
+
 print("ALL OK")
