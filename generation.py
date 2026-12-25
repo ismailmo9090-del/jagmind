@@ -417,6 +417,43 @@ FORM_BY_METHOD = {"recall": "cause", "social": "warning",
                   "walk": "question", "wander": "question"}
 
 
+def predicted_form(cand, need=None):
+    """The form thought() will actually emit for a candidate,
+    as far as selection can know before composing: walk form
+    follows the need, recall under seek sometimes asks, social
+    warns only on low trust, and an inversion without grounded
+    failure evidence honestly downgrades to a question. Form
+    fatigue scored on the method label alone (walk=question,
+    inversion=warning) fatigued the wrong forms and let the
+    real question share run to four fifths of all thoughts."""
+    method = (cand or {}).get("method") or (cand or {}).get("kind")
+    if method in ("walk", "incubation", "wander"):
+        return {"seek": "question", "safety": "warning",
+                "play": "analogy", "care": "analogy",
+                "calm": "plan", "rage": "warning",
+                "grief": "question"}.get(need, "question")
+    if method == "recall":
+        if need == "seek" and hash(
+                tuple((cand or {}).get("chain") or [])) % 2:
+            return "question"
+        return "cause"
+    if method == "social":
+        trust = ((cand or {}).get("person") or {}).get("trust", 0.5)
+        return "warning" if trust < 0.5 else "question"
+    if method == "inversion":
+        causes = ((cand or {}).get("skeleton") or {}).get(
+            "failure_causes") or []
+        grounded = [c for c in causes
+                    if c.get("source") in (
+                        "failure-memory", "relation",
+                        "request-relation", "book-relation")
+                    and c.get("evidence")]
+        return "warning" if grounded else "question"
+    if method == "blend" and need == "safety":
+        return "warning"
+    return FORM_BY_METHOD.get(method, "question")
+
+
 class Generator:
     def __init__(self, store, rng=None):
         self.store = store
@@ -623,6 +660,34 @@ class Generator:
                 if name_evidence:
                     verdict = tier in ("chain", "gist") \
                         or degree < 12
+                if verdict and tier == "text" and not lived \
+                        and (node.get("visits") or 0) < 6:
+                    # Never sensed, never circulated: a book
+                    # node that merely shares its spelling with
+                    # ordinary composed English (trusts, lives,
+                    # names, feelings) is not name junk in the
+                    # mind's own wording. Exiling it killed
+                    # every social/imagine/scene thought at the
+                    # gate and starved form diversity into
+                    # question fallbacks. Sensed junk (lived or
+                    # visit-inflated: sai/pallette) stays junk;
+                    # chain material stays strict either way.
+                    verdict = False
+                if verdict and tier in ("gist", "text") \
+                        and lived >= 2 and _known_word(w) \
+                        and (node.get("visits") or 0) < 6 \
+                        and (node.get("support") or 0) < lived + 4:
+                    # A known English word actually lived twice
+                    # in lowercase (friends beside people/trust)
+                    # is ordinary material; capitalised-only
+                    # evidence, an unknown spelling, or visits/
+                    # support inflated past lived evidence
+                    # (sai/pallette circular junk) keeps the
+                    # rare-leaf verdict.
+                    cap, lower = self._capitalised()
+                    if lower.get(w) and not (
+                            cap.get(w) and not lower.get(w)):
+                        verdict = False
             if not verdict and tier == "chain":
                 if not is_concept(w):
                     verdict = True
@@ -850,9 +915,10 @@ class Generator:
                 nbs = coherent
             nbs.sort(key=lambda n: -(
                 n.get("weight", 0)
-                + 0.55 * self._lived_common(n["name"])
-                - 0.35 * self._fatigue(n["name"])))
-            cur = self.rng.choice(nbs[:4])["name"]
+                + 0.35 * self._lived_common(n["name"])
+                - 0.60 * self._fatigue(n["name"])
+                + self.rng.uniform(0, 0.25)))
+            cur = self.rng.choice(nbs[:5])["name"]
             chain.append(cur)
         return chain
 
@@ -872,8 +938,8 @@ class Generator:
                 # the same window (and wording) every recall
                 key = (self.field_coherence(win) >= 0.5,
                        self.field_coherence(win)
-                       - 0.09 * sum(self._fatigue(w) for w in win)
-                       + self.rng.uniform(0, 0.12),
+                       - 0.22 * sum(self._fatigue(w) for w in win)
+                       + self.rng.uniform(0, 0.20),
                        len(win))
                 if best_key is None or key > best_key:
                     best, best_key = win, key
@@ -888,21 +954,35 @@ class Generator:
                 and not self._is_name_word(r["name"])]
         rows = list(dict.fromkeys(rows))
         rows.sort(key=lambda w: -(
-            self._lived_common(w) - 1.6 * self._fatigue(w)
-            + self.rng.uniform(0, 1.0)))
+            0.7 * self._lived_common(w) - 2.2 * self._fatigue(w)
+            + self.rng.uniform(0, 1.6)))
         return rows[:limit]
 
     def _episodes(self, broadcast):
+        # Broadcast carries only the freshest few episodes; when
+        # those are sensed headline junk (name-polluted news),
+        # recall/scene/imagine starved entirely and every tick
+        # fell back to a question. Widen to the recent lived
+        # pool behind the broadcast so clean memories remain
+        # reachable; fatigue scoring still rotates among them.
         eps = []
         mem = (broadcast or {}).get("memory") or {}
         for e in mem.get("episodes_full") or []:
             eps.append(e)
-        if not eps:
-            try:
-                eps = self.store.recent_episodes(10)
-            except Exception:
-                eps = []
-        return [e for e in eps if e.get("words")]
+        try:
+            eps += self.store.recent_episodes(30)
+        except Exception:
+            pass
+        seen, out = set(), []
+        for e in eps:
+            key = e.get("id")
+            if key is None:
+                key = str(e.get("text") or "")[:80]
+            if key in seen or not e.get("words"):
+                continue
+            seen.add(key)
+            out.append(e)
+        return out
 
     def _people(self):
         fn = getattr(self.store, "people_list", None)
@@ -929,7 +1009,8 @@ class Generator:
         return []
 
     # ---------- modes ----------
-    def _recall_cand(self, broadcast, need, anchor=None):
+    def _recall_cand(self, broadcast, need, anchor=None,
+                     exclude=()):
         eps = self._episodes(broadcast)
         if not eps:
             return None
@@ -946,6 +1027,9 @@ class Generator:
         # question episode has no gist to remember, quoting it
         # is the ask-echo defect
         eps = self._statement_episodes(eps)
+        if exclude:
+            eps = [e for e in eps
+                   if str(e.get("text", ""))[:60] not in exclude]
         if not eps:
             return None
         # prefer an episode touching the current need words, but
@@ -956,9 +1040,9 @@ class Generator:
         # cleaning only the chain would still quote the names.
         want = set(NEED_WORDS.get(need, []))
         def _ep_score(e):
-            return (2.0 * len(want & set(e["words"]))
-                    - 1.6 * self._fatigue("ep:" + str(e.get("text", ""))[:60])
-                    + self.rng.uniform(0, 0.7))
+            return (1.2 * len(want & set(e["words"]))
+                    - 2.6 * self._fatigue("ep:" + str(e.get("text", ""))[:60])
+                    + self.rng.uniform(0, 0.9))
         e = None
         for cand_e in sorted(eps, key=_ep_score, reverse=True):
             allow = re.findall(
@@ -1019,10 +1103,12 @@ class Generator:
         return {"kind": "social", "method": "social", "chain": chain,
                 "person": p, "episode": eps[0] if eps else None}
 
-    def _imagine_cand(self, broadcast, need, seeds):
+    def _imagine_cand(self, broadcast, need, seeds, exclude=()):
         # borrow only from statement episodes: a scene staged
         # on an asker's question words is echo, not imagination
-        eps = self._statement_episodes(self._episodes(broadcast))
+        eps = [e for e in self._statement_episodes(
+                   self._episodes(broadcast))
+               if str(e.get("text", ""))[:60] not in exclude]
         base = []
         base_ep = None
         if eps:
@@ -1078,7 +1164,8 @@ class Generator:
             a["strength"] + 0.3 * self._lived_common(a["word"])
             + (0.1 if self._pair_coherent(anchor, a["word"])
                else 0.0)
-            - 0.14 * self._fatigue(a["word"])))
+            - 0.35 * self._fatigue(a["word"])
+            + self.rng.uniform(0, 0.15)))
         assoc = assoc[:8]
         if not assoc:
             return []
@@ -1118,8 +1205,18 @@ class Generator:
         except Exception:
             return []
         out = []
-        for sk in skels:
-            chain = [anchor] + [a["word"] for a in assoc[:3]]
+        for idx, sk in enumerate(skels):
+            # Each skeleton method walks a rotated associate
+            # slice: four methods on the identical top-3 chain
+            # meant repeat suppression killed three forms
+            # (analogy/warning/plan) as duplicates of whichever
+            # won first, concentrating emits in one form.
+            head = [a["word"] for a in assoc[:2]]
+            tail = assoc[(2 + idx) % len(assoc)]["word"] \
+                if len(assoc) > 2 else None
+            rot = head + ([tail] if tail and tail not in head
+                          else [])
+            chain = [anchor] + rot
             out.append({"kind": sk["method"], "method": sk["method"],
                         "chain": list(dict.fromkeys(chain))[:5],
                         "skeleton": sk})
@@ -1129,7 +1226,7 @@ class Generator:
     def candidates(self, seed_words, goal_words=(), n=5,
                    broadcast=None, activity=None, need=None,
                    method_bias=None, anchored=False, anchor_words=(),
-                   light=False):
+                   light=False, recent_forms=()):
         broadcast = broadcast or {}
         contrib = broadcast.get("contributions") or broadcast
         # ENRICH material: prediction + episodes bias the seeds
@@ -1144,16 +1241,44 @@ class Generator:
         bias = method_bias or {}
 
         pool = []
-        for maker in (lambda: self._recall_cand(contrib, need,
-                      anchor_words[0] if anchored and anchor_words else None),
-                      lambda: self._social_cand(contrib, need),
-                      lambda: self._imagine_cand(contrib, need, seeds)):
+        # Several distinct memories/scenes, not one candidate
+        # per mode: in a small lived graph the single recall,
+        # scene and imagine chains repeat within a few ticks,
+        # repeat suppression then rejects the whole slate and
+        # the tick falls back to a question. Distinct-episode
+        # variants keep cause/plan/analogy material fresh.
+        _anchor0 = anchor_words[0] if anchored and anchor_words \
+            else None
+        _seen_eps = set()
+        for _ in range(3 if not light else 2):
             try:
-                c = maker()
+                c = self._recall_cand(contrib, need, _anchor0,
+                                      exclude=_seen_eps)
             except Exception:
                 c = None
-            if c:
-                pool.append(c)
+            if not c:
+                break
+            pool.append(c)
+            _seen_eps.add(str(c["episode"].get("text", ""))[:60])
+        try:
+            c = self._social_cand(contrib, need)
+        except Exception:
+            c = None
+        if c:
+            pool.append(c)
+        _seen_eps = set()
+        for _ in range(2):
+            try:
+                c = self._imagine_cand(contrib, need, seeds,
+                                       exclude=_seen_eps)
+            except Exception:
+                c = None
+            if not c:
+                break
+            pool.append(c)
+            if c.get("episode"):
+                _seen_eps.add(
+                    str(c["episode"].get("text", ""))[:60])
         # anchored thought: structure/walks grow from the anchor's
         # own neighbourhood, not from prediction filler words
         anchor = anchor_words[0] if (anchored and anchor_words
@@ -1172,26 +1297,30 @@ class Generator:
         # second walk/blend from fatigued-rotated material: one
         # candidate per method starved the emit gate into repeats
         fresh = self._fresh_material(limit=30)
-        if fresh:
+        for _fs in fresh[:3]:
             pool.append({"kind": "walk", "method": "walk",
-                         "chain": self._walk(fresh[0],
+                         "chain": self._walk(_fs,
                                              self.rng.randint(3, 5))})
         others = self._fresh_material(limit=30)
         other = others[0] if others else start
-        path, _s = graph_path(self.store, start, other)
-        pool.append({"kind": "blend", "method": "blend",
-                     "chain": path or [start, other]})
-        if fresh and len(fresh) > 1:
-            path2, _s2 = graph_path(self.store, fresh[1], other)
+        for _a, _b in [(start, other)] + [
+                (fresh[i], others[(i + 1) % len(others)])
+                for i in range(min(2, len(fresh)))
+                if others]:
+            path, _s = graph_path(self.store, _a, _b)
             pool.append({"kind": "blend", "method": "blend",
-                         "chain": path2 or [fresh[1], other]})
+                         "chain": path or [_a, _b]})
         eps = self._statement_episodes(self._episodes(contrib))
-        if eps:
-            ep = max(eps, key=lambda e: (
-                -1.6 * self._fatigue("ep:" + str(e.get("text", ""))[:60])
-                + self.rng.uniform(0, 0.7)))
+        _scene_eps = sorted(eps, key=lambda e: -(
+            -2.6 * self._fatigue("ep:" + str(e.get("text", ""))[:60])
+            + self.rng.uniform(0, 0.9)))[:3]
+        for ep in _scene_eps:
             _allow = re.findall(
                 r"[a-z]+", str(ep.get("person") or "").lower())
+            if self._gist_name_words(
+                    statement_gist(ep.get("text"),
+                                   ep.get("source")), _allow):
+                continue
             _ws = [w for w in self._clean_chain(ep["words"], _allow)
                    if self.store.node(w)
                    and w not in _NON_ENGLISH_STRONG]
@@ -1207,12 +1336,23 @@ class Generator:
         act_method = {"social": "social", "imagine": "imagine",
                       "reflect": "recall", "explore": "blend",
                       "wander": "walk", "blend": "blend"}.get(activity)
+        _forms20 = list(recent_forms[-20:])
         def rank(c):
             r = bias.get(c["method"], 0.0)
             if c["method"] == act_method:
                 r += 0.35
             if c["method"] in ("recall", "social", "imagine"):
                 r += 0.12  # real modes must not starve
+            # form fatigue at selection time, on the predicted
+            # emitted form: a slate stacked with the dominant
+            # form cannot cap it later, however it is scored
+            _fc = _forms20.count(predicted_form(c, need))
+            r -= 0.04 * _fc
+            if len(_forms20) >= 10 and _fc == 0:
+                r += 0.15
+            # material already fatigued sinks in the slate
+            r -= 0.05 * sum(self._fatigue(w)
+                            for w in c.get("chain") or [])
             return r + self.rng.uniform(0, 0.18)
         # final demotion sweep: blend paths and incubation
         # chains can still route through name nodes; strip
@@ -1275,20 +1415,26 @@ class Generator:
             if touch:
                 pool = touch
         pool.sort(key=lambda c: -rank(c))
-        # keep method diversity in the slate
-        out, used = [], set()
-        for c in pool:
-            if c["method"] in used and len(out) < n - 1:
-                continue
-            out.append(c)
-            used.add(c["method"])
-            if len(out) >= n:
-                break
-        for c in pool:
-            if len(out) >= n:
-                break
-            if c not in out:
+        # Slate keeps form diversity first, then method
+        # diversity, then the rest by rank; identical chains
+        # from different modes are one thought, not three.
+        out, used_forms, used_methods, used_chains = [], set(), set(), set()
+        for _pass in range(3):
+            for c in pool:
+                if len(out) >= n or c in out:
+                    continue
+                _chain_key = tuple(c.get("chain") or [])
+                if _chain_key in used_chains and _pass < 2:
+                    continue
+                _form = predicted_form(c, need)
+                if _pass == 0 and _form in used_forms:
+                    continue
+                if _pass == 1 and c["method"] in used_methods:
+                    continue
                 out.append(c)
+                used_forms.add(_form)
+                used_methods.add(c["method"])
+                used_chains.add(_chain_key)
         out = out[:n]
         keys = []
         for c in out:
@@ -1337,15 +1483,26 @@ class Generator:
                             + .5 * (1 - len(set(chain) & recent)
                                     / max(1, len(chain))) + .1), 3)
         novelty = round(max(0.0, novelty - 0.45 * max_jac), 3)
-        repeat_penalty = (0.30 * max(0.0, max_jac - 0.35)
-                          + min(0.14, 0.05 * same_ends))
-        # form fatigue: a form that filled recent ticks yields to
-        # forms that have been absent (all six must stay alive)
-        form = FORM_BY_METHOD.get(cand.get("method"), "question")
-        form_count = list(recent_forms[-20:]).count(form)
-        form_penalty = min(0.22, 0.03 * form_count)
+        # near-duplicate guard, widened: half a chain re-used
+        # is already the repeat the emit gate later rejects,
+        # so it must sink in scoring before selection wastes
+        # the tick on it and falls back to a question
+        repeat_penalty = (0.55 * max(0.0, max_jac - 0.25)
+                          + min(0.20, 0.06 * same_ends))
+        # form fatigue on the predicted emitted form, share-
+        # based: a form filling recent ticks yields steeply
+        # once it passes two fifths, an absent form is pulled
+        # back in (all six must stay alive, none may dominate)
+        form = predicted_form(cand, need)
+        _forms20 = list(recent_forms[-20:])
+        form_count = _forms20.count(form)
+        form_penalty = min(0.18, 0.02 * form_count)
+        if form_count >= 8:
+            form_penalty += min(0.30, 0.05 * (form_count - 7))
+        if len(_forms20) >= 3 and _forms20[-3:] == [form] * 3:
+            form_penalty += 0.10
         if len(recent_forms) >= 10 and form_count == 0:
-            form_penalty -= 0.05
+            form_penalty -= 0.09
         goals = set(goal_words) | set(NEED_WORDS.get(need, []))
         value = round(len(set(chain) & goals) / max(1, len(goals)), 3) \
             if goals else .3
