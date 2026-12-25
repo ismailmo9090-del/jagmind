@@ -1,5 +1,5 @@
 """SQLite memory: thought graph, thoughts, agents, people, state."""
-import hashlib, hmac, json, sqlite3, threading, time
+import hashlib, hmac, json, re, sqlite3, threading, time
 from config import DB_PATH
 
 SCHEMA = """
@@ -1186,9 +1186,17 @@ class Store:
             junk_demoted=self.demote_function_words()
         except Exception:
             junk_demoted=0
+        # Rare/name pollution also decays in sleep: a sensed
+        # label own thoughts kept visiting must not wake up
+        # familiar (see demote_rare_name_nodes).
+        try:
+            rare_demoted=self.demote_rare_name_nodes()
+        except Exception:
+            rare_demoted=0
         return {"replayed_episodes":len(eps),"replayed_links":replayed,
                 "downscale":0.97,"pruned":pruned,"rem_recombinations":rem,
-                "junk_demoted":junk_demoted}
+                "junk_demoted":junk_demoted,
+                "rare_demoted":rare_demoted}
     @_locked
     def add_marker(self,thought,chain,need,outcome):
         self.db.execute("INSERT INTO somatic_markers(ts,thought,chain,need,outcome) VALUES(?,?,?,?,?)",
@@ -1945,6 +1953,102 @@ class Store:
                     (w,))
         self.db.commit()
         return deleted
+
+    @_locked
+    def demote_rare_name_nodes(self, seed_fields=None):
+        """Migration/dream demotion for polluted rare/name nodes.
+
+        Live own thoughts headlined sensed labels (watthana/
+        amphoe/sai, pallette/costello/helene, harlan/kenneth):
+        non-everyday words, barely lived, low degree, yet
+        visits/support inflated by repeatedly thinking with
+        them -- circular familiarity masquerading as grounding.
+        Such nodes demote to the junk field (never thought
+        material, slate or graph window again) and their
+        visits/support decay to what lived evidence earns, so
+        familiarity bonuses stop resurrecting them. Episodes
+        and edges stay: memory is demoted, not erased, and a
+        word later lived three times or socially lived is
+        exempt from then on. Seed, everyday-lexicon and
+        socially lived (people table) names are never demoted;
+        common hubs (degree >=24) and words lived >=3 times
+        are real material. Idempotent: a decayed node no
+        longer meets the pollution line. Returns nodes demoted
+        or decayed."""
+        from meaning import (FIELD_LEXICON, NON_CONCEPT,
+                             SEED_WORDS, base_forms,
+                             book_lexicon)
+        from pos_lexicon import NON_NOUN, PROPER_ONLY
+        # lexicon union built once (is_lexicon_word rebuilds
+        # it per call; candidates here can number thousands)
+        known = (set(FIELD_LEXICON) | SEED_WORDS | NON_CONCEPT
+                 | NON_NOUN | PROPER_ONLY | book_lexicon())
+        def _known(w):
+            variants = {w, w + "s"} | set(base_forms(w))
+            return bool(variants & known)
+        protected = set(FIELD_LEXICON) | set(SEED_WORDS) \
+            | set(seed_fields or {})
+        try:
+            for r in self.db.execute("SELECT name FROM people"):
+                protected.update(
+                    re.findall(r"[a-z]+",
+                               str(r["name"] or "").lower()))
+        except Exception:
+            pass
+        changed = 0
+        # Prefilter on the pollution signal so corpus scale
+        # (71k mostly-unvisited book nodes) costs one indexed
+        # scan of visited/inflated rows, not a degree count
+        # for every leaf in the book.
+        rows = self.db.execute(
+            "SELECT name, field, visits, support, lived_support,"
+            " source FROM nodes WHERE lived_support<=2 AND"
+            " (visits>=2 OR support>lived_support+2)").fetchall()
+        for r in rows:
+            w = r["name"]
+            if w in protected or " " in w:
+                continue
+            lived = r["lived_support"] or 0
+            visits = r["visits"] or 0
+            support = r["support"] or 0
+            unknown = not _known(w)
+            # name evidence beyond mere rarity, mirroring
+            # generation: unknown word, rare book leaf, or
+            # support inflated past lived+book allowance; a
+            # known concept lived once (kelp) is not demoted
+            # for being thought about a few times, but heavy
+            # circular visiting (>=10) demotes any rare label
+            polluted = (support >= lived + 4 or visits >= 10
+                        or (visits >= 3 and (
+                            unknown or r["source"] in
+                            ("conceptnet", "wordnet")))
+                        or (unknown and visits >= 2))
+            if not polluted:
+                continue
+            degree = self.db.execute(
+                "SELECT COUNT(*) FROM edges WHERE a=?",
+                (w,)).fetchone()[0]
+            if degree >= 24:
+                continue
+            # decay to earned levels: visits no more than the
+            # episodes actually lived, support no more than
+            # lived plus the two-source book allowance
+            new_visits = min(visits, lived)
+            new_support = min(
+                support,
+                lived + (2 if r["source"] in
+                         ("conceptnet", "wordnet") else 1))
+            if r["field"] == "junk" and new_visits == visits \
+                    and new_support == support:
+                continue
+            self.db.execute(
+                "UPDATE nodes SET field='junk', visits=?,"
+                " support=?, novelty=MIN(novelty,0.25)"
+                " WHERE name=?",
+                (new_visits, new_support, w))
+            changed += 1
+        self.db.commit()
+        return changed
 
     def facts_all(self, limit=400):
         """Top facts, cached until a fact write: build_evidence

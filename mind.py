@@ -65,6 +65,14 @@ class Mind:
         self.relation_repair=store.repair_relations()
         try: store.demote_function_words()
         except Exception: pass
+        # migration: rare/name nodes polluted by circular
+        # own-thought visits demote/decay on start (dream
+        # repeats it); seed/social names are exempt inside
+        try:
+            self.rare_name_repair=store.demote_rare_name_nodes(
+                {w: f for w, (f, _l) in SEED.items()})
+        except Exception:
+            self.rare_name_repair=0
         # request ingredient lists welded lived-strength edges
         # (farmer--musician); decay request-only edges on start
         self.request_edge_repair=store.repair_request_edges()
@@ -343,7 +351,7 @@ class Mind:
             skel_hit=sum(1 for m in self._recent_meta[-40:]
                          if (m.get("skel")
                              or _skeleton_of(m["text"]))==_mine)
-            return sim+0.16*fatigue+0.25*skel_hit
+            return sim+0.25*fatigue+0.6*skel_hit
         combos=[(name,q,op) for name,q in options
                 for op in openings]
         name,q,opening=min(combos,key=score)

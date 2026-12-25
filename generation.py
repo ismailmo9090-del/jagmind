@@ -19,8 +19,29 @@ exist; without one the form honestly downgrades to question.
 import difflib, random, re
 from functools import lru_cache
 from commonsense import coherence, groundedness, graph_path, sanity
-from meaning import (FIELD_LEXICON, SEED_WORDS, capitalised_evidence,
-                     is_concept, is_name_only, name_morphology)
+from meaning import (FIELD_LEXICON, NON_CONCEPT, SEED_WORDS,
+                     base_forms, book_lexicon,
+                     capitalised_evidence, is_concept,
+                     is_name_only, name_morphology)
+from pos_lexicon import NON_NOUN, PROPER_ONLY
+
+_KNOWN_WORDS = None
+def _known_word(word):
+    """meaning.is_lexicon_word, with the lexicon union built
+    once: the original rebuilds a ~30k set per call, which
+    made per-material name verdicts a tick bottleneck."""
+    global _KNOWN_WORDS
+    if _KNOWN_WORDS is None:
+        _KNOWN_WORDS = (set(FIELD_LEXICON) | SEED_WORDS
+                        | NON_CONCEPT | NON_NOUN | PROPER_ONLY
+                        | book_lexicon())
+    w = (word or "").lower()
+    if not w:
+        return False
+    variants = {w, w + "s"} | set(base_forms(w))
+    if "-" in w:
+        variants |= set(w.split("-"))
+    return bool(variants & _KNOWN_WORDS)
 from predict import STOP as _STOP
 
 # ---- English-only gate (shared by every surface) ----
@@ -420,6 +441,7 @@ class Generator:
         # refreshed when new episodes land (see _capitalised)
         self._cap_cache = (-10 ** 9, -1, {}, {})
         self._material_cache = {}
+        self._degree_cache = {}
 
     def _neighbours(self, word, limit=30):
         hit = self._nb_cache.get(word)
@@ -501,10 +523,17 @@ class Generator:
         return cap, lower
 
     def _degree(self, word):
+        hit = self._degree_cache.get(word)
+        if hit and self._cache_age - hit[0] < 200:
+            return hit[1]
         try:
-            return self.store.degrees([word]).get(word, 0)
+            degree = self.store.degrees([word]).get(word, 0)
         except Exception:
-            return len(self._neighbours(word, limit=30))
+            degree = len(self._neighbours(word, limit=30))
+        if len(self._degree_cache) > 4000:
+            self._degree_cache.clear()
+        self._degree_cache[word] = (self._cache_age, degree)
+        return degree
 
     def _hard_name(self, w, node, lived, degree):
         """Name evidence proper, any tier: junk/world field,
@@ -520,24 +549,27 @@ class Generator:
         if is_name_only(w):
             return True
         cap, lower = self._capitalised()
-        if cap.get(w) and not lower.get(w) and degree < 34:
+        if cap.get(w) and not lower.get(w) \
+                and (degree < 34 or lived <= 2):
             return True
-        return (name_morphology(w) and lived < 2 and degree < 24)
+        return (name_morphology(w) and lived <= 2 and degree < 24)
 
     def _material_junk(self, w, tier="chain"):
         """Own-thought material verdict, tiered by surface.
 
         chain: the strictest line -- hard names, non-concepts
-        (chartered/save/careful grammar junk), rare book leaves
-        (copse/levant: corpus source, lived <2, degree <24, not
-        everyday vocabulary; a common book hub, a lexicon word
-        or a twice-lived word stays), barely-lived leaves in a
-        weak sensed field, and words whose neighbours are mostly
-        name junk themselves (allan beside visited/shaw).
+        (chartered/save/careful grammar junk), rare/name leaves
+        in any field (non-everyday, lived <=2, degree <24, plus
+        name evidence: unknown word, book leaf, or inflated
+        visits/support; a common hub, an everyday lexicon/seed
+        word, a thrice-lived word or a known concept lived
+        once stays), and words whose neighbours are mostly
+        name junk themselves.
         gist: a quoted sentence may keep its verbs/adjectives,
-        but not headline names or rare book leaves.
-        text: composed wording is scanned for hard names only,
-        so ordinary clause words are never exiled.
+        but not headline names or rare leaves.
+        text: composed wording is scanned for hard names and
+        the tightest rare leaves, so ordinary clause words are
+        never exiled but junk mentions still fail.
         Socially lived people and explicit anchors are exempted
         by the caller through allow, never here."""
         key = (w, tier)
@@ -559,26 +591,43 @@ class Generator:
             lived = node.get("lived_support") or 0
             degree = self._degree(w)
             verdict = self._hard_name(w, node, lived, degree)
-            if not verdict and tier in ("chain", "gist"):
-                # rare book leaf: known from the corpus, barely
-                # lived, not a common hub, not everyday words
-                verdict = (node.get("source") in
-                           ("conceptnet", "wordnet")
-                           and lived < 2 and degree < 24
-                           and w not in FIELD_LEXICON
-                           and w not in SEED_WORDS)
+            everyday = w in FIELD_LEXICON or w in SEED_WORDS
+            if not verdict and not everyday and lived <= 2 \
+                    and degree < 24:
+                # Rare/name material, regardless of field: a
+                # barely-lived (<=2 episodes), low-degree
+                # (<24, no common hub) word is a sensed label,
+                # not thought material, when it also carries
+                # name evidence -- it is in no lexicon at all
+                # (watthana/amphoe/costello/helene/harlan/
+                # kenneth), it is a rare book leaf (pallette),
+                # or its visits/support are inflated far past
+                # its lived evidence by circular own thoughts
+                # (sai/pallette live). The old line required
+                # book source or the education field, so
+                # life/health/art/people-field labels escaped.
+                # A known English concept merely lived once
+                # (kelp beside brine) is real new material and
+                # stays; everyday lexicon/seed words, common
+                # hubs and thrice-lived words always stay.
+                # Composed text uses a tighter degree line so
+                # ordinary clause words that happen to be nodes
+                # are not exiled, while a rival/neighbour
+                # mention of the same junk still fails.
+                name_evidence = (
+                    not _known_word(w)
+                    or node.get("source") in
+                    ("conceptnet", "wordnet")
+                    or (node.get("visits") or 0) >= 6
+                    or (node.get("support") or 0) >= lived + 4)
+                if name_evidence:
+                    verdict = tier in ("chain", "gist") \
+                        or degree < 12
             if not verdict and tier == "chain":
                 if not is_concept(w):
                     verdict = True
-                elif lived < 2 and degree <= 3 and \
-                        node.get("field") == "education":
-                    # unintegrated leaf in the weak sensed
-                    # default field; a general-field leaf lived
-                    # once (kelp beside brine) is real new
-                    # material, not a headline label
-                    verdict = True
-                elif lived < 2 and w not in FIELD_LEXICON \
-                        and w not in SEED_WORDS:
+                elif not everyday and lived <= 2 \
+                        and degree < 24:
                     nbs = self._neighbours(w, limit=12)
                     if len(nbs) >= 3:
                         cap, lower = self._capitalised()
@@ -587,6 +636,9 @@ class Generator:
                             if self._junk_field(n["name"],
                                                 n.get("field"))
                             or is_name_only(n["name"])
+                            or (n["name"] not in FIELD_LEXICON
+                                and n["name"] not in SEED_WORDS
+                                and not _known_word(n["name"]))
                             or (cap.get(n["name"])
                                 and not lower.get(n["name"])))
                         verdict = junk_nb * 2 >= len(nbs)
@@ -692,20 +744,30 @@ class Generator:
         return round(sum(pairs) / len(pairs), 3)
 
     def _lived_common(self, word):
-        """Preference score: lived twice, everyday/seed words and
-        common book hubs outrank rare leaves as thought material."""
+        """Preference score: lived-thrice, everyday/seed words
+        and common hubs outrank rare leaves as thought material."""
         w = str(word or "").lower()
         node = self.store.node(w) or {}
+        lived = node.get("lived_support") or 0
+        everyday = w in FIELD_LEXICON or w in SEED_WORDS
+        degree = self._degree(w) if node else 0
         score = 0.0
-        if (node.get("lived_support") or 0) >= 2:
-            score += 1.0
-        elif node.get("lived_support"):
-            score += 0.35
-        if w in FIELD_LEXICON or w in SEED_WORDS:
+        if lived >= 3:
+            score += 1.2
+        elif lived:
+            score += 0.3
+        if everyday:
+            score += 0.9
+        if degree >= 24:
             score += 0.7
-        if node.get("source") in ("conceptnet", "wordnet") \
-                and self._degree(w) >= 24:
-            score += 0.5
+        elif degree >= 12:
+            score += 0.25
+        if not everyday and lived <= 2 and degree < 24:
+            # rare label that slipped in via an allow/anchor:
+            # circular visits/support are not grounding
+            score -= 0.8
+            if (node.get("visits") or 0) >= 10:
+                score -= 0.3
         return score
 
     def _statement_episodes(self, episodes):
@@ -788,7 +850,7 @@ class Generator:
                 nbs = coherent
             nbs.sort(key=lambda n: -(
                 n.get("weight", 0)
-                + 0.45 * self._lived_common(n["name"])
+                + 0.55 * self._lived_common(n["name"])
                 - 0.35 * self._fatigue(n["name"])))
             cur = self.rng.choice(nbs[:4])["name"]
             chain.append(cur)
@@ -821,13 +883,14 @@ class Generator:
         """Random graph material, lived/common first: random
         corpus leaves are where name junk entered own thoughts."""
         rows = [r["name"] for r in
-                self.store.random_nodes(limit=limit)
+                self.store.random_nodes(limit=limit * 3)
                 if r["name"] not in _NON_ENGLISH_STRONG
                 and not self._is_name_word(r["name"])]
+        rows = list(dict.fromkeys(rows))
         rows.sort(key=lambda w: -(
-            self._lived_common(w) - 1.1 * self._fatigue(w)
-            + self.rng.uniform(0, 1.3)))
-        return rows
+            self._lived_common(w) - 1.6 * self._fatigue(w)
+            + self.rng.uniform(0, 1.0)))
+        return rows[:limit]
 
     def _episodes(self, broadcast):
         eps = []
@@ -1012,7 +1075,7 @@ class Generator:
         # lived/common and field-coherent associates lead, so a
         # skeleton chain is not built on rare leaves
         assoc.sort(key=lambda a: -(
-            a["strength"] + 0.15 * self._lived_common(a["word"])
+            a["strength"] + 0.3 * self._lived_common(a["word"])
             + (0.1 if self._pair_coherent(anchor, a["word"])
                else 0.0)
             - 0.14 * self._fatigue(a["word"])))
@@ -1310,7 +1373,7 @@ class Generator:
         score = round(max(0, min(1, .36 * coh + .22 * ground
                                  + .16 * novelty + .14 * value
                                  + .12 * bmatch + bias
-                                 + .03 * material
+                                 + .04 * material
                                  - .25 * max(0.0, 0.5 - fcoh)
                                  - repeat_penalty - form_penalty
                                  - name_penalty)), 3)

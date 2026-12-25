@@ -2669,10 +2669,15 @@ for _i in range(60):
 print("name-junk + question-echo demotion OK")
 # Deeper name/rare demotion + field-coherence gate (live junk:
 # Levant/company/chartered, allan->shaw->copse, haywood,
-# turkey/company/education). Corpus mind + seeded headline
-# names, 200 ticks: zero audit-list words in any chain or text,
-# coherence>=0.5 on >=95%, duplicate rate <0.01, forms present.
-# A socially lived person (Asha) stays exempt.
+# turkey/company/education; then watthana/amphoe/sai,
+# pallette/costello/helene, harlan/kenneth -- non-lexicon,
+# barely lived, low degree, in life/health/art/people fields
+# with visits/support inflated by circular own thoughts).
+# Corpus mind + seeded headline/polluted names, 200 ticks:
+# zero audit-list words in any chain or text, coherence>=0.5
+# on >=95%, duplicate rate <0.01, forms present. Migration
+# and dream demote/decay the polluted nodes; a socially lived
+# person (Asha) and seed words stay exempt.
 from meaning import capitalised_evidence as _capev
 from meaning import name_morphology as _namemorph
 _cap, _low = _capev("Allan visited Shaw village. farmers save water")
@@ -2707,12 +2712,66 @@ for _s in ("Allan visited Shaw village near the copse and met "
            "Ledesma visited Cogolla village community in Rioja and "
            "met local farmers"):
     _cm.observe(_s, source="news")
+# polluted live nodes: sensed labels in ordinary fields,
+# barely lived, low degree, visits/support inflated
+_polluted = {"watthana": "life", "amphoe": "general",
+             "sai": "health", "pallette": "art",
+             "costello": "art", "helene": "people",
+             "harlan": "general", "kenneth": "education"}
+for _w, _f in _polluted.items():
+    _cm.store.add_node(_w, _f)
+    _cm.store.link(_w, "people", 2.0)
+    _cm.store.link(_w, "trust", 1.5)
+    _cm.store.db.execute(
+        "UPDATE nodes SET visits=40, support=10,"
+        " lived_support=1 WHERE name=?", (_w,))
+_cm.store.db.commit()
+for _s in ("watthana amphoe sai district people water home",
+           "pallette costello helene music people care",
+           "harlan kenneth school people trust home"):
+    _cm.observe(_s, source="news")
 _gen_i = _cm.generator
 _audit = {"levant", "allan", "shaw", "copse", "haywood",
-          "chartered", "ledesma", "cogolla", "rioja"}
+          "chartered", "ledesma", "cogolla", "rioja"} \
+    | set(_polluted)
 assert all(_gen_i._is_name_word(_w) for _w in _audit), \
     [_w for _w in _audit if not _gen_i._is_name_word(_w)]
+assert all(_gen_i._is_name_word(_w, tier="gist")
+           and _gen_i._is_name_word(_w, tier="text")
+           for _w in _polluted)
 assert not _gen_i._is_name_word("asha")  # socially lived exempt
+# thought material prefers lexicon/lived/common over rare labels
+assert _gen_i._lived_common("trust") \
+    > _gen_i._lived_common("watthana")
+assert _gen_i._lived_common("people") \
+    > _gen_i._lived_common("kenneth")
+# migration demotes/decays polluted nodes, never seed/social
+_cur_before = _cm.store.node("curiosity")
+_cm.store.add_node("asha", "people")
+for _w in ("asha", "curiosity"):
+    _cm.store.db.execute(
+        "UPDATE nodes SET visits=40, support=10 WHERE name=?",
+        (_w,))
+_cm.store.db.commit()
+assert _cm.store.demote_rare_name_nodes() >= len(_polluted)
+for _w in _polluted:
+    _n = _cm.store.node(_w)
+    assert _n["field"] == "junk", _n
+    assert _n["visits"] <= _n["lived_support"], _n
+    assert _n["support"] <= _n["lived_support"] + 2, _n
+assert _cm.store.node("asha")["field"] != "junk"
+assert _cm.store.node("curiosity")["field"] \
+    == _cur_before["field"]
+assert _cm.store.demote_rare_name_nodes() == 0  # idempotent
+# dream repeats the demotion for nodes polluted since startup
+_cm.store.db.execute(
+    "UPDATE nodes SET field='life', visits=40, support=10"
+    " WHERE name='watthana'")
+_cm.store.db.commit()
+_dream = _cm.dream()
+assert _dream["rare_demoted"] >= 1, _dream
+_n = _cm.store.node("watthana")
+assert _n["field"] == "junk" and _n["visits"] <= 2, _n
 assert _gen_i.field_coherence(
     ["turkey", "company", "education", "talks", "city"]) < 0.5
 assert _gen_i.field_coherence(["farmers", "water", "irrigation"]) >= 0.5
