@@ -434,8 +434,15 @@ def is_grounded(name, field, support=0, visits=0, connections=0,
                               and source not in ("conceptnet",
                                                  "wordnet")):
         return True
+    # Degree alone is not commonness: corpus ingest links every
+    # leaf to ~16 neighbours (bubble/origin both degree 16,
+    # lived_support 0, slated atop a live tea-shop task as
+    # "common integrated concepts"). A never-lived book word
+    # grounds only as everyday vocabulary (market/crop/
+    # classroom are in the field lexicon) or as a true hub.
     return (source in ("conceptnet", "wordnet")
-            and connections >= 10)
+            and connections >= 10
+            and (name in FIELD_LEXICON or connections >= 28))
 
 def build_ppmi(episodes_words, edges, window=4, top=48):
     """PPMI vectors: word -> {context: ppmi}. Episodes give sentence

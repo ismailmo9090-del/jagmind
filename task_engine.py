@@ -290,7 +290,7 @@ def think_task_fast(mind, agent, task, gateway=None):
     # Score >=1.5 is repetition, not stray co-occurrence: a
     # zero-activation sensed word (card/invoice) that never
     # lived beside these anchors stays behind the seeds.
-    companion_from={}
+    companion_from={}; companion_earned=set()
     companion_nodes=[]
     try:
         # Original task words, not seed plural variants: variants
@@ -339,6 +339,17 @@ def think_task_fast(mind, agent, task, gateway=None):
                 field_of.setdefault(name,f)
                 companion_from[name]=(c["anchors"][0],
                                       c["episodes"])
+                # Companion status alone must not strip weak
+                # status: a corpus word that merely co-occurred
+                # in sensed episodes (bubble beside tea, lived
+                # support 0 on the live DB) is not earned
+                # remoteness. Earned = actually lived, seed
+                # vocabulary, or repeated beside >=2 anchors.
+                if (g.get("lived_support") or 0) >= 2 \
+                        or name in SEED_WORDS \
+                        or (len(c["anchors"]) >= 2
+                            and c["episodes"] >= 2):
+                    companion_earned.add(name)
                 seed_links.setdefault(name,set()).update(
                     c["anchors"])
                 boost=min(0.19,0.08+0.04*c["score"])
@@ -350,7 +361,7 @@ def think_task_fast(mind, agent, task, gateway=None):
                         {**g,"field":f,"connections":
                          g.get("connections",0)})
     except Exception:
-        companion_from={}; companion_nodes=[]
+        companion_from={}; companion_nodes=[]; companion_earned=set()
     lit=[]
     for a,w in sorted(((round(a,3),w) for w,a in act.items()
                 if w not in seeds and w.rstrip("s") not in words
@@ -443,7 +454,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         return n
     # Repeated episode companions are earned remoteness, not
     # faint single-seed stray co-occurrence, even off-field.
-    weak -= set(companion_from)
+    weak -= companion_earned
     weak |= {w for _, w in lit if w not in FIELD_LEXICON
              and any(_prefix(w, t) >= 7 for t in words)}
     # Synonym echo is not association either: consumer slated

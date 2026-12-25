@@ -334,7 +334,8 @@ class Mind:
         from senses import run_sense
         r=run_sense(self,self._sense_idx); self._sense_idx+=1; return r
     def status(self):
-        return {"name":APP_NAME,"character":self.character,
+        from config import BUILD as _BUILD
+        return {"name":APP_NAME,"build":_BUILD,"character":self.character,
                 "activity":self.activity,"counts":self.store.counts(),
                 "words":self.store.counts()["nodes"],
                 "feelings":self.feelings.express(),

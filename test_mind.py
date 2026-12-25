@@ -1937,4 +1937,19 @@ assert _w_bub[0] == "welcome", _w_bub
 assert "bubble" not in _w_bub, _w_bub
 assert "trust" in _w_bub, _w_bub
 print("single-anchor sense capture OK:", _w_bub)
+# Corpus degree is not commonness + build identity is visible:
+# bubble/origin (degree 16, never lived) must not ground as
+# "common concepts"; market (everyday lexicon) still does.
+assert not is_grounded("bubble", "people", support=2,
+                       connections=16, lived_support=0,
+                       source="conceptnet")
+assert not is_grounded("origin", "life", support=2,
+                       connections=16, lived_support=0,
+                       source="conceptnet")
+assert is_grounded("market", "business", support=2,
+                   connections=16, lived_support=0,
+                   source="conceptnet")
+from config import BUILD as _BUILD
+assert isinstance(_BUILD, str) and _BUILD
+print("corpus-degree grounding + build marker OK:", _BUILD)
 print("ALL OK")

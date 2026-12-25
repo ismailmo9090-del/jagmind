@@ -10,6 +10,11 @@ APP_TAGLINE = "The Always-Awake Mind for AI Agents"
 VERSION = "0.1.0"
 
 import os
+# Deploy identity: Render injects RENDER_GIT_COMMIT. Without a
+# build marker, "pushed" and "live" were indistinguishable and
+# rounds could not tell a pending deploy from a failed fix.
+BUILD = (os.environ.get("RENDER_GIT_COMMIT")
+         or os.environ.get("JAGMIND_BUILD") or "dev")[:7]
 DB_PATH = os.environ.get("DB_PATH", "jagmind.db")
 HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = int(os.environ.get("PORT", "8765"))  # Render sets PORT

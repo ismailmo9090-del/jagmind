@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
-from config import APP_NAME, APP_TAGLINE, VERSION, DB_PATH as _DB
+from config import APP_NAME, APP_TAGLINE, VERSION, BUILD, DB_PATH as _DB
 from store import Store
 from mind import Mind
 from character import CHARACTERS
@@ -134,6 +134,7 @@ class ClaimIn(BaseModel):
 @app.get("/")
 def root():
     return {"name": APP_NAME, "tagline": APP_TAGLINE, "version": VERSION,
+            "build": BUILD,
             "dashboard": "/dashboard", "docs": "/docs"}
 
 @app.post("/connect")
