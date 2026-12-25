@@ -981,6 +981,49 @@ class Generator:
                                     why[0].lower() + why[1:]))
                 clauses.append(("fact",
                     f"it serves {sk.get('who_it_serves', 'people')}"))
+                # One clause from the strongest path fact of this
+                # moment (weakest link, lived/book mix, route
+                # length, familiarity of the anchor), placed by
+                # its salience: skeleton wording now varies with
+                # the evidence state, not only with the core text.
+                _node_a = self.store.node(a) or {}
+                _visits = _node_a.get("visits") or 0
+                _fact_cands = []
+                if weakest and weak_w < 0.35:
+                    _fact_cands.append((0.5 - weak_w, (
+                        "contrast",
+                        f"the {weak} step carries the least "
+                        f"weight on that path, {weak_w:.2f}")))
+                if facts["edges"] and facts["lived_frac"] >= 0.75:
+                    _fact_cands.append((
+                        facts["lived_frac"] - 0.4, (
+                            "fact",
+                            "most steps on that path are lived, "
+                            "not read")))
+                elif facts["edges"] and facts["lived_frac"] <= 0.25:
+                    _fact_cands.append((0.35, (
+                        "contrast",
+                        "that path is mostly book knowledge, so "
+                        "the transfer is unproven")))
+                if path and len(path) >= 5:
+                    _fact_cands.append((0.3, (
+                        "fact",
+                        f"the route passes through {mid} before "
+                        f"it reaches {b}")))
+                if _visits == 0:
+                    _fact_cands.append((0.28, (
+                        "fact", f"{a} is still new to me")))
+                elif _visits >= 20:
+                    _fact_cands.append((0.28, (
+                        "fact",
+                        f"{a} is familiar ground by now")))
+                if _fact_cands:
+                    _sal, _clause = max(_fact_cands,
+                                        key=lambda c: c[0])
+                    if _sal >= 0.45:
+                        clauses.insert(0, _clause)
+                    else:
+                        clauses.insert(len(clauses) - 1, _clause)
                 text = self._assemble(clauses)
                 if src:
                     evidence = (self._evidence_for(cand, a, b, path)
