@@ -3036,9 +3036,22 @@ def chain_groundedness(rows, nodes=None, subject=(), target=(),
                   and not same_variant(nodes[i], nodes[i + 1]))
         steps.append(1.0 if joined else 0.0)
     continuity = sum(steps) / len(steps)
-    specificity = sum(
-        min(3.0, _CHAIN_RANK.get(r.get("rel"), 1.0))
-        for r in rows) / (3.0 * len(rows))
+    # specificity per step, with one structural exception: a
+    # multi-step chain whose last step is the intermediate
+    # BEING a kind of the target (seed -> embryo, embryo isa
+    # plant, asked about plants) arrives by becoming, not by
+    # a label stuck on afterwards -- that step specifies the
+    # arrival the way a composition step does. A lone isa
+    # arrow, an isa into some other class, and a vague
+    # related/similar arrival keep their low rank.
+    _ranks = [min(3.0, _CHAIN_RANK.get(r.get("rel"), 1.0))
+              for r in rows]
+    if len(rows) >= 2 and len(nodes) >= 2 \
+            and rows[-1].get("rel") in ("isa", "kind") \
+            and same_variant(rows[-1]["a"], nodes[-2]) \
+            and _variant_hit(rows[-1]["b"], target):
+        _ranks[-1] = max(_ranks[-1], 1.5)
+    specificity = sum(_ranks) / (3.0 * len(rows))
     # a specific arrow walked backwards is weaker evidence
     # for the direction claimed than one running with the walk
     backward = sum(
@@ -3127,7 +3140,8 @@ def chain_groundedness(rows, nodes=None, subject=(), target=(),
 def ask_confidence(rows=(), nodes=None, subject=(), target=(),
                    target_neighbours=(), evidence_text=None,
                    lived_episodes=0, recognised=True,
-                   episode_overlap=0, mechanism=False):
+                   episode_overlap=0, mechanism=False,
+                   mechanism_company=0):
     """Confidence present on every ask path, calibrated from
     the chain actually walked and the evidence mix actually
     retrieved. No chain / unrecognised question: honest low,
@@ -3142,6 +3156,16 @@ def ask_confidence(rows=(), nodes=None, subject=(), target=(),
     mechanism chain out of the subject (mechanism=True) is
     a partial answer capped below a chain that reaches the
     target -- the unjoined concept stays named by caller.
+    mechanism_company counts specific neighbours the
+    mechanism nodes share with the other concepts asked
+    about (caller-measured, hub company excluded): a chain
+    whose specific step runs with the walk and whose end
+    sits beside the target's own company reaches the
+    target's neighbourhood even when no step lands on the
+    target itself, so averaging its connector step into
+    specificity must not abstain it. A vague related/
+    similar-only chain has no specific step and stays low
+    however much company it keeps.
     """
     if not recognised:
         return {"confidence": 0.0, "abstain": True,
@@ -3158,9 +3182,26 @@ def ask_confidence(rows=(), nodes=None, subject=(), target=(),
     if mechanism and rows and not g["reaches_target"]:
         # partial mechanism: specific, continuous, subject-
         # anchored steps earn done at a cap below reaching
-        # the target; vague company-keeping still abstains
-        if g["continuity"] == 1.0 and g["specificity"] >= 0.5 \
-                and g["relevance"] >= 0.45:
+        # the target; vague company-keeping still abstains.
+        # Specificity is earned either on average (a lone
+        # composition/capability step) or by one specific
+        # step running with the walk whose mechanism sits
+        # beside the target's specific company -- the vague
+        # connector that located the mechanism (leaf related
+        # plant, earth related planet) is not the mechanism.
+        _walk = [str(n) for n in nodes or () if n]
+        _specific_step = any(
+            _CHAIN_RANK.get(r.get("rel"), 1.0) >= 1.5
+            and i + 1 < len(_walk)
+            and same_variant(r.get("a") or "", _walk[i])
+            for i, r in enumerate(rows)
+            if isinstance(r, dict))
+        g = {**g, "mechanism_company": int(
+            mechanism_company or 0)}
+        if g["continuity"] == 1.0 and g["relevance"] >= 0.45 \
+                and (g["specificity"] >= 0.5
+                     or (_specific_step
+                         and mechanism_company >= 1)):
             g = {**g, "confidence": round(min(
                 0.68, max(g["confidence"], 0.46)), 3)}
             g["abstain"] = g["confidence"] < 0.45

@@ -3892,6 +3892,66 @@ assert "rest" not in (_r_h.get("mechanism") or ""), _r_h
 print("mechanism gate + ask latency OK", _done_h, "/20 done",
       "median", round(_median_h, 3), "p95", round(_p95_h, 3))
 
+# --- slice L-ask: mechanism beside the target's company ---
+# A specific mechanism step whose end shares specific company
+# with the other concept asked about (leaf used for
+# photosynthesis beside sunlight, earth has gravity beside
+# tides) is a grounded book answer capped below reaching
+# the target; averaging the vague connector step into
+# specificity abstained it. Becoming arrival (embryo isa
+# plant) likewise specifies. Vague related-only chains and
+# V-detours (shared function) stay honest low.
+from deep_mind import ask_confidence as _askc_l
+for _q_l, _mech_l in (
+        ("why do plants need sunlight", "photosynthesis"),
+        ("how does the moon cause tides", "gravity"),
+        ("why do planets move in ellipses around the sun",
+         "gravity")):
+    _r_l = _bm.ask_question(_q_l)
+    assert _r_l["status"] == "done", (_q_l, _r_l)
+    assert _mech_l in _r_l["mechanism"], (_q_l, _r_l)
+    assert _r_l["source"] == "book", _r_l
+    assert 0.45 <= _r_l["confidence"] <= 0.68, _r_l
+    assert _r_l["evidence_ranked"] and all(
+        _row_l["source"] == "book"
+        for _row_l in _r_l["evidence_ranked"]), _r_l
+_r_l = _bm.ask_question("how do seeds grow into plants")
+assert _r_l["status"] == "done" \
+    and "embryo" in _r_l["mechanism"], _r_l
+assert _r_l["source"] == "book" \
+    and _r_l["confidence"] <= 0.74, _r_l
+# assessor shape: connector + specific step needs the
+# target-company evidence; vague-only never earns it
+_rows_l = [{"a": "leaf", "rel": "related", "b": "plant",
+            "weight": 0.9, "evidence": "conceptnet:related"},
+           {"a": "leaf", "rel": "used-for",
+            "b": "photosynthesis", "weight": 0.86,
+            "evidence": "conceptnet:used-for"}]
+assert _askc_l(_rows_l, ["plant", "leaf", "photosynthesis"],
+               subject=["plant"], target=["sunlight"],
+               mechanism=True,
+               mechanism_company=0)["abstain"]
+_g_l = _askc_l(_rows_l, ["plant", "leaf", "photosynthesis"],
+               subject=["plant"], target=["sunlight"],
+               mechanism=True, mechanism_company=2)
+assert not _g_l["abstain"] \
+    and _g_l["confidence"] <= 0.68, _g_l
+_vague_l = [{"a": "moon", "rel": "related", "b": "sky",
+             "weight": 0.9, "evidence": "conceptnet:related"},
+            {"a": "sky", "rel": "similar", "b": "blue",
+             "weight": 0.9, "evidence": "conceptnet:similar"}]
+assert _askc_l(_vague_l, ["moon", "sky", "blue"],
+               subject=["moon"], target=["tide"],
+               mechanism=True,
+               mechanism_company=3)["abstain"]
+# V-detour through a shared function is not a mechanism
+_r_l = _bm.ask_question(
+    "how do submarines navigate deep oceans")
+assert _r_l["status"] == "low_confidence", _r_l
+assert _r_l["evidence_ranked"] == [] \
+    and not _r_l["mechanism"], _r_l
+print("mechanism-company + becoming + V-detour OK")
+
 
 # --- slice K: ingestion gate + has-part relevance + focus ---
 # Live defects: nonsense probe words (fnord/blorp/qqq/zxqw)

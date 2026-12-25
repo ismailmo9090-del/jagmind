@@ -7756,9 +7756,14 @@ def ask_question(mind, question):
                 _typed_cache[name] = []
         return _typed_cache[name]
 
+    _typed_nb_cache = {}
+
     def typed_nb(name):
-        return {(r["b"] if r["a"] == name else r["a"])
+        if name not in _typed_nb_cache:
+            _typed_nb_cache[name] = {
+                (r["b"] if r["a"] == name else r["a"])
                 for r in typed_of(name)}
+        return _typed_nb_cache[name]
 
     def edge_nb(name):
         if name not in _edge_nb_cache:
@@ -7878,6 +7883,7 @@ def ask_question(mind, question):
     _other_typed = set().union(
         *(typed_nb(gw) for gw in _other_canons)) \
         if _other_canons else set()
+    _other_company = _other_edge | _other_typed
     _relevance_cache = {}
 
     def mech_relevance(rows, nodes):
@@ -8219,6 +8225,16 @@ def ask_question(mind, question):
                 # how, not bird desires fly)
                 _q = _RELQ[r["rel"]] * (0.55 + 0.45 * min(
                     1.0, r.get("weight") or 0.0))
+                # beam order is specificity x source: a lived
+                # arrow outranks an asker-stated one, which
+                # outranks a book arrow of the same type; an
+                # isa-inherited row keeps its underlying tier
+                # but pays for the inference step
+                _q += {"relation": 0.35,
+                       "request-relation": 0.18}.get(
+                           deep_mind.rel_source(r), 0.0)
+                if r.get("inferred"):
+                    _q -= 0.2
                 if r["rel"] in _qrel.get(qword, ()):
                     _q += 0.5
                 if r["a"] == node and _RELQ[r["rel"]] >= 1.9:
@@ -8248,28 +8264,43 @@ def ask_question(mind, question):
                     _node_cache.setdefault(o, None)
             hops = [h for h in hops if _node_cache.get(h[2])
                     not in ("junk", "name", "chunk")]
+            # field coherence: a hop landing in a field the
+            # question itself lit is likelier this question's
+            # mechanism than an equally specific hop into an
+            # unlit field (fields now batch-cached above)
+            if task_fields:
+                hops = [(_q + (0.25 if _node_cache.get(other)
+                               in task_fields else 0.0),
+                         r, other)
+                        for _q, r, other in hops]
             hops.sort(key=lambda h: -h[0])
             # lookahead only for the strongest hops: scanning
             # every neighbour's typed rows was a latency tail
             # and a hop ranked below the top 36 on its own
-            # step does not become the mechanism by lookahead
+            # step does not become the mechanism by lookahead.
+            # The beam heads TOWARD the other question
+            # concepts: arriving on one next step is best,
+            # landing beside one's company next, then holding
+            # a specific step of its own; take the best signal
+            # the neighbour's rows offer, not the first.
             if len(rows) < 2:
                 boosted = []
                 for i, (_q, r, other) in enumerate(hops):
                     if i < 36 and other not in _qcanon:
-                        for r2 in typed_of(other):
-                            if r2["rel"] not in _RELQ:
-                                continue
-                            far = r2["b"] if r2["a"] == other \
-                                else r2["a"]
-                            if far in _qcanon \
-                                    and far != gfocus:
-                                _q += 1.2
-                                break
-                            if r2["a"] == other \
-                                    and _RELQ[r2["rel"]] >= 2.0:
-                                _q += 1.0
-                                break
+                        _far = typed_nb(other)
+                        if (_far & set(_qcanon)) - {gfocus}:
+                            _look = 1.2
+                        elif (_far & _other_company) \
+                                - set(nodes):
+                            _look = 0.55
+                        else:
+                            _look = 0.0
+                        if _look < 1.0 and any(
+                                r2["a"] == other
+                                and _RELQ.get(r2["rel"], 0) >= 2.0
+                                for r2 in typed_of(other)):
+                            _look = 1.0
+                        _q += _look
                     boosted.append((_q, r, other))
                 hops = boosted
                 hops.sort(key=lambda h: -h[0])
@@ -8293,7 +8324,9 @@ def ask_question(mind, question):
                                  ("isa", "kind", "property")))):
                     mechanism.append((score, nrows, nnodes))
                 # beam score: chain quality plus company with
-                # either side of the question
+                # either side of the question, field coherence
+                # with the fields the question lit, and the
+                # source tier of the step just taken
                 beam = score
                 if other in _other_edge:
                     beam += 0.6
@@ -8301,6 +8334,12 @@ def ask_question(mind, question):
                     beam += 0.6
                 if other in _focus_nb:
                     beam += 0.4
+                if task_fields and _node_cache.get(other) \
+                        in task_fields:
+                    beam += 0.25
+                beam += {"relation": 0.35,
+                         "request-relation": 0.18}.get(
+                             deep_mind.rel_source(r), 0.0)
                 next_frontier.append(
                     (beam, other, nrows, nnodes))
 
@@ -8326,6 +8365,31 @@ def ask_question(mind, question):
                                   "causes-desire") \
                     and rows[0]["b"] == nodes[0]:
                 return False
+            # a V at an intermediate is sibling transfer or
+            # a confounder, not a mechanism running through
+            # it: both steps point into it (boat is used for
+            # fishing, ocean is used for fishing -- a shared
+            # function joins nothing) or both out of it (one
+            # cause producing focus and target alike), and
+            # co-membership in one hub/class joins nothing
+            # either. A shared constituent (both wholes have
+            # the same part) is the one V that does join.
+            for r1, r2, mid in zip(rows, rows[1:], nodes[1:]):
+                v_in = r1["b"] == mid and r2["b"] == mid
+                v_out = r1["a"] == mid and r2["a"] == mid
+                if not (v_in or v_out):
+                    continue
+                if {r1["rel"], r2["rel"]} <= {
+                        "has", "has-part"}:
+                    continue
+                if min(_RELQ[r1["rel"]],
+                       _RELQ[r2["rel"]]) >= 1.9:
+                    return False
+                if {r1["rel"], r2["rel"]} <= {
+                        "location", "isa", "kind", "property",
+                        "part", "part-of", "has", "has-part",
+                        "near"}:
+                    return False
             # placement-first or weak-arrival multi-hop
             # chains only technically arrive (cake found in
             # a refrigerator -> cooking -> food; sky used
@@ -8994,21 +9058,35 @@ def ask_question(mind, question):
                         f"hops {path}")
         coherence = 0.72 if kind == "between" else 0.66
         # status/confidence from the assessor on the chain
-        # actually walked: subject, target and its company,
-        # mechanism-shaped partial answers capped below a
-        # chain that reaches the target
-        _tcanon_a = canon(target)[0] if target != focus \
-            else gfocus
+        # actually walked: subject, EVERY other concept the
+        # question named as a target (a planets/ellipses/sun
+        # ask is answered beside the sun, not only beside
+        # the first other word), their company, and how much
+        # specific company the mechanism itself shares with
+        # those concepts; mechanism-shaped partial answers
+        # capped below a chain that reaches a target
+        _others_a = [w for w in _pool_words if w != focus]
+        _targets_a = list(_others_a) + [
+            canon(w)[0] for w in _others_a]
+        if kind == "between":
+            _targets_a.append(end_word)
+        _tnb_a = set()
+        for _w_a in _others_a:
+            _gw_a = canon(_w_a)[0]
+            _tnb_a |= (_nb_sets.get(_gw_a) or set())
+            _tnb_a |= typed_nb(_gw_a)
+        _company_a = 0
+        if kind != "between" and _other_canons:
+            _se_a, _st_a = mech_relevance(rows, nodes)[:2]
+            _company_a = min(4, _se_a + _st_a)
         _assess = deep_mind.ask_confidence(
             rows=rows, nodes=nodes,
             subject=[focus, gfocus],
-            target=[target, _tcanon_a, end_word]
-            if kind == "between" else [target, _tcanon_a],
-            target_neighbours=(
-                (_nb_sets.get(_tcanon_a) or set())
-                | typed_nb(_tcanon_a)),
+            target=_targets_a or [target],
+            target_neighbours=_tnb_a,
             evidence_text=evidence,
-            mechanism=(kind != "between"))
+            mechanism=(kind != "between"),
+            mechanism_company=_company_a)
         _status = _assess["status"]
         _low = None
         if _status != "done":
@@ -9034,7 +9112,11 @@ def ask_question(mind, question):
                 "evidence_ranked": ranked if _status == "done" else [],
                 "analogies": [],
                 "relationship": relationship,
-                "mechanism": mechanism,
+                # an abstaining ask claims no mechanism: the
+                # partial chain stays named in mind_says, the
+                # mechanism field is only a done answer's
+                "mechanism": mechanism
+                if _status == "done" else "",
                 "hops": hops,
                 "coherence": coherence,
                 "source": source,
