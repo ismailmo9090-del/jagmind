@@ -459,6 +459,21 @@ class Store:
         return [dict(r) for r in self._cached_read(
             ("neighbours", name.lower(), limit), build)]
 
+    def neighbours_light(self, name, limit=30):
+        """Name+weight only, no nodes JOIN: graph_path BFS asked
+        neighbours() ~850x/tick and used nothing else. Same
+        ordering, STOP filter and commit-generation cache."""
+        def build():
+            rows = self.db.execute(
+                "SELECT b AS name, weight FROM edges WHERE a=? "
+                "ORDER BY lived DESC, weight DESC LIMIT ?",
+                (name.lower(), limit * 2)).fetchall()
+            from predict import STOP
+            return [dict(r) for r in rows
+                    if r["name"] not in STOP][:limit]
+        return [dict(r) for r in self._cached_read(
+            ("neighbours_light", name.lower(), limit), build)]
+
     def degrees(self, names):
         """Real graph degree per word (fan effect). The 300-node
         dashboard window reports 0 connections for corpus words,
@@ -1284,6 +1299,15 @@ class Store:
         cached = getattr(self, "_emb_cache", None)
         if cached and cached[0] == key:
             return cached[1]
+        # one builder at a time: concurrent tasks used to each
+        # reload every embedding vector when the key rolled
+        with self._emb_guard:
+            cached = getattr(self, "_emb_cache", None)
+            if cached and cached[0] == key:
+                return cached[1]
+            return self._build_embedding_cache(key)
+
+    def _build_embedding_cache(self, key):
         vectors, inverted = {}, {}
         for r in self.db.execute("SELECT word,vector FROM embeddings"):
             vec = json.loads(r["vector"])

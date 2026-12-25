@@ -14,13 +14,23 @@ def graph_path(store,a,b,max_depth=3):
     for _ in range(max_depth):
         nxt={}
         for node,(path,strength) in frontier.items():
-            for nb in store.neighbours(node):
-                name=nb["name"]; w=min(nb.get("weight",.5),2)/2
+            for nb in (store.neighbours_light(node)
+                       if hasattr(store,'neighbours_light')
+                       else store.neighbours(node)):
+                name=nb["name"]; w=min(nb.get("weight") or .5,2)/2
                 cand=(path+[name],strength*w)
                 if name==b: return cand
                 if name not in seen and (name not in nxt or cand[1]>nxt[name][1]):
                     nxt[name]=cand
-        seen|=set(nxt); frontier=nxt
+        seen|=set(nxt)
+        # beam: frontier explodes combinatorially (hundreds of
+        # nodes at depth 3, each a SQL query); keep the 48
+        # strongest paths -- weaker ones cannot beat a found
+        # path's strength in coherence scoring anyway
+        if len(nxt)>48:
+            nxt=dict(sorted(nxt.items(),
+                            key=lambda kv:-kv[1][1])[:48])
+        frontier=nxt
         if not frontier: break
     return None,0.0
 def coherence(store,chain):

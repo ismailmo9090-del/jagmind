@@ -151,7 +151,8 @@ def emit_gate(thought, recent_texts=(), recent_chains=()):
         if ntoks and rtoks and len(ntoks & rtoks) \
                 / len(ntoks | rtoks) < 0.35:
             return False
-        return difflib.SequenceMatcher(None, nt, rn).ratio() >= 0.85
+        _sm = difflib.SequenceMatcher(None, nt, rn)
+        return _sm.quick_ratio() >= 0.85 and _sm.ratio() >= 0.85
     if nt and any(_is_dup(r) for r in recent_texts if r):
         reasons.append("duplicate of recent thought")
     if chain and [list(c) for c in recent_chains].count(chain):

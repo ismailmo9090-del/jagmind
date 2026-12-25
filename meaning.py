@@ -6,6 +6,7 @@ neighbours. Relations are extracted from lived text patterns
 (cause / similar / opposite / part / property) with evidence kept.
 """
 import math, re
+from functools import lru_cache
 from collections import Counter, defaultdict
 from predict import words_of, STOP as _PRED_STOP
 from pos_lexicon import NON_NOUN, PROPER_ONLY
@@ -164,6 +165,7 @@ NON_CONCEPT = set(
     # it) and "today/tonight/yesterday" are the same closed class.
     "today tomorrow yesterday tonight".split())
 
+@lru_cache(maxsize=8192)
 def base_forms(word):
     """Morphological bases of a word: farmers->farmer, studies->
     study, classes->class, farming->farm, making->make, scared->
@@ -189,7 +191,7 @@ def base_forms(word):
         out.update((stem, w[:-1]))
         if len(stem) > 3 and stem[-1] == stem[-2]:
             out.add(stem[:-1])
-    return out
+    return frozenset(out)
 
 def same_variant(a, b):
     """One associate, two spellings/inflections: farmer/farmers,

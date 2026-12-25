@@ -33,6 +33,10 @@ class Feelings:
 class Mind:
     def __init__(self,store):
         self.store=store; self.lock=threading.RLock()
+        # request pressure: parallel streams yield to live
+        # requests instead of competing for the GIL/store lock
+        self._req_lock=threading.Lock(); self._inflight=0
+        self._last_request=0.0
         if store.counts()["nodes"]==0: seed_graph(store)
         # repair pre-inference memory (general-stuck seed/domain
         # words) on every start; idempotent and cheap
@@ -78,6 +82,16 @@ class Mind:
         self._method_stats=self._load_json_state("method_stats",{})
         self.open_questions=self._load_json_state("open_questions",[])
         self.curiosity_log=[]
+    def request_started(self):
+        with self._req_lock:
+            self._inflight+=1; self._last_request=time.time()
+    def request_finished(self):
+        with self._req_lock:
+            self._inflight=max(0,self._inflight-1)
+            self._last_request=time.time()
+    def requests_inflight(self):
+        with self._req_lock:
+            return self._inflight
     def _load_json_state(self,key,default):
         try:
             import json as _j
@@ -140,7 +154,11 @@ class Mind:
             if jac>=0.35:
                 mnorm=" ".join(re.sub(r"[^a-z0-9 ]","",
                                       m["text"].lower()).split())
-                ratio=difflib.SequenceMatcher(None,norm,mnorm).ratio()
+                # quick_ratio is an upper bound on ratio: below
+                # the threshold the exact ratio cannot pass, so
+                # skipping it changes no decision
+                _sm=difflib.SequenceMatcher(None,norm,mnorm)
+                ratio=_sm.ratio() if _sm.quick_ratio()>=0.78 else 0.0
                 if ratio>=0.78: return ratio
                 worst=max(worst,ratio)
             if cset and m["chain"]:
@@ -256,12 +274,19 @@ class Mind:
             full=opening+". "+q+"?"
             norm=" ".join(re.sub(r"[^a-z0-9 ]","",full.lower()).split())
             qtoks=set(norm.split())
-            sim=max([difflib.SequenceMatcher(
-                None,norm," ".join(re.sub(
-                    r"[^a-z0-9 ]","",m["text"].lower()).split())).ratio()
-                if qtoks and m["tokens"] and len(qtoks&m["tokens"])
-                /max(1,len(qtoks|m["tokens"]))>=0.3 else 0
-                for m in self._recent_meta[-60:]] or [0])
+            sim=0.0
+            for m in self._recent_meta[-60:]:
+                if not (qtoks and m["tokens"] and
+                        len(qtoks&m["tokens"])
+                        /max(1,len(qtoks|m["tokens"]))>=0.3):
+                    continue
+                _sm=difflib.SequenceMatcher(
+                    None,norm," ".join(re.sub(
+                        r"[^a-z0-9 ]","",m["text"].lower()).split()))
+                # exact ratio cannot beat the running max when
+                # its quick_ratio bound does not
+                if _sm.quick_ratio()>sim:
+                    sim=max(sim,_sm.ratio())
             fatigue=self._recent_angles[-20:].count(name)
             # skeleton penalty: same construction as a recent
             # headline is a template repeat even with new nouns
