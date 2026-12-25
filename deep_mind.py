@@ -327,7 +327,7 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                        paths, sem_from, target=12, grounded_of=None,
                        task_fields=None, field_bias=None, act=None,
                        exclude=(), weak=(), book_only=(), multi_seed=(),
-                       echo=(), companion_from=None):
+                       echo=(), companion_from=None, suppress=()):
     """8-12 diverse associations, each with relation + evidence."""
     out, per_field = [], {}
     # Book knowledge informs, lived memory leads. Corpus cliques
@@ -352,6 +352,11 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         # framing/constraint words are never idea material:
         # "budget" itself surfaced as a farm-task associate.
         if word in exclude or word.rstrip("s") in exclude:
+            return
+        # Wrong-sense book neighbours are suppressed outright,
+        # not demoted to the tail: a tail slot is still the
+        # slate, and the slate is what the agent builds on.
+        if word in suppress or word.rstrip("s") in suppress:
             return
         if word in FRAMING_WORDS or word.rstrip("s") in FRAMING_WORDS:
             return
@@ -2195,17 +2200,17 @@ def idea_skeletons(task, words, root, associations, memories,
         # could be pasted onto any task is boilerplate, however
         # grounded its associate is
         if obj and not _has(mech, obj):
-            mech = mech.rstrip(".") + f"; object '{obj}'."
+            mech = mech.rstrip(".") + f". Object: '{obj}'."
         if constraint and constraint.lower() not in mech.lower():
-            mech = mech.rstrip(".") + f" Inside '{constraint}'."
+            mech = mech.rstrip(".") + f". Inside '{constraint}'."
         sk["mechanism"] = _clip(mech, 300)
         fs = sk.get("first_step", "")
         if not any(_has(fs, w) for w in domain):
             fs = fs.rstrip(".") + (
                 f". Start with {_domain_phrase(words, root)}.")
         if obj and not _has(fs, obj):
-            fs = fs.rstrip(".") + f" Object: '{obj}'."
+            fs = fs.rstrip(".") + f". Object: '{obj}'."
         if constraint and constraint.lower() not in fs.lower():
-            fs = fs.rstrip(".") + f" Inside '{constraint}'."
+            fs = fs.rstrip(".") + f". Inside '{constraint}'."
         sk["first_step"] = fs
     return picked[:4]

@@ -29,6 +29,25 @@ def is_meta(word):
 def field_weight(field):
     return FIELD_WEIGHT.get(field or "general", 1.0)
 
+# Universal-context fields keep company with every domain (trust
+# beside a shop, people beside an exam): they are never a wrong
+# sense by themselves. A specific field (cyber beside a tech
+# channel task, nature beside a programming task, art beside a
+# coding task) is a sense claim: a book neighbour carrying it
+# belongs to that sense of its seed word, and surfaces only
+# when the task itself is in that field or lived context beside
+# the task anchors earns it. This is field coherence, not a
+# word ban: the same neighbour is welcome in its own field.
+GLUE_FIELDS = {"general", "world", "name", "life", "feelings",
+               "mind", "people"}
+
+def sense_mismatch(field, task_fields):
+    """True when a candidate's field is a specific sense the
+    task is not in. No task fields -> no sense to mismatch;
+    glue fields never mismatch."""
+    return bool(task_fields) and field not in task_fields \
+        and field not in GLUE_FIELDS
+
 def is_junk(name, field):
     if field in JUNK_FIELDS or is_meta(name):
         return True
@@ -70,7 +89,8 @@ for _f, _ws in {
     "nature": "farm farms farmer farmers farming agriculture crop crops "
               "rain water river soil seed seeds plant plants tree trees "
               "field fields irrigation harvest weather season seasons "
-              "animal animals",
+              "animal animals snake snakes dog dogs cat cats bird birds "
+              "horse horses cow cows goat goats fish fishes",
     "health": "doctor doctors patient patients illness disease pain "
               "medicine hospital health body fever treatment clinic",
     "feelings": "fear scared afraid anxiety anxious happy sad angry "
@@ -82,12 +102,30 @@ for _f, _ws in {
     "mind": "curiosity wonder imagine dream dreams remember memory "
             "think thinking idea ideas mind attention focus wonder "
             "invention inventions innovation innovations concept concepts",
+    # Tech/cyber everyday vocabulary: without it a channel/agent
+    # or cyber-security task had no task field at all (only the
+    # corpus label of whatever node happened to be in the graph
+    # window), so sense selection could not tell a cyber
+    # neighbour from a tech one. Field markers only -- which
+    # sense a task is in is decided by field coherence in
+    # task_engine, never by banning a word.
     "tech": "computer computers software code coding program programs "
             "phone phones internet website websites data machine "
-            "machines robot robots",
+            "machines robot robots python javascript programming "
+            "agent agents channel channels video videos automation "
+            "algorithm algorithms database databases server servers "
+            "application applications",
+    "cyber": "cybersecurity cyber security hacking hacker hackers "
+             "encryption decryption cipher ciphers firewall firewalls "
+             "malware phishing password passwords vulnerability "
+             "vulnerabilities exploit exploits attacker attackers "
+             "attack attacks threat threats authentication "
+             "authorization privacy breach breaches",
     "art": "music song songs story stories film films cinema art "
            "painting dance theatre poem poems musician musicians singer "
-                "singers artist artists",
+                "singers artist artists crochet knitting sewing "
+                "needlework handicraft craft crafts pottery weaving "
+                "embroidery",
     "sport": "sport sports game games player players team teams match "
              "matches score scores race races",
     "science": "science experiment experiments measure measured energy "
