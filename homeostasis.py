@@ -179,170 +179,131 @@ class Homeostasis:
         if isinstance(snap.get("last_appraisal"),dict):
             self._last_appraisal=dict(snap["last_appraisal"])
         return ok
-    # ---- expression: state-derived, first person, no theatre ----
-    # Each clause encodes a real state dimension: dominant deficit
-    # and its band, the runner-up deficit, whether the dominant
-    # need is easing or deepening (trajectory), what the last
-    # input was appraised as, and the task/activity in front of
-    # the mind. Same state -> same sentence; changed state ->
-    # changed sentence. Steering (above) is untouched: feelings
-    # still bias fields/methods exactly as before.
-    _VOICE={
-      "seek":("curiosity",
-        "I am not curious right now",
-        "I want to know a little more",
-        "Curiosity is tugging at me",
-        "I keep reaching for what I do not know",
-        "Not knowing itches badly"),
-      "safety":("caution",
-        "I feel steady and safe",
-        "I am a little on guard",
-        "I do not feel safe enough",
-        "I feel unsafe",
-        "I feel exposed and unsafe"),
-      "play":("playfulness",
-        "Play can wait for now",
-        "I would enjoy playing a little",
-        "I want to play with ideas",
-        "Play keeps pulling at my attention",
-        "I am restless to play freely"),
-      "care":("loneliness",
-        "I feel accompanied",
-        "Company would warm this",
-        "It feels empty around me",
-        "I feel alone without connection",
-        "I feel alone and need connection"),
-      "calm":("unrest",
-        "I feel settled",
-        "I am slightly unsettled",
-        "I feel restless inside",
-        "Rest will not come easily",
-        "I am wrung out and need rest"),
-      "rage":("frustration",
-        "Nothing feels blocked",
-        "Something small blocks me",
-        "Something is blocked and I want to push through",
-        "A blockage frustrates me",
-        "This wall frustrates me deeply"),
-      "grief":("sadness",
-        "No loss presses on me",
-        "A faint sadness lingers",
-        "I miss what was here",
-        "The missing thing keeps returning",
-        "Grief is close to the surface")}
-    _SECOND={"seek":"curiosity","safety":"caution",
-             "play":"playfulness","care":"loneliness",
-             "calm":"unrest","rage":"frustration",
-             "grief":"sadness"}
-    _APPRAISED={
-      "threat":"the last input felt threatening",
-      "loss":"the last input was about loss",
-      "blockage":"the last input hit a blockage",
-      "connection":"the last input felt like connection",
-      "success":"the last input went well",
-      "play":"the last input invited play"}
-    _ACTIVITY={"explore":"exploring","social":"thinking about people",
-               "imagine":"imagining","reflect":"reflecting",
-               "wander":"wandering","blend":"blending ideas"}
+    # ---- expression: composed from the state, no phrase lists ----
+    # No pre-written feeling lines and no band phrases: every
+    # clause is built at call time from measured relations --
+    # how far the leading need sits below where it settles, how
+    # close the runner-up is, which way and how fast each has
+    # moved across the recorded history, what the last input
+    # appraised as and how strongly, what has been fed and
+    # still leads, and what is in front of the mind (focus /
+    # activity, and whether that activity fits the leading
+    # need). Clause choice, order, verbs and comparatives all
+    # follow those values, so two different states cannot read
+    # the same and the same state always reads identically.
+    # The only fixed vocabulary is one emotion noun per need.
+    _EMOTION={"seek":"curiosity","safety":"caution",
+              "play":"playfulness","care":"loneliness",
+              "calm":"unrest","rage":"frustration",
+              "grief":"sadness"}
     def express(self,context=None):
-        # Composed from the state of this moment, not a fixed
-        # frame: clauses are built from each live signal
-        # (dominant deficit + its exact intensity, runner-up,
-        # trajectory direction/rate, last appraisal + strength,
-        # task focus/activity) and ordered by salience, so a
-        # state led by appraisal reads differently from one led
-        # by trajectory or by the task in front of the mind.
-        # Compact: the expression rides in task payloads twice.
         d=self.deficits()
         ranked=sorted(NEEDS,key=lambda k:(-d[k],NEEDS.index(k)))
         top,second=ranked[0],ranked[1]
-        deficit=d[top]
-        name=self._VOICE[top][0]
+        deficit,runner=d[top],d[second]
+        e1,e2=self._EMOTION[top],self._EMOTION[second]
+        pts=lambda x:int(round(x*100))
         ctx=context if isinstance(context,dict) else {}
         focus=str(ctx.get("focus") or "").strip().lower()
         if not (focus.isalpha() and len(focus)>=3):
             focus=""
-        activity=self._ACTIVITY.get(str(ctx.get("activity") or ""))
-        # main clause: the voice phrase for this exact deficit
-        # band. Magnitude used to ride on an intensity adverb
-        # that was stripped whenever a modifier clause was
-        # present, so deficit 0.62 and 0.32 read identically;
-        # the band phrase itself now carries the magnitude.
-        band=(0 if deficit<0.02 else 1 if deficit<0.08 else
-              2 if deficit<0.18 else 3 if deficit<0.35 else 4)
-        phrase=self._VOICE[top][1+band]
-        if focus and top in ("seek","play") and deficit>=0.02:
-            main=(f"I want to understand {focus}"
-                  if top=="seek" else
-                  f"I want to play with {focus}")
+        activity=str(ctx.get("activity") or "").strip().lower()
+        if activity not in ACTIVITY.values():
+            activity=""
+        # main clause: shape follows the relation between the
+        # leading deficit, the runner-up and the fullest need
+        if deficit<0.02:
+            fullest=max(NEEDS,key=lambda k:self.v[k]-self.BASE[k])
+            surplus=self.v[fullest]-self.BASE[fullest]
+            main=(f"nothing presses hard: the nearest "
+                  f"shortfall is {e1}, {pts(deficit)} points "
+                  f"under where {top} settles")
+            if surplus>=0.03:
+                main+=(f", and {fullest} sits {pts(surplus)} "
+                       f"points above its settling level")
+        elif runner>=0.03 and deficit-runner<=0.04:
+            main=(f"{e1} and {e2} are nearly level, "
+                  f"{pts(deficit)} points short against "
+                  f"{pts(runner)}")
+        elif runner<0.03:
+            main=(f"{e1} stands by itself, {pts(deficit)} "
+                  f"points short while every other need is "
+                  f"within {pts(runner)} points of settled")
         else:
-            main=(phrase if phrase.startswith("I ")
-                  else phrase[0].lower()+phrase[1:])
+            verb=("dwarfs" if deficit>=2.5*runner else
+                  "leads")
+            main=(f"{e1} {verb} {e2}, {pts(deficit)} points "
+                  f"short against {pts(runner)}")
+        if focus and top in ("seek","play") and deficit>=0.02:
+            main+=f", pointed at {focus}"
         signals=[(deficit+0.06,"main",main)]
-        if d[second]>=0.03:
-            signals.append((d[second],"second",
-                            f"{self._SECOND[second]} beneath"))
-            if deficit-d[second]<=0.04:
-                signals.append((d[second]+0.02,"mixed",
-                                f"{name} and "
-                                f"{self._SECOND[second]} "
-                                f"pull together"))
-        if len(self._history)>=6:
+        # trajectory: direction, size, span, and how the
+        # runner-up moved over the same span
+        if self._history:
+            span=min(8,len(self._history))
+            past=self._history[-span]
+            delta=self.v[top]-past.get(top,self.v[top])
+            delta2=self.v[second]-past.get(second,self.v[second])
+            if abs(delta)>=0.04:
+                move="eased" if delta>0 else "deepened"
+                clause=(f"{e1} has {move} {pts(abs(delta))} "
+                        f"points since "
+                        f"{'the last moment' if span==1 else f'{span} moments ago'}")
+                if abs(delta2)>=0.04:
+                    if (delta2>0)!=(delta>0):
+                        clause+=f" while {e2} moved the other way"
+                    elif abs(delta2)>abs(delta):
+                        clause+=f", {e2} moving faster still"
+                    else:
+                        clause+=f", {e2} trailing behind it"
+                signals.append((abs(delta),"trajectory",clause))
             vals=[h.get(top,self.v[top])
                   for h in self._history[-12:]]
             swing=max(vals)-min(vals)
             if swing>=0.12:
                 signals.append((swing/2,"volatility",
-                                f"{name} has been swinging"))
-            elif swing<=0.02:
+                    f"{e1} has swung {pts(swing)} points across "
+                    f"the last {len(vals)} moments"))
+            elif swing<=0.02 and len(self._history)>=6:
                 signals.append((0.03,"volatility",
-                                f"{name} has held steady"))
-        if self._history:
-            past=self._history[-min(8,len(self._history))]
-            delta=self.v[top]-past.get(top,self.v[top])
-            rate=("fast" if abs(delta)>=0.15 else
-                  "steadily" if abs(delta)>=0.07 else "slowly")
-            if delta>=0.04:
-                signals.append((delta,"trajectory",
-                                f"my {name} easing {rate}"))
-            elif delta<=-0.04:
-                signals.append((-delta,"trajectory",
-                                f"my {name} deepening {rate}"))
-            else:
-                steady=(self.v["safety"]+self.v["calm"]
-                        -past.get("safety",self.v["safety"])
-                        -past.get("calm",self.v["calm"]))
-                if steady>=0.06:
-                    signals.append((steady/2,"trajectory",
-                                    "growing steadier"))
-                elif steady<=-0.06:
-                    signals.append((-steady/2,"trajectory",
-                                    "growing less steady"))
+                    f"{e1} has barely moved, {pts(swing)} points "
+                    f"across {len(vals)} moments"))
+        # appraisal: strongest dimension, its strength, and
+        # what it did to the balance / arousal
         a=self._last_appraisal or {}
-        dims=[k for k in self._APPRAISED if a.get(k,0)>=0.2]
+        dims=[k for k in ("threat","loss","blockage",
+                          "connection","success","play")
+              if a.get(k,0)>=0.2]
         if dims:
             dim=max(dims,key=lambda k:a[k])
-            strength="strongly" if a[dim]>=0.5 else "faintly"
-            _dim_noun={"threat":"a threat","loss":"loss",
-                       "blockage":"a blockage",
-                       "connection":"connection",
-                       "success":"success","play":"play"}[dim]
+            clause=(f"the last input carried {dim} at "
+                    f"{pts(a[dim])}%")
             valence=a.get("valence",0)
-            left=(" and it left me warmer" if valence>=0.3 else
-                  " and it left me colder" if valence<=-0.3
-                  else "")
-            signals.append((0.14*a[dim],"appraisal",
-                            f"last input felt {strength} "
-                            f"like {_dim_noun}{left}"))
-        if activity and not focus:
-            signals.append((0.04,"context",f"while {activity}"))
-        elif focus and top not in ("seek","play"):
+            if abs(valence)>=0.3:
+                clause+=(f", leaving the balance "
+                         f"{'warm' if valence>0 else 'cold'} "
+                         f"by {pts(abs(valence))} points")
+            elif a.get("arousal",0)>=0.5:
+                clause+=(f" and stirred arousal to "
+                         f"{pts(a['arousal'])}%")
+            signals.append((0.14*a[dim],"appraisal",clause))
+        # fed and still leading: serving history against deficit
+        if self.served.get(top,0)>=3 and deficit>=0.08:
+            signals.append((0.05,"served",
+                f"{top} has been fed {self.served[top]} times "
+                f"and still leads"))
+        if focus and top not in ("seek","play"):
             signals.append((0.045,"context",
-                            f"my attention is on {focus}"))
+                f"{focus} has to wait behind {e1}"
+                if deficit>=0.18 else
+                f"{focus} shares the front with {e1}"))
+        elif activity:
+            fits=ACTIVITY[top]==activity
+            signals.append((0.04,"context",
+                f"{activity} {'fits' if fits else 'runs against'} "
+                f"the {e1} in front"))
         signals.sort(key=lambda x:-x[0])
         chosen=signals[:2]
-        # main clause keeps its verb; a leading modifier clause
-        # is capitalised and the main follows after a comma
         first=chosen[0][2]
         text=first[0].upper()+first[1:]
         if len(chosen)>1:
