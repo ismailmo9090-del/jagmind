@@ -823,6 +823,26 @@ def _usable_rels(w, rels, task_words=()):
                 same_variant(other, t) for t in task_words or ()):
             continue  # definition/placement inside the task or
         # slate is why w lit, not a mechanism to transfer
+        if w == b and rel_source(r) == "book-relation" and rel in (
+                "used-for", "has", "has-part", "location", "near",
+                "property"):
+            # Reverse definitional book arrow: the associate is
+            # the purpose/place/possession/property, and the
+            # subject is a concrete thing the task never
+            # activated -- toilet --used-for--> waste headed a
+            # farm answer ("put 'toilet' to work for 'waste'"),
+            # watch --used-for--> time became idle capacity to
+            # borrow on an exam task, banks --has--> customers
+            # an empty-shop core. The skeleton ends up about
+            # that unactivated subject, in the sense the book
+            # meant, not the sense the task lit. The associate's
+            # own outgoing arrow (road --used-for--> travelers,
+            # cashier --location--> market) transfers; a part
+            # naming a component of the associate (harvest
+            # --part--> farming) keeps the associate as frame
+            # and stays; lived/request arrows were experienced
+            # or stated, so their subject is real here.
+            continue
         seen.add((a, rel, b)); out.append(r)
     return out
 
@@ -1322,8 +1342,10 @@ def _relax_grounding(kind, associations, rel_by_word, memories,
             # thing sits / the whole it belongs to can hold spare
             # capacity; the thing sitting there / a part of the
             # associate cannot (bend --part--> road does not make
-            # bend idle capacity). A tool used for the associate
-            # can be idle, so used-for works both ways.
+            # bend idle capacity). A lived tool used for the
+            # associate can be idle, so used-for works both ways
+            # there; a book tool (watch --used-for--> time) is
+            # already filtered out by _usable_rels.
             if r["rel"] in ("location", "part") \
                     and r["a"] not in names:
                 continue

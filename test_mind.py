@@ -850,8 +850,11 @@ _mixed = _vague + [{"a": "cashier", "rel": "location", "b": "shop",
                     "evidence": "conceptnet:cashier", "weight": 1},
                    {"a": "bakery", "rel": "isa", "b": "shop",
                     "evidence": "conceptnet:bakery", "weight": 9}]
-assert [r["rel"] for r in _usable_rels("shop", _mixed)] == \
-    ["location"], _usable_rels("shop", _mixed)
+# the specific arrow wins for its own subject (cashier); for
+# shop it is a reverse book placement (see below), not structure
+assert [r["rel"] for r in _usable_rels("cashier", _mixed)] == \
+    ["location"], _usable_rels("cashier", _mixed)
+assert _usable_rels("shop", _mixed) == []
 # category links are classification, not mechanism: customer
 # --isa--> consumer was the top live tea-shop idea. isa-only
 # means honest field prior, never a "kind of" core.
@@ -921,6 +924,50 @@ _sk_land = idea_skeletons(
 assert not any("to work for 'farming'" in x["core_concept"]
                for x in _sk_land), _sk_land
 print("definitional echo honesty OK")
+# reverse definitional book arrows name an unactivated subject:
+# toilet --used-for--> waste headed a live farm answer, watch
+# --used-for--> time was idle capacity borrowed on an exam task,
+# banks --has--> customers an empty-shop core. The associate's
+# own outgoing arrow, a component part, and lived arrows stay.
+_rev_book = [
+    {"a": "toilet", "rel": "used-for", "b": "waste",
+     "evidence": "conceptnet:toilet", "weight": 9},
+    {"a": "watch", "rel": "used-for", "b": "time",
+     "evidence": "conceptnet:watch", "weight": 9},
+    {"a": "banks", "rel": "has", "b": "customers",
+     "evidence": "conceptnet:banks", "weight": 9}]
+assert _usable_rels("waste", _rev_book, ["farmer"]) == []
+assert _usable_rels("time", _rev_book, ["student"]) == []
+assert _usable_rels("customers", _rev_book, ["shop"]) == []
+assert [r["rel"] for r in _usable_rels(
+    "road", [{"a": "road", "rel": "used-for", "b": "travelers",
+              "evidence": "conceptnet:road"}],
+    ["customers"])] == ["used-for"]
+assert [r["rel"] for r in _usable_rels(
+    "farming", [{"a": "harvest", "rel": "part", "b": "farming",
+                 "evidence": "conceptnet:harvest"}],
+    ["farmer"])] == ["part"]
+assert [r["rel"] for r in _usable_rels(
+    "waste", [{"a": "toilet", "rel": "used-for", "b": "waste",
+               "evidence": "lived"}],
+    ["farmer"])] == ["used-for"]
+_sk_rev = idea_skeletons(
+    "help farmer save water", ["farmer", "water"], _root_farm,
+    [{"word": "waste", "field": "nature", "strength": 0.9,
+      "why": "lit"}] + _assoc_farm, [],
+    {"waste": _rev_book[:1]})
+assert not any("toilet" in x["core_concept"]
+               or "toilet" in x["mechanism"] for x in _sk_rev), \
+    _sk_rev
+_root_exam = dict(_root_time, constraints=["without fear"])
+_sk_watch = idea_skeletons(
+    "help student pass exam", ["student", "exam"], _root_exam,
+    [{"word": "time", "field": "life", "strength": 0.9,
+      "why": "lit"}] + _assoc, [], {"time": _rev_book[1:2]})
+assert not any("watch" in x["core_concept"]
+               or "watch" in x["mechanism"]
+               for x in _sk_watch), _sk_watch
+print("reverse definitional subject honesty OK")
 # placement-only structure is weak structure: water --location-->
 # rain headed a live farm answer at full grounded bonus. A causal
 # arrow at lower strength must outrank it for the bisociation
