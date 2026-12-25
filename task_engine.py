@@ -2017,6 +2017,10 @@ def _hypothesis_idea(words, root, associations, grounded,
     home_domain = next((w for w in domain
                         if w in _HYP_PLACE), None)
     who = deep_mind._beneficiary(words)
+    for _w in ("beginner", "viewer", "subscriber"):
+        if _w in words or _w + "s" in words:
+            who = _w + "s"
+            break
     who_known = who != "people" or "people" in words
     constraint = ""
     if not (root or {}).get("constraints_inferred"):
@@ -2064,7 +2068,7 @@ def _hypothesis_idea(words, root, associations, grounded,
                 if near_place else
                 "with the price kept inside it"
                 if "price" in slot_domain else
-                f"where {who} already pass")
+                "with a fixed price kept inside it")
         _add(stage["strength"]
              + 0.5 * (near_place["strength"]
                       if near_place else 0) + 0.15,
@@ -2314,9 +2318,10 @@ def _hypothesis_idea(words, root, associations, grounded,
     # domain as a format model with a fixed slot, never as a
     # start signal and never on a non-content task
     media = _first("media")
-    content = next((w for w in slot_domain
-                    if w in _HYP_CONTENT), None) or next(
-        (w for w in slot_domain if w == "channel"), None)
+    content = next((w for w in ("lecture", "lectures",
+                                 "lesson", "lessons", "video",
+                                 "videos", "channel")
+                    if w in slot_domain), None)
     if media and content and _fits(media, ("tech", "life")):
         _add(media["strength"] + 0.1, "media-series",
              f"package the {_plural(content) if content in _HYP_CONTENT else content} "
@@ -2392,13 +2397,19 @@ def _hypothesis_idea(words, root, associations, grounded,
     record = _first("record", lambda e:
                     e["word"] in _HYP_RECORD
                     and _fits(e, ("tech", "education", "mind")))
-    if record and measurable in _HYP_MEASURE:
+    if record and measurable in _HYP_MEASURE and (
+            act == "learn" or any(
+                w in slot_domain for w in (
+                    "lecture", "lectures", "lesson", "practice",
+                    "example", "examples", "chapter", "video",
+                    "class", "exam"))):
         _add(record["strength"], "record-replay",
              f"use the {record['word']} to record each {obj} "
              f"attempt by {who} and replay the last one before "
              f"the next {obj2} round{wall}. "
-             f"{measure_verb.capitalize()} {measurable} "
-             f"completed without help; if the record does not "
+             f"{measure_verb.capitalize()} "
+             f"{_plural(measurable)} completed without help; "
+             f"if the record does not "
              f"change the next attempt, it is decoration, not "
              f"a lever.",
              [record])
@@ -2470,15 +2481,15 @@ def _hypothesis_idea(words, root, associations, grounded,
                  f"{measure_verb.capitalize()} {measurable} "
                  f"before and after; if a named checker "
                  f"changes nothing for {who}, ownership was "
-                 f"not the gap in {obj2}.",
+                 f"not the gap at the {place_domain}.",
                  [person])
     # routine on a signal: the routine is an activity/need,
     # the signal an observable cue -- never a place, device
     # or time word in either slot
     routine = next((e for e in eligible
-                    if e["role"] in ("activity", "need")
+                    if e["role"] == "activity"
                     and e["word"] in _HYP_ACTIVITY
-                    | _HYP_NEED and _fits(e)), None)
+                    and _fits(e)), None)
     signal = next((e for e in eligible
                    if routine and e["word"] != routine["word"]
                    and e["word"] in _HYP_SIGNAL), None)
