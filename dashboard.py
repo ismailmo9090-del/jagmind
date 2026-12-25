@@ -312,7 +312,7 @@ function layout(g){
  N=g.names.length;names=g.names;fields=g.fields;fieldIdx=g.field_idx;
  visits=g.visits;lived=g.lived;degree=g.degree;
  totalNodes=g.total_nodes;totalEdges=g.total_edges;
- idxByName=new Map(names.map((n,i)=>[n,i]));
+ idxByName=new Map(names.map((n,i)=>[String(n).toLowerCase(),i]));
  pos=new Float32Array(N*3);baseScale=new Float32Array(N);
  baseCol=new Float32Array(N*3);adj=Array.from({length:N},()=>[]);
  /* field cluster centres on a sphere, words scattered through
@@ -354,6 +354,17 @@ function layout(g){
 }
 
 let hiLines=null,waveLines=null,shell=null;
+/* One source for every displayed total: the graph on screen.
+   Caption, growth line and the Words/Links stat cards all read
+   graphCounts, so they cannot disagree. */
+let graphCounts=null;
+function syncCountCards(){
+ if(!graphCounts)return;
+ for(const[k,v]of[['nodes',graphCounts.nodes],['edges',graphCounts.edges]]){
+  const el=document.querySelector(`[data-stat="${k}"] b`);
+  if(el)el.textContent=v.toLocaleString();
+ }
+}
 const HI_MAX=700,WAVE_MAX=40000;
 function dynLines(max,color,opacity){
  const geo=new THREE.BufferGeometry();
@@ -397,12 +408,14 @@ function buildScene(){
    side:THREE.BackSide,depthWrite:false}));
  shell.visible=false;group.add(shell);
  buildLabels();
+ graphCounts={nodes:totalNodes,edges:totalEdges};
  document.getElementById('scenecount').innerHTML=
-  `<b>${totalNodes.toLocaleString()}</b> spheres · `+
-  `<b>${totalEdges.toLocaleString()}</b> links · one sphere per word`;
+  `<b>${graphCounts.nodes.toLocaleString()}</b> spheres · `+
+  `<b>${graphCounts.edges.toLocaleString()}</b> links · one sphere per word`;
  document.getElementById('growth').textContent=
-  ` Showing all ${totalNodes.toLocaleString()} words and `+
-  `${totalEdges.toLocaleString()} links — nothing sampled.`;
+  ` Showing all ${graphCounts.nodes.toLocaleString()} words and `+
+  `${graphCounts.edges.toLocaleString()} links — nothing sampled.`;
+ syncCountCards();
  const counts={};fieldIdx.forEach(f=>counts[fields[f]]=(counts[fields[f]]||0)+1);
  document.getElementById('legendbar').innerHTML=
   Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,9)
@@ -816,37 +829,73 @@ async function loadGraph(){
  const g=await (await ofetch('/graph/full')).json();
  layout(g);buildScene();resize();
 }
+let lastStatusNodes=null;
 async function maybeReload(){
  /* never rebuild the whole mind on a timer: only when it has
-    genuinely grown, or every five minutes */
+    genuinely grown, or every five minutes. Growth is status-vs-
+    its-own-last-value: the status total counts filtered filler
+    nodes the graph excludes, so status-vs-graph always differed
+    and rebuilt the scene every minute. */
  try{
   const s=await (await ofetch('/status')).json();
   const n=(s.counts||{}).nodes||0;
-  if(Math.abs(n-totalNodes)>25||Date.now()-loadedAt>300000)
-   await loadGraph();
+  const grew=lastStatusNodes!==null&&Math.abs(n-lastStatusNodes)>25;
+  lastStatusNodes=n;
+  if(grew||Date.now()-loadedAt>300000)await loadGraph();
  }catch(e){}
 }
 
 /* ================= panels ================= */
+let inspectSeq=0;
+function inspectLocal(name){
+ /* Everything the graph payload already carries — no fetch, so a
+    click always populates the inspector at once and a keyless
+    page never touches the owner-locked /word route. */
+ const el=document.getElementById('detail');
+ if(!N){el.innerHTML=`<b>${esc(name)}</b><div class="meta">`+
+   `The mind is still loading — try again in a moment.</div>`;return -1;}
+ const idx=idxByName.get(String(name).toLowerCase());
+ if(idx===undefined){el.innerHTML=`<b>${esc(name)}</b>`+
+   `<div class="meta">Not in the sphere graph — not learned yet, `+
+   `or a filtered filler word.</div>`;return -1;}
+ const nb=[];const a=adj[idx];
+ for(let k=0;k<a.length;k+=2)nb.push([a[k],a[k+1]]);
+ nb.sort((x,y)=>y[1]-x[1]);
+ el.innerHTML=`<div style="font-size:21px;font-weight:720;color:var(--ink)">${esc(names[idx])}
+   <span class="meta">· ${esc(fields[fieldIdx[idx]])}</span></div>
+  <div class="item"><b>${degree[idx]}</b> connections ·
+   lived <b>${lived[idx]}</b>× · used <b>${visits[idx]}</b>×</div>
+  <div><b>Strongest links</b><br>`+
+  (nb.slice(0,24).map(([j,w])=>`<span class="tag" data-w="${esc(names[j])}">${esc(names[j])} · ${num(w,1)}</span>`).join('')
+   ||'<span class="meta">none yet</span>')+`</div>`;
+ return idx;
+}
 async function inspect(name){
  const el=document.getElementById('detail');
- if(!OWNER_KEY){
-  const idx=idxByName.get(String(name).toLowerCase());
-  if(idx===undefined){el.innerHTML=`<b>${esc(name)}</b> — not learned yet.`;return;}
-  const nb=[];const a=adj[idx];
-  for(let k=0;k<a.length;k+=2)nb.push([a[k],a[k+1]]);
-  nb.sort((x,y)=>y[1]-x[1]);
-  el.innerHTML=`<div style="font-size:21px;font-weight:720;color:var(--ink)">${esc(names[idx])}
-    <span class="meta">· ${esc(fields[fieldIdx[idx]])}</span></div>
-   <div class="item"><b>${degree[idx]}</b> connections ·
-    lived <b>${lived[idx]}</b>× · used <b>${visits[idx]}</b>×</div>
-   <div><b>Linked to</b><br>`+
-   nb.slice(0,24).map(([j,w])=>`<span class="tag" data-w="${esc(names[j])}">${esc(names[j])} · ${num(w,1)}</span>`).join('')+
-   `</div>`+LOCKED;
+ const panel=document.getElementById('inspector-panel');
+ if(panel){panel.classList.remove('flash');void panel.offsetWidth;
+  panel.classList.add('flash');}
+ const seq=++inspectSeq;
+ const idx=inspectLocal(name);
+ if(idx<0)return;
+ if(!OWNER_KEY){el.insertAdjacentHTML('beforeend',LOCKED);return;}
+ /* owner: enrich with learned/last-used/thoughts; any failure
+    keeps the local view and says so instead of blanking it */
+ el.insertAdjacentHTML('beforeend',
+  '<div class="meta" id="detail-loading">loading memory detail…</div>');
+ let d=null;
+ try{
+  const r=await ofetch('/word/'+encodeURIComponent(names[idx]));
+  if(r.ok)d=await r.json();
+ }catch(e){}
+ if(seq!==inspectSeq)return;
+ const loading=document.getElementById('detail-loading');
+ if(!d||!d.word){
+  if(loading)loading.outerHTML='<div class="locked-note"><span>'+
+   'Memory detail unavailable — the owner key was not accepted. '+
+   'Showing graph data only.</span></div>';
   return;
  }
- const d=await (await ofetch('/word/'+encodeURIComponent(name))).json();
- if(!d.word){el.innerHTML=`<b>${esc(name)}</b> — not learned yet.`;return;}
  const w=d.word;
  el.innerHTML=`<div style="font-size:21px;font-weight:720;color:var(--ink)">${esc(w.name)}
    <span class="meta">· ${esc(w.field)}</span></div>
@@ -881,13 +930,14 @@ async function askRecall(){
 }
 async function refresh(){
  const s=await (await ofetch('/status')).json();
+ const sc=s.counts||s.graph||{};
  document.getElementById('stats').innerHTML=
-  [['Words known',(s.counts||s.graph||{}).nodes],
-   ['Memory links',(s.counts||s.graph||{}).edges],
-   ['Thoughts thought',(s.counts||s.graph||{}).thoughts],
-   ['Character',s.character],
-   ['Mood',typeof s.feelings==='string'?s.feelings:(s.mood_words||'')]]
-  .map(([k,v])=>`<div class="stat"><b>${esc(
+  [['nodes','Words known',graphCounts?graphCounts.nodes:sc.nodes],
+   ['edges','Memory links',graphCounts?graphCounts.edges:sc.edges],
+   ['thoughts','Thoughts thought',sc.thoughts],
+   ['character','Character',s.character],
+   ['mood','Mood',typeof s.feelings==='string'?s.feelings:(s.mood_words||'')]]
+  .map(([id,k,v])=>`<div class="stat" data-stat="${id}"><b>${esc(
    typeof v==='number'?v.toLocaleString():v)}</b><span>${esc(k)}</span></div>`).join('');
  fitScene();
  const recent=s.recent_thoughts||[];const latest=recent[0];
@@ -920,8 +970,11 @@ async function refresh(){
    `<div class="item"><span class="src">${esc(k)}</span>
     ${esc(v.doing)}<div class="meta">${v.beats} beats · since ${fmt(v.since)}</div></div>`
   ).join('');
- if(!OWNER_KEY){document.getElementById('episodes').innerHTML=LOCKED;return;}
+ const epPanel=document.getElementById('episodes-panel');
+ if(!OWNER_KEY){document.getElementById('episodes').innerHTML=LOCKED;
+  if(epPanel)epPanel.classList.add('compact');return;}
  const ep=await (await ofetch('/episodes?limit=14')).json();
+ if(epPanel)epPanel.classList.toggle('compact',!ep.episodes);
  document.getElementById('episodes').innerHTML=!ep.episodes?LOCKED
   :ep.episodes.length?ep.episodes.map(m=>
    `<div class="item"><span class="src">${esc(m.source)}</span>${esc(m.text)}
