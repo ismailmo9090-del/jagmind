@@ -11,7 +11,8 @@ from homeostasis import Homeostasis
 from generation import (Generator, detect_non_english,
                         unsupported_message, emit_gate,
                         NON_ENGLISH_TOKENS, asked_episode,
-                        question_echo)
+                        question_echo, trace_words,
+                        unfaithful_words)
 from commonsense import sanity, feasibility
 from character import CHARACTERS, modulation
 
@@ -105,6 +106,14 @@ class Mind:
         except Exception:
             pass
         self.offline=False  # bench/tests: curiosity verify must not hit network
+        # honest tick budget (seconds, soft): candidate
+        # composition/second-wave/dream yield to it instead of
+        # one own-thought outlier holding the mind lock for
+        # tens of seconds on slow shared CPU; warm ticks run
+        # far under it and never notice it exists
+        self.tick_budget_s=5.0
+        self._dream_due=False
+        self._rival_cache={}
         self._method_stats=self._load_json_state("method_stats",{})
         self.open_questions=self._load_json_state("open_questions",[])
         self.curiosity_log=[]
@@ -158,14 +167,41 @@ class Mind:
     def _language_refusal(self,text):
         """English-only, BEFORE ingestion: non-English input is
         refused with the exact message and nothing is learned,
-        chained, focused or associated from it."""
+        chained, focused or associated from it. The shape is
+        the task_engine ask refusal's superset -- confidence
+        0.0 present (never None), low_confidence_reason, and
+        the groundedness verdict (abstain, no evidence, no
+        belief versions) -- so Mind.ask_question, which gates
+        here before delegating, answers a Hindi question in
+        exactly the shape the scoped ask would have."""
         lang=detect_non_english(text)
         if not lang: return None
         msg=unsupported_message(lang)
+        _qwords=("why","how","what","when","where","who",
+                 "which","can","could","does","do","is","are")
+        _raw=re.findall(r"[a-z]+",str(text or "").lower())
+        qword=next((w for w in _raw[:3] if w in _qwords),"what")
+        try:
+            from deep_mind import ask_confidence
+            grounded=ask_confidence(recognised=False)
+        except Exception:
+            grounded={"confidence":0.0,"abstain":True,
+                      "status":"low_confidence","relevance":0.0,
+                      "source_mix":{},"connection":[],
+                      "evidence":"","evidence_faithful":False,
+                      "belief_versions":[],
+                      "reaches_target":False}
         return {"status":"low_confidence","language":lang,
+                "confidence":0.0,"groundedness":grounded,
+                "low_confidence_reason":msg,
+                "question_word":qword,
                 "message":msg,"mind_says":msg,"silent":True,
                 "chain":[],"sentence_chain":[],"focus":None,
+                "focus_word":None,"depth":0,
                 "connection":[],"evidence":"","coherence":0.0,
+                "evidence_ranked":[],"analogies":[],
+                "relationship":None,"mechanism":"","hops":[],
+                "source":None,"content_words":[],
                 "learned_words":[],"learned":[],"words":[],
                 "fields":{},"surprise":0.0,"expected":[],
                 "appraisal":{},"feelings":self.feelings.express()}
@@ -317,6 +353,158 @@ class Mind:
                 "groundedness",(cand or {}).get("groundedness")),
             allow=_allow,avoid=avoid,
             method=(cand or {}).get("method"),need=need)
+    def _cite_searched_material(self,thought,best=None):
+        """Evidence must cite what the text actually names.
+
+        Composition may name searched material -- an episode
+        companion, a neighbour/alternative the search found, a
+        typed relation's far end, a rival claim's concept --
+        while the evidence string cited only the connection
+        pair, so a chain/text audit read those nouns as
+        untraced. Here every content noun in the text that
+        neither chain nor evidence traces is looked up against
+        real attachment (the candidate's episode, a rival
+        chain, a typed relation or lived/read edge to a chain
+        word, an episode holding it beside an endpoint) and
+        cited with that attachment's own values. A noun with
+        no real attachment stays uncited -- citation never
+        launders foreign material into evidence."""
+        if not thought or not thought.get("text"):
+            return thought
+        chain=[str(w).lower() for w in thought.get("chain") or []]
+        evidence=str(thought.get("evidence") or "")
+        allowed=trace_words(chain,thought.get("connection") or [],
+                            evidence)
+        foreign=unfaithful_words(thought["text"],allowed)[:6]
+        if not foreign:
+            return thought
+        from meaning import base_forms
+        def forms(w):
+            return list(dict.fromkeys(
+                [w]+sorted(base_forms(w))+[w.rstrip("s")]))
+        ep=(best or {}).get("episode") or {}
+        ep_words={str(w).lower() for w in ep.get("words") or []}
+        ep_text=set(re.findall(r"[a-z]+",
+                               str(ep.get("text") or "").lower()))
+        rivals=thought.get("contradictions") or []
+        try:
+            rels=self.store.typed_relations(chain) if chain else []
+        except Exception:
+            rels=[]
+        endpoints=list(dict.fromkeys(
+            chain[:1]+chain[-1:]+chain[1:-1]))
+        citations=[]; ep_checks=0
+        _fields={}
+        for c in chain:
+            try:
+                _fields[c]=(self.store.node(c) or {}).get(
+                    "field","general")
+            except Exception:
+                _fields[c]="general"
+        for w in foreign:
+            cite=None
+            # field labels named in the text ("life against
+            # mind", "cone (business)") are measured state of
+            # a chain word; cite the filing, not a topic
+            _filed=[c for c in chain if _fields.get(c)==w]
+            if _filed:
+                cite=f"{_filed[0]} is filed under {w}"
+            for f in forms(w):
+                if f in ep_words or f in ep_text:
+                    beside=[c for c in chain if c in ep_words]
+                    src=ep.get("source") or "lived"
+                    who=(f" with {ep['person']}"
+                         if ep.get("person") else "")
+                    cite=(f"episode companion {w} in the "
+                          f"{src} episode searched{who}"
+                          + (f", beside {', '.join(beside[:2])}"
+                             if beside else ""))
+                    break
+            if cite is None:
+                for r in rivals:
+                    _rtoks=set(re.findall(
+                        r"[a-z]+",
+                        str(r.get("text") or "").lower()))
+                    if any(f in (r.get("chain") or [])
+                           or f in _rtoks for f in forms(w)):
+                        cite=(f"rival claim carries {w} "
+                              f"(score "
+                              f"{float(r.get('score') or 0):.2f}: "
+                              f"{str(r.get('why') or '')[:80]})")
+                        break
+            if cite is None:
+                for r in rels:
+                    ends={r.get("a"),r.get("b")}
+                    if ends & set(chain) and \
+                            ends & set(forms(w)):
+                        ev=str(r.get("evidence") or "")
+                        tier=("book" if ev.startswith(
+                                  ("conceptnet:","wordnet:"))
+                              else "asker" if ev.startswith(
+                                  "request:")
+                              else "intervention" if ev.startswith(
+                                  "intervention:")
+                              else "lived")
+                        _far=(r["b"] if r["a"] in chain
+                              else r["a"])
+                        _ff=(self.store.node(_far) or {}).get(
+                            "field","general")
+                        cite=(f"{tier} relation {r['a']} "
+                              f"--{r.get('rel')}--> {r['b']} "
+                              f"({_far} filed under {_ff}, weight "
+                              f"{float(r.get('weight') or 0):.2f}"
+                              + (f", weakened from "
+                                 f"{float(r['previous_weight']):.2f}"
+                                 f" at tick "
+                                 f"{r.get('weakened_tick')}"
+                                 if r.get("previous_weight")
+                                 is not None else "")
+                              + ")")
+                        break
+            if cite is None:
+                for anchor in endpoints:
+                    hit=None
+                    for f in forms(w):
+                        try:
+                            hit=self.store.edge_weight(anchor,f)
+                        except Exception:
+                            hit=None
+                        if hit:
+                            node=self.store.node(f) or {}
+                            cite=(f"searched beside {anchor}: "
+                                  f"{w} "
+                                  f"({node.get('field','general')}"
+                                  f", weight "
+                                  f"{float(hit.get('weight') or 0):.2f}"
+                                  f", {'lived' if hit.get('lived') else 'read-only'})")
+                            break
+                    if cite:
+                        break
+            if cite is None and ep_checks<3:
+                # last resort, bounded: an episode holding the
+                # word beside a chain endpoint (LIKE scan,
+                # cached) -- at most three such checks a tick
+                for anchor in endpoints[:2]:
+                    ep_checks+=1
+                    try:
+                        held=any(self.store.episode_pair(anchor,f)
+                                 for f in forms(w))
+                    except Exception:
+                        held=False
+                    if held:
+                        cite=(f"episode companion {w} beside "
+                              f"{anchor} (one lived episode "
+                              f"holds both)")
+                        break
+                    if ep_checks>=3:
+                        break
+            if cite:
+                citations.append(cite)
+        if citations:
+            thought={**thought,"evidence":(
+                evidence+"; " if evidence else "")
+                +"; ".join(citations)}
+        return thought
     # ---- method-level metacognition ----
     def method_stats(self):
         out={}
@@ -627,6 +815,11 @@ class Mind:
         return bids
     def tick(self,seed_words=(),goal_words=()):
         with self.lock:
+            _t0=time.monotonic()
+            _budget=float(getattr(self,"tick_budget_s",5.0))
+            def _elapsed():
+                return time.monotonic()-_t0
+            self._rival_cache={}
             seed_words=[w for w in seed_words
                         if str(w).lower() not in NON_ENGLISH_TOKENS]
             goal_words=[w for w in goal_words
@@ -700,31 +893,59 @@ class Mind:
             # passing -> generate a second wave from fresh
             # material before ever repeating or going silent.
             def _evaluate(raw_list):
-                out=[self.generator.evaluate(
+                # honest budget: evaluation (coherence BFS per
+                # candidate) stops once the tick is over budget
+                # and a usable slate exists; the pool's mode
+                # order means recall/social/imagine/skeleton
+                # material is already in by then
+                out=[]
+                for c in raw_list:
+                    if len(out)>=6 and _elapsed()>_budget:
+                        break
+                    out.append(self.generator.evaluate(
                         c,list(goal_words)+seeds,
                         self.recent_chains[-40:],need,
                         broadcast=broadcast,method_bias=bias,
-                        recent_forms=_recent_forms)
-                     for c in raw_list]
+                        recent_forms=_recent_forms))
                 out.sort(key=lambda c:-c["score"])
                 return out
             cands=_evaluate(raw)
             _recent_text_list=[m["text"]
                                for m in self._recent_meta[-120:]]
             def _has_rival(t):
-                try:
-                    fn=getattr(self.store,"contradicting_thoughts",None)
-                    contra=fn(t["chain"],limit=3) if fn else []
-                except Exception:
-                    contra=[]
+                # memoised per tick by chain: repeated
+                # candidates and belief revision ask the same
+                # question of the same memory window
+                _key=tuple(t.get("chain") or [])
+                if _key not in self._rival_cache:
+                    try:
+                        fn=getattr(self.store,
+                                   "contradicting_thoughts",None)
+                        self._rival_cache[_key]=(
+                            fn(t["chain"],limit=3) if fn else [])
+                    except Exception:
+                        self._rival_cache[_key]=[]
                 return any(float(c.get("score",0) or 0)>=0.55
-                           for c in contra)
+                           for c in self._rival_cache[_key])
             def _try(cand_list):
                 dup=None
                 fresh=[]
+                examined=0
                 for cand in cand_list:
+                    # composition is the expensive step (a full
+                    # thought + gate per candidate): cap how
+                    # many are composed and stop at five fresh
+                    # -- the question cap only needs the best
+                    # fresh and its best non-question rival.
+                    # Over budget with anything usable in hand,
+                    # stop instead of composing the whole pool.
+                    if examined>=14 or len(fresh)>=5:
+                        break
+                    if (fresh or dup) and _elapsed()>_budget:
+                        break
                     if cand.get("coherence",0)<0.5:
                         continue
+                    examined+=1
                     t=self.generator.thought(cand,need=need)
                     gate=emit_gate(t,recent_texts=_recent_text_list,
                                    recent_chains=self.recent_chains[-40:])
@@ -759,9 +980,12 @@ class Mind:
                     return _nonq[0][0],_nonq[0][1],dup
                 return fresh[0][0],fresh[0][1],dup
             best,thought,dup_best=_try(cands)
-            if thought is None:
+            if thought is None and _elapsed()<=_budget*0.6:
                 # second wave: fresh seeds (rotated graph material
-                # + neighbours), anchored waves stay on the anchor
+                # + neighbours), anchored waves stay on the anchor.
+                # Over budget, the dup/silent fallback below is
+                # the honest answer instead of a second full
+                # generation holding the lock.
                 if seed_words:
                     seeds2=list(seed_words)
                     for w in seed_words:
@@ -902,10 +1126,14 @@ class Mind:
                     # emitting the duplicate. Belief-revision
                     # suffixes made otherwise-fresh thoughts
                     # near-copies of earlier revised ones.
+                    _swapped=0
                     for _cand in cands:
+                        if _swapped>=8 or _elapsed()>_budget:
+                            break
                         if _cand is best or \
                                 _cand.get("coherence",0)<0.5:
                             continue
+                        _swapped+=1
                         _t=self.generator.thought(_cand,need=need)
                         if self._text_repeat(_t.get("text")) or \
                                 self._repeat_of_recent(_t):
@@ -919,6 +1147,11 @@ class Mind:
                         break
             if thought:
                 thought.pop("_rival_repeat",None)
+                # evidence cites the searched material /
+                # episode companions the text names, with
+                # their real attachment, before gate/emit
+                thought=self._cite_searched_material(
+                    thought,best)
                 if thought.get("field_coherence") is None:
                     thought["field_coherence"]=(
                         self.generator.field_coherence(
@@ -965,7 +1198,18 @@ class Mind:
             phases.append("LEARN")
             dream=None
             if self.tick_count % DREAM_EVERY_TICKS == 0:
-                dream=self.dream(); phases.append("DREAM")
+                self._dream_due=True
+            if self._dream_due:
+                # consolidation rides inside a tick every 50:
+                # an already over-budget tick defers it to the
+                # next one instead of stacking dream cost on
+                # the outlier (it still runs, once, next tick)
+                if _elapsed()>_budget*0.7 and \
+                        self.tick_count % DREAM_EVERY_TICKS == 0:
+                    phases.append("DREAM-DEFERRED")
+                else:
+                    dream=self.dream(); phases.append("DREAM")
+                    self._dream_due=False
             self.phase_log=(self.phase_log+[{"tick":self.tick_count,"phases":phases,
                 "wallas":wallas,"activity":activity,"need":need,
                 "emitted":emitted,"dream":bool(dream)}])[-100:]
@@ -984,13 +1228,24 @@ class Mind:
                     "winner":winner,"slots":self.workspace.slots,"phases":phases,
                     "wallas":wallas,"dream":dream,"curiosity":cur,
                     "contributions":self.workspace.broadcast()["contributions"],
-                    "homeostasis":self.homeo.state(),"surprise":self.last_surprise}
+                    "homeostasis":self.homeo.state(),"surprise":self.last_surprise,
+                    "feelings":self.feelings.express(
+                        {"activity":activity,
+                         "focus":((thought or {}).get("chain")
+                                  or [None])[0]}),
+                    "elapsed_s":round(_elapsed(),3),
+                    "budget_s":_budget,
+                    "over_budget":_elapsed()>_budget}
     def _belief_revision(self,thought,best):
-        try:
-            fn=getattr(self.store,"contradicting_thoughts",None)
-            contra=fn(thought["chain"],limit=3) if fn else []
-        except Exception:
-            contra=[]
+        _key=tuple(thought.get("chain") or [])
+        if _key in getattr(self,"_rival_cache",{}):
+            contra=list(self._rival_cache[_key])
+        else:
+            try:
+                fn=getattr(self.store,"contradicting_thoughts",None)
+                contra=fn(thought["chain"],limit=3) if fn else []
+            except Exception:
+                contra=[]
         # only a genuinely strong rival competes; a weak negated
         # mention is noise, not a belief conflict
         _norm=lambda t:" ".join(re.sub(r"[^a-z0-9 ]","",
@@ -1026,7 +1281,14 @@ class Mind:
             # competition composed from the two claims' overlap,
             # score gap and quoted content
             for a,b in zip(thought["chain"],thought["chain"][1:]):
-                try: self.store.adjust_link(a,b,-.08)
+                try: self.store.adjust_link(
+                    a,b,-.08,
+                    evidence=(f"rival claim (score "
+                              f"{rival_score:.2f}) "
+                              f"{rival.get('why','')}: "
+                              f"{str(rival.get('text') or '')[:120]}"),
+                    tick=self.tick_count,
+                    reason="belief revision: candidate lost")
                 except Exception: pass
             _text,_cons=self.generator.compose_competition(
                 thought,rival,cand_score,rival_score,"rival")
@@ -1040,7 +1302,14 @@ class Mind:
                 "contradictions":contra,"causal":False}
         # candidate wins: weaken the losing (old) side's links
         for a,b in zip(rival.get("chain") or [],(rival.get("chain") or [])[1:]):
-            try: self.store.adjust_link(a,b,-.05)
+            try: self.store.adjust_link(
+                a,b,-.05,
+                evidence=(f"newer claim (score "
+                          f"{cand_score:.2f}) outscored this "
+                          f"rival (score {rival_score:.2f}): "
+                          f"{str(thought.get('text') or '')[:120]}"),
+                tick=self.tick_count,
+                reason="belief revision: rival lost")
             except Exception: pass
         thought["contradictions"]=contra
         _tail,_cons=self.generator.compose_competition(
@@ -1083,7 +1352,13 @@ class Mind:
         # refuted links weaken in proportion to error
         delta=.12 if hit>0 else -.12*error
         for a,b in zip(q["chain"],q["chain"][1:]):
-            try: self.store.adjust_link(a,b,delta)
+            try: self.store.adjust_link(
+                a,b,delta,
+                evidence=(f"sensed prediction check: hit "
+                          f"{hit:.2f}, error {error:.2f}, "
+                          f"predicted {sorted(pred)[:4]}"),
+                tick=self.tick_count,
+                reason="curiosity verification")
             except Exception: pass
         q["verified"]=True; q["error"]=error; q["sense_ok"]=bool(r.get("ok"))
         self._save_json_state("open_questions",self.open_questions)
@@ -1127,6 +1402,9 @@ class Mind:
                      "focus":chain[0] if chain else None}),
                 "silent":bool(t.get("silent"))}
     def wander(self,seed=None,steps=5):
+        # /think surface: feelings composed from the state
+        # this tick actually left (activity + chain focus),
+        # like own_thought/imagine -- never None/absent
         r=self.tick(seed_words=[seed] if seed else [])
         t=r["thought"] or {}
         return {"chain":t.get("chain",[]),"thought":t.get("text",""),
@@ -1138,6 +1416,11 @@ class Mind:
                 "form":t.get("form"),"method":t.get("method"),
                 "gate":t.get("gate"),
                 "consequence":t.get("consequence"),
+                "activity":r["activity"],
+                "feelings":r.get("feelings") or
+                    self.feelings.express(
+                        {"activity":r["activity"],
+                         "focus":(t.get("chain") or [None])[0]}),
                 "silent":bool(t.get("silent"))}
     def build_new_link(self):
         r=self.tick(); t=r["thought"] or {}
@@ -1148,6 +1431,10 @@ class Mind:
                 "form":t.get("form"),"method":t.get("method"),
                 "gate":t.get("gate"),
                 "consequence":t.get("consequence"),
+                "feelings":r.get("feelings") or
+                    self.feelings.express(
+                        {"activity":r["activity"],
+                         "focus":(t.get("chain") or [None])[0]}),
                 "silent":bool(t.get("silent")),
                 "coherence":t.get("coherence",0)}
     def sentence_dive_step(self,drive_words=None,curiosity_words=None):
@@ -1160,6 +1447,10 @@ class Mind:
                 "form":t.get("form"),"method":t.get("method"),
                 "gate":t.get("gate"),
                 "consequence":t.get("consequence"),
+                "feelings":r.get("feelings") or
+                    self.feelings.express(
+                        {"activity":r["activity"],
+                         "focus":(t.get("chain") or [None])[0]}),
                 "silent":bool(t.get("silent")),
                 "focus_word":(t.get("chain") or [None])[-1],"depth":len(t.get("chain",[]))}
     # ---- sleep: replay + prune + recombine ----
@@ -1190,17 +1481,29 @@ class Mind:
             prov=self.store.get_provenance(provenance_id,agent)
         except Exception:
             pass
+        _fb_ev=(f"feedback {'worked' if worked else 'failed'}"
+                + (f": {result}" if result else
+                   f" on: {str(thought or '')[:120]}"))
         if prov:
             # real learning: exact links/relations that produced candidate
             for a,b in prov.get("links") or []:
-                self.store.adjust_link(a,b,delta); links_adjusted+=1
+                self.store.adjust_link(
+                    a,b,delta,evidence=_fb_ev,
+                    tick=self.tick_count,reason="feedback")
+                links_adjusted+=1
             for r in prov.get("relations") or []:
-                self.store.adjust_relation(r["a"],r["rel"],r["b"],delta)
+                self.store.adjust_relation(
+                    r["a"],r["rel"],r["b"],delta,
+                    evidence=_fb_ev,tick=self.tick_count,
+                    reason="feedback")
                 rels_adjusted+=1
             words=prov.get("words") or words
         else:
             for a,b in zip(words,words[1:]):
-                self.store.adjust_link(a,b,delta); links_adjusted+=1
+                self.store.adjust_link(
+                    a,b,delta,evidence=_fb_ev,
+                    tick=self.tick_count,reason="feedback")
+                links_adjusted+=1
         # outcome appraised too: success settles safety/calm,
         # failure is a loss+threat, not only blocked rage
         self.homeo.adjust(seek=.12 if worked else -.06,
@@ -1217,7 +1520,8 @@ class Mind:
             if fn:
                 try:
                     intervention=fn(action or thought,outcome or result,
-                                    worked=worked,deliberate=True,prior=True)
+                                    worked=worked,deliberate=True,prior=True,
+                                    tick=self.tick_count)
                 except Exception:
                     intervention=[]
         facts_adjusted=0
