@@ -4131,4 +4131,23 @@ assert 0.45 <= _r_isa["confidence"] <= 0.86, _r_isa
 print("isa inheritance ask OK", _r_isa["chain"],
       _r_isa["mechanism"])
 
+
+# --- provenance + feedback worked against prediction ---
+_prov_cal = _gm.store.get_provenance(_r_cal["provenance_id"])
+assert _prov_cal["confidence"] == _r_cal["confidence"], _prov_cal
+assert _prov_cal["features"]["raw_peak"] == \
+    _cal["raw_peak"], _prov_cal
+_fb_cal = _gm.feedback("channel hypothesis", True, "worked",
+                       provenance_id=_r_cal["provenance_id"],
+                       agent="test")
+assert _fb_cal["calibration"][
+    "confidence_at_prediction"] == _r_cal["confidence"], _fb_cal
+assert _fb_cal["calibration"]["brier_contribution"] == round(
+    (_r_cal["confidence"] - 1.0) ** 2, 4), _fb_cal
+assert _gm.store.calibration_summary()["n"] >= 1
+assert _gm.store.feedback_records(1)[0]["features"][
+    "relevant_associates"] == _cal["relevant_associates"]
+print("provenance/feedback calibration OK",
+      _fb_cal["calibration"]["brier_contribution"])
+
 print("ALL OK")

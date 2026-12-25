@@ -3658,15 +3658,26 @@ def think_task_fast(mind, agent, task, gateway=None):
             _sk.get("provenance_links",[])
             if a in _prov_allowed and b in _prov_allowed]
     provenance_id=None
-    if best:
-        try:
-            provenance_id=store.save_provenance(
-                agent,task,best["core_concept"],
-                best["provenance_words"],best["provenance_links"],
-                [{k:r[k] for k in ("a","rel","b")}
-                 for r in headline_rels[:4]])
-        except Exception:
-            pass
+    try:
+        # Persist confidence + calibration features with the
+        # provenance (provisional confidence now, final number
+        # updated once status/hypothesis is decided below), so
+        # feedback is worked against the prediction made.
+        # Saved even without a skeleton candidate: an
+        # abstention is a prediction too.
+        provenance_id=store.save_provenance(
+            agent,task,
+            best["core_concept"] if best else "",
+            best["provenance_words"] if best else
+            sorted(_grounded_task)+list(_relevant),
+            best["provenance_links"] if best else [],
+            [{k:r[k] for k in ("a","rel","b")}
+             for r in headline_rels[:4]],
+            confidence=_calibrated_confidence(
+                calibration,"done",False),
+            features=dict(calibration))
+    except Exception:
+        provenance_id=None
     learned={"from_task": False, "new_words": []}
     try:
         # pure questions are marked agent-ask at ingestion;
@@ -3948,6 +3959,16 @@ def think_task_fast(mind, agent, task, gateway=None):
         if len(_chain)>=5: break
     _surprise=round(1.0-(associations[0]["strength"]
                          if associations else 0.0),3)
+    _final_confidence=_calibrated_confidence(
+        calibration,status,_hypothesis)
+    if provenance_id:
+        try:
+            store.update_provenance_confidence(
+                provenance_id,_final_confidence,
+                {**calibration,"hypothesis":bool(_hypothesis),
+                 "status":status})
+        except Exception:
+            pass
     slate_quality["abstained"]=status!="done"
     if status!="done":
         slate_quality["suppressed"]=list(_irrelevant)
@@ -3955,8 +3976,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         "agent":agent,"task":task,"status":status,
         # hypothesis from associates: medium confidence,
         # honestly below a lived-fact answer, above a guess
-        "confidence":_calibrated_confidence(
-            calibration,status,_hypothesis),
+        "confidence":_final_confidence,
         "calibration":{**calibration,
                        "hypothesis":bool(_hypothesis)},
         "low_confidence_reason":low_reason,

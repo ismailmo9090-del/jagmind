@@ -262,7 +262,8 @@ def _calibration_metrics(mind):
             k: round(sum(d["status"] != "done" for d in v)
                      / len(v), 3)
             for k, v in sorted(by_class.items())},
-        "detail": detail}}
+        "detail": detail,
+        "feedback_summary": mind.store.calibration_summary()}}
 
 
 def _meaning_metrics(mind):

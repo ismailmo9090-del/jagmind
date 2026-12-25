@@ -167,7 +167,25 @@ class Store:
           id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, agent TEXT,
           task TEXT, candidate TEXT, words TEXT, links TEXT,
           relations TEXT);
+        CREATE TABLE IF NOT EXISTS feedback_records(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL,
+          agent TEXT, thought TEXT, worked INTEGER,
+          provenance_id INTEGER, confidence REAL,
+          features TEXT, result TEXT);
         """)
+        pcols=[r[1] for r in
+               self.db.execute("PRAGMA table_info(provenance)")]
+        if "confidence" not in pcols:
+            # Calibration: the confidence reported for this
+            # candidate and the features behind it, persisted
+            # so feedback is worked against the prediction
+            # that was actually made, not reconstructed later.
+            self.db.execute(
+                "ALTER TABLE provenance ADD COLUMN "
+                "confidence REAL")
+            self.db.execute(
+                "ALTER TABLE provenance ADD COLUMN "
+                "features TEXT")
         ncols=[r[1] for r in self.db.execute("PRAGMA table_info(nodes)")]
         if "source" not in ncols:
             # Provenance: 'lived' (sensed/task) vs book knowledge
@@ -2116,14 +2134,85 @@ class Store:
         return spread
 
     @_locked
-    def save_provenance(self, agent, task, candidate, words, links, rels):
+    def save_provenance(self, agent, task, candidate, words, links,
+                        rels, confidence=None, features=None):
         cur = self.db.execute(
             "INSERT INTO provenance(ts,agent,task,candidate,words,links,"
-            "relations) VALUES(?,?,?,?,?,?,?)",
+            "relations,confidence,features) VALUES(?,?,?,?,?,?,?,?,?)",
             (time.time(), agent, task, candidate, json.dumps(words),
-             json.dumps(links), json.dumps(rels)))
+             json.dumps(links), json.dumps(rels), confidence,
+             json.dumps(features) if features is not None
+             else None))
         self.db.commit()
         return cur.lastrowid
+
+    @_locked
+    def update_provenance_confidence(self, pid, confidence,
+                                     features=None):
+        """Final confidence/features once status is known: the
+        row is saved before synthesis decides done/hypothesis/
+        abstention, and feedback must score the final number."""
+        if features is None:
+            self.db.execute(
+                "UPDATE provenance SET confidence=? WHERE id=?",
+                (confidence, pid))
+        else:
+            self.db.execute(
+                "UPDATE provenance SET confidence=?, features=? "
+                "WHERE id=?",
+                (confidence, json.dumps(features), pid))
+        self.db.commit()
+
+    @_locked
+    def save_feedback_record(self, agent, thought, worked,
+                             provenance_id, confidence, features,
+                             result=""):
+        cur = self.db.execute(
+            "INSERT INTO feedback_records(ts,agent,thought,worked,"
+            "provenance_id,confidence,features,result) "
+            "VALUES(?,?,?,?,?,?,?,?)",
+            (time.time(), agent, thought, 1 if worked else 0,
+             provenance_id, confidence,
+             json.dumps(features) if features is not None
+             else None, result))
+        self.db.commit()
+        return cur.lastrowid
+
+    def feedback_records(self, limit=200):
+        rows = self.db.execute(
+            "SELECT * FROM feedback_records ORDER BY id DESC "
+            "LIMIT ?", (limit,)).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["worked"] = bool(d["worked"])
+            d["features"] = json.loads(d["features"] or "null")
+            out.append(d)
+        return out
+
+    def calibration_summary(self, limit=500):
+        """Worked-against-prediction calibration from feedback
+        records that carried a confidence: Brier score and
+        mean confidence vs worked rate. Honest empty shape
+        when no scored feedback exists yet."""
+        rows = [r for r in self.feedback_records(limit)
+                if r.get("confidence") is not None]
+        if not rows:
+            return {"n": 0, "brier": None,
+                    "mean_confidence": None,
+                    "worked_rate": None}
+        n = len(rows)
+        return {
+            "n": n,
+            "brier": round(sum(
+                (r["confidence"] - (1.0 if r["worked"]
+                                     else 0.0)) ** 2
+                for r in rows) / n, 4),
+            "mean_confidence": round(sum(
+                r["confidence"] for r in rows) / n, 4),
+            "worked_rate": round(sum(
+                1.0 if r["worked"] else 0.0
+                for r in rows) / n, 4)}
 
     def get_provenance(self, pid=None, agent=None):
         if pid:
@@ -2142,6 +2231,7 @@ class Store:
         d = dict(r)
         for k in ("words", "links", "relations"):
             d[k] = json.loads(d[k] or "[]")
+        d["features"] = json.loads(d.get("features") or "null")
         return d
 
     @_locked
