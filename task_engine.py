@@ -75,8 +75,14 @@ def _negated_terms(task):
         # verb ("without offering discounts") to the means
         # noun; a resource wall or plain verb ends the scan
         for nxt in toks[start:start + 3]:
-            if nxt in _NEG_SKIP or nxt.endswith("ing"):
+            if nxt in _NEG_SKIP:
                 continue
+            if nxt.endswith("ing"):
+                # gerund framing ("without forgetting ...")
+                # is not a forbidden means; only means verbs
+                # in _NEG_SKIP ("without offering discounts")
+                # scan through to the noun
+                break
             if nxt in _NEG_RESOURCE or nxt in deep_mind.VERBS \
                     or nxt in deep_mind.ADJ or len(nxt) <= 2:
                 break
@@ -6216,7 +6222,8 @@ def think_task_fast(mind, agent, task, gateway=None):
             for g in _grounded_src)
         and "distant fill" not in (s.get("mechanism") or "")
         for s in skeletons)
-    for _sk,_pub in zip(skeletons,public_skeletons):
+    for _idx,(_sk,_pub) in enumerate(
+            zip(skeletons,public_skeletons)):
         _mech=_sk.get("mechanism") or ""
         if _mech in _seen_mech:
             continue
@@ -6224,17 +6231,32 @@ def think_task_fast(mind, agent, task, gateway=None):
         _weak=("distant fill" in _mech
                or ("weak " in _mech and "prior" in _mech)
                or "no idle capacity" in _mech)
-        if _weak:
+        # honestly minimal under an abstention: one labelled
+        # constraint-relax skeleton naming the stated wall is
+        # task evidence, not generic padding; every other
+        # structural/weak skeleton drops under low_confidence
+        _wall=(root.get("constraints") or [""])[0] \
+            if not root.get("constraints_inferred") else ""
+        _minimal_relax=(
+            _sk.get("method")=="constraint-relax" and _wall
+            and _wall.split()[0] in (
+                (_sk.get("core_concept") or "")+" "+_mech
+                ).lower()
+            and "distant fill" not in _mech
+            and not any(e.get("method")=="constraint-relax"
+                        for _,e,_ in _emit_skeletons))
+        if _weak and not _minimal_relax:
             continue
         if str(_sk.get("structure_source") or "") \
                 =="structural-prior" and len(skeletons)>1 \
+                and not _minimal_relax \
                 and ("0 earned" in _mech
                      or not any(c.get("source") not in
                                 (None,"structural-prior")
                                 for c in _sk.get(
                                     "failure_causes") or [])):
             continue
-        if status=="low_confidence":
+        if status=="low_confidence" and not _minimal_relax:
             _src=str(_sk.get("structure_source") or "")
             if not any(g in _src for g in _grounded_src) \
                     or _src=="structural-prior":
@@ -6244,22 +6266,24 @@ def think_task_fast(mind, agent, task, gateway=None):
                             +" "+_mech).lower()]
             if len(_hits)<2:
                 continue
-        _emit_skeletons.append((_sk,_pub))
+        _emit_skeletons.append((_idx,_sk,_pub))
     if status=="done" and len(_emit_skeletons)<3:
         # done tasks carry 3-5 skeletons for the agent to
         # build on; weak/structural ones fill only to that
         # floor, grounded first, duplicates never
-        for _sk,_pub in zip(skeletons,public_skeletons):
+        for _idx,(_sk,_pub) in enumerate(
+                zip(skeletons,public_skeletons)):
             if len(_emit_skeletons)>=3:
                 break
-            if any(_sk is e for e,_ in _emit_skeletons):
+            if any(_sk is e for _,e,_ in _emit_skeletons):
                 continue
             if (_sk.get("mechanism") or "")[:80] in {
                     (e.get("mechanism") or "")[:80]
-                    for e,_ in _emit_skeletons}:
+                    for _,e,_ in _emit_skeletons}:
                 continue
-            _emit_skeletons.append((_sk,_pub))
-    public_skeletons=[p for _,p in _emit_skeletons]
+            _emit_skeletons.append((_idx,_sk,_pub))
+    _emit_skeletons.sort(key=lambda x: x[0])
+    public_skeletons=[p for _,_,p in _emit_skeletons]
     curiosity_question=(
         _missing_relationship_question(
             words,_grounded_task,_domain,associations,
@@ -6326,7 +6350,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         "candidate_ranking":(candidate_ranking
                              if not low_reason else []),
         "candidate_scores":[{"method":s["method"],"score":s["score"]}
-                            for s,_ in _emit_skeletons],
+                            for _,s,_ in _emit_skeletons],
         # old ask fields from this question (superset; the
         # full ask shape lives in ask_question above)
         "sentence_chain":list(_chain),
