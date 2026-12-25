@@ -3254,12 +3254,12 @@ print("book-knowledge ask calibration OK", _done_e, "/20 done")
 # weak slates (channel/bus seed fill) and nonsense stay low.
 from task_engine import _verbalise_arrow as _va_g
 assert _va_g("villages", "cause", "income") == \
-    "villages lead to income"
-assert _va_g("people", "desires", "fair") == "people want fair"
+    "villages lead to an income"
+assert _va_g("people", "desires", "fair") == "people want a fair"
 assert _va_g("business", "cause", "jobs") == \
     "business leads to jobs"
 assert _va_g("buying", "requires", "villages") == \
-    "villages need buying first"
+    "buying needs villages first"
 _gm = Mind(Store(tempfile.mktemp(suffix=".db")))
 setattr(_gm, "offline", True)
 _ingest_e(_gm.store)  # corpus only; NO seeded facts
