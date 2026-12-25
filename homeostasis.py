@@ -189,58 +189,61 @@ class Homeostasis:
     # still bias fields/methods exactly as before.
     _VOICE={
       "seek":("curiosity",
-        "my curiosity is quiet; nothing is pulling me to chase a new question",
-        "I feel a mild pull to know more about what is in front of me",
-        "curiosity is tugging at me and I want the missing piece",
-        "not knowing itches; I badly want to understand something new"),
+        "I am not curious right now",
+        "I want to know a little more",
+        "Curiosity is tugging at me",
+        "Not knowing itches badly"),
       "safety":("caution",
-        "I feel unthreatened and steady enough to think without flinching",
-        "I am a little on guard, checking the edges before I lean in",
-        "I do not feel safe enough to relax into this; I keep scanning for what could go wrong",
-        "I feel exposed; protecting what matters comes before exploring"),
+        "I feel steady and safe",
+        "I am a little on guard",
+        "I do not feel safe enough",
+        "I feel exposed and unsafe"),
       "play":("playfulness",
-        "I do not need to play right now; the serious thread holds me",
-        "I would enjoy turning this over playfully for a moment",
-        "I want to play with these ideas, try the odd angle, see what bends",
-        "I am restless for play; everything feels too literal and I want to imagine freely"),
+        "Play can wait for now",
+        "I would enjoy playing a little",
+        "I want to play with ideas",
+        "I am restless to play freely"),
       "care":("loneliness",
-        "I feel accompanied enough; company is not what I am missing",
-        "a little company would warm this; I notice the quiet around me",
-        "it feels empty around me and I want a real voice to answer",
-        "I feel alone with this and I need connection before anything else"),
+        "I feel accompanied",
+        "Company would warm this",
+        "It feels empty around me",
+        "I feel alone; I need connection"),
       "calm":("unrest",
-        "I feel settled; my thoughts are moving at an easy pace",
-        "I am slightly unsettled and could use a slower breath",
-        "I feel restless inside and I want quiet before I decide",
-        "I feel wrung out; rest is not a luxury for me right now, it is the need"),
+        "I feel settled",
+        "I am slightly unsettled",
+        "I feel restless inside",
+        "I am wrung out; I need rest"),
       "rage":("frustration",
-        "nothing feels blocked; I am not pushing against a wall",
-        "something small is in my way and I notice the irritation",
-        "something is blocked and I want to push through it",
-        "I am frustrated by a wall I keep hitting; I want the blockage named and moved"),
+        "Nothing feels blocked",
+        "Something small blocks me",
+        "Something is blocked; push through",
+        "This wall frustrates me deeply"),
       "grief":("sadness",
-        "nothing I have lost is pressing on me at the moment",
-        "a faint sadness is there, like missing something I cannot name yet",
-        "I miss something that was here and I need to sit with that",
-        "grief is close to the surface; what is gone matters more than what is next")}
-    _SECOND={"seek":"a wish to understand more",
-             "safety":"a need to feel safer",
-             "play":"a wish to play with it",
-             "care":"a wish for company",
-             "calm":"a need to settle and rest",
-             "rage":"frustration at what blocks me",
-             "grief":"sadness for what is missing"}
+        "No loss presses on me",
+        "A faint sadness lingers",
+        "I miss what was here",
+        "Grief is close to the surface")}
+    _SECOND={"seek":"curiosity","safety":"caution",
+             "play":"playfulness","care":"loneliness",
+             "calm":"unrest","rage":"frustration",
+             "grief":"sadness"}
     _APPRAISED={
-      "threat":"the last thing I took in carried a threat in it, and that is colouring my caution",
-      "loss":"the last thing I took in was about loss, and I can feel that weight",
-      "blockage":"the last thing I took in hit a blockage, and the frustration is still in me",
-      "connection":"the last thing I took in felt like connection, and it warmed me",
-      "success":"the last thing I took in went well, and that success is still lifting me",
-      "play":"the last thing I took in invited play, and I am still smiling at it"}
+      "threat":"the last input felt threatening",
+      "loss":"the last input was about loss",
+      "blockage":"the last input hit a blockage",
+      "connection":"the last input felt like connection",
+      "success":"the last input went well",
+      "play":"the last input invited play"}
     _ACTIVITY={"explore":"exploring","social":"thinking about people",
                "imagine":"imagining","reflect":"reflecting",
                "wander":"wandering","blend":"blending ideas"}
     def express(self,context=None):
+        # Compact by design: the expression rides in task
+        # payloads twice, so it is one main clause (dominant
+        # need + deficit band) plus the single strongest
+        # modifier among runner-up deficit, mood trajectory,
+        # recent appraisal and task context. Every dimension
+        # can steer the sentence; none is random theatre.
         d=self.deficits()
         ranked=sorted(NEEDS,key=lambda k:(-d[k],NEEDS.index(k)))
         top,second=ranked[0],ranked[1]
@@ -249,42 +252,37 @@ class Homeostasis:
               else 2 if deficit<0.18 else 3)
         name=self._VOICE[top][0]
         main=self._VOICE[top][1+band]
-        main=main[0].upper()+main[1:]
-        clauses=[main]
+        mods=[]
         if d[second]>=0.03:
-            clauses.append(
-                f"underneath that, {self._SECOND[second]} "
-                f"is asking for attention too")
-        # trajectory: dominant satisfaction vs ~8 records ago
+            mods.append((d[second],
+                         f"with {self._SECOND[second]} beneath"))
         if self._history:
             past=self._history[-min(8,len(self._history))]
             delta=self.v[top]-past.get(top,self.v[top])
             if delta>=0.04:
-                clauses.append(
-                    f"my {name} has been easing, not deepening")
+                mods.append((delta,f"my {name} easing"))
             elif delta<=-0.04:
-                clauses.append(
-                    f"my {name} has been deepening rather than passing")
+                mods.append((-delta,f"my {name} deepening"))
             else:
                 steady=(self.v["safety"]+self.v["calm"]
                         -past.get("safety",self.v["safety"])
                         -past.get("calm",self.v["calm"]))
                 if steady>=0.06:
-                    clauses.append("I have been growing steadier underneath")
+                    mods.append((steady/2,"growing steadier"))
                 elif steady<=-0.06:
-                    clauses.append("I have been growing less steady underneath")
+                    mods.append((-steady/2,"growing less steady"))
         a=self._last_appraisal or {}
         dims=[k for k in self._APPRAISED if a.get(k,0)>=0.2]
         if dims:
             dim=max(dims,key=lambda k:a[k])
-            clauses.append(self._APPRAISED[dim])
+            mods.append((0.12*a[dim],self._APPRAISED[dim]))
         ctx=context if isinstance(context,dict) else {}
         focus=str(ctx.get("focus") or "").strip().lower()
         activity=self._ACTIVITY.get(str(ctx.get("activity") or ""))
         if focus and focus.isalpha() and len(focus)>=3:
-            clauses.append(
-                f"with {focus} in front of me, that feeling points at it first")
+            mods.append((0.045,f"{focus} has my attention"))
         elif activity:
-            clauses.append(
-                f"while {activity}, that is the feeling steering me")
-        return "; ".join(clauses)+"."
+            mods.append((0.04,f"while {activity}"))
+        if mods:
+            main+="; "+max(mods,key=lambda m:m[0])[1]
+        return main+"."

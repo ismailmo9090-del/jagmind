@@ -575,12 +575,16 @@ _aw6 = [a["word"] for a in _r6["inner_state"]["associations"]]
 assert "zorblax" not in _aw6, _aw6
 assert all("zorblax" not in c for c in _r6["candidates"])
 # rehabilitation: emphatic capital once, then lived lowercase
-_m6.observe("sell Chai near the station every morning", source="agent")
-assert _m6.store.node("chai")["field"] == "name"
-for _t in ("chai tastes warm with milk", "people drink chai daily",
-           "hot chai brings regular customers"):
+_m6.observe("sell Brindle near the station every morning", source="agent")
+assert _m6.store.node("brindle")["field"] == "name"
+for _t in ("brindle tastes warm with milk", "people drink brindle daily",
+           "hot brindle brings regular customers"):
     _m6.observe(_t, source="agent")
-assert _m6.store.node("chai")["field"] != "name", _m6.store.node("chai")
+assert _m6.store.node("brindle")["field"] != "name", _m6.store.node("brindle")
+# English-only: chai is a refused token, never ingested as a node
+_obs6 = _m6.observe("hot chai brings regular customers", source="agent")
+assert _obs6["status"] == "low_confidence", _obs6
+assert _m6.store.node("chai") is None
 print("proper names OK", _aw6)
 # skeleton structure is lived, not the hand-written field sentence:
 # relation/memory content transfers; no structure = labelled prior.
