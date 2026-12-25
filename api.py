@@ -1,6 +1,6 @@
 """FastAPI door: any agent connects here and gets a mind.
 Routes backward compatible; payloads may gain fields."""
-import hmac, json, os, secrets, threading, time
+import gzip as _gzip, hmac, json, os, secrets, threading, time
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
@@ -117,12 +117,24 @@ def _language_reject(text):
 # gzip middleware still applies on the wire.
 _json_cache = {}
 _json_refreshing = set()
-def _cached_json(key, ttl, builder):
-    # Stale-while-revalidate: an expired entry is served as-is
-    # and rebuilt in a background thread, so no poll ever pays
-    # the rebuild (status/graph-full p95 spikes were exactly
-    # the unlucky poll after TTL expiry). First-ever build is
-    # synchronous.
+def _cached_json(key, ttl, builder, request=None):
+    # Stale-while-revalidate + PRE-GZIPPED bytes: GZipMiddleware
+    # recompressing 4.6MB graph JSON per poll saturated the
+    # free-tier CPU (live graph/full 8-16s). Compress once at
+    # build, serve the same bytes; raw kept for non-gzip
+    # clients. First-ever build is synchronous.
+    def _pack(body):
+        return (time.time(), body,
+                _gzip.compress(body, compresslevel=6))
+    def _serve(hit):
+        if request is not None and "gzip" in (
+                request.headers.get("accept-encoding") or ""):
+            return Response(
+                content=hit[2], media_type="application/json",
+                headers={"Content-Encoding": "gzip",
+                         "Vary": "Accept-Encoding"})
+        return Response(content=hit[1],
+                        media_type="application/json")
     now = time.time()
     hit = _json_cache.get(key)
     if hit:
@@ -133,21 +145,20 @@ def _cached_json(key, ttl, builder):
                     body = json.dumps(
                         builder(),
                         separators=(",", ":")).encode()
-                    _json_cache[key] = (time.time(), body)
+                    _json_cache[key] = _pack(body)
                 except Exception:
                     pass
                 finally:
                     _json_refreshing.discard(key)
             threading.Thread(target=_refresh,
                              daemon=True).start()
-        return Response(content=hit[1],
-                        media_type="application/json")
+        return _serve(hit)
     body = json.dumps(builder(),
                       separators=(",", ":")).encode()
     if len(_json_cache) > 16:
         _json_cache.clear()
-    _json_cache[key] = (now, body)
-    return Response(content=body, media_type="application/json")
+    _json_cache[key] = _pack(body)
+    return _serve(_json_cache[key])
 
 @app.middleware("http")
 async def _security(request, call_next):
@@ -310,7 +321,7 @@ def feelings(request: Request, key: str = ""):
 def status(request: Request, key: str = ""):
     # 5s time budget: dashboard polls reuse one build (counts
     # themselves are 10s-cached in store.counts).
-    return _cached_json("status", 5, mind.status)
+    return _cached_json("status", 5, mind.status, request)
 
 @app.get("/life-story")
 def life_story(request: Request, key: str = ""):
@@ -358,11 +369,12 @@ def processes_route(request: Request, key: str = ""):
 def graph(request: Request, limit: int = 220, key: str = ""):
     limit = max(1, min(limit, 3000))
     return _cached_json(f"graph:{limit}", 60,
-                        lambda: store.graph(limit=limit))
+                        lambda: store.graph(limit=limit),
+                        request)
 
 @app.get("/graph/full")
 def graph_full(request: Request, key: str = ""):
-    return _cached_json("graph:full", 60, store.graph_full)
+    return _cached_json("graph:full", 300, store.graph_full, request)
 
 # Last task activation, for the dashboard wave: when any agent
 # gives the mind a task, the words it lit up are recorded here
