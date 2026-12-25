@@ -3748,6 +3748,96 @@ assert _r_k["status"] == "done" \
     and "gravity" in (_r_k.get("mechanism") or ""), _r_k
 print("slice K ask focus/has-part OK", _r_k["mechanism"])
 
+# --- slice L: task latency + hypothesis calibration ---
+# Live defects: task median 6.61s (was 1.78s) after the
+# ingestion gate, and python/channel/electricity/medicines
+# low_confidence live though the fresh harness answered.
+# Cause: is_lexicon_word rebuilt a ~29k-word lexicon union
+# per call and seen_episode re-normalised 300 episodes
+# through it per task; and the hypothesis gate demanded two
+# strong associates when live slates lit one strong coherent
+# associate plus seed fill. Lexicon structures now build
+# once (invalidate on corpus ingest), and one strong
+# coherent associate + slot-valid generic fallback moves
+# (cohort/recall/host/calendar) answer, while off-field
+# slates and nonsense stay low.
+import meaning as _meaning_l
+assert _meaning_l.is_lexicon_word("python")
+assert not _meaning_l.is_lexicon_word("zorblax")
+_lex_l = _meaning_l._lexicon_words()
+assert _lex_l is _meaning_l._lexicon_words()  # built once
+assert _meaning_l._LEXICON_CACHE.get("python") is True
+_meaning_l.invalidate_lexicon_cache()
+assert _meaning_l._LEXICON_CACHE == {}
+assert _meaning_l.is_lexicon_word("python")  # rebuilds clean
+# single strong coherent associate answers; single strong
+# off-field associate does not
+_t_l, _p_l = _audit_j(
+    "how can a video channel grow lectures for beginners",
+    {"action": "grow", "constraints": []},
+    [_assoc_j("audio", "tech", .31,
+              "activation path video -> audio")])
+assert _t_l and _p_l.get("move") in (
+    "record-replay", "cohort-schedule"), _t_l
+_t_l, _p_l = _audit_j(
+    "how can farmers protect crops during dry weeks with "
+    "little water",
+    {"action": "protect", "constraints": []},
+    [_assoc_j("farm", "nature", .5,
+              "activation path crops -> farm")])
+assert _p_l.get("move") == "calendar-queue", _t_l
+assert "visible calendar" in _t_l and "water" in _t_l, _t_l
+_t_l, _p_l = _audit_j(
+    "how can a small bakery sell bread before it goes stale",
+    {"action": "sell", "constraints": ["small"]},
+    [_assoc_j("doctor", "health", .8,
+              "activation path bread -> doctor")])
+assert not _t_l, _t_l
+# fresh corpus, then rich episodes: 12 tasks, >=10 done,
+# median <0.3s and p95 <0.8s in both states, nonsense low
+import statistics as _stats_l
+import time as _time_l
+_lm = Mind(Store(tempfile.mktemp(suffix=".db")))
+setattr(_lm, "offline", True)
+_ingest_e(_lm.store)
+_TASKS_L = [t for _n, t, _d in _TASKS_G]
+def _run_l(label):
+    _times_l = []; _done_l = 0
+    for _task_l in _TASKS_L:
+        _t0_l = _time_l.time()
+        _r_l = think_task_fast(_lm, "test", _task_l)
+        _times_l.append(_time_l.time() - _t0_l)
+        _done_l += _r_l["status"] == "done"
+    _sorted_l = sorted(_times_l)
+    _med_l = _stats_l.median(_times_l)
+    _p95_l = _sorted_l[int(0.95 * len(_sorted_l)) - 1]
+    print("slice L", label, _done_l, "/12 done median",
+          round(_med_l, 3), "p95", round(_p95_l, 3))
+    assert _done_l >= 10, (label, _done_l)
+    assert _med_l < 0.3 and _p95_l < 0.8, (label, _times_l)
+_run_l("fresh")
+for _fact_l in (
+        "regular customers return to the tea shop every morning because the owner remembers how each person likes their tea",
+        "students learn python faster when they run small programs daily and read error messages carefully",
+        "viewers leave a video channel when lectures skip steps because beginners cannot follow explanations that jump ahead",
+        "a family electricity bill rises in summer because fans and coolers run all night and old bulbs waste power",
+        "the village clinic ran out of essential medicines because the supply truck came late and nobody tracked stock levels",
+        "hostel mess food waste grows when cooks prepare one large batch without knowing how many students will eat",
+        "children understand fractions when a teacher cuts fruit into equal parts and lets them share pieces",
+        "city bus passengers wait long at stops because buses bunch together after traffic delays on the main road",
+        "a small bakery loses money when bread baked in the morning stays unsold and goes stale by evening",
+        "farmers rotate crops each season because different plants return nutrients to the soil",
+        "students borrow library books when the school library displays new stories near the entrance",
+        "farmers in the village sell vegetables at the mandi every morning and prices fall by noon"):
+    _lm.observe(_fact_l, source="test")
+_run_l("rich")
+for _q_l in ("how can zorblax quibbles frobnicate the wuzzle",
+             "flibberty gibbet snorple wuzzle"):
+    _u_l = think_task_fast(_lm, "test", _q_l)
+    assert _u_l["status"] == "low_confidence" \
+        and not _u_l["new_idea"], (_q_l, _u_l["status"])
+print("slice L latency + calibration OK")
+
 # ---- dashboard contract tests (folded from test_dashboard.py, <=25 .py)
 def _dashboard_tests():
     import re, shutil, subprocess, tempfile

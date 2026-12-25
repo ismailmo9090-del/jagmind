@@ -1927,10 +1927,30 @@ def _hypothesis_idea(words, root, associations, grounded,
             "strength": strength, "anchor": anchor,
             "role": _hyp_role(w, a.get("field") or ""),
             "relation": a.get("relation") or "", "rel": rel})
-    if len(eligible) < 2:
+    if not eligible:
         return empty
     eligible.sort(key=lambda e: -e["strength"])
-    if sum(e["strength"] for e in eligible[:2]) < 0.55:
+    # A coherent associate shares the task's field (or is
+    # universal glue: mind/feelings/life/people beside any
+    # domain is no wrong sense). Live python/channel/
+    # electricity/medicines tasks lit one strong coherent
+    # associate plus seed fill and stayed low_confidence on
+    # the old >=2-strong gate, while the fresh harness (two
+    # strong associates) answered. One strong coherent
+    # associate + known domain slots + a countable measurable
+    # is enough material for a labelled hypothesis; a slate
+    # whose strong associates are all off-field (farming/
+    # agriculture on a hostel task, television on a tea task,
+    # doctor on a bakery task) is a wrong sense and stays low.
+    _glue = {"life", "feelings", "mind", "people", "general"}
+    coherent = next(
+        (e for e in eligible if e["strength"] >= 0.28 and (
+            e["field"] in domain_fields or e["field"] in _glue
+            or e["word"] in slot_domain)), None)
+    if (len(eligible) < 2
+            or sum(e["strength"]
+                   for e in eligible[:2]) < 0.55) \
+            and not coherent:
         return empty
     by_role = {}
     for e in eligible:
@@ -2505,6 +2525,79 @@ def _hypothesis_idea(words, root, associations, grounded,
              f"{place_domain}; keep the routine only if "
              f"{measurable} moves the way the task asks.",
              [routine, signal])
+    # Generic-but-slot-valid fallbacks, penalised below every
+    # specific move: when the evidence lit a strong coherent
+    # associate but no specific move's slots fit (live channel/
+    # electricity/medicines), a cohort/recall/host/calendar
+    # move composed only from validated task slots -- content,
+    # beneficiary, place, countable measurable -- is a sensible
+    # labelled hypothesis, not low_confidence. No coherent
+    # associate, no fallback: off-field slates stay honest low.
+    if coherent:
+        base = coherent["strength"]
+        if content in _HYP_CONTENT and who_known and act in (
+                "grow", "learn", "change"):
+            _add(base - 0.35, "cohort-schedule",
+                 f"run the {_plural(content)} for {who} as a "
+                 f"fixed-hour cohort: the same start time "
+                 f"{who} can plan around, each part ending "
+                 f"with the one problem the next part solves, "
+                 f"instead of posting whenever ready{wall}. "
+                 f"Count {who} who return for the next part; "
+                 f"if a fixed hour does not bring {who} back, "
+                 f"scheduling was not the missing piece for "
+                 f"the {obj}.",
+                 [coherent])
+        if who_known and (act == "learn" or any(
+                w in slot_domain for w in (
+                    "practice", "example", "examples",
+                    "fraction", "fractions", "chapter",
+                    "chapters", "lesson", "lessons"))):
+            _add(base - 0.4, "recall-prompt",
+                 f"close each {obj} round with one question "
+                 f"{who} must answer from memory before new "
+                 f"{obj2} material, and let the missed answers "
+                 f"choose what the next round repeats{wall}. "
+                 f"Track whether {who} still recall earlier "
+                 f"{obj} steps unaided a day later; that "
+                 f"recall, not finished "
+                 f"{_plural(measurable)}, decides whether "
+                 f"this helps.",
+                 [coherent])
+        if place_domain and who_known and act in (
+                "grow", "maintain", "change"):
+            _add(base - 0.45, "host-hour",
+                 f"host one fixed hour at the {place_domain} "
+                 f"where {who} can bring their {obj} "
+                 f"questions, instead of waiting for {who} to "
+                 f"come alone{wall}. Count {who} who return "
+                 f"a second time; if a hosted hour does not "
+                 f"lift "
+                 f"returns, access was not the barrier for "
+                 f"{who}.",
+                 [coherent])
+        # calendar queue: dated slots for a countable outcome;
+        # the measure sentence names waiting itself when the
+        # task does, not a countable stand-in beside it
+        _mword = "waiting" if "waiting" in words else measurable
+        _mverb = "time" if _mword == "waiting" else measure_verb
+        _move_verb = {"decrease": "lower", "maintain": "steady",
+                      "grow": "lift", "learn": "improve",
+                      "change": "move"}[act]
+        _add(base - 0.5, "calendar-queue",
+             f"put the {obj} routine on a visible calendar "
+             f"queue"
+             + (f" at the {place_domain}" if place_domain
+                else "")
+             + f": one dated slot at a time, in the order "
+               f"the need actually arrives, instead of "
+               f"bunching everything into the busiest "
+               f"stretch{wall}. {_mverb.capitalize()} the "
+               f"{_mword} on ordinary days before and after; "
+               f"if the dated queue does not {_move_verb} "
+               f"the {_mword}, ordering was not the "
+               f"bottleneck for {who}.",
+             [coherent])
     if not moves:
         return empty
     moves.sort(key=lambda mv: -mv[0])
