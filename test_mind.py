@@ -1177,7 +1177,8 @@ _play = _mood({"play": 0.02, "seek": 0.05, "safety": 0.75})
 assert _safe["inner_state"]["idea_skeletons"][0]["method"] == "inversion"
 assert _play["inner_state"]["idea_skeletons"][0]["method"] in \
     ("bisociation", "recombination")
-assert _safe["candidates"][0] != _play["candidates"][0]
+assert (_safe["inner_state"]["idea_skeletons"][0]["core_concept"]
+        != _play["inner_state"]["idea_skeletons"][0]["core_concept"])
 assert [a["word"] for a in _safe["inner_state"]["associations"]] != \
     [a["word"] for a in _play["inner_state"]["associations"]]
 _fd = _safe["inner_state"]["feelings_deep"]
@@ -1187,7 +1188,8 @@ assert _play["inner_state"]["feelings_deep"]["steering"][
 assert all("feeling_fit" in sk
            for sk in _safe["inner_state"]["idea_skeletons"])
 print("feelings steer + persist OK",
-      _safe["candidates"][0][:40], "|", _play["candidates"][0][:40])
+      _safe["inner_state"]["idea_skeletons"][0]["core_concept"][:40], "|",
+      _play["inner_state"]["idea_skeletons"][0]["core_concept"][:40])
 # satiation: live needs all pinned at 1.0 (deficits 0, steering
 # dead). Rotation serving + friendly input must NOT saturate;
 # a saturated restore must decay back to real deficits.
@@ -2498,4 +2500,31 @@ assert _hits7 and any("kelp" in (h.get("text") or "")
                       for h in _hits7), _hits7
 assert _g7.recall("brine")["found"]
 print("gap held-out mini OK", _hits7[0]["text"])
+
+# eval-driven loop: facts, structural evidence, low_confidence,
+# no template headline, need not defaulting to security
+_e1 = _gap_mind()
+_e1.observe("ants reinforce short trails because pheromone "
+            "evaporates on long paths", source="test")
+_facts = _e1.store.facts_all(50)
+assert _facts and any("ants" in f["text"] for f in _facts), _facts
+from task_engine import think_task_fast as _ttf, detect_language
+_r = _ttf(_e1, "test",
+          "how can delivery vans choose routes that improve "
+          "as more vans travel them")
+_ev = _r["inner_state"]["evidence"]
+assert _ev["abstract_structure"] and "signature" in _ev
+assert all("the engine, not" not in c for c in _r["candidates"])
+assert _r["status"] in ("done", "low_confidence")
+_rh = _ttf(_e1, "test", "मुझे सुबह जल्दी उठना है क्या करूँ")
+assert _rh["status"] == "low_confidence" and _rh["candidates"] == []
+assert detect_language("meri dukaan hai grahak paise late dete "
+                       "hain kaise control karu") == "hinglish"
+_rn = _ttf(_e1, "test", "asdf qwer zxcv blorp glorp snizzle")
+assert _rn["status"] == "low_confidence", _rn["status"]
+_fb = _e1.feedback("used ant trails", True, "worked",
+                   fact_ids=[_facts[0]["id"]])
+assert _fb["facts_adjusted"] == 1, _fb
+print("eval loop facts/evidence/low_confidence OK",
+      _r["status"], _ev["abstract_structure"])
 print("ALL OK")

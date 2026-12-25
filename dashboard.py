@@ -209,7 +209,7 @@ const OWNER_KEY=(()=>{try{const q=new URLSearchParams(location.search).get('key'
  if(q){sessionStorage.setItem('jagmind_owner_key',q);
   history.replaceState(null,'',location.pathname);}
  return sessionStorage.getItem('jagmind_owner_key')||'';}catch(e){return '';}})();
-const ofetch=u=>fetch(u,{headers:OWNER_KEY?{'x-owner-key':OWNER_KEY}:{}});
+const ofetch=(u,opts={})=>fetch(u,{...opts,headers:{...(opts.headers||{}),...(OWNER_KEY?{'x-owner-key':OWNER_KEY}:{})}});
 
 /* ================= the living mind =================
    One real shaded sphere per word (InstancedMesh, count ==
@@ -633,7 +633,7 @@ function stepWave(now){
 }
 async function pollActivation(){
  try{
-  const a=await (await fetch('/activation')).json();
+  const a=await (await ofetch('/activation')).json();
   if(lastActSeq<0){lastActSeq=a.seq;
    if(a.seq&&Date.now()/1000-a.ts<12)
     startWave([...(a.activated||[]),...(a.associates||[])]);
@@ -669,7 +669,7 @@ async function giveTask(){
   const sk=(inner.idea_skeletons||[])[0]||{};
   showTaskResult('dashboard',task,sk.core_concept||d.new_idea||'',
    (inner.problem_root||{}).real_need_underneath||'');
-  const a=await (await fetch('/activation')).json();
+  const a=await (await ofetch('/activation')).json();
   lastActSeq=Math.max(lastActSeq,a.seq);
   refresh().catch(()=>{});
  }catch(e){showTaskResult('dashboard',task,'mind unreachable — try again','');}
@@ -715,14 +715,14 @@ function resize(){
 addEventListener('resize',resize);
 
 async function loadGraph(){
- const g=await (await fetch('/graph/full')).json();
+ const g=await (await ofetch('/graph/full')).json();
  layout(g);buildScene();resize();
 }
 async function maybeReload(){
  /* never rebuild the whole mind on a timer: only when it has
     genuinely grown, or every five minutes */
  try{
-  const s=await (await fetch('/status')).json();
+  const s=await (await ofetch('/status')).json();
   const n=(s.counts||{}).nodes||0;
   if(Math.abs(n-totalNodes)>25||Date.now()-loadedAt>300000)
    await loadGraph();
@@ -731,7 +731,7 @@ async function maybeReload(){
 
 /* ================= panels ================= */
 async function inspect(name){
- const d=await (await fetch('/word/'+encodeURIComponent(name))).json();
+ const d=await (await ofetch('/word/'+encodeURIComponent(name))).json();
  const el=document.getElementById('detail');
  if(!d.word){el.innerHTML=`<b>${esc(name)}</b> — not learned yet.`;return;}
  const w=d.word;
@@ -766,7 +766,7 @@ async function askRecall(){
    <div class="meta">${fmt(m.ts)}</div></div>`).join('');
 }
 async function refresh(){
- const s=await (await fetch('/status')).json();
+ const s=await (await ofetch('/status')).json();
  document.getElementById('stats').innerHTML=
   [['Words known',(s.counts||s.graph||{}).nodes],
    ['Memory links',(s.counts||s.graph||{}).edges],
@@ -799,7 +799,7 @@ async function refresh(){
     <div class="meta">depth ${n.depth}${n.focus?' · dived into “'+esc(n.focus)+'”':''}</div></div>`).join('')
   +`<div class="meta">${dv.sentences_thought} sentences thought · max depth ${dv.max_depth} · ${dv.backtracks} backtracks</div>`
   :(ws.slots&&ws.slots.length?ws.slots.map(x=>`<div class="item"><span class="src">${esc(x.name)}</span>need ${esc(x.need)} · salience ${x.salience}<div class="meta">prediction error ${x.prediction_error} · novelty ${x.novelty}</div></div>`).join(''):'<div class="meta">Waking up…</div>');
- const pr=await (await fetch('/processes')).json();
+ const pr=await (await ofetch('/processes')).json();
  document.getElementById('processes').innerHTML=
   Object.entries(pr.processes).map(([k,v])=>
    `<div class="item"><span class="src">${esc(k)}</span>
@@ -814,7 +814,7 @@ async function refresh(){
   :'<div class="meta">Nothing seen yet — press “Look at the world”.</div>';
 }
 async function act(url,method='GET'){
- const r=await (await fetch(url,{method})).json();
+ const r=await (await ofetch(url,{method})).json();
  document.getElementById('out').innerHTML=
   '<div class="chain" style="margin-top:8px">'+
   esc(r.chain?r.chain.join(' → '):(r.idea||r.summary||

@@ -1,0 +1,24 @@
+{
+ "label": "stage3",
+ "n": 40,
+ "wins": {
+  "alone": 4,
+  "mind": 31,
+  "tie": 5
+ },
+ "alone": {
+  "correctness": 4.375,
+  "usefulness": 4.0,
+  "originality": 2.725,
+  "specificity": 4.425,
+  "mean": 3.881
+ },
+ "mind": {
+  "correctness": 4.475,
+  "usefulness": 4.4,
+  "originality": 3.275,
+  "specificity": 4.6,
+  "mean": 4.188
+ },
+ "mind_win_rate": 0.886
+}

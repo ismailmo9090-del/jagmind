@@ -124,6 +124,19 @@ class Store:
         self.db.execute("""CREATE TABLE IF NOT EXISTS somatic_markers(
           id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, thought TEXT,
           chain TEXT, need TEXT, outcome REAL)""")
+        # Whole facts, not co-occurring words: a fact is a statement
+        # with a typed relation and a problem-structure signature
+        # (goal class, constraint kinds, mechanism) so retrieval can
+        # match structure across domains, not just word overlap.
+        self.db.execute("""CREATE TABLE IF NOT EXISTS facts(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, source TEXT,
+          text TEXT, subject TEXT, rel TEXT, object TEXT,
+          goal TEXT, constraints TEXT, mechanism TEXT,
+          emotion TEXT, words TEXT, strength REAL DEFAULT 1.0)""")
+        self.db.execute("CREATE INDEX IF NOT EXISTS idx_facts_goal "
+                        "ON facts(goal)")
+        self.db.execute("CREATE INDEX IF NOT EXISTS idx_facts_subject "
+                        "ON facts(subject)")
         self.db.commit()
 
     # ---- graph ----
@@ -1404,7 +1417,8 @@ class Store:
                 "SELECT text, chain, score FROM thoughts "
                 "ORDER BY id DESC LIMIT 300"):
             text = r["text"] or ""
-            if text in seen or text.startswith("Two beliefs compete"):
+            norm = " ".join(text.lower().split())
+            if norm in seen or text.startswith("Two beliefs compete"):
                 continue
             t_chain = [str(w).lower() for w in
                        json.loads(r["chain"] or "[]")]
@@ -1442,7 +1456,7 @@ class Store:
                     why = (f"carries '{hit}', opposite of "
                            f"'{opposite_of[hit]}' in the chain")
             if why:
-                seen.add(text)
+                seen.add(norm)
                 out.append({"text": text, "chain": t_chain,
                             "why": why,
                             "score": float(r["score"] or 0)})
@@ -1451,6 +1465,85 @@ class Store:
         return out
 
     @_locked
+    @_locked
+    def save_fact(self, source, text, subject="", rel="", obj="",
+                  goal="", constraints="", mechanism="",
+                  emotion=None, words=None, strength=1.0):
+        """Store one whole fact; identical statements reinforce."""
+        text = (text or "").strip()[:600]
+        if not text:
+            return None
+        row = self.db.execute(
+            "SELECT id FROM facts WHERE text=? AND source=?",
+            (text, source)).fetchone()
+        if row:
+            self.db.execute(
+                "UPDATE facts SET strength=strength+0.2, ts=? "
+                "WHERE id=?", (time.time(), row["id"]))
+            self.db.commit()
+            return row["id"]
+        cur = self.db.execute(
+            "INSERT INTO facts(ts,source,text,subject,rel,object,"
+            "goal,constraints,mechanism,emotion,words,strength) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            (time.time(), source, text, subject, rel, obj, goal,
+             constraints, mechanism, emotion,
+             json.dumps(words or []), strength))
+        self.db.commit()
+        return cur.lastrowid
+
+    @_locked
+    def demote_function_words(self):
+        """Existing Hinglish/English function-word nodes (hai,
+        than...) are grammar pollution: demote to junk field so
+        they never slate/focus again. Idempotent."""
+        from predict import STOP
+        cur = self.db.executemany(
+            "UPDATE nodes SET field='junk' WHERE name=? "
+            "AND field<>'junk'", [(w,) for w in STOP])
+        self.db.commit()
+        return cur.rowcount
+
+    def facts_all(self, limit=400):
+        rows = self.db.execute(
+            "SELECT * FROM facts ORDER BY strength DESC, ts DESC "
+            "LIMIT ?", (limit,)).fetchall()
+        return [{**dict(r), "words": json.loads(r["words"] or "[]")}
+                for r in rows]
+
+    def adjust_fact(self, fact_id, delta):
+        self.db.execute(
+            "UPDATE facts SET strength=MAX(0.05,strength+?) "
+            "WHERE id=?", (delta, fact_id))
+        self.db.commit()
+
+    def analogy_relations(self, rel, exclude, limit=8):
+        """Same relation shape, other subjects: cross-domain cases.
+
+        Deterministic spread (hash of subject) instead of pure
+        weight order, which returned the same hub rows for every
+        task. Book rows only here; lived facts come from facts."""
+        rows = self.db.execute(
+            "SELECT a,rel,b,weight,evidence FROM relations "
+            "WHERE rel=? AND (evidence LIKE 'conceptnet:%' OR "
+            "evidence LIKE 'wordnet:%') ORDER BY weight DESC "
+            "LIMIT 400", (rel,)).fetchall()
+        ex = set(exclude or [])
+        out = [dict(r) for r in rows
+               if r["a"] not in ex and r["b"] not in ex
+               and len(r["a"]) > 3 and len(r["b"]) > 3]
+        out.sort(key=lambda r: (hash((rel, r["a"])) % 997,
+                                -r["weight"]))
+        # spread subjects
+        seen, spread = set(), []
+        for r in out:
+            if r["a"] in seen:
+                continue
+            seen.add(r["a"]); spread.append(r)
+            if len(spread) >= limit:
+                break
+        return spread
+
     def save_provenance(self, agent, task, candidate, words, links, rels):
         cur = self.db.execute(
             "INSERT INTO provenance(ts,agent,task,candidate,words,links,"

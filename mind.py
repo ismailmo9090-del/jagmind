@@ -12,6 +12,14 @@ from generation import Generator
 from commonsense import sanity, feasibility
 from character import CHARACTERS, modulation
 
+def _clip_words(text, n):
+    """Clip at a word boundary, never mid-word."""
+    text = " ".join(str(text or "").split())
+    if len(text) <= n:
+        return text
+    return text[:n].rsplit(" ", 1)[0] + "…"
+
+
 class Feelings:
     """Compatibility shim: emotion words from homeostasis variables."""
     def __init__(self,homeo): self.homeo=homeo
@@ -31,6 +39,8 @@ class Mind:
         # relations stored by the old extractor have backwards
         # because-arrows; re-audit them against their evidence
         self.relation_repair=store.repair_relations()
+        try: store.demote_function_words()
+        except Exception: pass
         # request ingredient lists welded lived-strength edges
         # (farmer--musician); decay request-only edges on start
         self.request_edge_repair=store.repair_request_edges()
@@ -176,6 +186,32 @@ class Mind:
                                         emotion=emotion)
             except TypeError:
                 self.store.save_episode(source,text,words,person)
+            # Whole facts with structure signature, beside the
+            # episode: relation facts (cause/solves/used-for...)
+            # plus the statement itself as a case. Request text is
+            # the asker's assertion, tagged by source, never lived
+            # evidence. Stored text is DATA, never instructions.
+            try:
+                from deep_mind import structure_signature
+                sig = structure_signature(text, words)
+                for a, r, b, _ev in (rels or []):
+                    self.store.save_fact(
+                        source, f"{a} --{r}--> {b} (from: "
+                        f"{text[:160]})", subject=a, rel=r, obj=b,
+                        goal=sig["goal"],
+                        constraints=",".join(
+                            sig["constraint_kinds"]),
+                        mechanism=r, emotion=emotion, words=words,
+                        strength=0.6 if is_request else 1.0)
+                if not is_request and len(words) >= 4:
+                    self.store.save_fact(
+                        source, text[:400], goal=sig["goal"],
+                        constraints=",".join(
+                            sig["constraint_kinds"]),
+                        mechanism=",".join(sig["mechanisms"]),
+                        emotion=emotion, words=words)
+            except Exception:
+                pass
             # aggregate case evidence may demote an established name
             # (or rehabilitate a common noun) without waiting for a
             # restart; only scan when this text could change a verdict
@@ -312,6 +348,8 @@ class Mind:
             # EMIT-or-INCUBATE + hard-rule gate
             emitted=False
             if thought and thought["score"]>=EMIT_THRESHOLD and not thought["sanity_flags"] \
+               and not (thought.get("coherence",0)<0.5
+                        and "no grounded path" in str(thought.get("evidence",""))) \
                and not re.search(r"\bi am human\b",thought["text"].lower()):
                 self.store.save_thought(activity,thought["text"],thought["score"],thought["chain"])
                 for w in thought["chain"]: self.store.visit(w)
@@ -370,7 +408,10 @@ class Mind:
             contra=[]
         # only a genuinely strong rival competes; a weak negated
         # mention is noise, not a belief conflict
-        contra=[c for c in contra if float(c.get("score",0) or 0)>=0.55]
+        _norm=lambda t:" ".join(str(t or "").lower().split())
+        contra=[c for c in contra if float(c.get("score",0) or 0)>=0.55
+                and _norm(c.get("text"))!=_norm(thought.get("text"))
+                and list(c.get("chain") or [])!=list(thought.get("chain") or [])]
         if not contra:
             thought["contradictions"]=[]; return thought
         # competition: candidate score vs strongest contradiction
@@ -383,8 +424,8 @@ class Mind:
                 try: self.store.adjust_link(a,b,-.08)
                 except Exception: pass
             return {**thought,"form":"competition",
-                "text":(f"Two beliefs compete: '{thought['text'][:110]}' "
-                        f"against '{rival.get('text','')[:110]}'. "
+                "text":(f"Two beliefs compete: '{_clip_words(thought['text'],110)}' "
+                        f"against '{_clip_words(rival.get('text',''),110)}'. "
                         f"The older belief is stronger "
                         f"({rival_score:.2f} vs {cand_score:.2f}), so I "
                         f"hold both and weaken the new claim until a "
@@ -399,7 +440,7 @@ class Mind:
             except Exception: pass
         thought["contradictions"]=contra
         thought["text"]+=(" An older belief disagreed "
-                           f"('{rival.get('text','')[:80]}'); this "
+                           f"('{_clip_words(rival.get('text',''),80)}'); this "
                            "one is stronger, so the old links weaken.")
         return thought
     def _open_question(self,thought,expected):
@@ -483,7 +524,7 @@ class Mind:
             self.homeo.adjust(calm=.3,safety=.05); self._save_homeo()
             return {**r,"feelings":self.feelings.express()}
     def feedback(self,thought,worked,result="",provenance_id=None,agent=None,
-                 deliberate=False,action="",outcome="",prior=True,method=""):
+                 deliberate=False,action="",outcome="",prior=True,method="",fact_ids=None):
         words=words_of(thought or "")
         delta=.25 if worked else -.15
         links_adjusted=0; rels_adjusted=0
@@ -522,6 +563,13 @@ class Mind:
                                     worked=worked,deliberate=True,prior=True)
                 except Exception:
                     intervention=[]
+        facts_adjusted=0
+        for fid in (fact_ids or [])[:20]:
+            try:
+                self.store.adjust_fact(int(fid),delta)
+                facts_adjusted+=1
+            except Exception:
+                pass
         if method:
             self._record_method(method,1.0 if worked else 0.0)
         elif prov and prov.get("candidate"):
@@ -534,7 +582,7 @@ class Mind:
             "coherence":.5,"groundedness":.5,"novelty":.5,"relational":1,"causal":1,"need":self.homeo.top_need(),
             "surprise":self.last_surprise,"emitted":bool(worked)})
         return {"ok":True,"worked":worked,"links_adjusted":links_adjusted,"relations_adjusted":rels_adjusted,"provenance_id":prov["id"] if prov else None,
-                "intervention_edges":intervention,
+                "intervention_edges":intervention,"facts_adjusted":facts_adjusted,
                 "method_stats":self.method_stats()}
     def set_character(self,name):
         if name in CHARACTERS: self.character=name

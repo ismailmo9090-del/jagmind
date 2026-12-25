@@ -1,0 +1,24 @@
+{
+ "label": "baseline",
+ "n": 40,
+ "wins": {
+  "alone": 40,
+  "mind": 0,
+  "tie": 0
+ },
+ "alone": {
+  "correctness": 5.0,
+  "usefulness": 4.9,
+  "originality": 3.275,
+  "specificity": 4.875,
+  "mean": 4.513
+ },
+ "mind": {
+  "correctness": 2.025,
+  "usefulness": 1.775,
+  "originality": 1.975,
+  "specificity": 1.925,
+  "mean": 1.925
+ },
+ "mind_win_rate": 0.0
+}

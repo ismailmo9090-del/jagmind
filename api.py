@@ -68,6 +68,11 @@ def _owner_presented(request, key=""):
     given = request.headers.get("x-owner-key", "") or key
     return bool(owner and given) and hmac.compare_digest(given, owner)
 
+def _gate(request, key=""):
+    """Memory routes: owner key required whenever OWNER_KEY set."""
+    if not _owner_ok(request, key):
+        raise HTTPException(401, "owner key required for memories")
+
 @app.middleware("http")
 async def _security(request, call_next):
     path = request.url.path
@@ -110,7 +115,7 @@ class FeedbackIn(BaseModel):
     # keep working with deliberate=False (no causal edge).
     deliberate: bool = False; action: str = _S(2000)
     outcome: str = _S(2000); prior: bool = True
-    method: str = _S(200)
+    method: str = _S(200); fact_ids: list = Field(default=[], max_length=20)
 class TaskIn(BaseModel):
     text: str = Field(max_length=2000)
 class AgentTaskIn(BaseModel):
@@ -126,7 +131,7 @@ class ReportIn(BaseModel):
     job: int | None = None
     deliberate: bool = False; action: str = _S(2000)
     outcome: str = _S(2000); prior: bool = True
-    method: str = _S(200)
+    method: str = _S(200); fact_ids: list = Field(default=[], max_length=20)
 class RegisterIn(BaseModel):
     name: str = Field(max_length=200)
     tools: list = Field(default=[], max_length=100)
@@ -168,24 +173,29 @@ def observe(body: ObserveIn):
     return mind.observe(body.text, person=body.person, source=body.source)
 
 @app.get("/think")
-def think(seed: str = "", steps: int = 5):
+def think(request: Request, seed: str = "", steps: int = 5, key: str = ""):
+    _gate(request, key)
     return mind.wander(seed=seed or None, steps=steps)
 
 @app.get("/own-thought")
-def own_thought():
+def own_thought(request: Request, key: str = ""):
+    _gate(request, key)
     return mind.own_thought()
 
 @app.get("/sentence-dive")
-def sentence_dive():
+def sentence_dive(request: Request, key: str = ""):
+    _gate(request, key)
     return mind.sentence_dive_step()
 
 @app.get("/sentence-chain")
-def sentence_chain():
+def sentence_chain(request: Request, key: str = ""):
+    _gate(request, key)
     t = mind.own_thought()
     return {"chain": t["chain"], "thought": t["thought"]}
 
 @app.get("/imagine")
-def imagine(seed: str = ""):
+def imagine(request: Request, seed: str = "", key: str = ""):
+    _gate(request, key)
     return mind.imagine()
 
 @app.post("/character")
@@ -202,7 +212,7 @@ def feedback(body: FeedbackIn):
     r = mind.feedback(body.thought, body.worked, body.note, body.provenance_id, body.agent,
                       deliberate=body.deliberate, action=body.action,
                       outcome=body.outcome, prior=body.prior,
-                      method=body.method)
+                      method=body.method, fact_ids=body.fact_ids)
     return {"ok": True, "verdict": "strengthened" if body.worked else "weakened",
             "mood": mind.feelings.express(), **r}
 
@@ -215,12 +225,14 @@ def dream():
     return mind.dream()
 
 @app.get("/feelings")
-def feelings():
+def feelings(request: Request, key: str = ""):
+    _gate(request, key)
     return {**mind.feelings.state(), "expression": mind.feelings.express()}
 
 _status_cache = {"ts": 0, "data": None}
 @app.get("/status")
-def status():
+def status(request: Request, key: str = ""):
+    _gate(request, key)
     now = time.time()
     if _status_cache["data"] and now - _status_cache["ts"] < 5:
         return _status_cache["data"]
@@ -236,7 +248,8 @@ def life_story(request: Request, key: str = ""):
             "story": [e["text"][:160] for e in reversed(eps)]}
 
 @app.get("/attachment")
-def attachment(person: str = ""):
+def attachment(request: Request, person: str = "", key: str = ""):
+    _gate(request, key)
     return {"person": person,
             "homeostasis": mind.homeo.state(),
             "note": "connection deficit steers social reflection"}
@@ -265,16 +278,19 @@ def tasks(request: Request, key: str = ""):
     return {"tasks": store.tasks()}
 
 @app.get("/processes")
-def processes_route():
+def processes_route(request: Request, key: str = ""):
+    _gate(request, key)
     from parallel import processes
     return {"processes": processes()}
 
 @app.get("/graph")
-def graph(limit: int = 220):
+def graph(request: Request, limit: int = 220, key: str = ""):
+    _gate(request, key)
     return store.graph(limit=min(limit, 3000))
 
 @app.get("/graph/full")
-def graph_full():
+def graph_full(request: Request, key: str = ""):
+    _gate(request, key)
     return store.graph_full()
 
 # Last task activation, for the dashboard wave: when any agent
@@ -300,11 +316,13 @@ def _record_activation(agent, task, result):
         pass
 
 @app.get("/activation")
-def activation():
+def activation(request: Request, key: str = ""):
+    _gate(request, key)
     return _activation
 
 @app.get("/word/{name}")
-def word(name: str):
+def word(request: Request, name: str, key: str = ""):
+    _gate(request, key)
     detail = store.word_detail(name)
     if not detail:
         raise HTTPException(404, "unknown word")
@@ -342,7 +360,8 @@ def claim_done(task_id: int, body: ClaimIn):
             "evidence": body.evidence}
 
 @app.get("/inner-speech")
-def inner_speech(goal: str = ""):
+def inner_speech(request: Request, goal: str = "", key: str = ""):
+    _gate(request, key)
     t = mind.own_thought()
     return {"goal": goal, "inner_speech": t["thought"], "chain": t["chain"]}
 
@@ -354,24 +373,50 @@ def dashboard():
 @app.get("/agent/protocol")
 def protocol():
     return {"mind": APP_NAME,
-            "how": ["Translate task to English first (mind thinks in English only). GET /agent/task?agent=NAME&task=ENGLISH_TASK&wait=20 -> inner_state + language_sense_task; translate final answer back to user language",
-                    "You are the language sense: generate 10 ideas from inner_state, evaluate, pick best",
-                    "GET /agent/report?agent=NAME&power=...&result=...&worked=true",
-                    "GET /agent/log shows every exchange"],
+            "how": ["Translate task to English first (mind thinks in English only; Hindi/nonsense/weak retrieval returns status low_confidence with reason). GET /agent/task?agent=NAME&task=ENGLISH_TASK&wait=20 -> evidence + inner_state + language_sense_task; translate final answer back to user language",
+                    "Loop: A understand (goal/givens/constraints/hidden assumption/readings literal-game-metaphor-physical), B/C recall+jump from evidence, D generate 15 ideas naming memory/mechanism, E criticise separately (goal/physics/constraints/non-obvious), F retry different reading max 3 then low_confidence/one question, G report evidence used",
+                    "GET /agent/report?agent=NAME&power=...&result=...&worked=true&fact_ids=1,2 (fact_ids from evidence.cases you used)",
+                    "Memory routes need owner key when OWNER_KEY set; /agent/log shows every exchange"],
             "rule": "Agent is body/power/language; mind guides, remembers, feels. Owner above both."}
 
 @app.post("/agent/ask")
 def agent_ask(body: AskIn):
-    obs = mind.observe(body.question, person=body.agent, source="agent-ask")
-    dive = mind.sentence_dive_step()
-    answer = dive["sentence"]
+    """Answer FROM the question: seeded by its words, evidence
+    cited, honest low_confidence when the mind lacks knowledge.
+    Never a recent sentence-stack unrelated to the question."""
+    result = think_task_fast(mind, body.agent, body.question,
+                             gateway)
+    inner = result.get("inner_state") or {}
+    ev = inner.get("evidence") or {}
+    facts = ([c["text"] for c in ev.get("cases") or []]
+             + [b["fact"] for b in ev.get("book_facts") or []])
+    if result.get("status") == "low_confidence" or not facts:
+        answer = ("I do not hold enough grounded knowledge to "
+                  "answer that yet. "
+                  + (result.get("low_confidence_reason")
+                     or "Teach me the relevant facts, or answer "
+                        "from your own knowledge and report back "
+                        "so I learn it."))
+        status = "low_confidence"
+    else:
+        answer = ("What my memory holds: "
+                  + "; ".join(facts[:4])
+                  + ". Build the answer on this evidence with "
+                    "the loop in language_sense_task.")
+        status = "done"
     gateway.log(body.agent, "ask", "agent->mind->agent",
                 question=body.question, answer=answer,
-                meta={"surprise": obs["surprise"]})
-    return {"mind_says": answer, "sentence_chain": dive["chain"],
-            "focus_word": dive["focus_word"], "depth": dive["depth"],
-            "surprise": obs["surprise"], "feelings": mind.feelings.express(),
-            "instruction": "Act with your power, then POST /agent/report."}
+                meta={"status": status})
+    return {"mind_says": answer, "status": status,
+            "evidence": ev,
+            "associations": result.get("activated"),
+            "problem_root": inner.get("problem_root"),
+            "language_sense_task":
+                result.get("language_sense_task"),
+            "provenance_id": result.get("provenance_id"),
+            "feelings": mind.feelings.express(),
+            "instruction": "Act with your power, then POST "
+                           "/agent/report with fact_ids used."}
 
 @app.post("/agent/report")
 def agent_report(body: ReportIn):
@@ -381,7 +426,7 @@ def agent_report(body: ReportIn):
         mind.feedback(body.power, body.worked, body.result[:300], body.provenance_id or (_jobs.get(body.job) or {}).get("provenance_id"), body.agent,
                       deliberate=body.deliberate, action=body.action,
                       outcome=body.outcome, prior=body.prior,
-                      method=body.method)),
+                      method=body.method, fact_ids=body.fact_ids)),
         daemon=True).start()
     gateway.log(body.agent, "report", "agent->mind", question="",
                 answer=body.result, power=body.power,
@@ -426,7 +471,7 @@ def agent_task_get(agent: str = "agent", task: str = "", wait: int = 0):
     def _run():
         try:
             r = think_task_fast(mind, agent, task, gateway)
-            r["job"] = job_id; r["status"] = "done"; _jobs[job_id] = r
+            r["job"] = job_id; _jobs[job_id] = r  # keep low_confidence status
             _record_activation(agent, task, r)
         except Exception as e:
             _jobs[job_id] = {"job": job_id, "status": "error", "error": str(e)}
@@ -441,7 +486,7 @@ def agent_report_get(agent: str = "agent", power: str = "",
                      provenance_id: int = 0, job: int = 0,
                      deliberate: bool = False, action: str = "",
                      outcome: str = "", prior: bool = True,
-                     method: str = ""):
+                     method: str = "", fact_ids: str = ""):
     agent, power, result = agent[:200], power[:2000], result[:4000]
     action, outcome, method = action[:2000], outcome[:2000], method[:200]
     pid = provenance_id or (_jobs.get(job) or {}).get("provenance_id")
@@ -450,7 +495,9 @@ def agent_report_get(agent: str = "agent", power: str = "",
                      source="agent-report")
         mind.feedback(power or result, worked, result[:300], pid, agent,
                       deliberate=deliberate, action=action,
-                      outcome=outcome, prior=prior, method=method)
+                      outcome=outcome, prior=prior, method=method,
+                      fact_ids=[int(x) for x in fact_ids.split(",")
+                                if x.strip().isdigit()])
     threading.Thread(target=_learn, daemon=True).start()
     gateway.log(agent, "report", "agent->mind", question="",
                 answer=result, power=power,

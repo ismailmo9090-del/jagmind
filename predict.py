@@ -46,7 +46,15 @@ STOP = set(
     "one two three four five six seven eight nine ten eleven "
     "twelve thirteen fourteen fifteen sixteen seventeen "
     "eighteen nineteen twenty thirty forty fifty sixty seventy "
-    "eighty ninety hundred thousand million billion dozen".split())
+    "eighty ninety hundred thousand million billion dozen "
+    "than then there here "
+    # Hinglish function words (grammar, not content): they must
+    # never become nodes/focus from any input; content words
+    # like chai are NOT here
+    "hai hain aaj bahut rahi raha rahe aur ka ki ke me mein se "
+    "ko par nahi bhi tha thi kya ye wo jo kar karke karna "
+    "mera meri mujhe tum aap hum woh yeh is us ek do bhi toh "
+    "mat kab kahan kaun kaisa kaisi kyun wala wali wale".split())
 
 def words_of(text):
     return [w for w in re.findall(r"[a-z][a-z\-]{2,}", (text or "").lower())

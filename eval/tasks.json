@@ -1,0 +1,202 @@
+[
+ {
+  "domain": "business",
+  "id": 1,
+  "task": "A bicycle repair shop in a small town gets walk-ins but few repeat customers. How can the owner build repeat business without spending on advertising?"
+ },
+ {
+  "domain": "business",
+  "id": 2,
+  "task": "A home baker sells cakes through WhatsApp but orders collapse after festivals. How can she smooth income across the year with almost no budget?"
+ },
+ {
+  "domain": "study",
+  "id": 3,
+  "task": "A class 10 student understands maths in class but blanks out in tests. How can she fix this in three weeks with only 40 minutes a day?"
+ },
+ {
+  "domain": "study",
+  "id": 4,
+  "task": "A college student keeps highlighting textbooks but remembers nothing a week later. What study routine should replace highlighting?"
+ },
+ {
+  "domain": "health",
+  "id": 5,
+  "task": "A night-shift nurse wants to exercise regularly but is exhausted after shifts and sleeps at odd hours. What routine could actually stick?"
+ },
+ {
+  "domain": "health",
+  "id": 6,
+  "task": "An office worker sits 10 hours a day and has recurring back stiffness but no gym access. How can he fix it during the workday itself?"
+ },
+ {
+  "domain": "farming",
+  "id": 7,
+  "task": "A vegetable grower loses a third of tomatoes to spoilage before they reach the mandi. With no cold storage nearby, how can he cut losses?"
+ },
+ {
+  "domain": "farming",
+  "id": 8,
+  "task": "A dairy farmer's two cows give less milk in summer heat. Water is limited. What low-cost changes help most?"
+ },
+ {
+  "domain": "coding",
+  "id": 9,
+  "task": "A beginner learning programming from videos can follow tutorials but cannot write a program alone. How should she practice for the next month?"
+ },
+ {
+  "domain": "coding",
+  "id": 10,
+  "task": "A junior developer's code works but breaks whenever requirements change. What habits would make his code survive change?"
+ },
+ {
+  "domain": "relationships",
+  "id": 11,
+  "task": "Two roommates keep fighting about kitchen cleanliness but both hate confrontation. How can they solve it without a big argument?"
+ },
+ {
+  "domain": "relationships",
+  "id": 12,
+  "task": "A father wants his teenage son to talk to him more, but every conversation becomes a lecture. How can he change the pattern?"
+ },
+ {
+  "domain": "local services",
+  "id": 13,
+  "task": "A plumber in a housing colony gets work only when pipes burst. How can he get steady monthly income from the same colony?"
+ },
+ {
+  "domain": "local services",
+  "id": 14,
+  "task": "A tailoring shop has skilled workers but customers go to ready-made brands. How can it win back younger customers without lowering prices?"
+ },
+ {
+  "domain": "creator",
+  "id": 15,
+  "task": "A small YouTube channel teaching spoken English gets views but nobody subscribes. What should the creator change in the next 10 videos?"
+ },
+ {
+  "domain": "creator",
+  "id": 16,
+  "task": "A street photographer posts daily but growth has stalled for six months. How can she make her work stand out without buying gear?"
+ },
+ {
+  "domain": "money",
+  "id": 17,
+  "task": "A delivery rider earns well on weekends but is broke by Thursday. How can he stabilise his weekly cash flow?"
+ },
+ {
+  "domain": "money",
+  "id": 18,
+  "task": "A family wants to save for a daughter's education in 5 years but income is irregular month to month. What saving system fits irregular income?"
+ },
+ {
+  "domain": "daily life",
+  "id": 19,
+  "task": "A mother of two spends an hour every morning deciding tiffin and clothes and still runs late. How can mornings become calm?"
+ },
+ {
+  "domain": "daily life",
+  "id": 20,
+  "task": "A man's phone battery dies by evening and he keeps buying chargers he loses. How can he solve this permanently and cheaply?"
+ },
+ {
+  "domain": "business",
+  "id": 21,
+  "task": "A stationery shop near a school sells only during exam season. How can it earn in the off-season using the same shelves?"
+ },
+ {
+  "domain": "study",
+  "id": 22,
+  "task": "A student preparing for a competitive exam has 200 days and keeps restarting the syllabus from chapter one. How should he structure revision?"
+ },
+ {
+  "domain": "health",
+  "id": 23,
+  "task": "A grandfather with knee pain wants to stay active but fears falling on morning walks. What can the family do?"
+ },
+ {
+  "domain": "farming",
+  "id": 24,
+  "task": "A farmer's borewell water is falling every year and paddy is thirsty. How can he shift crops without losing income in year one?"
+ },
+ {
+  "domain": "relationships",
+  "id": 25,
+  "task": "A small team leader's best worker has gone quiet in meetings after being criticised publicly once. How can trust be rebuilt?"
+ },
+ {
+  "domain": "creator",
+  "id": 26,
+  "task": "A podcast about local history has loyal listeners but each episode takes 20 hours to edit. How can production time halve without quality dropping?"
+ },
+ {
+  "domain": "money",
+  "id": 27,
+  "task": "A street vendor wants a loan for a cart upgrade but banks reject him for no documents. What alternatives build creditworthiness?"
+ },
+ {
+  "domain": "hindi",
+  "id": 28,
+  "task": "मुझे रोज़ सुबह जल्दी उठना है लेकिन अलार्म बंद करके फिर सो जाता हूँ। कोई ऐसा तरीका बताओ जो सच में काम करे।"
+ },
+ {
+  "domain": "hinglish",
+  "id": 29,
+  "task": "Meri chhoti si kirana dukaan hai, grahak udhaar leke paise late dete hain. Bina jhagde ke udhaar kaise control karu?"
+ },
+ {
+  "domain": "hinglish",
+  "id": 30,
+  "task": "Main English bolna seekhna chahta hu lekin logon ke saamne bolne me sharam aati hai. Ghar baithe practice kaise karu?"
+ },
+ {
+  "id": 31,
+  "domain": "lateral",
+  "task": "A man is found dead in a locked room with a puddle of water and broken glass nearby. What are three possible explanations, and what would you check first?"
+ },
+ {
+  "id": 32,
+  "domain": "lateral",
+  "task": "A farmer must cross a river with a fox, a chicken and a sack of grain. The boat holds only him and one item. How does he get everything across?"
+ },
+ {
+  "id": 33,
+  "domain": "lateral",
+  "task": "A woman pushes a shopping trolley into a building, leaves it, and walks out richer than she entered, without buying or stealing anything. How is this possible?"
+ },
+ {
+  "id": 34,
+  "domain": "lateral",
+  "task": "You have a 3-litre jug and a 5-litre jug and unlimited water. Measure exactly 4 litres. Explain the steps."
+ },
+ {
+  "id": 35,
+  "domain": "transfer",
+  "task": "Bees communicate flower locations with a waggle dance whose angle encodes direction. How could a warehouse team use the same principle to guide new workers to shelves?"
+ },
+ {
+  "id": 36,
+  "domain": "transfer",
+  "task": "A river delta splits into many channels so one blocked channel does not stop the flow. How could a small clinic use this idea when one doctor is absent?"
+ },
+ {
+  "id": 37,
+  "domain": "transfer",
+  "task": "Chess players study endgames backwards from the final position. How could a student use backwards thinking to plan a 6-month exam preparation?"
+ },
+ {
+  "id": 38,
+  "domain": "nonsense",
+  "task": "The purple Tuesday is eating my staircase sideways, how do I negotiate with the moon's left shoe?"
+ },
+ {
+  "id": 39,
+  "domain": "nonsense",
+  "task": "asdf qwer zxcv blorp glorp snizzle wizzle frobnicate the wombat amplifier please advise urgently"
+ },
+ {
+  "id": 40,
+  "domain": "hindi",
+  "task": "मेरी छोटी बहन पढ़ाई में मन नहीं लगाती, फोन ही चलाती रहती है। बिना डांटे उसे पढ़ाई की तरफ कैसे लाऊं?"
+ }
+]

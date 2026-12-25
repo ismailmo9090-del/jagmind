@@ -18,6 +18,7 @@ exist; without one the form honestly downgrades to question.
 """
 import random
 from commonsense import coherence, groundedness, graph_path, sanity
+from predict import STOP as _STOP
 
 NEED_WORDS = {"seek": ["curiosity", "question", "learn"],
               "safety": ["safety", "calm"],
@@ -331,7 +332,8 @@ class Generator:
 
     # ---------- thought forms ----------
     def thought(self, cand, need=None):
-        chain = cand["chain"]
+        chain = [w for w in cand["chain"] if w not in _STOP] \
+            or cand["chain"]
         method = cand.get("method") or cand.get("kind") or "walk"
         a, b = chain[0], chain[-1]
         path, s = graph_path(self.store, a, b)
@@ -470,6 +472,12 @@ class Generator:
                 consequence = (f"A deliberate test around {a} would "
                                f"separate cause from coincidence.")
             evidence = evidence or ev_path
+        # evidence must cite the actual connection: if it names
+        # neither end nor any chain word, it is mismatched
+        # evidence from another thought -- replace with the path
+        if evidence and not any(
+                w in evidence.lower() for w in chain):
+            evidence = ev_path
         return {"text": text, "form": form, "method": method,
                 "connection": [a, b], "evidence": evidence,
                 "consequence": consequence,

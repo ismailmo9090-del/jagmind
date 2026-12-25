@@ -1,0 +1,82 @@
+[
+ {
+  "id": 1,
+  "mind": "People return when a repair prevents a bigger loss, not merely when something breaks. Give every customer a free paper service card recording the date, work done, and next check due—brakes, chain, and tyres in about two months. Send a WhatsApp reminder, or ask schools and market shops to display the free Saturday safety-check notice; their idle noticeboards replace advertising. During the check, fix small faults cheaply and note anything likely to fail. A named, honest warning creates a retellable story: “He saved my wheel before it collapsed.” Test this with twenty customers and count how many return."
+ },
+ {
+  "id": 2,
+  "mind": "Festivals are peaks; birthdays, anniversaries, and family tea-times happen all year. Build a simple birthday calendar by asking past WhatsApp customers for family dates and permission to remind them a week ahead. Between celebrations, sell smaller, regular food rather than only large cakes: weekend tea loaves, muffins, or biscuit boxes that pair with chai and can be pre-ordered. Offer a prepaid card for four monthly bakes at a slight saving, giving her predictable cash and customers an easy routine. Start with five loyal families, learn which item repeats, then expand that one."
+ },
+ {
+  "id": 3,
+  "mind": "Her problem is probably retrieval under pressure, not understanding. For 40 minutes daily, recreate test conditions: 25 minutes solving mixed questions with a timer, book closed and no pausing to check answers. Then spend 10 minutes marking and writing each mistake’s trigger—misread, formula forgotten, or calculation slip. Use the final five minutes to redo one failed question from a blank page. Rotate chapters instead of finishing one topic, and twice weekly do a slightly longer timed set. By week three, familiar pressure should feel routine, and the error log shows exactly what still needs practice."
+ },
+ {
+  "id": 4,
+  "mind": "Highlighting feels productive because recognition is easy; memory needs effortful recall. Replace it with a concentrated cycle: read a short section for 15 minutes, close the book, and write or speak everything remembered, including examples. Reopen it only to correct gaps in another colour. Turn headings into questions and answer them the next day, then again after three and seven days. Teach one idea aloud as if to a classmate; wherever the explanation stalls is the real gap. Test this on one chapter and compare recall after a week before changing everything."
+ },
+ {
+  "id": 5,
+  "mind": "Anchor exercise to waking, not to the end of an exhausting shift. Protect one main sleep block first—dark room, phone silent, consistent wind-down—because rest is the foundation that makes movement possible. After waking and eating lightly, do just 15 minutes: a brisk walk in daylight when possible, or mobility and bodyweight movements at home. Repeat on three or four workdays rather than demanding daily workouts, and keep a longer, enjoyable session for a day off. If she is dangerously tired, sleep wins; a routine that respects recovery is more likely to survive."
+ },
+ {
+  "id": 6,
+  "mind": "Use the workday’s existing pauses instead of waiting for a gym. Every 30–45 minutes, stand for two minutes: walk, roll the shoulders, gently arch and round the back, stretch the chest, and squeeze the glutes. Attach this to calls, printing, water, or finishing a task so it becomes automatic. Alternate sitting positions, keep feet supported, raise the screen, and bring the keyboard close so the front of the body does not stay folded all day. Ten short movement breaks beat one heroic evening stretch. Persistent pain, numbness, or weakness needs medical assessment."
+ },
+ {
+  "id": 7,
+  "mind": "Without cold storage, speed, shade, and gentle handling matter most. Pick in the cooler early morning, slightly before full ripeness for distant mandis, and keep tomatoes shaded—never in hot piles or tightly packed sacks. Sort immediately: firm fruit for travel, ripe fruit for nearby sale or processing into puree, and damaged fruit removed so rot does not spread. Use ventilated crates in single layers, cover them with damp jute during transport, and coordinate with neighbouring farmers to fill a vehicle sooner. Borrowing a shaded shed or market corner can cut heat exposure without buying equipment."
+ },
+ {
+  "id": 8,
+  "mind": "Heat reduces appetite and milk, so spend limited water where it cools most. Provide real shade with airflow, clean drinking water at all times, and wetting the cows’ backs during the hottest hours rather than flooding the floor. Feed more in the cooler early morning and evening, favour green, digestible fodder and mineral mixture, and avoid sudden feed changes. Milk at consistent cooler times and keep the shed dry and clean. Watch for panting, drooling, or refusal to eat; those signs need prompt veterinary help. Small shade and timing changes usually beat costly equipment."
+ },
+ {
+  "id": 9,
+  "mind": "Tutorials train following; programming requires leading. For the next month, use a predict-build-change cycle. Watch only a short segment, pause before the solution, and write the code herself. Then close the video and recreate it from a blank file. Change one requirement—different input, extra condition, new output—so copying stops working. Spend most sessions on tiny complete programs: a bill splitter, quiz, password checker, or expense tracker. Keep an error notebook recording what broke and how she diagnosed it. Four small finished projects will teach more than forty passively watched lessons."
+ },
+ {
+  "id": 10,
+  "mind": "Code survives change when each part has one clear job and few hidden dependencies. Break large functions into small, named units; keep business rules separate from screens, databases, and file handling. Avoid repeating logic—one shared function means one place to update. Write simple automated tests for important behaviour before refactoring, especially around calculations and edge cases. Name variables for intent, handle invalid input explicitly, and record why unusual decisions were made. When a requirement changes, first add a failing test describing the new behaviour, then make the smallest change that passes it."
+ },
+ {
+  "id": 11,
+  "mind": "Replace blame with a visible system neither person has to police. Agree on a simple “reset” standard: sink empty, counters clear, food sealed, and rubbish out. Take a phone photo of that standard and stick it inside a cupboard. Alternate responsibility by day or assign fixed zones, with a ten-minute timer after dinner so the job feels finite. Use a shared note for supplies or problems instead of remarks in the moment. Once a week, cook or eat something together and adjust the rota calmly. The rule, not either roommate, becomes the opponent."
+ },
+ {
+  "id": 12,
+  "mind": "A teenager opens up sideways, not under a spotlight. Replace face-to-face interrogation with regular side-by-side time—walking, driving, cooking, repairing something, or playing a game—where silence feels natural. Ask one curious question, then listen far more than he speaks; resist correcting, solving, or turning the answer into a lesson. Share a small story about his own teenage mistake before offering advice, and ask, “Do you want ideas or just to vent?” Brief, predictable contact builds trust. The goal is not extracting information today, but making tomorrow’s conversation feel safe. Start this week, without announcing a big new project."
+ },
+ {
+  "id": 13,
+  "mind": "Sell prevention, not emergencies. Offer colony households a modest monthly or quarterly care plan: inspect taps, flush tanks, clean aerators, check valves and visible leaks, and give priority response when something bursts. A small predictable fee feels cheaper than one flooded kitchen, while twenty subscribers create steady income. Start with one building, provide a dated checklist after every visit, and ask the residents’ association to share the offer. Keep emergency repairs outside the plan clearly priced. Reliability and records turn occasional rescue work into a trusted neighbourhood service people renew."
+ },
+ {
+  "id": 14,
+  "mind": "Young customers are buying identity and convenience, not merely cloth. Keep prices firm, but make tailoring feel current: offer fittings based on saved phone photos, recreate trending silhouettes, provide honest delivery dates, and guarantee free minor alteration within a set period. Display finished outfits on real local customers, with permission, rather than only fabric rolls. Create ready-to-try sample pieces in popular styles so buyers can judge fit quickly. Partner with nearby boutiques or college events for visibility. The promise becomes “made for your body and your style,” which ready-made brands cannot match."
+ },
+ {
+  "id": 15,
+  "mind": "Views mean curiosity; subscriptions need a journey. Turn the next ten videos into one named series with a clear outcome, such as “Speak confidently in 30 days,” where each lesson solves one real situation and ends by previewing the next. Open with the exact sentence viewers will be able to say, teach briefly, then make them repeat, pause, and answer in the comments. Use consistent titles, playlists, and pinned comments linking lesson one. Ask viewers to subscribe for tomorrow’s specific challenge, not generally. Measure returning viewers and comments, not views alone."
+ },
+ {
+  "id": 16,
+  "mind": "Daily posting without a recognisable idea becomes invisible. Choose a constraint she can own for ninety days: the same street corner at different hours, hands at work, strangers’ shadows, or one colour in every frame. Shoot sequences that tell a small story, then post fewer, stronger sets with captions explaining what changed or what she waited for. Study contact sheets weekly and delete near-duplicates ruthlessly. Collaborate with local shops, performers, or wedding and film crews who already gather audiences. Distinctive seeing, repeated consistently, will stand out more than new gear."
+ },
+ {
+  "id": 17,
+  "mind": "Treat weekend earnings like a reservoir that must flow evenly all week. On Sunday night, immediately move a fixed percentage into a separate account or wallet for rent, fuel, phone, and food; what remains is spendable. Then release himself a daily allowance from Monday to Thursday instead of carrying the whole balance. List fixed weekly costs and divide by seven, so a strong weekend first fills next week’s essentials. Keep a small emergency buffer before upgrading anything. If Thursday still runs dry, reduce the daily release—not the reserve—until the pattern stabilises."
+ },
+ {
+  "id": 18,
+  "mind": "Irregular income needs percentages, not a fixed monthly amount. Whenever money arrives, transfer a chosen share—say 15 percent—into a separate education account before spending begins. In lean months, protect a tiny minimum if possible; in strong months, add a bonus top-up using a pre-agreed rule, such as half of anything above normal income. Keep one month of essential expenses as a buffer so education savings are not raided. Review the target every six months and choose investments appropriate to the five-year horizon and risk comfort, ideally with qualified advice. Automate the transfer wherever possible."
+ },
+ {
+  "id": 19,
+  "mind": "Move decisions from the rushed morning to the calmer night before. As a family, create a weekly tiffin chart with two acceptable choices per day, pack bags, lay out complete outfits including socks and shoes, and place everything in one launch spot by the door. Give each child an age-appropriate job—filling bottles, checking the chart, or carrying bags—so the mother is not the only engine. Keep emergency backup clothes and a simple breakfast option ready. Ten organised minutes at night can return an hour of calm in the morning. Review the chart together every Sunday evening."
+ },
+ {
+  "id": 20,
+  "mind": "Stop treating chargers as portable objects he must remember. Create one permanent charging station beside his wallet and keys, with the cable fixed or tethered so it cannot wander. Charge the phone there overnight and during breakfast, and keep one power bank permanently inside his everyday bag, recharging it at the same station. Reduce evening drain by checking battery-hungry apps, lowering brightness, and using battery saver before it is critical. One anchored cable, one bag power bank, and a fixed routine solve both the dying battery and the disappearing chargers cheaply."
+ }
+]

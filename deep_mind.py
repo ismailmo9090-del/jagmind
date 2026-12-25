@@ -13,19 +13,24 @@ from meaning import (is_junk, is_grounded, is_concept, same_variant,
                      is_name_only, SEED_FIELDS, SEED_WORDS, SEED_ACTS,
                      REQUEST_SOURCES, REL_SPECIFICITY, VAGUE_RELS)
 
-# generic human-need lexicon (not domain answers): task words -> need
+# generic human-need lexicon: abstract need words only. Domain
+# nouns (shop/farm/customers/exam) were removed: they made every
+# business/farm task "security" and every exam task "safety"
+# regardless of what the person actually needed. A need is now
+# claimed only on abstract evidence, else "uncertain".
 NEED_WORDS = {
-    "security": "earn money income budget cost price sell shop job rent "
-                "water food farm crop customers business save waste",
-    "safety": "fear scared afraid anxiety exam risk danger safe pain "
-              "illness doctor health stop prevent protect",
-    "competence": "learn study exam student skill practice improve "
-                  "understand teach remember focus",
-    "belonging": "friends people community trust love lonely together "
-                 "customers regular welcome",
-    "autonomy": "effort time free independent own control choice little",
-    "recognition": "known famous respect name noticed reputation",
-    "care": "help care child family health support heal comfort",
+    "security": "earn income budget cost price rent save debt loan "
+                "afford broke salary wages",
+    "safety": "fear scared afraid anxiety risk danger safe pain "
+              "illness hurt falling",
+    "competence": "learn skill practice improve understand teach "
+                  "remember focus forget blank",
+    "belonging": "friends lonely together trust welcome regulars "
+                 "community talk conversation",
+    "autonomy": "independent own control choice freedom trapped",
+    "recognition": "known famous respect noticed reputation ignored",
+    "care": "care child family support heal comfort grandmother "
+            "grandfather mother father daughter son",
 }
 NEED_OF = {w: n for n, ws in NEED_WORDS.items() for w in ws.split()}
 VERBS = set("get make stop start increase reduce improve earn grow "
@@ -103,6 +108,82 @@ def constraint_label(root):
         return "low cost, reversible first step"
     return c
 
+# Problem-structure signature: what shape of problem is this,
+# independent of its domain words. Retrieval matches signatures
+# (goal class + constraint kinds + mechanism relations needed),
+# so a case from another domain with the same shape can surface.
+_GOAL_CLASSES = {
+    "increase": "increase grow attract get more earn win build "
+                "raise improve boost expand",
+    "decrease": "reduce stop prevent avoid cut lose less control "
+                "fix repair remove",
+    "learn": "learn study practice remember understand teach "
+             "prepare revise",
+    "maintain": "keep stay regular consistent daily habit routine "
+                "maintain stabilise stabilize smooth",
+    "decide": "choose decide measure explain why how possible "
+              "cross solve",
+    "connect": "talk trust together friends family team welcome "
+               "regulars repeat",
+}
+_GOAL_OF = {w: g for g, ws in _GOAL_CLASSES.items()
+            for w in ws.split()}
+
+
+def structure_signature(task, words):
+    low = (task or "").lower()
+    # Goal by vote, not first hit: a domain noun early in the
+    # task ("bicycle repair shop... build repeat business")
+    # is not the goal; the asked-for change is.
+    from collections import Counter
+    votes = Counter()
+    for w in words:
+        g = _GOAL_OF.get(w) or _GOAL_OF.get(w.rstrip("s"))
+        if g:
+            votes[g] += 1
+    goals = [g for g, _ in votes.most_common()]
+    constraints = constraint_phrases(task)
+    kinds = sorted({constraint_kind(c) for c in constraints
+                    if not c.startswith("none stated")})
+    # mechanism relations this shape usually needs evidence about
+    mech = []
+    if "resource" in kinds:
+        mech += ["used-for", "requires"]
+    if "uncertainty" in kinds:
+        mech += ["blocked-by", "cause"]
+    if "time" in kinds:
+        mech += ["requires", "subevent"]
+    if goals and goals[0] in ("increase", "connect"):
+        mech += ["causes-desire", "used-for"]
+    if goals and goals[0] == "decrease":
+        mech += ["blocked-by", "cause"]
+    if goals and goals[0] == "learn":
+        mech += ["requires", "capable"]
+    return {"goal": goals[0] if goals else "open",
+            "goals": goals, "constraint_kinds": kinds,
+            "constraints": constraints,
+            "mechanisms": sorted(set(mech))}
+
+
+def abstract_structure(sig, root=None):
+    """The problem with domain words stripped: the shape a
+    cross-domain case must share to be a real analogy."""
+    goal = sig.get("goal", "open")
+    kinds = sig.get("constraint_kinds") or []
+    mech = sig.get("mechanisms") or []
+    parts = [f"goal: {goal}"]
+    if kinds:
+        parts.append("walls: " + ", ".join(kinds))
+    if mech:
+        parts.append("mechanism evidence needed: "
+                     + ", ".join(mech))
+    if root and root.get("real_need_underneath") not in (
+            None, "uncertain"):
+        parts.append("need underneath: "
+                     + root["real_need_underneath"])
+    return "; ".join(parts)
+
+
 def problem_root(task, words, associations):
     # Most binding wall first: a deadline outranks difficulty
     # ("difficult exam tomorrow" is a time problem), uncertainty
@@ -115,27 +196,46 @@ def problem_root(task, words, associations):
     inferred = not constraints
     if inferred:
         constraints = ["none stated; assume low cost, reversible first step"]
-    needs = []
+    # Need by weighted abstract evidence; a tie or no evidence is
+    # "uncertain", never a default. Task words count double,
+    # associates are weak corroboration only.
+    from collections import Counter
+    votes = Counter()
     for w in words:
-        if w in NEED_OF and NEED_OF[w] not in needs:
-            needs.append(NEED_OF[w])
+        if w in NEED_OF:
+            votes[NEED_OF[w]] += 2
     for a in associations:
         n = NEED_OF.get(a["word"])
-        if n and n not in needs:
-            needs.append(n)
-    if set(words) & {"fear","scared","afraid","anxiety","pain"}:
-        needs = ["safety"] + [n for n in needs if n != "safety"]
-    real_need = needs[0] if needs else "security"
+        if n:
+            votes[n] += 0.5
+    ranked = votes.most_common()
+    if ranked and (len(ranked) == 1
+                   or ranked[0][1] > ranked[1][1]):
+        real_need = ranked[0][0]
+        needs = [n for n, _ in ranked]
+    elif ranked:
+        real_need = "uncertain"
+        needs = [n for n, _ in ranked]
+    else:
+        real_need = "uncertain"
+        needs = []
     nouns = [w for w in words if w not in VERBS and w not in ADJ
              and not any(w.startswith(v) for v in VERBS)]
     cwords = set(" ".join(constraints).split())
-    lever = next((w for w in nouns
-                  if (w in NEED_OF or w.rstrip("s") in NEED_OF)
-                  and w not in PEOPLE and w not in cwords
-                  and w not in {"scared","afraid","fear","anxiety"}),
-                 nouns[0] if nouns else (words[0] if words else "task"))
     verb = next((v for w in words for v in VERBS
                  if w.startswith(v)), "change")
+    # Object = first noun AFTER the action verb ("farmer protect
+    # crops" -> crops, not farmer); need-word nouns are fallback.
+    _vi = next((i for i, w in enumerate(words)
+                if w.startswith(verb)), -1)
+    _after = [w for w in words[_vi + 1:] if w in nouns
+              and w not in PEOPLE and w not in cwords]
+    lever = (_after[0] if _after else next(
+        (w for w in nouns
+         if (w in NEED_OF or w.rstrip("s") in NEED_OF)
+         and w not in PEOPLE and w not in cwords
+         and w not in {"scared", "afraid", "fear", "anxiety"}),
+        nouns[0] if nouns else (words[0] if words else "task")))
     return {
         "goal": _clip(task, 80),
         "action": verb, "object": lever,
@@ -997,6 +1097,11 @@ def _usable_rels(w, rels, task_words=()):
         if not is_structure_rel(r):
             continue
         other = b if a == w else a
+        if rel == "cause" and b in BAD_OUTCOMES \
+                and rel_source(r) == "book-relation":
+            continue  # absurd/harmful book cause (love->deaths)
+            # is corpus noise, not idea structure; lived harmful
+            # arrows still feed inversion failure causes
         if rel in DEFINITIONAL_RELS and any(
                 same_variant(other, t) for t in task_words or ()):
             continue  # definition/placement inside the task or
@@ -1178,7 +1283,8 @@ def _structure_rank(w, rel_by_word, memories, task_words=()):
 BAD_OUTCOMES = THREAT_WORDS | {
     "waste", "loss", "debt", "boredom", "loneliness", "failure",
     "fail", "damage", "harm", "stress", "confusion", "delay",
-    "waiting", "dropout"}
+    "waiting", "dropout", "death", "deaths", "kill", "kills",
+    "disease", "illness", "poison", "attack", "attacks"}
 
 def _failure_causes(words, root, associations, rel_by_word,
                     failures, who, constraint, need, memories=()):
@@ -1346,9 +1452,20 @@ def _failure_causes(words, root, associations, rel_by_word,
         if w not in cwords and w != root.get("object")
         and w not in ADJ and w not in VERBS
         and w not in [a["word"] for a in lit]]
+    def _carries_need(w):
+        if NEED_OF.get(w, NEED_OF.get(w.rstrip("s"))) == need:
+            return True
+        # relation evidence tying w to a need word also carries
+        # it (welcome --cause--> customers carries belonging),
+        # without hardcoding domain nouns into the need lexicon
+        for r in rel_by_word.get(w) or []:
+            for end in (r.get("a"), r.get("b")):
+                if end and end != w and NEED_OF.get(
+                        end, NEED_OF.get(end.rstrip("s"))) == need:
+                    return True
+        return False
     carrier = next((w for w in carrier_words
-                    if NEED_OF.get(w, NEED_OF.get(
-                        w.rstrip("s"))) == need
+                    if _carries_need(w)
                     and evidence_of(w)[0]
                     and evidence_of(w)[1] not in cited), None)
     if carrier:
@@ -1454,7 +1571,8 @@ def _bisociation_core(w, f, rels, source, root, who, task_words=()):
             return _rel_operator(w, usable[0])[0] + f" for {who}"
     if source == "memory":
         return f"Repeat the lived '{w}' pattern for {who}"
-    return f"Make '{w}' ({f}) the engine, not '{root['object']}'"
+    return (f"'{w}' ({f}) as raw material for {who} "
+            "(weak prior: no structure held)")
 
 def _structure_label(w, rels, source, task_words=()):
     """Short name for the structure a word brings, from its own
@@ -1622,7 +1740,9 @@ def idea_skeletons(task, words, root, associations, memories,
                 f"Causal chain: {evidence}; that feeds {need}; people "
                 f"repeat what feeds {need}, so '{root['action']}' "
                 f"happens as a side effect, not by pushing.", 130),
-            "first_step": f"One-cycle test, 5 {who}; measure returns/yes; stay inside '{constraint}'.",
+            "first_step": (f"Try it once with a few {who} inside "
+                           f"'{constraint}'; count who returns or "
+                           "says yes, and what they name as why."),
             "risk": "Second cycle drops = novelty, not mechanism; strengthen loop.",
             **_scores(a["strength"], f,
                       min(1.0, _structure_rank(
@@ -1746,8 +1866,8 @@ def idea_skeletons(task, words, root, associations, memories,
             "Write the pieces down; do the smallest one first, timed.",
             "Splitting forever avoids the core; cap pieces, then start."),
         "inferred": (
-            "Start reversible and cheap; earn the right to spend"
-            + (f": test '{gn[0]}' first" if gn else ""),
+            (f"Test '{gn[0]}' reversibly before committing"
+             if gn else "Run one reversible test before committing"),
             (f"No wall was stated, so invent none: run the smallest "
              f"reversible test of '{gn[0]}', one that serves "
              if gn else
@@ -1757,7 +1877,7 @@ def idea_skeletons(task, words, root, associations, memories,
             f"the response, and only then commit money, time or name.",
             "A cheap test buys real evidence; evidence, not hope, "
             "justifies the expensive version.",
-            "One reversible test with 5 people; measure before scaling.",
+            "Run the reversible version once; measure the response before scaling.",
             "Testing too small to read; make the signal measurable."),
     }.get(kind, (
         f"Relax '{constraint}' by borrowing idle capacity"
