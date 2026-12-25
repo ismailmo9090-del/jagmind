@@ -278,18 +278,19 @@ const LOCKED='<div class="locked-note"><span aria-hidden="true">\u{1F512}</span>
 const box=document.getElementById('scene'),tip=document.getElementById('tooltip');
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x0b1e33);
-scene.fog=new THREE.FogExp2(0x0b1e33,0.00011);
+scene.fog=new THREE.FogExp2(0x0b1e33,0.00007);
 const camera=new THREE.PerspectiveCamera(56,1,0.5,9000);
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
-let pixelCap=Math.min(devicePixelRatio||1,1.75);
+const basePixelCap=Math.min(devicePixelRatio||1,1.5);
+let pixelCap=basePixelCap;
 renderer.setPixelRatio(pixelCap);
 box.appendChild(renderer.domElement);
-scene.add(new THREE.AmbientLight(0xfff2df,0.62));
-const sun=new THREE.DirectionalLight(0xffffff,0.95);
+scene.add(new THREE.HemisphereLight(0xdfeaf5,0x16283a,0.5));
+const sun=new THREE.DirectionalLight(0xffffff,1.2);
 sun.position.set(420,520,640);scene.add(sun);
-const fill=new THREE.PointLight(0xf4c95d,0.55,2600);
+const fill=new THREE.PointLight(0xf4c95d,0.32,2600);
 fill.position.set(-520,-260,420);scene.add(fill);
-const rim=new THREE.DirectionalLight(0x9fc4e8,0.4);
+const rim=new THREE.DirectionalLight(0x9fc4e8,0.55);
 rim.position.set(-380,180,-620);scene.add(rim);
 const group=new THREE.Group();scene.add(group);
 
@@ -297,7 +298,8 @@ let N=0,names=[],fields=[],fieldIdx=[],visits=[],lived=[],degree=[],
     pos=null,baseScale=null,baseCol=null,adj=[],idxByName=new Map(),
     spheres=null,edgeObj=null,totalNodes=0,totalEdges=0,loadedAt=0;
 const _m4=new THREE.Matrix4(),_q=new THREE.Quaternion(),
-      _v=new THREE.Vector3(),_s=new THREE.Vector3(),_c=new THREE.Color();
+      _v=new THREE.Vector3(),_s=new THREE.Vector3(),_c=new THREE.Color(),
+      _fc=new THREE.Color();
 function setSphere(i,scale){_v.set(pos[i*3],pos[i*3+1],pos[i*3+2]);
  _s.setScalar(scale);_m4.compose(_v,_q,_s);spheres.setMatrixAt(i,_m4);}
 
@@ -331,7 +333,7 @@ function layout(g){
   baseScale[i]=Math.min(7.5,1.55+Math.log1p(visits[i]+lived[i]*2)*0.85
                            +Math.sqrt(degree[i])*0.15);
   _c.set(fieldColor(fields[fieldIdx[i]]));
-  const livedBoost=lived[i]>0?1.14:0.92;
+  const livedBoost=lived[i]>0?1.05:0.86;
   baseCol[i*3]=Math.min(1,_c.r*livedBoost);
   baseCol[i*3+1]=Math.min(1,_c.g*livedBoost);
   baseCol[i*3+2]=Math.min(1,_c.b*livedBoost);
@@ -381,7 +383,7 @@ function buildScene(){
   if(o.material)o.material.dispose();}
  spheres=new THREE.InstancedMesh(
   new THREE.SphereGeometry(1,9,7),
-  new THREE.MeshStandardMaterial({roughness:0.36,metalness:0.06}),
+  new THREE.MeshStandardMaterial({roughness:0.5,metalness:0.0}),
   N);
  spheres.frustumCulled=false;
  for(let i=0;i<N;i++){setSphere(i,baseScale[i]);
@@ -399,7 +401,7 @@ function buildScene(){
  const egeo=new THREE.BufferGeometry();
  egeo.setAttribute('position',new THREE.BufferAttribute(epos.subarray(0,w),3));
  edgeObj=new THREE.LineSegments(egeo,new THREE.LineBasicMaterial(
-  {color:0x8fb4d6,transparent:true,opacity:0.15,depthWrite:false}));
+  {color:0x8fb4d6,transparent:true,opacity:0.09,depthWrite:false}));
  edgeObj.frustumCulled=false;group.add(edgeObj);
  hiLines=dynLines(HI_MAX,0xf4c95d,0.95);group.add(hiLines);
  waveLines=dynLines(WAVE_MAX,0xffd27a,0.9);group.add(waveLines);
@@ -421,6 +423,8 @@ function buildScene(){
   Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,9)
   .map(([f])=>`<span><i style="background:${fieldColor(f)}"></i>${esc(f)}</span>`)
   .join('');
+ hubIdx=degree.map((d,i)=>[d+visits[i]*2,i])
+  .sort((a,b)=>b[0]-a[0]).slice(0,40).map(x=>x[1]);
  loadedAt=Date.now();
  if(selectedIdx>=0)showLinks(selectedIdx);
 }
@@ -448,7 +452,7 @@ function drawLabel(sp,word){
  g.fillStyle='rgba(250,247,240,.96)';g.fillText(word,160,50);
  sp.userData.tex.needsUpdate=true;
 }
-let selectedIdx=-1;
+let selectedIdx=-1,hubIdx=[],labelCap=26;
 function refreshLabels(){
  if(!labelPool.length||!N)return;
  let want=[];
@@ -457,10 +461,9 @@ function refreshLabels(){
   const nb=[];const a=adj[selectedIdx];
   for(let k=0;k<a.length;k+=2)nb.push([a[k],a[k+1]]);
   nb.sort((x,y)=>y[1]-x[1]);
-  want=want.concat(nb.slice(0,23).map(x=>x[0]));
+  want=want.concat(nb.slice(0,Math.max(0,labelCap-1)).map(x=>x[0]));
  }else if(cam.dist<1500){
-  want=degree.map((d,i)=>[d+visits[i]*2,i])
-   .sort((a,b)=>b[0]-a[0]).slice(0,26).map(x=>x[1]);
+  want=hubIdx.slice(0,labelCap);
  }
  labelPool.forEach((sp,i)=>{
   if(i>=want.length){sp.visible=false;return;}
@@ -517,9 +520,8 @@ function pick(e){
   const px=pos[i*3]-o.x,py=pos[i*3+1]-o.y,pz=pos[i*3+2]-o.z;
   const t=px*d.x+py*d.y+pz*d.z;if(t<0)continue;
   const cx=px-d.x*t,cy=py-d.y*t,cz=pz-d.z*t;
-  const perp=Math.sqrt(cx*cx+cy*cy+cz*cz);
   const thresh=baseScale[i]*1.5+t*0.014;
-  const score=perp/thresh;
+  const score=(cx*cx+cy*cy+cz*cz)/(thresh*thresh);
   if(score<bestScore){bestScore=score;best=i;}
  }
  return best;
@@ -601,7 +603,7 @@ box.addEventListener('wheel',e=>{e.preventDefault();hideTip();
 
 function hover(){
  if(!hoverEv||pointers.size||fly){if(tip.style.display!=='none')hideTip();return;}
- const now=performance.now();if(now-hoverAt<70)return;hoverAt=now;
+ const now=performance.now();if(now-hoverAt<90)return;hoverAt=now;
  /* re-pick every tick: auto-rotation moves spheres under a still
     pointer, so a cached word would go stale/mismatched */
  const idx=pick(hoverEv);
@@ -645,7 +647,7 @@ function startWave(words){
   pos[i*3],pos[i*3+1],pos[i*3+2])));
  cen.divideScalar(seeds.length);
  wave={t0:performance.now(),levels,parent,seeds,lit:new Set(),
-       edgeW:0,centroid:cen,fading:false};
+       edgeW:0,centroid:cen,fading:false,next:0};
  shell.position.copy(cen);shell.visible=true;
  const attr=waveLines.geometry.attributes.position;
  waveLines.geometry.setDrawRange(0,0);attr.needsUpdate=true;
@@ -667,9 +669,9 @@ function stepWave(now){
  const el=(now-wave.t0)/1000;
  const hopFloat=el/0.42;               /* one hop every .42s */
  const attr=waveLines.geometry.attributes.position;
- let dirty=false;
- for(const[i,h]of wave.levels){
-  if(h>hopFloat)break;
+ let dirty=false,matrixDirty=false;
+ while(wave.next<wave.levels.length&&wave.levels[wave.next][1]<=hopFloat){
+  const[i,h]=wave.levels[wave.next++];
   if(wave.lit.has(i))continue;
   wave.lit.add(i);dirty=true;
   const t=Math.max(0,1-h/7);
@@ -678,7 +680,7 @@ function stepWave(now){
             baseCol[i*3+2]+(GOLD[2]-baseCol[i*3+2])*t);
   if(h===0)_c.setRGB(WHITE[0],WHITE[1],WHITE[2]);
   spheres.setColorAt(i,_c);
-  if(h===0)setSphere(i,baseScale[i]*2.1);
+  if(h===0){setSphere(i,baseScale[i]*2.1);matrixDirty=true;}
   const p=wave.parent.get(i);
   if(p!==undefined&&wave.edgeW<WAVE_MAX*6){
    let w=wave.edgeW;
@@ -690,7 +692,7 @@ function stepWave(now){
  }
  if(dirty){
   if(spheres.instanceColor)spheres.instanceColor.needsUpdate=true;
-  spheres.instanceMatrix.needsUpdate=true;
+  if(matrixDirty)spheres.instanceMatrix.needsUpdate=true;
   waveLines.geometry.setDrawRange(0,wave.edgeW/3);
   attr.needsUpdate=true;
  }
@@ -701,8 +703,8 @@ function stepWave(now){
   const f=Math.min(1,(el-4.6)/1.1);
   for(const i of wave.lit){
    _c.setRGB(baseCol[i*3],baseCol[i*3+1],baseCol[i*3+2]);
-   const cur=new THREE.Color();spheres.getColorAt(i,cur);
-   cur.lerp(_c,0.14);spheres.setColorAt(i,cur);
+   spheres.getColorAt(i,_fc);_fc.lerp(_c,0.14);
+   spheres.setColorAt(i,_fc);
   }
   if(spheres.instanceColor)spheres.instanceColor.needsUpdate=true;
   waveLines.material.opacity=0.9*(1-f);
@@ -714,11 +716,12 @@ async function pollActivation(){
  try{
   const a=await (await ofetch('/activation')).json();
   if(lastActSeq<0){lastActSeq=a.seq;
-   if(a.seq&&Date.now()/1000-a.ts<12)
+   if(a.seq&&Date.now()/1000-a.ts<12&&sceneOnScreen)
     startWave([...(a.activated||[]),...(a.associates||[])]);
    return;}
   if(a.seq>lastActSeq){lastActSeq=a.seq;
-   startWave([...(a.activated||[]),...(a.associates||[])]);
+   if(sceneOnScreen)
+    startWave([...(a.activated||[]),...(a.associates||[])]);
    if(a.task)showTaskResult(a.agent,a.task,a.idea,'');
   }
  }catch(e){}
@@ -758,11 +761,48 @@ async function giveTask(){
  }catch(e){showTaskResult('dashboard',task,'mind unreachable — try again','');}
 }
 
-/* render loop: breathing rhythm, fly tween, fps auto-degrade */
-let frames=0,fpsAt=performance.now(),degradeStep=0;
+/* render loop: breathing rhythm, fly tween, fps auto-degrade.
+   Paused entirely while the tab is hidden or the globe is
+   offscreen — no render, no hover picking, no wave stepping. */
+let frames=0,fpsAt=performance.now(),degradeStep=0,goodWindows=0;
+let pageVisible=!document.hidden,sceneOnScreen=true,pausedAt=0;
+box.dataset.quality='0';
+if('IntersectionObserver'in window){
+ new IntersectionObserver(es=>{
+  sceneOnScreen=es[0].isIntersecting;
+  if(!sceneOnScreen)hideTip();
+ },{rootMargin:'80px'}).observe(box);
+}
+document.addEventListener('visibilitychange',()=>{
+ pageVisible=!document.hidden;
+ if(pageVisible){refresh().catch(()=>{});pollActivation();}
+});
+function applyQuality(){
+ pixelCap=degradeStep>=2?1:degradeStep===1?
+  Math.min(basePixelCap,1.25):basePixelCap;
+ renderer.setPixelRatio(pixelCap);sizedW=0;resize();
+ labelCap=degradeStep>=3?12:26;refreshLabels();
+ if(spheres&&degradeStep>=3&&spheres.geometry.parameters.widthSegments!==7){
+  spheres.geometry.dispose();
+  spheres.geometry=new THREE.SphereGeometry(1,7,5);}
+ if(spheres&&degradeStep<3&&spheres.geometry.parameters.widthSegments!==9){
+  spheres.geometry.dispose();
+  spheres.geometry=new THREE.SphereGeometry(1,9,7);}
+ box.dataset.quality=String(degradeStep);
+}
 function animate(){
  requestAnimationFrame(animate);
  const now=performance.now();
+ if(!pageVisible||!sceneOnScreen){
+  if(!pausedAt)pausedAt=now;
+  frames=0;fpsAt=now;return;
+ }
+ if(pausedAt){
+  const shift=now-pausedAt;pausedAt=0;
+  if(wave)wave.t0+=shift;
+  if(fly)fly.t0+=shift;
+  lastTouch+=shift;frames=0;fpsAt=now;
+ }
  if(fly){
   const t=Math.min(1,(now-fly.t0)/fly.ms);
   const e=1-Math.pow(1-t,3);
@@ -776,10 +816,10 @@ function animate(){
  /* fog scaled to zoom: far cloud fades into the deep backdrop
     when inside the mind instead of washing pale; whole-mind
     view keeps the original gentle depth cueing */
- const fogT=Math.min(0.008,Math.max(0.000035,0.1/cam.dist));
+ const fogT=Math.min(0.006,Math.max(0.000028,0.065/cam.dist));
  scene.fog.density+=(fogT-scene.fog.density)*0.08;
- if(edgeObj){const cap=degradeStep>=2?0.07:0.15;
-  const eT=Math.min(cap,cam.dist<120?0.055:cam.dist<420?0.1:0.15);
+ if(edgeObj){const cap=degradeStep>=2?0.05:0.09;
+  const eT=Math.min(cap,cam.dist<120?0.04:cam.dist<420?0.065:0.09);
   edgeObj.material.opacity+=(eT-edgeObj.material.opacity)*0.08;}
  const labelScale=Math.max(9,cam.dist*0.052);
  for(const sp of labelPool)if(sp.visible)
@@ -788,15 +828,16 @@ function animate(){
  frames++;
  if(now-fpsAt>2400){
   const fps=frames*1000/(now-fpsAt);frames=0;fpsAt=now;
+  box.dataset.fps=String(Math.round(fps));
   if(fps<24&&degradeStep<3){
-   degradeStep++;
-   if(degradeStep===1){pixelCap=Math.min(pixelCap,1.25);
-    renderer.setPixelRatio(pixelCap);resize();}
-   else if(degradeStep===2&&edgeObj)edgeObj.material.opacity=0.07;
-   else if(degradeStep===3&&spheres){
-    spheres.geometry.dispose();
-    spheres.geometry=new THREE.SphereGeometry(1,7,5);}
-  }
+   /* 1: pixel ratio 1.25 · 2: pixel ratio 1 + fainter edges ·
+      3: coarser spheres + fewer labels. One step per window. */
+   degradeStep++;goodWindows=0;applyQuality();
+  }else if(fps>55&&degradeStep>0){
+   /* wide hysteresis (degrade <24, recover >55 sustained) so
+      quality cannot flap on a borderline machine */
+   if(++goodWindows>=3){degradeStep--;goodWindows=0;applyQuality();}
+  }else goodWindows=0;
  }
 }
 let sizedW=0,sizedH=0;
@@ -1003,9 +1044,9 @@ fitScene();animate();
 loadGraph().then(()=>pollActivation())
  .catch(()=>setTimeout(()=>loadGraph().catch(()=>{}),3000));
 refresh().catch(()=>setTimeout(refresh,3000));
-setInterval(()=>refresh().catch(()=>{}),4000);
-setInterval(pollActivation,2000);
-setInterval(maybeReload,60000);
+setInterval(()=>{if(!document.hidden)refresh().catch(()=>{});},4000);
+setInterval(()=>{if(!document.hidden)pollActivation();},2000);
+setInterval(()=>{if(!document.hidden)maybeReload();},60000);
 </script></body></html>
 """
 
