@@ -1952,4 +1952,40 @@ assert is_grounded("market", "business", support=2,
 from config import BUILD as _BUILD
 assert isinstance(_BUILD, str) and _BUILD
 print("corpus-degree grounding + build marker OK:", _BUILD)
+# Bridge-scored distant fill: a grounded lived word tied by a
+# structure relation to the task, with zero activation, is
+# distant WITH a path and must slate ahead of generic seed
+# padding, labelled with the bridge -- not flat 0.18 "no path
+# yet" indistinguishable from seed fill (live slates 5-6/8 seed).
+_slate_b = _dm.build_associations(
+    [(0.9, "road")],
+    [{"name": "harvest", "field": "nature", "support": 4,
+      "visits": 0, "connections": 3, "novelty": 0.5,
+      "lived_support": 3, "source": "lived"},
+     {"name": "sleep", "field": "life", "support": 4,
+      "visits": 0, "connections": 3, "novelty": 0.5},
+     {"name": "dream", "field": "mind", "support": 4,
+      "visits": 0, "connections": 3, "novelty": 0.5},
+     {"name": "people", "field": "life", "support": 4,
+      "visits": 0, "connections": 3, "novelty": 0.5}],
+    {"road": "business", "harvest": "nature"},
+    {"road": [{"a": "road", "rel": "cause", "b": "harvest",
+               "weight": 1.0, "source": "lived"}],
+     "harvest": [{"a": "road", "rel": "cause", "b": "harvest",
+                  "weight": 1.0, "source": "lived"}]},
+    {}, {}, target=8,
+    grounded_of={"road": True}, task_fields={"business"},
+    act={"road": 0.9}, exclude={"shop"})
+_b_words = [a["word"] for a in _slate_b]
+assert "harvest" in _b_words, _slate_b
+_harv = _slate_b[_b_words.index("harvest")]
+assert "bridged to 'road'" in _harv["why"], _harv
+assert _harv["strength"] > 0.12, _harv
+_seed_fill = [a for a in _slate_b
+              if "no path yet" in a["why"]]
+assert all(a["strength"] == 0.12 for a in _seed_fill), _slate_b
+assert _b_words.index("harvest") < min(
+    (_b_words.index(a["word"]) for a in _seed_fill),
+    default=99), _slate_b
+print("bridge distant fill OK:", _b_words)
 print("ALL OK")

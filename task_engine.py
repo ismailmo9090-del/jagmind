@@ -484,8 +484,41 @@ def think_task_fast(mind, agent, task, gateway=None):
     except Exception:
         pass
     weak |= echo
+    # Bridge endpoints: structure-relation partners of task/lit
+    # words that fell outside the 300-node graph window are
+    # distant memory WITH a path; without a fill-pool slot the
+    # bridge ranking in build_associations could never slate
+    # them and generic seed fill padded the tail instead.
+    bridge_nodes=[]
+    try:
+        _in_pool={n["name"] for n in graph["nodes"]+companion_nodes}
+        _partners=set(words)|{w+"s" for w in words} \
+            |{w for _,w in lit}
+        _ends=[]
+        for r in rels:
+            if not deep_mind.is_structure_rel(r):
+                continue
+            for cand,partner in ((r["a"],r["b"]),(r["b"],r["a"])):
+                if partner in _partners and cand not in _partners \
+                        and cand not in _in_pool \
+                        and cand not in _ends \
+                        and is_concept(cand) \
+                        and cand not in framing:
+                    _ends.append(cand)
+        if _ends:
+            for name,g in store.word_grounding(_ends[:24]).items():
+                f=resolve_field(name,g["field"])
+                if is_junk(name,f):
+                    continue
+                field_of.setdefault(name,f)
+                bridge_nodes.append(
+                    {**g,"field":f,
+                     "connections":g.get("connections",0)})
+    except Exception:
+        bridge_nodes=[]
     associations=deep_mind.build_associations(
-        lit,graph["nodes"]+companion_nodes,field_of,rel_by_word,
+        lit,graph["nodes"]+companion_nodes+bridge_nodes,
+        field_of,rel_by_word,
         paths,sem_from,target=8,companion_from=companion_from,
         grounded_of=grounded_of,task_fields=task_fields,
         field_bias=steering["field_bias"],act=act,weak=weak,

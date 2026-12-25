@@ -382,6 +382,31 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
     # not include business, so shop stays contamination there.
     lit_fields = {field_of.get(w, "general") for _, w in lit} \
         | set(task_fields or ())
+    # Bridge map: a grounded word tied by a structure relation
+    # to a task/lit word is distant WITH a path -- exactly the
+    # bisociation material fill exists for. Without it, distant
+    # lived memory needed faint activation (>=0.03) it rarely
+    # gets (spreading is 2 hops, semantic top-8), so live
+    # slates padded 5-6/8 with generic seed fill at a flat
+    # 0.18 labelled "no path yet" even when a typed relation
+    # to the task was sitting in rel_by_word. Bridge partners
+    # are lit words + task words (exclude minus framing).
+    _partners = {w for _, w in lit} \
+        | (set(exclude) - FRAMING_WORDS)
+    bridge, bridge_rel = {}, {}
+    _seen_rel = set()
+    for _rels in (rel_by_word or {}).values():
+        for _r in _rels or []:
+            _key = (_r.get("a"), _r.get("rel"), _r.get("b"))
+            if _key in _seen_rel or not is_structure_rel(_r):
+                continue
+            _seen_rel.add(_key)
+            for _cand, _partner in ((_key[0], _key[2]),
+                                    (_key[2], _key[0])):
+                if _partner in _partners \
+                        and _cand not in _partners:
+                    bridge.setdefault(_cand, set()).add(_partner)
+                    bridge_rel.setdefault(_cand, _r)
     seed = ",".join(sorted(w for _, w in lit)) or "cold"
     def fill_key(n):
         name = n["name"]
@@ -439,12 +464,18 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         fatigue = 0.70 * _math.log1p(n.get("visits", 0)) \
             / _math.log1p(30)
         score = (0.60 * relevance
+                 # A structure bridge to the task/lit set is
+                 # earned remoteness, worth more than seed
+                 # bonus + jitter: bridged distant memory must
+                 # outrank generic seed padding.
+                 + 0.90 * min(len(bridge.get(name, ())), 2) / 2
                  - 0.45 * threat_fill
                  - 0.30 * act_fill
                  + 0.45 * (n.get("field") in lit_fields)
                  + 0.35 * (name in SEED_WORDS)
                  - 0.25 * (n.get("field") not in SEED_FIELDS
-                           and n.get("field") not in lit_fields)
+                           and n.get("field") not in lit_fields
+                           and not bridge.get(name))
                  + 0.30 * min(n.get("support", 0), 4) / 4
                  # Grounded domain memory in a field this TASK is
                  # about outranks generic seed fill. Task fields,
@@ -531,10 +562,14 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                 continue
             if relevant_only and n["name"] not in SEED_WORDS \
                     and (act or {}).get(n["name"], 0) < 0.2 \
+                    and not bridge.get(n["name"]) \
                     and not ((act or {}).get(n["name"], 0) >= 0.05
                              and n.get("support", 0) >= 2
                              and f in (task_fields or ())):
-                continue
+                continue  # a structure bridge to a task/lit
+                # word is relevance without activation: the
+                # grounded+lived fill gates below already
+                # keep book leaves and one-off traces out
             if grounded_only and not is_grounded(
                     n["name"], f, n.get("support", 0),
                     n.get("visits", 0), n.get("connections", 0),
@@ -548,18 +583,42 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                 continue
             if seed_mode == "distant" \
                     and n["name"] not in SEED_WORDS \
-                    and (act or {}).get(n["name"], 0) < 0.03:
-                continue  # zero-activation frequency, not a path
-            _why = (f"lived beside "
-                    f"'{companion_from[n['name']][0]}' in "
-                    f"{companion_from[n['name']][1]} episode"
-                    f"{'s' if companion_from[n['name']][1] != 1 else ''} "
-                    f"(episode recall)"
-                    if companion_from
-                    and n["name"] in companion_from else
-                    f"grounded {f} memory; distant on purpose, "
-                    f"no path yet")
-            if add(n["name"], f, 0.18, _why) \
+                    and (act or {}).get(n["name"], 0) < 0.03 \
+                    and not bridge.get(n["name"]):
+                continue  # zero-activation frequency, not a path;
+                # a structure bridge IS a path, act or not
+            # Honest fill strength/why: flat 0.18 "no path yet"
+            # made generic seed padding indistinguishable from
+            # bridged/faintly-lit memory, and skeleton ranking
+            # sorted on that fiction. Bridged > faintly lit >
+            # generic seed, all below real lit associates.
+            _act_n = (act or {}).get(n["name"], 0)
+            if companion_from and n["name"] in companion_from:
+                _why = (f"lived beside "
+                        f"'{companion_from[n['name']][0]}' in "
+                        f"{companion_from[n['name']][1]} episode"
+                        f"{'s' if companion_from[n['name']][1] != 1 else ''} "
+                        f"(episode recall)")
+                _strength = 0.16 + 0.06 * min(_act_n, 1.0) ** 0.5
+            elif bridge.get(n["name"]):
+                _br = bridge_rel[n["name"]]
+                _why = (f"bridged to "
+                        f"'{sorted(bridge[n['name']])[0]}' by "
+                        f"{_br['a']} --{_br['rel']}--> {_br['b']}; "
+                        f"distant {f} memory with a path")
+                _strength = (0.14
+                             + 0.04 * min(len(bridge[n["name"]]), 2)
+                             + 0.06 * min(_act_n, 1.0) ** 0.5)
+            elif _act_n >= 0.03:
+                _why = (f"faintly lit by this task "
+                        f"(activation {_act_n:.2f}); "
+                        f"grounded {f} memory")
+                _strength = 0.10 + 0.10 * min(_act_n, 1.0) ** 0.5
+            else:
+                _why = (f"grounded {f} memory; distant on "
+                        f"purpose, no path yet")
+                _strength = 0.12
+            if add(n["name"], f, _strength, _why) \
                     and _unact_seed(n["name"], f):
                 seed_fill_taken[0] += 1
             if len(out) >= target:
