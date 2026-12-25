@@ -2284,8 +2284,7 @@ for _marker in ("InstancedMesh", "SphereGeometry", "/graph/full",
 assert "THREE.Points" not in _html
 print("dashboard full-graph + spheres OK")
 
-# ================= GAP-FIX: forms/methods/causation/recall =================
-# Interfaces under test: tick phase order SALIENCE->ENRICH->GENERATE
+# ================= GAP-FIX: forms/methods/causation/recall ==========# Interfaces under test: tick phase order SALIENCE->ENRICH->GENERATE
 # ->EVALUATE; thought form/method/evidence/consequence + metrics
 # form/method/text; method_stats + feedback(method=, deliberate=,
 # prior=) directed intervention edges; store.recall context/emotion
@@ -3025,6 +3024,101 @@ for _q_d in ("how do submarines navigate deep oceans",
         and not _u_d["new_idea"], (_q_d, _u_d["status"])
 print("slice D actionable ideas OK", _done_d, "/15 frame",
       _grams_d.most_common(1)[0])
+=======
+# --- slice E: book-knowledge ask calibration on the corpus ---
+# General-knowledge asks used to ALL return low_confidence
+# (book-only relation = not lived = refuse) even though typed
+# corpus chains join the concepts. A multi-hop typed chain
+# between question concepts, or concept -> mechanism ->
+# concept, is now a grounded book explanation: done, source
+# labelled book, mechanism named, never dressed as lived.
+# Focus is the central noun, not the verb frame (see/visit)
+# or a generic hub (body/food). Truly no path stays honest.
+from corpus import ingest as _ingest_e
+_bm = Mind(Store(tempfile.mktemp(suffix=".db")))
+setattr(_bm, "offline", True)
+_ingest_e(_bm.store)
+_GENERAL_E = (
+    "why do planets move in ellipses around the sun",
+    "why do bees visit flowers",
+    "how does sleep help memory",
+    "why do plants need sunlight",
+    "how does exercise improve mood",
+    "how do vaccines protect the body",
+    "why does bread rise when baked",
+    "why do magnets attract iron",
+    "why is the sky blue",
+    "how do birds fly",
+    "why does ice melt in warm water",
+    "how does rain form in clouds",
+    "why do we see lightning before thunder",
+    "how do fish breathe underwater",
+    "why does exercise make muscles stronger",
+    "how does a refrigerator keep food cold",
+    "why do leaves change colour in autumn",
+    "how does the moon cause tides",
+    "why do antibiotics not work on viruses",
+    "how do seeds grow into plants")
+_done_e = 0
+for _q_e in _GENERAL_E:
+    _r_e = _bm.ask_question(_q_e)
+    if _r_e["status"] != "done":
+        # honest abstention: no evidence rows dressed up
+        assert _r_e["status"] == "low_confidence", _r_e
+        assert _r_e["evidence_ranked"] == [], _r_e
+        continue
+    _done_e += 1
+    assert _r_e["question_word"] in _r_e["mind_says"].lower(), \
+        _r_e["mind_says"]
+    assert _r_e["relationship"] and \
+        _r_e["relationship"] in _r_e["mind_says"], _r_e
+    assert _r_e["mechanism"], _r_e
+    assert _r_e["hops"] and len(_r_e["chain"]) >= 2, _r_e
+    assert _r_e["evidence_ranked"] and all(
+        _row_e["question_overlap"]
+        for _row_e in _r_e["evidence_ranked"]), _r_e
+    # book knowledge labelled book, never lived experience
+    assert _r_e["source"] == "book", _r_e
+    assert "book knowledge" in _r_e["mind_says"], _r_e
+    assert "not lived experience" in _r_e["mind_says"], _r_e
+    assert all(_row_e["source"] == "book"
+               for _row_e in _r_e["evidence_ranked"]), _r_e
+    assert (_r_e.get("gate") or {}).get("ok"), _r_e
+assert _done_e >= 12, _done_e
+# focus is the central noun concept, not verb frame / hub
+for _q_e, _focus_e in (
+        ("why do planets move in ellipses around the sun",
+         "planets"),
+        ("why do bees visit flowers", "bees"),
+        ("how do vaccines protect the body", "vaccines"),
+        ("why do we see lightning before thunder", "lightning"),
+        ("how does a refrigerator keep food cold",
+         "refrigerator")):
+    assert _bm.ask_question(_q_e)["focus"] == _focus_e, _q_e
+# unknown nonsense still honest low, no invented chain
+for _q_e in ("why do zorblax quibbles frobnicate the wuzzle",
+             "how does the flibberty gibbet snizzle"):
+    _r_e = _bm.ask_question(_q_e)
+    assert _r_e["status"] == "low_confidence", _r_e
+    assert _r_e["evidence_ranked"] == [], _r_e
+# Hinglish refusal exact, unchanged
+_r_e = _bm.ask_question(
+    "aaj mausam kaisa hai chai peene ka mann kar raha hai")
+assert _r_e["status"] == "low_confidence", _r_e
+assert _r_e["mind_says"] == (
+    "unsupported language (hinglish): mind thinks in "
+    "English only; calling agent must translate the task to "
+    "English and retry, then translate the answer back"), _r_e
+# lived memory still outranks book knowledge
+_bm.observe("regular customers return to the tea shop every "
+            "morning because the owner remembers how each "
+            "person likes their tea", source="test")
+_r_e = _bm.ask_question(
+    "why do tea shop customers return every morning")
+assert _r_e["status"] == "done" \
+    and _r_e["source"] == "lived", _r_e
+print("book-knowledge ask calibration OK", _done_e, "/20 done")
+
 
 # ---- dashboard contract tests (folded from test_dashboard.py, <=25 .py)
 def _dashboard_tests():

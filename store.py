@@ -1563,6 +1563,47 @@ class Store:
                 r["source"] = "lived"; r["corroborated"] = True
         return out
 
+    def typed_relations(self, words):
+        """Every typed relation row touching any of `words`, raw.
+
+        relations_for ranks and caps for task slates and pays an
+        episode_pair lookup per book row; a multi-hop ask chain
+        instead walks the typed graph itself and needs the whole
+        frontier of one node at a time, provenance included, with
+        no ranking opinion baked in. Indexed on both endpoints;
+        commit-generation cached like the other graph reads."""
+        words = [w.lower() for w in dict.fromkeys(words) if w]
+        if not words:
+            return []
+        def build():
+            q = ",".join("?" * len(words))
+            rows = self.db.execute(
+                f"SELECT a,rel,b,weight,evidence FROM relations "
+                f"WHERE a IN ({q}) OR b IN ({q})",
+                words + words).fetchall()
+            return [dict(r) for r in rows]
+        return [dict(r) for r in self._cached_read(
+            ("typed_relations", tuple(words)), build)]
+
+    def relation_degrees(self, words):
+        """Typed-relation count per word: which spelling of a
+        concept the corpus actually wired up (flower carries the
+        arrows, flowers is a near-empty plural shell)."""
+        words = [w.lower() for w in dict.fromkeys(words) if w]
+        if not words:
+            return {}
+        q = ",".join("?" * len(words))
+        out = {w: 0 for w in words}
+        for r in self.db.execute(
+                f"SELECT a AS w, COUNT(*) c FROM relations "
+                f"WHERE a IN ({q}) GROUP BY a", words):
+            out[r["w"]] += r["c"]
+        for r in self.db.execute(
+                f"SELECT b AS w, COUNT(*) c FROM relations "
+                f"WHERE b IN ({q}) GROUP BY b", words):
+            out[r["w"]] += r["c"]
+        return out
+
     def category_twins(self, words, forms):
         """Words joined to a task form by isa/kind/similar only.
 
