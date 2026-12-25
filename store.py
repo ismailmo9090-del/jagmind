@@ -200,6 +200,27 @@ class Store:
             # corpus link to lived (see link()).
             self.db.execute("ALTER TABLE edges ADD COLUMN "
                             "lived INTEGER DEFAULT 1")
+        # Belief versioning, additive on both belief tables: a
+        # deliberate adjustment (feedback, belief revision, a
+        # failed intervention) keeps the version it superseded
+        # -- previous strength/evidence, the tick it was
+        # superseded at, and a capped JSON history list -- in
+        # exactly the shape deep_mind.belief_versions reads.
+        # Old DBs/snapshots gain NULL columns; rows without a
+        # recorded revision carry no history, never a fabricated
+        # one. Corpus ingest names its columns, so it is
+        # untouched by the extra ones.
+        for _table in ("edges", "relations"):
+            _cols = [r[1] for r in self.db.execute(
+                f"PRAGMA table_info({_table})")]
+            for _col, _type in (("previous_weight", "REAL"),
+                                ("previous_evidence", "TEXT"),
+                                ("weakened_tick", "INTEGER"),
+                                ("history", "TEXT")):
+                if _col not in _cols:
+                    self.db.execute(
+                        f"ALTER TABLE {_table} ADD COLUMN "
+                        f"{_col} {_type}")
         self.db.execute("CREATE INDEX IF NOT EXISTS idx_relations_a "
                         "ON relations(a)")
         self.db.execute("CREATE INDEX IF NOT EXISTS idx_relations_b "
@@ -230,6 +251,74 @@ class Store:
                         "idx_episodes_source_id "
                         "ON episodes(source, id DESC)")
         self.db.commit()
+
+    # ---- belief versioning ----
+    _VERSION_COLS = ("previous_weight", "previous_evidence",
+                     "weakened_tick", "history")
+
+    def _belief_tick(self, tick=None):
+        """Tick a revision happened at: the caller's lived tick
+        when given, else the persisted tick_count, else None
+        (unknown stays unknown, never invented)."""
+        if tick is not None:
+            try:
+                return int(tick)
+            except (TypeError, ValueError):
+                return None
+        try:
+            stored = self.get_state("tick_count")
+            return int(stored) if stored is not None else None
+        except Exception:
+            return None
+
+    @staticmethod
+    def _version_entry(strength, evidence, tick, reason=None):
+        entry = {"strength": round(float(strength), 4)}
+        if evidence:
+            entry["evidence"] = str(evidence)[:240]
+        if tick is not None:
+            entry["tick"] = tick
+        if reason:
+            entry["reason"] = str(reason)[:240]
+        entry["ts"] = round(time.time(), 3)
+        return entry
+
+    @staticmethod
+    def _append_history(existing, entry, cap=8):
+        """Capped JSON history list, oldest versions dropped
+        first; a corrupt/legacy value starts fresh rather than
+        blocking the revision being recorded."""
+        try:
+            hist = json.loads(existing or "[]")
+            if not isinstance(hist, list):
+                hist = []
+        except Exception:
+            hist = []
+        hist = [h for h in hist if isinstance(h, dict)]
+        return json.dumps((hist + [entry])[-cap:])
+
+    @classmethod
+    def _row_with_versions(cls, row):
+        """Decode a belief row for readers: history JSON becomes
+        the list deep_mind.belief_versions walks, and empty
+        version fields are dropped so unrevised rows keep their
+        exact old shape (payload-lean, additive only)."""
+        out = dict(row)
+        hist = out.get("history")
+        if isinstance(hist, str):
+            try:
+                hist = json.loads(hist or "[]")
+            except Exception:
+                hist = []
+        if hist:
+            out["history"] = [dict(h) for h in hist
+                              if isinstance(h, dict)]
+        else:
+            out.pop("history", None)
+        for col in cls._VERSION_COLS[:3]:
+            if out.get(col) is None:
+                out.pop(col, None)
+        return out
 
     # ---- graph ----
     @_locked
@@ -406,8 +495,9 @@ class Store:
         field = {r["name"]: r["field"] for r in self.db.execute(
             "SELECT name, field FROM nodes")}
         decayed = 0
+        _tick = self._belief_tick()
         for r in self.db.execute(
-                "SELECT a, b, weight FROM edges "
+                "SELECT a, b, weight, history FROM edges "
                 "WHERE lived=1 AND weight>0.2").fetchall():
             pair = frozenset((r["a"], r["b"]))
             if (pair in req_pairs and pair not in lived_pairs
@@ -416,9 +506,23 @@ class Store:
                         field.get(r["a"], "general"),
                         field.get(r["b"], "general"))
                     and r["a"] not in book and r["b"] not in book):
+                # the decay is a belief revision too: the
+                # pre-repair strength stays reachable
+                _ev = ("request-only adjacency: no lived "
+                       "episode, typed relation or book "
+                       "evidence held this link")
                 self.db.execute(
-                    "UPDATE edges SET weight=0.2 WHERE a=? AND b=?",
-                    (r["a"], r["b"]))
+                    "UPDATE edges SET weight=0.2, "
+                    "previous_weight=?, previous_evidence=?, "
+                    "weakened_tick=?, history=? "
+                    "WHERE a=? AND b=?",
+                    (r["weight"], _ev, _tick,
+                     self._append_history(
+                         r["history"],
+                         self._version_entry(
+                             r["weight"], _ev, _tick,
+                             reason="request-edge repair")),
+                     r["a"], r["b"]))
                 decayed += 1
         self.db.commit()
         return decayed
@@ -461,6 +565,18 @@ class Store:
             self._read_cache[key] = (gen, time.time(), value)
         return value
 
+    @staticmethod
+    def _copy_rows(rows):
+        """Copy cached belief rows out, history entries included,
+        so a caller mutating its row cannot rewrite the cache."""
+        out = []
+        for r in rows:
+            d = dict(r)
+            if isinstance(d.get("history"), list):
+                d["history"] = [dict(h) for h in d["history"]]
+            out.append(d)
+        return out
+
     def neighbours(self, name, limit=30):
         # Lived links first: corpus edge weights saturate near the
         # cap (22 of water's 28 links at ~1.57), so weight-only
@@ -469,15 +585,17 @@ class Store:
         def build():
             rows = self.db.execute(
                 "SELECT e.b AS name, e.weight, e.lived, n.field, "
-                "n.novelty, n.visits, n.support "
+                "n.novelty, n.visits, n.support, "
+                "e.previous_weight, e.previous_evidence, "
+                "e.weakened_tick, e.history "
                 "FROM edges e JOIN nodes n ON n.name=e.b WHERE e.a=? "
                 "ORDER BY e.lived DESC, e.weight DESC LIMIT ?",
                 (name.lower(), limit * 2)).fetchall()
             from predict import STOP
-            return [dict(r) for r in rows
+            return [self._row_with_versions(r) for r in rows
                     if r["name"] not in STOP][:limit]
-        return [dict(r) for r in self._cached_read(
-            ("neighbours", name.lower(), limit), build, ttl=120)]
+        return self._copy_rows(self._cached_read(
+            ("neighbours", name.lower(), limit), build, ttl=120))
 
     def neighbours_light(self, name, limit=30):
         """Name+weight only, no nodes JOIN: graph_path BFS asked
@@ -1016,20 +1134,51 @@ class Store:
                 (f'%"{a}"%', f'%"{b}"%')).fetchone()
             return bool(row)
         try:
+            # generation-guarded like the graph reads: the 2s
+            # default expired between spaced ticks and every
+            # coherence pair paid a fresh episode LIKE scan
             return self._cached_read(
-                ("episode_pair", a, b), build)
+                ("episode_pair", a, b), build, ttl=120)
         except Exception:
             return False
+
+    def _episode_pairs(self, pairs):
+        """Batch episode_pair: which of these (a, b) pairs a
+        lived episode holds together, in ONE episode scan.
+        relations_for asked per book row (up to 40 full LIKE
+        scans for pairs no episode holds); the batch asks the
+        same question once and answers identically."""
+        want = {(a, b) for a, b in pairs if a and b}
+        if not want:
+            return set()
+        words = sorted({w for pair in want for w in pair})
+        where = " OR ".join("words LIKE ? ESCAPE '\\'"
+                             for _ in words)
+        found = set()
+        for r in self.db.execute(
+                f"SELECT words FROM episodes WHERE {where}",
+                ['%"' + w.replace("\\", "\\\\")
+                 .replace("%", "\\%").replace("_", "\\_")
+                 + '"%' for w in words]):
+            ws = set(json.loads(r["words"] or "[]"))
+            for pair in want - found:
+                if pair[0] in ws and pair[1] in ws:
+                    found.add(pair)
+            if found == want:
+                break
+        return found
 
     def edge_weight(self, a, b):
         def build():
             row = self.db.execute(
-                "SELECT weight, lived FROM edges WHERE a=? AND b=?",
+                "SELECT weight, lived, previous_weight, "
+                "previous_evidence, weakened_tick, history "
+                "FROM edges WHERE a=? AND b=?",
                 (a.lower(), b.lower())).fetchone()
-            return dict(row) if row else None
+            return self._row_with_versions(row) if row else None
         hit = self._cached_read(
-            ("edge", a.lower(), b.lower()), build)
-        return dict(hit) if hit else None
+            ("edge", a.lower(), b.lower()), build, ttl=120)
+        return self._copy_rows([hit])[0] if hit else None
 
     def recall(self, query, limit=8, context_words=None,
                emotion=None):
@@ -1160,9 +1309,18 @@ class Store:
         # out of the graph within a few hundred ticks
         recent=self.recent_episodes(max(10,limit-10))
         seen={e["id"] for e in recent}
+        # rowid jump, not ORDER BY RANDOM(): sorting every
+        # episode to pick 30 made dream cost grow with life
+        # lived; the jump samples the same older slice in
+        # bounded time (random_nodes' trick)
         older=[dict(r) for r in self.db.execute(
-            "SELECT * FROM episodes ORDER BY RANDOM() LIMIT ?",
-            (limit,))]
+            "SELECT * FROM episodes WHERE id >= "
+            "(SELECT ABS(RANDOM()) % MAX(1, MAX(id)) "
+            "FROM episodes) LIMIT ?", (limit,))]
+        if len(older) < 10:
+            older += [dict(r) for r in self.db.execute(
+                "SELECT * FROM episodes ORDER BY id DESC "
+                "LIMIT ?", (limit,))]
         for e in older:
             e["words"]=json.loads(e["words"] or "[]")
         eps=list(reversed(recent)) + [e for e in older
@@ -1238,6 +1396,38 @@ class Store:
         if len(matched) == 1 and len(set(chain)) > 3:
             score *= 3.0 / len(set(chain))
         return matched, score
+    def _marker_rows(self, negative=False):
+        """Parsed somatic markers, cached on the newest marker
+        id: _bids asked marker_bias six times per tick and each
+        call re-fetched and re-parsed 200 JSON chains. Markers
+        are append-only, so max(id) is an exact version; a new
+        marker (tick LEARN, feedback) invalidates by moving it.
+        The negative window keeps its own newest-100 shape."""
+        top = self.db.execute(
+            "SELECT MAX(id) m FROM somatic_markers").fetchone()
+        version = top["m"] if top else None
+        cache = getattr(self, "_marker_cache", None) or {}
+        hit = cache.get(negative)
+        if hit and hit[0] == version:
+            return hit[1]
+        if negative:
+            rows = self.db.execute(
+                "SELECT thought,chain,outcome "
+                "FROM somatic_markers WHERE outcome<0 "
+                "ORDER BY id DESC LIMIT 100").fetchall()
+        else:
+            rows = self.db.execute(
+                "SELECT thought,chain,need,outcome "
+                "FROM somatic_markers "
+                "ORDER BY id DESC LIMIT 200").fetchall()
+        parsed = [{**dict(r),
+                   "chain": [str(w).lower() for w in
+                             json.loads(r["chain"] or "[]")]}
+                  for r in rows]
+        cache[negative] = (version, parsed)
+        self._marker_cache = cache
+        return parsed
+
     def marker_bias(self, words, need=None):
         """Somatic steering from past outcomes, relevance-weighted.
 
@@ -1250,14 +1440,11 @@ class Store:
         earned under a different need generalises only partly:
         failing while seeking safety is weaker evidence about
         exploring than failing while exploring."""
-        rows = self.db.execute(
-            "SELECT chain,need,outcome FROM somatic_markers "
-            "ORDER BY id DESC LIMIT 200").fetchall()
+        rows = self._marker_rows()
         ws = {str(w).lower() for w in words}
         total = weight_sum = 0.0
         for r in rows:
-            chain = [str(w).lower() for w in
-                     json.loads(r["chain"] or "[]")]
+            chain = r["chain"]
             _, score = self._marker_relevance(chain, ws, ws)
             if score <= 0:
                 continue
@@ -1285,17 +1472,14 @@ class Store:
         ws = {str(w).lower() for w in words}
         anchor = ({str(w).lower() for w in anchor_words}
                   if anchor_words is not None else ws)
-        rows = self.db.execute(
-            "SELECT thought,chain,outcome FROM somatic_markers "
-            "WHERE outcome<0 ORDER BY id DESC LIMIT 100").fetchall()
+        rows = self._marker_rows(negative=True)
         scored = []
         for r in rows:
-            chain = [str(w).lower() for w in
-                     json.loads(r["chain"] or "[]")]
+            chain = r["chain"]
             matched, score = self._marker_relevance(chain, ws, anchor)
             if score < 2.0:
                 continue
-            d = dict(r)
+            d = {**r, "chain": json.dumps(chain)}
             d["matched_words"] = matched
             d["relevance"] = round(score, 3)
             scored.append(d)
@@ -1599,7 +1783,9 @@ class Store:
         # vague majority and specific arrows (hunger
         # --causes-desire--> eat) never enter it.
         rows = self.db.execute(
-            f"SELECT a,rel,b,weight,evidence FROM relations "
+            f"SELECT a,rel,b,weight,evidence,previous_weight,"
+            f"previous_evidence,weakened_tick,history "
+            f"FROM relations "
             f"WHERE a IN ({q}) OR b IN ({q}) ORDER BY weight DESC "
             f"LIMIT ?", list(words) + list(words)
             + [max(limit * 60, 600)]).fetchall()
@@ -1622,7 +1808,7 @@ class Store:
                 ("conceptnet:", "wordnet:")) else 0
         from meaning import REL_SPECIFICITY
         ranked = sorted(
-            (dict(r) for r in rows),
+            (self._row_with_versions(r) for r in rows),
             key=lambda r: (-((r["a"] in core) + (r["b"] in core)),
                            -((r["a"] in ws) + (r["b"] in ws)),
                            tier(r),
@@ -1656,11 +1842,18 @@ class Store:
         # (conceptnet/wordnet evidence) may only drive a thought
         # when a lived episode holds both endpoints; lived and
         # asker-stated rows are corroborated by their evidence.
+        # Corroboration is one batched episode scan for the
+        # whole slate, not a LIKE scan per book row.
+        _book_pairs = [(r["a"], r["b"]) for r in out
+                       if str(r.get("evidence") or "").startswith(
+                           ("conceptnet:", "wordnet:"))]
+        _held = self._episode_pairs(_book_pairs) \
+            if _book_pairs else set()
         for r in out:
             ev = str(r.get("evidence") or "")
             if ev.startswith(("conceptnet:", "wordnet:")):
                 r["source"] = "book"
-                r["corroborated"] = self.episode_pair(r["a"], r["b"])
+                r["corroborated"] = (r["a"], r["b"]) in _held
             elif ev.startswith("request:"):
                 r["source"] = "request"; r["corroborated"] = True
             elif ev.startswith("intervention:"):
@@ -1684,12 +1877,14 @@ class Store:
         def build():
             q = ",".join("?" * len(words))
             rows = self.db.execute(
-                f"SELECT a,rel,b,weight,evidence FROM relations "
+                f"SELECT a,rel,b,weight,evidence,"
+                f"previous_weight,previous_evidence,"
+                f"weakened_tick,history FROM relations "
                 f"WHERE a IN ({q}) OR b IN ({q})",
                 words + words).fetchall()
-            return [dict(r) for r in rows]
-        return [dict(r) for r in self._cached_read(
-            ("typed_relations", tuple(words)), build, ttl=120)]
+            return [self._row_with_versions(r) for r in rows]
+        return self._copy_rows(self._cached_read(
+            ("typed_relations", tuple(words)), build, ttl=120))
 
     def relation_degrees(self, words):
         """Typed-relation count per word: which spelling of a
@@ -1742,7 +1937,7 @@ class Store:
 
     @_locked
     def add_intervention(self, action, outcome, worked=True,
-                         deliberate=True, prior=True):
+                         deliberate=True, prior=True, tick=None):
         """Directed causal edge from a deliberate act to its
         outcome: action-head --intervention--> outcome-head.
 
@@ -1756,8 +1951,13 @@ class Store:
         relations start at 1.0) and strengthens on repetition; a
         failed one is stored weak (0.4) and tagged failed, and a
         later failure decays an earlier success -- belief
-        revision, not erasure. Returns the created/updated
-        [{a, rel, b, weight}] with stored weights."""
+        revision, not erasure: the superseded strength, its
+        evidence and the tick are persisted on the row
+        (previous_weight/previous_evidence/weakened_tick plus
+        history) in the shape belief_versions reads. A first
+        failure has no earlier version and invents none.
+        Returns the created/updated [{a, rel, b, weight, ...}]
+        with stored weights and any recorded history."""
         if not (deliberate and prior):
             return []
         from meaning import _concepts, _head, FIELD_LEXICON
@@ -1785,29 +1985,57 @@ class Store:
         evidence = ("intervention:deliberate,prior" if worked
                     else "intervention:failed,deliberate,prior")
         created = []
+        _tick = self._belief_tick(tick)
         for a in action_heads:
             for b in outcome_heads:
                 if a == b or len(created) >= 4:
                     continue
                 for w in (a, b):
                     self.add_node(w, FIELD_LEXICON.get(w, "general"))
-                self.db.execute(
-                    "INSERT INTO relations(a,rel,b,weight,evidence) "
-                    "VALUES(?,'intervention',?,?,?) "
-                    "ON CONFLICT(a,rel,b) DO UPDATE SET "
-                    "weight=CASE WHEN excluded.evidence LIKE "
-                    "'intervention:failed%' THEN "
-                    "MAX(0.05, relations.weight*0.6) ELSE "
-                    "MAX(relations.weight, excluded.weight)+0.3 END, "
-                    "evidence=excluded.evidence",
-                    (a, b, weight, evidence))
-                stored = self.db.execute(
-                    "SELECT weight FROM relations WHERE a=? AND "
+                _old = self.db.execute(
+                    "SELECT weight, evidence, history "
+                    "FROM relations WHERE a=? AND "
                     "rel='intervention' AND b=?",
-                    (a, b)).fetchone()["weight"]
-                created.append({"a": a, "rel": "intervention",
-                                "b": b,
-                                "weight": round(stored, 3)})
+                    (a, b)).fetchone()
+                if _old is None:
+                    self.db.execute(
+                        "INSERT INTO relations"
+                        "(a,rel,b,weight,evidence) "
+                        "VALUES(?,'intervention',?,?,?)",
+                        (a, b, weight, evidence))
+                else:
+                    _new_w = (max(0.05, _old["weight"] * 0.6)
+                              if not worked else
+                              max(_old["weight"], weight) + 0.3)
+                    _reason = (
+                        "intervention failed after "
+                        f"{_old['evidence']}" if not worked
+                        else "intervention worked again after "
+                        f"{_old['evidence']}")
+                    self.db.execute(
+                        "UPDATE relations SET weight=?, "
+                        "evidence=?, previous_weight=?, "
+                        "previous_evidence=?, weakened_tick=?, "
+                        "history=? WHERE a=? AND "
+                        "rel='intervention' AND b=?",
+                        (_new_w, evidence, _old["weight"],
+                         _old["evidence"], _tick,
+                         self._append_history(
+                             _old["history"],
+                             self._version_entry(
+                                 _old["weight"],
+                                 _old["evidence"], _tick,
+                                 reason=_reason)),
+                         a, b))
+                stored = self.db.execute(
+                    "SELECT a, rel, b, weight, evidence, "
+                    "previous_weight, previous_evidence, "
+                    "weakened_tick, history FROM relations "
+                    "WHERE a=? AND rel='intervention' AND b=?",
+                    (a, b)).fetchone()
+                row = self._row_with_versions(stored)
+                row["weight"] = round(row["weight"], 3)
+                created.append(row)
         self.db.commit()
         return created
 
@@ -1823,11 +2051,13 @@ class Store:
             return []
         q = ",".join("?" * len(words))
         rows = self.db.execute(
-            f"SELECT a,rel,b,weight,evidence FROM relations "
+            f"SELECT a,rel,b,weight,evidence,previous_weight,"
+            f"previous_evidence,weakened_tick,history "
+            f"FROM relations "
             f"WHERE rel='intervention' AND (a IN ({q}) OR "
             f"b IN ({q})) ORDER BY weight DESC LIMIT ?",
             words + words + [limit]).fetchall()
-        return [dict(r) for r in rows]
+        return [self._row_with_versions(r) for r in rows]
 
     def contradicting_thoughts(self, chain, limit=3):
         """Recent thoughts that argue with this chain, for belief
@@ -1854,16 +2084,36 @@ class Store:
                 if x in chain_words:
                     opposite_of.setdefault(y, x)
         out, seen = [], set()
-        for r in self.db.execute(
-                "SELECT text, chain, score FROM thoughts "
-                "ORDER BY id DESC LIMIT 300"):
-            text = r["text"] or ""
-            norm = " ".join(text.lower().split())
+        # Parsed recent-300 cache, keyed on the newest thought
+        # id (thoughts are append-only here): a tick asked this
+        # once per repeated candidate plus once for belief
+        # revision, re-parsing 300 JSON chains and re-tokenising
+        # 300 texts every time. Same window, same verdicts; a
+        # newly saved thought moves the key and rebuilds.
+        _top = self.db.execute(
+            "SELECT MAX(id) m FROM thoughts").fetchone()
+        _ver = _top["m"] if _top else None
+        _cache = getattr(self, "_contra_cache", None)
+        if _cache and _cache[0] == _ver:
+            _recent = _cache[1]
+        else:
+            _recent = []
+            for r in self.db.execute(
+                    "SELECT text, chain, score FROM thoughts "
+                    "ORDER BY id DESC LIMIT 300"):
+                _text = r["text"] or ""
+                _recent.append((
+                    _text,
+                    " ".join(_text.lower().split()),
+                    [str(w).lower() for w in
+                     json.loads(r["chain"] or "[]")],
+                    _re.findall(r"[a-z][a-z-]*",
+                                _text.lower()),
+                    float(r["score"] or 0)))
+            self._contra_cache = (_ver, _recent)
+        for text, norm, t_chain, toks, _score in _recent:
             if norm in seen or text.startswith("Two beliefs compete"):
                 continue
-            t_chain = [str(w).lower() for w in
-                       json.loads(r["chain"] or "[]")]
-            toks = _re.findall(r"[a-z][a-z-]*", text.lower())
             shared = chain_words & (set(t_chain) | set(toks))
             why = None
             neg_at = [i for i, t in enumerate(toks)
@@ -1898,9 +2148,9 @@ class Store:
                            f"'{opposite_of[hit]}' in the chain")
             if why:
                 seen.add(norm)
-                out.append({"text": text, "chain": t_chain,
-                            "why": why,
-                            "score": float(r["score"] or 0)})
+                out.append({"text": text,
+                            "chain": list(t_chain),
+                            "why": why, "score": _score})
                 if len(out) >= limit:
                     break
         return out
@@ -1946,12 +2196,15 @@ class Store:
         from predict import STOP
         from seed import SEED
         deleted = 0
-        for w in STOP:
-            if w in SEED:
-                continue
-            row = self.db.execute(
-                "SELECT field, visits FROM nodes WHERE name=?",
-                (w,)).fetchone()
+        # one batch lookup, not a query per stopword: this runs
+        # on startup and inside every dream tick
+        _words = [w for w in STOP if w not in SEED]
+        _q = ",".join("?" * len(_words))
+        _rows = {r["name"]: r for r in self.db.execute(
+            f"SELECT name, field, visits FROM nodes "
+            f"WHERE name IN ({_q})", _words)} if _words else {}
+        for w in _words:
+            row = _rows.get(w)
             if not row or row["field"] == "coined":
                 continue
             if row["field"] in ("general", "world", "name",
@@ -2017,11 +2270,16 @@ class Store:
         # Prefilter on the pollution signal so corpus scale
         # (71k mostly-unvisited book nodes) costs one indexed
         # scan of visited/inflated rows, not a degree count
-        # for every leaf in the book.
+        # for every leaf in the book. Honest per-call budget:
+        # the most-inflated 600 candidates first (each may pay
+        # a degree count); a larger backlog converges over the
+        # next dreams instead of stalling one tick/startup.
         rows = self.db.execute(
             "SELECT name, field, visits, support, lived_support,"
             " source FROM nodes WHERE lived_support<=2 AND"
-            " (visits>=2 OR support>lived_support+2)").fetchall()
+            " (visits>=2 OR support>lived_support+2)"
+            " ORDER BY visits DESC, support DESC"
+            " LIMIT 600").fetchall()
         for r in rows:
             w = r["name"]
             if w in protected or " " in w:
@@ -2111,16 +2369,20 @@ class Store:
         if hit and time.time() - hit[0] < 600:
             rows = hit[1]
         else:
-            rows = [dict(r) for r in self.db.execute(
-                "SELECT a,rel,b,weight,evidence FROM relations "
+            rows = [self._row_with_versions(r)
+                    for r in self.db.execute(
+                "SELECT a,rel,b,weight,evidence,"
+                "previous_weight,previous_evidence,"
+                "weakened_tick,history FROM relations "
                 "WHERE rel=? AND (evidence LIKE 'conceptnet:%' OR "
                 "evidence LIKE 'wordnet:%') ORDER BY weight DESC "
                 "LIMIT 400", (rel,)).fetchall()]
             cache[rel] = (time.time(), rows)
         ex = set(exclude or [])
-        out = [dict(r) for r in rows
-               if r["a"] not in ex and r["b"] not in ex
-               and len(r["a"]) > 3 and len(r["b"]) > 3]
+        out = self._copy_rows(
+            [r for r in rows
+             if r["a"] not in ex and r["b"] not in ex
+               and len(r["a"]) > 3 and len(r["b"]) > 3])
         out.sort(key=lambda r: (hash((rel, r["a"])) % 997,
                                 -r["weight"]))
         # spread subjects
@@ -2235,23 +2497,107 @@ class Store:
         return d
 
     @_locked
-    def adjust_link(self, a, b, delta):
-        """Real learning: strengthen/weaken one link, floor at 0.01."""
+    def adjust_link(self, a, b, delta, evidence=None, tick=None,
+                    reason=None):
+        """Real learning: strengthen/weaken one link by exactly
+        delta (the old upsert applied a negative delta twice),
+        floor at 0.01. A deliberate revision of an existing
+        link persists the version it superseded --
+        previous_weight, the evidence/reason that moved it,
+        weakened_tick, and a capped history list -- in the
+        shape deep_mind.belief_versions reads, on both stored
+        directions. A brand-new link has no earlier version
+        and invents none. Routine co-activation (link()) is
+        not a revision and records no history. Returns the
+        a->b row with its versions, or None for a no-op."""
+        a, b = str(a).strip().lower(), str(b).strip().lower()
+        if not a or not b or a == b or not delta:
+            return None
+        _tick = self._belief_tick(tick)
+        _ev = str(evidence)[:240] if evidence else None
+        result = None
         for x, y in ((a, b), (b, a)):
-            self.db.execute(
-                "INSERT INTO edges(a,b,weight) VALUES(?,?,?) "
-                "ON CONFLICT(a,b) DO UPDATE SET "
-                "weight=MAX(0.01, weight+excluded.weight)",
-                (x, y, max(delta, 0.01) if delta > 0 else delta))
-            if delta < 0:
+            old = self.db.execute(
+                "SELECT weight, history FROM edges "
+                "WHERE a=? AND b=?", (x, y)).fetchone()
+            if old is None:
+                new_w = max(0.01, delta) if delta > 0 else 0.01
                 self.db.execute(
-                    "UPDATE edges SET weight=MAX(0.01,weight+?) "
-                    "WHERE a=? AND b=?", (delta, x, y))
+                    "INSERT INTO edges(a,b,weight) VALUES(?,?,?)",
+                    (x, y, new_w))
+                row = {"a": x, "b": y, "weight": new_w}
+            else:
+                new_w = max(0.01, old["weight"] + delta)
+                if new_w == old["weight"]:
+                    row = {"a": x, "b": y, "weight": new_w}
+                else:
+                    entry = self._version_entry(
+                        old["weight"], _ev, _tick,
+                        reason=reason or (
+                            "link weakened by deliberate "
+                            "adjustment" if delta < 0 else
+                            "link strengthened by deliberate "
+                            "adjustment"))
+                    self.db.execute(
+                        "UPDATE edges SET weight=?, "
+                        "previous_weight=?, "
+                        "previous_evidence=?, weakened_tick=?, "
+                        "history=? WHERE a=? AND b=?",
+                        (new_w, old["weight"], _ev, _tick,
+                         self._append_history(
+                             old["history"], entry), x, y))
+                    row = {"a": x, "b": y, "weight": new_w,
+                           "previous_weight": old["weight"],
+                           "weakened_tick": _tick}
+                    if _ev:
+                        row["previous_evidence"] = _ev
+                    row["history"] = json.loads(
+                        self._append_history(
+                            old["history"], entry))
+            if result is None:
+                result = row
         self.db.commit()
+        return result
 
     @_locked
-    def adjust_relation(self, a, rel, b, delta):
+    def adjust_relation(self, a, rel, b, delta, evidence=None,
+                        tick=None, reason=None):
+        """Strengthen/weaken one typed arrow by delta, floor
+        0.05, persisting the superseded version: previous
+        strength, the evidence that held it (the row's own
+        evidence column, which an adjustment does not rewrite),
+        weakened_tick and capped history -- belief_versions'
+        shape. The adjustment's own evidence/reason rides in
+        the history entry. Returns the updated row or None."""
+        old = self.db.execute(
+            "SELECT weight, evidence, history FROM relations "
+            "WHERE a=? AND rel=? AND b=?",
+            (a, rel, b)).fetchone()
+        if old is None or not delta:
+            return None
+        new_w = max(0.05, old["weight"] + delta)
+        if new_w == old["weight"]:
+            return {"a": a, "rel": rel, "b": b,
+                    "weight": new_w, "evidence": old["evidence"]}
+        _tick = self._belief_tick(tick)
+        entry = self._version_entry(
+            old["weight"], old["evidence"], _tick,
+            reason=reason or evidence or (
+                "relation weakened by deliberate adjustment"
+                if delta < 0 else
+                "relation strengthened by deliberate "
+                "adjustment"))
+        hist = self._append_history(old["history"], entry)
         self.db.execute(
-            "UPDATE relations SET weight=MAX(0.05,weight+?) "
-            "WHERE a=? AND rel=? AND b=?", (delta, a, rel, b))
+            "UPDATE relations SET weight=?, previous_weight=?, "
+            "previous_evidence=?, weakened_tick=?, history=? "
+            "WHERE a=? AND rel=? AND b=?",
+            (new_w, old["weight"], old["evidence"], _tick,
+             hist, a, rel, b))
         self.db.commit()
+        return {"a": a, "rel": rel, "b": b, "weight": new_w,
+                "evidence": old["evidence"],
+                "previous_weight": old["weight"],
+                "previous_evidence": old["evidence"],
+                "weakened_tick": _tick,
+                "history": json.loads(hist)}

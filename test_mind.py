@@ -5051,4 +5051,132 @@ finally:
      _per._base_remote, _per._known_stamp,
      _per._remote_floor) = _saved_per
 
+# --- slice H: belief versioning storage, think feelings,
+# evidence citations, language refusal shape, tick budget ---
+from store import Store as _StoreH
+from mind import Mind as _MindH
+from deep_mind import belief_versions as _bv_h
+_hs = _StoreH(tempfile.mktemp(suffix=".db"))
+_hs.add_node("trust", "feelings"); _hs.add_node("return", "life")
+_hs.link("trust", "return", 1.2)
+_adj = _hs.adjust_link("trust", "return", -0.5,
+                       evidence="rival: promises broken",
+                       tick=41, reason="belief revision")
+assert abs(_adj["weight"] - 0.7) < 1e-9, _adj  # delta once
+_nb = [n for n in _hs.neighbours("trust")
+       if n["name"] == "return"][0]
+assert _nb["previous_weight"] == 1.2 \
+    and _nb["weakened_tick"] == 41 \
+    and "promises" in _nb["previous_evidence"], _nb
+_vers_h = _bv_h({"a": "trust", "b": "return", **_nb})
+assert _vers_h and _vers_h[0]["strength"] == 1.2 \
+    and _vers_h[0]["tick"] == 41, _vers_h
+_hs.adjust_link("trust", "return", -0.2,
+                evidence="feedback failed", tick=42)
+_nb2 = [n for n in _hs.neighbours("trust")
+        if n["name"] == "return"][0]
+assert len(_nb2["history"]) == 2 \
+    and _nb2["previous_weight"] == 0.7, _nb2
+# unrevised rows keep their old shape, no invented history
+_hs.add_node("care", "feelings")
+_hs.link("trust", "care", 0.9)
+_care = [n for n in _hs.neighbours("trust")
+         if n["name"] == "care"][0]
+assert "history" not in _care \
+    and "previous_weight" not in _care, _care
+# relation adjustment + failed intervention keep the loser
+_hs.add_relations([("rain", "cause", "crops",
+                    "lived: rain helped crops")])
+_rel = _hs.adjust_relation("rain", "cause", "crops", -0.4,
+                           evidence="feedback failed", tick=43)
+assert _rel["previous_weight"] == 1.0 \
+    and _rel["previous_evidence"].startswith("lived:") \
+    and _rel["weakened_tick"] == 43, _rel
+_row_h = _hs.relations_for(["rain", "crops"])[0]
+assert _bv_h(_row_h)[0]["strength"] == 1.0, _row_h
+_hs.add_intervention("give samples", "customers return",
+                     worked=True, tick=44)
+_fail = _hs.add_intervention("give samples", "customers return",
+                             worked=False, tick=45)[0]
+assert _fail["previous_weight"] == 2.5 \
+    and _fail["previous_evidence"] == \
+    "intervention:deliberate,prior" \
+    and _fail["weakened_tick"] == 45 \
+    and abs(_fail["weight"] - 1.5) < 1e-9, _fail
+assert _bv_h(_hs.directed_edges(["samples"])[0])[0][
+    "strength"] == 2.5
+# migration: a pre-versioning DB/snapshot gains the columns,
+# rows intact, revisions record from then on
+import sqlite3 as _sq_h
+_oldp = tempfile.mktemp(suffix=".db")
+_dbh = _sq_h.connect(_oldp)
+_dbh.executescript(
+    "CREATE TABLE edges(a TEXT,b TEXT,weight REAL,"
+    "lived INTEGER,PRIMARY KEY(a,b));"
+    "CREATE TABLE relations(a TEXT,rel TEXT,b TEXT,"
+    "weight REAL,evidence TEXT,PRIMARY KEY(a,rel,b));"
+    "INSERT INTO edges VALUES('rain','crops',0.9,1);"
+    "INSERT INTO relations VALUES"
+    "('rain','cause','crops',1.0,'lived');")
+_dbh.commit(); _dbh.close()
+_old = _StoreH(_oldp)
+assert _old.edge_weight("rain", "crops")["weight"] == 0.9
+_old.adjust_link("rain", "crops", -0.3,
+                 evidence="old db revision", tick=7)
+assert _old.edge_weight("rain", "crops")[
+    "previous_weight"] == 0.9
+# think/wander + sibling surfaces carry composed feelings
+_hm = _MindH(_StoreH(tempfile.mktemp(suffix=".db")))
+_hm.offline = True
+_hm.observe("Rain helped the crops and the harvest grew "
+            "after the monsoon.", source="agent")
+for _surf in (_hm.wander(seed="rain"), _hm.build_new_link(),
+              _hm.sentence_dive_step(), _hm.own_thought()):
+    assert isinstance(_surf.get("feelings"), str) \
+        and _surf["feelings"], _surf
+# evidence cites searched material / episode companions the
+# text names; a foreign noun is never laundered into evidence
+_hm.store.link("rain", "monsoon", 1.4)
+_th_h = {"text": "Rain and crops, with harvest and monsoon "
+                 "nearby, zorblax aside.",
+         "chain": ["rain", "crops"],
+         "connection": ["rain", "crops"],
+         "evidence": "[lived] rain --cause--> crops"}
+_cited = _hm._cite_searched_material(
+    _th_h, {"episode": {"words": ["rain", "crops", "harvest"],
+                        "source": "agent",
+                        "text": "rain crops harvest"}})
+assert "episode companion harvest" in _cited["evidence"] \
+    and "searched beside rain: monsoon" in _cited["evidence"] \
+    and "zorblax" not in _cited["evidence"], _cited
+# Hindi ask via Mind: confidence 0.0 + groundedness verdict,
+# every task_engine ask-refusal key present
+_ref = _hm.ask_question("मुझे बताओ बारिश क्यों होती है")
+assert _ref["status"] == "low_confidence" \
+    and _ref["confidence"] == 0.0 \
+    and _ref["groundedness"]["abstain"] is True \
+    and _ref["groundedness"]["confidence"] == 0.0 \
+    and _ref["groundedness"]["belief_versions"] == [] \
+    and _ref["low_confidence_reason"] == _ref["mind_says"] \
+    and _ref["chain"] == [] and _ref["evidence"] == "", _ref
+# tick budget: a near-zero budget still answers from the
+# first wave/fallback and reports itself honestly
+_hm.tick_budget_s = 0.01
+_tick_h = _hm.tick()
+assert _tick_h["thought"] and _tick_h["over_budget"] \
+    and _tick_h["elapsed_s"] >= 0 \
+    and isinstance(_tick_h["feelings"], str), _tick_h
+# marker/contradiction caches invalidate on new life
+_hs.add_marker("customers trust samples", ["customers", "trust"],
+               "care", -1.0)
+_b1 = _hs.marker_bias(["customers", "trust"], need="care")
+_hs.add_marker("customers trust samples", ["customers", "trust"],
+               "care", -1.0)
+assert _hs.marker_bias(["customers", "trust"], need="care") \
+    != _b1 or _b1 != 0.0
+_hs.save_thought("t", "customers do not trust samples", 0.9,
+                 ["customers", "trust"])
+assert _hs.contradicting_thoughts(["customers", "trust"])
+print("slice H versioning/feelings/citation/refusal OK")
+
 print("ALL OK")
