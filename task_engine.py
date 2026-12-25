@@ -534,9 +534,120 @@ def _quoted_memory_ok(text, domain):
             return False
     return True
 
+# Mass/abstract nouns take no indefinite article: "sunlight
+# is a energy" and "body has leg" were live grammar defects
+# from one fixed frame per relation. Article choice is read
+# off the endpoint word itself (plural, mass, abstract
+# suffix, vowel sound), never off the question.
+_MASS_NOUN = {
+    "energy", "light", "heat", "water", "air", "food", "rain",
+    "snow", "weather", "music", "knowledge", "information",
+    "health", "happiness", "love", "time", "work", "sleep",
+    "rest", "electricity", "gravity", "photosynthesis",
+    "nourishment", "sustenance", "fitness", "yeast", "disease",
+    "sweat", "money", "traffic", "homework", "research",
+    "evidence", "advice", "furniture", "equipment", "software",
+    "hardware", "exercise", "fun", "pain", "death", "life",
+    "nature", "space", "sky", "earth", "blood", "milk",
+    "bread", "rice", "tea", "coffee", "sugar", "salt",
+    "oxygen", "hydrogen", "carbon", "iron", "gold", "wood",
+    "paper", "glass", "plastic", "oil", "gas", "fire",
+    "darkness", "silence", "peace", "freedom", "trust",
+    "care", "help", "support", "growth", "change", "power",
+    "strength", "speed", "pressure", "temperature", "weight"}
+_ABSTRACT_SUFFIX = ("ness", "tion", "sion", "ity", "ment",
+                    "ance", "ence", "ship", "ism", "sis",
+                    "ture", "dom", "hood")
+_THE_PLACE = {"sky", "universe", "earth", "world", "air",
+              "sea", "ocean", "ground", "sun", "moon"}
+
+def _is_plural(w):
+    return (len(w) > 3 and w.endswith("s")
+            and not w.endswith(("ss", "us", "is", "ws", "ics")))
+
+def _article(w):
+    """'a'/'an'/'' for a singular countable endpoint word."""
+    w = str(w or "").lower().strip()
+    head = w.split("-")[-1] if w else ""
+    if not w or _is_plural(w) or w in _MASS_NOUN \
+            or head in _MASS_NOUN \
+            or w.endswith(_ABSTRACT_SUFFIX):
+        return ""
+    if w[0] in "aeiou" or w.startswith(("hour", "honest")):
+        return "an"
+    return "a"
+
+def _with_article(w):
+    art = _article(w)
+    return f"{art} {w}" if art else str(w)
+
+def _gerund(w):
+    w = str(w or "").lower()
+    if w.endswith("ie"):
+        return w[:-2] + "ying"
+    if w.endswith("e") and not w.endswith(("ee", "ye", "oe")) \
+            and len(w) > 2:
+        return w[:-1] + "ing"
+    if len(w) >= 3 and w[-1] not in "aeiouwxy" \
+            and w[-2] in "aeiou" and w[-3] not in "aeiou":
+        return w + w[-1] + "ing"
+    return w + "ing"
+
+def _used_for_object(b):
+    """used-for object: an action reads as a gerund (muscle
+    is used for walking, machine for cooking), a thing or
+    process noun stays itself (leaf for photosynthesis,
+    food for energy)."""
+    from meaning import FIELD_LEXICON as _FL_U
+    w = str(b or "").lower()
+    if _is_plural(w) or w in _MASS_NOUN or w in _FL_U \
+            or w.endswith(_ABSTRACT_SUFFIX) or "-" in w:
+        return w
+    return _gerund(w)
+
 def _verbalise_arrow(a, rel, b):
     """An arrow in words derived from its own relation type, so
-    different evidence reads differently, not one frame."""
+    different evidence reads differently, not one frame.
+    Articles/gerunds come from the endpoint words: isa to a
+    mass noun is a kind of it (sunlight is a kind of energy),
+    has/desires take a/an for a countable part or object
+    (body has a leg, bee wants a flower)."""
+    a, b, rel = str(a), str(b), str(rel or "")
+    if rel in ("isa", "kind"):
+        if _article(b):
+            return f"{a} is {_with_article(b)}"
+        return f"{a} is a kind of {b}"
+    if rel in ("has", "has-part"):
+        tail = " as a part" if rel == "has-part" else ""
+        return f"{a} has {_with_article(b)}{tail}"
+    if rel in ("part", "part-of"):
+        return f"{a} is part of {_with_article(b)}"
+    if rel == "used-for":
+        return f"{a} is used for {_used_for_object(b)}"
+    if rel == "capable":
+        return f"{a} is capable of {_gerund(b)}"
+    if rel == "desires":
+        return f"{a} wants {_with_article(b)}"
+    if rel == "goal":
+        return f"{a} aims at {_with_article(b)}"
+    if rel == "causes-desire":
+        return f"{a} creates a want for {_with_article(b)}"
+    if rel == "location":
+        place = (f"the {b}" if b.lower() in _THE_PLACE
+                 else _with_article(b))
+        return f"{a} is found in {place}"
+    if rel == "manner":
+        return f"{a} follows {_with_article(b)} pattern"
+    if rel in ("subevent", "entails", "receives"):
+        verb = {"subevent": "includes", "entails": "brings",
+                "receives": "receives"}[rel]
+        return f"{a} {verb} {_with_article(b)}"
+    if rel in ("cause", "causes"):
+        return f"{a} leads to {_with_article(b)}"
+    if rel == "created-by":
+        return f"{b} makes {_with_article(a)}"
+    if rel == "near":
+        return f"{a} is near {_with_article(b)}"
     frame = _REL_VERB.get(rel, "{a} connects to {b}")
     return frame.format(a=a, b=b)
 
