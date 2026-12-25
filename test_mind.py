@@ -4836,5 +4836,98 @@ print("slice B negation/calibration/need/counterfactual OK",
       _r_b["new_idea"][:60], _r_eng_b["confidence"],
       _cf_b[0]["lever"], _cf_b[0]["outcome_delta"])
 
+# --- ask groundedness: relevance, confidence, belief history ---
+from deep_mind import (ask_confidence as _ask_conf,
+                       chain_groundedness as _chain_g,
+                       belief_versions as _belief_v)
+# a specific book arrow whose end reaches nothing asked about
+# abstains, however true the fact is alone
+_irrel = _ask_conf(
+    [{"a": "people", "rel": "has", "b": "names", "weight": 0.8,
+      "evidence": "conceptnet:has"}], ["people", "names"],
+    subject=["people"], target=["booster", "vaccine"])
+assert _irrel["abstain"] and _irrel["confidence"] <= 0.4, _irrel
+assert _irrel["source_mix"] == {"book-relation": 1}, _irrel
+# the same end beside the target's known company reaches it
+_reach = _ask_conf(
+    [{"a": "leaf", "rel": "used-for", "b": "photosynthesis",
+      "weight": 0.8, "evidence": "conceptnet:used-for"}],
+    ["leaf", "photosynthesis"], subject=["leaf"],
+    target=["sunlight"], target_neighbours=["photosynthesis"])
+assert not _reach["abstain"] and _reach["reaches_target"], _reach
+# lived above book, book capped, vague/discontinuous abstain,
+# confidence present (never None) on empty/unrecognised paths
+_lived_g = _ask_conf(
+    [{"a": "rain", "rel": "cause", "b": "crops", "weight": 1,
+      "evidence": "lived"}], ["rain", "crops"],
+    subject=["rain"], target=["crops"])
+_book_g = _ask_conf(
+    [{"a": "rain", "rel": "cause", "b": "crops", "weight": 1,
+      "evidence": "conceptnet:cause"}], ["rain", "crops"],
+    subject=["rain"], target=["crops"])
+assert _lived_g["confidence"] > _book_g["confidence"], \
+    (_lived_g, _book_g)
+assert _book_g["confidence"] <= 0.74, _book_g
+assert _ask_conf([], ["zorblax", "quindle"], subject=["zorblax"],
+                 target=["quindle"])["confidence"] == 0.1
+assert _ask_conf(recognised=False)["confidence"] == 0.0
+_vague_g = _ask_conf(
+    [{"a": "moon", "rel": "related", "b": "sky", "weight": 0.9,
+      "evidence": "conceptnet:related"}], ["moon", "sky"],
+    subject=["moon"], target=["sky"])
+assert _vague_g["abstain"] and _vague_g["confidence"] <= 0.35
+# evidence that does not contain both connection tokens cannot
+# carry a done answer
+_unfaith = _chain_g(
+    [{"a": "rain", "rel": "cause", "b": "crops",
+      "evidence": "lived"}], ["rain", "crops"],
+    subject=["rain"], target=["crops"],
+    evidence_text="rain fell over the fields")
+assert not _unfaith["evidence_faithful"] \
+    and _unfaith["abstain"], _unfaith
+# belief versioning: weakened link keeps its losing version
+# (old strength, evidence, tick) reachable, confidence drops,
+# and no history is invented for a row that carries none
+_weak_row = {"a": "trust", "rel": "cause", "b": "return",
+             "weight": 0.3, "evidence": "lived",
+             "previous_weight": 1.2,
+             "previous_evidence": "lived:promises kept",
+             "weakened_tick": 41}
+_vers = _belief_v(_weak_row)
+assert _vers and _vers[0]["strength"] == 1.2 \
+    and _vers[0]["tick"] == 41 \
+    and "promises" in _vers[0]["evidence"], _vers
+assert _belief_v({"a": "rain", "rel": "cause", "b": "crops"}) == []
+_weak_g = _ask_conf([_weak_row], ["trust", "return"],
+                    subject=["trust"], target=["return"])
+_strong_g = _ask_conf(
+    [{**_weak_row, "weight": 1.2,
+      "previous_weight": None}], ["trust", "return"],
+    subject=["trust"], target=["return"])
+assert _weak_g["belief_versions"] == _vers, _weak_g
+assert _weak_g["confidence"] < _strong_g["confidence"], \
+    (_weak_g, _strong_g)
+# skeletons/associations carry confidence on every path; a
+# field prior abstains and scores below lived structure
+_sk_g = idea_skeletons("get customers", ["customers"], _root,
+                       _assoc, [], _rels)
+assert all(s.get("confidence") is not None
+           and s["groundedness"].get("evidence")
+           and s["groundedness"].get("connection")
+           and all(c in s["groundedness"]["evidence"]
+                   or c.rstrip("s")
+                   in s["groundedness"]["evidence"]
+                   for c in s["groundedness"]["connection"])
+           for s in _sk_g), _sk_g
+_sk_cold_g = idea_skeletons("get customers", ["customers"],
+                            _root, _assoc, [], {})
+assert all(s["groundedness"]["abstain"] for s in _sk_cold_g
+           if s["structure_source"] in
+           ("field-prior", "structural-prior")), _sk_cold_g
+assert max(s["score"] for s in _sk_g) > \
+    max(s["score"] for s in _sk_cold_g), (_sk_g, _sk_cold_g)
+print("ask groundedness OK", _irrel["confidence"],
+      _lived_g["confidence"], _book_g["confidence"],
+      _weak_g["confidence"], _vers)
 
 print("ALL OK")
