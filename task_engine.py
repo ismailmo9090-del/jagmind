@@ -424,6 +424,24 @@ _GENERIC_DOMAIN = {"morning", "evening", "day", "days", "time",
                    "thing", "place", "week", "weeks", "year",
                    "life", "world", "part", "kind"}
 
+def _quoted_memory_ok(text, domain):
+    """A skeleton quoting a memory ("memory: <episode>") may
+    headline only when that quoted episode itself shares >=2
+    non-generic domain words; otherwise a foreign episode
+    rides in on one bridge word (phone carried a python
+    memory into a village-mandi idea)."""
+    import re as _re_m
+    for m in _re_m.finditer(
+            r"(?:memory|lived):\s*\"?([^\".;]+)"
+            r"|\"([^\"]+)\"", (text or "").lower()):
+        seg = m.group(1) or m.group(2) or ""
+        hits = [w for w in domain
+                if w not in _GENERIC_DOMAIN and _re_m.search(
+                    r"\b" + _re_m.escape(w) + r"s?\b", seg)]
+        if len(hits) < 2:
+            return False
+    return True
+
 def _verbalise_arrow(a, rel, b):
     """An arrow in words derived from its own relation type, so
     different evidence reads differently, not one frame."""
@@ -634,7 +652,8 @@ def _synthesise_idea(words, root, memories, evidence,
                 r"(?:\s+and\s+'[a-z][a-z\-]*')?", " ",
                 f"{sk.get('core_concept', '')}: "
                 f"{sk.get('mechanism', '')}")
-            return len(_domain_hits(sub)) >= 2
+            return len(_domain_hits(sub)) >= 2 and \
+                _quoted_memory_ok(sub, domain)
         best = next((sk for sk in skeletons or []
                      if _skel_ok(sk)), None)
         if len(picked) == 1 and best:
@@ -1593,7 +1612,7 @@ def think_task_fast(mind, agent, task, gateway=None):
             _src=str(_sk.get("structure_source") or "")
             _tier=max((_src_rank.get(p,0.5)
                        for p in _src.split("+")),default=0.5)
-            if len([w for w in _th if w not in _GENERIC_DOMAIN])>=2 and (_gh or _tier>=2):
+            if len([w for w in _th if w not in _GENERIC_DOMAIN])>=2 and (_gh or _tier>=2) and _quoted_memory_ok(_txt,_content):
                 _pool.append((_txt,3*len(_th)+min(2,len(_gh))
                               +2*_tier+_sk.get("score",0),
                               f"skeleton:{_sk['method']}:{_src}",
