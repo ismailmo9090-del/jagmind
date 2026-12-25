@@ -143,8 +143,8 @@ def _digest(mind, name, items, results):
     lead_words = list(dict.fromkeys(
         w for w in (lead_r.get("words") or words_of(items[lead_i]))
         if w))
-    lead_fresh = [w for w in (lead_r.get("learned_words") or [])
-                  if w]
+    lead_fresh = list(dict.fromkeys(
+        w for w in (lead_r.get("learned_words") or []) if w))
     known = [w for w in lead_words if w not in lead_fresh]
     # bridge: strongest existing neighbour of a known sensed
     # word that was not itself in the item
