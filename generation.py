@@ -1678,99 +1678,309 @@ class Generator:
 
     def _edge_clause(self, facts, edge, idx, total):
         """One route step as a clause built from its relation
-        type/direction, weight, lived/read status, field
-        crossing and position. Each qualifier is present only
-        when the fact behind it is salient, so two steps with
-        different evidence never share a skeleton."""
+        type/direction, weight band, lived/read status, field
+        crossing and its position in the route, endpoint
+        degree/visit contrast and recent fatigue. Qualifiers
+        are scored by how far each fact sits from neutral and
+        only the salient ones are kept, in salience order --
+        so a near-zero opening crossing into a hub and a thin
+        closing step between leaves share no skeleton, and
+        the same step re-weighted or re-positioned composes
+        a different clause."""
         x, y, w, lived = edge
         fields = facts["fields"]
         fx, fy = fields.get(x), fields.get(y)
+        degrees = facts.get("degrees") or {}
+        dx, dy = degrees.get(x) or 0, degrees.get(y) or 0
+        vx = (facts["nodes"].get(x) or {}).get("visits") or 0
+        vy = (facts["nodes"].get(y) or {}).get("visits") or 0
+        fat = max(self._fatigue(x), self._fatigue(y))
+        # (salience, qualifier): weight band is scored by
+        # distance from the even band, crossing by where in
+        # the route it falls, degree/visit contrast by ratio
         quals = []
-        if w < 0.35:
-            quals.append(f"only {w:.2f}")
-        elif w >= 1.4:
-            quals.append(f"firm at {w:.2f}")
+        if w < 0.05:
+            quals.append((0.95, f"only {w:.2f}, near zero"))
+        elif w < 0.2:
+            quals.append((0.8, f"only {w:.2f}"))
+        elif w < 0.35:
+            quals.append((0.62, f"{w:.2f}, thin"))
+        elif w < 0.8:
+            quals.append((0.3, f"{w:.2f}"))
+        elif w < 1.4:
+            quals.append((0.42, f"{w:.2f}, past even"))
+        elif w < 2.2:
+            quals.append((0.68, f"firm at {w:.2f}"))
         else:
-            quals.append(f"{w:.2f}")
+            quals.append((0.9, f"firm at {w:.2f}, saturated"))
         if fx and fy and fx != fy:
-            quals.append(f"{fx} giving way to {fy}")
+            frac = (idx + 1) / max(1, total)
+            if total > 2:
+                where = ("at the opening" if idx == 0
+                         else "at the close"
+                         if idx == total - 1
+                         else f"{frac:.0%} along")
+                quals.append((0.55 + 0.3 * abs(frac - 0.5),
+                              f"{fx} giving way to {fy} "
+                              f"{where}"))
+            else:
+                quals.append((0.55,
+                              f"{fx} giving way to {fy}"))
         if total > 2:
             if idx == 0:
-                quals.append("the opening step")
+                quals.append((0.5, "the opening step"))
             elif idx == total - 1:
-                quals.append("the closing step")
+                quals.append((0.5, "the closing step"))
             else:
-                quals.append(f"step {idx + 1} of {total}")
+                quals.append((0.34 + 0.05 * idx,
+                              f"step {idx + 1} of {total}"))
+        if max(dx, dy) >= 8 and max(dx, dy) >= 2 * max(1, min(dx, dy)):
+            hub, leaf = (x, y) if dx >= dy else (y, x)
+            quals.append((0.48 + 0.02 * min(12, abs(dx - dy)),
+                          f"{hub} a hub beside {leaf}"))
+        elif 0 < max(dx, dy) <= 2:
+            quals.append((0.44, "both ends nearly leaves"))
+        if max(vx, vy) >= 10 and max(vx, vy) >= 3 * max(1, min(vx, vy)):
+            seen, fresh = (x, y) if vx >= vy else (y, x)
+            quals.append((0.46,
+                          f"{seen} well visited, {fresh} not"))
+        if fat >= 7:
+            hot = x if self._fatigue(x) >= self._fatigue(y) else y
+            quals.append((0.34 + 0.03 * min(6, fat - 4),
+                          f"{hot} returning {fat} times lately"))
         rel = self._rel_between(facts, x, y)
         kind = "lived" if lived else "read-only"
+        # lived/read is a qualifier only when the route mixes
+        # the two or this step is read-only; an all-lived
+        # route says so once, in its own atom
+        mixed = 0.01 < facts.get("lived_frac", 0) < 0.99
         if rel and rel[0] in self._REL_VERB:
             verb = self._REL_VERB[rel[0]]
             subj, obj = (y, x) if rel[1] else (x, y)
             core = f"{subj} {verb} {obj}"
-            quals.insert(0, "lived" if lived else "read, not lived")
+            if mixed or not lived:
+                quals.append((0.58 if not lived else 0.4,
+                              "lived" if lived
+                              else "read, not lived"))
         elif fx and fy and fx != fy:
             core = f"{x}--{y} crosses {fx} into {fy}"
             quals = [q for q in quals
-                     if "giving way" not in q]
-            quals.insert(0, kind)
+                     if "giving way" not in q[1]]
+            if total > 1:
+                frac = (idx + 1) / total
+                quals.append((0.52,
+                              "opening crossing" if idx == 0
+                              else "closing crossing"
+                              if idx == total - 1
+                              else f"crossing {frac:.0%} along"))
+            if mixed or not lived:
+                quals.append((0.58 if not lived else 0.4, kind))
+        elif w < 0.05:
+            core = f"the {kind} {x}--{y} step is barely there"
+            quals = [q for q in quals if "near zero" not in q[1]]
+            quals.append((0.7, f"only {w:.2f}"))
         elif w < 0.35:
             core = f"the {kind} {x}--{y} step barely registers"
         elif w >= 1.4:
             core = f"the {kind} {x}--{y} step holds"
         elif total > 2 and idx == 0:
             core = f"the route opens {x}--{y}"
-            quals.insert(0, kind)
             quals = [q for q in quals
-                     if q != "the opening step"]
+                     if q[1] != "the opening step"]
+            if mixed or not lived:
+                quals.append((0.4, kind))
         elif total > 2 and idx == total - 1:
             core = f"the route closes {x}--{y}"
-            quals.insert(0, kind)
             quals = [q for q in quals
-                     if q != "the closing step"]
+                     if q[1] != "the closing step"]
+            if mixed or not lived:
+                quals.append((0.4, kind))
         else:
             core = f"{x}--{y}"
-            quals.insert(0, kind)
-        if quals:
-            core += " (" + ", ".join(quals) + ")"
+            if mixed or not lived:
+                quals.append((0.58 if not lived else 0.4, kind))
+        # keep the qualifiers the evidence makes salient:
+        # always the weight, plus any rival within reach of
+        # it; a flat step keeps one, an extreme step several
+        quals.sort(key=lambda q: -q[0])
+        keep = [q[1] for q in quals
+                if q[0] >= max(0.52, quals[0][0] - 0.28)][:2] \
+            if quals else []
+        if keep:
+            core += " (" + ", ".join(keep) + ")"
         return core
+
+    # How the candidate was produced and which need is
+    # driving decide which evidence is foreground: a walk
+    # traversed its steps in order, a blend merged fields, a
+    # seek is hunting the gap, play is drawn to what holds.
+    # These weights only re-rank atoms; every atom's wording
+    # still comes from its own fact, so the same chain under
+    # walk/play and blend/seek headlines different evidence
+    # in a different order -- structure follows provenance,
+    # not a per-method frame.
+    _METHOD_KIND = {
+        "walk": {"step": 0.2, "route": 0.14, "search": 0.05,
+                 "field": -0.07, "crossing": -0.02},
+        "wander": {"step": 0.18, "route": 0.12, "hub": 0.06,
+                   "field": -0.05},
+        "incubation": {"step": 0.14, "route": 0.1,
+                       "coherence": 0.08, "field": -0.04},
+        "blend": {"field": 0.26, "crossing": 0.2,
+                  "livedmix": 0.12, "asymmetry": 0.14,
+                  "step": -0.09, "route": -0.04},
+        "bisociation": {"field": 0.24, "crossing": 0.22,
+                        "asymmetry": 0.12, "step": -0.08},
+        "recombination": {"field": 0.18, "crossing": 0.14,
+                          "livedmix": 0.1, "step": -0.05},
+        "scene": {"field": 0.16, "episode": 0.1,
+                  "asymmetry": 0.1, "step": -0.05},
+        "imagine": {"field": 0.12, "hub": 0.1, "episode": 0.08,
+                    "asymmetry": 0.1, "step": -0.04},
+        "recall": {"episode": 0.12, "familiarity": 0.14,
+                   "livedmix": 0.1, "search": -0.06},
+        "social": {"episode": 0.1, "familiarity": 0.08,
+                   "livedmix": 0.06},
+        "inversion": {"search": 0.12, "coherence": 0.12,
+                      "crossing": 0.1, "fatigue": 0.06},
+        "constraint-relax": {"search": 0.1, "coherence": 0.1,
+                             "crossing": 0.08},
+    }
+    _NEED_KIND = {
+        "seek": {"search": 0.14, "coherence": 0.12,
+                 "crossing": 0.06},
+        "play": {"hub": 0.1, "field": 0.08, "fatigue": -0.08,
+                 "search": -0.05},
+        "safety": {"crossing": 0.12, "coherence": 0.08,
+                   "search": 0.06},
+        "care": {"livedmix": 0.12, "episode": 0.1,
+                 "familiarity": 0.06},
+        "calm": {"route": 0.08, "livedmix": 0.06,
+                 "fatigue": -0.05},
+        "rage": {"search": 0.08, "crossing": 0.06},
+        "grief": {"episode": 0.12, "familiarity": 0.08,
+                  "livedmix": 0.08},
+    }
+
+    def _modulate(self, ctx, atoms):
+        """Re-rank atoms by provenance (method) and drive
+        (need), scaled by each atom's own salience so a
+        strong fact still outranks a weak favoured one.
+        Polarity is evidence too: seek/safety foreground the
+        gap atoms, play/calm what already holds."""
+        mw = self._METHOD_KIND.get(ctx.get("method") or "", {})
+        nw = self._NEED_KIND.get(ctx.get("need") or "", {})
+        need = ctx.get("need")
+        out = []
+        for sal, pol, text, kind in atoms:
+            w = mw.get(kind, 0.0) + nw.get(kind, 0.0)
+            if need in ("seek", "safety", "rage") and pol < 0:
+                w += 0.07
+            elif need in ("play", "calm") and pol > 0:
+                w += 0.07
+            out.append((sal + w * (0.4 + sal), pol, text, kind))
+        return out
 
     def _atoms(self, ctx):
         """Salience-scored fact atoms for this moment.
-        Returns [(salience, polarity, text)]; polarity +1
-        supports the claim, -1 is the gap/risk in it."""
+        Returns [(salience, polarity, text, kind)]; polarity
+        +1 supports the claim, -1 is the gap/risk in it.
+        Salience is a continuous function of the measured
+        fact (weight deviation, degree ratio, fatigue count,
+        crossing position, lived transition point, coherence
+        gap), never a per-kind constant, so inclusion and
+        order move with the evidence."""
         facts, chain, path = ctx["facts"], ctx["chain"], ctx["path"]
         a, b, mid = ctx["a"], ctx["b"], ctx["mid"]
         fields = facts["fields"]
         atoms = []
         edges = facts["edges"]
-        weakest = facts["weakest"]
-        # route shape: a long route is itself a fact, a direct
-        # edge is a different claim from a four-step walk
+        weakest, strongest = facts["weakest"], facts["strongest"]
+        degrees = facts.get("degrees") or {}
+        # route shape: length, and whether the route the
+        # graph actually holds matches the chain that was
+        # proposed -- a shortcut, a detour and a chain with
+        # no route under its middle are different claims
         if path and len(path) >= 4:
             lived_n = sum(1 for e in edges if e[3])
-            atoms.append((0.34 + 0.05 * len(path), 0,
-                          " -> ".join(path)
+            atoms.append((0.3 + 0.05 * len(path)
+                          + 0.1 * abs(facts["lived_frac"] - 0.5),
+                          0, " -> ".join(path)
                           + f" ({lived_n} of {len(edges)} steps "
-                            f"lived)"))
+                            f"lived)", "route"))
         elif path and len(path) == 3:
-            atoms.append((0.4, 0,
-                          f"{a} reaches {b} only through {path[1]}"))
+            through = path[1]
+            atoms.append((0.38 + 0.04 * min(
+                              6, degrees.get(through) or 0),
+                          0, f"{a} reaches {b} only through "
+                             f"{through}", "route"))
+        if path and len(chain) > 2 and len(path) != len(chain):
+            if len(path) < len(chain):
+                atoms.append((0.44 + 0.06 * (len(chain) - len(path)),
+                              1, f"the route {a} to {b} is "
+                                 f"shorter than the chain "
+                                 f"through {mid}", "route"))
+            else:
+                atoms.append((0.44 + 0.05 * (len(path) - len(chain)),
+                              -1, f"reaching {b} from {a} takes "
+                                  f"{len(path) - 1} steps, past "
+                                  f"{mid} and further", "route"))
+        if not path and len(chain) > 2:
+            pos = chain.index(mid) if mid in chain else 1
+            fm = fields.get(mid, "general")
+            fa_, fb_ = fields.get(a), fields.get(b)
+            if fm not in (fa_, fb_):
+                shape = (f"{mid} ({fm}) sits between {a} and "
+                         f"{b} in the chain with no route "
+                         f"under it")
+            elif pos <= 1:
+                shape = (f"{mid} follows {a} in the chain, "
+                         f"but nothing carries it on to {b}")
+            else:
+                shape = (f"{mid} stands {pos} steps into the "
+                         f"chain toward {b}, unrouted")
+            atoms.append((0.5 + 0.05 * len(chain), -1, shape,
+                          "route"))
         # every route step, salience from how much it deviates:
         # the weakest and strongest steps carry the thought,
-        # middling steps stay silent unless the route is short
+        # middling steps stay silent unless the route is short.
+        # Position matters: a weak opening step strands the
+        # whole route, a weak closing step only the arrival.
         for idx, edge in enumerate(edges):
             w = edge[2]
-            sal = 0.25 + abs(w - 0.8)
+            sal = 0.22 + abs(w - 0.8)
             if weakest and edge is weakest:
-                sal += 0.55
-            if facts["strongest"] and edge is facts["strongest"] \
-                    and len(edges) > 1:
-                sal += 0.3
+                sal += 0.5 + 0.12 * (1 - idx / max(1, len(edges)))
+            if strongest and edge is strongest and len(edges) > 1:
+                sal += 0.26 + 0.1 * (idx / max(1, len(edges)))
+            if edge[3] != (edges[idx - 1][3] if idx else edge[3]):
+                sal += 0.14  # lived/read transition step
             pol = -1 if (weakest and edge is weakest
                          and w < 0.8) else 1
             atoms.append((sal, pol,
                           self._edge_clause(facts, edge, idx,
-                                            len(edges))))
+                                            len(edges)), "step"))
+        # weight spread and its direction: a route that firms
+        # up toward b argues differently from one that fades
+        if len(edges) >= 2 and weakest and strongest \
+                and strongest[2] - weakest[2] >= 0.45:
+            wi = edges.index(weakest)
+            si = edges.index(strongest)
+            spread = strongest[2] - weakest[2]
+            if wi < si:
+                text = (f"the route firms from {weakest[0]}--"
+                        f"{weakest[1]} at {weakest[2]:.2f} to "
+                        f"{strongest[0]}--{strongest[1]} at "
+                        f"{strongest[2]:.2f}")
+                pol = 1
+            else:
+                text = (f"the route fades from {strongest[0]}--"
+                        f"{strongest[1]} at {strongest[2]:.2f} "
+                        f"to {weakest[0]}--{weakest[1]} at "
+                        f"{weakest[2]:.2f}")
+                pol = -1
+            atoms.append((0.4 + 0.22 * min(1.5, spread), pol,
+                          text, "route"))
         if not path and (ctx.get("gap")
                          or not (ctx.get("episode_atom")
                                  or ctx.get("skeleton")
@@ -1779,7 +1989,8 @@ class Generator:
             atoms.extend(self._search_atoms(ctx))
         # field structure of the whole chain, grouped as it
         # actually falls: one group, two groups and a scatter
-        # are three different constructions
+        # are three different constructions; salience grows
+        # with how much of the chain the grouping explains
         groups = {}
         for w_ in chain:
             groups.setdefault(fields.get(w_, "general"),
@@ -1787,151 +1998,332 @@ class Generator:
         if len(groups) == 1:
             only = next(iter(groups))
             if only != "general" and len(chain) > 2:
-                atoms.append((0.42, 1,
+                atoms.append((0.36 + 0.05 * len(chain), 1,
                               ", ".join(chain[:-1])
                               + f" and {chain[-1]} all sit in "
-                                f"{only}"))
-        elif len(groups) >= 3 or (len(groups) == 2
-                                  and len(chain) >= 4):
+                                f"{only}", "field"))
+        elif len(groups) >= 2:
             parts = [f"{f}: {', '.join(ws)}"
                      for f, ws in groups.items()
                      if f != "general"]
-            if len(parts) >= 2:
-                atoms.append((0.38 + 0.12 * len(parts), 0,
-                              "; ".join(parts)))
-        if len(facts["crossings"]) > 1:
-            node, ff, tf = facts["crossings"][0]
-            atoms.append((0.62, -1,
-                          f"{len(facts['crossings'])} field "
-                          f"crossings, the first at {node} "
-                          f"where {ff} turns into {tf}"))
-        # lived/read mix, only when it is lopsided enough to
-        # be the honest headline of the evidence
+            if len(parts) >= 2 and (len(groups) >= 3
+                                    or len(chain) >= 4):
+                atoms.append((0.34 + 0.11 * len(parts)
+                              + 0.03 * len(chain), 0,
+                              "; ".join(parts), "field"))
+            elif len(parts) == 2:
+                (f1, w1), (f2, w2) = list(groups.items())[:2]
+                atoms.append((0.4 + 0.05 * abs(len(w1) - len(w2)),
+                              0, f"{', '.join(w1)} in {f1} "
+                                 f"against {', '.join(w2)} "
+                                 f"in {f2}", "field"))
+        # crossings: count, and where the first/last falls --
+        # an opening crossing colours everything after it, a
+        # closing one only the arrival
+        crossings = facts["crossings"]
+        if crossings and edges:
+            node, ff, tf = crossings[0]
+            at = next((i for i, e in enumerate(edges)
+                       if e[0] == node), 0)
+            frac = (at + 1) / len(edges)
+            if len(crossings) > 1:
+                last = crossings[-1]
+                atoms.append((0.52 + 0.09 * len(crossings), -1,
+                              f"{len(crossings)} field crossings "
+                              f"from {node} ({ff} into {tf}) "
+                              f"to {last[0]} ({last[1]} into "
+                              f"{last[2]})", "crossing"))
+            elif len(edges) > 1:
+                where = ("right at the opening" if at == 0
+                         else "only at the close"
+                         if at == len(edges) - 1
+                         else f"{frac:.0%} along the route")
+                atoms.append((0.48 + 0.24 * abs(frac - 0.5), -1,
+                              f"one crossing, {where}: {ff} "
+                              f"turns into {tf} at {node}",
+                              "crossing"))
+        # lived/read mix: all, none, and -- the case that
+        # used to be silent -- where along the route the
+        # grounding runs out or arrives
         if edges and facts["lived_frac"] >= 0.99 and len(edges) > 1:
-            atoms.append((0.5, 1,
+            atoms.append((0.42 + 0.05 * len(edges), 1,
                           f"all {len(edges)} steps are lived, "
-                          f"none merely read"))
+                          f"none merely read", "livedmix"))
         elif edges and facts["lived_frac"] <= 0.01:
-            atoms.append((0.66, -1,
+            atoms.append((0.58 + 0.04 * len(edges), -1,
                           f"no step from {a} to {b} is lived; "
-                          f"the whole route is read"))
-        # familiarity extreme of one endpoint / weakest node:
-        # the most extreme single fact, never a pair of them
+                          f"the whole route is read", "livedmix"))
+        elif len(edges) >= 2:
+            trans = [i for i in range(1, len(edges))
+                     if edges[i][3] != edges[i - 1][3]]
+            lived_n = sum(1 for e in edges if e[3])
+            if len(trans) == 1:
+                i = trans[0]
+                if edges[i - 1][3]:
+                    text = (f"lived as far as {edges[i][0]}, "
+                            f"read-only from there to {b} "
+                            f"({lived_n} of {len(edges)} steps)")
+                    pol = -1
+                else:
+                    text = (f"read-only until {edges[i][0]}, "
+                            f"lived from there into {b} "
+                            f"({lived_n} of {len(edges)} steps)")
+                    pol = 1
+                atoms.append((0.5 + 0.16 * abs(
+                                  i / len(edges) - 0.5) * 2,
+                              pol, text, "livedmix"))
+            elif trans:
+                atoms.append((0.46 + 0.06 * len(trans), -1,
+                              f"lived and read steps alternate "
+                              f"{len(trans)} times between {a} "
+                              f"and {b}", "livedmix"))
+        # familiarity gradient of the endpoints and weakest
+        # node: salience from the visit count itself, shape
+        # from its band; the most extreme one headlines
         _fam = []
         for w_ in dict.fromkeys([a, b, ctx.get("weak") or mid]):
             st = facts["nodes"].get(w_) or {}
             visits = st.get("visits") or 0
             lived_sup = st.get("lived_support") or 0
             if visits == 0 and not lived_sup:
-                _fam.append((0.42, -1,
+                _fam.append((0.44, -1,
                              f"{w_} ({fields.get(w_, 'general')}) "
-                             f"is unvisited ground"))
+                             f"is unvisited ground",
+                             "familiarity"))
             elif visits >= 25:
                 extra = (f", {lived_sup} lived supports"
                          if lived_sup else "")
-                _fam.append((0.44, 1,
+                _fam.append((0.4 + 0.004 * min(60, visits), 1,
                              f"{w_} is well-trodden ground "
-                             f"({visits} visits{extra})"))
+                             f"({visits} visits{extra})",
+                             "familiarity"))
+            elif visits <= 3 and lived_sup:
+                _fam.append((0.38 + 0.05 * lived_sup, 1,
+                             f"{w_} has {lived_sup} lived "
+                             f"supports behind only {visits} "
+                             f"visits", "familiarity"))
         if _fam:
             atoms.append(max(_fam, key=lambda t: t[0]))
-        # hub/leaf shape of the endpoints, and whether a chain
-        # word keeps returning in recent material: state facts
-        # that differ between two otherwise identical routes
-        degrees = facts.get("degrees") or {}
+        # endpoint asymmetry: degree and visit contrast
+        # between the two ends the claim joins
+        da, db = degrees.get(a) or 0, degrees.get(b) or 0
+        va = (facts["nodes"].get(a) or {}).get("visits") or 0
+        vb = (facts["nodes"].get(b) or {}).get("visits") or 0
+        if max(da, db) >= 6 and max(da, db) >= 2.5 * max(1, min(da, db)):
+            hub, leaf = (a, b) if da >= db else (b, a)
+            atoms.append((0.42 + 0.03 * min(14, abs(da - db)), 0,
+                          f"{hub} carries {max(da, db)} "
+                          f"neighbours against {leaf}'s "
+                          f"{min(da, db)}", "asymmetry"))
+        elif max(va, vb) >= 12 and max(va, vb) >= 3 * max(1, min(va, vb)):
+            seen, fresh = (a, b) if va >= vb else (b, a)
+            atoms.append((0.44 + 0.004 * min(60, abs(va - vb)), 0,
+                          f"{seen} has {max(va, vb)} visits "
+                          f"behind it, {fresh} only "
+                          f"{min(va, vb)}", "asymmetry"))
+        # hub/leaf shape, both ends scored: a hub facing a
+        # leaf is the asymmetry atom above; a lone extreme
+        # headlines with salience from its degree band
+        _hub = []
         for w_ in dict.fromkeys([a, b]):
             deg = degrees.get(w_) or 0
             if deg >= 14:
-                atoms.append((0.46, 0,
-                              f"{w_} is a hub here "
-                              f"({deg} neighbours)"))
-                break
-            if 0 < deg <= 2:
-                atoms.append((0.46, -1,
-                              f"{w_} is nearly a leaf "
-                              f"({deg} neighbours)"))
-                break
-        for w_ in chain:
-            returns = self._fatigue(w_)
-            if returns >= 3:
-                atoms.append((0.5, -1,
-                              f"{w_} keeps returning "
-                              f"({returns} recent thoughts)"))
-                break
-        # coherence against groundedness, when they disagree
+                _hub.append((0.4 + 0.012 * min(30, deg), 0,
+                             f"{w_} is a hub here "
+                             f"({deg} neighbours)", "hub"))
+            elif deg == 0:
+                _hub.append((0.52, -1,
+                             f"{w_} has no neighbours at all",
+                             "hub"))
+            elif deg <= 2:
+                _hub.append((0.5 - 0.04 * deg, -1,
+                             f"{w_} is nearly a leaf "
+                             f"({deg} neighbours)", "hub"))
+        if _hub:
+            atoms.append(max(_hub, key=lambda t: t[0]))
+        # fatigue: the most-returned chain word, from two
+        # returns up, salience and shape from the count and
+        # from whether it is an endpoint or the middle
+        _fat = [(self._fatigue(w_), w_) for w_ in chain]
+        _fat = [(n, w_) for n, w_ in _fat if n >= 3]
+        if _fat:
+            returns, w_ = max(_fat)
+            where = ("at the start" if w_ == a
+                     else "at the end" if w_ == b
+                     else "in the middle")
+            atoms.append((0.3 + 0.05 * min(6, returns), -1,
+                          f"{w_} keeps returning {where} "
+                          f"({returns} recent thoughts)",
+                          "fatigue"))
+        # coherence against groundedness: salience is the
+        # gap itself, shape its size band and direction
         coh, ground = ctx.get("coherence"), ctx.get("groundedness")
-        if coh is not None and ground is not None \
-                and abs(coh - ground) >= 0.25 \
-                and (ground > 0.05 or coh < 0.6):
-            atoms.append((0.47, -1 if ground < coh else 1,
-                          f"coherence {coh:.2f} against "
-                          f"groundedness {ground:.2f}"))
+        if coh is not None and ground is not None:
+            gap = coh - ground
+            if abs(gap) >= 0.14 and (ground > 0.05 or coh < 0.6):
+                if gap >= 0.4:
+                    text = (f"coherence {coh:.2f} runs far "
+                            f"ahead of groundedness "
+                            f"{ground:.2f}")
+                elif gap > 0:
+                    text = (f"coherence {coh:.2f} against "
+                            f"groundedness {ground:.2f}")
+                elif gap <= -0.4:
+                    text = (f"groundedness {ground:.2f} "
+                            f"outruns coherence {coh:.2f} "
+                            f"by a wide margin")
+                else:
+                    text = (f"groundedness {ground:.2f} "
+                            f"against coherence {coh:.2f}")
+                atoms.append((0.34 + 0.55 * abs(gap),
+                              -1 if gap > 0 else 1, text,
+                              "coherence"))
         ep = ctx.get("episode_atom")
         if ep:
-            atoms.append(ep)
+            atoms.append(ep if len(ep) == 4
+                         else (ep[0], ep[1], ep[2], "episode"))
         for atom in ctx.get("extra_atoms") or []:
-            atoms.append(atom)
-        return atoms
+            atoms.append(atom if len(atom) == 4
+                         else (atom[0], atom[1], atom[2], "extra"))
+        return self._modulate(ctx, atoms)
 
     def _search_atoms(self, ctx):
         """Honest absence as separate search facts, each with
         its own salience: which endpoints, how much
-        neighbourhood was scanned, what the two sides share,
-        and the closest route that does exist. Which of them
-        headline, and in what order, follows the search
-        result -- never a canned no-path sentence."""
+        neighbourhood was scanned on each side and how
+        lopsided that scan is, what the two sides share, and
+        the closest route that does exist with its weight
+        band. Clause shape follows the counts' bands (none /
+        one / a few / many, balanced or one-sided), the
+        endpoints' degree, visits and fatigue -- a scan that
+        found nothing on either side is a different sentence
+        from a wide scan on one side and a leaf on the
+        other, never one canned no-path frame."""
         a, b = ctx["a"], ctx["b"]
         search = ctx.get("search") or {}
         na, nb = search.get("neighbours_a"), search.get("neighbours_b")
         common = search.get("common") or []
         closest = search.get("closest_path")
-        fields = ctx["facts"]["fields"]
+        facts = ctx["facts"]
+        fields = facts["fields"]
         fa, fb = fields.get(a, "general"), fields.get(b, "general")
+        degrees = facts.get("degrees") or {}
         atoms = []
+
+        def _band(n):
+            return (0 if n == 0 else 1 if n == 1
+                    else 2 if n <= 3 else 3)
+
         if na is not None and nb is not None:
-            _sal = 0.94 if not common and not closest \
-                else 0.7 + 0.02 * abs(na - nb)
-            atoms.append((_sal, -1,
-                          f"{a}: {na} neighbours scanned; "
-                          f"{b}: {nb}"))
-        if common:
-            verb = "neighbours" if len(common[:3]) == 1 \
-                else "neighbour"
-            atoms.append((0.95, 1,
-                          f"{', '.join(common[:3])} {verb} "
-                          f"both {a} and {b}"))
-        elif na is not None and not closest:
-            if fa == fb:
-                atoms.append((0.9, -1,
-                              f"even inside {fa}, the two "
-                              f"neighbourhoods overlap nowhere"))
+            ba, bb = _band(na), _band(nb)
+            skew = abs(na - nb)
+            sal = (0.66 + 0.05 * max(ba, bb)
+                   + 0.03 * min(6, skew)
+                   + (0.12 if not common and not closest else 0))
+            if na == 0 and nb == 0:
+                text = (f"neither {a} nor {b} has a scanned "
+                        f"neighbour to start from")
+            elif na == 0 or nb == 0:
+                empty, other, n_other = ((a, b, nb) if na == 0
+                                         else (b, a, na))
+                text = (f"{empty} scans empty while {other} "
+                        f"shows {n_other} neighbours")
+            elif na == nb:
+                text = (f"{a} and {b} scan {na} neighbours "
+                        f"each, evenly matched")
+            elif skew >= 3:
+                wide, narrow = (a, b) if na > nb else (b, a)
+                text = (f"the scan is one-sided: "
+                        f"{max(na, nb)} neighbours around "
+                        f"{wide}, {min(na, nb)} around {narrow}")
+            elif ba != bb:
+                text = (f"{a}: {na} neighbours scanned; "
+                        f"{b}: {nb}, a thinner side")
             else:
-                atoms.append((0.9, -1,
-                              f"the {fa} and {fb} "
-                              f"neighbourhoods overlap nowhere"))
+                text = (f"{a}: {na} neighbours scanned; "
+                        f"{b}: {nb}")
+            atoms.append((sal, -1, text, "search"))
+        if common:
+            shown = common[:3]
+            verb = "neighbours" if len(shown) == 1 else "neighbour"
+            extra = (f", {len(common) - 3} more besides"
+                     if len(common) > 3 else "")
+            atoms.append((0.8 + 0.07 * min(4, len(common)), 1,
+                          f"{', '.join(shown)} {verb} "
+                          f"both {a} and {b}{extra}", "search"))
+        elif na is not None and not closest:
+            # overlap absence, shaped by field relation and
+            # by how much was actually scanned to find none
+            scanned = (na or 0) + (nb or 0)
+            sal = 0.62 + 0.04 * min(8, scanned)
+            if fa == fb:
+                text = (f"even inside {fa}, the two "
+                        f"neighbourhoods overlap nowhere")
+                if scanned >= 6:
+                    text += f" across {scanned} scanned"
+            else:
+                text = (f"the {fa} and {fb} "
+                        f"neighbourhoods overlap nowhere")
+                if scanned <= 2:
+                    text += ", on a thin scan"
+            atoms.append((sal, -1, text, "search"))
         if closest and len(closest) == 2:
             try:
                 _e = self.store.edge_weight(a, b) \
                     or self.store.edge_weight(b, a) or {}
             except Exception:
                 _e = {}
-            atoms.append((0.92, 0,
+            wgt = _e.get("weight") or 0
+            lived = bool(_e.get("lived"))
+            if wgt < 0.2:
+                tail = "and even that step barely registers"
+            elif wgt >= 1.4:
+                tail = ("firm, yet nothing around it grounds "
+                        "the claim")
+            elif lived:
+                tail = "but nothing around it grounds the claim"
+            else:
+                tail = "read-only, with nothing lived around it"
+            atoms.append((0.78 + 0.18 * abs(wgt - 0.8), 0,
                           f"a direct {a}--{b} step exists "
-                          f"at {_e.get('weight') or 0:.2f} "
-                          f"({'lived' if _e.get('lived') else 'read-only'}), "
-                          f"but nothing around it grounds "
-                          f"the claim"))
+                          f"at {wgt:.2f} "
+                          f"({'lived' if lived else 'read-only'}), "
+                          f"{tail}", "search"))
         elif closest and len(closest) > 2:
-            atoms.append((0.85, 0,
+            atoms.append((0.72 + 0.05 * len(closest), 0,
                           "nearest route: "
-                          + " -> ".join(closest)))
+                          + " -> ".join(closest)
+                          + f" ({len(closest) - 1} steps)",
+                          "search"))
         elif not common:
-            atoms.append((0.82, -1,
-                          f"no route within three steps "
-                          f"joins {a} to {b}"))
+            # no route: shape from endpoint degree/fatigue --
+            # a hub with no route is a stronger absence than
+            # a leaf with none
+            da, db = degrees.get(a) or 0, degrees.get(b) or 0
+            fat = max(self._fatigue(a), self._fatigue(b))
+            sal = 0.74 + 0.01 * min(16, max(da, db)) + 0.03 * min(4, fat)
+            if max(da, db) >= 10:
+                hub = a if da >= db else b
+                other = b if hub == a else a
+                text = (f"no route within three steps joins "
+                        f"{a} to {b}, though {hub} is a hub "
+                        f"and {other} its missing spoke")
+            elif fat >= 3:
+                hot = a if self._fatigue(a) >= self._fatigue(b) else b
+                text = (f"for all {hot}'s returning, no route "
+                        f"within three steps joins {a} to {b}")
+            elif fa == fb:
+                text = (f"inside {fa} itself, no route within "
+                        f"three steps joins {a} to {b}")
+            else:
+                text = (f"no route within three steps "
+                        f"joins {a} to {b}")
+            atoms.append((sal, -1, text, "search"))
         if fa != fb and na is None:
-            atoms.append((0.75, -1,
+            atoms.append((0.68, -1,
                           f"{a} sits in {fa}, {b} in {fb}, "
-                          f"with nothing joining them yet"))
+                          f"with nothing joining them yet",
+                          "search"))
         return atoms
 
     @staticmethod
@@ -1952,10 +2344,10 @@ class Generator:
             elif is_q or len(text) > 95 or len(out) > 150:
                 out += ". " + text[0].upper() + text[1:]
             elif prev_pol is not None and pol != prev_pol \
-                    and pol < 0:
+                    and pol < 0 and ", but " not in text:
                 out += ", but " + text
             elif prev_pol is not None and pol != prev_pol \
-                    and prev_pol < 0:
+                    and prev_pol < 0 and ", yet " not in text:
                 out += ", yet " + text
             else:
                 out += "; " + text
@@ -2033,6 +2425,12 @@ class Generator:
                     q = (f"what carries {a} past {x} to {y} "
                          f"when that step registers only "
                          f"{weak_w:.2f}")
+                if weak_w < 0.05:
+                    q += ", a step that is barely there"
+                elif weak_w >= 1.4:
+                    q += ", firm as that step is"
+                elif not weakest[3] and facts["lived_frac"] > 0.01:
+                    q += ", on a read-only step"
                 gaps.append((0.55 + max(0.0, 0.8 - weak_w), q))
             if ctx.get("person"):
                 p = ctx["person"]
@@ -2110,22 +2508,72 @@ class Generator:
                         f"exchanges behind trust "
                         f"{p.get('trust', 0.5):.2f}", False)
             if path and len(path) > 2 and weakest:
+                if weak_w < 0.05:
+                    return (-1,
+                            f"{weak} at only {weak_w:.2f} is "
+                            f"nearly no step at all between "
+                            f"{a} and {b}", False)
+                if weakest[0] == a:
+                    return (-1,
+                            f"the route out of {a} hangs on "
+                            f"{weak} at {weak_w:.2f}; lose it "
+                            f"and {b} is unreachable", False)
+                if weak == b:
+                    return (-1,
+                            f"arrival at {b} hangs on the "
+                            f"last step, {weakest[0]}--{b} "
+                            f"at {weak_w:.2f}", False)
+                if 0.01 < facts["lived_frac"] < 0.99:
+                    return (-1,
+                            f"without {weak} at {weak_w:.2f} "
+                            f"the lived and read halves of "
+                            f"the {a}--{b} route separate",
+                            False)
                 return (-1,
                         f"without {weak} at {weak_w:.2f}, "
                         f"{a} and {b} separate", False)
             if path and len(path) == 2:
                 fa = facts["fields"].get(a)
                 fb = facts["fields"].get(b)
+                lived = weakest[3] if weakest else False
                 if fa and fb and fa != fb:
+                    if weak_w < 0.05:
+                        return (-1,
+                                f"{a} ({fa}) to {b} ({fb}) "
+                                f"rests on a single crossing "
+                                f"at only {weak_w:.2f}, barely "
+                                f"there", False)
+                    if weak_w >= 1.0:
+                        return (-1,
+                                f"even firm at {weak_w:.2f}, "
+                                f"the {fa} to {fb} crossing "
+                                f"from {a} to {b} stands "
+                                f"alone", False)
+                    if not lived:
+                        return (-1,
+                                f"{a} ({fa}) to {b} ({fb}) "
+                                f"rests on one read-only "
+                                f"crossing at {weak_w:.2f}",
+                                False)
                     return (-1,
                             f"{a} ({fa}) to {b} ({fb}) rests "
                             f"on this single crossing at "
                             f"{weak_w:.2f}", False)
+                if weak_w >= 1.4:
+                    return (-1,
+                            f"one saturated step at "
+                            f"{weak_w:.2f} is still the "
+                            f"whole {a}--{b} claim", False)
                 if weak_w >= 1.0:
                     return (-1,
                             f"one firm step at {weak_w:.2f} "
                             f"is still the whole {a}--{b} "
                             f"claim", False)
+                if weak_w < 0.2:
+                    return (-1,
+                            f"the thin {a}--{b} step at "
+                            f"{weak_w:.2f} carries the whole "
+                            f"claim on its own", False)
                 return (-1,
                         f"the {a}--{b} step at {weak_w:.2f} "
                         f"is the entire claim; nothing stands "
@@ -2151,7 +2599,7 @@ class Generator:
                 steps = (steps[:at]
                          + [f"test {weakest[1]} "
                             f"({weak_w:.2f})"]
-                         + steps[at:])
+                         + steps[at + 1:])
             seq = " then ".join(steps)
             need_word = ctx.get("need_word")
             if weakest and weak_w >= 0.85:
@@ -2166,6 +2614,12 @@ class Generator:
                 else:
                     tail = (f"thinnest step {weak_w:.2f}; "
                             f"stop where {b} fails to answer")
+            elif weakest and weak == b:
+                tail = (f"the arrival step is the thin one "
+                        f"at {weak_w:.2f}; watch {b} itself")
+            elif 0.01 < facts["lived_frac"] < 0.99:
+                tail = (f"stop where the lived steps give "
+                        f"out before {b}")
             else:
                 tail = (f"stop where {b} fails to answer"
                         if not need_word else
@@ -2176,6 +2630,23 @@ class Generator:
             if not path:
                 fa = facts["fields"].get(a)
                 fb = facts["fields"].get(b)
+                fm = facts["fields"].get(mid)
+                degrees = facts.get("degrees") or {}
+                da, db = degrees.get(a) or 0, degrees.get(b) or 0
+                if fm and fm not in (fa, fb):
+                    return (-1,
+                            f"{mid} ({fm}) would be the "
+                            f"mirror's hinge between {a} "
+                            f"and {b} if a route joined "
+                            f"them; none does", False)
+                if max(da, db) >= 10 and \
+                        max(da, db) >= 3 * max(1, min(da, db)):
+                    hub = a if da >= db else b
+                    return (-1,
+                            f"{b} would mirror {a} if the "
+                            f"hub {hub} reached across; "
+                            f"within three steps it does "
+                            f"not", False)
                 where = (f"inside {fa}" if fa == fb
                          else f"across {fa} and {fb}")
                 return (-1,
@@ -2253,6 +2724,14 @@ class Generator:
             return (f"what besides the direct {a}--{b} "
                     f"step would ground joining them")
         if common:
+            if len(common) >= 3:
+                return (f"which of {', '.join(common[:3])} "
+                        f"actually joins {a} to {b}, and "
+                        f"which only stand near both")
+            if len(common) == 2:
+                return (f"does {common[0]} or {common[1]} "
+                        f"join {a} to {b}, or do both only "
+                        f"stand near them")
             return (f"does {common[0]} join {a} to {b}, or "
                     f"only stand near both")
         if closest and len(closest) > 2:
@@ -2261,6 +2740,20 @@ class Generator:
                     f"moment confirm first")
         x = ctx.get("material_word") or weak
         if x and x not in (a, b):
+            if self._fatigue(x) >= 3 and \
+                    "fatigue" not in (ctx.get("_chosen_kinds")
+                                      or []):
+                return (f"{x} keeps returning beside {a}; "
+                        f"what would it have to do for {b} "
+                        f"to come within reach")
+            deg = ctx.get("material_degree") or 0
+            if deg >= 14:
+                return (f"among {x}'s {deg} neighbours, "
+                        f"which one reaches from {a} "
+                        f"toward {b}")
+            if ctx.get("material_near") == b:
+                return (f"what would {x} have to do beside "
+                        f"{b} for {a} to come within reach")
             return (f"what would {x} have to do beside {a} "
                     f"for {b} to come within reach")
         return f"what lived moment could put {a} and {b} together"
@@ -2373,25 +2866,80 @@ class Generator:
 
     def _compose(self, ctx):
         """Assemble body atoms by salience, guarantee both
-        endpoints are named, append the form's final move."""
+        endpoints are named, append the form's final move.
+        How many atoms headline is itself evidence-driven:
+        a third atom joins when it stands close to the
+        second, when the route is long enough to need its
+        shape told, when coherence and groundedness disagree
+        enough that the disagreement is part of the thought,
+        or when the lived/read mix is transitional -- a
+        thin, settled claim stays at two clauses."""
         avoid = ctx.get("avoid") or set()
         def _rank(atom):
-            sal, _pol, text = atom
+            sal, _pol, text, _kind = atom
             if avoid:
                 toks = set(re.findall(r"[a-z]+", text.lower()))
                 if toks:
                     sal -= 0.45 * len(toks & avoid) / len(toks)
             return -sal
         atoms = sorted(self._atoms(ctx), key=_rank)
-        chosen, seen_text = [], set()
-        for sal, pol, text in atoms:
+        # de-duplicate identical texts, keep salience order;
+        # also drop a second atom of the same kind when it
+        # merely restates the first kind's fact at lower
+        # salience, unless it is a route step (steps are the
+        # sequence itself)
+        # kind families: a field grouping and its crossing,
+        # a hub label and the degree asymmetry behind it,
+        # are one fact told twice -- only the stronger
+        # telling headlines
+        _family = {"crossing": "field", "hub": "asymmetry"}
+        ranked, seen_text, seen_kind = [], set(), set()
+        for sal, pol, text, kind in atoms:
             if text in seen_text:
                 continue
+            fam = _family.get(kind, kind)
+            if fam in seen_kind and kind not in ("step", "extra"):
+                continue
             seen_text.add(text)
-            chosen.append((pol, text, False))
-            if len(chosen) >= 2:
-                break
+            seen_kind.add(fam)
+            ranked.append((sal, pol, text, kind))
+        budget = 2
+        if len(ranked) >= 3:
+            second, third = ranked[1][0], ranked[2][0]
+            facts = ctx["facts"]
+            coh, ground = (ctx.get("coherence"),
+                           ctx.get("groundedness"))
+            gap = (abs(coh - ground)
+                   if coh is not None and ground is not None
+                   else 0.0)
+            mixed = 0.01 < facts.get("lived_frac", 0) < 0.99
+            long_route = len(ctx.get("path") or []) >= 4
+            if third >= 0.94 * second and third >= 0.6:
+                budget = 3
+            elif long_route and third >= 0.76 * second \
+                    and third >= 0.42:
+                budget = 3
+            elif gap >= 0.25 and third >= 0.78 * second \
+                    and third >= 0.42:
+                budget = 3
+            elif mixed and third >= 0.82 * second \
+                    and third >= 0.45:
+                budget = 3
+            elif not ctx.get("path") and third >= 0.84 * second \
+                    and third >= 0.5:
+                # an absence with several measured sides
+                # (scan, overlap, material) tells them all
+                budget = 3
+        chosen = [(pol, text, False)
+                  for _sal, pol, text, _kind in ranked[:budget]]
         body = " ".join(t for _p, t, _q in chosen).lower()
+        if len(chosen) > 2 and any(
+                e.lower() not in body
+                for e in (ctx["a"], ctx["b"])):
+            # the endpoint fact will take the third slot;
+            # five clauses is a report, not a thought
+            chosen.pop()
+            body = " ".join(t for _p, t, _q in chosen).lower()
         for endpoint in (ctx["a"], ctx["b"]):
             if endpoint.lower() not in body:
                 # name the missing endpoint with its own fact:
@@ -2409,17 +2957,27 @@ class Generator:
                     field = ctx["facts"]["fields"].get(
                         endpoint, "general")
                     visits = st.get("visits") or 0
-                    chosen.append((0,
-                                   f"{endpoint} ({field}, "
-                                   f"{visits} visit{'s' if visits != 1 else ''})", False))
+                    deg = (ctx["facts"].get("degrees") or {}
+                           ).get(endpoint) or 0
+                    if deg >= 10:
+                        note = f"{endpoint} ({field}, a hub of {deg})"
+                    elif visits:
+                        note = (f"{endpoint} ({field}, "
+                                f"{visits} visit"
+                                f"{'s' if visits != 1 else ''})")
+                    else:
+                        note = f"{endpoint} ({field}, unvisited)"
+                    chosen.append((0, note, False))
                 body += " " + endpoint.lower()
+        ctx["_chosen_kinds"] = [kind for _s, _p, _t, kind
+                               in ranked[:budget]]
         chosen.append(self._final_move(ctx))
         return self._join_clauses(chosen)
 
     def compose_gap(self, chain, form="question", silent=False,
                     episode=None, material=(), neighbour_rows=(),
                     coherence=None, groundedness=None,
-                    allow=(), avoid=()):
+                    allow=(), avoid=(), method=None, need=None):
         """Fallback/silent thought composed from the gap's own
         specifics: the fresh material near the chain and how
         it is actually attached (episode companion vs graph
@@ -2490,50 +3048,149 @@ class Generator:
                          + " and ".join(others))
             else:
                 text += f" -- {x} was in that moment"
-            extra.append((0.92, 1, text))
+            extra.append((0.84 + 0.05 * len(others), 1, text, "episode"))
         elif x in nb_a or x in nb_b:
             near = a if x in nb_a else b
+            far = b if near == a else a
             row = (nb_a.get(x) or nb_b.get(x) or {})
             wgt = row.get("weight") or 0.0
             lived = bool(row.get("lived"))
             fx = (self.store.node(x) or {}).get("field",
                                                 "general")
             fnear = facts["fields"].get(near, "general")
+            novelty = row.get("novelty")
+            support = row.get("support") or 0
+            visits = row.get("visits") or 0
+            try:
+                deg_x = (self.store.degrees([x]) or {}).get(x) or 0
+            except Exception:
+                deg_x = 0
+            fat_x = self._fatigue(x)
+            # every dimension of the attachment is scored by
+            # its deviation from neutral; the strongest names
+            # the core, rivals within reach ride as
+            # qualifiers in salience order. A field-crossing
+            # firm lived hub and a same-field thin read leaf
+            # therefore compose different clauses, and the
+            # same pair re-weighted composes a different one.
+            dims = []
             if fx != fnear:
-                attach_core = (f"{x} ({fx}) beside {near} "
-                               f"({fnear}) at {wgt:.2f}"
-                               + (", lived" if lived
-                                  else ", read-only"))
-            elif lived and (row.get("novelty") or 0) >= 0.7:
-                attach_core = (f"{x} (novelty "
-                               f"{row.get('novelty'):.2f}) "
-                               f"beside {near} at {wgt:.2f}, "
-                               f"lived")
-            elif lived and (row.get("support") or 0) >= 3:
-                attach_core = (f"{x}--{near} at {wgt:.2f}, "
-                               f"support {row.get('support')}")
-            elif lived and (row.get("visits") or 0) >= 2:
-                attach_core = (f"{x}--{near} at {wgt:.2f}, "
-                               f"{row.get('visits')} visits "
-                               f"behind {x}")
-            elif lived and (row.get("novelty") or 1) < 0.3:
-                attach_core = (f"{x}--{near} ({wgt:.2f}, "
-                               f"settled and lived)")
-            elif lived and wgt >= 1.0:
-                attach_core = (f"the {x}--{near} step is "
-                               f"firm at {wgt:.2f}")
-            elif lived and not (self.store.node(x) or {}).get("visits"):
-                attach_core = (f"{x} (unvisited) beside "
-                               f"{near} at {wgt:.2f}, lived")
-            elif lived:
-                attach_core = (f"{x} and {near} have met "
-                               f"at {wgt:.2f}")
+                dims.append((0.72, "field"))
+            if wgt < 0.05:
+                dims.append((0.9, "nearzero"))
+            elif wgt < 0.2:
+                dims.append((0.74, "thin"))
+            elif wgt >= 2.2:
+                dims.append((0.86, "saturated"))
+            elif wgt >= 1.4:
+                dims.append((0.7, "firm"))
+            elif wgt >= 1.0:
+                dims.append((0.52, "past-even"))
+            if not lived:
+                dims.append((0.68, "read"))
+            if novelty is not None and novelty >= 0.7:
+                dims.append((0.5 + novelty / 2, "novel"))
+            elif novelty is not None and novelty < 0.3 and lived:
+                dims.append((0.56, "settled"))
+            if support >= 3:
+                dims.append((0.5 + 0.05 * min(8, support),
+                             "support"))
+            if visits >= 8:
+                dims.append((0.48 + 0.01 * min(30, visits),
+                             "visits"))
+            elif visits == 0 and lived:
+                dims.append((0.6, "unvisited"))
+            if deg_x >= 14:
+                dims.append((0.52 + 0.01 * min(24, deg_x), "hub"))
+            elif 0 < deg_x <= 2:
+                dims.append((0.58, "leaf"))
+            if fat_x >= 5:
+                dims.append((0.36 + 0.04 * min(5, fat_x), "fatigue"))
+            dims.sort(key=lambda d: -d[0])
+            lead = dims[0][1] if dims else "met"
+            side = "at the start" if near == a else "at the end"
+            if lead == "field":
+                core = (f"{x} ({fx}) beside {near} ({fnear}) "
+                        f"at {wgt:.2f}")
+            elif lead == "nearzero":
+                core = (f"{x} barely touches {near} "
+                        f"at only {wgt:.2f}")
+            elif lead in ("firm", "saturated"):
+                core = f"the {x}--{near} step is firm at {wgt:.2f}"
+            elif lead == "read":
+                core = (f"{x} is read beside {near} "
+                        f"at {wgt:.2f}, never lived")
+            elif lead == "novel":
+                core = (f"{x} (novelty {novelty:.2f}) beside "
+                        f"{near} at {wgt:.2f}")
+            elif lead == "support":
+                core = (f"{x}--{near} at {wgt:.2f}, "
+                        f"support {support}")
+            elif lead == "visits":
+                core = (f"{x}--{near} at {wgt:.2f}, "
+                        f"{visits} visits behind {x}")
+            elif lead == "unvisited":
+                core = (f"{x} (unvisited) beside {near} "
+                        f"at {wgt:.2f}")
+            elif lead == "hub":
+                core = (f"{x}, a hub of {deg_x}, beside {near} "
+                        f"at {wgt:.2f}")
+            elif lead == "leaf":
+                core = (f"{x} (nearly a leaf) beside {near} "
+                        f"at {wgt:.2f}")
+            elif lead == "fatigue":
+                core = (f"{x} returns beside {near} "
+                        f"at {wgt:.2f}")
+            elif lead == "settled":
+                core = f"{x}--{near} ({wgt:.2f}, settled)"
+            elif lead == "thin":
+                core = (f"the {x}--{near} step is thin "
+                        f"at {wgt:.2f}")
             else:
-                attach_core = (f"{x} is read beside {near} "
-                               f"at {wgt:.2f}, never lived")
-            extra.append((0.9, 1, attach_core))
+                core = f"{x} and {near} have met at {wgt:.2f}"
+            quals = []
+            for score, dim in dims[1:]:
+                if score < max(0.5, dims[0][0] - 0.3):
+                    continue
+                if dim == "field":
+                    quals.append(f"{fx} against {fnear}")
+                elif dim == "read":
+                    quals.append("read-only")
+                elif dim == "novel":
+                    quals.append(f"novelty {novelty:.2f}")
+                elif dim == "settled":
+                    quals.append("settled")
+                elif dim == "support":
+                    quals.append(f"support {support}")
+                elif dim == "visits":
+                    quals.append(f"{visits} visits behind {x}")
+                elif dim == "unvisited":
+                    quals.append("unvisited")
+                elif dim == "hub":
+                    quals.append(f"{deg_x} neighbours")
+                elif dim == "leaf":
+                    quals.append("nearly a leaf")
+                elif dim == "fatigue":
+                    quals.append(f"returning {fat_x} times")
+                elif dim in ("firm", "saturated", "past-even"):
+                    quals.append("firm" if dim != "past-even"
+                                 else "past even")
+                elif dim in ("thin", "nearzero"):
+                    quals.append("thin")
+            if lived and lead != "read" and "read-only" not in quals:
+                # lived is stated when it is not already the
+                # core's implication and a qualifier slot is
+                # free; a bare met-core always states it
+                if lead in ("met", "field", "novel", "unvisited") \
+                        or len(quals) < 2:
+                    quals.append("lived")
+            if near == b and len(chain) > 2:
+                quals.append(side)
+            attach_core = core + (", " + ", ".join(quals[:2])
+                                  if quals else "")
+            sal = 0.66 + 0.3 * (dims[0][0] if dims else 0.4)
+            extra.append((sal, 1, attach_core, "extra"))
             # is the material attached to the far endpoint?
-            far = b if near == a else a
             try:
                 far_edge = self.store.edge_weight(x, far) \
                     or self.store.edge_weight(far, x)
@@ -2543,34 +3200,78 @@ class Generator:
                                "lived" if far_edge.get("lived")
                                else "read")
             if not far_edge:
-                try:
-                    deg = (self.store.degrees([x]) or {}).get(x)
-                except Exception:
-                    deg = None
+                deg = deg_x or None
                 ffar = (self.store.node(far) or {}).get(
                     "field", "general")
-                if ffar != fx:
+                if ffar != fx and deg and deg >= 8:
+                    attach = (f"{x} ({fx}) has {deg} neighbours "
+                              f"and {far} ({ffar}) is none "
+                              f"of them")
+                    sal2 = 0.86
+                elif ffar != fx:
                     attach = (f"{far} ({ffar}) has no step "
                               f"to {x} ({fx})")
+                    sal2 = 0.8
                 elif deg and deg >= 8:
                     attach = (f"{x} has {deg} neighbours "
                               f"and {far} is none of them")
+                    sal2 = 0.82
                 elif deg:
                     attach = (f"{far} is not among {x}'s "
                               f"{deg} neighbours")
+                    sal2 = 0.72 + 0.02 * deg
                 else:
                     attach = f"{x} reaches {near} but not {far}"
-                extra.append((0.88, -1, attach))
+                    sal2 = 0.76
+                extra.append((sal2, -1, attach, "extra"))
             elif not far_edge.get("lived"):
-                extra.append((0.8, -1,
-                              f"{x}--{far} is read-only at "
-                              f"{far_edge.get('weight') or 0:.2f}"))
+                fw = far_edge.get("weight") or 0
+                if fw >= 1.0:
+                    attach = (f"{x}--{far} is firm at {fw:.2f} "
+                              f"yet only read")
+                elif fw < 0.2:
+                    attach = (f"{x}--{far} is read-only and "
+                              f"thin at {fw:.2f}")
+                else:
+                    attach = (f"{x}--{far} is read-only at "
+                              f"{fw:.2f}")
+                extra.append((0.68 + 0.2 * abs(fw - 0.8), -1,
+                              attach, "extra"))
+            else:
+                fw = far_edge.get("weight") or 0
+                if fw >= 1.0:
+                    extra.append((0.7, 1,
+                                  f"{x} also reaches {far} "
+                                  f"firmly at {fw:.2f}, lived",
+                                  "extra"))
+                elif fw < 0.2:
+                    extra.append((0.74, -1,
+                                  f"{x} reaches {far} only "
+                                  f"thinly, {fw:.2f} lived",
+                                  "extra"))
         elif x != mid:
             fx = (self.store.node(x) or {}).get("field",
                                                 "general")
-            extra.append((0.85, 0,
-                          f"{x} ({fx}) is the nearest fresh "
-                          f"material to {a} and {b}"))
+            try:
+                deg_x = (self.store.degrees([x]) or {}).get(x) or 0
+            except Exception:
+                deg_x = 0
+            fat_x = self._fatigue(x)
+            if deg_x >= 14:
+                text = (f"{x} ({fx}), a hub of {deg_x}, is the "
+                        f"nearest fresh material to {a} and {b}")
+            elif fat_x >= 2:
+                text = (f"{x} ({fx}) keeps returning near {a} "
+                        f"and {b} ({fat_x} recent thoughts)")
+            elif fx not in (facts["fields"].get(a),
+                            facts["fields"].get(b)):
+                text = (f"{x} ({fx}) is fresh material from "
+                        f"outside both {a} and {b}")
+            else:
+                text = (f"{x} ({fx}) is the nearest fresh "
+                        f"material to {a} and {b}")
+            extra.append((0.74 + 0.01 * min(16, deg_x)
+                          + 0.03 * min(4, fat_x), 0, text, "extra"))
         ctx = {"chain": chain, "path": path, "a": a, "b": b,
                "mid": mid, "form": form, "facts": facts,
                "weak": (facts["weakest"][1]
@@ -2593,6 +3294,7 @@ class Generator:
                           "common": common,
                           "closest_path": closest},
                "extra_atoms": extra, "gap": True,
+               "method": method, "need": need,
                "avoid": set(avoid or ())}
         if silent:
             ctx["path"] = None
