@@ -886,6 +886,17 @@ class Mind:
             phases.append("ENRICH")
             broadcast=self.workspace.broadcast()
             bias=dict(self.method_bias())
+            # feelings steer method selection in proportion to
+            # each deficit (homeostasis.steering): a pressing
+            # need bids for the mode that serves it on every
+            # tick, not only when its activity won the bid --
+            # the flat activity-match bonus below alone meant
+            # a care deficit of .05 and one of .55 steered
+            # social simulation identically, and repeat
+            # suppression buried it either way.
+            for _m,_w in self.homeo.steering()[
+                    "method_bias"].items():
+                bias[_m]=bias.get(_m,0)+_w
             # method fatigue + activity match + skeleton exploration:
             # without this recall/imagine win every tick on groundedness
             _recent=[x.get("method") for x in self.metrics[-15:]]

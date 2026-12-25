@@ -2389,6 +2389,27 @@ assert {"recall", "social", "imagine"} <= (_gmethods | _smethods)
 print("gap phases/forms/methods OK", sorted(_gforms),
       sorted(_gmethods | _smethods))
 
+# feelings steering is monotonic: each deficit bids for the
+# mode that serves it, harder as the deficit deepens (care
+# -> social simulation first of all, not only skeletons)
+from homeostasis import Homeostasis as _HomeoSteer
+for _need, _mode in (("care", "social"), ("play", "imagine"),
+                     ("safety", "recall"), ("grief", "recall"),
+                     ("seek", "blend"), ("rage", "walk")):
+    _biases = []
+    for _v in (0.5, 0.35, 0.2, 0.05):
+        _h = _HomeoSteer()
+        _h.v[_need] = min(_v, _h.BASE[_need])
+        _biases.append(
+            _h.steering()["method_bias"].get(_mode, 0.0))
+    assert _biases == sorted(_biases) \
+        and _biases[-1] > _biases[0], (_need, _mode, _biases)
+_hcare = _HomeoSteer()
+_hcare.v["care"] = 0.0
+_care_bias = _hcare.steering()["method_bias"]
+assert _care_bias["social"] == max(_care_bias.values()), _care_bias
+print("feelings steering monotonic OK", _care_bias)
+
 # deliberate + prior feedback earns a directed intervention edge;
 # non-deliberate feedback, and deliberate-but-not-prior, earn none
 _g2 = _gap_mind()

@@ -164,16 +164,31 @@ class Homeostasis:
                  "calm":{"nature":.2,"life":.15},
                  "rage":{"business":.15,"sport":.15},
                  "grief":{"life":.25,"feelings":.2}}
-    _METHOD_BIAS={"safety":{"inversion":.5,"constraint-relax":.2,
+    # Each deficit first favours the generation mode that
+    # actually serves it (care -> simulating a known person,
+    # play -> imagining a scene, safety/calm/grief ->
+    # recalling lived episodes, seek -> blending routes,
+    # rage -> walking the graph), scaled by the deficit
+    # itself in steering(); the skeleton tilts are secondary.
+    # Without the serving mode here a pressing care deficit
+    # steered only bisociation/inversion -- feelings pushed
+    # thinking AWAY from the social simulation that could
+    # answer them, however deep the deficit ran.
+    _METHOD_BIAS={"safety":{"recall":.55,"inversion":.5,
+                            "constraint-relax":.2,
                             "bisociation":-.25,"recombination":-.15},
-                  "calm":{"inversion":.25,"bisociation":-.1},
-                  "play":{"bisociation":.45,"recombination":.35,
-                          "inversion":-.2},
-                  "seek":{"bisociation":.4,"recombination":.25,
-                          "inversion":-.15},
-                  "care":{"bisociation":.2,"inversion":.1},
-                  "rage":{"constraint-relax":.3,"inversion":.2},
-                  "grief":{"inversion":.2,"bisociation":-.1}}
+                  "calm":{"recall":.5,"inversion":.25,
+                          "bisociation":-.1},
+                  "play":{"imagine":.7,"bisociation":.45,
+                          "recombination":.35,"inversion":-.2},
+                  "seek":{"blend":.5,"bisociation":.4,
+                          "recombination":.25,"inversion":-.15},
+                  "care":{"social":.9,"bisociation":.2,
+                          "inversion":.1},
+                  "rage":{"walk":.5,"constraint-relax":.3,
+                          "inversion":.2},
+                  "grief":{"recall":.6,"inversion":.2,
+                           "bisociation":-.1}}
     def steering(self):
         d=self.deficits()
         field={}; method={}

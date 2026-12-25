@@ -212,7 +212,18 @@ _COMPOSITION_WORDS = frozenset(
     # competition composer's own meta-vocabulary: claims
     # passing through shared concepts, links weakening, a
     # shared chain word -- structure words, not topics
-    "pass passes link links share shares word words".split())
+    "pass passes link links share shares word words "
+    # inflections agree() actually emits for plural subjects
+    # and measured comparisons (cross/holds/times/lands/
+    # pulls/firms were missing while crosses/holding/pull
+    # were listed, so a thought whose route crossed fields
+    # or whose material kept returning failed the gate on
+    # the composer's own grammar -- whichever method's
+    # wording happened to avoid those verbs won the tick,
+    # whatever the deficits steered toward)
+    "cross hold holds times land lands pulls firms least "
+    "shorter longer stronger direction directions outside "
+    "scene scenes".split())
 
 
 def content_nouns(text):
@@ -222,7 +233,9 @@ def content_nouns(text):
     episode's own tokens by the caller, not exempted here."""
     out = []
     for w in re.findall(r"[a-z]+", str(text or "").lower()):
-        if w in _STOP or w in _COMPOSITION_WORDS:
+        # a lone letter is a possessive fragment ("route's"
+        # -> s), never a topic a thought could smuggle in
+        if len(w) < 2 or w in _STOP or w in _COMPOSITION_WORDS:
             continue
         if is_concept(w) and w not in out:
             out.append(w)
@@ -1469,7 +1482,7 @@ class Generator:
         return {"kind": "recall", "method": "recall", "chain": chain,
                 "episode": e, "feeling_tag": feeling}
 
-    def _social_cand(self, broadcast, need):
+    def _social_cand(self, broadcast, need, exclude=()):
         people = self._people()
         if not people:
             return None
@@ -1481,24 +1494,55 @@ class Generator:
         fn = getattr(self.store, "person_episodes", None)
         if fn:
             try:
-                eps = fn(p["name"], 3)
+                eps = fn(p["name"], 8)
             except Exception:
                 eps = []
-        words = []
-        for e in eps:
-            words += [w for w in (e.get("words") or [])
-                      if self.store.node(w)]
-        chain = list(dict.fromkeys(
-            words[:3] + ["trust", "care"]))[:5]
+        if exclude:
+            eps = [e for e in eps
+                   if str(e.get("text", ""))[:60] not in exclude]
         # the person themselves may stay (socially lived);
         # other headline names in their episodes may not
         allow = re.findall(r"[a-z]+",
                            str(p.get("name") or "").lower())
-        chain = [w for w in self._clean_chain(chain, allow)
-                 if self.store.node(w)
-                 and w not in _NON_ENGLISH_STRONG] or ["people"]
-        return {"kind": "social", "method": "social", "chain": chain,
-                "person": p, "episode": eps[0] if eps else None}
+        # Simulate from ONE lived moment with this person,
+        # chosen like recall chooses: touching the pressing
+        # need's words counts for it, material just used
+        # counts against it. The old candidate concatenated
+        # the same newest episodes in the same order every
+        # tick, so its chain never changed; once any method
+        # emitted overlapping material, repeat suppression
+        # scored that one chain at zero forever and no fresh
+        # social material was ever generated to recover --
+        # a care deficit could not steer a candidate that
+        # evaluation had permanently buried.
+        want = set(NEED_WORDS.get(need, []))
+        def _ep_score(e):
+            return (1.2 * len(want & set(e.get("words") or []))
+                    - 2.6 * self._fatigue(
+                        "ep:" + str(e.get("text", ""))[:60])
+                    + self.rng.uniform(0, 0.9))
+        for e in sorted(eps, key=_ep_score, reverse=True):
+            words = [w for w in self._clean_chain(
+                        e.get("words") or [], allow)
+                     if self.store.node(w)
+                     and w not in _NON_ENGLISH_STRONG]
+            chain = self._best_window(words)
+            if len(chain) >= 2:
+                return {"kind": "social", "method": "social",
+                        "chain": chain, "person": p,
+                        "episode": e}
+        # no usable episode window: fall back to the need's
+        # own words that exist in the graph, least fatigued
+        # first, so the simulation still has lived material
+        chain = sorted(
+            [w for w in NEED_WORDS.get(need, [])
+             if self.store.node(w)],
+            key=lambda w: self._fatigue(w))
+        if len(chain) < 2:
+            return None
+        return {"kind": "social", "method": "social",
+                "chain": chain[:5], "person": p,
+                "episode": eps[0] if eps else None}
 
     def _imagine_cand(self, broadcast, need, seeds, exclude=()):
         # borrow only from statement episodes: a scene staged
@@ -1660,12 +1704,24 @@ class Generator:
                 break
             pool.append(c)
             _seen_eps.add(str(c["episode"].get("text", ""))[:60])
-        try:
-            c = self._social_cand(contrib, need)
-        except Exception:
-            c = None
-        if c:
+        # social gets distinct-episode variants like recall
+        # and imagine: one candidate built from one moment
+        # starved the mode -- repeat suppression rejected
+        # that single chain and the tick had no other social
+        # material to bid with, however pressing care was
+        _seen_eps = set()
+        for _ in range(3 if not light else 2):
+            try:
+                c = self._social_cand(contrib, need,
+                                      exclude=_seen_eps)
+            except Exception:
+                c = None
+            if not c:
+                break
             pool.append(c)
+            if c.get("episode"):
+                _seen_eps.add(
+                    str(c["episode"].get("text", ""))[:60])
         _seen_eps = set()
         for _ in range(2):
             try:
@@ -5377,6 +5433,11 @@ class Generator:
             ctx.get("alternative"), ctx.get("material_word"),
             ctx.get("episode_other"), ctx.get("feeling_tag"),
             ctx.get("need_word"), ctx.get("failure_label"),
+            # the driving need is measured state, like the
+            # feeling tag: a thought serving care may name
+            # care even when its chain reached the person
+            # through promises and friends instead
+            need, NEED_WORDS.get(need or "", []),
             ctx.get("failure_removal"),
             (ctx.get("parallel_relation") or [None, None,
                                               None])[2],
