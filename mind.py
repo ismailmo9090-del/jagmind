@@ -243,7 +243,7 @@ class Mind:
             options.append("cause")
         return min(options,key=lambda f:counts30.get(f,0))
     def _question_from_evidence(self,cand,thought,silent=False,
-                                avoid=(),form="question"):
+                                avoid=(),form="question",need=None):
         """A grounded-but-repeated (or ungrounded) thought is
         re-composed from the gap's own specifics by the
         generator's evidence-atom composer: the fresh material
@@ -292,7 +292,8 @@ class Mind:
                 "coherence",(cand or {}).get("coherence")),
             groundedness=(thought or {}).get(
                 "groundedness",(cand or {}).get("groundedness")),
-            allow=_allow,avoid=avoid)
+            allow=_allow,avoid=avoid,
+            method=(cand or {}).get("method"),need=need)
     # ---- method-level metacognition ----
     def method_stats(self):
         out={}
@@ -758,7 +759,7 @@ class Mind:
                 best,_t=dup_best
                 _form=self._fallback_form(best,_t)
                 _txt,_cons=self._question_from_evidence(
-                    best,_t,form=_form)
+                    best,_t,form=_form,need=need)
                 thought={**_t,"text":_txt,
                          "consequence":_cons,
                          "form":_form,"silent":False}
@@ -783,7 +784,7 @@ class Mind:
                        "coherence":best.get("coherence",0),
                        "groundedness":best.get("groundedness",0)}
                 _txt,_cons=self._question_from_evidence(
-                    best,_base,silent=True)
+                    best,_base,silent=True,need=need)
                 _fa=(self.store.node(_a) or {}).get(
                     "field","general")
                 _fb=(self.store.node(_b) or {}).get(
@@ -817,7 +818,7 @@ class Mind:
                         if thought.pop("_rival_repeat",False):
                             _form=self._fallback_form(best,thought)
                             _txt,_cons=self._question_from_evidence(
-                                best,thought,form=_form)
+                                best,thought,form=_form,need=need)
                             _rev={**thought,"form":_form,
                                   "text":_txt,
                                   "consequence":_cons,
@@ -842,7 +843,7 @@ class Mind:
                 _alt,_alt_cons=self._question_from_evidence(
                     best,thought,
                     silent=bool(thought.get("silent")),
-                    avoid=_avoid,form=_form)
+                    avoid=_avoid,form=_form,need=need)
                 if _alt and not self._text_repeat(_alt):
                     thought={**thought,"text":_alt,
                              "consequence":_alt_cons,
