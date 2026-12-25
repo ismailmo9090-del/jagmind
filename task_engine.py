@@ -1417,6 +1417,546 @@ def _synthesise_idea(words, root, memories, evidence,
     return "", {"sources": [], "facts": [], "words": []}
 
 
+# ---- hypothesis from associates --------------------------------
+# Live defect: tasks whose only "facts" are echoes of earlier
+# asks (agent-task/agent-ask episodes, skipped as evidence)
+# returned low_confidence even with a strong grounded associate
+# slate (market/street beside tea, doctor/hospital beside
+# medicines). D rightly killed trivial definitional headlines,
+# but no actionable fact is not the same as no material: strong
+# associates + a task object/constraint can compose a labelled
+# hypothesis -- a lever somebody could pull, the stated wall,
+# and a measurable check that could prove it wrong. It is
+# never dressed as lived memory: provenance says
+# hypothesis:associates, confidence stays medium, and the
+# wording is built from the associates' own roles/fields/
+# anchors, so different evidence selects a different move
+# (stage at a place, assign a checker, pool a material, attach
+# a recall prompt, size a batch to a need signal...), not one
+# frame with nouns swapped. Weak slates (seed fill, one lit
+# word, nonsense) stay low_confidence, honestly.
+_HYP_PEOPLE = {
+    "doctor", "nurse", "teacher", "cook", "owner", "driver",
+    "seller", "buyer", "keeper", "farmer", "farmers",
+    "student", "students", "customer", "customers", "patient",
+    "patients", "worker", "workers", "neighbour", "neighbours",
+    "neighbor", "neighbors", "mother", "father", "sister",
+    "brother", "children", "child", "people", "person", "men",
+    "women", "family", "families", "visitor", "visitors",
+    "user", "users", "shopkeeper", "shopkeepers", "tailor",
+    "tailors", "plumber", "plumbers", "traveller", "travellers",
+    "traveler", "travelers", "passenger", "passengers"}
+_HYP_PLACE = {
+    "market", "street", "town", "classroom", "school",
+    "hospital", "farm", "city", "shop", "library", "clinic",
+    "hostel", "bakery", "station", "office", "room", "kitchen",
+    "garden", "field", "village", "home", "house", "store",
+    "road", "mess", "university", "college", "temple", "park",
+    "mandi", "bazaar", "depot", "ward", "counter", "pharmacy"}
+_HYP_MATERIAL = {
+    "crop", "crops", "wheat", "rice", "food", "plants",
+    "plant", "bread", "medicine", "medicines", "book", "books",
+    "water", "soil", "seed", "seeds", "harvest", "flour",
+    "milk", "tea", "coffee", "vegetables", "fruit", "oil",
+    "wood", "paper", "cloth", "stock"}
+_HYP_NEED = {"hunger", "taste", "thirst", "sleep", "rest",
+             "pain", "fear", "warmth", "safety"}
+_HYP_ACTIVITY = {"play", "game", "games", "story", "stories",
+                 "music", "song", "songs", "talk", "reading",
+                 "drawing", "sport", "dance"}
+_HYP_MEASURE = {
+    "bill": "read", "waste": "weigh", "price": "record",
+    "prices": "record", "stock": "count", "book": "count",
+    "books": "count", "water": "measure", "bread": "count",
+    "customer": "count", "customers": "count",
+    "viewer": "count", "viewers": "count",
+    "subscriber": "count", "subscribers": "count",
+    "waiting": "time", "time": "time", "money": "count",
+    "income": "count", "sale": "record", "sales": "record",
+    "fraction": "test", "fractions": "test",
+    "example": "test", "examples": "test",
+    "practice": "test", "lesson": "test", "lessons": "test",
+    "chapter": "test", "chapters": "test", "crop": "weigh",
+    "crops": "weigh", "medicine": "count",
+    "medicines": "count", "leak": "measure", "leaks": "measure",
+    "passenger": "count", "passengers": "count"}
+
+def _plural(w):
+    w = str(w or "")
+    if w in ("child", "person", "man", "woman", "loaf"):
+        return {"child": "children", "person": "people",
+                "man": "men", "woman": "women",
+                "loaf": "loaves"}[w]
+    if _is_plural(w) or w in ("people", "children"):
+        return w
+    if w.endswith(("s", "x", "z", "ch", "sh")):
+        return w + "es"
+    if len(w) > 1 and w.endswith("y") and w[-2] not in "aeiou":
+        return w[:-1] + "ies"
+    return w + "s"
+
+def _singular(w):
+    w = str(w or "")
+    return {"children": "child", "people": "person",
+            "men": "man", "women": "woman",
+            "families": "family", "loaves": "loaf"}.get(
+                w, w[:-1] if _is_plural(w) else w)
+
+def _hyp_role(word, field):
+    if word in _HYP_PEOPLE or field == "people":
+        return "person"
+    if word in _HYP_NEED:
+        return "need"
+    if word in _HYP_ACTIVITY:
+        return "activity"
+    if word in _HYP_PLACE:
+        return "place"
+    if word in _HYP_MATERIAL:
+        return "material"
+    return {"business": "exchange", "education": "learning",
+            "nature": "material", "health": "care",
+            "mind": "prompt", "tech": "record",
+            "cyber": "record", "feelings": "recognition",
+            "life": "routine", "art": "activity"}.get(
+                field, "thing")
+
+def _hypothesis_idea(words, root, associations, grounded,
+                     seed_tail):
+    """(text, provenance) or ("", empty) -- see block comment.
+    Gate: >=2 strong grounded associates lit by this task (not
+    seed fill), >=2 domain words, and a task object or stated
+    constraint to aim the lever at."""
+    import re as _re_h
+    domain = deep_mind._domain_words(words, root, limit=8)
+    strong_domain = [w for w in domain
+                     if w not in _GENERIC_DOMAIN]
+    if len(strong_domain) < 2:
+        return "", {"sources": [], "facts": [], "words": []}
+    domain_forms = {}
+    for w in domain:
+        for f in _forms(w):
+            domain_forms.setdefault(f, w)
+    eligible = []
+    for a in associations or []:
+        w = a.get("word") or ""
+        why = a.get("why") or ""
+        strength = float(a.get("strength") or 0)
+        # seed fill / distant padding is not material, however
+        # the slate labels it; a lit associate carries its path
+        if (not w or w in (seed_tail or ())
+                or w in _GENERIC_END or strength < 0.20
+                or "distant on purpose" in why
+                or why.startswith("grounded ")):
+            continue
+        if grounded and w not in grounded:
+            continue
+        anchor = ""
+        m = _re_h.search(
+            r"activation path ([a-z\- >]+?)(?:$| \()", why)
+        if m:
+            path = [t.strip() for t in m.group(1).split("->")]
+            anchor = next((domain_forms[t] for t in path
+                           if t in domain_forms), "")
+        if not anchor:
+            m = _re_h.search(r"(?:close to|beside) '([a-z\-]+)'",
+                             why)
+            if m and m.group(1) in domain_forms:
+                anchor = domain_forms[m.group(1)]
+        eligible.append({
+            "word": w, "field": a.get("field") or "general",
+            "strength": strength, "anchor": anchor,
+            "role": _hyp_role(w, a.get("field") or ""),
+            "relation": a.get("relation") or ""})
+    if len(eligible) < 2:
+        return "", {"sources": [], "facts": [], "words": []}
+    eligible.sort(key=lambda e: -e["strength"])
+    if sum(e["strength"] for e in eligible[:2]) < 0.55:
+        return "", {"sources": [], "facts": [], "words": []}
+    lever = eligible[0]
+    second = next((e for e in eligible[1:]
+                   if e["role"] != lever["role"]
+                   or e["field"] != lever["field"]),
+                  eligible[1])
+    by_role = {}
+    for e in eligible:
+        by_role.setdefault(e["role"], []).append(e)
+    action = str((root or {}).get("action") or "change")
+    if action in ("help", "change", "get") and any(
+            w in words for w in ("reduce", "stop", "waste",
+                                 "wasting", "protect", "prevent",
+                                 "leak", "leaks")):
+        action = "reduce"
+    if action in ("reduce", "stop", "prevent", "avoid", "cut",
+                  "fix", "protect", "save"):
+        act = "decrease"
+    elif action in ("learn", "teach", "prepare", "revise",
+                    "improve") or lever["role"] == "prompt":
+        act = "learn"
+    elif action in ("keep", "maintain"):
+        act = "maintain"
+    elif action in ("sell", "earn", "grow", "increase",
+                    "attract", "build", "get", "bring", "help"):
+        act = "grow"
+    else:
+        act = "change"
+    # measurable outcome: the domain word this action moves,
+    # not the root's verb-frame object ("coming", "monthly")
+    _meas_pref = {
+        "decrease": ("waste", "bill", "waiting", "leak",
+                     "leaks", "loss", "cost"),
+        "maintain": ("stock", "customer", "customers",
+                     "medicine", "medicines"),
+        "grow": ("price", "bread", "book", "books", "viewer",
+                 "viewers", "subscriber", "subscribers",
+                 "customer", "customers", "income", "money"),
+        "learn": ("example", "examples", "fraction",
+                  "fractions", "practice", "lesson",
+                  "chapter"),
+        "change": ("book", "books", "price", "stock")}
+    measurable = next(
+        (w for w in _meas_pref.get(act, ())
+         if w in domain), "")
+    if not measurable:
+        measurable = next(
+            (w for w in reversed(strong_domain)
+             if w not in _HYP_PLACE and w not in _HYP_PEOPLE),
+            strong_domain[-1])
+    # domain anchors for the sentence: lever's own anchor first
+    # when it names a thing/place, else first non-person domain
+    d1 = lever["anchor"] if lever["anchor"] \
+        and lever["anchor"] not in _HYP_PEOPLE else next(
+            (w for w in strong_domain if w not in _HYP_PEOPLE),
+            strong_domain[0])
+    d2 = next((w for w in strong_domain
+               if w not in (d1, measurable)
+               and w in _HYP_PLACE), None) or next(
+        (w for w in strong_domain
+         if w not in (d1, measurable)
+         and w not in _HYP_PEOPLE), None) or next(
+        (w for w in strong_domain
+         if w not in (d1, measurable)), measurable)
+    place_domain = next((w for w in reversed(strong_domain)
+                         if w in _HYP_PLACE), d1)
+    home_domain = next((w for w in strong_domain
+                        if w in _HYP_PLACE), d1)
+    who = deep_mind._beneficiary(words)
+    actor_known = who != "people" or "people" in words
+    constraint = ""
+    if not (root or {}).get("constraints_inferred"):
+        for c in (root or {}).get("constraints") or []:
+            if c not in ("small", "daily", "free", "empty"):
+                constraint = str(c)
+                break
+    if not measurable and not constraint:
+        return "", {"sources": [], "facts": [], "words": []}
+    L, L2 = lever["word"], second["word"]
+    measure_verb = _HYP_MEASURE.get(measurable, "count")
+    label = {
+        ("place", "business"): "Hypothesis, not a lived fact: ",
+        ("prompt", "mind"): "A testable guess from the "
+                            "associates: ",
+        ("material", "nature"): "Worth testing, still "
+                                "unproven: ",
+        ("place", "nature"): "Worth testing, still "
+                             "unproven: ",
+        ("place", "life"): "Unproven idea: ",
+        ("need", "life"): "Hypothesis from the associate "
+                          "slate: ",
+        ("person", "health"): "A guess to test, not "
+                              "memory: ",
+        ("place", "education"): "Testable hypothesis: ",
+        ("material", "life"): "A hypothesis worth one "
+                              "trial: ",
+        ("record", "tech"): "A hypothesis worth one trial: ",
+    }.get((lever["role"], lever["field"]),
+          {"business": "Hypothesis, not a lived fact: ",
+           "mind": "A testable guess: ",
+           "nature": "Worth testing: ",
+           "health": "A guess to test: ",
+           "education": "Testable hypothesis: ",
+           "people": "Unproven idea: "}.get(
+               lever["field"], "Hypothesis: "))
+    wall = ""
+    if constraint and _re_h.search(
+            r"budget|money|cost|rent|capital|transport|"
+            r"spending|buying|adding|deadline|tomorrow|"
+            r"tonight|week|month|uncertain|unreliable|"
+            r"expensive|rupees|\d", constraint):
+        kind = deep_mind.constraint_kind(constraint)
+        if kind == "time":
+            wall = f", inside the stated wall of {constraint}"
+        elif kind == "uncertainty":
+            wall = (f", with a fallback ready because "
+                    f"{constraint} may not hold")
+        elif constraint.startswith("without"):
+            wall = f", {constraint}"
+        else:
+            wall = f", living with {constraint}"
+    persons = by_role.get("person", [])
+    text = ""
+    if lever["role"] == "place" \
+            and lever["field"] == "business":
+        # stage the offer where the place already gathers who
+        near = (f"visible from the {L2}"
+                if second["role"] == "place"
+                else "with the price kept inside it"
+                if L2 in ("wallet", "price", "money",
+                          "budget", "cash")
+                else f"built around {L2}")
+        text = (
+            f"{label}put the {d1} {d2} offer where the {L} "
+            f"already draws {who}, with one named bundle for "
+            f"repeat {who} {near}{wall}. "
+            f"{measure_verb.capitalize()} "
+            f"{_plural(measurable)} returning to the {d2} "
+            f"on ordinary days; if the "
+            f"{L}-side bundle does not lift repeats, location "
+            f"was not the lever.")
+    elif lever["role"] == "prompt" or act == "learn" \
+            and by_role.get("prompt"):
+        prompt = next(
+            (e for e in eligible
+             if e["word"] in ("question", "questions")),
+            next((e for e in by_role.get("prompt", [])
+                  if e["word"] != L), lever))
+        pw = prompt["word"]
+        thing = (f"one {pw} {who} must answer from memory"
+                 if pw in ("question", "questions")
+                 else f"one {pw} prompt {who} answer from "
+                      f"memory")
+        text = (
+            f"{label}close each {d2} practice round with "
+            f"{thing} before new {d1} material, letting {L} "
+            f"choose what comes next{wall}. Track whether "
+            f"{who} still recall earlier {d1} steps unaided "
+            f"a day later; that recall, not finished "
+            f"{measurable}, decides whether this helps.")
+    elif second["role"] == "exchange" and (
+            lever["role"] == "material"
+            or lever["field"] == "nature"
+            and measurable in ("price", "prices", "money",
+                               "income")):
+        pool_mat = L if lever["role"] == "material" else next(
+            (w for w in strong_domain if w in _HYP_MATERIAL),
+            L)
+        text = (
+            f"{label}pool the {pool_mat} of {who} into one "
+            f"{L2} lot "
+            f"at the {place_domain} instead of separate "
+            f"small lots, "
+            f"writing down the {measurable} each "
+            f"{_singular(who)} receives before anyone "
+            f"commits{wall}. If pooled {pool_mat} does not beat the "
+            f"usual {measurable} at the {place_domain}, "
+            f"pooling is not "
+            f"the lever for {d1} {who}.")
+    elif persons and by_role.get("exchange") \
+            and act == "maintain":
+        person = persons[0]["word"]
+        exch = by_role["exchange"][0]["word"]
+        text = (
+            f"{label}let the {person} set a reorder point "
+            f"for {_plural(d1) if d1 in _HYP_MATERIAL else d1} "
+            f"at the {place_domain}: when {measurable} falls "
+            f"to that mark, order before the shelf empties"
+            + (f", using {exch} only for urgent gaps"
+               if exch in ("exchange", "sale", "market",
+                           "supplier", "suppliers")
+               else ", with a small urgent lot only when "
+                    "the mark is hit")
+            + f"{wall}. Count "
+            f"days the {place_domain} has no "
+            f"{_plural(d1) if d1 in _HYP_MATERIAL else d1}; "
+            f"fewer stock-out "
+            f"days, not fuller shelves, is the pass mark.")
+    elif len(persons) >= 2 and act == "decrease":
+        p1, p2 = persons[0]["word"], persons[1]["word"]
+        # a generic "people" beside named kin is not a second
+        # checker; prefer the named roles when both exist
+        named = [p["word"] for p in persons
+                 if p["word"] != "people"]
+        if len(named) >= 2:
+            p1, p2 = named[0], named[1]
+        _idx = domain.index(measurable) \
+            if measurable in domain else 0
+        reading = domain[_idx - 1] if _idx > 0 else d2
+        text = (
+            f"{label}give the {p1} and the {p2} one visible "
+            f"checking job each around the {d1}, switching "
+            f"off what runs idle and noting the {reading} "
+            f"reading together"
+            f"{wall}. {measure_verb.capitalize()} the "
+            f"{measurable} against the previous period; if "
+            f"{d2} use does not fall, reminders are not "
+            f"enough and the equipment itself needs "
+            f"attention.")
+    elif lever["role"] == "need" and (
+            by_role.get("material")
+            or any(w in _HYP_MATERIAL for w in strong_domain)):
+        mat = (by_role["material"][0]["word"]
+               if by_role.get("material") else next(
+                   w for w in strong_domain
+                   if w in _HYP_MATERIAL))
+        signal = next((e["word"] for e in by_role.get(
+            "need", []) if e["word"] != L), "")
+        verb = "cook" if mat in ("rice", "food", "bread",
+                                 "vegetables") else "prepare"
+        text = (
+            f"{label}{verb} the {place_domain} {mat} in two "
+            f"smaller rounds sized to expected {L}, "
+            + (f"letting {signal} decide whether the second "
+               f"round is needed at all"
+               if signal else
+               "starting the second only if the first "
+               "runs out")
+            + f"{wall}. "
+            + (f"Weigh leftover {mat} after each round in "
+               f"the {home_domain}; smaller first rounds "
+               f"should cut leftovers without {who} going "
+               f"short."
+               if act == "decrease" and measurable == mat
+               else f"{measure_verb.capitalize()} "
+                    f"{measurable} after each round in the "
+                    f"{home_domain}; smaller first rounds "
+                    f"should cut {measurable} without anyone "
+                    f"going short."))
+    elif by_role.get("activity") \
+            and lever["field"] == "education" and (
+                "fraction" in domain
+                or measurable in ("example", "examples",
+                                  "fraction", "fractions")):
+        act_word = by_role["activity"][0]["word"]
+        place = next((e["word"] for e in eligible
+                      if e["role"] == "place"
+                      and e["word"] != L), L)
+        teacher = next((w for w in words
+                        if w in _HYP_PEOPLE), "teacher")
+        text = (
+            f"{label}start {d1} work in the {place} with "
+            f"{act_word} that shares real objects into equal "
+            f"parts, and only then let the {teacher} write "
+            f"the symbols for what {who} already did{wall}. "
+            f"Check with "
+            f"{'daily examples' if 'example' in words else _plural(measurable)} "
+            f"whether {who} can "
+            f"explain a {d1} without copying; explanation, "
+            f"not correct answers alone, shows understanding.")
+    elif lever["role"] == "place" \
+            and lever["field"] == "education":
+        learn_word = next((e["word"] for e in eligible
+                           if e["role"] == "learning"), L2)
+        text = (
+            f"{label}move a small rotating set of "
+            f"{_plural(measurable)} into the {L}, where "
+            f"{who} already gather, and let choosing one be "
+            f"part of {learn_word} time{wall}. Count "
+            f"{_plural(measurable)} taken and returned each "
+            f"week at the {place_domain}; if that stays "
+            f"flat, location "
+            f"was not the barrier for {who}.")
+    elif lever["field"] == "nature" and act == "decrease":
+        mat = next((e["word"] for e in eligible
+                    if e["role"] == "material"), L2)
+        place = next((e["word"] for e in eligible
+                      if e["role"] == "place"), d1)
+        resource = next((w for w in strong_domain
+                         if w in ("water", "money", "time")),
+                        measurable)
+        crop_word = next((w for w in strong_domain
+                          if w in _HYP_MATERIAL
+                          and w != resource), mat)
+        text = (
+            f"{label}give {mat} "
+            + (f"at the {place} " if place in _HYP_PLACE
+               else "")
+            + f"smaller timed rounds of {resource} through "
+              f"the hard stretch, "
+            f"keeping {resource} for the {crop_word} rows "
+            f"that show "
+            f"stress first{wall}. Measure {resource} used "
+            f"against {crop_word} survival; if the same "
+            f"{resource} "
+            f"is needed, timing saved nothing for {who}.")
+    elif lever["role"] == "material" and act == "grow":
+        verb = "bake" if d1 in ("bakery", "bread") \
+            or measurable == "bread" else "prepare"
+        stale = "stale " if "stale" in words else "unsold "
+        text = (
+            f"{label}split the {home_domain} {measurable} "
+            f"into two "
+            f"{L} batches timed to when {L2} buyers actually "
+            f"come, instead of "
+            f"{verb[:-1] + 'ing' if verb.endswith('e') else verb + 'ing'} "
+            f"everything at once"
+            f"{wall}. Count {stale}{measurable} left at "
+            f"closing; less {stale.strip()} {measurable} at "
+            f"the same sales would support the timing "
+            f"change.")
+    elif lever["role"] == "exchange":
+        text = (
+            f"{label}record every {L} against {measurable} "
+            f"for {who} at the {d1}, then change one term "
+            f"of the exchange and compare{wall}. If "
+            f"{measurable} {_agree(measurable, 'does', 'do')} "
+            f"not move for {who}, the exchange terms were "
+            f"not the binding wall on {d2}.")
+    elif lever["role"] == "record":
+        text = (
+            f"{label}use {L} to record each {d1} attempt by "
+            f"{who} and replay the last one before the next "
+            f"{d2} round{wall}. {measure_verb.capitalize()} "
+            f"{measurable} completed without help; if the "
+            f"record does not change the next attempt, it is "
+            f"decoration, not a lever.")
+    elif lever["role"] == "recognition":
+        text = (
+            f"{label}make {L} concrete at the {d1}: greet "
+            f"repeat {who} by name and remember one "
+            f"preference each{wall}. Count repeat "
+            f"{measurable}; if recognition does not bring "
+            f"{who} back to the {d2}, warmth was not the "
+            f"missing piece.")
+    elif persons:
+        person = persons[0]["word"]
+        text = (
+            f"{label}make the {person} the named checker of "
+            f"{measurable} at the {d1}, with one fixed moment "
+            f"to act on what the check shows{wall}. "
+            f"{measure_verb.capitalize()} {measurable} before "
+            f"and after; if a named checker changes nothing "
+            f"for {who}, ownership was not the gap in {d2}.")
+    else:
+        text = (
+            f"{label}attach one small {L} routine to the "
+            f"moment {who} already meet {d1}, using {L2} as "
+            f"the signal to start it{wall}. "
+            f"{measure_verb.capitalize()} {measurable} on "
+            f"ordinary days at the {d2}; keep the routine "
+            f"only if {measurable} moves the way the task "
+            f"asks.")
+    # honesty + relevance gates on the composed text itself:
+    # >=2 domain words named, no raw arrow, no trivial
+    # definitional headline, grammar tells absent
+    low = text.lower()
+    hits = [w for w in strong_domain if _re_h.search(
+        r"\b" + _re_h.escape(w) + r"s?\b", low)]
+    if len(hits) < 2 or "-->" in text \
+            or _re_h.match(r"\s*\w+ is for \w+", low):
+        return "", {"sources": [], "facts": [], "words": []}
+    prov_words = []
+    for w in hits + [lever["word"], second["word"]]:
+        if w not in prov_words and _re_h.search(
+                r"\b" + _re_h.escape(w) + r"s?\b", low):
+            prov_words.append(w)
+    return text, {
+        "sources": ["hypothesis:associates"],
+        "facts": [f"associates {lever['word']} "
+                  f"({lever['field']}) and {second['word']} "
+                  f"({second['field']}) lit by this task; "
+                  f"no lived fact claimed"],
+        "words": prov_words}
+
+
 def think_task_fast(mind, agent, task, gateway=None):
     # English gate BEFORE ingestion: no embeddings rebuild, no
     # observation, visit, provenance or association may learn
@@ -2375,7 +2915,10 @@ def think_task_fast(mind, agent, task, gateway=None):
                 continue
             _txt=_verbalise_arrow(b["a"],b["rel"],b["b"])
             _th=_hits(_txt,_content)
-            _gh=_hits(_txt,_grounded_neighbours)
+            # a book arrow's far end must be an associate or
+            # domain word, not merely a headline endpoint
+            _gh=_hits(_txt,{a["word"] for a in associations}
+                      | set(_content))
             _grounded_edge=(b["source"]!="book-relation"
                             or b.get("corroborated"))
             if _th and (_gh or _grounded_edge):
@@ -2415,6 +2958,7 @@ def think_task_fast(mind, agent, task, gateway=None):
     # an empty headline on a done task hid the answer in
     # inner_state. Low confidence stays empty, honestly.
     _new_idea=""; _idea_prov={"sources":[],"facts":[],"words":[]}
+    _hypothesis=False
     if not _hard_low:
         _new_idea=(loop.get("critic") if loop else None) or ""
         if not _new_idea:
@@ -2434,20 +2978,58 @@ def think_task_fast(mind, agent, task, gateway=None):
                             _banned.add(_t)
             except Exception:
                 _banned=set()
+            # headline endpoints are not their own grounding:
+            # buying/computer/baker anchored only by the book
+            # arrow quoting them made trivial arrows headline
+            _assoc_words={a["word"] for a in associations}
+            _headline_ends={r[k] for r in headline_rels
+                            for k in ("a","b")}
+            _synth_grounded=_assoc_words | set(_domain_forms)
             _new_idea,_idea_prov=_synthesise_idea(
                 words,root,memories,evidence,headline_rels,
-                skeletons,_grounded_neighbours,banned=_banned)
+                skeletons,_synth_grounded,banned=_banned)
+            # No actionable fact (empty synthesis, or only an
+            # uncorroborated book arrow headlining) is not no
+            # material: strong grounded associates + task
+            # object/constraint compose a labelled hypothesis
+            # at medium confidence instead of low_confidence.
+            # A lived episode / clean skeleton / lived case
+            # candidate always outranks it; weak slates and
+            # nonsense fail the hypothesis gate and stay low.
+            _book_only_idea = bool(_new_idea) and set(
+                _idea_prov.get("sources") or []) <= {
+                    "book-relation"}
+            _lived_candidate = any(
+                str(r.get("kind") or "").startswith(
+                    ("case", "skeleton", "relation",
+                     "request-relation"))
+                for r in candidate_ranking)
+            if (not _new_idea or _book_only_idea) \
+                    and not _lived_candidate:
+                _hyp,_hyp_prov=_hypothesis_idea(
+                    words,root,associations,
+                    _grounded_neighbours,_seed_tail)
+                if _hyp:
+                    _new_idea,_idea_prov=_hyp,_hyp_prov
+                    _hypothesis=True
+                    candidates=[]; candidate_ranking=[]
+                    warns=warns+[
+                        "hypothesis from associates, not a "
+                        "lived fact: test it small before "
+                        "scaling"]
         if _new_idea and _idea_prov.get("facts"):
             # synthesis of >=1 facts headlines; fact echoes stay
             # below it as evidence candidates
-            _kind="synthesis:"+"+".join(
+            _kind=("hypothesis:associates" if _hypothesis
+                   else "synthesis:"+"+".join(
                 "episode" if ":" in src or src=="case"
-                else "arrow" for src in _idea_prov["sources"])
+                else "arrow" for src in _idea_prov["sources"]))
             candidates=([_new_idea]
                         +[c for c in candidates
                           if c!=_new_idea])[:3]
             candidate_ranking=([{
-                "kind":_kind,"score":99.0,
+                "kind":_kind,
+                "score":50.0 if _hypothesis else 99.0,
                 "task_words":_idea_prov["words"][:3],
                 "grounded_neighbours":[
                     w for w in _idea_prov["words"]
@@ -2488,7 +3070,10 @@ def think_task_fast(mind, agent, task, gateway=None):
                          if associations else 0.0),3)
     result={
         "agent":agent,"task":task,"status":status,
-        "confidence":round(min(1.0,evidence_strength/14),3),
+        # hypothesis from associates: medium confidence,
+        # honestly below a lived-fact answer, above a guess
+        "confidence":(0.5 if _hypothesis else
+                      round(min(1.0,evidence_strength/14),3)),
         "low_confidence_reason":low_reason,
         "language":lang,
         "loop":loop or {
