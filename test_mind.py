@@ -30,7 +30,11 @@ r = think_task_fast(mind, "test", "student is scared of exams, how to help")
 inner = r["inner_state"]
 assert inner["problem_root"]["real_need_underneath"]
 assert 8 <= len(inner["associations"]) <= 12
-assert 3 <= len(inner["idea_skeletons"]) <= 5
+# done tasks carry 3-5 skeletons; an abstention emits only
+# grounded skeletons or none, never generic padding
+assert (3 <= len(inner["idea_skeletons"]) <= 5
+        if r["status"] == "done"
+        else len(inner["idea_skeletons"]) <= 5)
 assert all(s["mechanism"] and s["why_it_works"] and s["first_step"]
            for s in inner["idea_skeletons"])
 assert inner["feelings_deep"]["needs"] and inner["warnings"]
