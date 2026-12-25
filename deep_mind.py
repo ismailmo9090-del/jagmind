@@ -343,16 +343,172 @@ def _why_lit(direct, matched, act, episode, score):
     return "; ".join(c[1] for c in clauses[:3])
 
 
+# ---- memory relevance gate ----------------------------------
+# An episode is evidence for THIS task only when it shares the
+# task's own subject matter: >=2 strong domain anchors, or the
+# single anchor the task is about sitting as the episode's own
+# head subject, or a stated quantity the episode also names
+# beside a domain anchor. One bridge word (trust beside an
+# insurance pitch, customers beside a bakery, quiet beside a
+# library) is contact, not relevance, and associate-only
+# contact is circular -- associates lit by an episode cannot
+# confirm that episode. Cross-domain structure keeps its own
+# labelled channel (analogies with a stated mapping); it does
+# not ride into memories/cases/headlines unlabelled. Internal
+# episodes (the mind/agent attempting, instructed, reporting)
+# are never task evidence unless the task itself is about
+# that internal subject.
+GENERIC_ANCHORS = {"morning", "evening", "day", "days", "time",
+                   "people", "person", "home", "work", "way",
+                   "thing", "place", "week", "weeks", "year",
+                   "life", "world", "part", "kind", "today",
+                   "tomorrow", "thing", "things"}
+_META_SUBJECTS = {"agent", "assistant", "mind", "system",
+                  "model", "jagmind", "prompt", "instruction",
+                  "instructions", "internal"}
+_META_ACTS = {"attempt", "attempted", "attempts",
+              "instruction", "instructions", "prompt",
+              "report", "reported", "reporting", "probe",
+              "probed", "eval", "benchmark", "internal",
+              "task", "tasks", "headline", "skeleton"}
+_NUM_WORDS = {"zero": 0, "one": 1, "two": 2, "three": 3,
+              "four": 4, "five": 5, "six": 6, "seven": 7,
+              "eight": 8, "nine": 9, "ten": 10, "eleven": 11,
+              "twelve": 12, "thirteen": 13, "fourteen": 14,
+              "fifteen": 15, "sixteen": 16, "seventeen": 17,
+              "eighteen": 18, "nineteen": 19, "twenty": 20,
+              "thirty": 30, "forty": 40, "fifty": 50,
+              "sixty": 60, "seventy": 70, "eighty": 80,
+              "ninety": 90, "hundred": 100, "thousand": 1000,
+              "lakh": 100000, "million": 1000000,
+              "crore": 10000000}
+
+def number_values(text):
+    """Quantities named in text, digits and number words
+    alike: '100 per minute' and 'one hundred people' name
+    the same stated quantity, and that quantity is a domain
+    anchor a mechanism must answer to."""
+    low = str(text or "").lower()
+    vals = {int(m.replace(",", ""))
+            for m in re.findall(r"\d[\d,]*", low)}
+    toks = re.findall(r"[a-z]+", low)
+    cur, seen = 0, False
+    for t in toks + [""]:
+        if t in _NUM_WORDS:
+            v = _NUM_WORDS[t]
+            if v >= 100:
+                cur = (cur or 1) * v
+            else:
+                cur += v
+            seen = True
+        elif seen:
+            if cur:
+                vals.add(cur)
+            cur, seen = 0, False
+    return vals
+
+def _anchor_forms(w):
+    w = str(w or "").lower()
+    return {w, w + "s", w.rstrip("s")}
+
+def is_internal_episode(text, source="", task_anchors=()):
+    """Meta material: the agent/mind/system attempting,
+    instructed or reporting on itself. Such text is about
+    the thinking, not about the world the task asks on, so
+    it never surfaces as evidence -- unless the task's own
+    anchors name that internal subject."""
+    src = str(source or "").lower()
+    anchors = {str(a).lower() for a in task_anchors or ()}
+    if anchors & _META_SUBJECTS:
+        return False
+    if src.startswith(("internal", "system", "meta",
+                       "agent-report")):
+        return True
+    toks = re.findall(r"[a-z]+", str(text or "").lower())
+    if not toks:
+        return False
+    head = toks[:7]
+    if any(t in _META_SUBJECTS for t in head) and \
+            any(t in _META_ACTS for t in toks):
+        return True
+    return "internal" in toks and any(
+        t in _META_ACTS for t in toks)
+
+def memory_relevance(text, source="", anchors=(), framing=(),
+                     subject=(), task_text=""):
+    """Relevance verdict for one episode/case beside a task.
+
+    anchors: the task's words in order. subject: what the
+    task is about (root object/beneficiary, ask focus).
+    Returns ok plus the shared strong anchors, any matched
+    stated quantity, and whether the shared anchor heads
+    the episode -- the evidence the verdict rests on."""
+    toks = re.findall(r"[a-z]+", str(text or "").lower())
+    tok_set = set(toks)
+    framing_forms = set()
+    for w in framing or ():
+        framing_forms |= _anchor_forms(w)
+    strong_anchors = []
+    for w in anchors or ():
+        w = str(w or "").lower()
+        if (w and w not in strong_anchors and is_concept(w)
+                and w not in GENERIC_ANCHORS
+                and w not in VERBS and w not in ADJ
+                and not (_anchor_forms(w) & framing_forms)):
+            strong_anchors.append(w)
+    shared = [w for w in strong_anchors
+              if _anchor_forms(w) & tok_set]
+    generic_shared = [w for w in anchors or ()
+                      if str(w).lower() in GENERIC_ANCHORS
+                      and _anchor_forms(w) & tok_set]
+    task_nums = number_values(task_text) if task_text else set()
+    matched_nums = sorted(task_nums & number_values(text))
+    internal = is_internal_episode(text, source, anchors)
+    # episode head: its first content tokens, where its own
+    # subject sits; a shared word buried in a subordinate
+    # clause (trust low, inside an insurance pitch) is not
+    # what the episode is about
+    head = []
+    for t in toks:
+        if is_concept(t) and t not in VERBS and t not in ADJ:
+            head.append(t)
+        if len(head) >= 3:
+            break
+    head_shared = [w for w in shared
+                   if _anchor_forms(w) & set(head)]
+    subj = {str(s).lower() for s in subject or () if s}
+    subj_forms = set()
+    for s_ in subj:
+        subj_forms |= _anchor_forms(s_)
+    single_ok = bool(head_shared) and (
+        bool(subj_forms & set().union(
+            *(_anchor_forms(w) for w in head_shared)))
+        if subj else
+        len(strong_anchors) <= 2
+        and head_shared[0] == strong_anchors[0])
+    ok = (not internal) and (
+        len(shared) >= 2
+        or (len(shared) == 1 and single_ok)
+        or (bool(matched_nums)
+            and bool(shared or generic_shared)))
+    return {"ok": ok, "shared": shared,
+            "generic_shared": generic_shared,
+            "numbers": matched_nums, "internal": internal,
+            "head_shared": head_shared,
+            "strong_anchors": strong_anchors}
+
 def activated_memories(store, task, words, act, limit=3,
-                       framing=()):
-    """Episodes lit by activation overlap, with why."""
-    # Anchor rule: a memory is lit by a shared concept or by >=2
-    # strongly activated associates, never by one generic bridge
-    # word ("low/help/small" appear in every domain's episodes).
-    # Framing/constraint words ("budget" in a low-budget farm
-    # task) are weak anchors: alone they recalled tea-shop
-    # episodes for farming. A domain anchor, or framing plus
-    # >=2 strong associates, is required.
+                       framing=(), subject=()):
+    """Episodes relevant to this task, with why.
+
+    Admission is the relevance gate (memory_relevance), not
+    activation overlap: >=2 shared strong domain anchors, or
+    the task's subject heading the episode, or a stated
+    quantity matched beside a domain anchor. Associate-only
+    contact and one bridge word no longer admit an episode,
+    however strongly it lit, and internal/meta episodes
+    never surface. Activation only ranks admitted episodes.
+    """
     framing = set(framing) | {w + "s" for w in framing}
     anchors = {w for w in words if is_concept(w)}
     anchors |= {w + "s" for w in anchors}
@@ -360,28 +516,30 @@ def activated_memories(store, task, words, act, limit=3,
     for e in store.recent_episodes(300):
         if e["text"].strip().lower() == task.strip().lower():
             continue
+        verdict = memory_relevance(
+            e["text"], e.get("source"), words,
+            framing=framing, subject=subject, task_text=task)
+        if not verdict["ok"]:
+            continue
         ewords = set(e.get("words") or [])
         matched = [w for w in ewords if act.get(w, 0) > 0.05]
         direct = anchors & ewords
-        domain = direct - framing
+        domain = set(verdict["shared"])
         strong = [w for w in matched if act.get(w, 0) > 0.25]
-        if not domain and len(strong) < 2:
-            continue
-        # Only task anchors are evidence a memory belongs here.
-        # Activated associates cannot confirm the episode they were
-        # activated from (circular): an insurance episode lit via
-        # farmer + its own associates musician/waiting/diya scored
-        # 0.894 beside real farm memories. Associates tie-break
-        # with a capped contribution; anchors decide.
+        # Associates tie-break with a capped contribution;
+        # anchors decide (circularity guard, as before).
         echo = sum(act[w] for w in matched if w not in direct)
         score = (1.2 * len(domain)
+                 + 0.9 * len(verdict["numbers"])
                  + 0.15 * len(direct & framing)
                  + min(0.3, 0.2 * echo))
-        scored.append((score, matched, e, direct, domain, strong))
+        scored.append((score, matched, e, direct, domain,
+                       strong, verdict))
     scored.sort(key=lambda x: -x[0])
     out, seen = [], set()
     from generation import whole_clause
-    for score, matched, e, direct, domain, strong in scored:
+    for score, matched, e, direct, domain, strong, verdict \
+            in scored:
         # a gist is quoted as a clause downstream, so it must be
         # whole clauses, not a 70-char clip severed mid-thought
         # ("...stretch the"); the limit only picks the boundary
@@ -391,12 +549,13 @@ def activated_memories(store, task, words, act, limit=3,
         seen.add(gist)
         # Confidence from what actually joins this episode to
         # the task: domain anchors in the gist itself earn it,
-        # associate-only contact and past-request episodes earn
-        # less, and the connection names only anchors the gist
-        # contains (evidence/connection faithfulness).
+        # a matched stated quantity earns it, past-request
+        # episodes earn less, and the connection names only
+        # anchors the gist contains.
         _conn = [w for w in sorted(domain)
                  if _token_in(gist, w)][:3]
         _conf = round(min(0.9, 0.3 + 0.18 * len(_conn)
+                          + 0.12 * len(verdict["numbers"])
                           + 0.05 * min(3, len(strong))
                           - (0.18 if e["source"]
                              in REQUEST_SOURCES else 0.0)), 3)
@@ -405,7 +564,9 @@ def activated_memories(store, task, words, act, limit=3,
             "when": time.strftime("%Y-%m-%d", time.gmtime(e["ts"])),
             "why_lit": _why_lit(direct, matched, act, e, score),
             "strength": round(min(1.0, score / 3), 3),
-            "confidence": _conf})
+            "confidence": _conf,
+            "shared_anchors": sorted(domain),
+            "matched_numbers": verdict["numbers"]})
         if len(out) >= limit:
             break
     return out
@@ -2946,13 +3107,23 @@ def chain_groundedness(rows, nodes=None, subject=(), target=(),
 
 def ask_confidence(rows=(), nodes=None, subject=(), target=(),
                    target_neighbours=(), evidence_text=None,
-                   lived_episodes=0, recognised=True):
+                   lived_episodes=0, recognised=True,
+                   episode_overlap=0, mechanism=False):
     """Confidence present on every ask path, calibrated from
     the chain actually walked and the evidence mix actually
     retrieved. No chain / unrecognised question: honest low,
-    never absent. Lived episodes joining the subject raise
-    it above book alone; they never raise a chain whose end
-    reaches nothing asked about past the abstain cap."""
+    never absent (unrecognised is exactly 0.0). Lived
+    episodes joining the subject raise it above book alone;
+    they never raise a chain whose end reaches nothing
+    asked about past the abstain cap. Two evidence shapes
+    the bare chain score cannot see are assessed here, from
+    their own counts: lived episodes that themselves join
+    >=2 question concepts (episode_overlap) are a grounded
+    answer even without a typed arrow, and a specific
+    mechanism chain out of the subject (mechanism=True) is
+    a partial answer capped below a chain that reaches the
+    target -- the unjoined concept stays named by caller.
+    """
     if not recognised:
         return {"confidence": 0.0, "abstain": True,
                 "status": "low_confidence", "relevance": 0.0,
@@ -2963,8 +3134,42 @@ def ask_confidence(rows=(), nodes=None, subject=(), target=(),
     g = chain_groundedness(
         rows, nodes, subject=subject, target=target,
         target_neighbours=target_neighbours,
-        evidence_text=evidence_text, require_target=True)
-    if lived_episodes and g["reaches_target"]:
+        evidence_text=evidence_text,
+        require_target=not mechanism)
+    if mechanism and rows and not g["reaches_target"]:
+        # partial mechanism: specific, continuous, subject-
+        # anchored steps earn done at a cap below reaching
+        # the target; vague company-keeping still abstains
+        if g["continuity"] == 1.0 and g["specificity"] >= 0.5 \
+                and g["relevance"] >= 0.45:
+            g = {**g, "confidence": round(min(
+                0.68, max(g["confidence"], 0.46)), 3)}
+            g["abstain"] = g["confidence"] < 0.45
+            g["status"] = ("low_confidence" if g["abstain"]
+                           else "done")
+        else:
+            g = {**g, "confidence": round(min(
+                g["confidence"], 0.4), 3),
+                "abstain": True, "status": "low_confidence"}
+    if lived_episodes and episode_overlap >= 2:
+        # the episode itself joins the asked concepts: that
+        # join is the evidence, typed arrow or not. More
+        # shared concepts and corroborating episodes raise
+        # it; a held typed row beside it raises it further,
+        # capped by the lived tier.
+        ep_conf = (0.40 + 0.09 * min(4, episode_overlap)
+                   + 0.04 * min(3, lived_episodes)
+                   + (0.06 if rows else 0.0))
+        conf = round(min(0.88, max(g["confidence"]
+                                   if g["reaches_target"]
+                                   else 0.0, ep_conf)), 3)
+        g = {**g, "confidence": conf,
+             "abstain": conf < 0.45,
+             "status": "low_confidence" if conf < 0.45
+             else "done",
+             "relevance": round(max(g["relevance"],
+                                    min(1.0, 0.3 * episode_overlap)), 3)}
+    elif lived_episodes and g["reaches_target"]:
         g = {**g, "confidence": round(min(
             0.92, g["confidence"]
             + 0.06 * min(3, lived_episodes)), 3)}
@@ -2972,10 +3177,11 @@ def ask_confidence(rows=(), nodes=None, subject=(), target=(),
         g["status"] = ("low_confidence" if g["abstain"]
                        else "done")
     elif lived_episodes and not rows:
-        # lived company without a typed chain: real, but it
-        # joins nothing by itself
+        # lived company without a typed chain or a concept
+        # join: real, but it joins nothing by itself
         g = {**g, "confidence": round(min(
-            0.4, 0.18 + 0.06 * min(3, lived_episodes)), 3)}
+            0.4, 0.18 + 0.06 * min(3, lived_episodes)), 3),
+            "abstain": True, "status": "low_confidence"}
     return g
 
 # Outcomes a lived arrow can point at that count as failure here.
