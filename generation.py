@@ -1975,7 +1975,7 @@ class Generator:
             quals.append((0.48 + 0.02 * min(12, abs(dx - dy)),
                           f"{hub} {agree(hub, 'is')} a hub beside {leaf}"))
         elif 0 < max(dx, dy) <= 2:
-            quals.append((0.44, "both ends nearly leaves"))
+            quals.append((0.44, "both ends are nearly leaves"))
         if max(vx, vy) >= 10 and max(vx, vy) >= 3 * max(1, min(vx, vy)):
             seen, fresh = (x, y) if vx >= vy else (y, x)
             quals.append((0.46,
@@ -2141,9 +2141,12 @@ class Generator:
             lived_n = sum(1 for e in edges if e[3])
             atoms.append((0.3 + 0.05 * len(path)
                           + 0.1 * abs(facts["lived_frac"] - 0.5),
-                          0, " -> ".join(path)
-                          + f" ({lived_n} of {len(edges)} steps "
-                            f"lived)", "route"))
+                          0, f"the route from {path[0]} to "
+                             f"{path[-1]} passes through "
+                             + ", ".join(path[1:-1])
+                             + f", with {lived_n} of "
+                               f"{count_noun(len(edges), 'step')} "
+                               f"lived", "route"))
         elif path and len(path) == 3:
             through = path[1]
             atoms.append((0.38 + 0.04 * min(
@@ -2166,7 +2169,7 @@ class Generator:
             fm = fields.get(mid, "general")
             fa_, fb_ = fields.get(a), fields.get(b)
             if fm not in (fa_, fb_):
-                shape = (f"{mid} ({fm}) sits between {a} and "
+                shape = (f"{mid} ({fm}) {agree(mid, 'sits')} between {a} and "
                          f"{b} in the chain with no route "
                          f"under it")
             elif pos <= 1:
@@ -2239,20 +2242,25 @@ class Generator:
                               + f" and {chain[-1]} all sit in "
                                 f"{only}", "field"))
         elif len(groups) >= 2:
-            parts = [f"{f}: {', '.join(ws)}"
+            parts = [f"{', '.join(ws)} {agree(ws, 'sits')} "
+                     f"in {f}"
                      for f, ws in groups.items()
                      if f != "general"]
             if len(parts) >= 2 and (len(groups) >= 3
                                     or len(chain) >= 4):
                 atoms.append((0.34 + 0.11 * len(parts)
                               + 0.03 * len(chain), 0,
-                              "; ".join(parts), "field"))
+                              ", ".join(parts[:-1])
+                              + f", and {parts[-1]}",
+                              "field"))
             elif len(parts) == 2:
                 (f1, w1), (f2, w2) = list(groups.items())[:2]
                 atoms.append((0.4 + 0.05 * abs(len(w1) - len(w2)),
-                              0, f"{', '.join(w1)} in {f1} "
-                                 f"against {', '.join(w2)} "
-                                 f"in {f2}", "field"))
+                              0, f"{', '.join(w1)} "
+                                 f"{agree(w1, 'sits')} in {f1} "
+                                 f"while {', '.join(w2)} "
+                                 f"{agree(w2, 'sits')} in {f2}",
+                              "field"))
         # crossings: count, and where the first/last falls --
         # an opening crossing colours everything after it, a
         # closing one only the arrival
@@ -2265,7 +2273,8 @@ class Generator:
             if len(crossings) > 1:
                 last = crossings[-1]
                 atoms.append((0.52 + 0.09 * len(crossings), -1,
-                              f"{len(crossings)} field crossings "
+                              f"the route crosses fields "
+                              f"{count_noun(len(crossings), 'time')}, "
                               f"from {node} ({ff} into {tf}) "
                               f"to {last[0]} ({last[1]} into "
                               f"{last[2]})", "crossing"))
@@ -2275,8 +2284,9 @@ class Generator:
                          if at == len(edges) - 1
                          else f"{frac:.0%} along the route")
                 atoms.append((0.48 + 0.24 * abs(frac - 0.5), -1,
-                              f"one crossing, {where}: {ff} "
-                              f"turns into {tf} at {node}",
+                              f"one crossing falls {where}, "
+                              f"where {ff} turns into {tf} "
+                              f"at {node}",
                               "crossing"))
         # lived/read mix: all, none, and -- the case that
         # used to be silent -- where along the route the
@@ -2296,13 +2306,15 @@ class Generator:
             if len(trans) == 1:
                 i = trans[0]
                 if edges[i - 1][3]:
-                    text = (f"lived as far as {edges[i][0]}, "
-                            f"read-only from there to {b} "
+                    text = (f"the route is lived as far as "
+                            f"{edges[i][0]} and read-only "
+                            f"from there to {b} "
                             f"({lived_n} of {len(edges)} steps)")
                     pol = -1
                 else:
-                    text = (f"read-only until {edges[i][0]}, "
-                            f"lived from there into {b} "
+                    text = (f"the route is read-only until "
+                            f"{edges[i][0]} and lived from "
+                            f"there into {b} "
                             f"({lived_n} of {len(edges)} steps)")
                     pol = 1
                 atoms.append((0.5 + 0.16 * abs(
@@ -2448,9 +2460,10 @@ class Generator:
             if va != vb:
                 dims.append((0.34 + 0.05 * min(8, abs(va - vb)),
                              "visits",
-                             f"{va} visit{'s' if va != 1 else ''} "
-                             f"behind {a} against {vb} "
-                             f"behind {b}",
+                             f"{a} {agree(a, 'has')} "
+                             f"{count_noun(va, 'visit')} behind "
+                             f"{'them' if is_plural(a) else 'it'} "
+                             f"against {vb} behind {b}",
                              f"{va} visit{'s' if va != 1 else ''} "
                              f"against {vb}"))
             if da != db:
@@ -2566,15 +2579,20 @@ class Generator:
                         f"each, evenly matched")
             elif skew >= 3:
                 wide, narrow = (a, b) if na > nb else (b, a)
-                text = (f"the scan is one-sided: "
-                        f"{max(na, nb)} neighbours around "
-                        f"{wide}, {min(na, nb)} around {narrow}")
+                text = (f"the scan is one-sided, with "
+                        f"{count_noun(max(na, nb), 'neighbour')} "
+                        f"around {wide} and "
+                        f"{count_noun(min(na, nb), 'neighbour')} "
+                        f"around {narrow}")
             elif ba != bb:
-                text = (f"{a}: {na} neighbours scanned; "
-                        f"{b}: {nb}, a thinner side")
+                text = (f"{a} {agree(a, 'shows')} "
+                        f"{count_noun(na, 'neighbour')} scanned "
+                        f"while {b} {agree(b, 'shows')} {nb}, "
+                        f"a thinner side")
             else:
-                text = (f"{a}: {na} neighbours scanned; "
-                        f"{b}: {nb}")
+                text = (f"{a} {agree(a, 'shows')} "
+                        f"{count_noun(na, 'neighbour')} scanned "
+                        f"and {b} {agree(b, 'shows')} {nb}")
             atoms.append((sal, -1, text, "search"))
         if common:
             shown = common[:3]
@@ -2624,9 +2642,10 @@ class Generator:
                           f"{tail}", "search"))
         elif closest and len(closest) > 2:
             atoms.append((0.72 + 0.05 * len(closest), 0,
-                          "nearest route: "
-                          + " -> ".join(closest)
-                          + f" ({len(closest) - 1} steps)",
+                          f"the nearest route reaches "
+                          f"{closest[-1]} through "
+                          + ", ".join(closest[1:-1])
+                          + f" in {count_noun(len(closest) - 1, 'step')}",
                           "search"))
         elif not common:
             # no route: shape from endpoint degree/fatigue --
@@ -2682,6 +2701,8 @@ class Generator:
             elif prev_pol is not None and pol != prev_pol \
                     and prev_pol < 0 and ", yet " not in text:
                 out += ", yet " + text
+            elif ", and " not in text and len(text) <= 95:
+                out += ", and " + text
             else:
                 out += "; " + text
             if is_q:
@@ -3586,13 +3607,16 @@ class Generator:
                     deg = (ctx["facts"].get("degrees") or {}
                            ).get(endpoint) or 0
                     if deg >= 10:
-                        note = f"{endpoint} ({field}, a hub of {deg})"
+                        note = (f"{endpoint} {agree(endpoint, 'sits')} in {field} "
+                                f"as a hub of {deg}")
                     elif visits:
-                        note = (f"{endpoint} ({field}, "
-                                f"{visits} visit"
-                                f"{'s' if visits != 1 else ''})")
+                        note = (f"{endpoint} {agree(endpoint, 'sits')} "
+                                f"in {field} with "
+                                f"{count_noun(visits, 'visit')} "
+                                f"behind {'them' if is_plural(endpoint) else 'it'}")
                     else:
-                        note = f"{endpoint} ({field}, unvisited)"
+                        note = (f"{endpoint} {agree(endpoint, 'sits')} in {field}, "
+                                f"unvisited")
                     chosen.append((0, note, False))
                 body += " " + endpoint.lower()
         chosen.append(self._final_move(ctx))
@@ -4151,7 +4175,7 @@ class Generator:
                             + " in the same moment")
             if tag and tag != "safety":
                 bits.append(f"{tag} attached then")
-            ctx["episode_atom"] = (0.98, 1, "; ".join(bits))
+            ctx["episode_atom"] = (0.98, 1, ", ".join(bits))
             form = "question" if form == "question" else "cause"
             ctx["form"] = form
         elif method == "social" and cand.get("person"):
