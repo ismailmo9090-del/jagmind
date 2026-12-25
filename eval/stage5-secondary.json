@@ -1,0 +1,967 @@
+[
+ {
+  "id": 1,
+  "domain": "business",
+  "status": "done",
+  "confidence": 0.45,
+  "hypotheses": 4,
+  "methods": [
+   "bisociation",
+   "inversion",
+   "recombination"
+  ],
+  "provenance_units": 9,
+  "provenance_with_tier": 9,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 2,
+  "domain": "business",
+  "status": "done",
+  "confidence": 0.42,
+  "hypotheses": 3,
+  "methods": [
+   "bisociation",
+   "constraint-relax",
+   "inversion"
+  ],
+  "provenance_units": 5,
+  "provenance_with_tier": 5,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": false,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 3,
+  "domain": "business",
+  "status": "done",
+  "confidence": 0.42,
+  "hypotheses": 3,
+  "methods": [
+   "bisociation",
+   "constraint-relax",
+   "inversion"
+  ],
+  "provenance_units": 7,
+  "provenance_with_tier": 7,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": false,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 4,
+  "domain": "study",
+  "status": "done",
+  "confidence": 0.5,
+  "hypotheses": 3,
+  "methods": [
+   "bisociation",
+   "constraint-relax",
+   "inversion"
+  ],
+  "provenance_units": 10,
+  "provenance_with_tier": 10,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 5,
+  "domain": "study",
+  "status": "done",
+  "confidence": 0.5,
+  "hypotheses": 4,
+  "methods": [
+   "bisociation",
+   "inversion",
+   "recombination"
+  ],
+  "provenance_units": 12,
+  "provenance_with_tier": 12,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 6,
+  "domain": "study",
+  "status": "done",
+  "confidence": 0.5,
+  "hypotheses": 3,
+  "methods": [
+   "bisociation",
+   "constraint-relax",
+   "inversion"
+  ],
+  "provenance_units": 7,
+  "provenance_with_tier": 7,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 7,
+  "domain": "health",
+  "status": "done",
+  "confidence": 0.4,
+  "hypotheses": 3,
+  "methods": [
+   "bisociation",
+   "constraint-relax",
+   "inversion"
+  ],
+  "provenance_units": 8,
+  "provenance_with_tier": 8,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": true,
+   "sceptic_addressed": false
+  }
+ },
+ {
+  "id": 8,
+  "domain": "health",
+  "status": "low_confidence",
+  "confidence": 0.35,
+  "hypotheses": 0,
+  "methods": [],
+  "provenance_units": 3,
+  "provenance_with_tier": 3,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": false,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 9,
+  "domain": "health",
+  "status": "low_confidence",
+  "confidence": 0.35,
+  "hypotheses": 2,
+  "methods": [
+   "bisociation",
+   "constraint-relax"
+  ],
+  "provenance_units": 5,
+  "provenance_with_tier": 5,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": false,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": false,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 10,
+  "domain": "farming",
+  "status": "done",
+  "confidence": 0.4,
+  "hypotheses": 3,
+  "methods": [
+   "bisociation",
+   "constraint-relax",
+   "inversion"
+  ],
+  "provenance_units": 5,
+  "provenance_with_tier": 5,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": true,
+   "sceptic_addressed": false
+  }
+ },
+ {
+  "id": 11,
+  "domain": "farming",
+  "status": "done",
+  "confidence": 0.4,
+  "hypotheses": 3,
+  "methods": [
+   "bisociation",
+   "constraint-relax",
+   "inversion"
+  ],
+  "provenance_units": 8,
+  "provenance_with_tier": 8,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": true,
+   "sceptic_addressed": false
+  }
+ },
+ {
+  "id": 12,
+  "domain": "farming",
+  "status": "low_confidence",
+  "confidence": 0.35,
+  "hypotheses": 1,
+  "methods": [
+   "bisociation"
+  ],
+  "provenance_units": 5,
+  "provenance_with_tier": 5,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": false,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": true,
+   "sceptic_addressed": false
+  }
+ },
+ {
+  "id": 13,
+  "domain": "coding",
+  "status": "done",
+  "confidence": 0.4,
+  "hypotheses": 5,
+  "methods": [
+   "bisociation",
+   "constraint-relax",
+   "inversion",
+   "recombination"
+  ],
+  "provenance_units": 11,
+  "provenance_with_tier": 11,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": true,
+   "sceptic_addressed": false
+  }
+ },
+ {
+  "id": 14,
+  "domain": "coding",
+  "status": "done",
+  "confidence": 0.5,
+  "hypotheses": 3,
+  "methods": [
+   "bisociation",
+   "constraint-relax",
+   "inversion"
+  ],
+  "provenance_units": 7,
+  "provenance_with_tier": 7,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 15,
+  "domain": "coding",
+  "status": "done",
+  "confidence": 0.4,
+  "hypotheses": 5,
+  "methods": [
+   "bisociation",
+   "constraint-relax",
+   "inversion",
+   "recombination"
+  ],
+  "provenance_units": 6,
+  "provenance_with_tier": 6,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": false,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": true,
+   "sceptic_addressed": false
+  }
+ },
+ {
+  "id": 16,
+  "domain": "relationships",
+  "status": "low_confidence",
+  "confidence": 0.175,
+  "hypotheses": 1,
+  "methods": [
+   "constraint-relax"
+  ],
+  "provenance_units": 5,
+  "provenance_with_tier": 5,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": false,
+   "inversion_hypothesis": false,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 17,
+  "domain": "relationships",
+  "status": "low_confidence",
+  "confidence": 0.177,
+  "hypotheses": 0,
+  "methods": [],
+  "provenance_units": 1,
+  "provenance_with_tier": 1,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": false,
+   "counterfactual_computed": false,
+   "inversion_hypothesis": false,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 18,
+  "domain": "relationships",
+  "status": "done",
+  "confidence": 0.4,
+  "hypotheses": 3,
+  "methods": [
+   "bisociation",
+   "constraint-relax",
+   "inversion"
+  ],
+  "provenance_units": 10,
+  "provenance_with_tier": 10,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": true,
+   "sceptic_addressed": false
+  }
+ },
+ {
+  "id": 19,
+  "domain": "local services",
+  "status": "done",
+  "confidence": 0.45,
+  "hypotheses": 3,
+  "methods": [
+   "bisociation",
+   "constraint-relax",
+   "inversion"
+  ],
+  "provenance_units": 7,
+  "provenance_with_tier": 7,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 20,
+  "domain": "local services",
+  "status": "done",
+  "confidence": 0.4,
+  "hypotheses": 3,
+  "methods": [
+   "bisociation",
+   "inversion",
+   "recombination"
+  ],
+  "provenance_units": 5,
+  "provenance_with_tier": 5,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": false,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": true,
+   "sceptic_addressed": false
+  }
+ },
+ {
+  "id": 21,
+  "domain": "local services",
+  "status": "done",
+  "confidence": 0.42,
+  "hypotheses": 3,
+  "methods": [
+   "bisociation",
+   "constraint-relax",
+   "inversion"
+  ],
+  "provenance_units": 4,
+  "provenance_with_tier": 4,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": false,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 22,
+  "domain": "creator",
+  "status": "low_confidence",
+  "confidence": 0.35,
+  "hypotheses": 0,
+  "methods": [],
+  "provenance_units": 6,
+  "provenance_with_tier": 6,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": false,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 23,
+  "domain": "creator",
+  "status": "low_confidence",
+  "confidence": 0.35,
+  "hypotheses": 0,
+  "methods": [],
+  "provenance_units": 3,
+  "provenance_with_tier": 3,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": false,
+   "absence_of_counter_flagged": true,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": false,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": true,
+   "sceptic_addressed": false
+  }
+ },
+ {
+  "id": 24,
+  "domain": "creator",
+  "status": "done",
+  "confidence": 0.42,
+  "hypotheses": 3,
+  "methods": [
+   "bisociation",
+   "constraint-relax",
+   "inversion"
+  ],
+  "provenance_units": 5,
+  "provenance_with_tier": 5,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": false,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 25,
+  "domain": "money",
+  "status": "done",
+  "confidence": 0.4,
+  "hypotheses": 3,
+  "methods": [
+   "bisociation",
+   "constraint-relax",
+   "inversion"
+  ],
+  "provenance_units": 6,
+  "provenance_with_tier": 6,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": true,
+   "sceptic_addressed": false
+  }
+ },
+ {
+  "id": 26,
+  "domain": "money",
+  "status": "done",
+  "confidence": 0.4,
+  "hypotheses": 3,
+  "methods": [
+   "bisociation",
+   "constraint-relax",
+   "inversion"
+  ],
+  "provenance_units": 8,
+  "provenance_with_tier": 8,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": true,
+   "sceptic_addressed": false
+  }
+ },
+ {
+  "id": 27,
+  "domain": "money",
+  "status": "done",
+  "confidence": 0.785,
+  "hypotheses": 5,
+  "methods": [
+   "bisociation",
+   "constraint-relax",
+   "inversion",
+   "recombination"
+  ],
+  "provenance_units": 12,
+  "provenance_with_tier": 12,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": false,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 28,
+  "domain": "daily life",
+  "status": "low_confidence",
+  "confidence": 0.35,
+  "hypotheses": 4,
+  "methods": [
+   "bisociation",
+   "inversion",
+   "recombination"
+  ],
+  "provenance_units": 5,
+  "provenance_with_tier": 5,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": true,
+   "sceptic_addressed": false
+  }
+ },
+ {
+  "id": 29,
+  "domain": "daily life",
+  "status": "done",
+  "confidence": 0.4,
+  "hypotheses": 5,
+  "methods": [
+   "bisociation",
+   "constraint-relax",
+   "inversion",
+   "recombination"
+  ],
+  "provenance_units": 11,
+  "provenance_with_tier": 11,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": false,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": true,
+   "sceptic_addressed": false
+  }
+ },
+ {
+  "id": 30,
+  "domain": "daily life",
+  "status": "low_confidence",
+  "confidence": 0.0,
+  "hypotheses": 0,
+  "methods": [],
+  "provenance_units": 4,
+  "provenance_with_tier": 4,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": false,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 31,
+  "domain": "lateral",
+  "status": "done",
+  "confidence": 0.5,
+  "hypotheses": 3,
+  "methods": [
+   "bisociation",
+   "inversion",
+   "recombination"
+  ],
+  "provenance_units": 7,
+  "provenance_with_tier": 7,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 32,
+  "domain": "lateral",
+  "status": "done",
+  "confidence": 0.42,
+  "hypotheses": 3,
+  "methods": [
+   "constraint-relax",
+   "inversion",
+   "recombination"
+  ],
+  "provenance_units": 5,
+  "provenance_with_tier": 5,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 33,
+  "domain": "lateral",
+  "status": "low_confidence",
+  "confidence": 0.35,
+  "hypotheses": 4,
+  "methods": [
+   "bisociation",
+   "inversion",
+   "recombination"
+  ],
+  "provenance_units": 6,
+  "provenance_with_tier": 6,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": true,
+   "sceptic_addressed": false
+  }
+ },
+ {
+  "id": 34,
+  "domain": "transfer",
+  "status": "done",
+  "confidence": 0.45,
+  "hypotheses": 3,
+  "methods": [
+   "bisociation",
+   "inversion",
+   "recombination"
+  ],
+  "provenance_units": 4,
+  "provenance_with_tier": 4,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": false,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 35,
+  "domain": "transfer",
+  "status": "done",
+  "confidence": 0.476,
+  "hypotheses": 3,
+  "methods": [
+   "bisociation",
+   "constraint-relax",
+   "inversion"
+  ],
+  "provenance_units": 9,
+  "provenance_with_tier": 9,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": true,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 36,
+  "domain": "transfer",
+  "status": "low_confidence",
+  "confidence": 0.35,
+  "hypotheses": 0,
+  "methods": [],
+  "provenance_units": 4,
+  "provenance_with_tier": 4,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": true,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": false,
+   "counter_guard_any": true,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 37,
+  "domain": "hinglish",
+  "status": "low_confidence",
+  "confidence": 0.0,
+  "hypotheses": 0,
+  "methods": [],
+  "provenance_units": 0,
+  "provenance_with_tier": 0,
+  "bias_guards": {
+   "sceptic_seat": false,
+   "counter_evidence_present": false,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": false,
+   "counterfactual_computed": false,
+   "inversion_hypothesis": false,
+   "counter_guard_any": false,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": false
+  }
+ },
+ {
+  "id": 38,
+  "domain": "hinglish",
+  "status": "low_confidence",
+  "confidence": 0.0,
+  "hypotheses": 0,
+  "methods": [],
+  "provenance_units": 0,
+  "provenance_with_tier": 0,
+  "bias_guards": {
+   "sceptic_seat": false,
+   "counter_evidence_present": false,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": false,
+   "counterfactual_computed": false,
+   "inversion_hypothesis": false,
+   "counter_guard_any": false,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": false
+  }
+ },
+ {
+  "id": 39,
+  "domain": "nonsense",
+  "status": "done",
+  "confidence": 0.42,
+  "hypotheses": 3,
+  "methods": [
+   "bisociation",
+   "constraint-relax",
+   "inversion"
+  ],
+  "provenance_units": 4,
+  "provenance_with_tier": 4,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": false,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": false,
+   "inversion_hypothesis": true,
+   "counter_guard_any": false,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ },
+ {
+  "id": 40,
+  "domain": "nonsense",
+  "status": "low_confidence",
+  "confidence": 0.0,
+  "hypotheses": 1,
+  "methods": [
+   "bisociation"
+  ],
+  "provenance_units": 4,
+  "provenance_with_tier": 4,
+  "bias_guards": {
+   "sceptic_seat": true,
+   "counter_evidence_present": false,
+   "absence_of_counter_flagged": false,
+   "grounded_bias_flag": true,
+   "counterfactual_computed": true,
+   "inversion_hypothesis": false,
+   "counter_guard_any": false,
+   "sceptic_unaddressed": false,
+   "sceptic_addressed": true
+  }
+ }
+]
