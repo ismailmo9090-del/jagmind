@@ -877,6 +877,41 @@ def feelings_deep(mind, root, words, appraisal=None, steering=None):
         "tone_for_agent": tone,
     }
 
+def _domain_words(words, root=None, limit=3):
+    """Task material a skeleton may name: concept words from the
+    task itself, in task order. Verbs/adjectives/framing describe
+    the ask, not the domain; naming them grounded nothing (a
+    mechanism 'for learn and student' never mentioned python or
+    the phone). Falls back to raw words so a free-thought seed
+    still grounds its own skeleton."""
+    out = []
+    for w in words or ():
+        if w in VERBS or w in ADJ or w in FRAMING_WORDS \
+                or w in SEED_ACTS:
+            continue  # learn/talk name the act, not the domain
+        if not is_concept(w):
+            continue
+        if w not in out and not any(same_variant(w, x) for x in out):
+            out.append(w)
+        if len(out) >= limit:
+            break
+    if len(out) < 2:
+        for w in words or ():
+            if w not in out:
+                out.append(w)
+            if len(out) >= limit:
+                break
+    return out
+
+def _domain_phrase(words, root=None):
+    dom = _domain_words(words, root)
+    if not dom:
+        return "this task"
+    if len(dom) == 1:
+        return f"'{dom[0]}'"
+    return ", ".join(f"'{w}'" for w in dom[:-1]) + \
+        f" and '{dom[-1]}'"
+
 def warnings(store, task, words, skeletons):
     from commonsense import sanity
     out = []
@@ -891,7 +926,28 @@ def warnings(store, task, words, skeletons):
     except Exception:
         pass
     if not out:
-        out.append("no red flags; still test small before scaling")
+        # A warning must name real failure material or admit it
+        # has none: the generic "test small" line read as a
+        # checked warning on fresh memory where the inversion
+        # causes were untested guesses about this task.
+        inv = next((s for s in skeletons
+                    if s.get("method") == "inversion"), None)
+        causes = (inv or {}).get("failure_causes") or []
+        if causes and all(c.get("source") == "structural-prior"
+                          for c in causes):
+            out.append(
+                f"no failure memory for "
+                f"{_domain_phrase(words)} yet; "
+                f"'{causes[0]['label']}' is a weak guess, "
+                f"check it small before scaling")
+        elif causes:
+            out.append(
+                f"failure material named: '{causes[0]['label']}' "
+                f"({causes[0].get('source')}); remove that first, "
+                f"then re-measure")
+        else:
+            out.append("no red flags; still test small "
+                       "before scaling")
     return out[:4]
 
 # Weak prior only: used, and labelled as a prior, when an associate
@@ -1422,14 +1478,29 @@ def _failure_causes(words, root, associations, rel_by_word,
                      f"borrow idle '{gn[0]}'; cap cost in writing"
                      if strong and gn
                      else "borrow idle capacity; cap cost in writing"),
-        "inferred": (f"committing before testing '{gn[0]}'"
-                     if parts else "committing before evidence",
-                     "commit money, time or name before any "
-                     + (f"reversible test of '{gn[0]}'"
-                        if parts else "reversible test"),
-                     f"run the smallest reversible test of "
-                     f"'{gn[0]}' first" if parts
-                     else "run the smallest reversible test first"),
+        # No wall was stated, so the failure to invert is not a
+        # generic commitment slogan: it is scaling this task's
+        # own route (its domain words, via the strongest lit
+        # associate when one exists) before anyone has seen it
+        # work once. Named task material, still a labelled
+        # prior in source -- the associate is lit, not lived
+        # failure evidence.
+        "inferred": (
+            f"untested '{gn[0]}' route for "
+            f"{_domain_phrase(words, root)}"
+            if parts else
+            f"untested route for {_domain_phrase(words, root)}",
+            (f"scale the '{gn[0]}' route for "
+             f"{_domain_phrase(words, root)} before {who} have "
+             f"shown it works once" if parts else
+             f"scale {_domain_phrase(words, root)} before {who} "
+             f"have shown it works once"),
+            (f"try '{gn[0]}' once on "
+             f"{_domain_phrase(words, root)}; keep only what "
+             f"{who} repeat or accept" if parts else
+             f"try {_domain_phrase(words, root)} once at the "
+             f"smallest scale; keep only what {who} repeat "
+             f"or accept")),
     }[kind]
     add(wall[0], wall[1], wall[2],
         ground["source"] if strong else "structural-prior",
@@ -1482,9 +1553,12 @@ def _failure_causes(words, root, associations, rel_by_word,
             f"'{root['object']}' be the stage", src, ev)
     else:
         add(f"ignoring {need}",
-            f"serve the surface '{root['object']}' and ignore the "
+            f"serve the surface '{root['object']}' in "
+            f"{_domain_phrase(words, root)} and ignore the "
             f"{need} need {who} actually have",
-            f"serve {need} first; let '{root['object']}' be the stage",
+            f"serve {need} first in "
+            f"{_domain_phrase(words, root)}; let "
+            f"'{root['object']}' be the stage",
             "structural-prior")
     arrows, aseen = [], set()
     for a in lit:
@@ -1530,9 +1604,11 @@ def _failure_causes(words, root, associations, rel_by_word,
             rel_source(mech), ev)
     else:
         add(f"pushing {root['object']} harder",
-            f"push '{root['object']}' harder instead of changing "
+            f"push '{root['object']}' harder in "
+            f"{_domain_phrase(words, root)} instead of changing "
             f"the structure around it",
-            "change one structural element, not the pressure",
+            f"change one structural element around "
+            f"{_domain_phrase(words, root)}, not the pressure",
             "structural-prior")
     loop = next((r for r in arrows if r["rel"] == "cause"
                  and r["b"] not in BAD_OUTCOMES
@@ -1559,8 +1635,11 @@ def _failure_causes(words, root, associations, rel_by_word,
             "memory", f"memory: {_clip(mem['gist'],70)}")
     else:
         add("one-time novelty",
-            "rely on one-time novelty with no repeat loop",
-            "build the second-cycle reason before the first launch",
+            f"rely on one-time novelty in "
+            f"{_domain_phrase(words, root)} with no repeat loop",
+            f"build the second-cycle reason in "
+            f"{_domain_phrase(words, root)} before the first "
+            f"launch",
             "structural-prior")
     return out
 
@@ -1726,26 +1805,49 @@ def idea_skeletons(task, words, root, associations, memories,
                     if source in STRUCTURE_SOURCES and _u else
                     (f"memory: {_clip(mem['gist'],70)}"
                      if source == "memory" else a["why"]))
+        # A field prior is a prompt, not a mechanism: shrink it
+        # to the task material it would be tried on and label
+        # the weakness in the mechanism itself, instead of
+        # dressing the field sentence as a transfer. Earned
+        # structure keeps the full transfer, grounded in the
+        # task's domain words rather than the object alone.
+        if source == "field-prior":
+            mechanism = _clip(
+                f"Weak {f} prior only for '{w}' beside "
+                f"{_domain_phrase(words, root)} (no lived "
+                f"structure held): "
+                f"{FIELD_FRAME.get(f, FIELD_FRAME['general'])}. "
+                f"Use it only as a prompt for {who}, inside "
+                f"'{constraint}'.", 230)
+            why = (f"No evidence chain yet for '{w}'; this is a "
+                   f"weak prompt to test against "
+                   f"{_domain_phrase(words, root)}, not a "
+                   f"reason {who} will act.")
+        else:
+            mechanism = _clip(
+                f"Transfer: {structure}. Here: build around '{w}' "
+                f"in {_domain_phrase(words, root)} so {who} get "
+                f"{need} every cycle, inside constraint "
+                f"'{constraint}'; '{w}' is why they act.", 210)
+            why = _clip(
+                f"Causal chain: {evidence}; that feeds {need}; "
+                f"people repeat what feeds {need}, so "
+                f"'{root['action']}' happens as a side effect, "
+                f"not by pushing.", 150)
         out.append({
             "method": "bisociation",
             "core_concept": _bisociation_core(w, f, rels, source,
                                               root, who, context),
-            "mechanism": _clip(
-                f"Transfer: {structure}. Here: build around '{w}' so "
-                f"{who} get {need} every cycle, inside constraint "
-                f"'{constraint}'; the {root['object']} is the stage, "
-                f"'{w}' is why they act.", 190),
+            "mechanism": mechanism,
             "structure_source": source,
             "structure_rank": _structure_rank(
                 w, rel_by_word, memories, context),
             "who_it_serves": who,
-            "why_it_works": _clip(
-                f"Causal chain: {evidence}; that feeds {need}; people "
-                f"repeat what feeds {need}, so '{root['action']}' "
-                f"happens as a side effect, not by pushing.", 130),
-            "first_step": (f"Try it once with a few {who} inside "
-                           f"'{constraint}'; count who returns or "
-                           "says yes, and what they name as why."),
+            "why_it_works": why,
+            "first_step": (f"Try '{w}' once on "
+                           f"{_domain_phrase(words, root)} with "
+                           f"a few {who} inside '{constraint}'; "
+                           f"count who returns or says yes."),
             "risk": "Second cycle drops = novelty, not mechanism; strengthen loop.",
             **_scores(a["strength"], f,
                       min(1.0, _structure_rank(
@@ -1772,15 +1874,35 @@ def idea_skeletons(task, words, root, associations, memories,
             c["source"] == "book-relation" for c in causes)
         else "structural-prior")
     worst = causes[0]
-    out.append({
-        "method": "inversion",
-        "core_concept": (f"Remove '{worst['label']}' first "
-                         f"for {who}"),
-        "mechanism": _clip(
+    # Honest shrink: when no cause is earned, the headline and
+    # mechanism say so in task words and name only the worst
+    # two guesses (the full labelled list stays in
+    # failure_causes). Repeating a generic prior slogan as the
+    # headline made a guess read as a finding; the source field
+    # keeps the formal label either way.
+    all_prior = all(c["source"] == "structural-prior"
+                    for c in causes)
+    if all_prior:
+        inv_core = (f"Check '{worst['label']}' first for {who} "
+                    f"(weak guess, no failure memory)")
+        inv_mech = _clip(
+            f"Weak guess, no failure memory for "
+            f"{_domain_phrase(words, root)}: likely failure is "
+            f"{worst['cause']}"
+            + (f"; also {causes[1]['cause']}"
+               if len(causes) > 1 else "")
+            + f". First check: {worst['removal']}.", 300)
+    else:
+        inv_core = f"Remove '{worst['label']}' first for {who}"
+        inv_mech = _clip(
             "Failure recipe: " +
             "; ".join(c["cause"] for c in causes) +
             ". Removal order: " +
-            "; ".join(c["removal"] for c in causes) + ".", 420),
+            "; ".join(c["removal"] for c in causes) + ".", 420)
+    out.append({
+        "method": "inversion",
+        "core_concept": inv_core,
+        "mechanism": inv_mech,
         "structure_source": inv_source,
         "failure_causes": causes,
         "who_it_serves": who,
@@ -1790,17 +1912,22 @@ def idea_skeletons(task, words, root, associations, memories,
              f"{need} for {who} without new resources."
              if worst["source"] in ("failure-memory", "relation")
              else
-             f"The worst cause is still a structural prior for "
-             f"a '{constraint}' wall"
-             + (f", though memory grounds "
-                f"{sum(1 for c in causes if c['source'] != 'structural-prior')} "
-                f"of the {len(causes)} causes by name"
-                if inv_source != "structural-prior" else
-                "; no lived failure evidence yet")
-             + f". Removing '{worst['label']}' is the cheapest "
-               f"test of whether {need} is really blocked there.")),
-        "first_step": (f"Fix '{worst['label']}' only; re-measure "
-                       f"before touching the next cause."),
+             (f"Memory grounds "
+              f"{sum(1 for c in causes if c['source'] != 'structural-prior')} "
+              f"of the {len(causes)} causes by name, but the "
+              f"worst cause itself is untested for "
+              f"{_domain_phrase(words, root)}"
+              if inv_source != "structural-prior" else
+              f"No lived failure evidence yet for "
+              f"{_domain_phrase(words, root)}; this is a weak "
+              f"guess, not a known fix")
+             + f". Checking '{worst['label']}' first is the "
+               f"cheapest test of whether {need} is really "
+               f"blocked there.")),
+        "first_step": (f"Check '{worst['label']}' once on "
+                       f"{_domain_phrase(words, root)}; "
+                       f"re-measure before touching the next "
+                       f"cause."),
         "risk": "Changing all causes at once hides which mattered.",
         **_scores(0.55 if inv_source == "failure-memory"
                   else 0.45 if lived
@@ -1812,7 +1939,10 @@ def idea_skeletons(task, words, root, associations, memories,
                   # actually names, not a boolean by fiat
                   sum(1 for c in causes
                       if c["source"] != "structural-prior")
-                  / max(1, len(causes)), 0.6),
+                  / max(1, len(causes)),
+                  # an all-guess inversion is downgraded, not
+                  # scored as if it knew the need it names
+                  0.3 if all_prior else 0.6),
         "provenance_words": words, "provenance_links": [],
     })
     # 3) constraint-relax: the move depends on the kind of wall.
@@ -1833,12 +1963,15 @@ def idea_skeletons(task, words, root, associations, memories,
             (f"Rank the parts memory already holds ({named}) by "
              f"payoff per minute before {constraint}; " if gn else
              f"Rank every part by payoff per minute before {constraint}; ") +
-            f"do the highest-payoff parts in timed blocks, park the "
-            f"rest openly, and protect recovery -- a tired pass over "
-            f"everything loses to a sharp pass over the right half.",
+            f"do the highest-payoff parts of "
+            f"{_domain_phrase(words, root)} in timed blocks, park "
+            f"the rest openly, and protect recovery -- a tired pass "
+            f"over everything loses to a sharp pass over the right "
+            f"half.",
             f"Each block ends with a visible check, so {need} is "
             f"measured, not hoped for, while time remains to adjust.",
-            "List all parts, mark must/park, start one timed block now.",
+            f"List the parts of {_domain_phrase(words, root)}, "
+            f"mark must/park, start one timed block now.",
             "Cutting the wrong part; rank by payoff, not by comfort."),
         "uncertainty": (
             f"Design for '{constraint}': branches that pay either way"
@@ -1847,13 +1980,16 @@ def idea_skeletons(task, words, root, associations, memories,
              f"({ground['evidence']}): one branch for each pole, "
              if gn else
              f"Split the plan at the uncertain point: one branch if it ") +
-            f"whichever way it breaks, with a cheap hedge bought "
-            f"now and a trigger that tells {who} which branch to take; "
-            f"no single bet carries the whole outcome.",
+            f"whichever way it breaks for "
+            f"{_domain_phrase(words, root)}, with a cheap hedge "
+            f"bought now and a trigger that tells {who} which "
+            f"branch to take; no single bet carries the outcome.",
             f"A hedge costs a little in the good outcome and saves "
             f"the {need} need in the bad one; reversibility keeps "
             f"options alive until the uncertainty resolves.",
-            "Name the uncertain event, write both branches, buy the cheapest hedge.",
+            f"Name the uncertain event in "
+            f"{_domain_phrase(words, root)}, write both branches, "
+            f"buy the cheapest hedge.",
             "Hedging everything costs more than the risk; hedge the biggest loss only."),
         "difficulty": (
             f"Split '{constraint}' until each piece is easy to start"
@@ -1861,42 +1997,55 @@ def idea_skeletons(task, words, root, associations, memories,
             (f"Break the hard part into the pieces memory holds "
              f"({named}), small enough that the " if gn else
              f"Break the hard part into pieces small enough that the ") +
-            f"first piece cannot fail, order them so each finished "
-            f"piece teaches the next, and let momentum -- not willpower "
-            f"-- carry {who} through the genuinely hard core.",
+            f"first piece of {_domain_phrase(words, root)} cannot "
+            f"fail, order them so each finished piece teaches the "
+            f"next, and let momentum -- not willpower -- carry "
+            f"{who} through the genuinely hard core.",
             f"Small wins feed {need} and reveal where the real "
             f"difficulty lives, instead of guessing at the whole.",
-            "Write the pieces down; do the smallest one first, timed.",
+            f"Write the pieces of {_domain_phrase(words, root)} "
+            f"down; do the smallest one first, timed.",
             "Splitting forever avoids the core; cap pieces, then start."),
         "inferred": (
-            (f"Test '{gn[0]}' reversibly before committing"
-             if gn else "Run one reversible test before committing"),
-            (f"No wall was stated, so invent none: run the smallest "
-             f"reversible test of '{gn[0]}', one that serves "
+            (f"One small '{gn[0]}' check on "
+             f"{_domain_phrase(words, root)} first"
              if gn else
-             f"No wall was stated, so invent none: run the smallest "
-             f"reversible test that serves ") +
-            f"{need} for {who}, measure "
-            f"the response, and only then commit money, time or name.",
-            "A cheap test buys real evidence; evidence, not hope, "
-            "justifies the expensive version.",
-            "Run the reversible version once; measure the response before scaling.",
+             f"One small check on {_domain_phrase(words, root)} "
+             f"first"),
+            (f"No wall was stated, so invent none: try '{gn[0]}' "
+             f"once on {_domain_phrase(words, root)}, in a way "
+             f"that serves " if gn else
+             f"No wall was stated, so invent none: try "
+             f"{_domain_phrase(words, root)} once at the smallest "
+             f"scale, in a way that serves ") +
+            f"{need} for {who}, measure who repeats or accepts, "
+            f"and only then spend more on it.",
+            f"A cheap check on {_domain_phrase(words, root)} buys "
+            f"real evidence; evidence, not hope, justifies the "
+            f"expensive version.",
+            f"Run that small check on "
+            f"{_domain_phrase(words, root)} once; measure the "
+            f"response before scaling.",
             "Testing too small to read; make the signal measurable."),
     }.get(kind, (
         f"Relax '{constraint}' by borrowing idle capacity"
         + (f": '{gn[0]}'" if gn else ""),
         (f"Treat '{constraint}' as a design rule, not a wall: "
          f"memory points at '{gn[0]}' ({ground['evidence']}); "
-         f"borrow idle capacity around it and pay its owner in {need} "
-         f"or a share of result, so {who} get value before you "
-         f"own anything." if gn else
-         f"Treat '{constraint}' as a design rule, not a wall: use what "
-         f"others already have idle (space, time, attention, trust) and "
-         f"pay them in {need} or a share of result, so {who} get value "
-         f"before you own anything."),
+         f"borrow idle capacity around it for "
+         f"{_domain_phrase(words, root)} and pay its owner in "
+         f"{need} or a share of result, so {who} get value "
+         f"before you own anything." if gn else
+         f"Treat '{constraint}' as a design rule, not a wall: "
+         f"for {_domain_phrase(words, root)}, use what others "
+         f"already have idle (space, time, attention, trust) "
+         f"and pay them in {need} or a share of result, so "
+         f"{who} get value before you own anything."),
         f"Idle capacity costs its owner nothing, so the exchange is "
         f"win-win; {need} is served at near zero fixed cost.",
-        "List 3 nearby idle capacities; offer exchange to one today.",
+        f"Name idle capacity near "
+        f"{_domain_phrase(words, root)} and offer an exchange "
+        f"for it today.",
         "Dependency; keep exchange written, replaceable."))
     out.append({
         "method": "constraint-relax",
@@ -1949,14 +2098,36 @@ def idea_skeletons(task, words, root, associations, memories,
         lb = _structure_label(b["word"],
                               rel_by_word.get(b["word"]) or [], src_b,
                               context)
+        # Two weak priors joined is still weak: shrink to the
+        # two prompts and the task material, label it, and do
+        # not narrate a return loop nobody has evidence for.
+        if src_a == src_b == "field-prior":
+            rec_mech = _clip(
+                f"Weak priors only for '{a['word']}' and "
+                f"'{b['word']}' (no lived structure held): try "
+                f"{la} beside {lb} as prompts on "
+                f"{_domain_phrase(words, root)} for {who}, "
+                f"inside '{constraint}'.", 210)
+            rec_why = (f"No evidence either prompt moves {who} "
+                       f"in {_domain_phrase(words, root)} yet; "
+                       f"the join is a question, not a loop.")
+        else:
+            rec_mech = _clip(
+                f"Combine [{sa}] with [{sb}] in "
+                f"{_domain_phrase(words, root)}: '{a['word']}' "
+                f"brings {who} in, '{b['word']}' gives them a "
+                f"reason to return, inside '{constraint}'.", 230)
+            rec_why = _clip(
+                f"{la.capitalize()} brings {who} in through "
+                f"'{a['word']}' ({a['field']}); {lb} gives them "
+                f"a reason to return through '{b['word']}' "
+                f"({b['field']}). Either alone starves; together "
+                f"they feed {need} every cycle.", 190)
         out.append({
             "method": "recombination",
             "core_concept": _clip(
                 f"Join {la} with {lb} for {who}", 110),
-            "mechanism": _clip(
-                f"Combine [{sa}] with [{sb}]: '{a['word']}' brings "
-                f"{who} in, '{b['word']}' gives them a reason to "
-                f"return, inside '{constraint}'.", 210),
+            "mechanism": rec_mech,
             "structure_source": (src_a if src_a == src_b else
                                  f"{src_a}+{src_b}"),
             "structure_rank": round((
@@ -1965,13 +2136,11 @@ def idea_skeletons(task, words, root, associations, memories,
                 _structure_rank(b["word"], rel_by_word, memories,
                                 context)) / 2, 3),
             "who_it_serves": who,
-            "why_it_works": _clip(
-                f"{la.capitalize()} brings {who} in through "
-                f"'{a['word']}' ({a['field']}); {lb} gives them a "
-                f"reason to return through '{b['word']}' "
-                f"({b['field']}). Either alone starves; together "
-                f"they feed {need} every cycle.", 190),
-            "first_step": f"Prototype both loops on paper; test the return loop first with 5 {who}.",
+            "why_it_works": rec_why,
+            "first_step": (f"Sketch both prompts on "
+                           f"{_domain_phrase(words, root)}; test "
+                           f"the '{b['word']}' return prompt "
+                           f"first with a few {who}."),
             "risk": "Two loops can confuse; keep one visible promise.",
             **_scores((a["strength"] + b["strength"]) / 2, a["field"],
                       min(1.0, (_structure_rank(
@@ -2005,27 +2174,38 @@ def idea_skeletons(task, words, root, associations, memories,
         if sk not in picked:
             picked.append(sk)
     picked.sort(key=lambda s: -s["score"])
-    # Ground every skeleton in THIS task: mechanism must name
-    # the task object + constraint/domain words, first_step
-    # must reference a real task word. Boilerplate first steps
-    # ("One-cycle test, 5 people") are replaced, not decorated.
-    domain = [w for w in words if w not in VERBS and w not in ADJ]
-    obj = str(root.get("object") or (domain[0] if domain else "task"))
+    # Safety net only: mechanisms above already name the task's
+    # domain words. If one still does not (free-thought seeds,
+    # a structure quote that crowded them out), append the task
+    # material it applies to -- never prepend a template head
+    # that pushes the real mechanism out of the clip.
+    domain = _domain_words(words, root, limit=8)
+    obj = str(root.get("object") or (domain[0] if domain else ""))
+    def _has(text, w):
+        return bool(w and re.search(
+            r"\b" + re.escape(w.lower()) + r"s?\b", text.lower()))
     for sk in picked:
         mech = sk.get("mechanism", "")
-        hits = [w for w in domain if w in mech.lower()]
-        if len(hits) < 2:
-            second = next((w for w in domain if w != obj), obj)
-            sk["mechanism"] = _clip(
-                f"For {obj} and {second} inside '{constraint}': "
-                + mech, 200)
+        hits = [w for w in domain if _has(mech, w)]
+        if len(hits) < 2 and domain:
+            mech = mech.rstrip(".") + (
+                f"; applied to {_domain_phrase(words, root)}.")
+        # mechanism and first step both name the object and the
+        # constraint they operate inside -- a skeleton that
+        # could be pasted onto any task is boilerplate, however
+        # grounded its associate is
+        if obj and not _has(mech, obj):
+            mech = mech.rstrip(".") + f"; object '{obj}'."
+        if constraint and constraint.lower() not in mech.lower():
+            mech = mech.rstrip(".") + f" Inside '{constraint}'."
+        sk["mechanism"] = _clip(mech, 300)
         fs = sk.get("first_step", "")
-        if any(p in fs for p in ("5 people", "Prototype both loops",
-                                 "Run the reversible version",
-                                 "List 3 nearby", "One-cycle")):
-            fs = (f"Try it once on {obj} with {who} inside "
-                  f"'{constraint}'; count who returns.")
-        if not any(w in fs.lower() for w in domain):
-            fs = fs.rstrip(".") + f" Start with {obj}."
+        if not any(_has(fs, w) for w in domain):
+            fs = fs.rstrip(".") + (
+                f". Start with {_domain_phrase(words, root)}.")
+        if obj and not _has(fs, obj):
+            fs = fs.rstrip(".") + f" Object: '{obj}'."
+        if constraint and constraint.lower() not in fs.lower():
+            fs = fs.rstrip(".") + f" Inside '{constraint}'."
         sk["first_step"] = fs
     return picked[:4]
