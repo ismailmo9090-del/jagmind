@@ -5382,6 +5382,12 @@ def ask_question(mind, question):
             bonus += 0.5 * min(2, end_se + end_st)
             bonus -= 0.01 * min(
                 40, degrees_of([end]).get(end, 0))
+            # inferred mechanism steps are discounted against
+            # held ones: moon has pressure (inferred via
+            # satellite) must not outrank the held earth has
+            # gravity chain for tides
+            bonus -= 0.9 * sum(1 for r in rows
+                               if r.get("inferred"))
             return bonus
 
         _mech_bar = {1: 2.6 if qword == "what" else 3.0,
@@ -5401,8 +5407,17 @@ def ask_question(mind, question):
             cands = [c for c in cands
                      if c[0] >= _mech_bar[length]]
             if cands:
-                best_mechanism = max(cands, key=lambda c: c[0])
-                break
+                cand = max(cands, key=lambda c: c[0])
+                if best_mechanism is None or \
+                        cand[0] > best_mechanism[0]:
+                    best_mechanism = cand
+                # a held one-hop mechanism settles it; an
+                # inferred-only one must still beat the held
+                # two-hop mechanisms on score
+                if length == 2 or not all(
+                        r.get("inferred")
+                        for r in best_mechanism[1]):
+                    break
         if best_between and best_mechanism:
             # a chain reaching the other concept normally
             # wins; a much stronger short mechanism beats a
