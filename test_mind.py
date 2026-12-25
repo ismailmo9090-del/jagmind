@@ -2666,6 +2666,102 @@ _pairs30 = sum(
         None, " ".join(_texts30[_i].lower().split()),
         " ".join(_texts30[_j].lower().split())).ratio() >= 0.85)
 assert _pairs30 == 0, (_pairs30, _texts30)
+# surface gate contract: a non-silent gate-failed thought
+# (the duplicate wonder/curiosity/learn/question imagine
+# failure) never leaves own/imagine/wander or their sibling
+# surfaces. The surface regenerates on different seed
+# material a bounded number of times, then stays honestly
+# silent with the measured reason instead of emitting it.
+def _gate_stub_mind(_script):
+    _m = _gap_mind()
+    _calls = []
+    def _tick(seed_words=(), goal_words=()):
+        _calls.append(list(seed_words))
+        _t = dict(_script[min(len(_calls) - 1,
+                               len(_script) - 1)])
+        _m._remember_thought(_t)
+        _m.recent_chains = (_m.recent_chains
+                            + [list(_t.get("chain") or [])])[-40:]
+        return {"activity": "wander", "need": "seek",
+                "thought": _t, "emitted": False,
+                "feelings": "calm and curious"}
+    _m.tick = _tick
+    return _m, _calls
+_gate_base = {
+    "chain": ["wonder", "curiosity", "learn", "question"],
+    "connection": ["wonder", "question"],
+    "evidence": "[lived graph path] wonder -> curiosity "
+                "-> learn -> question",
+    "coherence": 0.8, "groundedness": 0.7, "score": 0.7,
+    "form": "question", "method": "imagine",
+    "consequence": "the question stays open"}
+_gate_fail = {**_gate_base,
+    "text": "What does wonder teach curiosity when a "
+            "question learns to ask itself again?",
+    "silent": False,
+    "gate": {"ok": False,
+             "reasons": ["duplicate of recent thought"]}}
+_gate_ok = {**_gate_base,
+    "chain": ["rain", "crops", "water", "fields"],
+    "connection": ["rain", "fields"],
+    "text": "Rain reaches fields through water, and crops "
+            "answer with growth.",
+    "silent": False, "gate": {"ok": True, "reasons": []}}
+for _surf_name in ("own_thought", "imagine", "wander",
+                   "build_new_link", "sentence_dive_step"):
+    _gm2, _calls = _gate_stub_mind([_gate_fail, _gate_ok])
+    _surf = getattr(_gm2, _surf_name)(
+        **({"seed": "rain"} if _surf_name == "wander"
+           else {"drive_words": ["rain"]}
+           if _surf_name == "sentence_dive_step" else {}))
+    assert len(_calls) == 2, (_surf_name, _calls)
+    assert _calls[0] != _calls[1], (_surf_name, _calls)
+    if _surf_name in ("wander", "sentence_dive_step"):
+        assert _calls[1][0] == "rain", (_surf_name, _calls)
+    assert not _surf["silent"] and _surf["gate"]["ok"], _surf
+    assert (_surf.get("thought") or _surf.get("sentence")) \
+        == _gate_ok["text"], _surf
+_gm2, _calls = _gate_stub_mind([_gate_fail, _gate_ok])
+_live = _gm2.live_tick()
+assert len(_calls) == 2 and _calls[0] != _calls[1], _calls
+assert not _live["thought"]["silent"] \
+    and _live["thought"]["gate"]["ok"], _live
+# a silent thought duplicating a recent saying regenerates
+# too, so returned texts cannot pair-duplicate either
+_gm2, _calls = _gate_stub_mind([
+    {**_gate_ok, "silent": True,
+     "gate": {"ok": False, "reasons": ["ungrounded evidence"]}},
+    {**_gate_ok,
+     "chain": ["sleep", "memory", "rest", "mind"],
+     "connection": ["sleep", "mind"],
+     "text": "Sleep lets rest repair memory while the "
+             "mind consolidates."}])
+_gm2._remember_thought(_gate_ok)
+_gm2.recent_chains = [_gate_ok["chain"]]
+_surf = _gm2.own_thought()
+assert len(_calls) == 2 and not _surf["silent"], (_calls, _surf)
+assert _surf["thought"].startswith("Sleep lets rest"), _surf
+# regeneration exhausted: bounded tries, then honest silent
+# with the gate reason, never the failed duplicate text
+_gm2, _calls = _gate_stub_mind([_gate_fail])
+_surf = _gm2.imagine()
+assert len(_calls) == 4, _calls
+assert len({tuple(c) for c in _calls}) == 4, _calls
+assert _surf["silent"] and _surf["form"] and _surf["method"], _surf
+assert "duplicate of recent thought" in _surf["silent_reason"], _surf
+assert _surf["thought"] != _gate_fail["text"], _surf
+assert not (set(_surf["chain"]) & _STOPQ), _surf
+assert not (set(_surf["chain"]) & _NET), _surf
+# sibling surfaces on the real mind obey the same contract
+for _i in range(5):
+    for _surf in (_q1.wander(seed="rain"),
+                  _q1.build_new_link(),
+                  _q1.sentence_dive_step()):
+        assert _surf.get("form") and _surf.get("method"), _surf
+        assert _surf.get("silent") or \
+            (_surf.get("gate") or {}).get("ok"), _surf
+print("surface gate contract OK", _surf["silent"],
+      _surf.get("silent_reason"))
 # boilerplate: 160-tick gap mind headlines are clean, template 0
 assert not any(
     phrase in x["text"].lower()

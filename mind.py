@@ -1551,15 +1551,225 @@ class Mind:
         self.curiosity_log.append(
             {"question":q["question"][:80],"verified":True,
              "error":error,"sense_ok":bool(r.get("ok"))})
-    def live_tick(self): return self.tick()
+    # ---- thought surfaces: the emit gate is a surface
+    # contract, not only an emit decision. tick() already
+    # refuses to EMIT a gate-failed thought, but its fallback
+    # paths (a repeated thought re-angled, then no swap
+    # candidate surviving) could still hand that thought to
+    # own_thought/imagine/wander as non-silent. A surface
+    # therefore regenerates from different seed material a
+    # bounded number of times; only a gate-passing thought,
+    # or an honest silent one, ever leaves through it. A
+    # silent thought near-duplicating a recent saying is
+    # regenerated too, so returned texts never pair-duplicate.
+    def _fresh_seed_material(self,avoid=(),allow=(),limit=3):
+        from predict import STOP as _STOP
+        _avoid={str(w).lower() for w in avoid or []}
+        _used=[w for c in self.recent_chains[-12:] for w in c]
+        try:
+            _rows=self.store.random_nodes(limit=32)
+        except Exception:
+            _rows=[]
+        _words=[]
+        for _r in _rows:
+            _w=str(_r.get("name") or "").lower()
+            if not _w or _w in _avoid or _w in _words \
+                    or _w in NON_ENGLISH_TOKENS or _w in _STOP \
+                    or self.generator._is_name_word(_w,allow):
+                continue
+            _words.append(_w)
+        # least recently thought material first: the retry
+        # grows from graph ground the failed chain did not use
+        _words.sort(key=lambda w:_used.count(w))
+        return _words[:limit]
+    def _duplicate_of_recent(self,text):
+        # exact gate duplicate definition against recent
+        # sayings, excluding this thought's own memory entry
+        # (tick remembers it before the surface sees it)
+        _meta=self._recent_meta[-120:]
+        if _meta and _meta[-1].get("text")==text:
+            _meta=_meta[:-1]
+        if not text or not _meta:
+            return False
+        _gate=emit_gate(
+            {"text":text,"chain":[],"connection":[],
+             "evidence":"[lived] recent-saying check",
+             "coherence":1.0,"form":"question"},
+            recent_texts=[m["text"] for m in _meta])
+        return "duplicate of recent thought" in _gate["reasons"]
+    def _honest_silent(self,last,failures,need=None):
+        # Regeneration exhausted: stay silent on material the
+        # failed attempts did not already say. The wording is
+        # composed by the generator from the gap's own
+        # neighbourhood evidence (compose_gap via
+        # _question_from_evidence); the reason/evidence below
+        # only report the measured gate failures, fields and
+        # coherence of this moment.
+        from collections import Counter as _Counter
+        _tally=_Counter(r for f in failures
+                        for r in f.get("reasons") or [])
+        _why=", ".join(f"{r} x{n}" if n>1 else r
+                       for r,n in _tally.most_common())
+        _method=(last or {}).get("method") or "walk"
+        _avoid=set()
+        for f in failures:
+            _avoid|=set(re.findall(
+                r"[a-z0-9]+",str(f.get("text") or "").lower()))
+        _chains=[]
+        _last_chain=[str(w).lower() for w in
+                     (last or {}).get("chain") or []]
+        if len(_last_chain)>=2:
+            _chains.append(_last_chain)
+        _failed_words={w for f in failures
+                       for w in f.get("chain") or []}
+        _fresh=self._fresh_seed_material(
+            avoid=_failed_words,limit=8)
+        for _i in range(0,len(_fresh)-1,2):
+            _chains.append([_fresh[_i],_fresh[_i+1]])
+        if len(_fresh)>=2:
+            _chains.append(_fresh[:3])
+        _txt=_cons=None; _chain=[]
+        for _cand_chain in _chains:
+            # a silent chain inherits no stopword/non-English/
+            # name junk from the chain that failed the gate
+            from predict import STOP as _STOP
+            _cand_chain=[w for w in
+                         self.generator._clean_chain(_cand_chain)
+                         if w not in _STOP
+                         and w not in NON_ENGLISH_TOKENS]
+            if len(_cand_chain)<2:
+                continue
+            if not _chain:
+                _chain=_cand_chain
+            try:
+                _txt,_cons=self._question_from_evidence(
+                    {"chain":_cand_chain,"method":_method},
+                    {"chain":_cand_chain,
+                     "coherence":(last or {}).get("coherence",0),
+                     "groundedness":
+                         (last or {}).get("groundedness",0)},
+                    silent=True,avoid=_avoid,form="question",
+                    need=need)
+            except Exception:
+                _txt=None
+            if _txt and not self._duplicate_of_recent(_txt):
+                _chain=_cand_chain
+                break
+            _txt=None
+        if not _txt:
+            # no fresh wording either: silence carries no
+            # repeated text at all, only its reason
+            _chain=_chain or _fresh[:2]
+            _txt=""; _cons=None
+        _a=_chain[0] if _chain else None
+        _b=_chain[-1] if len(_chain)>1 else _a
+        _fa=(self.store.node(_a) or {}).get(
+            "field","general") if _a else "general"
+        _fb=(self.store.node(_b) or {}).get(
+            "field","general") if _b else "general"
+        _coh=float((last or {}).get("coherence") or 0)
+        _reason=(f"{len(failures)} regenerated thoughts "
+                 f"failed the emit gate ({_why}); "
+                 f"staying silent on "
+                 f"{' -> '.join(_chain) or 'unseeded material'} "
+                 f"rather than emitting a failed thought")
+        _thought={"text":_txt,"form":"question",
+                  "method":_method,
+                  "connection":[_a,_b] if _a else [],
+                  "evidence":(
+                      f"[ungrounded] {_reason}; "
+                      f"{_a} is filed under {_fa} and "
+                      f"{_b} under {_fb} at coherence "
+                      f"{_coh:.2f}, with no grounded path "
+                      f"yet between them"),
+                  "consequence":_cons,
+                  "coherence":_coh,
+                  "groundedness":
+                      (last or {}).get("groundedness",0),
+                  "novelty":(last or {}).get("novelty",0),
+                  "score":min(
+                      float((last or {}).get("score") or 0),
+                      0.29),
+                  "chain":_chain,"relational":True,
+                  "causal":False,"directed_edges":[],
+                  "sanity_flags":[],"silent":True,
+                  "silent_reason":_reason}
+        _thought["gate"]=emit_gate(
+            _thought,
+            recent_texts=[m["text"]
+                          for m in self._recent_meta[-120:]],
+            recent_chains=self.recent_chains[-40:])
+        if _txt:
+            self._remember_thought(_thought)
+            self.recent_chains=(
+                self.recent_chains+[_chain])[-40:]
+        return _thought
+    def _gated_surface_tick(self,initial_seeds=(),anchor=(),
+                            rotate=None,tries=4):
+        _failures=[]; _prev=None; r=None; t={}
+        for _attempt in range(max(1,tries)):
+            if _attempt==0:
+                _seeds=list(initial_seeds or [])
+            elif rotate is not None:
+                _seeds=list(rotate(_attempt,_failures) or [])
+            else:
+                _avoid={w for f in _failures
+                        for w in f.get("chain") or []}
+                _seeds=list(anchor or [])+(
+                    self._fresh_seed_material(
+                        avoid=_avoid|{str(w).lower()
+                                      for w in anchor or []},
+                        allow=anchor,
+                        limit=max(1,3-len(anchor or []))))
+            if _attempt and _seeds==_prev:
+                # a retry on identical seeds is not a
+                # regeneration: swap in fresh graph material
+                _avoid={w for f in _failures
+                        for w in f.get("chain") or []}
+                _fresh=self._fresh_seed_material(
+                    avoid=_avoid|{str(w).lower()
+                                  for w in _seeds},
+                    allow=anchor,limit=1)
+                if _fresh:
+                    _seeds=(_seeds[:-1]+_fresh
+                            if _seeds else _fresh)
+            _prev=list(_seeds)
+            r=self.tick(seed_words=_seeds)
+            t=r.get("thought") or {}
+            _gate=t.get("gate") or {}
+            _dup=self._duplicate_of_recent(t.get("text"))
+            if t.get("text") and not _dup and (
+                    t.get("silent") or _gate.get("ok")):
+                if _failures:
+                    t["gate_retries"]=_attempt
+                return r
+            _reasons=list(_gate.get("reasons") or [])
+            if _dup and "duplicate of recent thought" \
+                    not in _reasons:
+                _reasons.append("duplicate of recent thought")
+            if not t.get("text"):
+                _reasons.append("no thought composed")
+            elif not _reasons:
+                _reasons.append("gate verdict missing")
+            _failures.append(
+                {"chain":list(t.get("chain") or []),
+                 "text":t.get("text",""),
+                 "reasons":_reasons})
+        r["thought"]=self._honest_silent(
+            t,_failures,need=r.get("need"))
+        r["thought"]["gate_retries"]=len(_failures)
+        r["emitted"]=False
+        return r
+    def live_tick(self): return self._gated_surface_tick()
     def own_thought(self):
-        r=self.tick(); t=r["thought"] or {}
+        r=self._gated_surface_tick(); t=r["thought"] or {}
         return {"thought":t.get("text",""),"chain":t.get("chain",[]),
                 "sentence_chain":t.get("chain",[]),"score":t.get("score",0),
                 "coherence":t.get("coherence",0),"evidence":t.get("evidence"),
                 "connection":t.get("connection"),"activity":r["activity"],
                 "form":t.get("form"),"method":t.get("method"),
                 "silent":bool(t.get("silent")),"gate":t.get("gate"),
+                "silent_reason":t.get("silent_reason"),
                 "consequence":t.get("consequence"),
                 "wake_body":r["emitted"] and t.get("score",0)>=.62,
                 "feelings":self.feelings.express(
@@ -1567,12 +1777,26 @@ class Mind:
                      "focus":(t.get("chain") or [None])[0]})}
     def imagine(self):
         # rotate imagination seeds by recent use: anchoring every
-        # call to imagine/dream/wonder rebuilt the same chain
-        _seeds=["imagine","dream","wonder","play","curiosity",
-                "question","learn","remember"]
-        _used=[w for c in self.recent_chains[-8:] for w in c]
-        _seeds.sort(key=lambda w:_used.count(w))
-        r=self.tick(seed_words=_seeds[:3]); t=r["thought"] or {}
+        # call to imagine/dream/wonder rebuilt the same chain.
+        # A gate-failed attempt is remembered before the retry,
+        # so re-rotating here seeds the regeneration away from
+        # the chain that just failed.
+        def _rotate(_attempt=0,_failures=()):
+            _seeds=["imagine","dream","wonder","play","curiosity",
+                    "question","learn","remember"]
+            _used=[w for c in self.recent_chains[-8:] for w in c]
+            _seeds.sort(key=lambda w:_used.count(w))
+            if _attempt>=2:
+                _avoid={w for f in _failures
+                        for w in f.get("chain") or []}
+                _fresh=self._fresh_seed_material(
+                    avoid=_avoid,limit=1)
+                if _fresh:
+                    return _seeds[:2]+_fresh
+            return _seeds[:3]
+        r=self._gated_surface_tick(
+            initial_seeds=_rotate(),rotate=_rotate)
+        t=r["thought"] or {}
         chain=t.get("chain",[])
         fields=sorted({(self.store.node(w) or {}).get("field","general") for w in chain})
         return {"idea":t.get("text",""),"thought":t.get("text",""),
@@ -1582,6 +1806,7 @@ class Mind:
                 "connection":t.get("connection"),
                 "form":t.get("form"),"method":t.get("method"),
                 "activity":r["activity"],"gate":t.get("gate"),
+                "silent_reason":t.get("silent_reason"),
                 "consequence":t.get("consequence"),
                 "feelings":self.feelings.express(
                     {"activity":"imagine",
@@ -1590,8 +1815,12 @@ class Mind:
     def wander(self,seed=None,steps=5):
         # /think surface: feelings composed from the state
         # this tick actually left (activity + chain focus),
-        # like own_thought/imagine -- never None/absent
-        r=self.tick(seed_words=[seed] if seed else [])
+        # like own_thought/imagine -- never None/absent.
+        # The caller's seed stays the anchor on a gate
+        # retry; fresh companion material changes the pool.
+        r=self._gated_surface_tick(
+            initial_seeds=[seed] if seed else [],
+            anchor=[seed] if seed else [])
         t=r["thought"] or {}
         return {"chain":t.get("chain",[]),"thought":t.get("text",""),
                 "sentence_chain":t.get("chain",[]),
@@ -1601,6 +1830,7 @@ class Mind:
                 "connection":t.get("connection"),
                 "form":t.get("form"),"method":t.get("method"),
                 "gate":t.get("gate"),
+                "silent_reason":t.get("silent_reason"),
                 "consequence":t.get("consequence"),
                 "activity":r["activity"],
                 "feelings":r.get("feelings") or
@@ -1609,13 +1839,14 @@ class Mind:
                          "focus":(t.get("chain") or [None])[0]}),
                 "silent":bool(t.get("silent"))}
     def build_new_link(self):
-        r=self.tick(); t=r["thought"] or {}
+        r=self._gated_surface_tick(); t=r["thought"] or {}
         return {"thought":t.get("text",""),"connection":t.get("connection"),
                 "chain":t.get("chain",[]),
                 "sentence_chain":t.get("chain",[]),
                 "evidence":t.get("evidence"),
                 "form":t.get("form"),"method":t.get("method"),
                 "gate":t.get("gate"),
+                "silent_reason":t.get("silent_reason"),
                 "consequence":t.get("consequence"),
                 "feelings":r.get("feelings") or
                     self.feelings.express(
@@ -1624,7 +1855,10 @@ class Mind:
                 "silent":bool(t.get("silent")),
                 "coherence":t.get("coherence",0)}
     def sentence_dive_step(self,drive_words=None,curiosity_words=None):
-        r=self.tick(seed_words=list(drive_words or {})[:4]); t=r["thought"] or {}
+        _drive=list(drive_words or {})[:4]
+        r=self._gated_surface_tick(
+            initial_seeds=_drive,anchor=_drive[:1])
+        t=r["thought"] or {}
         return {"sentence":t.get("text",""),"chain":t.get("chain",[]),
                 "sentence_chain":t.get("chain",[]),
                 "coherence":t.get("coherence",0),
@@ -1632,6 +1866,7 @@ class Mind:
                 "connection":t.get("connection"),
                 "form":t.get("form"),"method":t.get("method"),
                 "gate":t.get("gate"),
+                "silent_reason":t.get("silent_reason"),
                 "consequence":t.get("consequence"),
                 "feelings":r.get("feelings") or
                     self.feelings.express(
