@@ -483,6 +483,15 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         fatigue = 0.70 * _math.log1p(n.get("visits", 0)) \
             / _math.log1p(30)
         score = (0.60 * relevance
+                 # Episode-companion recall is earned relevance
+                 # (lived beside the task anchors repeatedly),
+                 # but fill ranking ignored it: the companion's
+                 # capped 0.19 activation scored below generic
+                 # seed bonus + lit-field bonus, so sleep/rest/
+                 # people padded a live tea-shop slate ahead of
+                 # the mind's own domain memory.
+                 + 0.55 * bool(companion_from
+                               and name in companion_from)
                  # A structure bridge to the task/lit set is
                  # earned remoteness, worth more than seed
                  # bonus + jitter: bridged distant memory must
@@ -582,6 +591,8 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             if relevant_only and n["name"] not in SEED_WORDS \
                     and (act or {}).get(n["name"], 0) < 0.2 \
                     and not bridge.get(n["name"]) \
+                    and not (companion_from
+                             and n["name"] in companion_from) \
                     and not ((act or {}).get(n["name"], 0) >= 0.05
                              and n.get("support", 0) >= 2
                              and f in (task_fields or ())):

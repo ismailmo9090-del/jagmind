@@ -78,6 +78,24 @@ def think_task_fast(mind, agent, task, gateway=None):
                and (i==0 or _tokens[i-1] not in
                     ("a","an","the","this","that","my","our","his",
                      "her","their","your"))}
+    # Request-frame nouns name what is being asked for, not what
+    # the task is about: "what online earning idea..." seeded
+    # from "idea" and slated thinking/innovation (mind field)
+    # on a live empty-shop task, and made mind a task field so
+    # those leaves were not even weak. Same for a duration
+    # ("in one week", "in a month"): the unit is a deadline
+    # constraint, seeding it slated "period" beside an exam.
+    # "exam week" keeps seeding -- no number/article before it.
+    _NUMBERS={"one","two","three","four","five","six","seven",
+              "eight","nine","ten","eleven","twelve","few",
+              "several","a","an"}
+    modifiers|={t for t in _tokens if t in (
+        "idea","ideas","suggestion","suggestions","tip","tips",
+        "way","ways","method","methods","option","options")}
+    modifiers|={t for i,t in enumerate(_tokens)
+                if t in ("week","weeks","month","months","year",
+                         "years","day","days","hour","hours")
+                and i>0 and _tokens[i-1] in _NUMBERS}
     seeds=[w for w in words if w not in VERBS and is_concept(w)
            and w not in modifiers]
     # Framing words seed weakly: "budget" inside a stated
@@ -97,7 +115,8 @@ def think_task_fast(mind, agent, task, gateway=None):
     # low-budget farm task is not a business task.
     task_fields={field_of.get(w) or FIELD_LEXICON.get(w)
                  or field_of.get(w+"s") or FIELD_LEXICON.get(w+"s")
-                 for w in words if w not in framing} \
+                 for w in words
+                 if w not in framing and w not in modifiers} \
         - {None, "general", "world", "name"}
     seed_roots={w:w for w in seeds}
     seed_roots.update({w+"s":w for w in seeds})

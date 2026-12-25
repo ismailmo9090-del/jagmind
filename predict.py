@@ -39,7 +39,14 @@ STOP = set(
     "all any some none each every few many much most other another "
     "same such please almost nearly quite rather instead hence "
     "therefore thus however nevertheless nonetheless otherwise "
-    "meanwhile anyway besides moreover furthermore".split())
+    "meanwhile anyway besides moreover furthermore "
+    # number words are closed-class quantifiers, not concepts:
+    # "exam in one week" seeded PPMI from "one" and "species"
+    # (one species...) headed a live exam slate at full strength.
+    "one two three four five six seven eight nine ten eleven "
+    "twelve thirteen fourteen fifteen sixteen seventeen "
+    "eighteen nineteen twenty thirty forty fifty sixty seventy "
+    "eighty ninety hundred thousand million billion dozen".split())
 
 def words_of(text):
     return [w for w in re.findall(r"[a-z][a-z\-]{2,}", (text or "").lower())

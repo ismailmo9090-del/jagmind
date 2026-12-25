@@ -2018,4 +2018,57 @@ assert _f_words.index("patience") < (
     _f_words.index("fiddle") if "fiddle" in _f_words else 99), \
     _slate_f
 print("bridge direction OK:", _f_words)
+# Number/request-frame seeding: "exam in one week" seeded PPMI
+# from "one" and species headed a live exam slate; "what idea"
+# seeded thinking/innovation on an empty-shop task. Number
+# words are closed class (never nodes/seeds), request nouns
+# and durations do not seed or set task fields.
+from predict import words_of as _words_of
+assert "one" not in _words_of(
+    "prepare for an exam in one week"), _words_of(
+    "prepare for an exam in one week")
+_seed_mind = Mind(Store(tempfile.mktemp(suffix=".db")))
+for _t in ("one species survives one habitat one season",
+           "species one population one species diversity",
+           "idea thinking innovation idea thinking innovation",
+           "students exam practice questions revision confidence",
+           "student exam classroom practice confidence plan"):
+    _seed_mind.observe(_t, source="agent-report")
+_r_exam = think_task_fast(
+    _seed_mind, "test",
+    "How should a student prepare for an exam in one week?")
+assert "species" not in _r_exam["activated"], _r_exam["activated"]
+assert "period" not in _r_exam["activated"], _r_exam["activated"]
+_r_idea = think_task_fast(
+    _seed_mind, "test",
+    "I have an empty shop, what earning idea needs little effort?")
+assert "thinking" not in _r_idea["activated"], _r_idea["activated"]
+assert "innovation" not in _r_idea["activated"], \
+    _r_idea["activated"]
+print("number/request seeding OK:", _r_exam["activated"],
+      _r_idea["activated"])
+# Companion fill ranking: a repeated episode companion with
+# capped faint activation must outrank generic unactivated
+# seed fill, not pad behind it.
+_slate_c = _dm.build_associations(
+    [(0.9, "market")],
+    [{"name": "welcome", "field": "general", "support": 4,
+      "visits": 0, "connections": 2, "novelty": 0.5,
+      "lived_support": 4, "source": "lived"},
+     {"name": "sleep", "field": "life", "support": 4,
+      "visits": 0, "connections": 3, "novelty": 0.5},
+     {"name": "dream", "field": "mind", "support": 4,
+      "visits": 0, "connections": 3, "novelty": 0.5},
+     {"name": "people", "field": "life", "support": 4,
+      "visits": 0, "connections": 3, "novelty": 0.5}],
+    {"market": "business"}, {}, {}, {}, target=8,
+    grounded_of={"market": True}, task_fields={"business"},
+    act={"market": 0.9, "welcome": 0.15}, exclude={"shop"},
+    companion_from={"welcome": ("shop", 3)})
+_c_words = [a["word"] for a in _slate_c]
+assert "welcome" in _c_words, _slate_c
+assert _c_words.index("welcome") < min(
+    (_c_words.index(w) for w in ("sleep", "dream", "people")
+     if w in _c_words), default=99), _slate_c
+print("companion fill ranking OK:", _c_words)
 print("ALL OK")
