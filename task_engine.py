@@ -4397,6 +4397,10 @@ def _calibrated_confidence(calibration, status, hypothesis):
     conf = 1.0 - _math_c.exp(
         -f.get("evidence", 0.0) / 2.6)
     conf *= 0.55 + 0.45 * f.get("known_ratio", 1.0)
+    if status == "done":
+        # done asserts grounded material composed an idea;
+        # reporting ~0 beside it is incoherent calibration
+        conf = max(conf, 0.28)
     if status != "done":
         conf = min(conf, 0.35)
     if f.get("known_ratio", 1.0) < 0.35:
@@ -5491,15 +5495,67 @@ def think_task_fast(mind, agent, task, gateway=None):
     _case_strength=min(3.0,sum(
         min(2.0,0.7*len(c.get("task_overlap") or []))
         *_tier_w.get(str(c.get("source") or ""),0.6)
-        for c in evidence["cases"]))
+        for c in evidence["cases"]
+        if not _positive_mention(c.get("text"),_negated)))
     _book_strength=min(1.5,sum(
         min(1.0,(b.get("actionability") or 0)/3.0)
         *(1.0 if (b.get("corroborated")
                   or b.get("source")!="book-relation") else 0.5)
         for b in evidence["book_facts"]
-        if (b.get("actionability") or 0)>0))
+        if (b.get("actionability") or 0)>0
+        and not _positive_mention(b.get("fact"),_negated)))
+    # Activated memories are evidence too. Calibration counted
+    # only cases/book/associates, so a task whose exact
+    # memories lit and headlined (rate limiter, database
+    # index) reported evidence 0 / confidence ~0 whenever
+    # those episodes did not also surface as structural cases
+    # and the slate was seed fill. Count each lit memory by
+    # domain anchors it shares with the task, tiered by
+    # source (a past request is not a fact; book is labelled
+    # weaker), skipping episodes a counted case already
+    # quotes so nothing double-counts.
+    import re as _re_m
+    _anchors=[w for w in deep_mind._domain_words(
+        words,root,limit=8) if w not in _GENERIC_DOMAIN]
+    _case_texts=[str(c.get("text") or "").lower()
+                 for c in evidence["cases"]]
+    _mem_scores=[]; _max_anchors=0
+    for _m in memories or []:
+        _gist=str(_m.get("gist") or "")
+        _src=str(_m.get("source") or "")
+        if not _gist or _src.startswith(
+                ("agent-task","agent-ask","request")):
+            continue
+        if _positive_mention(_gist,_negated):
+            continue
+        if any(_gist.lower() in _ct or _ct in _gist.lower()
+               for _ct in _case_texts if _ct):
+            continue
+        _toks=set(_re_m.findall(r"[a-z]+",_gist.lower()))
+        _hit=[w for w in _anchors
+              if w in _toks or w+"s" in _toks
+              or _neg_stem(w) in {_neg_stem(t) for t in _toks}]
+        _max_anchors=max(_max_anchors,len(_hit))
+        if len(_hit)>=2:
+            _tier=(0.5 if _src in ("book","conceptnet",
+                                   "wordnet")
+                   else _tier_w.get(_src,0.85))
+            _mem_scores.append(
+                min(1.7,0.6*len(_hit))*_tier
+                *(0.7+0.3*min(1.0,float(
+                    _m.get("strength") or 0))))
+        elif len(_hit)==1 and float(
+                _m.get("strength") or 0)>=0.5:
+            _mem_scores.append(0.25*_tier_w.get(_src,0.85))
+    _mem_scores.sort(reverse=True)
+    _memory_strength=min(3.0,sum(
+        sc*w for sc,w in zip(_mem_scores,(1.0,0.6,0.35))))
+    _max_anchors=max(_max_anchors,max(
+        (len(c.get("task_overlap") or [])
+         for c in evidence["cases"]),default=0))
     evidence_strength=round(
-        _case_strength+_book_strength+_assoc_strength,3)
+        _case_strength+_book_strength+_assoc_strength
+        +_memory_strength,3)
     # known ratio BEFORE the task is observed into memory:
     # ingesting the task first made its own words "known"
     try:
@@ -5515,6 +5571,7 @@ def think_task_fast(mind, agent, task, gateway=None):
     calibration={
         "evidence":evidence_strength,
         "cases":round(_case_strength,3),
+        "memories":round(_memory_strength,3),
         "book":round(_book_strength,3),
         "associates":round(_assoc_strength,3),
         "raw_peak":round(raw_peak,3),
@@ -5609,7 +5666,14 @@ def think_task_fast(mind, agent, task, gateway=None):
     low_reason=None
     if lang!="english":
         low_reason=unsupported_language_message(lang)
-    elif words and known_ratio<0.35:
+    elif words and known_ratio<0.35 and not (
+            _max_anchors>=2 and (_memory_strength>=0.9
+                                 or _case_strength>=1.2)):
+        # unknown task words alone do not abstain when exact
+        # memories/cases lit on >=2 domain anchors: the mind
+        # demonstrably holds this domain, whatever the
+        # lexicon ratio says. Nonsense lights nothing and
+        # still hard-fails here.
         low_reason=("input does not match known concepts "
                     f"(known-word ratio {known_ratio:.2f}, "
                     f"words: {', '.join(words[:5])}); "
@@ -5617,6 +5681,7 @@ def think_task_fast(mind, agent, task, gateway=None):
     elif evidence_strength<1.2:
         low_reason=(f"weak retrieval: evidence "
                     f"{evidence_strength:.2f}, "
+                    f"{len(memories or [])} memories, "
                     f"{len(evidence.get('cases') or [])} cases, "
                     f"known-word ratio {known_ratio:.2f} beside "
                     f"{', '.join(deep_mind._domain_words(words, root, limit=4))}")
