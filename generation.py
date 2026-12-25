@@ -470,6 +470,7 @@ class Generator:
         self._cache_age = 0
         self._coh_cache = {}
         self._path_cache = {}
+        self._facts_cache = {}
         self._nb_cache = {}
         # socially-lived names (people table), refreshed by age:
         # the one exception to proper-name demotion
@@ -848,7 +849,10 @@ class Generator:
         """One graph path, source-tagged lived/book by its edges,
         citing both endpoints. No path -> honestly ungrounded."""
         if not path or a not in path or b not in path:
-            return f"[ungrounded] no grounded path yet for {a} and {b}"
+            fa = (self.store.node(a) or {}).get("field", "general")
+            fb = (self.store.node(b) or {}).get("field", "general")
+            return (f"[ungrounded] no grounded path yet for "
+                    f"{a} ({fa}) and {b} ({fb})")
         lived = []
         for x, y in zip(path, path[1:]):
             e = None
@@ -880,11 +884,16 @@ class Generator:
         id_part = f" #{eid}" if eid is not None else ""
         allow = re.findall(r"[a-z]+",
                            str(e.get("person") or "").lower())
+        words = [w for w in (e.get("words") or [])
+                 if w not in (a, b)]
+        tail = (f"-- {a} and {b} among its "
+                f"{len(e.get('words') or [])} words"
+                + (f", beside {', '.join(words[:3])}"
+                   if words else ""))
         if gist and not self._gist_name_words(gist, allow):
             return (f"[{kind} episode{id_part} via {src}] "
-                    f"\"{_clip(gist, 130)}\" holds {a} and {b}")
-        return (f"[{kind} episode{id_part} via {src}] "
-                f"holds {a} and {b}")
+                    f"\"{_clip(gist, 130)}\" {tail}")
+        return f"[{kind} episode{id_part} via {src}] {tail}"
 
     def _evidence_for(self, cand, a, b, path):
         """Single provenanced source: the candidate's episode if
@@ -1155,7 +1164,10 @@ class Generator:
                 assoc.append({
                     "word": w, "field": node.get("field", "general"),
                     "strength": round(min(1.0, nb.get("weight", 1) / 3), 3),
-                    "why": f"linked to {s} in lived memory"})
+                    "why": (f"{w} ({node.get('field', 'general')}) "
+                            f"beside {s} at "
+                            f"{nb.get('weight') or 0:.2f}, "
+                            f"{'lived' if nb.get('lived') else 'read-only'}")})
         # fatigued associates yield: the same top-strength slate
         # every tick is what made skeleton headlines repeat;
         # lived/common and field-coherent associates lead, so a
@@ -1556,6 +1568,17 @@ class Generator:
         return whole_clause(text, limit)
 
     def _facts(self, chain, path):
+        _key = (tuple(chain), tuple(path or []))
+        _hit = self._facts_cache.get(_key)
+        if _hit and self._cache_age - _hit[0] < 60:
+            return _hit[1]
+        facts = self._facts_uncached(chain, path)
+        if len(self._facts_cache) > 600:
+            self._facts_cache.clear()
+        self._facts_cache[_key] = (self._cache_age, facts)
+        return facts
+
+    def _facts_uncached(self, chain, path):
         fields = {w: (self.store.node(w) or {}).get("field",
                                                     "general")
                   for w in chain}
@@ -1569,37 +1592,1097 @@ class Generator:
             edges.append((x, y, (e or {}).get("weight") or 0.0,
                           bool(e and e.get("lived"))))
         weakest = min(edges, key=lambda e: e[2]) if edges else None
+        strongest = max(edges, key=lambda e: e[2]) if edges else None
         crossings = [(x, fields.get(x), fields.get(y))
                      for x, y, _w, _l in edges
                      if fields.get(x) != fields.get(y)]
         lived_frac = (sum(1 for e in edges if e[3])
                       / len(edges)) if edges else 0.0
+        # typed relations among the route's own words: relation
+        # type + direction are composition evidence, not labels
+        words = list(dict.fromkeys(list(chain) + list(path or [])))
+        relations = []
+        try:
+            wset = set(words)
+            relations = [r for r in
+                         self.store.typed_relations(words)
+                         if r.get("a") in wset
+                         and r.get("b") in wset][:12]
+        except Exception:
+            relations = []
+        try:
+            degrees = self.store.degrees(words) or {}
+        except Exception:
+            degrees = {}
+        nodes = {}
+        for w_ in words:
+            try:
+                nodes[w_] = self.store.node(w_) or {}
+            except Exception:
+                nodes[w_] = {}
+            if w_ not in fields:
+                fields[w_] = nodes[w_].get("field", "general")
         return {"fields": fields, "edges": edges,
-                "weakest": weakest, "crossings": crossings,
-                "lived_frac": lived_frac}
+                "weakest": weakest, "strongest": strongest,
+                "crossings": crossings,
+                "lived_frac": lived_frac,
+                "relations": relations, "nodes": nodes,
+                "degrees": degrees}
+
+    # ---------- evidence-atom composition ----------
+    # A thought is assembled from atoms: single facts of this
+    # moment (a typed relation and its direction, an edge's
+    # weight and lived/read status, a field crossing and where
+    # it sits in the route, an episode's actual wording and
+    # feeling tag, a person's trust/affection/interaction
+    # counts, a skeleton's core/why/beneficiary, the weakest
+    # step's position, familiarity counts, coherence against
+    # groundedness). Atom salience is computed from those
+    # values, so which atoms appear, in what order, with which
+    # qualifiers, is decided by the evidence structure -- the
+    # same chain with different evidence composes a different
+    # construction, and different evidence shares nothing
+    # beyond grammar and relation verbs. Form (question /
+    # warning / plan / analogy / cause) only chooses the final
+    # move made on the assembled atoms; it supplies no wording
+    # of its own. There are no sentence frames, canned tails
+    # or phrase lists to rotate: remove an atom's fact and its
+    # clause disappears with it.
+    _REL_VERB = {
+        "cause": "causes", "requires": "requires",
+        "used-for": "is used for", "capable": "can do",
+        "goal": "aims at", "desires": "wants",
+        "causes-desire": "makes one want",
+        "entails": "entails", "symbol": "stands for",
+        "created-by": "is created by", "receives": "receives",
+        "part": "is part of", "has-part": "has as a part",
+        "has": "has", "subevent": "includes",
+        "similar": "resembles", "location": "is found in",
+        "near": "sits near", "property": "carries",
+        "isa": "is a kind of", "kind": "is a kind of",
+        "opposite": "opposes", "blocked-by": "is blocked by",
+        "intervention": "was done deliberately before",
+    }
+
+    def _rel_between(self, facts, x, y):
+        """Typed relation on edge x-y, as (rel, flipped) or
+        None. Direction is evidence: a stored b--cause-->x
+        reads backwards along the chain and the clause says
+        so by swapping subject and object."""
+        for r in facts.get("relations") or []:
+            if r.get("a") == x and r.get("b") == y:
+                return r.get("rel"), False
+            if r.get("a") == y and r.get("b") == x:
+                return r.get("rel"), True
+        return None
+
+    def _edge_clause(self, facts, edge, idx, total):
+        """One route step as a clause built from its relation
+        type/direction, weight, lived/read status, field
+        crossing and position. Each qualifier is present only
+        when the fact behind it is salient, so two steps with
+        different evidence never share a skeleton."""
+        x, y, w, lived = edge
+        fields = facts["fields"]
+        fx, fy = fields.get(x), fields.get(y)
+        quals = []
+        if w < 0.35:
+            quals.append(f"only {w:.2f}")
+        elif w >= 1.4:
+            quals.append(f"firm at {w:.2f}")
+        else:
+            quals.append(f"{w:.2f}")
+        if fx and fy and fx != fy:
+            quals.append(f"{fx} giving way to {fy}")
+        if total > 2:
+            if idx == 0:
+                quals.append("the opening step")
+            elif idx == total - 1:
+                quals.append("the closing step")
+            else:
+                quals.append(f"step {idx + 1} of {total}")
+        rel = self._rel_between(facts, x, y)
+        kind = "lived" if lived else "read-only"
+        if rel and rel[0] in self._REL_VERB:
+            verb = self._REL_VERB[rel[0]]
+            subj, obj = (y, x) if rel[1] else (x, y)
+            core = f"{subj} {verb} {obj}"
+            quals.insert(0, "lived" if lived else "read, not lived")
+        elif fx and fy and fx != fy:
+            core = f"{x}--{y} crosses {fx} into {fy}"
+            quals = [q for q in quals
+                     if "giving way" not in q]
+            quals.insert(0, kind)
+        elif w < 0.35:
+            core = f"the {kind} {x}--{y} step barely registers"
+        elif w >= 1.4:
+            core = f"the {kind} {x}--{y} step holds"
+        elif total > 2 and idx == 0:
+            core = f"the route opens {x}--{y}"
+            quals.insert(0, kind)
+            quals = [q for q in quals
+                     if q != "the opening step"]
+        elif total > 2 and idx == total - 1:
+            core = f"the route closes {x}--{y}"
+            quals.insert(0, kind)
+            quals = [q for q in quals
+                     if q != "the closing step"]
+        else:
+            core = f"{x}--{y}"
+            quals.insert(0, kind)
+        if quals:
+            core += " (" + ", ".join(quals) + ")"
+        return core
+
+    def _atoms(self, ctx):
+        """Salience-scored fact atoms for this moment.
+        Returns [(salience, polarity, text)]; polarity +1
+        supports the claim, -1 is the gap/risk in it."""
+        facts, chain, path = ctx["facts"], ctx["chain"], ctx["path"]
+        a, b, mid = ctx["a"], ctx["b"], ctx["mid"]
+        fields = facts["fields"]
+        atoms = []
+        edges = facts["edges"]
+        weakest = facts["weakest"]
+        # route shape: a long route is itself a fact, a direct
+        # edge is a different claim from a four-step walk
+        if path and len(path) >= 4:
+            lived_n = sum(1 for e in edges if e[3])
+            atoms.append((0.34 + 0.05 * len(path), 0,
+                          " -> ".join(path)
+                          + f" ({lived_n} of {len(edges)} steps "
+                            f"lived)"))
+        elif path and len(path) == 3:
+            atoms.append((0.4, 0,
+                          f"{a} reaches {b} only through {path[1]}"))
+        # every route step, salience from how much it deviates:
+        # the weakest and strongest steps carry the thought,
+        # middling steps stay silent unless the route is short
+        for idx, edge in enumerate(edges):
+            w = edge[2]
+            sal = 0.25 + abs(w - 0.8)
+            if weakest and edge is weakest:
+                sal += 0.55
+            if facts["strongest"] and edge is facts["strongest"] \
+                    and len(edges) > 1:
+                sal += 0.3
+            pol = -1 if (weakest and edge is weakest
+                         and w < 0.8) else 1
+            atoms.append((sal, pol,
+                          self._edge_clause(facts, edge, idx,
+                                            len(edges))))
+        if not path and (ctx.get("gap")
+                         or not (ctx.get("episode_atom")
+                                 or ctx.get("skeleton")
+                                 or ctx.get("directed")
+                                 or ctx.get("person"))):
+            atoms.extend(self._search_atoms(ctx))
+        # field structure of the whole chain, grouped as it
+        # actually falls: one group, two groups and a scatter
+        # are three different constructions
+        groups = {}
+        for w_ in chain:
+            groups.setdefault(fields.get(w_, "general"),
+                              []).append(w_)
+        if len(groups) == 1:
+            only = next(iter(groups))
+            if only != "general" and len(chain) > 2:
+                atoms.append((0.42, 1,
+                              ", ".join(chain[:-1])
+                              + f" and {chain[-1]} all sit in "
+                                f"{only}"))
+        elif len(groups) >= 3 or (len(groups) == 2
+                                  and len(chain) >= 4):
+            parts = [f"{f}: {', '.join(ws)}"
+                     for f, ws in groups.items()
+                     if f != "general"]
+            if len(parts) >= 2:
+                atoms.append((0.38 + 0.12 * len(parts), 0,
+                              "; ".join(parts)))
+        if len(facts["crossings"]) > 1:
+            node, ff, tf = facts["crossings"][0]
+            atoms.append((0.62, -1,
+                          f"{len(facts['crossings'])} field "
+                          f"crossings, the first at {node} "
+                          f"where {ff} turns into {tf}"))
+        # lived/read mix, only when it is lopsided enough to
+        # be the honest headline of the evidence
+        if edges and facts["lived_frac"] >= 0.99 and len(edges) > 1:
+            atoms.append((0.5, 1,
+                          f"all {len(edges)} steps are lived, "
+                          f"none merely read"))
+        elif edges and facts["lived_frac"] <= 0.01:
+            atoms.append((0.66, -1,
+                          f"no step from {a} to {b} is lived; "
+                          f"the whole route is read"))
+        # familiarity extreme of one endpoint / weakest node:
+        # the most extreme single fact, never a pair of them
+        _fam = []
+        for w_ in dict.fromkeys([a, b, ctx.get("weak") or mid]):
+            st = facts["nodes"].get(w_) or {}
+            visits = st.get("visits") or 0
+            lived_sup = st.get("lived_support") or 0
+            if visits == 0 and not lived_sup:
+                _fam.append((0.42, -1,
+                             f"{w_} ({fields.get(w_, 'general')}) "
+                             f"is unvisited ground"))
+            elif visits >= 25:
+                extra = (f", {lived_sup} lived supports"
+                         if lived_sup else "")
+                _fam.append((0.44, 1,
+                             f"{w_} is well-trodden ground "
+                             f"({visits} visits{extra})"))
+        if _fam:
+            atoms.append(max(_fam, key=lambda t: t[0]))
+        # hub/leaf shape of the endpoints, and whether a chain
+        # word keeps returning in recent material: state facts
+        # that differ between two otherwise identical routes
+        degrees = facts.get("degrees") or {}
+        for w_ in dict.fromkeys([a, b]):
+            deg = degrees.get(w_) or 0
+            if deg >= 14:
+                atoms.append((0.46, 0,
+                              f"{w_} is a hub here "
+                              f"({deg} neighbours)"))
+                break
+            if 0 < deg <= 2:
+                atoms.append((0.46, -1,
+                              f"{w_} is nearly a leaf "
+                              f"({deg} neighbours)"))
+                break
+        for w_ in chain:
+            returns = self._fatigue(w_)
+            if returns >= 3:
+                atoms.append((0.5, -1,
+                              f"{w_} keeps returning "
+                              f"({returns} recent thoughts)"))
+                break
+        # coherence against groundedness, when they disagree
+        coh, ground = ctx.get("coherence"), ctx.get("groundedness")
+        if coh is not None and ground is not None \
+                and abs(coh - ground) >= 0.25 \
+                and (ground > 0.05 or coh < 0.6):
+            atoms.append((0.47, -1 if ground < coh else 1,
+                          f"coherence {coh:.2f} against "
+                          f"groundedness {ground:.2f}"))
+        ep = ctx.get("episode_atom")
+        if ep:
+            atoms.append(ep)
+        for atom in ctx.get("extra_atoms") or []:
+            atoms.append(atom)
+        return atoms
+
+    def _search_atoms(self, ctx):
+        """Honest absence as separate search facts, each with
+        its own salience: which endpoints, how much
+        neighbourhood was scanned, what the two sides share,
+        and the closest route that does exist. Which of them
+        headline, and in what order, follows the search
+        result -- never a canned no-path sentence."""
+        a, b = ctx["a"], ctx["b"]
+        search = ctx.get("search") or {}
+        na, nb = search.get("neighbours_a"), search.get("neighbours_b")
+        common = search.get("common") or []
+        closest = search.get("closest_path")
+        fields = ctx["facts"]["fields"]
+        fa, fb = fields.get(a, "general"), fields.get(b, "general")
+        atoms = []
+        if na is not None and nb is not None:
+            _sal = 0.94 if not common and not closest \
+                else 0.7 + 0.02 * abs(na - nb)
+            atoms.append((_sal, -1,
+                          f"{a}: {na} neighbours scanned; "
+                          f"{b}: {nb}"))
+        if common:
+            verb = "neighbours" if len(common[:3]) == 1 \
+                else "neighbour"
+            atoms.append((0.95, 1,
+                          f"{', '.join(common[:3])} {verb} "
+                          f"both {a} and {b}"))
+        elif na is not None and not closest:
+            if fa == fb:
+                atoms.append((0.9, -1,
+                              f"even inside {fa}, the two "
+                              f"neighbourhoods overlap nowhere"))
+            else:
+                atoms.append((0.9, -1,
+                              f"the {fa} and {fb} "
+                              f"neighbourhoods overlap nowhere"))
+        if closest and len(closest) == 2:
+            try:
+                _e = self.store.edge_weight(a, b) \
+                    or self.store.edge_weight(b, a) or {}
+            except Exception:
+                _e = {}
+            atoms.append((0.92, 0,
+                          f"a direct {a}--{b} step exists "
+                          f"at {_e.get('weight') or 0:.2f} "
+                          f"({'lived' if _e.get('lived') else 'read-only'}), "
+                          f"but nothing around it grounds "
+                          f"the claim"))
+        elif closest and len(closest) > 2:
+            atoms.append((0.85, 0,
+                          "nearest route: "
+                          + " -> ".join(closest)))
+        elif not common:
+            atoms.append((0.82, -1,
+                          f"no route within three steps "
+                          f"joins {a} to {b}"))
+        if fa != fb and na is None:
+            atoms.append((0.75, -1,
+                          f"{a} sits in {fa}, {b} in {fb}, "
+                          f"with nothing joining them yet"))
+        return atoms
 
     @staticmethod
-    def _assemble(clauses):
-        """Join fact clauses; connector choice follows clause
-        kinds (contrast/cause/sequence), not a fixed frame."""
+    def _join_clauses(clauses):
+        """Join (polarity, text, is_question) clauses.
+        Connector follows the polarity change between the
+        facts and clause length; a question always stands as
+        its own sentence so it can never read as an echoed
+        ask inside a statement."""
         out = ""
-        for kind, text in clauses:
-            text = text.strip().rstrip(".")
+        prev_pol = None
+        for pol, text, is_q in clauses:
+            text = " ".join(str(text or "").split()).rstrip(".")
             if not text:
                 continue
             if not out:
                 out = text[0].upper() + text[1:]
-            elif kind == "contrast":
-                out += f", but {text}"
-            elif kind == "cause":
-                out += f", because {text}"
-            elif kind == "question":
-                out += f". {text[0].upper() + text[1:]}?"
+            elif is_q or len(text) > 95 or len(out) > 150:
+                out += ". " + text[0].upper() + text[1:]
+            elif prev_pol is not None and pol != prev_pol \
+                    and pol < 0:
+                out += ", but " + text
+            elif prev_pol is not None and pol != prev_pol \
+                    and prev_pol < 0:
+                out += ", yet " + text
             else:
-                out += f"; {text}"
+                out += "; " + text
+            if is_q:
+                out += "?"
+            prev_pol = pol
         if out and not out.endswith("?"):
             out += "."
         return out
+
+    def _final_move(self, ctx):
+        """The form's move on the assembled atoms, worded
+        from the gap/risk/sequence that the evidence actually
+        presents. Returns (polarity, text, is_question)."""
+        facts, form = ctx["facts"], ctx["form"]
+        a, b, mid, weak = ctx["a"], ctx["b"], ctx["mid"], ctx["weak"]
+        weakest, path = facts["weakest"], ctx["path"]
+        weak_w = weakest[2] if weakest else 0.0
+        alt = ctx.get("alternative")
+        if form == "question":
+            # choose the gap with the most evidence behind it:
+            # an ungrounded route, a crossing, a book-only
+            # path, a weak step with a rival explanation, an
+            # episode companion, a person's reading
+            gaps = []
+            if not path:
+                gaps.append((1.0, self._missing_question(ctx)))
+            if facts["crossings"]:
+                node, ff, tf = facts["crossings"][0]
+                if node == a:
+                    q = (f"does {b} ({tf}) keep what {a} "
+                         f"({ff}) sends across at "
+                         f"{weak_w:.2f}")
+                elif node == b:
+                    q = (f"what changes at {b} itself, "
+                         f"where {ff} turns into {tf} "
+                         f"({weak_w:.2f})")
+                else:
+                    q = (f"what of {a} survives {node}, "
+                         f"where {ff} turns into {tf} "
+                         f"before {b}")
+                gaps.append((0.72, q))
+            if facts["edges"] and facts["lived_frac"] <= 0.01:
+                other = ctx.get("episode_other")
+                gaps.append((0.8,
+                             f"which lived moment holds {a} "
+                             f"and {b} together"
+                             + (f", the way {other} once "
+                                f"stood beside {a}" if other
+                                else "")))
+            if weakest:
+                x, y = weakest[0], weakest[1]
+                rel = self._rel_between(facts, x, y)
+                if rel and rel[0] in self._REL_VERB:
+                    subj, obj = (y, x) if rel[1] else (x, y)
+                    q = (f"is {subj} really the thing that "
+                         f"{self._REL_VERB[rel[0]]} {obj}, "
+                         f"at {weak_w:.2f}")
+                elif alt and alt not in (x, y):
+                    q = (f"is the {x}--{y} step ({weak_w:.2f}) "
+                         f"carrying {a} toward {b}, or is "
+                         f"{alt} doing the work")
+                elif x == a and y == b:
+                    q = (f"does {b} answer {a} directly at "
+                         f"{weak_w:.2f}, or only through "
+                         f"something between them")
+                elif y == b:
+                    q = (f"does {x} actually deliver {b}, "
+                         f"registering {weak_w:.2f} "
+                         f"({'lived' if weakest[3] else 'read-only'})")
+                elif x == a:
+                    q = (f"what does {a} hand to {y} at "
+                         f"{weak_w:.2f} that {b} could use")
+                else:
+                    q = (f"what carries {a} past {x} to {y} "
+                         f"when that step registers only "
+                         f"{weak_w:.2f}")
+                gaps.append((0.55 + max(0.0, 0.8 - weak_w), q))
+            if ctx.get("person"):
+                p = ctx["person"]
+                gaps.append((0.85,
+                             f"would {p['name']} read {b} "
+                             f"through {a} as care, at trust "
+                             f"{p.get('trust', 0.5):.2f} and "
+                             f"affection "
+                             f"{p.get('affection', 0.5):.2f}"))
+            if ctx.get("material_word") and path:
+                x = ctx["material_word"]
+                if x not in (a, b):
+                    attach = ctx.get("material_attach")
+                    if attach == "none":
+                        fx = ctx.get("material_field")
+                        fb = facts["fields"].get(b)
+                        deg = ctx.get("material_degree") or 0
+                        if fx and fb and fx != fb:
+                            q = (f"does {x} ({fx}) get as "
+                                 f"far as {b} ({fb})")
+                        elif deg >= 8:
+                            q = (f"among {x}'s {deg} "
+                                 f"neighbours, is {b} "
+                                 f"reachable at all")
+                        elif ctx.get("material_near") == b:
+                            q = (f"would {x} reach back "
+                                 f"to {a}, or stop at {b}")
+                        else:
+                            q = (f"would {x} reach {b} at "
+                                 f"all, or stop at {a}")
+                    elif attach == "read":
+                        q = (f"is {x}'s read-only step to "
+                             f"{b} real beside {a}")
+                    elif attach == "episode":
+                        q = (f"does {x} from that moment "
+                             f"change the {a}--{b} route")
+                    elif attach == "lived":
+                        q = (f"does {x} carry {a} to {b} "
+                             f"better than the route itself")
+                    else:
+                        q = (f"does {x} change what {a} "
+                             f"sends to {b}")
+                    gaps.append((0.74, q))
+            if ctx.get("episode_other") and ctx.get("episode_atom"):
+                other = ctx["episode_other"]
+                tag = ctx.get("feeling_tag")
+                gaps.append((0.78,
+                             f"does {b} still mean what it "
+                             f"meant beside {other}"
+                             + (f", when {tag} coloured it"
+                                if tag else "")))
+            if not gaps:
+                gaps.append((0.5,
+                             f"what joins {a} to {b} besides "
+                             f"{mid}"))
+            return (-1, max(gaps, key=lambda g: g[0])[1], True)
+        if form == "warning":
+            if not path and not ctx.get("failure_label") \
+                    and not ctx.get("person"):
+                return (-1,
+                        f"claiming {b} from {a} now would "
+                        f"rest on {weak} alone, with no "
+                        f"route under it", False)
+            if ctx.get("failure_label"):
+                return (-1,
+                        f"until {ctx['failure_label']} is "
+                        f"dealt with, {b} stays out of reach "
+                        f"from {a}", False)
+            if ctx.get("person") and \
+                    (ctx["person"].get("trust", 0.5) < 0.5):
+                p = ctx["person"]
+                return (-1,
+                        f"pressing {a} toward {b} now risks "
+                        f"the {p.get('interactions', 0)} "
+                        f"exchanges behind trust "
+                        f"{p.get('trust', 0.5):.2f}", False)
+            if path and len(path) > 2 and weakest:
+                return (-1,
+                        f"without {weak} at {weak_w:.2f}, "
+                        f"{a} and {b} separate", False)
+            if path and len(path) == 2:
+                fa = facts["fields"].get(a)
+                fb = facts["fields"].get(b)
+                if fa and fb and fa != fb:
+                    return (-1,
+                            f"{a} ({fa}) to {b} ({fb}) rests "
+                            f"on this single crossing at "
+                            f"{weak_w:.2f}", False)
+                if weak_w >= 1.0:
+                    return (-1,
+                            f"one firm step at {weak_w:.2f} "
+                            f"is still the whole {a}--{b} "
+                            f"claim", False)
+                return (-1,
+                        f"the {a}--{b} step at {weak_w:.2f} "
+                        f"is the entire claim; nothing stands "
+                        f"behind it", False)
+            return (-1,
+                    f"{b} rests on {weak} before {weak} has "
+                    f"earned it", False)
+        if form == "plan":
+            if not path:
+                bridge = ctx.get("material_word") or mid
+                seq = f"{a} then test {bridge} then {b}"
+                return (1,
+                        f"{seq}; {bridge} either becomes "
+                        f"the missing route or the plan "
+                        f"stops there", False)
+            steps = list(path or ctx["chain"])
+            # the test is inserted where the route is actually
+            # thinnest, so the sequence's shape is the route's
+            # shape, not a fixed staging frame
+            if weakest and weak_w < 0.85 \
+                    and weakest[1] in steps:
+                at = steps.index(weakest[1])
+                steps = (steps[:at]
+                         + [f"test {weakest[1]} "
+                            f"({weak_w:.2f})"]
+                         + steps[at:])
+            seq = " then ".join(steps)
+            need_word = ctx.get("need_word")
+            if weakest and weak_w >= 0.85:
+                if need_word:
+                    tail = (f"{need_word} pulls and the "
+                            f"thinnest step is {weak_w:.2f}; "
+                            f"stop where {b} fails to answer")
+                elif len(steps) <= 2:
+                    tail = (f"one firm step at {weak_w:.2f}; "
+                            f"if {b} does not answer, {a} "
+                            f"was the wrong start")
+                else:
+                    tail = (f"thinnest step {weak_w:.2f}; "
+                            f"stop where {b} fails to answer")
+            else:
+                tail = (f"stop where {b} fails to answer"
+                        if not need_word else
+                        f"{need_word} is the pull; stop where "
+                        f"{b} fails to answer it")
+            return (1, f"{seq}; {tail}", False)
+        if form == "analogy":
+            if not path:
+                fa = facts["fields"].get(a)
+                fb = facts["fields"].get(b)
+                where = (f"inside {fa}" if fa == fb
+                         else f"across {fa} and {fb}")
+                return (-1,
+                        f"{b} would mirror {a} {where} if "
+                        f"a route joined them; none does "
+                        f"within three steps", False)
+            parallel = ctx.get("parallel_relation")
+            if parallel:
+                x, rel, y = parallel
+                verb = self._REL_VERB.get(rel, "is linked with")
+                return (1,
+                        f"{x} {verb} {y} the way {a} stands "
+                        f"to {mid}, so {b} is the {y} of "
+                        f"this side", False)
+            edges = facts["edges"]
+            if len(edges) >= 2 and mid != b:
+                first, last = edges[0], edges[-1]
+                if last[2] >= first[2]:
+                    return (1,
+                            f"{last[0]}--{last[1]} already "
+                            f"registers {last[2]:.2f}, at "
+                            f"least the {first[0]}--{first[1]} "
+                            f"step's {first[2]:.2f}; {b} is "
+                            f"where that repeat lands", False)
+                return (1,
+                        f"repeating {first[0]}--{first[1]} "
+                        f"({first[2]:.2f}) at {last[0]} asks "
+                        f"its {last[2]:.2f} to carry {b}",
+                        False)
+            fields = facts["fields"]
+            fa, fb = fields.get(a), fields.get(b)
+            w0 = edges[0][2] if edges else 0.0
+            if fa and fb and fa != fb:
+                return (1,
+                        f"{a} in {fa} answering to {b} in "
+                        f"{fb} is the analogy itself, "
+                        f"registering {w0:.2f}", False)
+            va = (facts["nodes"].get(a) or {}).get("visits") or 0
+            vb = (facts["nodes"].get(b) or {}).get("visits") or 0
+            return (1,
+                    f"{a} ({va} visit{'s' if va != 1 else ''}) "
+                    f"and {b} ({vb} visit{'s' if vb != 1 else ''}) "
+                    f"mirror each other inside {fa} at "
+                    f"{w0:.2f}", False)
+        # cause: the directed/episode evidence is the claim;
+        # name what follows from it with its own specifics
+        if ctx.get("directed"):
+            d = ctx["directed"]
+            return (1,
+                    f"{d['b']} following {d['a']} was earned "
+                    f"by doing, at weight "
+                    f"{float(d.get('weight') or 0):.2f}, not "
+                    f"by keeping company", False)
+        other = ctx.get("episode_other")
+        if other:
+            tag = ctx.get("feeling_tag")
+            return (1,
+                    f"{b} still arrives with {other} beside "
+                    f"it"
+                    + (f" and {tag} attached" if tag else ""),
+                    False)
+        return (1, f"{a} is why {b} is in reach at all", False)
+
+    def _missing_question(self, ctx):
+        a, b, weak = ctx["a"], ctx["b"], ctx["weak"]
+        search = ctx.get("search") or {}
+        common = search.get("common") or []
+        closest = search.get("closest_path")
+        if closest and len(closest) == 2:
+            x = ctx.get("material_word")
+            if x and x not in (a, b):
+                return (f"does {x} corroborate the direct "
+                        f"{a}--{b} step, or only stand "
+                        f"near {a}")
+            return (f"what besides the direct {a}--{b} "
+                    f"step would ground joining them")
+        if common:
+            return (f"does {common[0]} join {a} to {b}, or "
+                    f"only stand near both")
+        if closest and len(closest) > 2:
+            return (f"which step of "
+                    f"{' -> '.join(closest)} would a lived "
+                    f"moment confirm first")
+        x = ctx.get("material_word") or weak
+        if x and x not in (a, b):
+            return (f"what would {x} have to do beside {a} "
+                    f"for {b} to come within reach")
+        return f"what lived moment could put {a} and {b} together"
+
+    def _consequence(self, ctx):
+        """What follows, composed from the same specifics:
+        the weakest step and its weight, the observable that
+        would move, the person/directed/failure/skeleton
+        content when that is the evidence."""
+        a, b, mid, weak = ctx["a"], ctx["b"], ctx["mid"], ctx["weak"]
+        weakest = ctx["facts"]["weakest"]
+        weak_w = weakest[2] if weakest else 0.0
+        sk = ctx.get("skeleton") or {}
+        if sk.get("first_step"):
+            first = self._sentence(sk["first_step"], 150)
+            risk = self._sentence(sk.get("risk"), 130)
+            if first and risk and risk.lower() not in first.lower():
+                return (first[0].upper() + first[1:] + ". "
+                        + risk[0].upper() + risk[1:] + ".")
+            if first:
+                return first[0].upper() + first[1:] + "."
+        if ctx.get("failure_removal"):
+            removal = self._sentence(ctx["failure_removal"], 150)
+            if removal:
+                label = ctx.get("failure_label")
+                return (removal[0].upper() + removal[1:]
+                        + (f"; {label} is the thing to clear "
+                           f"before {b}." if label else "."))
+        if ctx.get("directed"):
+            d = ctx["directed"]
+            return (f"Do {d['a']} again deliberately and watch "
+                    f"{d['b']}; weight "
+                    f"{float(d.get('weight') or 0):.2f} says "
+                    f"it should follow.")
+        if ctx.get("person"):
+            p = ctx["person"]
+            other = ctx.get("episode_other") or mid
+            if p.get("trust", 0.5) < 0.5:
+                return (f"One kept promise around {other} "
+                        f"before asking {p['name']} for {b}; "
+                        f"trust {p.get('trust', 0.5):.2f} is "
+                        f"the number that has to move.")
+            return (f"Ask {p['name']} through {a} and listen "
+                    f"for whether {b} lands as care; affection "
+                    f"{p.get('affection', 0.5):.2f} says the "
+                    f"door is open.")
+        if not ctx["path"] and not (ctx.get("episode_atom")
+                                    or ctx.get("skeleton")
+                                    or ctx.get("person")
+                                    or ctx.get("directed")):
+            search = ctx.get("search") or {}
+            common = search.get("common") or []
+            if common:
+                return (f"Put {common[0]} beside {a} once and "
+                        f"watch {b}; a shared neighbour is a "
+                        f"hypothesis, not a route.")
+            x = ctx.get("material_word") or weak
+            return (f"Find one lived moment touching {a} and "
+                    f"{x}; until then {b} stays a question, "
+                    f"not a claim.")
+        form = ctx["form"]
+        alt = ctx.get("alternative")
+        if form == "question":
+            if weakest and weak == a and a != b:
+                return (f"Answering decides whether {a} "
+                        f"hands anything to {weakest[1]} at "
+                        f"{weak_w:.2f} that {b} can use.")
+            if weakest and weak == b:
+                return (f"Answering decides whether "
+                        f"{weakest[0]} delivers {b} at "
+                        f"{weak_w:.2f} or only points at it.")
+            if alt and alt not in (a, b, weak):
+                return (f"Answering separates {weak} "
+                        f"({weak_w:.2f}) from {alt} as the "
+                        f"thing carrying {a} toward {b}.")
+            return (f"Answering decides whether {weak} at "
+                    f"{weak_w:.2f} is a bridge or a "
+                    f"coincidence on the way to {b}.")
+        if form == "warning":
+            if weak_w >= 0.85:
+                return (f"Find a second route to {b} besides "
+                        f"{a}--{b}; one step at {weak_w:.2f} "
+                        f"is still one step.")
+            return (f"Strengthen {weak} past {weak_w:.2f} "
+                    f"before leaning any weight on {b}.")
+        if form == "plan":
+            if mid == b or weak == b:
+                return (f"If {b} does not answer {a} at "
+                        f"{weak_w:.2f}, the start was wrong, "
+                        f"not the staging.")
+            return (f"If {weak} fails at {weak_w:.2f}, {b} "
+                    f"needs a different bridge than {mid}; "
+                    f"if it holds, the route firms.")
+        if form == "analogy":
+            if not ctx["path"]:
+                return (f"Find a lived moment with {a} and "
+                        f"{b} together; until then the "
+                        f"mirror between them is unproven.")
+            if mid == b:
+                return (f"Put {a} beside {b} once and watch "
+                        f"the {weak_w:.2f} step; a mirror "
+                        f"that does not answer is only a "
+                        f"resemblance.")
+            return (f"Try the {a}--{mid} move once at {mid} "
+                    f"and watch whether {b} answers the way "
+                    f"{mid} did.")
+        return (f"Watch {b} the next time {a} is present; "
+                f"{weak} at {weak_w:.2f} is where the claim "
+                f"will show itself.")
+
+    def _compose(self, ctx):
+        """Assemble body atoms by salience, guarantee both
+        endpoints are named, append the form's final move."""
+        avoid = ctx.get("avoid") or set()
+        def _rank(atom):
+            sal, _pol, text = atom
+            if avoid:
+                toks = set(re.findall(r"[a-z]+", text.lower()))
+                if toks:
+                    sal -= 0.45 * len(toks & avoid) / len(toks)
+            return -sal
+        atoms = sorted(self._atoms(ctx), key=_rank)
+        chosen, seen_text = [], set()
+        for sal, pol, text in atoms:
+            if text in seen_text:
+                continue
+            seen_text.add(text)
+            chosen.append((pol, text, False))
+            if len(chosen) >= 2:
+                break
+        body = " ".join(t for _p, t, _q in chosen).lower()
+        for endpoint in (ctx["a"], ctx["b"]):
+            if endpoint.lower() not in body:
+                # name the missing endpoint with its own fact:
+                # the route step touching it when there is one,
+                # else its field/visit state -- not a filler
+                edges = ctx["facts"]["edges"]
+                touching = [(i, e) for i, e in enumerate(edges)
+                            if endpoint in (e[0], e[1])]
+                if touching:
+                    i, e = touching[-1]
+                    chosen.append((0, self._edge_clause(
+                        ctx["facts"], e, i, len(edges)), False))
+                else:
+                    st = ctx["facts"]["nodes"].get(endpoint) or {}
+                    field = ctx["facts"]["fields"].get(
+                        endpoint, "general")
+                    visits = st.get("visits") or 0
+                    chosen.append((0,
+                                   f"{endpoint} ({field}, "
+                                   f"{visits} visit{'s' if visits != 1 else ''})", False))
+                body += " " + endpoint.lower()
+        chosen.append(self._final_move(ctx))
+        return self._join_clauses(chosen)
+
+    def compose_gap(self, chain, form="question", silent=False,
+                    episode=None, material=(), neighbour_rows=(),
+                    coherence=None, groundedness=None,
+                    allow=(), avoid=()):
+        """Fallback/silent thought composed from the gap's own
+        specifics: the fresh material near the chain and how
+        it is actually attached (episode companion vs graph
+        neighbour, weight, lived/read, field), what is
+        missing between the endpoints (scanned neighbourhoods,
+        shared words, closest route), and the chain's shape.
+        Used by mind.tick when a grounded thought repeats or
+        nothing grounded exists -- the honest low form is
+        built from the search, not from a canned sentence."""
+        chain = [w for w in chain if w]
+        a, b = chain[0], chain[-1]
+        mid = chain[1] if len(chain) > 1 else a
+        # closest route + neighbourhood overlap: the search
+        # specifics an honest silent thought must name
+        from commonsense import graph_path as _gp
+        try:
+            closest, _strength = _gp(self.store, a, b)
+        except Exception:
+            closest = None
+        if closest and (len(closest) < 2
+                        or any(self._is_name_word(w, allow)
+                               for w in closest[1:-1])):
+            closest = None
+        nb_a = {r["name"]: r for r in neighbour_rows
+                if r.get("near") == a}
+        nb_b = {r["name"]: r for r in neighbour_rows
+                if r.get("near") == b}
+        if not nb_a and not nb_b:
+            for w, sink in ((a, nb_a), (b, nb_b)):
+                try:
+                    for r in self.store.neighbours(w, limit=12):
+                        if not self._is_name_word(r["name"], allow):
+                            sink[r["name"]] = r
+                except Exception:
+                    pass
+        common = [w for w in nb_a if w in nb_b
+                  and w not in chain]
+        common.sort(key=lambda w: -(nb_a[w].get("weight") or 0)
+                    - (nb_b[w].get("weight") or 0))
+        path = closest if (closest and not silent) else None
+        facts = self._facts(chain, path)
+        material = [w for w in material if w not in chain]
+        x = material[0] if material else (
+            common[0] if common else mid)
+        y = material[1] if len(material) > 1 else (
+            common[1] if len(common) > 1 else x)
+        extra = []
+        ep_words = []
+        gist = ""
+        if episode:
+            gist = statement_gist(episode.get("text"),
+                                  episode.get("source"))
+            if gist and self._gist_name_words(gist, allow):
+                gist = ""
+            ep_words = [w for w in self._clean_chain(
+                            episode.get("words") or [], allow)
+                        if w not in chain]
+        material_attach = None
+        if x in ep_words:
+            material_attach = "episode"
+        if x in ep_words and gist:
+            g = self._sentence(gist, 110)
+            g = g[0].lower() + g[1:] if g else g
+            others = [w for w in ep_words if w != x][:2]
+            text = f"'{g}'"
+            if others:
+                text += (f" -- {x} was there with "
+                         + " and ".join(others))
+            else:
+                text += f" -- {x} was in that moment"
+            extra.append((0.92, 1, text))
+        elif x in nb_a or x in nb_b:
+            near = a if x in nb_a else b
+            row = (nb_a.get(x) or nb_b.get(x) or {})
+            wgt = row.get("weight") or 0.0
+            lived = bool(row.get("lived"))
+            fx = (self.store.node(x) or {}).get("field",
+                                                "general")
+            fnear = facts["fields"].get(near, "general")
+            if fx != fnear:
+                attach_core = (f"{x} ({fx}) beside {near} "
+                               f"({fnear}) at {wgt:.2f}"
+                               + (", lived" if lived
+                                  else ", read-only"))
+            elif lived and (row.get("novelty") or 0) >= 0.7:
+                attach_core = (f"{x} (novelty "
+                               f"{row.get('novelty'):.2f}) "
+                               f"beside {near} at {wgt:.2f}, "
+                               f"lived")
+            elif lived and (row.get("support") or 0) >= 3:
+                attach_core = (f"{x}--{near} at {wgt:.2f}, "
+                               f"support {row.get('support')}")
+            elif lived and (row.get("visits") or 0) >= 2:
+                attach_core = (f"{x}--{near} at {wgt:.2f}, "
+                               f"{row.get('visits')} visits "
+                               f"behind {x}")
+            elif lived and (row.get("novelty") or 1) < 0.3:
+                attach_core = (f"{x}--{near} ({wgt:.2f}, "
+                               f"settled and lived)")
+            elif lived and wgt >= 1.0:
+                attach_core = (f"the {x}--{near} step is "
+                               f"firm at {wgt:.2f}")
+            elif lived and not (self.store.node(x) or {}).get("visits"):
+                attach_core = (f"{x} (unvisited) beside "
+                               f"{near} at {wgt:.2f}, lived")
+            elif lived:
+                attach_core = (f"{x} and {near} have met "
+                               f"at {wgt:.2f}")
+            else:
+                attach_core = (f"{x} is read beside {near} "
+                               f"at {wgt:.2f}, never lived")
+            extra.append((0.9, 1, attach_core))
+            # is the material attached to the far endpoint?
+            far = b if near == a else a
+            try:
+                far_edge = self.store.edge_weight(x, far) \
+                    or self.store.edge_weight(far, x)
+            except Exception:
+                far_edge = None
+            material_attach = ("none" if not far_edge else
+                               "lived" if far_edge.get("lived")
+                               else "read")
+            if not far_edge:
+                try:
+                    deg = (self.store.degrees([x]) or {}).get(x)
+                except Exception:
+                    deg = None
+                ffar = (self.store.node(far) or {}).get(
+                    "field", "general")
+                if ffar != fx:
+                    attach = (f"{far} ({ffar}) has no step "
+                              f"to {x} ({fx})")
+                elif deg and deg >= 8:
+                    attach = (f"{x} has {deg} neighbours "
+                              f"and {far} is none of them")
+                elif deg:
+                    attach = (f"{far} is not among {x}'s "
+                              f"{deg} neighbours")
+                else:
+                    attach = f"{x} reaches {near} but not {far}"
+                extra.append((0.88, -1, attach))
+            elif not far_edge.get("lived"):
+                extra.append((0.8, -1,
+                              f"{x}--{far} is read-only at "
+                              f"{far_edge.get('weight') or 0:.2f}"))
+        elif x != mid:
+            fx = (self.store.node(x) or {}).get("field",
+                                                "general")
+            extra.append((0.85, 0,
+                          f"{x} ({fx}) is the nearest fresh "
+                          f"material to {a} and {b}"))
+        ctx = {"chain": chain, "path": path, "a": a, "b": b,
+               "mid": mid, "form": form, "facts": facts,
+               "weak": (facts["weakest"][1]
+                        if facts["weakest"] else x),
+               "alternative": y if y != x else (
+                   common[0] if common else None),
+               "material_word": x,
+               "material_attach": material_attach,
+               "material_field": (self.store.node(x) or {}).get(
+                   "field", "general"),
+               "material_degree": (self.store.degrees([x])
+                                   or {}).get(x),
+               "material_near": (a if x in nb_a else
+                                 b if x in nb_b else None),
+               "episode_other": x if x in ep_words else None,
+               "coherence": coherence,
+               "groundedness": groundedness,
+               "search": {"neighbours_a": len(nb_a),
+                          "neighbours_b": len(nb_b),
+                          "common": common,
+                          "closest_path": closest},
+               "extra_atoms": extra, "gap": True,
+               "avoid": set(avoid or ())}
+        if silent:
+            ctx["path"] = None
+        text = self._compose(ctx)
+        return text, self._consequence(ctx)
+
+    def compose_competition(self, thought, rival, cand_score,
+                            rival_score, winner):
+        """Belief competition composed from the two claims'
+        actual overlap, score gap and quoted content: which
+        concepts the rival shares, which it adds, how far
+        apart the scores sit, and what weakens as a result."""
+        chain = list(thought.get("chain") or [])
+        rival_chain = list(rival.get("chain") or [])
+        shared = [w for w in chain if w in rival_chain]
+        rival_only = [w for w in rival_chain if w not in chain]
+        gap = abs(rival_score - cand_score)
+        conn = thought.get("connection") or chain[:1] + chain[-1:]
+
+        def quote(text, n=110):
+            text = " ".join(str(text or "").split())
+            low = text.lower()
+            if question_echo(text) or any(
+                    s in low for s in ("committing before testing",
+                                       "structural prior",
+                                       "failure recipe")):
+                bits = [str(rival.get("why") or "").strip()]
+                bits += rival_chain[:3]
+                return ", ".join(b for b in bits if b) \
+                    or " and ".join(conn[:2])
+            if len(text) <= n:
+                return text
+            cut = text[:n]
+            for sep in (". ", "; ", ", "):
+                if sep in cut:
+                    return cut.rsplit(sep, 1)[0]
+            return cut.rsplit(" ", 1)[0]
+
+        rival_q = quote(rival.get("text", ""))
+        overlap = (f"both claims pass through "
+                   + ", ".join(shared)) if shared else \
+            "the two claims share no chain word"
+        extra = (f"; the older one also carries "
+                 + ", ".join(rival_only[:3])) if rival_only else ""
+        if winner == "rival":
+            if gap >= 0.08:
+                clauses = [
+                    (1, f"'{rival_q}' stands at "
+                        f"{rival_score:.2f}", False),
+                    (-1, f"the new claim about "
+                         f"{' and '.join(conn[:2])} reaches "
+                         f"only {cand_score:.2f}", False),
+                    (0, overlap + extra, False),
+                    (-1, f"a gap of {gap:.2f} weakens the "
+                         f"new links until a deliberate test "
+                         f"decides", False)]
+            else:
+                clauses = [
+                    (1, f"'{quote(thought.get('text', ''))}'",
+                     False),
+                    (-1, f"'{rival_q}' sits at "
+                         f"{rival_score:.2f} against "
+                         f"{cand_score:.2f}", False),
+                    (0, overlap + extra, False),
+                    (0, f"{gap:.2f} apart is too close to "
+                        f"settle; both stay standing until a "
+                        f"test separates them", False)]
+            contested = shared[0] if shared else (
+                conn[0] if conn else "the link")
+            consequence = (
+                f"Test {contested} deliberately; whichever "
+                f"claim survives at {max(cand_score, rival_score):.2f} "
+                f"earns a directed edge.")
+            return self._join_clauses(clauses), consequence
+        # candidate wins: a suffix clause for the thought,
+        # composed from the rival's content and the gap
+        weakened = " and ".join(
+            f"{x}--{y}" for x, y in
+            zip(rival_chain, rival_chain[1:])) or "its links"
+        if gap >= 0.08:
+            tail = (f"the older '{quote(rival.get('text', ''), 80)}' "
+                    f"at {rival_score:.2f} loses to "
+                    f"{cand_score:.2f} by {gap:.2f}, so "
+                    f"{weakened} weaken")
+        else:
+            tail = (f"'{quote(rival.get('text', ''), 80)}' at "
+                    f"{rival_score:.2f} is only {gap:.2f} "
+                    f"behind {cand_score:.2f}; {weakened} "
+                    f"stay under watch")
+        return tail, None
 
     def thought(self, cand, need=None):
         _allow = self._person_allow(cand)
@@ -1649,11 +2732,9 @@ class Generator:
                     break
             if ok:
                 path = list(chain)
-        ev_path = " -> ".join(path) if path else f"{a} -> {b}"
         facts = self._facts(chain, path)
-        fields, weakest = facts["fields"], facts["weakest"]
+        weakest = facts["weakest"]
         weak = weakest[1] if weakest else mid
-        weak_w = weakest[2] if weakest else 0.0
         directed = [d for d in self._directed(chain)
                     if not self._is_name_word(d.get("a"), _allow)
                     and not self._is_name_word(d.get("b"), _allow)]
@@ -1670,8 +2751,36 @@ class Generator:
             form = "question"
         evidence = self._evidence_for(cand, a, b, path)
         connection = [a, b]
-        consequence = ""
-        text = ""
+        ctx = {"chain": chain, "path": path, "a": a, "b": b,
+               "mid": mid, "form": form, "facts": facts,
+               "weak": weak, "method": method, "need": need,
+               "coherence": cand.get("coherence"),
+               "groundedness": cand.get("groundedness"),
+               "extra_atoms": []}
+        # a rival explanation for the weakest step: a shared
+        # neighbour of the endpoints, when one exists
+        try:
+            nb_a = {n["name"] for n in self._neighbours(a, 12)}
+            nb_b = {n["name"] for n in self._neighbours(b, 12)}
+            shared_nb = [w for w in nb_a & nb_b
+                         if w not in chain
+                         and not self._is_name_word(w, _allow)]
+            if shared_nb:
+                ctx["alternative"] = shared_nb[0]
+                ctx["search"] = {"common": shared_nb}
+        except Exception:
+            pass
+        # parallel relation for analogy: the same typed arrow
+        # elsewhere on the chain's material
+        if form == "analogy":
+            for r in facts.get("relations") or []:
+                if r.get("rel") in self._REL_VERB and \
+                        r.get("a") in chain and \
+                        r.get("b") not in chain and \
+                        not self._is_name_word(r.get("b"), _allow):
+                    ctx["parallel_relation"] = (
+                        r["a"], r["rel"], r["b"])
+                    break
         _recall_gist = ""
         if method == "recall" and cand.get("episode"):
             _recall_gist = statement_gist(
@@ -1691,29 +2800,17 @@ class Generator:
                           e.get("words") or [], _allow)
                       if w not in (a, b)]
             other = others[0] if others else mid
-            memory = ("fact", f"in that memory, {gist}")
-            feeling = ("fact", f"{tag} was attached to {b} then") \
-                if tag and tag != "safety" else None
-            if form == "question":
-                ask = ("question",
-                       f"does {b} still carry that meaning, "
-                       f"or has {other} changed it since")
-                clauses = [memory, ask] if not feeling else \
-                    [feeling, memory, ask]
-                consequence = (f"Answering tells me whether {b} "
-                               f"still weighs what it weighed "
-                               f"beside {other}.")
-            else:
-                form = "cause"
-                present = ("cause",
-                           f"{b} still arrives with {other} "
-                           f"beside it in my mind")
-                clauses = [memory, present] if not feeling else \
-                    [feeling, memory, present]
-                consequence = (f"Expect the old feeling at {b} "
-                               f"first, then check whether the "
-                               f"present earns it.")
-            text = self._assemble([c for c in clauses if c])
+            ctx["episode_other"] = other
+            ctx["feeling_tag"] = tag or None
+            bits = [f"'{gist}'"]
+            if others:
+                bits.append("with " + ", ".join(others[:3])
+                            + " in the same moment")
+            if tag and tag != "safety":
+                bits.append(f"{tag} attached then")
+            ctx["episode_atom"] = (0.98, 1, "; ".join(bits))
+            form = "question" if form == "question" else "cause"
+            ctx["form"] = form
         elif method == "social" and cand.get("person"):
             p = cand["person"]
             trust = p.get("trust", 0.5)
@@ -1725,74 +2822,62 @@ class Generator:
                         if w not in (a, b)]
             other = ep_words[0] if ep_words else mid
             form = "warning" if trust < 0.5 else "question"
-            trust_clause = ("fact",
-                f"{p['name']} trusts me at {trust:.2f} after "
-                f"{inter} exchanges")
-            aff_clause = ("fact",
-                f"affection sits at {aff:.2f}, "
-                + ("warm enough to ask plainly" if aff > 0.6
-                   else "not warm enough to assume"))
-            if form == "warning":
-                risk = ("contrast",
-                        f"pushing for {b} through {a} now could "
-                        f"cost more trust than it gains")
-                clauses = [trust_clause, risk, aff_clause] \
-                    if trust < 0.35 else [aff_clause, trust_clause,
-                                          risk]
-                consequence = (f"Repair before request: one kept "
-                               f"promise around {other} first.")
-            else:
-                ask = ("question",
-                       f"would {p['name']} hear {b} as care "
-                       f"through {a}, or as a request")
-                clauses = [trust_clause, ask] if aff <= 0.6 else \
-                    [aff_clause, trust_clause, ask]
-                consequence = (f"Asking through {a} keeps the "
-                               f"door open; assuming closes it.")
-            text = self._assemble(clauses)
+            ctx["form"] = form
+            ctx["person"] = p
+            ctx["episode_other"] = other
+            # whichever of trust/affection deviates most from
+            # neutral leads; the counts are the content
+            stats = [(abs(trust - 0.5) + 0.2, 1 if trust >= 0.5 else -1,
+                      f"{p['name']}'s trust sits at "
+                      f"{trust:.2f} after {inter} exchanges"),
+                     (abs(aff - 0.5),
+                      1 if aff >= 0.5 else -1,
+                      f"affection toward {p['name']} "
+                      f"registers {aff:.2f}"
+                      + (f", with {other} in our last "
+                         f"shared moment" if ep_words else ""))]
+            ctx["extra_atoms"] = [(0.7 + sal, pol, text)
+                                  for sal, pol, text in stats]
         elif method == "imagine":
             form = "plan"
+            ctx["form"] = form
             need_name = cand.get("need") or need or "seek"
-            stages = " then ".join(chain)
             ep = cand.get("episode") or {}
             ep_other = [w for w in self._clean_chain(
                             ep.get("words") or [], _allow)
                         if w not in chain]
-            scene = ("fact", f"stage {stages}"
-                     + (f", crossing from {fields.get(a)} "
-                        f"into {fields.get(b)}"
-                        if fields.get(a) != fields.get(b)
-                        else ""))
-            feed = ("fact", f"the {need_name} need is what "
-                            f"this scene is really feeding")
-            gap = ("contrast", f"if {b} does not follow {mid}, "
-                               f"the gap names the missing piece")
-            clauses = [scene, feed, gap]
-            if ep:
-                borrow = ("fact",
-                          f"the scene borrows "
-                          f"{ep_other[0] if ep_other else a} "
-                          f"from a lived moment beside {a}")
-                clauses.insert(0, borrow)
-            # construction follows the driving need: seeking
-            # leads with the test, rage with the gap, play
-            # with the scene itself
-            if need_name == "seek":
-                clauses = [gap, scene, feed] + \
-                    ([borrow] if ep else [])
-            elif need_name == "rage":
-                clauses = [feed, gap, scene]
-            elif need_name in ("safety", "calm"):
-                clauses = [feed, scene, gap]
-            text = self._assemble(clauses)
-            consequence = (f"Run the smallest version through "
-                           f"{mid}; failure there is information, "
-                           f"not defeat.")
+            need_words = [w for w in chain
+                          if w in NEED_WORDS.get(need_name, [])]
+            ctx["need_word"] = need_words[0] if need_words else None
+            if ep and ep_other:
+                gist = statement_gist(ep.get("text"),
+                                      ep.get("source"))
+                if gist and not self._gist_name_words(gist, _allow):
+                    g = self._sentence(gist, 100)
+                    g = g[0].lower() + g[1:] if g else g
+                    ctx["episode_atom"] = (
+                        0.9, 1,
+                        f"'{g}' lends {ep_other[0]} to "
+                        f"this scene")
+                else:
+                    ctx["episode_atom"] = (
+                        0.85, 1,
+                        f"{ep_other[0]} comes from a lived "
+                        f"moment beside {a}")
+            # which chain words are borrowed, which carry the
+            # need, which are the seed: the scene's own makeup
+            borrowed = [w for w in chain
+                        if w in (ep.get("words") or [])]
+            if borrowed and need_words:
+                ctx["extra_atoms"].append((
+                    0.75, 0,
+                    f"{', '.join(borrowed)} borrowed from "
+                    f"memory, {', '.join(need_words)} "
+                    f"carrying the {need_name} pull"))
         elif cand.get("skeleton"):
             sk = cand["skeleton"]
             src = str(sk.get("structure_source") or "")
-            consequence = (f"First step: {sk.get('first_step', '')} "
-                           f"Risk: {sk.get('risk', '')}")
+            ctx["skeleton"] = sk
             if method == "inversion":
                 causes = sk.get("failure_causes") or []
                 grounded = [c for c in causes
@@ -1806,130 +2891,64 @@ class Generator:
                 if grounded:
                     worst = grounded[0]
                     form = "warning"
+                    ctx["form"] = form
                     tag = ("lived" if lived_causes else "book")
                     evidence = (f"[{tag} failure evidence: "
                                 f"{worst.get('source')}] "
                                 f"{self._sentence(worst.get('evidence'), 150)} "
-                                f"joins {a} and {b}")
+                                f"-- {a} and {b} are its ends")
                     label = self._sentence(worst.get("label"), 90)
                     ev_gist = self._sentence(
                         worst.get("evidence"), 110)
-                    if worst.get("source") == "failure-memory":
-                        clauses = [
-                            ("fact", f"memory names the failure: "
-                                     f"{ev_gist}"),
-                            ("fact", f"{label} sits between {a} "
-                                     f"and {b}"),
-                            ("fact", f"deal with it before "
-                                     f"reaching for {b}")]
-                    else:
-                        clauses = [
-                            ("fact", f"the arrow in memory is "
-                                     f"{ev_gist}"),
-                            ("contrast", f"{label} blocks {a} "
-                                         f"before {b} can hold"),
-                            ("fact", f"remove that block first, "
-                                     f"then retest {b}")]
-                    text = self._assemble(clauses)
-                    consequence = (
-                        f"First step: {self._sentence(worst.get('removal') or sk.get('first_step'), 130)}. "
-                        f"Risk: {sk.get('risk', '')}")
+                    ctx["failure_label"] = label
+                    ctx["failure_removal"] = worst.get("removal") \
+                        or sk.get("first_step")
+                    # the failure's own wording leads, its
+                    # source decides the second atom
+                    ctx["extra_atoms"].append((
+                        0.99, -1,
+                        f"{ev_gist[0].lower() + ev_gist[1:]}"
+                        if ev_gist else label))
+                    ctx["extra_atoms"].append((
+                        0.9, -1,
+                        f"{label} stands between {a} and {b} "
+                        f"({worst.get('source')})"))
                 else:
                     form = "question"
+                    ctx["form"] = form
                     evidence = (self._path_evidence(a, b, path)
                                 + "; no lived failure evidence yet, "
                                   "structural prior only")
-                    clauses = [
-                        ("fact", f"memory holds {ev_path}"),
-                        ("contrast", f"no failure in it names "
-                                     f"where {a} breaks toward {b}"),
-                        ("question", f"is {weak} the fragile "
-                                     f"step, or only a guess")]
-                    if facts["lived_frac"] < 0.5:
-                        clauses.insert(1, ("fact",
-                            "most of that path is book knowledge, "
-                            "not lived"))
-                    text = self._assemble(clauses)
-                    consequence = (f"Observe or test {weak} small; "
-                                   f"a real failure or success "
-                                   f"would earn a warning.")
+                    ctx["extra_atoms"].append((
+                        0.88, -1,
+                        f"no failure on the {a}--{b} route "
+                        f"is remembered; "
+                        f"{len(causes)} candidate causes, "
+                        f"none grounded"))
             else:
                 core = self._sentence(sk.get("core_concept"), 150)
                 why = self._sentence(sk.get("why_it_works"), 150)
-                clauses = []
-                if src == "relation":
-                    clauses.append(("fact",
-                        f"a lived arrow around {a} gives "
-                        f"this its structure"))
-                core_clause = ("fact",
-                               core[0].lower() + core[1:]
-                               if core else core)
-                crossing_clause = None
-                if fields.get(a) != fields.get(b):
-                    crossing_clause = ("fact",
-                        f"it crosses from {fields.get(a)} "
-                        f"into {fields.get(b)} at {mid}")
-                # clause order follows the evidence: a field
-                # crossing leads when the structure is only a
-                # prior, the core leads when memory grounds it
-                if crossing_clause and src in (
-                        "structural-prior", "field-prior",
-                        "association", ""):
-                    clauses += [crossing_clause, core_clause]
-                else:
-                    clauses.append(core_clause)
-                    if crossing_clause:
-                        clauses.append(crossing_clause)
+                who = str(sk.get("who_it_serves") or "").strip()
+                if core:
+                    core_text = core[0].lower() + core[1:]
+                    if who and who.lower() not in core.lower():
+                        core_text += f", for {who}"
+                    ctx["extra_atoms"].append(
+                        (0.97, 1, core_text))
                 if why and not any(p in why.lower()
                                    for p in _BOILERPLATE):
-                    clauses.append(("cause",
-                                    why[0].lower() + why[1:]))
-                clauses.append(("fact",
-                    f"it serves {sk.get('who_it_serves', 'people')}"))
-                # One clause from the strongest path fact of this
-                # moment (weakest link, lived/book mix, route
-                # length, familiarity of the anchor), placed by
-                # its salience: skeleton wording now varies with
-                # the evidence state, not only with the core text.
-                _node_a = self.store.node(a) or {}
-                _visits = _node_a.get("visits") or 0
-                _fact_cands = []
-                if weakest and weak_w < 0.35:
-                    _fact_cands.append((0.5 - weak_w, (
-                        "contrast",
-                        f"the {weak} step carries the least "
-                        f"weight on that path, {weak_w:.2f}")))
-                if facts["edges"] and facts["lived_frac"] >= 0.75:
-                    _fact_cands.append((
-                        facts["lived_frac"] - 0.4, (
-                            "fact",
-                            "most steps on that path are lived, "
-                            "not read")))
-                elif facts["edges"] and facts["lived_frac"] <= 0.25:
-                    _fact_cands.append((0.35, (
-                        "contrast",
-                        "that path is mostly book knowledge, so "
-                        "the transfer is unproven")))
-                if path and len(path) >= 5:
-                    _fact_cands.append((0.3, (
-                        "fact",
-                        f"the route passes through {mid} before "
-                        f"it reaches {b}")))
-                if _visits == 0:
-                    _fact_cands.append((0.28, (
-                        "fact", f"{a} is still new to me")))
-                elif _visits >= 20:
-                    _fact_cands.append((0.28, (
-                        "fact",
-                        f"{a} is familiar ground by now")))
-                if _fact_cands:
-                    _sal, _clause = max(_fact_cands,
-                                        key=lambda c: c[0])
-                    if _sal >= 0.45:
-                        clauses.insert(0, _clause)
-                    else:
-                        clauses.insert(len(clauses) - 1, _clause)
-                text = self._assemble(clauses)
+                    ctx["extra_atoms"].append(
+                        (0.8, 1, why[0].lower() + why[1:]))
+                if src == "relation":
+                    rels = [r for r in facts.get("relations") or []
+                            if r.get("rel") in self._REL_VERB]
+                    if rels:
+                        r = rels[0]
+                        ctx["extra_atoms"].append((
+                            0.86, 1,
+                            f"the arrow {r['a']} "
+                            f"{self._REL_VERB[r['rel']]} "
+                            f"{r['b']} is what this borrows"))
                 if src:
                     evidence = (self._evidence_for(cand, a, b, path)
                                 + f" (skeleton structure: {src})")
@@ -1937,107 +2956,21 @@ class Generator:
             if directed:
                 d = directed[0]
                 form = "cause"
+                ctx["form"] = form
+                ctx["directed"] = d
                 connection = [d["a"], d["b"]]
                 evidence = (f"[lived intervention edge] {d['a']} => "
                             f"{d['b']} (weight {d.get('weight')}, "
                             f"deliberate action before outcome)")
-                strength = ("strong" if (d.get("weight") or 0) >= 1.5
-                            else "modest")
-                text = self._assemble([
-                    ("fact", f"when I deliberately did {d['a']}, "
-                             f"{d['b']} followed"),
-                    ("fact", f"that {strength} intervention edge "
-                             f"is earned causation, not "
-                             f"co-occurrence"),
-                    ("fact", f"{d['a']} is a lever I can pull "
-                             f"again")])
-                consequence = (f"Pull {d['a']} when {d['b']} is "
-                               f"wanted; watch for the same outcome.")
+                ctx["extra_atoms"].append((
+                    0.99, 1,
+                    f"doing {d['a']} deliberately came "
+                    f"before {d['b']} followed"))
             else:
                 form = "question"
-        if not text:
-            # generic forms assembled from path facts: weakest
-            # edge, field crossings, lived/book mix, chain length
-            crossing = facts["crossings"][0] \
-                if facts["crossings"] else None
-            bookish = facts["lived_frac"] < 0.5
-            if form == "warning":
-                clauses = []
-                if weakest and not weakest[3]:
-                    clauses.append(("fact",
-                        f"{weak} is only book knowledge on the "
-                        f"way from {a} to {b}"))
-                elif weakest and weak_w < 0.8:
-                    clauses.append(("fact",
-                        f"the {weakest[0]} to {weak} step is "
-                        f"thin, weight {weak_w:.2f}"))
-                else:
-                    clauses.append(("fact",
-                        f"{a} reaches {b} through {ev_path}"))
-                if crossing:
-                    clauses.append(("fact",
-                        f"the crossing from {crossing[1]} into "
-                        f"{crossing[2]} happens at {crossing[0]}"))
-                clauses.append(("contrast",
-                    f"leaning on {b} before {weak} is tested "
-                    f"risks the whole chain"))
-                text = self._assemble(clauses)
-                consequence = (f"Strengthen {weak} before "
-                               f"leaning on {b}.")
-            elif form == "analogy":
-                clauses = []
-                if fields.get(a) != fields.get(b):
-                    clauses.append(("fact",
-                        f"{a} lives in {fields.get(a)}, {b} in "
-                        f"{fields.get(b)}, and {mid} joins them"))
-                    clauses.append(("fact",
-                        f"borrowing how {a} reaches {mid} could "
-                        f"move {b} the same way"))
-                else:
-                    clauses.append(("fact",
-                        f"{a}, {mid} and {b} share the "
-                        f"{fields.get(a)} field"))
-                    clauses.append(("fact",
-                        f"the move from {a} to {mid} turned once "
-                        f"more may reach {b}"))
-                if bookish:
-                    clauses.append(("contrast",
-                        "the path is mostly book knowledge, so "
-                        "the transfer is unproven"))
-                text = self._assemble(clauses)
-                consequence = (f"Try the borrowed move through "
-                               f"{mid} once, small, and see if "
-                               f"{b} answers.")
-            elif form == "plan":
-                steps = path or chain
-                clauses = [("fact",
-                    " then ".join(steps) if len(steps) > 2 else
-                    f"start at {a}, earn {b}")]
-                if weakest:
-                    clauses.append(("fact",
-                        f"test {weak} early, where the path is "
-                        f"thinnest at weight {weak_w:.2f}"))
-                clauses.append(("contrast",
-                    f"stop if {b} does not move; each stage "
-                    f"can end the plan honestly"))
-                text = self._assemble(clauses)
-                consequence = (f"Each step either firms the path "
-                               f"or shows where it was imagined.")
-            else:
-                form = "question"
-                clauses = [("fact",
-                    f"memory holds {ev_path}")]
-                if bookish:
-                    clauses.append(("contrast",
-                        "that contact is mostly book knowledge, "
-                        "not lived cause"))
-                clauses.append(("question",
-                    f"does {mid} truly carry {a} toward {b}, "
-                    f"or does {weak} move both"))
-                text = self._assemble(clauses)
-                consequence = (f"A deliberate test around {a} "
-                               f"would separate cause from "
-                               f"coincidence.")
+                ctx["form"] = form
+        text = self._compose(ctx)
+        consequence = self._consequence(ctx)
         if not all(w.lower() in evidence.lower()
                    for w in connection[:2]):
             evidence = self._evidence_for(cand, connection[0],
