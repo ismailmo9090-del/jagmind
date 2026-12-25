@@ -1,0 +1,299 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R 12 0 R 14 0 R] /Count 5 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >>
+endobj
+5 0 obj
+<< /Length 3853 >>
+stream
+BT 48 792 Td
+/F2 11 Tf 0 -14 Td (Night cycle 5 -- live rubric re-measurement) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Date: 2026-12-26 \(IST, about 04:38-04:55\). Branch) Tj
+/F1 9 Tf 0 -14 Td (`night5/docs-rubric` off main `0245ba1`. Scope: `research/` only.) Tj
+/F1 9 Tf 0 -14 Td (Target: `https://jagmind.onrender.com`, keyless, no owner/agent key.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Build verification and method) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (At first check the live build was `397300c` \(the parent merge,) Tj
+/F1 9 Tf 0 -14 Td (before night cycle 4A specificity\). After waiting and re-checking,) Tj
+/F1 9 Tf 0 -14 Td (`GET /` and `GET /status` both reported build **`0245ba1`**,) Tj
+/F1 9 Tf 0 -14 Td (exactly local main, and every probe below ran on that build. The) Tj
+/F1 9 Tf 0 -14 Td (deploy lag is therefore not an explanation for any result here.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Probe: 26 sequential keyless requests, no retries, no 5xx, no) Tj
+/F1 9 Tf 0 -14 Td (timeouts. Composition: `/`, `/status` \(start and end\), `/feelings`) Tj
+/F1 9 Tf 0 -14 Td (\(start and end\), `/think?seed=river&steps=5`, `/imagine?seed=river`,) Tj
+/F1 9 Tf 0 -14 Td (`/own-thought`, 4 `POST /agent/ask` \(plants/sunlight,) Tj
+/F1 9 Tf 0 -14 Td (vaccines/immune system, jealous-umbrella nonsense, unknown) Tj
+/F1 9 Tf 0 -14 Td ("zorblaxian flux capacitor"\), 5 `GET /agent/task` \(blind library,) Tj
+/F1 9 Tf 0 -14 Td (village bakery, exam freeze, rate limiter -- the night-cycle-2) Tj
+/F1 9 Tf 0 -14 Td (audit prompts, for comparability -- plus the jealous-umbrella) Tj
+/F1 9 Tf 0 -14 Td (nonsense task\), 6 memory-route gate checks \(`/episodes`,) Tj
+/F1 9 Tf 0 -14 Td (`/recall?q=river`, `/tasks`, `/life-story`, `/inner-speech`,) Tj
+/F1 9 Tf 0 -14 Td (`/agent/log`\), `/graph?limit=1`, `/activation`, `/dashboard`.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Weights are the same as the strict rubric whose baseline was) Tj
+/F1 9 Tf 0 -14 Td (**60.5/100** \(pre-final-push live build; see) Tj
+/F1 9 Tf 0 -14 Td (`final-quality-push.md`\) and whose last recorded score was) Tj
+/F1 9 Tf 0 -14 Td (**61.0/100**. The baseline breakdown file was not present in this) Tj
+/F1 9 Tf 0 -14 Td (environment, so per-category deltas against baseline cannot be) Tj
+/F1 9 Tf 0 -14 Td (shown; only the totals are comparable, and this probe set is) Tj
+/F1 9 Tf 0 -14 Td (smaller than a full rubric pass. Scores below are from this) Tj
+/F1 9 Tf 0 -14 Td (probe evidence plus the committed stage5 eval record for the) Tj
+/F1 9 Tf 0 -14 Td (eval category. Raw `new_idea` headlines are scored as presented) Tj
+/F1 9 Tf 0 -14 Td (\(`done` + confidence\), with the language-sense seeding value) Tj
+/F1 9 Tf 0 -14 Td (\(evidence, skeletons, perspectives, counterfactuals\) credited) Tj
+/F1 9 Tf 0 -14 Td (inside the task category, not as a finished answer.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Score) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (| category | weight | score | evidence in one line |) Tj
+/F1 9 Tf 0 -14 Td (|---|---:|---:|---|) Tj
+/F1 9 Tf 0 -14 Td (| non-template | 15 | 8.0 | water/visible-proof frames gone here, but put-to-work,) Tj
+/F1 9 Tf 0 -14 Td (  calendar-queue, scale and feelings frames recur |) Tj
+/F1 9 Tf 0 -14 Td (| chain | 10 | 4.0 | sensible chains + grounding/source labels, honest silence, but 0/3) Tj
+/F1 9 Tf 0 -14 Td (  emitted a thought or idea |) Tj
+/F1 9 Tf 0 -14 Td (| task | 15 | 6.0 | constraints and slate improved; 0/4 answerable headlines carried a) Tj
+/F1 9 Tf 0 -14 Td (  usable mechanism |) Tj
+/F1 9 Tf 0 -14 Td (| ask | 10 | 5.5 | 1 partly grounded answer admitting its gap; 3 honest low-confidence,) Tj
+/F1 9 Tf 0 -14 Td (  wording garbled |) Tj
+/F1 9 Tf 0 -14 Td (| feelings | 8 | 5.0 | state moves with input and mostly varies; verbatim repeats and a) Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 3934 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (  fixed frame remain |) Tj
+/F1 9 Tf 0 -14 Td (| memory | 8 | 4.5 | relevant activation, but past agent tasks still surface as memories and) Tj
+/F1 9 Tf 0 -14 Td (  calibration labels mislead |) Tj
+/F1 9 Tf 0 -14 Td (| abstention | 8 | 7.0 | nonsense/unknown/thin domains abstain; bakery over-abstains, two) Tj
+/F1 9 Tf 0 -14 Td (  non-ideas still `done` |) Tj
+/F1 9 Tf 0 -14 Td (| latency | 6 | 3.5 | thinking median 4.18 s, max 5.94 s; simple routes 0.24-0.81 s; nothing) Tj
+/F1 9 Tf 0 -14 Td (  failed |) Tj
+/F1 9 Tf 0 -14 Td (| persistence | 5 | 3.5 | counts/thoughts stable, ticks 530 -> 531; status snapshot frozen) Tj
+/F1 9 Tf 0 -14 Td (  across the probe, no restart test |) Tj
+/F1 9 Tf 0 -14 Td (| dashboard | 5 | 4.0 | 200, 50 KB, viewport + canvas/WebGL/sphere/legend markers; not) Tj
+/F1 9 Tf 0 -14 Td (  visually rendered in this pass |) Tj
+/F1 9 Tf 0 -14 Td (| security | 5 | 4.5 | 6/6 memory routes 401 keyless, activation redacted; public) Tj
+/F1 9 Tf 0 -14 Td (  graph/activity surfaces remain |) Tj
+/F1 9 Tf 0 -14 Td (| eval | 5 | 4.0 | stage5 sealed and honestly reported; single rater, shared live memory, no) Tj
+/F1 9 Tf 0 -14 Td (  stage6 yet |) Tj
+/F1 9 Tf 0 -14 Td (| **total** | **100** | **59.5** | baseline 60.5, last 61.0 -- no gain claimed on this) Tj
+/F1 9 Tf 0 -14 Td (  evidence |) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (What improved since the night-cycle-2 audit) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- **Bakery no longer echoes at high confidence.** Audit: `done`) Tj
+/F1 9 Tf 0 -14 Td (  0.740 on a restated task, constraints `["none stated"]`. Now:) Tj
+/F1 9 Tf 0 -14 Td (  `low_confidence` 0.35 with the reason named \(no grounded idea) Tj
+/F1 9 Tf 0 -14 Td (  named the anchors\) and constraints exactly) Tj
+/F1 9 Tf 0 -14 Td (  `["without spending much money", "cannot deliver",) Tj
+/F1 9 Tf 0 -14 Td (  "cannot discount"]`. Blind-library constraints also stayed) Tj
+/F1 9 Tf 0 -14 Td (  exact. This is the specificity gate and constraint parsing) Tj
+/F1 9 Tf 0 -14 Td (  working -- bought partly with over-abstention \(below\).) Tj
+/F1 9 Tf 0 -14 Td (- **Nonsense abstains cleanly.** Jealous-umbrella task:) Tj
+/F1 9 Tf 0 -14 Td (  `low_confidence`, confidence 0.0, empty `new_idea`. The same) Tj
+/F1 9 Tf 0 -14 Td (  nonsense as an ask, and the unknown-concept ask, also returned) Tj
+/F1 9 Tf 0 -14 Td (  `low_confidence` with the missing link named. In stage5 the) Tj
+/F1 9 Tf 0 -14 Td (  umbrella task was `done` at 0.42; that defect did not recur.) Tj
+/F1 9 Tf 0 -14 Td (- **Chain surfaces stopped emitting telemetry.** `/think`,) Tj
+/F1 9 Tf 0 -14 Td (  `/imagine` and `/own-thought` all returned empty thought,) Tj
+/F1 9 Tf 0 -14 Td (  `emitted: false`, a composed `silent_reason`, per-word) Tj
+/F1 9 Tf 0 -14 Td (  grounding \(lived/book/none with support\) and) Tj
+/F1 9 Tf 0 -14 Td (  `source_monitoring`. Audit defect 7 \(gate-failed telemetry) Tj
+/F1 9 Tf 0 -14 Td (  shipped as thought, `idea == thought`\) is fixed at the door.) Tj
+/F1 9 Tf 0 -14 Td (- **Security surface tightened.** All six memory routes 401) Tj
+/F1 9 Tf 0 -14 Td (  keyless, uniformly. `/activation` now redacts agent/task/idea) Tj
+/F1 9 Tf 0 -14 Td (  and labels the redaction; keyless `/graph?limit=1` carries) Tj
+/F1 9 Tf 0 -14 Td (  name/field/visits/connections only.) Tj
+/F1 9 Tf 0 -14 Td (- **Ask admits its gap.** Plants/sunlight answered `done` via) Tj
+/F1 9 Tf 0 -14 Td (  plants -> leaf -> photosynthesis, labelled book knowledge over) Tj
+/F1 9 Tf 0 -14 Td (  2 hops, explicitly saying no held chain joins plants to) Tj
+/F1 9 Tf 0 -14 Td (  sunlight and that step is the caller's. Vaccines honestly) Tj
+/F1 9 Tf 0 -14 Td (  abstained instead of inventing a mechanism.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Defects, ranked) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (1. **`done` headlines still carry no usable mechanism \(task\).**) Tj
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 4238 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (   Blind library `done` 0.40: "Put 'books' to work for) Tj
+/F1 9 Tf 0 -14 Td (   'reading' ... One idea is the scale it has to work at; inside) Tj
+/F1 9 Tf 0 -14 Td (   'no smartphone app'." No library mechanism, no main risk --) Tj
+/F1 9 Tf 0 -14 Td (   the two things asked for. Rate limiter `done` 0.45 is the) Tj
+/F1 9 Tf 0 -14 Td (   calendar-queue frame hung on money/account \("Users moving) Tj
+/F1 9 Tf 0 -14 Td (   for users beside account, while the rest stays put, is the) Tj
+/F1 9 Tf 0 -14 Td (   reading"\), constraints `["none stated"]` -- the) Tj
+/F1 9 Tf 0 -14 Td (   many-accounts fairness wall vanished again. Exam freeze) Tj
+/F1 9 Tf 0 -14 Td (   `done` 0.50 splits 30 minutes across 'play', 'class',) Tj
+/F1 9 Tf 0 -14 Td (   'teacher' blocks with no recall practice and no test,) Tj
+/F1 9 Tf 0 -14 Td (   weaker than the audit's recall-prompt headline. The slate) Tj
+/F1 9 Tf 0 -14 Td (   around the headlines \(3-5 skeletons, perspectives,) Tj
+/F1 9 Tf 0 -14 Td (   counterfactuals, bias flags\) is real seeding value; the) Tj
+/F1 9 Tf 0 -14 Td (   headline the mind endorses is not yet an idea.) Tj
+/F1 9 Tf 0 -14 Td (2. **Chain surfaces now emit nothing \(chain\).** 3/3 silent,) Tj
+/F1 9 Tf 0 -14 Td (   `simulation` and `person_model` explicit-none on all three.) Tj
+/F1 9 Tf 0 -14 Td (   Chains themselves are sane \(river -> water -> fish;) Tj
+/F1 9 Tf 0 -14 Td (   river -> morning -> night -> sleep; bed -> rest ->) Tj
+/F1 9 Tf 0 -14 Td (   exercise\) and grounding is reported, but an agent polling) Tj
+/F1 9 Tf 0 -14 Td (   think/imagine/own-thought gets no thought, no imagined) Tj
+/F1 9 Tf 0 -14 Td (   scene and no simulation -- honesty fixed, capability not) Tj
+/F1 9 Tf 0 -14 Td (   yet shown on the live build.) Tj
+/F1 9 Tf 0 -14 Td (3. **Template residue is measurable in feelings and frames) Tj
+/F1 9 Tf 0 -14 Td (   \(non-template\).** "Curiosity is barely ahead, 2 points over) Tj
+/F1 9 Tf 0 -14 Td (   X with Y at N close behind both, while Z is running, but) Tj
+/F1 9 Tf 0 -14 Td (   curiosity keeps turning toward W; curiosity's deepened) Tj
+/F1 9 Tf 0 -14 Td (   movement ..." recurred across think/imagine/own-thought) Tj
+/F1 9 Tf 0 -14 Td (   with nouns swapped. One feelings string repeated verbatim) Tj
+/F1 9 Tf 0 -14 Td (   twice across payloads \("The only shortfall worth naming is) Tj
+/F1 9 Tf 0 -14 Td (   frustration, 5 points under settled..."\), and the three) Tj
+/F1 9 Tf 0 -14 Td (   low-confidence asks share one skeleton shape. Grammar slips) Tj
+/F1 9 Tf 0 -14 Td (   ride along \("a 8 points band"\). Bench frame shares can be) Tj
+/F1 9 Tf 0 -14 Td (   low while live feelings still read as a frame.) Tj
+/F1 9 Tf 0 -14 Td (4. **Past agent tasks still leak into memory and warnings) Tj
+/F1 9 Tf 0 -14 Td (   \(memory\).** Blind library activated a stored small-shop) Tj
+/F1 9 Tf 0 -14 Td (   task gist and warned about the "Fourth JagMind attempt for) Tj
+/F1 9 Tf 0 -14 Td (   a completely new competition idea" failure marker -- the) Tj
+/F1 9 Tf 0 -14 Td (   same leakage as the audit, now in warnings rather than the) Tj
+/F1 9 Tf 0 -14 Td (   headline. Exam freeze activated a prior exam task. Probing) Tj
+/F1 9 Tf 0 -14 Td (   still ingests: `/graph?limit=1` returned a fresh node) Tj
+/F1 9 Tf 0 -14 Td (   `apologise` \(visits 1, connections 0\) from the nonsense) Tj
+/F1 9 Tf 0 -14 Td (   task minutes earlier.) Tj
+/F1 9 Tf 0 -14 Td (5. **Calibration relevance labels still mislead \(memory/task\).**) Tj
+/F1 9 Tf 0 -14 Td (   Rate limiter relevant = money, bank, savings, servant,) Tj
+/F1 9 Tf 0 -14 Td (   household \(bursty irrelevant\) -- identical failure to the) Tj
+/F1 9 Tf 0 -14 Td (   audit. Exam freeze lists `remember` irrelevant while its) Tj
+/F1 9 Tf 0 -14 Td (   own counterfactual shows exams -> remember carrying the) Tj
+/F1 9 Tf 0 -14 Td (   idea, and a warning admits "ignoring competence) Tj
+/F1 9 Tf 0 -14 Td (   \('remember'\)". Noticing still does not repair.) Tj
+/F1 9 Tf 0 -14 Td (6. **Over-abstention on answerable work \(abstention/task\).**) Tj
+/F1 9 Tf 0 -14 Td (   Bakery is answerable and now abstains; vaccines abstains) Tj
+/F1 9 Tf 0 -14 Td (   on a mainstream mechanism. The gate trades false `done`) Tj
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 9 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+11 0 obj
+<< /Length 3933 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (   for missed answers. That is the safer direction, but the) Tj
+/F1 9 Tf 0 -14 Td (   rubric counts both, and stage5 already showed specificity) Tj
+/F1 9 Tf 0 -14 Td (   bought at a price \(mind specificity 4.025 vs alone 4.725\).) Tj
+/F1 9 Tf 0 -14 Td (7. **Latency and payload weight \(latency\).** Thinking routes) Tj
+/F1 9 Tf 0 -14 Td (   1.83-5.94 s, median 4.18 s; task payloads 7.6-17.0 KB.) Tj
+/F1 9 Tf 0 -14 Td (   Simple routes are fast \(0.24-0.81 s\) and nothing timed) Tj
+/F1 9 Tf 0 -14 Td (   out, but per-step agent-loop use still pays seconds.) Tj
+/F1 9 Tf 0 -14 Td (8. **Counts snapshot can look frozen \(persistence/dashboard\).**) Tj
+/F1 9 Tf 0 -14 Td (   `/status` counts and `as_of` were identical at probe start) Tj
+/F1 9 Tf 0 -14 Td (   and end \(72,757 nodes, 223,946 edges, 1,190 thoughts\)) Tj
+/F1 9 Tf 0 -14 Td (   while ticks moved 530 -> 531 and `/graph` reported) Tj
+/F1 9 Tf 0 -14 Td (   224,118 total edges from a later snapshot. Labelled) Tj
+/F1 9 Tf 0 -14 Td (   snapshots explain this; a dashboard reader still sees) Tj
+/F1 9 Tf 0 -14 Td (   totals disagree by 172 edges. No restart/persistence test) Tj
+/F1 9 Tf 0 -14 Td (   was possible keyless in this pass, so persistence is) Tj
+/F1 9 Tf 0 -14 Td (   scored on stability only, not proven restore.) Tj
+/F1 9 Tf 0 -14 Td (9. **Ask wording quality \(ask\).** Even the good answer is) Tj
+/F1 9 Tf 0 -14 Td (   garbled \("Leaf is linked with plant; and that serves leaf) Tj
+/F1 9 Tf 0 -14 Td (   is used for photosynthesis"\), and one ask payload carried) Tj
+/F1 9 Tf 0 -14 Td (   a malformed zero-count phrase. Direction is honest;) Tj
+/F1 9 Tf 0 -14 Td (   surface language is not yet clean.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Category notes) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- **Feelings \(5.0/8\):** the state genuinely moved across the) Tj
+/F1 9 Tf 0 -14 Td (  probe \(frustration-led at start, caution/frustration/sadness) Tj
+/F1 9 Tf 0 -14 Td (  bunched at end, threat input named as 'afraid' feeding) Tj
+/F1 9 Tf 0 -14 Td (  caution\) and 15 of 17 feelings strings were unique. The) Tj
+/F1 9 Tf 0 -14 Td (  frame and verbatim repeats in defect 3 cap the score.) Tj
+/F1 9 Tf 0 -14 Td (- **Dashboard \(4.0/5\):** HTTP 200, 50,005 bytes, viewport meta,) Tj
+/F1 9 Tf 0 -14 Td (  canvas/WebGL and sphere/legend markers present, title) Tj
+/F1 9 Tf 0 -14 Td (  "JagMind · Live Mind". This pass did not render it in a) Tj
+/F1 9 Tf 0 -14 Td (  browser, so visual quality and phone layout are unverified) Tj
+/F1 9 Tf 0 -14 Td (  here and the score is capped accordingly.) Tj
+/F1 9 Tf 0 -14 Td (- **Eval \(4.0/5\):** stage5 remains the strongest evidence:) Tj
+/F1 9 Tf 0 -14 Td (  sealed, zero overlap, mind 10 wins / alone 8 / 22 ties,) Tj
+/F1 9 Tf 0 -14 Td (  originality +0.78 against specificity -0.70, p = 0.81, all) Tj
+/F1 9 Tf 0 -14 Td (  deviations stated, and the specificity gate audit caught) Tj
+/F1 9 Tf 0 -14 Td (  13/26 recorded defect headlines. Single generator/rater and) Tj
+/F1 9 Tf 0 -14 Td (  shared live memory keep it from full marks; stage5 tasks are) Tj
+/F1 9 Tf 0 -14 Td (  spent, so the next claim needs a stage6.) Tj
+/F1 9 Tf 0 -14 Td (- **Security \(4.5/5\):** gating and redaction behaved exactly) Tj
+/F1 9 Tf 0 -14 Td (  as documented. Remaining exposure is deliberate-but-public:) Tj
+/F1 9 Tf 0 -14 Td (  vocabulary graph and activation associates keyless.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Bottom line) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (**59.5/100, against baseline 60.5 and last 61.0.** On this) Tj
+/F1 9 Tf 0 -14 Td (probe the gains are real but defensive -- abstention, gating,) Tj
+/F1 9 Tf 0 -14 Td (grounding labels, constraint capture -- while the offensive) Tj
+/F1 9 Tf 0 -14 Td (surfaces the rubric weights most \(task headlines, chain) Tj
+/F1 9 Tf 0 -14 Td (thought, ask wording\) did not improve in the sample, and exam) Tj
+ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 11 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+13 0 obj
+<< /Length 470 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (freeze regressed. The next score-moving work is headline) Tj
+/F1 9 Tf 0 -14 Td (mechanism quality that survives the specificity gate without) Tj
+/F1 9 Tf 0 -14 Td (over-abstaining, and chain surfaces that emit a grounded) Tj
+/F1 9 Tf 0 -14 Td (thought instead of only refusing telemetry. Re-run this same) Tj
+/F1 9 Tf 0 -14 Td (26-request probe after those land; identical prompts keep the) Tj
+/F1 9 Tf 0 -14 Td (comparison honest.) Tj
+ET
+endstream
+endobj
+14 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 13 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+xref
+0 15
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000142 00000 n 
+0000000210 00000 n 
+0000000283 00000 n 
+0000004188 00000 n 
+0000004324 00000 n 
+0000008310 00000 n 
+0000008446 00000 n 
+0000012736 00000 n 
+0000012873 00000 n 
+0000016859 00000 n 
+0000016997 00000 n 
+0000017519 00000 n 
+trailer
+<< /Size 15 /Root 1 0 R >>
+startxref
+17657
+%%EOF

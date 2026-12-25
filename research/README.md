@@ -44,6 +44,33 @@ folder with a PDF does not count as done.
   audit of the deployed mind (build `19313c2`): route matrix, latency, six
   tasks, defects ranked with exact examples.
   PDF: `JagMind-Night-Cycle-2-Live-Audit.pdf`.
+- [night-cycle-2-metacognition.md](night-cycle-2-metacognition.md) —
+  metacognition, habit vs goal-directed control and working memory:
+  verified research, mechanism and measured probes.
+  PDF: `JagMind-Night-Cycle-2-Metacognition.pdf`.
+- [night-cycle-2-analogy.md](night-cycle-2-analogy.md) — analogy transfer
+  and many-hypothesis search composed from each task's own held arrows,
+  walls and causes. PDF: `JagMind-Night-Cycle-2-Analogy.pdf`.
+- [night-cycle-3-narrative.md](night-cycle-3-narrative.md) — narrative
+  identity and play/exploration from stored episodes, no fixed frames.
+  PDF: `JagMind-Night-Cycle-3-Narrative.pdf`.
+- [night-cycle-3-eval5.md](night-cycle-3-eval5.md) — stage5 sealed eval,
+  live run: mind vs alone blind rating, deviations stated, headline
+  quality and calibration errors. PDF: `JagMind-Night-Cycle-3-Eval5.pdf`.
+- [night-cycle-3-grounding.md](night-cycle-3-grounding.md) — language
+  grounding and dashboard/latency defect fixes.
+  PDF: `JagMind-Night-Cycle-3-Grounding.pdf`.
+- [night-cycle-4-specificity.md](night-cycle-4-specificity.md) — headline
+  specificity gate: name-only/generic endpoints, mechanism + object +
+  beneficiary/wall, unknown-concept abstention.
+  PDF: `JagMind-Night-Cycle-4-Specificity.pdf`.
+- [night-cycle-4-sleep.md](night-cycle-4-sleep.md) — selective sleep
+  consolidation, honest forgetting and precision-weighted prediction
+  error. PDF: `JagMind-Night-Cycle-4-Sleep.pdf`.
+- [night-cycle-5-rubric.md](night-cycle-5-rubric.md) — live rubric
+  re-measurement on the same weights as the 60.5 baseline: probe
+  evidence, per-category scores and ranked defects.
+  PDF: `JagMind-Night-Cycle-5-Rubric.pdf`.
 
 ## Honesty rules for this research
 

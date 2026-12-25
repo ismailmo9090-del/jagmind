@@ -1,0 +1,267 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R 12 0 R] /Count 4 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >>
+endobj
+5 0 obj
+<< /Length 3648 >>
+stream
+BT 48 792 Td
+/F2 11 Tf 0 -14 Td (Night cycle 4B -- sleep consolidation, forgetting, prediction) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Branch `night4/b-sleep` from main `bda1f8d`. Files: `store.py`,) Tj
+/F1 9 Tf 0 -14 Td (`mind.py`, `generation.py`, `tests/test_night4_sleep.py`.) Tj
+/F1 9 Tf 0 -14 Td (Nothing template-based: every number below is computed from the) Tj
+/F1 9 Tf 0 -14 Td (episode's own evidence \(corroboration across distinct lived) Tj
+/F1 9 Tf 0 -14 Td (episodes, source quality, typed relations, field coherence, lived) Tj
+/F1 9 Tf 0 -14 Td (outcome, age, prediction error\). No wording is generated from a) Tj
+/F1 9 Tf 0 -14 Td (frame; the only new sentence surface is the honest faded-recall) Tj
+/F1 9 Tf 0 -14 Td (answer, assembled from the faded row's own source field.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (What was broken \(measured on bda1f8d\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Probe: 3 corroborated lived episodes and 2 junk episodes \(one) Tj
+/F1 9 Tf 0 -14 Td (request ingredient list, one stray\), all 20 days old, equal) Tj
+/F1 9 Tf 0 -14 Td (initial link weight 0.8.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- Before sleep, useful and junk recall scored identically) Tj
+/F1 9 Tf 0 -14 Td (  \(2.278 vs 2.278\) -- recall had no notion of usefulness.) Tj
+/F1 9 Tf 0 -14 Td (- After 10 dreams junk links were *amplified*: kettle-banana) Tj
+/F1 9 Tf 0 -14 Td (  0.8 -> 5.47; after 50 dreams -> 80.09 \(useful reservoir-water) Tj
+/F1 9 Tf 0 -14 Td (  96.43\). Replay gain grew with replay count) Tj
+/F1 9 Tf 0 -14 Td (  \(`rc * recency * 0.1`\), so sleep was a runaway amplifier for) Tj
+/F1 9 Tf 0 -14 Td (  whatever it replayed, junk included.) Tj
+/F1 9 Tf 0 -14 Td (- "REM recombination" welded arbitrary pairs with no evidence:) Tj
+/F1 9 Tf 0 -14 Td (  rain-zebra, fills-kettle, reservoir-purple at weight 0.2,) Tj
+/F1 9 Tf 0 -14 Td (  growing every dream.) Tj
+/F1 9 Tf 0 -14 Td (- Downscaling was uniform \(x0.97 for every lived edge\) and) Tj
+/F1 9 Tf 0 -14 Td (  pruning *deleted* edges below 0.08, destroying provenance.) Tj
+/F1 9 Tf 0 -14 Td (- Prediction error raised the learning rate monotonically) Tj
+/F1 9 Tf 0 -14 Td (  \(`.4 + .6*surprise`\) regardless of signal reliability, so) Tj
+/F1 9 Tf 0 -14 Td (  low-precision noise welded as hard as grounded surprise, and) Tj
+/F1 9 Tf 0 -14 Td (  exact repetition still learned at 0.4.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Research) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Sleep consolidation / synaptic homeostasis) Tj
+/F1 9 Tf 0 -14 Td (Tononi & Cirelli's synaptic homeostasis hypothesis: wake learning) Tj
+/F1 9 Tf 0 -14 Td (strengthens connections, raising energy cost and lowering) Tj
+/F1 9 Tf 0 -14 Td (signal-to-noise; sleep renormalises net synaptic strength, and) Tj
+/F1 9 Tf 0 -14 Td (activity-dependent down-selection consolidates/integrates memory) Tj
+/F1 9 Tf 0 -14 Td (rather than merely preserving it.) Tj
+/F1 9 Tf 0 -14 Td (https://www.cell.com/neuron/fulltext/S0896-6273\(13\)01186-0) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Diekelmann & Born \(2010\): sleep optimises consolidation of newly) Tj
+/F1 9 Tf 0 -14 Td (acquired information; slow-wave sleep reactivates and) Tj
+/F1 9 Tf 0 -14 Td (redistributes hippocampus-dependent memories, REM favours) Tj
+/F1 9 Tf 0 -14 Td (synaptic consolidation. Consolidation changes representations) Tj
+/F1 9 Tf 0 -14 Td (qualitatively, not just quantitatively.) Tj
+/F1 9 Tf 0 -14 Td (https://psycnet.apa.org/record/2010-24908-005) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Mechanism taken: selective downscaling \(weak lived edges lose) Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 3738 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (~4%/sleep, strong edges ~0\), renormalisation above a soft cap) Tj
+/F1 9 Tf 0 -14 Td (\(weight 8, excess halved per sleep\), and replay weighted by) Tj
+/F1 9 Tf 0 -14 Td (measured utility -- down-selection, not uniform decay.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Forgetting curve) Tj
+/F1 9 Tf 0 -14 Td (Murre & Dros \(2015\) replicated Ebbinghaus's savings curve over) Tj
+/F1 9 Tf 0 -14 Td (20 min-31 days \(savings 0.582 at 20 min -> 0.211 at 31 days in) Tj
+/F1 9 Tf 0 -14 Td (the original data\); the exact functional form \(power vs) Tj
+/F1 9 Tf 0 -14 Td (exponential vs logarithmic\) remains contested, and there is a) Tj
+/F1 9 Tf 0 -14 Td (probable upward jump at the 24 h point, consistent with sleep) Tj
+/F1 9 Tf 0 -14 Td (consolidation.) Tj
+/F1 9 Tf 0 -14 Td (https://pmc.ncbi.nlm.nih.gov/articles/PMC4492928/) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Mechanism taken: per-episode retrievability) Tj
+/F1 9 Tf 0 -14 Td (`R = exp\(-age_days / stability\)`, where stability is the) Tj
+/F1 9 Tf 0 -14 Td (episode's own time-constant. Encoding sets it \(lived declarative) Tj
+/F1 9 Tf 0 -14 Td (?12 days, request ingredient list ?2-4 days, emotional tag +3\);) Tj
+/F1 9 Tf 0 -14 Td (sleep/replay grows it for useful material, so the same age) Tj
+/F1 9 Tf 0 -14 Td (forgets junk and keeps what earned replay. The exponential is a) Tj
+/F1 9 Tf 0 -14 Td (modelling choice, not a claim that the human curve is exactly) Tj
+/F1 9 Tf 0 -14 Td (exponential.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Gist vs verbatim \(fuzzy-trace theory\)) Tj
+/F1 9 Tf 0 -14 Td (Reyna & Brainerd: verbatim \(literal surface\) and gist \(meaning\)) Tj
+/F1 9 Tf 0 -14 Td (traces are encoded in parallel and dissociate -- gist supports) Tj
+/F1 9 Tf 0 -14 Td (reasoning and outlasts verbatim detail, which also explains) Tj
+/F1 9 Tf 0 -14 Td (meaning-consistent false memories.) Tj
+/F1 9 Tf 0 -14 Td (https://pmc.ncbi.nlm.nih.gov/articles/PMC4815269/) Tj
+/F1 9 Tf 0 -14 Td (https://pmc.ncbi.nlm.nih.gov/articles/PMC4268540/) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Mechanism taken: gist words are extracted in sleep as the words) Tj
+/F1 9 Tf 0 -14 Td (an episode shares with other lived episodes \(request lists) Tj
+/F1 9 Tf 0 -14 Td (corroborate nothing\), stored on the episode, their links) Tj
+/F1 9 Tf 0 -14 Td (strengthened, and gist retrievability decays on a ~3x slower) Tj
+/F1 9 Tf 0 -14 Td (clock. A faded episode's verbatim text is never quoted again) Tj
+/F1 9 Tf 0 -14 Td (\(`generation.episode_gist` returns ""\), while its gist may still) Tj
+/F1 9 Tf 0 -14 Td (steer recall -- and the false-memory risk is bounded by only) Tj
+/F1 9 Tf 0 -14 Td (extracting gist from lived corroboration, never inventing pairs.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Memory reconsolidation) Tj
+/F1 9 Tf 0 -14 Td (Kida \(2020\) review: retrieval destabilises a consolidated memory;) Tj
+/F1 9 Tf 0 -14 Td (it must be restabilised, and destabilisation has boundary) Tj
+/F1 9 Tf 0 -14 Td (conditions \(retrieval duration, memory strength/age, and) Tj
+/F1 9 Tf 0 -14 Td (prediction error\). Retrieval is therefore an updating event,) Tj
+/F1 9 Tf 0 -14 Td (not playback.) Tj
+/F1 9 Tf 0 -14 Td (https://pmc.ncbi.nlm.nih.gov/articles/PMC7167366/) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Mechanism taken: `Store.reconsolidate\(episode_id, pe\)` with an) Tj
+/F1 9 Tf 0 -14 Td (inverted-U gain `4·pe·\(1-pe\)` -- exact recall \(pe?0\) teaches) Tj
+/F1 9 Tf 0 -14 Td (~nothing, a partial mismatch \(pe?0.5\) restabilises strongest) Tj
+/F1 9 Tf 0 -14 Td (\(stability x\(1+0.6·gain·utility\)\), a near-total mismatch) Tj
+/F1 9 Tf 0 -14 Td (\(pe?1\) does not overwrite a memory it is not about. A faded) Tj
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 3786 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (trace can revive only through such an update. `Mind.recall`) Tj
+/F1 9 Tf 0 -14 Td (feeds it the query/episode mismatch.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Predictive processing / precision) Tj
+/F1 9 Tf 0 -14 Td (Friston: perception, action and learning minimise prediction) Tj
+/F1 9 Tf 0 -14 Td (error \(surprise\) under a hierarchical generative model; error) Tj
+/F1 9 Tf 0 -14 Td (signals are precision-weighted -- a large error assigned low) Tj
+/F1 9 Tf 0 -14 Td (precision should not drive learning.) Tj
+/F1 9 Tf 0 -14 Td (https://pmc.ncbi.nlm.nih.gov/articles/PMC2660582/) Tj
+/F1 9 Tf 0 -14 Td (https://pmc.ncbi.nlm.nih.gov/articles/PMC3361132/) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Mechanism taken: in `Mind.observe`, precision is measured from) Tj
+/F1 9 Tf 0 -14 Td (grounding \(known-word ratio\), source coherence and) Tj
+/F1 9 Tf 0 -14 Td (lived-vs-request evidence; learning rate is an inverted-U over) Tj
+/F1 9 Tf 0 -14 Td (the precision-adjusted prediction error, scaled by precision.) Tj
+/F1 9 Tf 0 -14 Td (High error at low precision opens a curiosity target \(the) Tj
+/F1 9 Tf 0 -14 Td (uncertain words\) instead of welding noise in as fact.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Mechanism summary) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- `store.py`: additive columns \(episodes: stability, utility,) Tj
+/F1 9 Tf 0 -14 Td (  gist_words, faded, recalls, last_access; edges: faded\).) Tj
+/F1 9 Tf 0 -14 Td (  Legacy rows derive a conservative stability from replay count) Tj
+/F1 9 Tf 0 -14 Td (  so nothing fades merely because the code deployed.) Tj
+/F1 9 Tf 0 -14 Td (  `consolidate\(now=None\)`: bounded corroboration scan \(<=1000) Tj
+/F1 9 Tf 0 -14 Td (  episodes, request sources excluded\), utility =) Tj
+/F1 9 Tf 0 -14 Td (  0.50·corroboration + 0.20·source-scale + 0.10·relations +) Tj
+/F1 9 Tf 0 -14 Td (  0.10·field-coherence + 0.10·outcome; replay gain =) Tj
+/F1 9 Tf 0 -14 Td (  utility² x spacing \(1?R; first consolidation floored at 0.3\),) Tj
+/F1 9 Tf 0 -14 Td (  link delta diminishing in current weight; aged low-utility) Tj
+/F1 9 Tf 0 -14 Td (  episodes are not rehearsed back to freshness; weak) Tj
+/F1 9 Tf 0 -14 Td (  unretrievable episodes/edges are *faded* \(flagged, excluded) Tj
+/F1 9 Tf 0 -14 Td (  from neighbours/recall/graph/embeddings, row + provenance) Tj
+/F1 9 Tf 0 -14 Td (  kept, revivable by relearning/reconsolidation\). Arbitrary REM) Tj
+/F1 9 Tf 0 -14 Td (  welding removed; `rem_recombinations` now reports the earned) Tj
+/F1 9 Tf 0 -14 Td (  gist links for API compatibility.) Tj
+/F1 9 Tf 0 -14 Td (- `mind.py`: precision-weighted prediction-error learning rate) Tj
+/F1 9 Tf 0 -14 Td (  in `observe` \(exposed as prediction_error/precision/) Tj
+/F1 9 Tf 0 -14 Td (  learning_rate/curiosity_open\), reconsolidation on recall,) Tj
+/F1 9 Tf 0 -14 Td (  honest faded-recall answer \(names the source, refuses to) Tj
+/F1 9 Tf 0 -14 Td (  invent details\), `dream\(now=None\)` for simulated nights.) Tj
+/F1 9 Tf 0 -14 Td (- `generation.py`: `episode_gist\(\)` -- faded verbatim is never) Tj
+/F1 9 Tf 0 -14 Td (  quoted on any thought surface \(11 call sites\).) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Measured after \(tests/test_night4_sleep.py\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- Recall before sleep: useful 1.4183, junk 1.4183 \(equal\).) Tj
+/F1 9 Tf 0 -14 Td (  After 10 sleeps: useful 3.0, junk 1.4183; request junk faded) Tj
+/F1 9 Tf 0 -14 Td (  out of recall, provenance row intact, gist =) Tj
+/F1 9 Tf 0 -14 Td (  [rain, water, reservoir, village], utility 0.45.) Tj
+/F1 9 Tf 0 -14 Td (- No rain-zebra / fills-kettle edge exists after sleep.) Tj
+/F1 9 Tf 0 -14 Td (- Equal-weight links after 10 sleeps: fills-reservoir 0.690 vs) Tj
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 9 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+11 0 obj
+<< /Length 2738 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (  kettle-banana 0.659, and junk keeps decaying \(0.227 at 50) Tj
+/F1 9 Tf 0 -14 Td (  sleeps in the probe\) while reservoir-water stays ~3.0.) Tj
+/F1 9 Tf 0 -14 Td (  A forced 96-weight link renormalises to 8.02 in 12 sleeps.) Tj
+/F1 9 Tf 0 -14 Td (- Decay curves R\(age\): useful S=12 -> [1.0, 0.558, 0.082,) Tj
+/F1 9 Tf 0 -14 Td (  0.0006] at 0/7/30/90 days; junk S=3.5 -> [1.0, 0.135, 0.0002,) Tj
+/F1 9 Tf 0 -14 Td (  0.0]; gist S=36 -> [1.0, 0.823, 0.435, 0.082].) Tj
+/F1 9 Tf 0 -14 Td (- Weak edge \(0.1\) fades after 30 sleeps: out of neighbours,) Tj
+/F1 9 Tf 0 -14 Td (  `previous_evidence` records why, relearning revives it.) Tj
+/F1 9 Tf 0 -14 Td (- Reconsolidation gains: pe 0 -> 0.0, pe 1 -> 0.0, pe 0.5 -> 1.0;) Tj
+/F1 9 Tf 0 -14 Td (  stability 14.37 -> 18.24 days.) Tj
+/F1 9 Tf 0 -14 Td (- Learning rates: grounded new fact 0.965, exact repetition) Tj
+/F1 9 Tf 0 -14 Td (  0.12, request junk 0.240 \(precision 0.269\) with a curiosity) Tj
+/F1 9 Tf 0 -14 Td (  target opened on its uncertain words.) Tj
+/F1 9 Tf 0 -14 Td (- Faded recall answer: "A faded trace from agent-task once) Tj
+/F1 9 Tf 0 -14 Td (  carried that, but its details are no longer retrievable; I) Tj
+/F1 9 Tf 0 -14 Td (  will not invent them.") Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Regression: `tests/test_night3_narrative.py` still passes) Tj
+/F1 9 Tf 0 -14 Td (\(with `PYTHONPATH=.`; its own sys.path insert points at tests/,) Tj
+/F1 9 Tf 0 -14 Td (pre-existing\).) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Honest limits) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- Utility weights and time-constants are engineering choices) Tj
+/F1 9 Tf 0 -14 Td (  informed by the research, not neuroscience constants; the) Tj
+/F1 9 Tf 0 -14 Td (  corroboration scan is bounded to the newest 1000 episodes, so) Tj
+/F1 9 Tf 0 -14 Td (  very old corroboration can be under-counted at corpus scale.) Tj
+/F1 9 Tf 0 -14 Td (- "Sleep" is still one consolidation pass per dream tick, not a) Tj
+/F1 9 Tf 0 -14 Td (  circadian process; spacing is measured in days against) Tj
+/F1 9 Tf 0 -14 Td (  stability, which is the part that matters for forgetting.) Tj
+/F1 9 Tf 0 -14 Td (- Fading is retrievability loss, not erasure: rows remain in) Tj
+/F1 9 Tf 0 -14 Td (  the database by design \(provenance\). It is not a deletion or) Tj
+/F1 9 Tf 0 -14 Td (  privacy mechanism.) Tj
+/F1 9 Tf 0 -14 Td (- Gist here is word-level corroboration, not semantic) Tj
+/F1 9 Tf 0 -14 Td (  abstraction; it cannot yet summarise a meaning none of the) Tj
+/F1 9 Tf 0 -14 Td (  episodes stated.) Tj
+/F1 9 Tf 0 -14 Td (- Precision is a proxy \(grounding/coherence/source\), not a) Tj
+/F1 9 Tf 0 -14 Td (  learned reliability model per source.) Tj
+ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 11 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+xref
+0 13
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000135 00000 n 
+0000000203 00000 n 
+0000000276 00000 n 
+0000003976 00000 n 
+0000004112 00000 n 
+0000007902 00000 n 
+0000008038 00000 n 
+0000011876 00000 n 
+0000012013 00000 n 
+0000014804 00000 n 
+trailer
+<< /Size 13 /Root 1 0 R >>
+startxref
+14942
+%%EOF

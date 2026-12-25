@@ -1,0 +1,174 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >>
+endobj
+5 0 obj
+<< /Length 3844 >>
+stream
+BT 48 792 Td
+/F2 11 Tf 0 -14 Td (Night cycle 2B -- analogy transfer + many-hypothesis search) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Branch `night2/b-analogy` on main `19313c2`. Scope:) Tj
+/F1 9 Tf 0 -14 Td (`task_engine.py`, `deep_mind.py`, this file, tests. Nothing) Tj
+/F1 9 Tf 0 -14 Td (template-based: every emitted mapping, hypothesis, response) Tj
+/F1 9 Tf 0 -14 Td (and counter item is composed from this task's own held) Tj
+/F1 9 Tf 0 -14 Td (arrows, walls, causes and domain words.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Research \(verified\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- Gentner \(1983\), structure-mapping: analogy maps a system) Tj
+/F1 9 Tf 0 -14 Td (  of *relations* from base to target, drops object) Tj
+/F1 9 Tf 0 -14 Td (  attributes, and prefers relations embedded in a connected) Tj
+/F1 9 Tf 0 -14 Td (  system \(systematicity\) over isolated matches.) Tj
+/F1 9 Tf 0 -14 Td (  https://archive.org/stream/crm_ai__dss/gentner1983a_djvu.txt) Tj
+/F1 9 Tf 0 -14 Td (  http://matt.colorado.edu/teaching/highcog/readings/g83.pdf) Tj
+/F1 9 Tf 0 -14 Td (- Gick & Holyoak \(1980\), analogical problem solving:) Tj
+/F1 9 Tf 0 -14 Td (  Duncker's radiation problem is solved by transfer from) Tj
+/F1 9 Tf 0 -14 Td (  the fortress story only when the correspondence) Tj
+/F1 9 Tf 0 -14 Td (  \(fortress->tumour, army->ray, small groups->weak rays\) is) Tj
+/F1 9 Tf 0 -14 Td (  noticed and mapped; disanalogous structure reduces) Tj
+/F1 9 Tf 0 -14 Td (  transfer even when the solution shape matches.) Tj
+/F1 9 Tf 0 -14 Td (  https://www.academia.edu/115975319/Analogical_problem_solving) Tj
+/F1 9 Tf 0 -14 Td (  https://nmoer.pressbooks.pub/cognitivepsychology/chapter/problem-solving-by-analogy/) Tj
+/F1 9 Tf 0 -14 Td (- Gick & Holyoak \(1983\), schema induction: making the) Tj
+/F1 9 Tf 0 -14 Td (  correspondences explicit \(schema\) is what makes transfer) Tj
+/F1 9 Tf 0 -14 Td (  reliable across disparate domains.) Tj
+/F1 9 Tf 0 -14 Td (  https://cogsys.uni-bamberg.de/teaching/ws1314/km/practice/gickholyoak1983.pdf) Tj
+/F1 9 Tf 0 -14 Td (- Cowan \(2000\), working-memory focus holds about four) Tj
+/F1 9 Tf 0 -14 Td (  chunks; a mind that publishes rival hypotheses should) Tj
+/F1 9 Tf 0 -14 Td (  exceed that limit explicitly and ranked, not truncate) Tj
+/F1 9 Tf 0 -14 Td (  to it.) Tj
+/F1 9 Tf 0 -14 Td (  https://clcs-sustech.github.io/course/cse5026/2026/readings/Cowan.2001.the-magical-number-4-in-short-term-memory.pdf) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Mechanisms) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (1. **Analogy-transfer skeleton** \(`deep_mind.idea_skeletons`,) Tj
+/F1 9 Tf 0 -14 Td (   5th method\): a held mechanism arrow the bisociation) Tj
+/F1 9 Tf 0 -14 Td (   slots did not spend, ranked by novelty x groundedness) Tj
+/F1 9 Tf 0 -14 Td (   plus endpoint connectedness \(systematicity proxy\).) Tj
+/F1 9 Tf 0 -14 Td (   Emits `analogy: {source, correspondences, broken,) Tj
+/F1 9 Tf 0 -14 Td (   systematicity}` -- each source end names the target role) Tj
+/F1 9 Tf 0 -14 Td (   it plays here \(identity when task-side\), and broken) Tj
+/F1 9 Tf 0 -14 Td (   mappings name the disanalogy: field mismatch \(attributes) Tj
+/F1 9 Tf 0 -14 Td (   stay behind\), unnamed counterpart, a wall the source) Tj
+/F1 9 Tf 0 -14 Td (   never held, collapsed one-to-one mapping, direction) Tj
+/F1 9 Tf 0 -14 Td (   reversal risk. No grounded unused arrow -> no skeleton.) Tj
+/F1 9 Tf 0 -14 Td (   Evidence analogies in `build_evidence` \(and the ask path\)) Tj
+/F1 9 Tf 0 -14 Td (   carry the same correspondences/broken fields instead of) Tj
+/F1 9 Tf 0 -14 Td (   prose `maps_to`. A foreign-source analogy is a labelled) Tj
+/F1 9 Tf 0 -14 Td (   hypothesis, never the headline.) Tj
+/F1 9 Tf 0 -14 Td (2. **Many hypotheses** \(`hypotheses` field\): every distinct) Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 3874 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (   method the evidence earned -- bisociation, inversion,) Tj
+/F1 9 Tf 0 -14 Td (   constraint-relax, recombination, analogy-transfer, plus) Tj
+/F1 9 Tf 0 -14 Td (   case-transfer / arrow-mechanism when a lived case or) Tj
+/F1 9 Tf 0 -14 Td (   book arrow headlined -- each naming mechanism and) Tj
+/F1 9 Tf 0 -14 Td (   constraint, ranked novelty x groundedness. Skeleton) Tj
+/F1 9 Tf 0 -14 Td (   slate cap raised 4->5 distinct methods; candidate slate) Tj
+/F1 9 Tf 0 -14 Td (   expands from the headline trio to distinct-method) Tj
+/F1 9 Tf 0 -14 Td (   skeleton mechanisms \(<=7\). Abstention publishes none.) Tj
+/F1 9 Tf 0 -14 Td (3. **Sceptic addressed or confidence capped**: the worst) Tj
+/F1 9 Tf 0 -14 Td (   failure cause's removal joins candidates as an explicit) Tj
+/F1 9 Tf 0 -14 Td (   countermeasure naming the cause label, the blocking) Tj
+/F1 9 Tf 0 -14 Td (   relation, domain and wall; inversion's removal step) Tj
+/F1 9 Tf 0 -14 Td (   counts as addressed material. If the objection still) Tj
+/F1 9 Tf 0 -14 Td (   stands, done confidence caps at 0.40.) Tj
+/F1 9 Tf 0 -14 Td (4. **Counter-evidence**: earned inversion causes \(failure) Tj
+/F1 9 Tf 0 -14 Td (   word in held cause text\), evidence book arrows arguing) Tj
+/F1 9 Tf 0 -14 Td (   against, and analogy disanalogies \(evidence + skeleton) Tj
+/F1 9 Tf 0 -14 Td (   broken mappings\) now surface; structural priors never) Tj
+/F1 9 Tf 0 -14 Td (   fake the guard.) Tj
+/F1 9 Tf 0 -14 Td (5. **Live-audit defect fixes** \(same scope\):) Tj
+/F1 9 Tf 0 -14 Td (   - Internal/stored-task episodes never evidence/headline:) Tj
+/F1 9 Tf 0 -14 Td (     `is_internal_episode` treats agent-task/agent-ask/) Tj
+/F1 9 Tf 0 -14 Td (     request sources and meta-subject+meta-act text) Tj
+/F1 9 Tf 0 -14 Td (     \("Fourth JagMind attempt..."\) as internal; propagates) Tj
+/F1 9 Tf 0 -14 Td (     through memories, cases, perspective clauses,) Tj
+/F1 9 Tf 0 -14 Td (     counter-evidence. Failures and request-relation arrows) Tj
+/F1 9 Tf 0 -14 Td (     are filtered likewise \(request arrows survive only) Tj
+/F1 9 Tf 0 -14 Td (     with a task-word endpoint and non-task evidence\).) Tj
+/F1 9 Tf 0 -14 Td (   - Constraint completeness: `cannot deliver`,) Tj
+/F1 9 Tf 0 -14 Td (     `can't offer discounts`, `must not use CCTV`,) Tj
+/F1 9 Tf 0 -14 Td (     `hates crowds and loud noise`, `sensitive to noise`,) Tj
+/F1 9 Tf 0 -14 Td (     `one staff member` extract as walls \(audience kind) Tj
+/F1 9 Tf 0 -14 Td (     for crowd/noise aversion\); forbidden-means extraction) Tj
+/F1 9 Tf 0 -14 Td (     covers cannot/must-not incl. delivery nominalisation.) Tj
+/F1 9 Tf 0 -14 Td (   - Done gate: a stated quantity no longer bypasses) Tj
+/F1 9 Tf 0 -14 Td (     unmet wall groups; mechanism + every wall required.) Tj
+/F1 9 Tf 0 -14 Td (   - Confidence is not familiarity: associate relevance) Tj
+/F1 9 Tf 0 -14 Td (     1.0 needs typed structure or lived support \(co-) Tj
+/F1 9 Tf 0 -14 Td (     occurrence scores 0.5\); done with no case/memory) Tj
+/F1 9 Tf 0 -14 Td (     grounding caps at 0.50, book-only at 0.45.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Proof \(bench-warmed mind, 12 unseen tasks\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Warm-up replicates bench \(10 samples, 200 seeded ticks\);) Tj
+/F1 9 Tf 0 -14 Td (tasks are new phrasings not in bench/test lists.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- done 10/12, false-done 0 \(every done headline passes) Tj
+/F1 9 Tf 0 -14 Td (  anchor gate: domain + mechanism + walls\)) Tj
+/F1 9 Tf 0 -14 Td (- hypotheses per done task mean 4.9, >4 on 6/10 done,) Tj
+/F1 9 Tf 0 -14 Td (  up to 7 distinct methods; candidates mean ~5-6/done) Tj
+/F1 9 Tf 0 -14 Td (- sceptic addressed 10/12 \(bench baseline unaddressed) Tj
+/F1 9 Tf 0 -14 Td (  0.80\); counter-evidence present 12/12 \(baseline 0.25\)) Tj
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 699 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (- analogy-transfer skeleton on 11/12, each with explicit) Tj
+/F1 9 Tf 0 -14 Td (  correspondences + broken mappings) Tj
+/F1 9 Tf 0 -14 Td (- defect probes: stored "Fourth JagMind attempt" episode) Tj
+/F1 9 Tf 0 -14 Td (  and prior audit tasks do not reappear \(leak False on) Tj
+/F1 9 Tf 0 -14 Td (  repeat runs\); bakery cannot-deliver/discount and shop) Tj
+/F1 9 Tf 0 -14 Td (  no-CCTV/one-staff walls extracted, those tasks abstain) Tj
+/F1 9 Tf 0 -14 Td (  rather than headline a wall-violating non-idea;) Tj
+/F1 9 Tf 0 -14 Td (  birthday crowds/noise wall extracted and named in) Tj
+/F1 9 Tf 0 -14 Td (  headline; ungrounded done confidence caps 0.40-0.45.) Tj
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 9 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000128 00000 n 
+0000000196 00000 n 
+0000000269 00000 n 
+0000004165 00000 n 
+0000004301 00000 n 
+0000008227 00000 n 
+0000008363 00000 n 
+0000009113 00000 n 
+trailer
+<< /Size 11 /Root 1 0 R >>
+startxref
+9250
+%%EOF

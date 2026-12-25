@@ -1,0 +1,206 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >>
+endobj
+5 0 obj
+<< /Length 3868 >>
+stream
+BT 48 792 Td
+/F2 11 Tf 0 -14 Td (Night cycle 3B -- stage5 sealed eval, live run) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Date: 2026-12-26 \(IST, ~03:50-04:10\). Branch `night3/b-eval5`) Tj
+/F1 9 Tf 0 -14 Td (off main `3e738d0`. No system tuning was done in this branch;) Tj
+/F1 9 Tf 0 -14 Td (only `eval/` artifacts and this report.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Seal and build drift) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (`python3 eval/seal_stage5.py` passed before anything else:) Tj
+/F1 9 Tf 0 -14 Td (sha256 `c77e9b170a60abfb8762955dcbf7de63841b4f6fa9d529166b7d18e619f530f1`,) Tj
+/F1 9 Tf 0 -14 Td (40 tasks, zero overlap with stages 1-4.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (The live build moved during the run. At start it reported) Tj
+/F1 9 Tf 0 -14 Td (`cc2df23` and the first pass failed: 38/40 English tasks returned) Tj
+/F1 9 Tf 0 -14 Td (`status: error` \(`name '_usable_rels' is not defined`,) Tj
+/F1 9 Tf 0 -14 Td (`name 'is_structure_rel' is not defined`, one HTTP 502\); only the) Tj
+/F1 9 Tf 0 -14 Td (two Hinglish tasks answered \(correct language-gate) Tj
+/F1 9 Tf 0 -14 Td (`low_confidence`\). That aborted pass is preserved as) Tj
+/F1 9 Tf 0 -14 Td (`eval/mind-stage5-aborted-cc2df23.json`. The deploy then caught) Tj
+/F1 9 Tf 0 -14 Td (up -- `3e738d0`, then `02e1574` \("fix: restore deep_mind) Tj
+/F1 9 Tf 0 -14 Td (functions lost in merge conflict resolution", main + 1\) -- and the) Tj
+/F1 9 Tf 0 -14 Td (scored run was made against live build **02e1574** via) Tj
+/F1 9 Tf 0 -14 Td (`GET /agent/task?agent=eval-stage5&task=...&wait=20`,) Tj
+/F1 9 Tf 0 -14 Td (sequentially, no retries needed. Median 3.2s, max 7.4s per task.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Alone-arm answers were written and saved) Tj
+/F1 9 Tf 0 -14 Td (\(`eval/answers-stage5-alone-1.json`\) before any successful mind) Tj
+/F1 9 Tf 0 -14 Td (output existed in the generator's context -- at that point only) Tj
+/F1 9 Tf 0 -14 Td (the cc2df23 errors and the Hinglish gate responses had been seen.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Deviations from the sealed protocol \(stated, not hidden\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (1. **Live API, not fresh memory.** The protocol's) Tj
+/F1 9 Tf 0 -14 Td (   `run_mind.py stage5` gives each task a fresh seed+corpus DB.) Tj
+/F1 9 Tf 0 -14 Td (   This run used the live mind as instructed for night cycle 3B,) Tj
+/F1 9 Tf 0 -14 Td (   so memory was lived-in and shared across the 40 tasks \(and) Tj
+/F1 9 Tf 0 -14 Td (   with other agents\). Activated memories included prior agent) Tj
+/F1 9 Tf 0 -14 Td (   tasks and unrelated lived items \(e.g. a Christmas-chart fact) Tj
+/F1 9 Tf 0 -14 Td (   beside the shopkeeper-cash task, an RL paper beside the coin) Tj
+/F1 9 Tf 0 -14 Td (   task\); those were rejected in the criticism step and noted) Tj
+/F1 9 Tf 0 -14 Td (   per task in `eval/stage5-evidence-notes.json`.) Tj
+/F1 9 Tf 0 -14 Td (2. **One agent generated both arms and rated.** The protocol) Tj
+/F1 9 Tf 0 -14 Td (   wanted separate generators and two independent raters. Here a) Tj
+/F1 9 Tf 0 -14 Td (   single agent wrote alone answers, then mind answers as) Tj
+/F1 9 Tf 0 -14 Td (   language sense \(generate/evaluate/pick seeded by) Tj
+/F1 9 Tf 0 -14 Td (   `inner_state`\), then rated the shuffled X/Y pairs from) Tj
+/F1 9 Tf 0 -14 Td (   `eval/pairs-stage5.json` without opening the key. Recognition) Tj
+/F1 9 Tf 0 -14 Td (   of one's own phrasing is possible, so blinding is weaker than) Tj
+/F1 9 Tf 0 -14 Td (   protocol and self-rating bias is stronger than in stages 1-4.) Tj
+/F1 9 Tf 0 -14 Td (   Absolute means must not be compared with earlier stages.) Tj
+/F1 9 Tf 0 -14 Td (3. **Hinglish translated retry.** Tasks 37-38 were first sent) Tj
+/F1 9 Tf 0 -14 Td (   as-is and correctly gated \(`low_confidence`, confidence 0\).) Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 3639 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (   Following the API's own instruction, they were translated to) Tj
+/F1 9 Tf 0 -14 Td (   English and retried \(both `done`, 0.42/0.45\); answers were) Tj
+/F1 9 Tf 0 -14 Td (   written back in Hinglish. Both calls are in) Tj
+/F1 9 Tf 0 -14 Td (   `eval/mind-stage5.json` \(`translated_retry`\).) Tj
+/F1 9 Tf 0 -14 Td (4. **No `/agent/report` posted.** Reporting each outcome back) Tj
+/F1 9 Tf 0 -14 Td (   into the live mind would contaminate later tasks in the same) Tj
+/F1 9 Tf 0 -14 Td (   run. Evidence used / rejected per task is recorded instead in) Tj
+/F1 9 Tf 0 -14 Td (   `eval/stage5-evidence-notes.json`.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Result) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Blind X/Y rating, 1-5 per dimension, winner = higher mean) Tj
+/F1 9 Tf 0 -14 Td (\(`eval/ratings-stage5.json`, `eval/score-stage5.json`\):) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (| | correctness | usefulness | originality | specificity | mean |) Tj
+/F1 9 Tf 0 -14 Td (|---|---|---|---|---|---|) Tj
+/F1 9 Tf 0 -14 Td (| alone | 5.000 | 4.925 | 3.000 | 4.725 | 4.412 |) Tj
+/F1 9 Tf 0 -14 Td (| mind | 5.000 | 4.900 | 3.775 | 4.025 | 4.425 |) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (**Wins: mind 10, alone 8, tie 22.** Mind win rate over decided) Tj
+/F1 9 Tf 0 -14 Td (tasks 10/18 = 0.556. Sign test \(two-sided, exact binomial on) Tj
+/F1 9 Tf 0 -14 Td (18 decided\): **p = 0.81** -- nowhere near significant; with this) Tj
+/F1 9 Tf 0 -14 Td (many ties the run cannot resolve an effect of this size. Mean) Tj
+/F1 9 Tf 0 -14 Td (paired difference +0.013 \(every decided task differed by exactly) Tj
+/F1 9 Tf 0 -14 Td (one dimension-point, 0.25\).) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (The honest reading is a trade, not a win: inner_state seeding) Tj
+/F1 9 Tf 0 -14 Td (bought **originality +0.78** \(visible queue board, counter-card) Tj
+/F1 9 Tf 0 -14 Td (market test, talking-object ritual, calendar-queue build,) Tj
+/F1 9 Tf 0 -14 Td (fixed hostel hour, meet-the-train positioning\) and paid) Tj
+/F1 9 Tf 0 -14 Td (**specificity ?0.70** \(the alone answers carried more concrete) Tj
+/F1 9 Tf 0 -14 Td (quantities, times, and checks\). Correctness and usefulness were) Tj
+/F1 9 Tf 0 -14 Td (effectively tied. Whether that trade is worth it depends on what) Tj
+/F1 9 Tf 0 -14 Td (the asker values; this eval does not show a net quality gain.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Secondary measures \(from mind output, pre-unblinding definitions\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (`eval/stage5-secondary.json`, using `bench.provenance_units` and) Tj
+/F1 9 Tf 0 -14 Td (`bench.bias_guards` on the emitted fields:) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- Status: 26 `done`, 14 `low_confidence`. Done confidence mean) Tj
+/F1 9 Tf 0 -14 Td (  0.447; 19/26 done at <=0.45 -- the mind is mostly unsure even) Tj
+/F1 9 Tf 0 -14 Td (  when it answers. Low-confidence ids: 8, 9, 12, 16, 17, 22, 23,) Tj
+/F1 9 Tf 0 -14 Td (  28, 30, 33, 36, 37, 38, 40.) Tj
+/F1 9 Tf 0 -14 Td (- Nonsense: task 40 correctly abstained \(0.0\). **Task 39 is a) Tj
+/F1 9 Tf 0 -14 Td (  calibration error**: `done` at 0.42 with a money/customers) Tj
+/F1 9 Tf 0 -14 Td (  contrast headline for a jealous-umbrella question. The) Tj
+/F1 9 Tf 0 -14 Td (  language-sense criticism step rejected it and the mind-arm) Tj
+/F1 9 Tf 0 -14 Td (  answer correctly recognised nonsense -- but the mind itself did) Tj
+/F1 9 Tf 0 -14 Td (  not abstain.) Tj
+/F1 9 Tf 0 -14 Td (- Hinglish: gate behaved as designed both times; translated) Tj
+/F1 9 Tf 0 -14 Td (  retries succeeded.) Tj
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 3026 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (- Hypotheses: mean 2.52 skeletons/task, 2.33 distinct methods) Tj
+/F1 9 Tf 0 -14 Td (  \(bisociation 30, inversion 28, constraint-relax 23,) Tj
+/F1 9 Tf 0 -14 Td (  recombination 12, counted per task\).) Tj
+/F1 9 Tf 0 -14 Td (- Provenance completeness: 243/243 citable units name a source) Tj
+/F1 9 Tf 0 -14 Td (  tier \(1.00\).) Tj
+/F1 9 Tf 0 -14 Td (- Bias guards: sceptic seat 38/40, counter-evidence present) Tj
+/F1 9 Tf 0 -14 Td (  35/40, absence flagged 1/40, grounded bias flag 29/40,) Tj
+/F1 9 Tf 0 -14 Td (  counterfactual computed 33/40, inversion hypothesis 28/40,) Tj
+/F1 9 Tf 0 -14 Td (  sceptic objection left unaddressed in warnings 14/40.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Raw headline quality \(what the language sense had to work with\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (The `new_idea` headlines remain the weak surface. Of 26 done:) Tj
+/F1 9 Tf 0 -14 Td (7 were the `water -> drink` book arrow with task nouns swapped) Tj
+/F1 9 Tf 0 -14 Td (in, 4 were "make '<proper noun>' the visible proof of ...") Tj
+/F1 9 Tf 0 -14 Td (\(moelfre/village, flygirls/song, ipiranga/train, dialect/member\),) Tj
+/F1 9 Tf 0 -14 Td (3 calendar-queue, and several others were hypothesis frames) Tj
+/F1 9 Tf 0 -14 Td (naming associations rather than a mechanism. Genuinely usable) Tj
+/F1 9 Tf 0 -14 Td (seeds existed -- recall-prompt closers \(tasks 4, 5, 14\), the) Tj
+/F1 9 Tf 0 -14 Td (fixed hostel hour \(18\), the named fixed-price bundle \(19\),) Tj
+/F1 9 Tf 0 -14 Td (borrow-idle-capacity \(2, 3, 29\) -- but in most tasks the mind) Tj
+/F1 9 Tf 0 -14 Td (answer's quality came from the agent evaluating and largely) Tj
+/F1 9 Tf 0 -14 Td (replacing the skeleton, keeping only a direction \(need, wall,) Tj
+/F1 9 Tf 0 -14 Td (activated words, sceptic objection\). Task 32 \(coins\) is the) Tj
+/F1 9 Tf 0 -14 Td (limiting case: skeletons and memory were unusable, the answer is) Tj
+/F1 9 Tf 0 -14 Td (pure language-sense knowledge, and it tied. This run therefore) Tj
+/F1 9 Tf 0 -14 Td (measures the seeding effect of `inner_state` on a strong calling) Tj
+/F1 9 Tf 0 -14 Td (LLM, not the standalone quality of `new_idea`.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Artifacts) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (`eval/mind-stage5.json` \(live outputs + Hinglish retries\),) Tj
+/F1 9 Tf 0 -14 Td (`eval/mind-stage5-aborted-cc2df23.json`,) Tj
+/F1 9 Tf 0 -14 Td (`eval/answers-stage5-alone-1.json`,) Tj
+/F1 9 Tf 0 -14 Td (`eval/answers-stage5-mind-1.json`, `eval/pairs-stage5.json`,) Tj
+/F1 9 Tf 0 -14 Td (`eval/key-stage5.json`, `eval/ratings-stage5.json`,) Tj
+/F1 9 Tf 0 -14 Td (`eval/score-stage5.json`, `eval/stage5-secondary.json`,) Tj
+/F1 9 Tf 0 -14 Td (`eval/stage5-evidence-notes.json`, stage5 row in) Tj
+/F1 9 Tf 0 -14 Td (`eval/README.md`. Committed on `night3/b-eval5`, not pushed,) Tj
+/F1 9 Tf 0 -14 Td (not merged. The stage5 tasks are now unsealed and spent; any) Tj
+/F1 9 Tf 0 -14 Td (future tuning informed by them needs a stage6.) Tj
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 9 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000128 00000 n 
+0000000196 00000 n 
+0000000269 00000 n 
+0000004189 00000 n 
+0000004325 00000 n 
+0000008016 00000 n 
+0000008152 00000 n 
+0000011230 00000 n 
+trailer
+<< /Size 11 /Root 1 0 R >>
+startxref
+11367
+%%EOF

@@ -1,0 +1,185 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >>
+endobj
+5 0 obj
+<< /Length 3992 >>
+stream
+BT 48 792 Td
+/F2 11 Tf 0 -14 Td (Night cycle 3C -- language grounding, dashboard/latency defects) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Date: 2026-12-26. Scope: `api.py`, `dashboard.py`, `senses.py`) Tj
+/F1 9 Tf 0 -14 Td (\(+ `test_grounding_api.py`\). Nothing template-based: every new) Tj
+/F1 9 Tf 0 -14 Td (string is composed from that moment's gate reasons, chain,) Tj
+/F1 9 Tf 0 -14 Td (method, evidence tag, or measured counts.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Research \(verified\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- **Symbol grounding** -- Harnad, S. \(1990\). The symbol grounding) Tj
+/F1 9 Tf 0 -14 Td (  problem. *Physica D*, 42, 335-346. Meaning must be intrinsic,) Tj
+/F1 9 Tf 0 -14 Td (  not parasitic on other symbols; elementary symbols ground) Tj
+/F1 9 Tf 0 -14 Td (  bottom-up in non-symbolic \(iconic/categorical\) representations.) Tj
+/F1 9 Tf 0 -14 Td (  https://web-archive.southampton.ac.uk/cogprints.org/3106/01/sgproblem1.html) Tj
+/F1 9 Tf 0 -14 Td (  JagMind translation: a chain word is only as grounded as its) Tj
+/F1 9 Tf 0 -14 Td (  lived episodes or book support. The API now reports that per) Tj
+/F1 9 Tf 0 -14 Td (  word \(`grounding.words[].grounded_in`: lived / book / none,) Tj
+/F1 9 Tf 0 -14 Td (  with lived_support, support, visits, connections, source\) and) Tj
+/F1 9 Tf 0 -14 Td (  in aggregate \(`lived_words`, `book_only_words`,) Tj
+/F1 9 Tf 0 -14 Td (  `unknown_words`, `lived_share`, `grounded_share`\), instead of) Tj
+/F1 9 Tf 0 -14 Td (  presenting graph telemetry as thought.) Tj
+/F1 9 Tf 0 -14 Td (- **Source monitoring** -- Johnson, M. K., Hashtroudi, S., &) Tj
+/F1 9 Tf 0 -14 Td (  Lindsay, D. S. \(1993\). Source monitoring. *Psychological) Tj
+/F1 9 Tf 0 -14 Td (  Bulletin*, 114\(1\), 3-28. https://doi.org/10.1037/0033-2909.114.1.3) Tj
+/F1 9 Tf 0 -14 Td (  Origin \(perceived vs imagined vs told\) is attributed from the) Tj
+/F1 9 Tf 0 -14 Td (  qualities of the record, and misattribution is the classic) Tj
+/F1 9 Tf 0 -14 Td (  failure. JagMind translation: every own/imagine/think payload) Tj
+/F1 9 Tf 0 -14 Td (  carries `source_monitoring` \(origin simulated / person_model /) Tj
+/F1 9 Tf 0 -14 Td (  recalled_lived / book_only / ungrounded, `lived` boolean,) Tj
+/F1 9 Tf 0 -14 Td (  evidence tag, method, form, emitted\), derived from the actual) Tj
+/F1 9 Tf 0 -14 Td (  simulation/person-model records, evidence prefix and grounding) Tj
+/F1 9 Tf 0 -14 Td (  mix -- a simulated scene can no longer read as lived memory,) Tj
+/F1 9 Tf 0 -14 Td (  and book-only chains say so.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Defects fixed) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (1. **Three different totals.** `/status` counted all node rows) Tj
+/F1 9 Tf 0 -14 Td (   and `edges//2`; `/graph` unfiltered `a<b` edges;) Tj
+/F1 9 Tf 0 -14 Td (   `/graph/full` filler-filtered vocabulary only. Local corpus) Tj
+/F1 9 Tf 0 -14 Td (   DB: 71887/220751 vs 71855/220686 vs 71855/220668. Now one) Tj
+/F1 9 Tf 0 -14 Td (   canonical snapshot \(filtered vocabulary, both edge ends in) Tj
+/F1 9 Tf 0 -14 Td (   it\) in `api.canonical_counts\(\)`, cached 60 s) Tj
+/F1 9 Tf 0 -14 Td (   stale-while-revalidate \(the edge join costs ~1.6 s at corpus) Tj
+/F1 9 Tf 0 -14 Td (   scale; no poll pays it, warm thread prebuilds\). `/status`,) Tj
+/F1 9 Tf 0 -14 Td (   `/graph`, `/graph/full` all carry the same `total_*`;) Tj
+/F1 9 Tf 0 -14 Td (   `drawn_nodes/drawn_edges` report what a payload actually) Tj
+/F1 9 Tf 0 -14 Td (   contains; raw row counts ride labelled `raw_*`. Dashboard) Tj
+/F1 9 Tf 0 -14 Td (   stat cards and the globe now agree; "spheres drawn" reads) Tj
+/F1 9 Tf 0 -14 Td (   `drawn_*`, growth text names the canonical totals.) Tj
+/F1 9 Tf 0 -14 Td (2. **Silent gate-failed telemetry emitted.** Reproduced locally:) Tj
+/F1 9 Tf 0 -14 Td (   `/imagine?seed=river` and `/think` returned `silent: true`,) Tj
+/F1 9 Tf 0 -14 Td (   gate `ungrounded evidence`, `silent_reason: null`, full) Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 4074 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (   neighbour-count telemetry as the thought, `idea == thought`.) Tj
+/F1 9 Tf 0 -14 Td (   The door \(`api._surface`\) now enforces: `emitted` only when) Tj
+/F1 9 Tf 0 -14 Td (   non-silent and gate-ok; silent always carries a reason) Tj
+/F1 9 Tf 0 -14 Td (   composed from the gate's own reasons and chain; telemetry-) Tj
+/F1 9 Tf 0 -14 Td (   shaped text \(>=2 neighbour/support/visits/coherence markers\)) Tj
+/F1 9 Tf 0 -14 Td (   is withheld keyless \(`withheld: {chars, telemetry, reasons}`,) Tj
+/F1 9 Tf 0 -14 Td (   owner-only `withheld_thought`\); `idea` is a distinct) Tj
+/F1 9 Tf 0 -14 Td (   consequence or empty with `idea_status` saying why. Dashboard) Tj
+/F1 9 Tf 0 -14 Td (   `act\(\)` shows the silent reason instead of the withheld text.) Tj
+/F1 9 Tf 0 -14 Td (3. **`simulation`/`person_model` null.** Always present records) Tj
+/F1 9 Tf 0 -14 Td (   now: the real record when the tick attached one, otherwise) Tj
+/F1 9 Tf 0 -14 Td (   an explicit absence \(`label: "none"`, empty fragments/wants/) Tj
+/F1 9 Tf 0 -14 Td (   beliefs, reason naming the method that attached nothing\).) Tj
+/F1 9 Tf 0 -14 Td (4. **Activation record silently dropped.** `_record_activation`) Tj
+/F1 9 Tf 0 -14 Td (   indexed `idea_skeletons[0]`; an empty slate raised and the) Tj
+/F1 9 Tf 0 -14 Td (   whole update was swallowed -- the audit's empty task/idea) Tj
+/F1 9 Tf 0 -14 Td (   after a completed task. Fixed; keyless `/activation` now) Tj
+/F1 9 Tf 0 -14 Td (   also redacts `agent` \(wave needs only seq/ts/words\) and) Tj
+/F1 9 Tf 0 -14 Td (   lists `redacted` fields. Owner sees the full record.) Tj
+/F1 9 Tf 0 -14 Td (5. **Public graph internals.** Keyless `/graph` nodes are) Tj
+/F1 9 Tf 0 -14 Td (   name/field/visits/connections only \(created/last_used/) Tj
+/F1 9 Tf 0 -14 Td (   support/lived_support/source are owner-only; dashboard never) Tj
+/F1 9 Tf 0 -14 Td (   read them\). `/graph/full` names/visits/lived/degree stay) Tj
+/F1 9 Tf 0 -14 Td (   public -- the globe is built from them and they are) Tj
+/F1 9 Tf 0 -14 Td (   vocabulary, not memory. Separate owner/public cache keys so) Tj
+/F1 9 Tf 0 -14 Td (   a redacted pack can never serve the owner or vice versa.) Tj
+/F1 9 Tf 0 -14 Td (6. **Sense word-list mismatch.** `learned_words` kept) Tj
+/F1 9 Tf 0 -14 Td (   duplicates and truncated silently at 15. Now deduped with) Tj
+/F1 9 Tf 0 -14 Td (   `learned_words_total` + `learned_words_truncated`, plus) Tj
+/F1 9 Tf 0 -14 Td (   `words` \(all sensed words\), `chain`, `items_total`. Items) Tj
+/F1 9 Tf 0 -14 Td (   capped at 6; Hacker News item fetches concurrent \(was 7) Tj
+/F1 9 Tf 0 -14 Td (   sequential round trips\); fetch timeout 8 s -> 6 s.) Tj
+/F1 9 Tf 0 -14 Td (7. **Latency caps/cache.** `/think` steps capped 50 -> 12 with) Tj
+/F1 9 Tf 0 -14 Td (   `steps_requested/steps_capped` reported; imagine seed capped) Tj
+/F1 9 Tf 0 -14 Td (   at 200 chars; `/graph` limit capped 3000 -> 1000; canonical) Tj
+/F1 9 Tf 0 -14 Td (   counts SWR-cached; status/graph packs already pre-gzipped.) Tj
+/F1 9 Tf 0 -14 Td (   Profile \(local, corpus DB, 5 own-thought\): candidates 3.1 s) Tj
+/F1 9 Tf 0 -14 Td (   of 5.1 s total, store `_cached_read`/sqlite execute ~2.4 s --) Tj
+/F1 9 Tf 0 -14 Td (   the remaining cost is mind/generation, outside this scope.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Local probe numbers \(corpus DB copy, TestClient, median of 5\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (| route | median ms | notes |) Tj
+/F1 9 Tf 0 -14 Td (|---|---:|---|) Tj
+/F1 9 Tf 0 -14 Td (| `/status` | 4 | first 943 \(canonical build\), then cached |) Tj
+/F1 9 Tf 0 -14 Td (| `/own-thought` | 206 | payload 2.1 KB with grounding |) Tj
+/F1 9 Tf 0 -14 Td (| `/imagine?seed=river` | 299 | |) Tj
+/F1 9 Tf 0 -14 Td (| `/think?seed=river` | 339 | |) Tj
+/F1 9 Tf 0 -14 Td (| `/graph?limit=1` | 5 | |) Tj
+/F1 9 Tf 0 -14 Td (| `/graph/full` | 34 | first 2641 \(build+gzip\), then cached |) Tj
+/F1 9 Tf 0 -14 Td (| `/activation` | 4 | |) Tj
+/F1 9 Tf 0 -14 Td (| `/dashboard` | 8 | JS `node --check` clean |) Tj
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 1429 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Counts after fix: status = graph = graph/full =) Tj
+/F1 9 Tf 0 -14 Td (**71855 nodes / 220666 edges** \(drawn 71855 / 220669 -- the) Tj
+/F1 9 Tf 0 -14 Td (graph pack was built moments before three probe thoughts added) Tj
+/F1 9 Tf 0 -14 Td (links; drawn is labelled separately for exactly this reason\).) Tj
+/F1 9 Tf 0 -14 Td (Live audit comparison: own-thought 5986 ms, task median) Tj
+/F1 9 Tf 0 -14 Td (3922 ms on the free tier; local medians are ~10-20x lower, so) Tj
+/F1 9 Tf 0 -14 Td (the live cost is mostly tier CPU + candidate generation, not) Tj
+/F1 9 Tf 0 -14 Td (the API door. Task route itself currently errors locally with) Tj
+/F1 9 Tf 0 -14 Td (`name 'is_structure_rel' is not defined` \(deep_mind/task_engine,) Tj
+/F1 9 Tf 0 -14 Td (outside this scope -- flagged, not touched\).) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Tests) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (`test_grounding_api.py` \(fastapi+httpx\): canonical counts agree) Tj
+/F1 9 Tf 0 -14 Td (across the three routes, keyless/owner graph fields, silent) Tj
+/F1 9 Tf 0 -14 Td (telemetry withheld keyless and present for owner, emitted) Tj
+/F1 9 Tf 0 -14 Td (imagine idea ? thought with simulated origin, think cap,) Tj
+/F1 9 Tf 0 -14 Td (activation redaction + empty-slate record, sense lists match) Tj
+/F1 9 Tf 0 -14 Td (counts \(23 learned, truncated flag true\). All pass.) Tj
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 9 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000128 00000 n 
+0000000196 00000 n 
+0000000269 00000 n 
+0000004313 00000 n 
+0000004449 00000 n 
+0000008575 00000 n 
+0000008711 00000 n 
+0000010192 00000 n 
+trailer
+<< /Size 11 /Root 1 0 R >>
+startxref
+10329
+%%EOF

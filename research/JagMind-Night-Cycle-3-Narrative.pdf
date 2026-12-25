@@ -1,0 +1,257 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R 12 0 R] /Count 4 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >>
+endobj
+5 0 obj
+<< /Length 3851 >>
+stream
+BT 48 792 Td
+/F2 11 Tf 0 -14 Td (Night cycle 3A -- Narrative identity + play/exploration) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Branch `night3/a-narrative`, base `3e738d0`. Files touched only:) Tj
+/F1 9 Tf 0 -14 Td (`mind.py`, `generation.py`, `homeostasis.py`, this document, and) Tj
+/F1 9 Tf 0 -14 Td (`test_night3_narrative.py`. Nothing template-based: no fixed frame) Tj
+/F1 9 Tf 0 -14 Td (with nouns swapped in anywhere in the new surfaces -- headings are a) Tj
+/F1 9 Tf 0 -14 Td (cluster's own recurring words, story lines are verbatim stored) Tj
+/F1 9 Tf 0 -14 Td (episodes, claims are counts over named episode ids, and play) Tj
+/F1 9 Tf 0 -14 Td (chooses by measured novelty/rarity/uncertainty at each step.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Research \(verified sources\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Narrative identity and life-story coherence) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- McAdams & McLean \(2013\), "Narrative Identity", *Current) Tj
+/F1 9 Tf 0 -14 Td (  Directions in Psychological Science* 22\(3\), 233-238. Narrative) Tj
+/F1 9 Tf 0 -14 Td (  identity is "a person's internalized and evolving life story,) Tj
+/F1 9 Tf 0 -14 Td (  integrating the reconstructed past and imagined future to) Tj
+/F1 9 Tf 0 -14 Td (  provide life with some degree of unity and purpose.") Tj
+/F1 9 Tf 0 -14 Td (  https://www.psychologicalscience.org/journals/current-directions/0963721413475622/) Tj
+/F1 9 Tf 0 -14 Td (  \(DOI 10.1177/0963721413475622\)) Tj
+/F1 9 Tf 0 -14 Td (- Habermas & Bluck \(2000\), "Getting a life: The emergence of the) Tj
+/F1 9 Tf 0 -14 Td (  life story in adolescence", *Psychological Bulletin* 126\(5\),) Tj
+/F1 9 Tf 0 -14 Td (  748-769. Life narratives and autobiographical reasoning are) Tj
+/F1 9 Tf 0 -14 Td (  delineated by four types of global coherence: temporal,) Tj
+/F1 9 Tf 0 -14 Td (  biographical, causal, and thematic.) Tj
+/F1 9 Tf 0 -14 Td (  https://pubmed.ncbi.nlm.nih.gov/10989622/) Tj
+/F1 9 Tf 0 -14 Td (  \(DOI 10.1037/0033-2909.126.5.748\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Design consequence: identity is not a trait list asserted about) Tj
+/F1 9 Tf 0 -14 Td (the mind; it is an organisation of its actual episodes over time.) Tj
+/F1 9 Tf 0 -14 Td (So the surface composes chapters from episode clusters, scores) Tj
+/F1 9 Tf 0 -14 Td (turning points from measured change, reports the coherence) Tj
+/F1 9 Tf 0 -14 Td (dimensions this store can honestly score \(thematic overlap,) Tj
+/F1 9 Tf 0 -14 Td (causal linkage as shared-vocabulary succession, temporal order\),) Tj
+/F1 9 Tf 0 -14 Td (and refuses identity claims that episode provenance cannot carry.) Tj
+/F1 9 Tf 0 -14 Td (Biographical/cultural-script coherence is deliberately *not*) Tj
+/F1 9 Tf 0 -14 Td (claimed: this mind has no cultural life script to fit, and) Tj
+/F1 9 Tf 0 -14 Td (inventing one would be exactly the ungrounded narration the) Tj
+/F1 9 Tf 0 -14 Td (mechanism exists to prevent.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Play, exploration, intrinsic motivation) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- Schulz & Bonawitz \(2007\), "Serious fun: Preschoolers engage in) Tj
+/F1 9 Tf 0 -14 Td (  more exploratory play when evidence is confounded",) Tj
+/F1 9 Tf 0 -14 Td (  *Developmental Psychology* 43\(4\), 1045-1050. Preschoolers) Tj
+/F1 9 Tf 0 -14 Td (  distinguish confounded from unconfounded evidence, preferentially) Tj
+/F1 9 Tf 0 -14 Td (  explore the confounded toy over a novel one, and spontaneously) Tj
+/F1 9 Tf 0 -14 Td (  disambiguate the variables in free play -- exploration follows) Tj
+/F1 9 Tf 0 -14 Td (  the quality of the evidence, not novelty alone.) Tj
+/F1 9 Tf 0 -14 Td (  https://psycnet.apa.org/doi/10.1037/0012-1649.43.4.1045) Tj
+/F1 9 Tf 0 -14 Td (- Bonawitz, Shafto, Gweon, Goodman, Spelke & Schulz \(2011\), "The) Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 4114 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (  double-edged sword of pedagogy", *Cognition* 120\(3\), 322-330.) Tj
+/F1 9 Tf 0 -14 Td (  Direct instruction promotes efficient learning of the taught) Tj
+/F1 9 Tf 0 -14 Td (  function but children then explore less and discover fewer of) Tj
+/F1 9 Tf 0 -14 Td (  the toy's other functions: directed paths discover less.) Tj
+/F1 9 Tf 0 -14 Td (  https://pubmed.ncbi.nlm.nih.gov/21216395/) Tj
+/F1 9 Tf 0 -14 Td (  \(open copy: https://pmc.ncbi.nlm.nih.gov/articles/PMC3369499/\)) Tj
+/F1 9 Tf 0 -14 Td (- Intrinsic motivation / curiosity: intrinsic motivation is the) Tj
+/F1 9 Tf 0 -14 Td (  spontaneous tendency "to seek out novelty and challenges, to) Tj
+/F1 9 Tf 0 -14 Td (  extend and exercise one's capacity, to explore, and to learn") Tj
+/F1 9 Tf 0 -14 Td (  \(Ryan & Deci, quoted in Di Domenico & Ryan 2017\); Loewenstein's) Tj
+/F1 9 Tf 0 -14 Td (  \(1994\) information-gap hypothesis: curiosity arises from a) Tj
+/F1 9 Tf 0 -14 Td (  perceived gap between what one knows and wants to know, and) Tj
+/F1 9 Tf 0 -14 Td (  closing it is itself rewarding.) Tj
+/F1 9 Tf 0 -14 Td (  https://pmc.ncbi.nlm.nih.gov/articles/PMC5364176/) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Design consequence: play is undirected \(no seed/goal pressure,) Tj
+/F1 9 Tf 0 -14 Td (Bonawitz\), is drawn to unresolved material -- predictor) Tj
+/F1 9 Tf 0 -14 Td (uncertainty as the confounded-evidence signal -- as well as to) Tj
+/F1 9 Tf 0 -14 Td (novelty \(Schulz & Bonawitz\), carries no emit requirement, and is) Tj
+/F1 9 Tf 0 -14 Td (paid only in intrinsic reward proportional to novelty actually) Tj
+/F1 9 Tf 0 -14 Td (met. A discovery opens a measured information gap in the existing) Tj
+/F1 9 Tf 0 -14 Td (curiosity system \(Loewenstein\), which lowers `seek` until sensed) Tj
+/F1 9 Tf 0 -14 Td (evidence closes it; play itself does not pay `seek`, so reward) Tj
+/F1 9 Tf 0 -14 Td (cannot be farmed by revisiting the familiar.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Mechanism) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Life story \(`generation.compose_life_story`, `Mind.life_story`\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- Input: stored episodes in recorded ts/id order. Request/ask) Tj
+/F1 9 Tf 0 -14 Td (  episodes \(`agent-task`, `agent-ask`\) are the asker's words, not) Tj
+/F1 9 Tf 0 -14 Td (  this mind's life: excluded, with the excluded count named.) Tj
+/F1 9 Tf 0 -14 Td (- Turning-point score per episode, from measured change only:) Tj
+/F1 9 Tf 0 -14 Td (  `0.55·lexical surprise` \(1 ? max Jaccard against the prior 12) Tj
+/F1 9 Tf 0 -14 Td (  episodes\) `+ 0.25·need-emotion change` \(the emotion recorded) Tj
+/F1 9 Tf 0 -14 Td (  with the episode vs its predecessor\) `+ 0.10·source change) Tj
+/F1 9 Tf 0 -14 Td (  + 0.10·person change`. Components are returned per point.) Tj
+/F1 9 Tf 0 -14 Td (- Chapters: sequential clustering -- a break where turning score) Tj
+/F1 9 Tf 0 -14 Td (  >= 0.62, or where vocabulary overlap with the running chapter is) Tj
+/F1 9 Tf 0 -14 Td (  < 0.08 with turning >= 0.45. Headings are the cluster's own) Tj
+/F1 9 Tf 0 -14 Td (  recurring words; each chapter lists episode ids, verbatim) Tj
+/F1 9 Tf 0 -14 Td (  episodes, sources, people, emotion counts, and its strongest) Tj
+/F1 9 Tf 0 -14 Td (  turning point \(>= 0.62\) if any.) Tj
+/F1 9 Tf 0 -14 Td (- Identity claims only with provenance: a theme word recurring in) Tj
+/F1 9 Tf 0 -14 Td (  >= 3 episodes across >= 2 chapters or sources; a person or) Tj
+/F1 9 Tf 0 -14 Td (  need-emotion in >= 3 episodes \(a need-emotion recorded on > 80%) Tj
+/F1 9 Tf 0 -14 Td (  of episodes is a tagging constant, not a claim\). Every claim) Tj
+/F1 9 Tf 0 -14 Td (  lists its supporting episode ids. No claim, no trait language,) Tj
+/F1 9 Tf 0 -14 Td (  below threshold -- thin lives return `low_confidence`.) Tj
+/F1 9 Tf 0 -14 Td (- Contradictions are named, never smoothed: \(a\) shared vocabulary) Tj
+/F1 9 Tf 0 -14 Td (  affirmed in one episode and negated in another; \(b\) one theme) Tj
+/F1 9 Tf 0 -14 Td (  word lived under opposed need-emotions \(e.g. curiosity vs) Tj
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 3974 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (  caution\). Both sides' episode ids and texts are returned.) Tj
+/F1 9 Tf 0 -14 Td (- Coherence measured, not asserted: thematic = mean within-chapter) Tj
+/F1 9 Tf 0 -14 Td (  vocabulary overlap; causal linkage = share of episodes sharing) Tj
+/F1 9 Tf 0 -14 Td (  a word with their predecessor; temporal = recorded order.) Tj
+/F1 9 Tf 0 -14 Td (- Every `story_lines` entry is a verbatim stored episode text.) Tj
+/F1 9 Tf 0 -14 Td (  Nothing narrated was not lived.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Note: an owner-gated `/life-story` route already exists in) Tj
+/F1 9 Tf 0 -14 Td (`api.py` \(outside this branch's allowed files\) returning a flat) Tj
+/F1 9 Tf 0 -14 Td (episode list; `Mind.life_story\(\)` is the composed surface a) Tj
+/F1 9 Tf 0 -14 Td (future wiring can point that route at. Not changed here.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Play \(`Mind.play_tick`, `Homeostasis.exploration_reward`\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- `play_tick\(steps, seed=None\)`: undirected walk over real graph) Tj
+/F1 9 Tf 0 -14 Td (  neighbours. Next-node score = `0.45·node novelty) Tj
+/F1 9 Tf 0 -14 Td (  + 0.35/\(1+visits\) + 0.30·predictor uncertainty`, minus penalties) Tj
+/F1 9 Tf 0 -14 Td (  for nodes already played with this session \(0.9\) or ever \(0.45\),) Tj
+/F1 9 Tf 0 -14 Td (  plus small rng noise. Dead ends jump to a least-visited random) Tj
+/F1 9 Tf 0 -14 Td (  node, recorded as a jump \(`from: None`\), never as a fake link.) Tj
+/F1 9 Tf 0 -14 Td (- No emit pressure: nothing is emitted, no thought or episode is) Tj
+/F1 9 Tf 0 -14 Td (  saved. Writes are node visits, persisted play-visited set) Tj
+/F1 9 Tf 0 -14 Td (  \(capped\), the intrinsic reward, and curiosity gaps.) Tj
+/F1 9 Tf 0 -14 Td (- Intrinsic reward \(`homeostasis.exploration_reward`\):) Tj
+/F1 9 Tf 0 -14 Td (  `novel_share · \(0.45 + 0.55·mean uncertainty\)`, paid into `play`) Tj
+/F1 9 Tf 0 -14 Td (  \(and a little `calm`\) through the existing diminishing-returns) Tj
+/F1 9 Tf 0 -14 Td (  `adjust`; before/after values returned for audit.) Tj
+/F1 9 Tf 0 -14 Td (- Discoveries \(novel node with uncertainty >= 0.5 or novelty >= 0.7,) Tj
+/F1 9 Tf 0 -14 Td (  max 2/session\) open curiosity questions through the existing) Tj
+/F1 9 Tf 0 -14 Td (  `_open_question`, so they rank by information gain and lower) Tj
+/F1 9 Tf 0 -14 Td (  `seek` until verified by sensed evidence.) Tj
+/F1 9 Tf 0 -14 Td (- In-loop integration: an `imagine` tick with no directed) Tj
+/F1 9 Tf 0 -14 Td (  seed/goal first plays 3 steps \(`PLAY` phase, additive `play`) Tj
+/F1 9 Tf 0 -14 Td (  field in the tick return\); discoveries seed the thought that) Tj
+/F1 9 Tf 0 -14 Td (  follows, so play changes what is thought next. `status\(\)` gains) Tj
+/F1 9 Tf 0 -14 Td (  an additive `play` summary.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Proof \(`test_night3_narrative.py`, all passing\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Life story on 12 lived episodes + 1 ask episode:) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- 4 chapters partitioning the 12 lived episode ids exactly once,) Tj
+/F1 9 Tf 0 -14 Td (  in order: `[1,2,3] [4,5,6] [7,8,9] [10,11,12]`, headings from) Tj
+/F1 9 Tf 0 -14 Td (  each cluster's own words \(e.g. `crops · farmers · fields ·) Tj
+/F1 9 Tf 0 -14 Td (  helps · rain`\); the ask episode excluded and counted.) Tj
+/F1 9 Tf 0 -14 Td (- Every story line byte-identical to its stored episode text --) Tj
+/F1 9 Tf 0 -14 Td (  zero invented events \(asserted per line\).) Tj
+/F1 9 Tf 0 -14 Td (- 6 identity claims, each with >= 3 supporting episode ids, theme) Tj
+/F1 9 Tf 0 -14 Td (  subjects verified present in every cited episode's text.) Tj
+/F1 9 Tf 0 -14 Td (- 2 negation contradictions named \(episodes 4/6 and 5/6 over) Tj
+/F1 9 Tf 0 -14 Td (  `children · music`\); 5 turning points >= 0.62 with components;) Tj
+/F1 9 Tf 0 -14 Td (  coherence thematic 0.179, causal linkage 0.818.) Tj
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 9 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+11 0 obj
+<< /Length 1995 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (- Empty life -> `low_confidence`, no chapters/claims; single) Tj
+/F1 9 Tf 0 -14 Td (  episode -> no identity claims.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Play vs no-play, matched 12-step budget, identical builds:) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- Play path distinct nodes **11/12**, novel nodes **11**;) Tj
+/F1 9 Tf 0 -14 Td (  greedy strongest-link \(no-play\) walk distinct **4/12**) Tj
+/F1 9 Tf 0 -14 Td (  \(`rain->helps->crops->grow->crops->grow...`\).) Tj
+/F1 9 Tf 0 -14 Td (- Play emitted nothing and saved no thought/episode \(counts) Tj
+/F1 9 Tf 0 -14 Td (  asserted unchanged\); intrinsic reward 0.747, `play` need rose;) Tj
+/F1 9 Tf 0 -14 Td (  2 discoveries opened curiosity gaps; a second session from the) Tj
+/F1 9 Tf 0 -14 Td (  same seed found fewer novel nodes \(10 < 11\) as familiarity grew.) Tj
+/F1 9 Tf 0 -14 Td (- In-loop: 4 of 8 ticks with `play` need pressed ran the `PLAY`) Tj
+/F1 9 Tf 0 -14 Td (  phase and logged sessions; `status\(\)["play"]` reports them.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Honest limits) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- Episode emotion tags in practice sit at `curiosity` for long) Tj
+/F1 9 Tf 0 -14 Td (  stretches \(top-deficit tagging\), so need-emotion change rarely) Tj
+/F1 9 Tf 0 -14 Td (  fires as a turning component today; it is measured and reported) Tj
+/F1 9 Tf 0 -14 Td (  as-is rather than synthesised. The >80% guard keeps that) Tj
+/F1 9 Tf 0 -14 Td (  constant out of identity claims.) Tj
+/F1 9 Tf 0 -14 Td (- Lexical surprise is a proxy for prediction surprise at episode) Tj
+/F1 9 Tf 0 -14 Td (  granularity; per-episode surprise is not stored, and inventing) Tj
+/F1 9 Tf 0 -14 Td (  it retrospectively would break grounding.) Tj
+/F1 9 Tf 0 -14 Td (- Predictor uncertainty stands in for confounded evidence; it is) Tj
+/F1 9 Tf 0 -14 Td (  the closest measured signal in this store, not a causal) Tj
+/F1 9 Tf 0 -14 Td (  confound detector.) Tj
+ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 11 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+xref
+0 13
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000135 00000 n 
+0000000203 00000 n 
+0000000276 00000 n 
+0000004179 00000 n 
+0000004315 00000 n 
+0000008481 00000 n 
+0000008617 00000 n 
+0000012643 00000 n 
+0000012780 00000 n 
+0000014828 00000 n 
+trailer
+<< /Size 13 /Root 1 0 R >>
+startxref
+14966
+%%EOF
