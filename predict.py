@@ -110,6 +110,17 @@ class Predictor:
             return []
         return [(r[0], round(r[1] / total, 3)) for r in rows]
 
+    def uncertainty(self, word):
+        """Per-word prediction uncertainty in [0,1]: how little
+        the learned transitions concentrate on one continuation.
+        No transitions at all = fully uncertain; one dominant
+        continuation = near certain. Read-only (no predictions
+        row written, unlike surprise())."""
+        nxt = self.predict_next(word, 5)
+        if not nxt:
+            return 1.0
+        return round(max(0.0, min(1.0, 1.0 - nxt[0][1])), 4)
+
     def expected_words(self, context_words, k=12):
         scores = {}
         for w in context_words[-4:]:

@@ -4639,4 +4639,15 @@ assert "servings" not in _hexpr and "107" not in _hexpr, _hexpr
 assert "frustration" in _hexpr, _hexpr
 print("feelings naming OK:", _hexpr)
 
+# --- workspace prediction_error is per-slot, not a copied global ---
+_bm2 = Mind(Store(tempfile.mktemp(suffix=".db"))); _bm2.offline = True
+for _ in range(20):
+    _bm2.predictor.learn_sequence(["care", "people"], weight=1.0)
+_bids = _bm2._bids([])
+_pes = {b["need"]: b["prediction_error"] for b in _bids}
+assert len(set(_pes.values())) > 1, _pes
+assert _pes["care"] < _pes["rage"], _pes  # learned vs unlearned need
+assert all("prediction_error_global" in b for b in _bids)
+print("per-slot prediction_error OK", _pes)
+
 print("ALL OK")

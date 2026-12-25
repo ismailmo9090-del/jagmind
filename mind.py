@@ -593,8 +593,17 @@ class Mind:
         bids=[]
         for a in acts:
             need=need_of[a]
+            # per-slot prediction error, not the global level
+            # copied into every slot: half the mind-wide recent
+            # surprise, half how uncertain the predictor is
+            # about this bid's own need (learned transitions
+            # out of the need word). Slots genuinely differ.
+            _pe=round(.5*self.surprise_level
+                      +.5*self.predictor.uncertainty(need),4)
             b={"name":a,"need":need,
-               "prediction_error":self.surprise_level,
+               "prediction_error":_pe,
+               "prediction_error_global":round(
+                   self.surprise_level,4),
                "goal_relevance":min(1,d.get(need,0)*3+(.2 if need==top else 0)),
                "emotional_intensity":min(1,d.get(need,0)*3),
                "novelty":min(1,d.get(need,0)*2+self.rng.uniform(0,.25)),
