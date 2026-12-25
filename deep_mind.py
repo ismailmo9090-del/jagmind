@@ -1029,9 +1029,14 @@ def rel_source(r):
     ("request-relation" -- specific, but the mind never lived
     it), or book ingest ("book-relation")."""
     ev = str(r.get("evidence") or "")
+    if ev.startswith("inferred:isa:"):
+        # isa-inherited row: tier is the underlying row's tier,
+        # the inference itself is labelled on the row
+        ev = ev[len("inferred:isa:"):]
     if ev.startswith("request:"):
         return "request-relation"
-    return "book-relation" if _is_book_rel(r) else "relation"
+    return "book-relation" if _is_book_rel(
+        {**r, "evidence": ev}) else "relation"
 
 _REL_TIER = {"relation": 0, "request-relation": 1,
              "book-relation": 2}

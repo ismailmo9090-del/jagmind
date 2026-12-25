@@ -4068,6 +4068,7 @@ def ask_question(mind, question):
     if lang != "english":
         msg = unsupported_language_message(lang)
         return {"mind_says": msg, "status": "low_confidence",
+                "confidence": 0.0,
                 "low_confidence_reason": msg, "language": lang,
                 "question_word": qword,
                 "chain": [], "sentence_chain": [], "focus": None,
@@ -4088,6 +4089,7 @@ def ask_question(mind, question):
         msg = ("low_confidence: no content word to focus on in "
                "that question; ask it with the thing itself named")
         return {"mind_says": msg, "status": "low_confidence",
+                "confidence": 0.0,
                 "low_confidence_reason": msg, "language": "english",
                 "question_word": qword,
                 "chain": [], "sentence_chain": [], "focus": None,
@@ -4384,6 +4386,105 @@ def ask_question(mind, question):
                 _edge_nb_cache[name] = set()
         return _edge_nb_cache[name]
 
+    # ---- isa inheritance ----------------------------------
+    # A class inherits its instances' inheritable rows, and an
+    # instance inherits its class's, discounted and labelled
+    # inferred:isa -- never dressed as a held row. Earth isa
+    # planet + earth has gravity => planet has gravity
+    # (inferred, weight x0.55 from one instance, more when
+    # several instances agree), so a planets/orbit ask can
+    # reach the gravity mechanism directly instead of only
+    # through a related-company detour. Downward: jupiter isa
+    # planet inherits planet's rows at x0.7. Only composition/
+    # capability rows inherit (has/has-part/capable/property/
+    # requires); wants, locations and vague company do not
+    # transfer across a class boundary. Hub classes with many
+    # instances are not generalised from (a sample of 12
+    # children of "thing" proves nothing about thing).
+    _INHERIT = {"has", "has-part", "capable", "property",
+                "requires"}
+    _inferred_cache = {}
+
+    def typed_inferred(name, _depth=0):
+        _key = (name, _depth)
+        if _key in _inferred_cache:
+            return _inferred_cache[_key]
+        rows = list(typed_of(name))
+        have = {(r["a"], r["rel"], r["b"]) for r in rows}
+        children = [r["a"] for r in rows
+                    if r["rel"] in ("isa", "kind")
+                    and r["b"] == name]
+        parents = [r["b"] for r in rows
+                   if r["rel"] in ("isa", "kind")
+                   and r["a"] == name]
+        added = []
+        if 1 <= len(children) <= 12:
+            cand = {}
+            for child in children:
+                for r in typed_of(child):
+                    if r["a"] == child \
+                            and r["rel"] in _INHERIT \
+                            and r["b"] != name \
+                            and not str(r.get("evidence")
+                                        or "").startswith(
+                                            "inferred:"):
+                        cand.setdefault(
+                            (r["rel"], r["b"]), []).append(
+                                (child, r))
+            for (rel, y), srcs in cand.items():
+                if (name, rel, y) in have:
+                    continue
+                support = len({c for c, _r in srcs})
+                child, r0 = max(
+                    srcs, key=lambda cr: cr[1].get("weight")
+                    or 0.0)
+                discount = (0.55 if support == 1 else
+                            min(0.85, 0.55 + 0.15 * (support - 1)))
+                added.append({
+                    "a": name, "rel": rel, "b": y,
+                    "weight": round(
+                        (r0.get("weight") or 0.5) * discount, 3),
+                    "evidence": "inferred:isa:"
+                                + str(r0.get("evidence") or ""),
+                    "inferred": "isa", "via": child,
+                    "support": support,
+                    "inferred_from": (
+                        f"{child} isa {name}; "
+                        f"{child} {rel} {y}")})
+        # downward one level only, and never from a hub class:
+        # "thing has ..." rows are definitional, and recursing
+        # up every isa chain was the ask latency tail
+        for parent in parents[:4] if _depth == 0 else ():
+            _prows = typed_inferred(parent, 1)
+            if sum(1 for r in _prows
+                   if r["rel"] in ("isa", "kind")
+                   and r["b"] == parent) > 40:
+                continue
+            for r in _prows:
+                if r["a"] != parent \
+                        or r["rel"] not in _INHERIT \
+                        or r["b"] == name \
+                        or (name, r["rel"], r["b"]) in have:
+                    continue
+                have.add((name, r["rel"], r["b"]))
+                ev = str(r.get("evidence") or "")
+                added.append({
+                    "a": name, "rel": r["rel"], "b": r["b"],
+                    "weight": round(
+                        (r.get("weight") or 0.5) * 0.7, 3),
+                    "evidence": (ev if ev.startswith(
+                        "inferred:isa:")
+                        else "inferred:isa:" + ev),
+                    "inferred": "isa", "via": parent,
+                    "support": r.get("support", 1),
+                    "inferred_from": (
+                        f"{name} isa {parent}; "
+                        f"{parent} {r['rel']} {r['b']}")})
+        added.sort(key=lambda r: -(r.get("weight") or 0.0))
+        out = rows + added[:24]
+        _inferred_cache[_key] = out
+        return out
+
     for _gw in _qcanon:
         _edge_nb_cache[_gw] = _nb_sets.get(_gw, set())
     _other_canons = [gw for gw in _qcanon if gw != gfocus]
@@ -4511,6 +4612,19 @@ def ask_question(mind, question):
                 return False
             if whole == gfocus and _other_canons and \
                     degrees_of([part]).get(part, 0) > 20:
+                # an inferred class row naming a force/process
+                # part (planet has gravity, inferred from earth)
+                # is the mechanism, not anatomy inventory: the
+                # degree gate exists for torso/leg sub-wholes
+                if r.get("inferred") and any(
+                        x["rel"] in ("isa", "kind")
+                        and x["a"] == part
+                        and x["b"] in (
+                            "force", "energy", "process",
+                            "attraction", "power", "mechanism",
+                            "function")
+                        for x in typed_of(part)):
+                    continue
                 return False
         return True
 
@@ -4528,6 +4642,10 @@ def ask_question(mind, question):
         is weaker than one running with the chain."""
         score = sum(_RELQ[r["rel"]] * (0.55 + 0.45 * min(
             1.0, r.get("weight") or 0.0)) for r in rows)
+        # an inferred step is weaker than the held row it came
+        # from, beyond its discounted weight
+        score -= 0.35 * sum(1 for r in rows
+                            if r.get("inferred"))
         score -= 0.85 * (len(rows) - 1)
         if any(_RELQ[r["rel"]] >= 2.0 for r in rows):
             score += 0.5
@@ -4682,7 +4800,11 @@ def ask_question(mind, question):
             expansions[0] += 1
             node_pool = _variant_pool(nodes)
             hops = []
-            for r in typed_of(node):
+            # inferred rows at the focus and first-hop level
+            # only: deeper frontier nodes walk held rows, or
+            # every class node pays child scans per expansion
+            for r in (typed_inferred(node) if len(rows) <= 1
+                      else typed_of(node)):
                 if r["rel"] not in _RELQ:
                     continue
                 other = r["b"] if r["a"] == node else r["a"]
@@ -5158,6 +5280,19 @@ def ask_question(mind, question):
             if any(m in s for m in mids
                    for s in _nb_sets.values()):
                 return True
+            # an inferred composition row is corroborated by
+            # its instance: planet has gravity (inferred from
+            # earth) -- earth keeps company with the question
+            # concepts even when gravity itself is in no
+            # neighbour set
+            if any(r.get("inferred") and (
+                    r.get("via") in _nb_sets.get(gfocus, ())
+                    or any(r.get("via") in s
+                           for s in _nb_sets.values())
+                    or node_field(r.get("via") or "")
+                    in task_fields)
+                   for r in rows):
+                return True
             return any(node_field(m) in task_fields
                        for m in mids)
 
@@ -5211,6 +5346,17 @@ def ask_question(mind, question):
             # question's mechanism; garden has flowers and
             # sun is for light share nothing with sunlight
             # or tides and earn nothing here
+            # a force/process end (gravity isa force) is a
+            # working mechanism; an anatomy end (atmosphere
+            # isa gas) is inventory, however much company it
+            # keeps with the target
+            if any(r["rel"] in ("isa", "kind")
+                   and r["a"] == end
+                   and r["b"] in ("force", "energy", "process",
+                                  "attraction", "power",
+                                  "mechanism", "function")
+                   for r in typed_of(end)):
+                bonus += 1.2
             bonus += 0.35 * min(3, se) + 0.35 * min(2, st)
             # the named mechanism end overlapping the target
             # (photosynthesis/sunlight, gravity/tide) counts
@@ -5267,22 +5413,29 @@ def ask_question(mind, question):
         chain = [focus] + nodes[1:-1] + [end_word] \
             if len(nodes) > 1 else [focus]
         chain = list(dict.fromkeys(chain))
-        hops = [{"from": a, "to": b, "via": r["rel"]}
+        hops = [{**{"from": a, "to": b, "via": r["rel"]},
+                 **({"inferred": "isa", "via_instance":
+                     r.get("via")} if r.get("inferred")
+                    else {})}
                 for a, b, r in zip(chain, chain[1:], rows)]
         primary = max(rows, key=lambda r: _RELQ[r["rel"]])
         relationship = primary["rel"]
         mech_nodes = nodes[1:-1] if kind == "between" \
             else nodes[1:]
+        def _arrow_label(r):
+            txt = _verbalise_arrow(r["a"], r["rel"], r["b"])
+            if r.get("inferred"):
+                txt += (f" (inferred:isa from "
+                        f"{r.get('inferred_from')}, discounted)")
+            return txt
         mechanism = "; ".join(
-            _verbalise_arrow(r["a"], r["rel"], r["b"])
+            _arrow_label(r)
             for r in rows if _RELQ[r["rel"]] >= 2.0) or \
-            _verbalise_arrow(primary["a"], primary["rel"],
-                             primary["b"])
+            _arrow_label(primary)
         if mech_nodes:
             mechanism = (", ".join(mech_nodes) + ": "
                          + mechanism)
-        clauses = [_verbalise_arrow(r["a"], r["rel"], r["b"])
-                   for r in rows]
+        clauses = [_arrow_label(r) for r in rows]
         _joiner = {"cause": "so", "causes": "so",
                    "requires": "and before that",
                    "desires": "and that wanting runs through",
@@ -5328,21 +5481,34 @@ def ask_question(mind, question):
             neighbours = [n for n in (r["a"], r["b"])
                           if n in nodes]
             ranked.append({
-                "kind": deep_mind.rel_source(r),
+                "kind": ("inferred:isa" if r.get("inferred")
+                         else deep_mind.rel_source(r)),
                 "text": f"{r['a']} --{r['rel']}--> {r['b']}",
                 "source": source,
                 "a": r["a"], "rel": r["rel"], "b": r["b"],
+                **({"inferred": "isa", "via": r.get("via"),
+                    "support": r.get("support"),
+                    "inferred_from": r.get("inferred_from")}
+                   if r.get("inferred") else {}),
                 # every row shares a question concept, or the
                 # chain neighbour it was walked through
                 "question_overlap": touched or neighbours})
         evidence = ("; ".join(
-            f"[{source} relation] {r['a']} --{r['rel']}--> "
-            f"{r['b']}" for r in rows)
+            (f"[inferred:isa via {r.get('via')}] "
+             if r.get("inferred")
+             else f"[{source} relation] ")
+            + f"{r['a']} --{r['rel']}--> {r['b']}"
+            for r in rows)
             + f" joins {focus} and {end_word}; "
               f"relationship={relationship}; "
               f"mechanism={mechanism}; hops {path}")
         coherence = 0.72 if kind == "between" else 0.66
+        _ask_conf = round(min(0.86, max(0.45,
+            0.48 + 0.055 * cscore
+            - 0.07 * sum(1 for r in rows
+                         if r.get("inferred")))), 3)
         return {"mind_says": says, "status": "done",
+                "confidence": _ask_conf,
                 "low_confidence_reason": None,
                 "language": "english", "question_word": qword,
                 "chain": chain, "sentence_chain": list(chain),
@@ -5376,6 +5542,7 @@ def ask_question(mind, question):
                  f"from your own knowledge and report back.")
         chain = [focus] + ([target] if target != focus else [])
         return {"mind_says": msg, "status": "low_confidence",
+                "confidence": 0.1,
                 "low_confidence_reason": msg,
                 "language": "english", "question_word": qword,
                 "chain": chain, "sentence_chain": list(chain),
@@ -5547,6 +5714,7 @@ def ask_question(mind, question):
                      f"{rel['b']}")
     coherence = 0.85
     return {"mind_says": says, "status": "done",
+            "confidence": 0.85,
             "low_confidence_reason": None,
             "language": "english", "question_word": qword,
             "chain": chain, "sentence_chain": list(chain),

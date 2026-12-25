@@ -4112,4 +4112,23 @@ assert _u_cal["inner_state"]["slate_quality"]["suppressed"] == \
 print("calibration relevance/confidence OK",
       _r_cal["status"], _r_cal["confidence"], _cal)
 
+
+# --- isa inheritance in ask book_chain ---
+# earth isa planet + earth has gravity => planet has gravity,
+# labelled inferred:isa and discounted, never a held row.
+_bm.store.add_relations([("earth", "isa", "planet",
+                          "lived:test")])
+_r_isa = _bm.ask_question("why do planets orbit the sun")
+assert _r_isa["status"] == "done", _r_isa
+assert "gravity" in (_r_isa.get("mechanism") or ""), _r_isa
+assert "inferred:isa" in (_r_isa.get("mechanism") or ""), _r_isa
+assert "earth isa planet" in _r_isa["mind_says"], _r_isa
+assert _r_isa["source"] == "book", _r_isa
+assert any(row.get("inferred") == "isa"
+           and row.get("via") == "earth"
+           for row in _r_isa["evidence_ranked"]), _r_isa
+assert 0.45 <= _r_isa["confidence"] <= 0.86, _r_isa
+print("isa inheritance ask OK", _r_isa["chain"],
+      _r_isa["mechanism"])
+
 print("ALL OK")
