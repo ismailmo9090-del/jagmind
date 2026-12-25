@@ -4990,6 +4990,88 @@ for _p_b in _r_b["inner_state"]["perspectives"]:
     assert not _pos_m(_p_b["wants"], ["discount"]), _p_b
 assert _r_b["inner_state"]["problem_root"][
     "real_need_underneath"] == "uncertain", _r_b["inner_state"]
+# forbidden-means exclusion must not kill the grounded
+# non-forbidden memories: both the trust/quality episode
+# and the single-anchor remember-name episode surface,
+# calibration counts them, and no evidence case is built
+# on the forbidden means
+_gists_b = [m["gist"] for m in
+            _r_b["inner_state"]["activated_memories"]]
+assert any("remembers their name" in g for g in _gists_b), \
+    _gists_b
+assert any("quality steady" in g for g in _gists_b), _gists_b
+assert _r_b["calibration"].get("memories", 0) > 0, \
+    _r_b["calibration"]
+assert not any(_pos_m(c["text"], ["discount"]) for c in
+               _r_b["inner_state"]["evidence"]["cases"])
+# a quoted forbidden term is still a positive mention
+assert _pos_m("build the 'discounts' trigger", ["discount"])
+# varied negation phrasings, fresh mind each: the same
+# grounded alternatives answer, never the forbidden means
+_shop_seeds_b = [
+    "discount offers bring customers back to the shop for "
+    "repeat buying",
+    "customers return when the shopkeeper remembers their "
+    "name and usual order",
+    "regular customers trust a shop that keeps quality "
+    "steady every week"]
+for _task_b in (
+        "how can a small shop get repeat customers with "
+        "no discounts",
+        "how can a small shop get repeat customers, "
+        "discount-free",
+        "how can a small shop get repeat customers while "
+        "avoiding discounts",
+        "how can a small shop get repeat customers without "
+        "offering discounts",
+        "how can a small shop get repeat customers and "
+        "not offer discounts",
+        "how can a small shop get repeat customers free "
+        "of discounts",
+        "how can a small shop get repeat customers without "
+        "discounts or coupons"):
+    _r_neg_b = think_task_fast(
+        _slice_b_mind(_shop_seeds_b), "test", _task_b)
+    assert _r_neg_b["status"] == "done" \
+        and _r_neg_b["new_idea"], (_task_b, _r_neg_b)
+    assert not _pos_m(_r_neg_b["new_idea"], ["discount"]), \
+        (_task_b, _r_neg_b["new_idea"])
+    assert _r_neg_b["inner_state"]["problem_root"][
+        "real_need_underneath"] == "uncertain", _task_b
+    assert any("remembers their name" in m["gist"] for m in
+               _r_neg_b["inner_state"]
+               ["activated_memories"]), (_task_b, _r_neg_b)
+# same shape, other domains: adjective before the means
+# noun, and a nominalised mechanism naming the task verb
+assert _neg_t("keep regulars without free wifi") == ["wifi"]
+assert _neg_t("grow buyers without paid ads") == ["ads"]
+_r_cafe_b = think_task_fast(
+    _slice_b_mind([
+        "free wifi keeps regulars sitting in the cafe "
+        "all morning",
+        "regulars return when the cafe owner remembers "
+        "their usual order",
+        "regulars trust a cafe that keeps quality steady "
+        "every week"]),
+    "test", "how can a cafe keep regulars without free wifi")
+assert _r_cafe_b["status"] == "done" \
+    and not _pos_m(_r_cafe_b["new_idea"], ["wifi"]), _r_cafe_b
+_r_rev_b = think_task_fast(
+    _slice_b_mind([
+        "flashcards help students revise lessons before "
+        "exams",
+        "students remember lessons when they teach a "
+        "friend the idea",
+        "students trust steady daily revision before "
+        "exams"]),
+    "test", "how can students revise without flashcards")
+assert _r_rev_b["status"] == "done" \
+    and not _pos_m(_r_rev_b["new_idea"], ["flashcard"]), \
+    _r_rev_b
+for _sk_rev_b in _r_rev_b["inner_state"]["idea_skeletons"]:
+    assert not _pos_m(
+        _sk_rev_b["core_concept"] + " "
+        + _sk_rev_b["mechanism"], ["flashcard"]), _sk_rev_b
 
 _rate_b = _slice_b_mind([
     "a rate limiter allows a fixed number of requests in a "

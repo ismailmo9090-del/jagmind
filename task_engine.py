@@ -52,30 +52,56 @@ def _negated_terms(task):
     import re as _re_n
     low = str(task or "").lower()
     out = []
-    for m in _re_n.finditer(r"([a-z]+)-free\b", low):
-        if m.group(1) not in _NEG_RESOURCE:
+    for m in _re_n.finditer(r"([a-z]+)([-\s])free\b", low):
+        # "discount-free" / "discount free": the noun before
+        # free is the banned means; a verb or function word
+        # before it ("feel free", "without free wifi" --
+        # there wifi is the means, caught below) and a
+        # resource ("budget free") are not. Space form only
+        # when free closes the phrase or modifies a following
+        # noun: "customers free of discounts" is the free-of
+        # construction, where customers is the subject and
+        # discounts (caught below) is the means.
+        _after = low[m.end():].strip()
+        if m.group(1) not in _NEG_RESOURCE \
+                and m.group(1) not in deep_mind.VERBS \
+                and (m.group(2) == "-"
+                     or (is_concept(m.group(1))
+                         and not _after.startswith(
+                             ("of ", "from ", "to ")))) \
+                and _neg_stem(m.group(1)) not in out:
             out.append(_neg_stem(m.group(1)))
     toks = _re_n.findall(r"[a-z']+", low)
+    _means_verbs = ("use", "using", "offer", "offering",
+                    "give", "giving", "add", "adding",
+                    "run", "running")
     for i, t in enumerate(toks):
         start = None
-        if t in ("without", "avoid", "avoiding", "no",
-                 "never"):
+        if t in ("without", "avoid", "avoiding", "no"):
             start = i + 1
-        elif t in ("not", "don't", "dont", "stop", "quit") \
-                and i + 1 < len(toks) and toks[i + 1] in (
-                    "use", "using", "offer", "offering",
-                    "give", "giving", "add", "adding"):
+        elif t in ("not", "don't", "dont", "stop", "quit",
+                   "never") \
+                and i + 1 < len(toks) and toks[i + 1] in \
+                _means_verbs:
             start = i + 2
+        elif t == "never":
+            start = i + 1
         elif t == "free" and i + 1 < len(toks) \
-                and toks[i + 1] == "of":
+                and toks[i + 1] in ("of", "from"):
             start = i + 2
         if start is None:
             continue
-        # scan past determiners/quantifiers and one gerund
-        # verb ("without offering discounts") to the means
-        # noun; a resource wall or plain verb ends the scan
-        for nxt in toks[start:start + 3]:
+        # scan past determiners/quantifiers, one means verb
+        # ("without offering discounts") and one adjective
+        # modifier ("without free wifi", "no loud music":
+        # the modifier is not the means, the noun after it
+        # is) to the means noun; a resource wall or plain
+        # verb ends the scan
+        j = start
+        while j < min(len(toks), start + 4):
+            nxt = toks[j]
             if nxt in _NEG_SKIP:
+                j += 1
                 continue
             if nxt.endswith("ing"):
                 # gerund framing ("without forgetting ...")
@@ -84,11 +110,30 @@ def _negated_terms(task):
                 # scan through to the noun
                 break
             if nxt in _NEG_RESOURCE or nxt in deep_mind.VERBS \
-                    or nxt in deep_mind.ADJ or len(nxt) <= 2:
+                    or len(nxt) <= 2:
+                break
+            if (nxt in deep_mind.ADJ or not is_concept(nxt)) \
+                    and j + 1 < len(toks) \
+                    and is_concept(toks[j + 1]) \
+                    and toks[j + 1] not in _NEG_RESOURCE:
+                j += 1  # modifier; the means noun follows
+                continue
+            if nxt in deep_mind.ADJ:
                 break
             stem = _neg_stem(nxt)
             if stem not in out:
                 out.append(stem)
+            # coordinated means share the negation:
+            # "without discounts or coupons" bans both
+            while j + 2 < len(toks) and toks[j + 1] in (
+                    "or", "and", "nor") \
+                    and is_concept(toks[j + 2]) \
+                    and toks[j + 2] not in _NEG_RESOURCE \
+                    and toks[j + 2] not in deep_mind.VERBS:
+                j += 2
+                stem = _neg_stem(toks[j])
+                if stem not in out:
+                    out.append(stem)
             break
     return out
 
@@ -98,10 +143,14 @@ def _positive_mention(text, terms):
     if not terms:
         return False
     import re as _re_p
-    toks = _re_p.findall(r"[a-z']+", str(text or "").lower())
-    stems = [_neg_stem(t) for t in toks]
+    # quoted terms are still terms: "'flashcards' trigger"
+    # evaded this check when the token kept its quotes, and
+    # the forbidden means headlined a skeleton in quotes
+    toks = _re_p.findall(r"[a-z]+", str(text or "").lower())
+    stems = [deep_mind._deriv_stem(t) for t in toks]
+    term_stems = {deep_mind._deriv_stem(t) for t in terms}
     for i, s in enumerate(stems):
-        if s not in terms:
+        if s not in term_stems:
             continue
         before = toks[max(0, i - 3):i]
         after = toks[i + 1:i + 4]
@@ -114,6 +163,20 @@ def _positive_mention(text, terms):
             continue
         return True
     return False
+
+def _text_hits(text, pool):
+    """Pool words the text actually names, derivational
+    variants included ("revision" names revise, "customers"
+    names customer): exact-form matching read nominalised
+    mechanisms as unnamed anchors and abstained beside
+    grounded episodes that did name the task."""
+    import re as _re_h
+    toks = set(_re_h.findall(r"[a-z]+",
+                             str(text or "").lower()))
+    stems = {deep_mind._deriv_stem(t) for t in toks}
+    return [w for w in pool
+            if {w, w + "s", w.rstrip("s")} & toks
+            or deep_mind._deriv_stem(w) in stems]
 
 def _evidence_why(clauses, fact, task_overlap, overlap):
     """Case why from its scored signals, strongest first,
@@ -140,10 +203,15 @@ def _evidence_why(clauses, fact, task_overlap, overlap):
 
 
 def build_evidence(store, task, words, root, associations, rels,
-                   suppress=(), neighbour_words=()):
+                   suppress=(), neighbour_words=(), exclude=()):
     """Evidence, not templated ideas: whole facts, structural
     cases from other domains, book relations with provenance.
-    The calling LLM generates and judges ideas from this."""
+    The calling LLM generates and judges ideas from this.
+    exclude: means the task forbids; a fact using one as
+    material is not evidence for this task (it occupied the
+    case list while the grounded non-forbidden episodes
+    scored below it), and the term never counts as a
+    relevance anchor for the facts that remain."""
     sig = deep_mind.structure_signature(task, words)
     word_set = set(words) | {a["word"] for a in associations}
     # lived/asker facts scored by STRUCTURE match first, word
@@ -166,6 +234,9 @@ def build_evidence(store, task, words, root, associations, rels,
             if (f.get("text") or "").strip().lower() == \
                     task.strip().lower():
                 continue
+            if exclude and _positive_mention(
+                    f.get("text"), list(exclude)):
+                continue  # forbidden means as material
             _fwords = set(f.get("words") or [])
             if _fwords & _suppress:
                 continue  # wrong-sense material is not evidence
@@ -311,8 +382,9 @@ def build_evidence(store, task, words, root, associations, rels,
                                _re_ev.findall(r"[a-z]+",
                                               str(c).lower())],
                 subject=[(root or {}).get("object"),
-                         (root or {}).get("beneficiary")],
-                task_text=task)
+                         (root or {}).get("beneficiary"),
+                         deep_mind._beneficiary(words)],
+                task_text=task, exclude=exclude)
             if _verdict["numbers"]:
                 task_overlap = set(task_overlap) | {
                     str(n) for n in _verdict["numbers"]}
@@ -374,11 +446,15 @@ def build_evidence(store, task, words, root, associations, rels,
     _tf_b = {_FLB[w] for w in _dom_b if w in _FLB
              and w not in deep_mind.FRAMING_WORDS
              and w not in ("money", "spending", "price")}
+    _exclude_forms = {f for t in exclude or ()
+                      for f in (t, t + "s")}
     for r in rels or []:
         if r.get("rel") not in _MECH:
             continue
         if r["a"] in suppress or r["b"] in suppress:
             continue  # wrong-sense endpoint: not evidence here
+        if r["a"] in _exclude_forms or r["b"] in _exclude_forms:
+            continue  # forbidden means is not a lever here
         # Foreign-outcome gate: a cause/desire arrow whose
         # outcome end sits in a mismatched field and is not
         # itself a task domain word is leakage, not evidence
@@ -1368,9 +1444,7 @@ def _synthesise_idea(words, root, memories, evidence,
     grounded = set(grounded_neighbours or ())
 
     def hits(text, pool):
-        low = (text or "").lower()
-        return [w for w in pool if _re_s.search(
-            r"\b" + _re_s.escape(w) + r"s?\b", low)]
+        return _text_hits(text, pool)
 
     def domain_hits(text):
         return [w for w in hits(text, domain)
@@ -5385,6 +5459,18 @@ def _idea_anchor_gate(text, task, words, root):
         return False, []
     low = text.lower()
     toks = set(_re_g.findall(r"[a-z]+", low))
+    # a forbidden means is satisfied by its absence, never
+    # by naming it: requiring "discounts" as a defining
+    # anchor made every clean idea fail this gate while a
+    # positive mention is banned upstream -- the constraint
+    # could only be answered by inverting it or by negated
+    # boilerplate. Forbidden terms are therefore neither
+    # domain coverage nor defining anchors here; the other
+    # axes (domain words, traits, resource walls, quantity)
+    # still have to be named.
+    _forbidden = _negated_terms(task)
+    _forbidden_forms = {f for t in _forbidden
+                        for f in (t, t + "s")}
     # resource/wall words are defining anchors, not domain
     # coverage: naming money beside love does not name the
     # marriage/trust subject the task is about
@@ -5392,10 +5478,14 @@ def _idea_anchor_gate(text, task, words, root):
                                                  limit=8)
               if w not in _GENERIC_DOMAIN
               and w not in deep_mind.FRAMING_WORDS
+              and w not in _forbidden_forms
+              and _neg_stem(w) not in _forbidden
               and w not in ("money", "spending", "price",
                             "budget", "cost")]
+    _hit_set = set(_text_hits(text, domain))
     def hit(w):
-        return bool({w, w + "s", w.rstrip("s")} & toks)
+        return w in _hit_set or bool(
+            _text_hits(text, [w]))
     hits = [w for w in domain if hit(w)]
     task_nums = deep_mind.number_values(task)
     num_hit = bool(task_nums & deep_mind.number_values(text))
@@ -5443,8 +5533,24 @@ def _idea_anchor_gate(text, task, words, root):
     if not (root or {}).get("constraints_inferred"):
         for c in (root or {}).get("constraints") or []:
             for t in _re_g.findall(r"[a-z]+", str(c).lower()):
+                # only the wall's content noun defines the
+                # task: negation operators and means verbs
+                # ("without offering discounts" -> offering)
+                # and the forbidden means itself are not
+                # anchors an idea must name
                 if t not in ("without", "with", "low", "no",
-                             "small", "daily", "free", "empty") \
+                             "small", "daily", "free", "empty",
+                             "never", "avoid", "avoiding",
+                             "not", "more", "any") \
+                        and t not in _forbidden_forms \
+                        and _neg_stem(t) not in _forbidden \
+                        and t not in deep_mind.VERBS \
+                        and not t.endswith("ing") \
+                        and (is_concept(t) or t in (
+                            "tomorrow", "tonight", "today",
+                            "uncertain", "unreliable",
+                            "unpredictable", "difficult",
+                            "hard", "deadline")) \
                         and t not in defining:
                     defining.append(t)
     defining_hit = [w for w in defining if hit(w)]
@@ -5551,8 +5657,27 @@ def think_task_fast(mind, agent, task, gateway=None):
         # it in `words` put 'discount' in every domain phrase,
         # skeleton and need vote. The constraint itself is
         # still parsed from the task text by problem_root.
+        # Neither is the negation phrase's own syntax: the
+        # means verb introducing it ("without offering
+        # discounts", "not offer discounts") and the
+        # hyphenated compound ("discount-free") stayed in
+        # words as fake domain anchors, inflating the anchor
+        # count until grounded alternatives were dropped.
+        import re as _re_negw
+        _toks_negw=_re_negw.findall(r"[a-z]+",task.lower())
+        _phrase_words=set()
+        for _i,_t in enumerate(_toks_negw):
+            if _neg_stem(_t) in _negated and _i>0 and \
+                    _toks_negw[_i-1] in (
+                        "use","using","offer","offering",
+                        "give","giving","add","adding",
+                        "run","running"):
+                _phrase_words.add(_toks_negw[_i-1])
         words=[w for w in words if w not in _neg_forms
-               and _neg_stem(w) not in _negated]
+               and _neg_stem(w) not in _negated
+               and w not in _phrase_words
+               and not ({p for p in w.split("-")}
+                        & _neg_forms)]
     try:
         _built = int(store.get_state("embeddings_episodes", 0)
                      or 0)
@@ -6310,13 +6435,14 @@ def think_task_fast(mind, agent, task, gateway=None):
     root=_task_evidence_root(
         deep_mind.problem_root(task,words,associations),
         words,_negated)
-    memories=deep_mind.activated_memories(store,task,words,act,framing=framing,subject=[root.get('object'),root.get('beneficiary')])
+    memories=deep_mind.activated_memories(store,task,words,act,framing=framing,subject=[root.get('object'),root.get('beneficiary'),deep_mind._beneficiary(words)],exclude=_negated)
     evidence=build_evidence(
         store,task,words,root,associations,rels,
         suppress=suppress,
         neighbour_words=({w for _,w in lit}
                          | {a["word"] for a in associations}
-                         | set(seed_links)) - suppress)
+                         | set(seed_links)) - suppress,
+        exclude=_negated)
     # lived failures touching this task feed inversion: without
     # them it inverted the same hand-written causes every time.
     try:
@@ -6645,10 +6771,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         if any(_gist.lower() in _ct or _ct in _gist.lower()
                for _ct in _case_texts if _ct):
             continue
-        _toks=set(_re_m.findall(r"[a-z]+",_gist.lower()))
-        _hit=[w for w in _anchors
-              if w in _toks or w+"s" in _toks
-              or _neg_stem(w) in {_neg_stem(t) for t in _toks}]
+        _hit=_text_hits(_gist,_anchors)
         _max_anchors=max(_max_anchors,len(_hit))
         if len(_hit)>=2:
             _tier=(0.5 if _src in ("book","conceptnet",
@@ -6658,8 +6781,16 @@ def think_task_fast(mind, agent, task, gateway=None):
                 min(1.7,0.6*len(_hit))*_tier
                 *(0.7+0.3*min(1.0,float(
                     _m.get("strength") or 0))))
-        elif len(_hit)==1 and float(
-                _m.get("strength") or 0)>=0.5:
+        elif len(_hit)==1:
+            # this memory already passed the relevance gate
+            # upstream (beneficiary/subject-headed on a
+            # narrow task, or a matched quantity): it is
+            # grounded material about this task and counts
+            # partially, whatever its activation strength --
+            # gating the count on strength>=0.5 reported
+            # calibration as if the episode did not exist,
+            # exactly for the single-anchor mechanism
+            # memories a forbidden-means task falls back on
             _mem_scores.append(0.25*_tier_w.get(_src,0.85))
     _mem_scores.sort(reverse=True)
     _memory_strength=min(3.0,sum(
@@ -6830,9 +6961,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         import re as _re_c
         _content=deep_mind._domain_words(words,root,limit=8)
         def _hits(text,pool):
-            low=(text or "").lower()
-            return [w for w in pool if _re_c.search(
-                r"\b"+_re_c.escape(w)+r"s?\b",low)]
+            return _text_hits(text,pool)
         def _substantive(text):
             # drop quoted word lists: 'x', 'y' and 'z'
             return _re_c.sub(

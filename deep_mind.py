@@ -434,12 +434,43 @@ def is_internal_episode(text, source="", task_anchors=()):
     return "internal" in toks and any(
         t in _META_ACTS for t in toks)
 
+_DERIV_SUFFIXES = (
+    # -ion only, never -tion/-sion: revision must stem to
+    # revis (as revise does), not revi
+    "ions", "ion", "ness", "ments", "ment",
+    "ities", "ity", "ances", "ance", "ences", "ence",
+    "ables", "able", "ibles", "ible", "fully", "ful",
+    "less", "ously", "ous", "ively", "ive", "ally", "ers",
+    "er", "ors", "or", "ing", "edly", "ed", "ly", "es",
+    "s", "e")
+
+def _deriv_stem(word):
+    """Derivational stem: one concept wearing a suffix --
+    revise/revision, educate/education, teach/teacher,
+    customer/customers share a stem; exam/example and
+    discount/discourage do not. Exact-form anchor matching
+    missed every nominalised mechanism ("steady daily
+    revision" beside a revise task), so grounded episodes
+    read as one-anchor contact and were dropped. One
+    suffix only, and only when a real stem remains."""
+    w = str(word or "").lower()
+    for suf in _DERIV_SUFFIXES:
+        if w.endswith(suf) and len(w) - len(suf) >= 4:
+            return w[:-len(suf)]
+    return w
+
 def memory_relevance(text, source="", anchors=(), framing=(),
-                     subject=(), task_text=""):
+                     subject=(), task_text="", exclude=()):
     """Relevance verdict for one episode/case beside a task.
 
     anchors: the task's words in order. subject: what the
     task is about (root object/beneficiary, ask focus).
+    exclude: means the task forbids ("without discounts"):
+    a forbidden term is not domain evidence, so it never
+    counts as a strong anchor -- counting it admitted the
+    forbidden episode on its own banned word and inflated
+    the anchor count until grounded non-forbidden episodes
+    beside it failed the narrow-task rule below.
     Returns ok plus the shared strong anchors, any matched
     stated quantity, and whether the shared anchor heads
     the episode -- the evidence the verdict rests on."""
@@ -454,16 +485,43 @@ def memory_relevance(text, source="", anchors=(), framing=(),
     for w in framing or ():
         if str(w).lower() in FRAMING_WORDS:
             framing_forms |= _anchor_forms(w)
+    exclude_forms = set()
+    for w in exclude or ():
+        exclude_forms |= _anchor_forms(w)
+    # constraint syntax is not content: operators rejoined
+    # from a constraint phrase ("without" in "without
+    # discounts", pluralised upstream to "withouts") must
+    # never count as a strong anchor -- the fake anchor
+    # alone pushed narrow tasks past the <=2 rule and
+    # killed the grounded episodes beside the wall
+    _operators = {"without", "with", "no", "never", "avoid",
+                  "avoiding", "not", "free", "of", "from",
+                  "more", "any", "low", "small", "daily",
+                  "empty"}
     strong_anchors = []
+    _strong_forms = set()
     for w in anchors or ():
         w = str(w or "").lower()
-        if (w and w not in strong_anchors and is_concept(w)
+        # one anchor, one count: "discount" in the task words
+        # and "discounts" rejoined from the constraint phrase
+        # are the same anchor, not two -- the duplicate alone
+        # pushed narrow tasks past the <=2 rule below
+        if (w and is_concept(w)
                 and w not in GENERIC_ANCHORS
+                and w not in _operators
+                and w.rstrip("s") not in _operators
                 and w not in VERBS and w not in ADJ
-                and not (_anchor_forms(w) & framing_forms)):
+                and not (_anchor_forms(w) & framing_forms)
+                and not (_anchor_forms(w) & exclude_forms)
+                and not (_anchor_forms(w) & _strong_forms)
+                and _deriv_stem(w) not in
+                {_deriv_stem(x) for x in strong_anchors}):
             strong_anchors.append(w)
+            _strong_forms |= _anchor_forms(w)
+    _tok_stems = {_deriv_stem(t) for t in tok_set}
     shared = [w for w in strong_anchors
-              if _anchor_forms(w) & tok_set]
+              if _anchor_forms(w) & tok_set
+              or _deriv_stem(w) in _tok_stems]
     generic_shared = [w for w in anchors or ()
                       if str(w).lower() in GENERIC_ANCHORS
                       and _anchor_forms(w) & tok_set]
@@ -487,19 +545,25 @@ def memory_relevance(text, source="", anchors=(), framing=(),
         if len(head) >= 3:
             break
     head_shared = [w for w in shared
-                   if _anchor_forms(w) & set(head)]
-    subj = {str(s).lower() for s in subject or () if s}
-    subj_forms = set()
-    for s_ in subj:
-        subj_forms |= _anchor_forms(s_)
+                   if _anchor_forms(w) & set(head)
+                   or _deriv_stem(w) in
+                   {_deriv_stem(t) for t in head}]
     # one anchor suffices only on a narrow task (<=2 strong
-    # anchors) where that anchor heads both task and
-    # episode: on a wider task a head-shared beneficiary
-    # carried a python episode into an exam task on
-    # "students" alone, the exam/fear anchors unnamed
+    # anchors) where that anchor heads the episode: on a
+    # wider task a head-shared beneficiary carried a python
+    # episode into an exam task on "students" alone, the
+    # exam/fear anchors unnamed. On a two-anchor task the
+    # anchors are the object and the people the outcome is
+    # for, and either heading the episode makes it about
+    # this task ("customers return when ... remembers
+    # their name" beside a shop/customer task); requiring
+    # the first/object anchor specifically killed exactly
+    # the grounded alternatives a forbidden-means task
+    # falls back on. Admission is evidence surfacing, not
+    # headlining -- synthesis/candidate gates still need
+    # two domain words before anything headlines as done.
     single_ok = bool(head_shared) and \
-        len(strong_anchors) <= 2 and \
-        head_shared[0] == strong_anchors[0]
+        len(strong_anchors) <= 2
     ok = (not internal) and (
         len(shared) >= 2
         or (len(shared) == 1 and single_ok)
@@ -512,7 +576,7 @@ def memory_relevance(text, source="", anchors=(), framing=(),
             "strong_anchors": strong_anchors}
 
 def activated_memories(store, task, words, act, limit=3,
-                       framing=(), subject=()):
+                       framing=(), subject=(), exclude=()):
     """Episodes relevant to this task, with why.
 
     Admission is the relevance gate (memory_relevance), not
@@ -523,6 +587,7 @@ def activated_memories(store, task, words, act, limit=3,
     however strongly it lit, and internal/meta episodes
     never surface. Activation only ranks admitted episodes.
     """
+    _framing_orig = set(framing)
     framing = set(framing) | {w + "s" for w in framing}
     anchors = {w for w in words if is_concept(w)}
     anchors |= {w + "s" for w in anchors}
@@ -533,11 +598,17 @@ def activated_memories(store, task, words, act, limit=3,
         # constraint tokens were stripped from words
         # upstream; they are defining anchors for relevance
         # (fear in "without fear"), so they rejoin here --
-        # resource framing stays weak via the gate itself
+        # resource framing stays weak via the gate itself,
+        # and a forbidden means never rejoins as an anchor:
+        # it is the one thing the task said not to build on.
+        # Only the original framing tokens rejoin, never
+        # their pluralised forms: "offerings"/"withouts"
+        # are fake concepts that inflated the anchor count.
         verdict = memory_relevance(
             e["text"], e.get("source"),
-            list(words) + sorted(framing),
-            framing=framing, subject=subject, task_text=task)
+            list(words) + sorted(_framing_orig),
+            framing=framing, subject=subject, task_text=task,
+            exclude=exclude)
         if not verdict["ok"]:
             continue
         ewords = set(e.get("words") or [])
