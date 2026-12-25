@@ -972,8 +972,17 @@ class Store:
                 a=uniq[i % len(uniq)]; b=uniq[-(i+1)]
                 if a!=b:
                     self.link(a,b,.2); rem.append([a,b])
+        # English/Hinglish function-word junk migration also runs
+        # in dream (idempotent; startup already ran it once, but
+        # words ingested since -- e.g. before the API language
+        # gate -- get demoted/deleted here, never in episodes).
+        try:
+            junk_demoted=self.demote_function_words()
+        except Exception:
+            junk_demoted=0
         return {"replayed_episodes":len(eps),"replayed_links":replayed,
-                "downscale":0.97,"pruned":pruned,"rem_recombinations":rem}
+                "downscale":0.97,"pruned":pruned,"rem_recombinations":rem,
+                "junk_demoted":junk_demoted}
     def add_marker(self,thought,chain,need,outcome):
         self.db.execute("INSERT INTO somatic_markers(ts,thought,chain,need,outcome) VALUES(?,?,?,?,?)",
                         (time.time(),thought,json.dumps(chain),need,outcome)); self.db.commit()
