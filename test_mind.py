@@ -2041,7 +2041,8 @@ _slate_b = _dm.build_associations(
 _b_words = [a["word"] for a in _slate_b]
 assert "harvest" in _b_words, _slate_b
 _harv = _slate_b[_b_words.index("harvest")]
-assert "bridged to 'road'" in _harv["why"], _harv
+assert "road" in _harv["why"] and "harvest" in _harv["why"] \
+    and "bridged to" not in _harv["why"], _harv
 assert _harv["strength"] > 0.12, _harv
 _seed_fill = [a for a in _slate_b
               if "no path yet" in a["why"]]
