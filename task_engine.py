@@ -75,8 +75,23 @@ def _negated_terms(task):
     _means_verbs = ("use", "using", "offer", "offering",
                     "give", "giving", "add", "adding",
                     "run", "running")
+    # "no-shows" is one hyphenated noun naming the problem,
+    # not a ban on shows; tokenising split it into a negation
+    # and the forbidden-means filter then banned the subject
+    _hyphen_no = {m.group(1) for m in
+                  _re_n.finditer(r"\bno-([a-z]+)", low)}
+    # transactional gerunds name a means by its object:
+    # "without buying new books" forbids books as the means,
+    # unlike framing gerunds ("without forgetting") which
+    # forbid nothing material
+    _txn_gerunds = {"buying", "spending", "hiring", "charging",
+                    "selling", "paying", "renting", "ordering",
+                    "printing", "installing", "building"}
     for i, t in enumerate(toks):
         start = None
+        if t == "no" and i + 1 < len(toks) \
+                and toks[i + 1] in _hyphen_no:
+            continue
         if t in ("without", "avoid", "avoiding", "no"):
             start = i + 1
         elif t in ("not", "don't", "dont", "stop", "quit",
@@ -104,6 +119,24 @@ def _negated_terms(task):
                 j += 1
                 continue
             if nxt.endswith("ing"):
+                if nxt in _txn_gerunds:
+                    # scan past modifiers to the object noun
+                    # ("without buying new books" -> books);
+                    # a quantity/resource object ("spending
+                    # much/money") bans no material noun
+                    k = j + 1
+                    while k < min(len(toks), j + 4) and (
+                            toks[k] in deep_mind.ADJ
+                            or toks[k] in _NEG_SKIP):
+                        k += 1
+                    if k < len(toks) and is_concept(toks[k]) \
+                            and toks[k] not in _NEG_RESOURCE \
+                            and toks[k] not in deep_mind.VERBS \
+                            and toks[k] not in deep_mind.PEOPLE:
+                        stem = _neg_stem(toks[k])
+                        if stem not in out:
+                            out.append(stem)
+                    break
                 # gerund framing ("without forgetting ...")
                 # is not a forbidden means; only means verbs
                 # in _NEG_SKIP ("without offering discounts")
@@ -120,17 +153,31 @@ def _negated_terms(task):
                 continue
             if nxt in deep_mind.ADJ:
                 break
+            if t == "no" and nxt in deep_mind.PEOPLE:
+                # "no repeat customers" names a lack the task
+                # wants filled, not a means it forbids --
+                # banning customers inverted the ask
+                break
             stem = _neg_stem(nxt)
             if stem not in out:
                 out.append(stem)
             # coordinated means share the negation:
-            # "without discounts or coupons" bans both
+            # "without discounts or coupons" bans both, and
+            # a modifier rides along ("discounts and paid
+            # ads" bans ads, not paid)
             while j + 2 < len(toks) and toks[j + 1] in (
-                    "or", "and", "nor") \
-                    and is_concept(toks[j + 2]) \
-                    and toks[j + 2] not in _NEG_RESOURCE \
-                    and toks[j + 2] not in deep_mind.VERBS:
-                j += 2
+                    "or", "and", "nor"):
+                _k = j + 2
+                if not is_concept(toks[_k]) \
+                        and _k + 1 < len(toks) \
+                        and is_concept(toks[_k + 1]):
+                    _k += 1  # modifier; means noun follows
+                if not is_concept(toks[_k]) \
+                        or toks[_k] in _NEG_RESOURCE \
+                        or toks[_k] in deep_mind.VERBS \
+                        or toks[_k] in deep_mind.PEOPLE:
+                    break
+                j = _k
                 stem = _neg_stem(toks[j])
                 if stem not in out:
                     out.append(stem)
@@ -2635,6 +2682,18 @@ def _synthesise_idea(words, root, memories, evidence,
             "sources": [u["source"] for u in picked],
             "facts": [u["text"] for u in picked],
             "words": prov_words}
+    # a factual question with no stated wall and no named
+    # need is not a problem to bisociate: a transferred
+    # trigger is not an explanation of how submarines
+    # navigate. Skeleton headlines stay for problem asks.
+    _tl = str(task).lower().strip()
+    if _tl.startswith(("how do ", "how does ", "why do ",
+                       "why does ", "what causes ",
+                       "what makes ")) \
+            and root.get("constraints_inferred") \
+            and root.get("real_need_underneath") in (
+                None, "uncertain"):
+        return "", {"sources": [], "facts": [], "words": []}
     # no actionable fact material: a clean skeleton may
     # headline; meta narration about memory may not. The
     # headline is composed from the skeleton's own method,
@@ -2644,7 +2703,13 @@ def _synthesise_idea(words, root, memories, evidence,
     # with its removal, a book structure cites its
     # mechanism, a prior names its mechanism alone.
     for sk in skeletons or []:
-        mech = whole_clause(sk.get("mechanism", ""), 220)
+        # mechanism leads with its typed arrow for the
+        # agent's evidence; a headline names the relation
+        # in words (core/why already do), never raw arrows
+        mech = whole_clause("; ".join(
+            p.strip() for p in
+            (sk.get("mechanism", "") or "").split(";")
+            if "-->" not in p), 220)
         core = whole_clause(sk.get("core_concept", ""), 120)
         first = whole_clause(sk.get("first_step", ""), 160)
         why = whole_clause(sk.get("why_it_works", ""), 140)
@@ -2676,8 +2741,13 @@ def _synthesise_idea(words, root, memories, evidence,
         # carries the core's operator, it headlines alone
         # with its own domain/wall/check material.
         _head = core.split(" -- ")[0].split(", on ")[0]
-        _dup = bool(_head and first
-                    and _head.lower() in first.lower())
+        # core tails vary by relation (", beside dom, who
+        # judging", ", landing on dom..."), so duplication
+        # is judged on the operator's opening words, not
+        # the whole core string
+        _opener = " ".join(_head.lower().split()[:5])
+        _dup = bool(_opener and first
+                    and _opener in first.lower())
         if method == "inversion" and first:
             cands.append(first if _dup or not core
                          else f"{core}. {first}")
@@ -2690,9 +2760,9 @@ def _synthesise_idea(words, root, memories, evidence,
                          else why)
         if method == "constraint-relax":
             cands.append(mech)
-            if core and _head.lower() not in mech.lower():
+            if core and _opener not in mech.lower():
                 cands.append(f"{core}: {mech}")
-        if core and _head.lower() not in mech.lower():
+        if core and _opener not in mech.lower():
             cands.append(f"{core}: {mech}")
         cands.append(mech)
         for cand in cands:
@@ -5922,6 +5992,93 @@ def _grounded_perspectives(persp, memories, evidence, status,
             + str(sceptic.get("objection") or "")[:125])
     return out
 
+_MECHANISM_WORDS = {
+    "cause", "causes", "caused", "because", "therefore",
+    "block", "blocks", "blocked", "blocking", "prevent",
+    "prevents", "requires", "require", "required", "trigger",
+    "triggers", "loop", "opposite", "capable", "entails",
+    "enables", "enable", "leads", "results", "depends",
+    "mechanism", "arrow", "desires", "symbol", "part",
+    "absorbs", "reflects", "attracts", "releases", "bounces",
+    "melts", "floats", "preserves", "suffers", "grows",
+    "improves", "reduces", "increases", "protects", "helps",
+    # lived-pattern outcome verbs: a memory headline states
+    # its mechanism as what people do next ("customers
+    # return for tea and friendly talk"), not as an arrow
+    "welcome", "welcomes", "return", "returns", "repeat",
+    "repeats", "attract", "earn", "earns", "builds",
+    "connect", "connects", "share", "shares", "join",
+    "joins", "keep", "keeps", "hold", "holds", "bring",
+    "brings", "give", "gives", "learn", "learns",
+    "remember", "remembers", "forget", "forgets",
+    "practice", "practices", "spread", "spreads", "rise",
+    "rises", "fall", "falls", "move", "moves", "change",
+    "changes", "work", "works", "fail", "fails", "break",
+    "breaks", "open", "opens", "close", "closes", "start",
+    "starts", "stop", "stops", "wait", "waits", "trust",
+    "trusts", "talk", "talks", "help", "show", "shows",
+    "sell", "sells", "buy", "buys", "pay", "pays", "reach",
+    "reaches", "send", "sends", "receive", "receives",
+    "check", "checks", "compare", "compares", "choose",
+    "decide", "measure", "count", "counts", "track",
+    "record", "store", "stores", "carry", "carries",
+    "contrast", "lever", "embedded", "transfers",
+    "sequence", "answering", "secured", "staged",
+    "follows", "follow",
+}
+
+def _relation_clause(a, rel, b):
+    """Name a transferred relation in words shaped by the
+    relation itself: a trigger, a contrast, a prerequisite
+    and a use do not share one sentence frame, because they
+    are not the same mechanism."""
+    return {
+        "cause": f"{a} is the trigger, {b} answering is "
+                 f"the read",
+        "causes": f"{a} is the trigger, {b} answering is "
+                  f"the read",
+        "opposite": f"the {a}/{b} contrast is what gets "
+                    f"staged",
+        "requires": f"{b} secured before {a} is the "
+                    f"sequence that matters",
+        "blocked-by": f"{b} blocking {a} is the path to "
+                      f"clear",
+        "used-for": f"{a} put to work for {b} carries it",
+        "capable": f"{a} doing what it can do, {b}, is "
+                   f"the lever",
+        "goal": f"{b} as the aim points {a} at the outcome",
+        "desires": f"{a} wanting {b} is the pull to stage",
+        "causes-desire": f"{a} waking the want for {b} "
+                         f"is the pull",
+        "part": f"{a} embedded inside {b} is the join",
+        "has-part": f"{b} embedded inside {a} is the join",
+        "similar": f"the pattern {a} shares with {b} is "
+                   f"what transfers",
+        "symbol": f"{a} standing for {b} is the visible "
+                  f"proof",
+        "entails": f"starting {a} so {b} must follow is "
+                   f"the chain",
+    }.get(rel, f"the {rel} link from {a} to {b} is what "
+               f"transfers")
+
+def _mechanism_named(text):
+    """Does the text state a relation, not just a move?
+    A typed arrow, a causal/relation word, or a lever acting
+    on an outcome through a named channel counts; a bare
+    imperative naming the domain ("stage X beside Y for
+    people") does not -- that shape headlined as done at
+    0.53-0.62 naming no mechanism at all."""
+    import re as _re_m
+    low = str(text or "").lower()
+    if "--" in low and "-->" in low:
+        return True
+    toks = set(_re_m.findall(r"[a-z]+", low))
+    if toks & _MECHANISM_WORDS:
+        return True
+    return bool(_re_m.search(
+        r"\b(?:used for|so that|leads to|results in|"
+        r"depends on|part of|instead of)\b", low))
+
 def _idea_anchor_gate(text, task, words, root):
     """False-done gate: an idea may headline as done only
     when it names this task's own anchors. Three axes, all
@@ -5970,6 +6127,13 @@ def _idea_anchor_gate(text, task, words, root):
             _text_hits(text, [w]))
     hits = [w for w in domain if hit(w)]
     task_nums = deep_mind.number_values(task)
+    # "one term" / "one child" is an article wearing a
+    # number, not a stated quantity a mechanism must answer
+    # in its own terms; a digit 1 or "one <unit>" still binds
+    if 1 in task_nums and not _re_g.search(
+            r"\b1\b|\bone\s+(?:minute|hour|day|week|month|"
+            r"rupee|rs|percent|%)\b", (task or "").lower()):
+        task_nums = task_nums - {1}
     num_hit = bool(task_nums & deep_mind.number_values(text))
     coverage = (len(hits) >= 2
                 or (len(hits) >= 1 and num_hit)
@@ -6007,13 +6171,23 @@ def _idea_anchor_gate(text, task, words, root):
             if t2 in deep_mind.VERBS or t2 in (
                     "a", "an", "the", "for", "with",
                     "without", "how", "can", "help",
-                    "more", "per", "through", "in", "on"):
+                    "more", "per", "through", "in", "on",
+                    "no", "not", "never", "get", "gets",
+                    "our", "their", "your", "my", "who"):
                 break
             if t2 not in _size_age and is_concept(t2) \
                     and t2 not in defining:
                 defining.append(t2)
+    # Each stated wall is its own anchor group: naming one
+    # wall does not answer another. "Blind students, offline"
+    # passed on "students" alone while the channel wall went
+    # unnamed; "shy quiet child, without loud music" passed
+    # naming neither trait. A group whose content is only a
+    # forbidden means is answered by absence and exempt.
+    _groups = [list(defining)] if defining else []
     if not (root or {}).get("constraints_inferred"):
         for c in (root or {}).get("constraints") or []:
+            _group = []
             for t in _re_g.findall(r"[a-z]+", str(c).lower()):
                 # only the wall's content noun defines the
                 # task: negation operators and means verbs
@@ -6023,31 +6197,45 @@ def _idea_anchor_gate(text, task, words, root):
                 if t not in ("without", "with", "low", "no",
                              "small", "daily", "free", "empty",
                              "never", "avoid", "avoiding",
-                             "not", "more", "any") \
+                             "not", "more", "any", "new",
+                             "only", "much", "paid", "loud") \
                         and t not in _forbidden_forms \
                         and _neg_stem(t) not in _forbidden \
                         and t not in deep_mind.VERBS \
+                        and t not in deep_mind.ADJ \
                         and not t.endswith("ing") \
                         and (is_concept(t) or t in (
                             "tomorrow", "tonight", "today",
                             "uncertain", "unreliable",
                             "unpredictable", "difficult",
-                            "hard", "deadline")) \
-                        and t not in defining:
-                    defining.append(t)
-    defining_hit = [w for w in defining if hit(w)]
+                            "hard", "deadline", "offline")) \
+                        and t not in _group:
+                    _group.append(t)
+                    if t not in defining:
+                        defining.append(t)
+            if _group:
+                _groups.append(_group)
     missing = list(dict.fromkeys(
         w for w in domain if w not in hits))
     if task_nums and not num_hit:
         missing = [str(n) for n in sorted(task_nums)] + missing
         return False, missing
-    if defining and not defining_hit and not num_hit:
-        return False, list(dict.fromkeys(defining + missing))
+    _unmet = [g for g in _groups
+              if not any(hit(w) for w in g)]
+    if _unmet and not num_hit:
+        return False, list(dict.fromkeys(
+            [w for g in _unmet for w in g] + missing))
     if not coverage:
         return False, missing
+    if not _mechanism_named(text):
+        # done asserts a mechanism; a domain-naming label
+        # with no relation stated is a false done however
+        # many anchors it recites
+        return False, ["mechanism"] + missing
     return True, []
 
-def _calibrated_confidence(calibration, status, hypothesis):
+def _calibrated_confidence(calibration, status, hypothesis,
+                           named=True):
     """Confidence as P(grounded answer correct), from the
     relevance-weighted features only. A hypothesis from
     associates stays medium (0.4-0.6) and moves with relevant
@@ -6055,10 +6243,19 @@ def _calibrated_confidence(calibration, status, hypothesis):
     with slate size. Abstention caps confidence: a mind that
     will not answer does not get to report 0.64 while doing
     so (the refrigerator task did, on irrelevant associates).
-    """
+
+    `named` is whether the headline actually states its
+    mechanism and every stated wall (the anchor gate).
+    Done may sit above the abstention cap only then: a
+    done naming neither reported 0.53-0.62 live while a
+    legit abstention reported less, inverting the meaning
+    of the number. An unnamed done is capped below an
+    honest abstention, defence in depth behind the gate."""
     import math as _math_c
     f = calibration or {}
     if hypothesis and status == "done":
+        if not named:
+            return 0.3
         # a hypothesis that passed the anchor gate is
         # anchored material, labelled: medium, above the
         # abstention cap, below a lived-fact answer
@@ -6070,13 +6267,13 @@ def _calibrated_confidence(calibration, status, hypothesis):
     conf = 1.0 - _math_c.exp(
         -f.get("evidence", 0.0) / 2.6)
     conf *= 0.55 + 0.45 * f.get("known_ratio", 1.0)
-    if status == "done":
+    if status == "done" and named:
         # done asserts grounded, anchor-gated material
-        # composed an idea; it must sit above the
-        # abstention cap (0.35) or a garbage done reads as
-        # less certain than an honest refusal -- and a
-        # refusal more certain than an answer
+        # composed an idea naming mechanism + walls; it
+        # sits above the abstention cap (0.35)
         conf = max(conf, 0.42)
+    elif status == "done":
+        conf = min(conf, 0.3)
     if status != "done":
         conf = min(conf, 0.35)
     if f.get("known_ratio", 1.0) < 0.35:
@@ -6980,6 +7177,89 @@ def think_task_fast(mind, agent, task, gateway=None):
             continue
         skel_rel_by_word.setdefault(r["a"],[]).append(r)
         skel_rel_by_word.setdefault(r["b"],[]).append(r)
+    # Remote-association search: when the slate holds no
+    # cross-field mechanism structure, bisociation has nothing
+    # distant to transfer and falls back to field priors.
+    # Search the graph itself in fields this task is not
+    # about, for mechanism arrows (cause/block/require/use/
+    # capability/opposite) the mind actually holds -- lived
+    # or corroborated, never uncorroborated book rows, never
+    # a forbidden endpoint. Found structure joins skeleton
+    # material only; it is not slate relevance and does not
+    # pose as evidence about this task.
+    _remote=[]
+    _tf_all=set(task_fields)|_tf_sk
+    _has_cross_mech=any(
+        a.get("field") not in _tf_all
+        and a.get("field") not in deep_mind._GLUE_FIELDS
+        and any(deep_mind._STRUCTURE_RANK.get(r.get("rel"),0)>=2
+                for r in skel_rel_by_word.get(a["word"],[]))
+        for a in associations)
+    if not _has_cross_mech:
+        try:
+            _distant_nodes=[
+                n for n in (graph.get("nodes") or [])
+                if n.get("field") not in _tf_all
+                and n.get("field") not in deep_mind._GLUE_FIELDS
+                and n.get("name") not in words
+                and n.get("name") not in _neg_forms
+                and n.get("name") not in echo
+                and (n.get("lived_support") or 0)>=1]
+            _distant_nodes.sort(
+                key=lambda n:-(n.get("lived_support") or 0))
+            _rrels=_timed(lambda: store.relations_for(
+                [n["name"] for n in _distant_nodes[:16]],12,
+                core=[]),3,[]) or [] \
+                if len(_distant_nodes)>=4 else []
+            _field_of_node={n["name"]:n.get("field")
+                            for n in _distant_nodes}
+            for r in _rrels:
+                if deep_mind._STRUCTURE_RANK.get(
+                        r.get("rel"),0)<2:
+                    continue
+                if r.get("source")=="book" \
+                        and not r.get("corroborated"):
+                    continue
+                if r["a"] in _neg_forms or r["b"] in _neg_forms \
+                        or r["a"] in _neg_contaminated \
+                        or r["b"] in _neg_contaminated:
+                    continue
+                _w=r["a"] if r["a"] in _field_of_node else r["b"]
+                if _w not in _field_of_node:
+                    continue
+                skel_rel_by_word.setdefault(
+                    r["a"],[]).append(r)
+                skel_rel_by_word.setdefault(
+                    r["b"],[]).append(r)
+                if _w not in {x["word"] for x in _remote}:
+                    _remote.append({
+                        "word":_w,
+                        "field":_field_of_node[_w],
+                        "strength":0.45,
+                        "why":(f"remote {_field_of_node[_w]} "
+                               f"structure searched across "
+                               f"distant fields: {r['a']} "
+                               f"--{r['rel']}--> {r['b']}"),
+                        "why_kind":"remote","anchor":""})
+                if len(_remote)>=4:
+                    break
+        except Exception:
+            _remote=[]
+    # Incubation clock: tasks are intervening work. A deferred
+    # candidate resurfaces only after >=2 intervening tasks
+    # in a changed context (deep_mind.incubated_skeleton).
+    try:
+        _task_tick=int(store.get_state("task_counter",0) or 0)+1
+        store.set_state("task_counter",_task_tick)
+        _tick=_task_tick+int(getattr(mind,"tick_count",0) or 0)
+        _deferred=store.get_state("incubation_deferred",[]) or []
+        _recent_src=store.get_state(
+            "skeleton_source_recent",[]) or []
+    except Exception:
+        _tick,_deferred,_recent_src=0,[],[]
+    from collections import Counter as _Counter_f
+    _fatigue=dict(_Counter_f(_recent_src[-8:]))
+    _deferred_out=[]
     skeletons=deep_mind.idea_skeletons(
                                        task,words,root,associations,
                                        [m for m in memories
@@ -6991,7 +7271,48 @@ def think_task_fast(mind, agent, task, gateway=None):
                                         and k not in
                                         _neg_contaminated},
                                        method_bias=steering["method_bias"],
-                                       failures=failures,echo=echo)
+                                       failures=failures,echo=echo,
+                                       task_fields=_tf_all,
+                                       negated=_negated,
+                                       remote=_remote,
+                                       deferred_out=_deferred_out,
+                                       fatigue=_fatigue)
+    # Resurface an incubated candidate beside the fresh
+    # skeletons when its arrow still earns it here; persist
+    # this task's deferred candidates (arrow/field/source
+    # only, no wording) for a later changed context.
+    try:
+        _inc=deep_mind.incubated_skeleton(
+            _deferred,words,root,_tick,task_fields=_tf_all,
+            negated=_negated)
+        if _inc and not _positive_mention(
+                (_inc.get("core_concept") or "")+" "
+                +(_inc.get("mechanism") or ""),_negated) \
+                and _inc["provenance_words"][-1] not in {
+                    s["provenance_words"][-1]
+                    for s in skeletons
+                    if s.get("provenance_words")}:
+            skeletons=skeletons+[_inc]
+            _deferred=[d for d in _deferred
+                       if d.get("word")
+                       !=_inc["provenance_words"][-1]]
+        _known={(d.get("word"),tuple(d.get("arrow") or ()))
+                for d in _deferred}
+        for _d in _deferred_out:
+            _key=(_d["word"],tuple(_d["arrow"]))
+            if _key not in _known:
+                _deferred.append({**_d,"born_tick":_tick})
+                _known.add(_key)
+        store.set_state("incubation_deferred",
+                        _deferred[-12:])
+        _used=[s["provenance_words"][-1] for s in skeletons
+               if s.get("method") in ("bisociation",
+                                      "recombination")
+               and s.get("provenance_words")]
+        store.set_state("skeleton_source_recent",
+                        (_recent_src+_used)[-12:])
+    except Exception:
+        pass
     if _negated:
         skeletons=[s for s in skeletons
                    if not _positive_mention(
@@ -7289,9 +7610,16 @@ def think_task_fast(mind, agent, task, gateway=None):
         _word_forms=[{w,w+"s",w.rstrip("s")} for w in words]
         _grounding=store.word_grounding(
             [f for fs in _word_forms for f in fs])
+        # A lexicon word is known English whether or not this
+        # mind has lived it: bakery/bread/waste counted as
+        # unknown made ordinary tasks read as nonsense
+        # (known-ratio 0.12) and hard-abstain, while fnord/
+        # blorp are not lexicon words and still fail here.
+        from meaning import is_lexicon_word as _is_lex
         known_ratio=(len([fs for fs in _word_forms
                            if fs & set(_grounding)
-                           or fs & SEED_WORDS or fs & set(_FL0)])
+                           or fs & SEED_WORDS or fs & set(_FL0)
+                           or any(_is_lex(f) for f in fs)])
                      /len(words)) if words else 0.0
     except Exception:
         known_ratio=1.0
@@ -7361,6 +7689,26 @@ def think_task_fast(mind, agent, task, gateway=None):
     except Exception:
         pass
     from generation import _clip as _clip_words, whole_clause
+    def _clip_keep_wall(v,limit):
+        # Clipping by length severed the wall clause at the
+        # end of mechanism/first_step, so the public skeleton
+        # no longer named the constraint it respected. Keep
+        # the leading clause (the arrow) and the wall clause,
+        # drop middle repetition first.
+        if len(v)<=limit:
+            return v
+        parts=[p.strip() for p in v.split(";") if p.strip()]
+        wall=[p for p in parts if "inside '" in p
+              or "wall unstated" in p]
+        keep=[parts[0]] if parts else []
+        for p in parts[1:]:
+            if p in wall:
+                continue
+            if len("; ".join(keep+[p]+wall))<=limit:
+                keep.append(p)
+        out="; ".join(keep+wall)
+        return whole_clause(out,limit+40) \
+            if len(out)>limit+40 else out
     def _public_skeleton(s):
         out={}
         for k,v in s.items():
@@ -7368,12 +7716,17 @@ def think_task_fast(mind, agent, task, gateway=None):
                     "structure_rank","novelty","groundedness",
                     "value","arrow_a","arrow_rel","arrow_b"):
                 continue
+            if k=="creativity" and isinstance(v,dict):
+                # compact: arrow lives in mapping.from,
+                # source tier in structure_source
+                v={k2:v2 for k2,v2 in v.items()
+                   if k2 not in ("arrow","source")}
             if k=="mechanism" and isinstance(v,str):
-                v=whole_clause(v,170)
+                v=_clip_keep_wall(v,190)
             elif k=="why_it_works" and isinstance(v,str):
                 v=whole_clause(v,100)
             elif k=="first_step" and isinstance(v,str):
-                v=whole_clause(v,140)
+                v=_clip_keep_wall(v,150)
             elif k=="failure_causes":
                 v=[{k2:(whole_clause(v2,70) if k2 in
                         ("cause","removal") else v2)
@@ -7462,6 +7815,25 @@ def think_task_fast(mind, agent, task, gateway=None):
                       +": "+whole_clause(_ep,200))
             _th=_hits(_substantive(_txt),_content)
             _gh=_hits(_substantive(_txt),_grounded_neighbours)
+            # Foreign-event leakage: an episode about another
+            # event (a competition, a trip, a launch) sharing
+            # two generic domain words (students, win) is not
+            # evidence about this task. It headlines only on
+            # deep overlap -- >=3 domain words or the task
+            # object itself -- else it stays in evidence.
+            from meaning import FIELD_LEXICON as _FLLK
+            _foreign={t for t in _re_c.findall(
+                r"[a-z]+",_substantive(_txt).lower())
+                if len(t)>3 and t not in words
+                and t not in _content
+                and t not in {a["word"] for a in associations}
+                and _FLLK.get(t) not in (None,"general","world")
+                and _FLLK.get(t) not in task_fields}
+            _deep=(len([w for w in _th
+                        if w not in _GENERIC_DOMAIN])>=3
+                   or root.get("object") in _th)
+            if _foreign and not _deep:
+                continue
             if len([w for w in _th if w not in _GENERIC_DOMAIN])>=2 and (_gh or c.get("relation")):
                 _pool.append((_txt,3*len(_th)+min(2,len(_gh))
                               +c.get("structure_match",0),
@@ -7661,6 +8033,17 @@ def think_task_fast(mind, agent, task, gateway=None):
         # arrow, else abstains naming the missing anchors --
         # never done on a generic skeleton.
         _gate_missing=[]
+        if _new_idea and ("(structural-prior)" in _new_idea
+                          or "strongest associates:"
+                          in _new_idea):
+            # a labelled prior is inner-state material, not
+            # a headline: synthesis dressing the relax
+            # skeleton as the answer is a false done with
+            # honest labelling. Clear it; the arrow/skeleton
+            # fallbacks below must earn the headline.
+            _new_idea=""
+            candidates=[]; candidate_ranking=[]
+            _hypothesis=False
         if _new_idea:
             _ok,_gate_missing=_idea_anchor_gate(
                 _new_idea,task,words,root)
@@ -7677,9 +8060,51 @@ def think_task_fast(mind, agent, task, gateway=None):
                     _idea_prov={"sources":["candidate"],
                                 "facts":[],"words":[]}
                 else:
-                    _new_idea=""
-                    candidates=[]; candidate_ranking=[]
-                    _hypothesis=False
+                    # Repair before abstaining: an idea that
+                    # holds real material but left a stated
+                    # wall or its mechanism unnamed recomposes
+                    # with exactly those missing pieces -- the
+                    # wall phrases as stated, the best
+                    # skeleton's arrow as held -- and re-gates.
+                    # Nothing is invented; if the repaired
+                    # text still fails, it abstains.
+                    _repair=_new_idea.rstrip(".")
+                    _miss_set=set(_gate_missing)
+                    _walls=[c for c in
+                            (root.get("constraints") or [])
+                            if not root.get(
+                                "constraints_inferred")
+                            and any(w in c.split()
+                                    for w in _miss_set)]
+                    if _walls:
+                        _repair+=("; inside "
+                                  + ", ".join(
+                                      f"'{c}'" for c in _walls))
+                    if "mechanism" in _miss_set:
+                        _arrow_sk=next(
+                            (s for s in skeletons
+                             if s.get("arrow_a")
+                             and (s.get("creativity") or {}
+                                  ).get("product",0)>0),
+                            None)
+                        if _arrow_sk:
+                            _repair+=(
+                                "; " + _relation_clause(
+                                    _arrow_sk["arrow_a"],
+                                    _arrow_sk["arrow_rel"],
+                                    _arrow_sk["arrow_b"]))
+                    _repair+="."
+                    if not _positive_mention(_repair,_negated) \
+                            and _idea_anchor_gate(
+                                _repair,task,words,root)[0]:
+                        _new_idea=_repair
+                        candidates=[_new_idea]
+                        candidate_ranking=candidate_ranking[:1]
+                        _gate_missing=[]
+                    else:
+                        _new_idea=""
+                        candidates=[]; candidate_ranking=[]
+                        _hypothesis=False
         if not _new_idea and not _hard_low:
             # Over-abstention guard: typed relations plus
             # anchors exist (physics/tap/UPI shape) -- compose
@@ -7768,6 +8193,172 @@ def think_task_fast(mind, agent, task, gateway=None):
                             if e in _relevant][:2]}]
                     _gate_missing=[]
                     break
+        if not _new_idea and not _hard_low:
+            # A bisociation skeleton that names its arrow,
+            # its walls and the domain has done the work a
+            # headline asserts; abstaining beside it because
+            # synthesis found no episode is over-abstention
+            # (bakery/farm/tap shape). It headlines as a
+            # labelled hypothesis, never as a lived fact,
+            # and only through the same full gate. Only
+            # problem-shaped tasks qualify -- a stated wall,
+            # a goal action, or a named need. A factual
+            # question about a domain the mind does not hold
+            # ("how do submarines navigate") is not a
+            # problem to bisociate; it stays an honest
+            # abstention however distant the structure is.
+            _problem_shaped=(
+                not root.get("constraints_inferred")
+                or root.get("action") in (
+                    "reduce","stop","prevent","avoid","cut",
+                    "fix","protect","save","keep","maintain",
+                    "learn","teach","prepare","revise",
+                    "improve","grow","increase","attract",
+                    "earn","build","get","bring","help",
+                    "sell","plan","create","find")
+                or root.get("real_need_underneath")
+                not in (None,"uncertain"))
+            for _sk in sorted(
+                    skeletons,
+                    key=lambda s:-(s.get("creativity") or {}
+                                   ).get("product",0)):
+                _prod=(_sk.get("creativity") or {}).get(
+                    "product",0)
+                if not _problem_shaped or _prod<0.08 or not (
+                        _sk.get("arrow_a")
+                        or _sk.get("structure_source")
+                        =="memory"):
+                    continue
+                _txt=(_sk.get("core_concept") or "").rstrip(".")
+                # headline lead from the ask's shape: a
+                # learning ask or an unstated-need ask is
+                # answered by the first step itself (already
+                # composed from need/uncovered/who), a stated
+                # wall ask by the core inside its wall
+                if root.get("action") in (
+                        "learn", "teach", "prepare", "revise",
+                        "improve") or root.get(
+                        "real_need_underneath") in (
+                        None, "uncertain"):
+                    _fs=_sk.get("first_step") or ""
+                    if len(_fs.split())>=7:
+                        _txt=_fs.rstrip(".")
+                # Lean headline: core already names operator,
+                # domain and beneficiary. Add only what the
+                # gate still needs -- the wall clause from
+                # the mechanism, the relation in words when
+                # no mechanism verb is present, the first
+                # step when the core is a bare gist. Joining
+                # core+mechanism+first-step verbatim repeated
+                # one frame on every task.
+                _mech_parts=[p.strip() for p in
+                             (_sk.get("mechanism") or "")
+                             .split(";")
+                             if "-->" not in p and p.strip()]
+                _wall_parts=[p for p in _mech_parts
+                             if "inside '" in p
+                             or "wall unstated" in p]
+                for _wp in _wall_parts:
+                    if _wp.lower() in _txt.lower():
+                        continue
+                    # an unstated wall is not a constraint to
+                    # name in the headline; it stays in the
+                    # skeleton mechanism for the agent
+                    if "wall unstated" in _wp:
+                        continue
+                    # wall geometry from its kind: an access
+                    # or audience wall is the point of the
+                    # move and leads; a resource/time wall
+                    # bounds it and closes. Read evidence
+                    # leads with its relation clause instead.
+                    if "(access)" in _wp or "(audience)" in _wp \
+                            or root.get("action") in (
+                                "reduce", "stop", "prevent",
+                                "avoid", "cut", "fix",
+                                "protect"):
+                        _txt=(f"{_wp[:1].upper()}{_wp[1:]}: "
+                              f"{_txt[:1].lower()}{_txt[1:]}")
+                    elif _sk.get("structure_source") \
+                            == "book-relation" and _sk.get(
+                                "arrow_a"):
+                        _txt=(f"{_relation_clause(_sk['arrow_a'], _sk['arrow_rel'], _sk['arrow_b'])}"
+                              f" -- {_txt[:1].lower()}"
+                              f"{_txt[1:]}; {_wp}")
+                    else:
+                        _txt+=f"; {_wp}"
+                if _sk.get("arrow_a") and not _mechanism_named(
+                        _txt):
+                    _txt+=("; " + _relation_clause(
+                        _sk["arrow_a"], _sk["arrow_rel"],
+                        _sk["arrow_b"]))
+                if len(_txt.split())<7:
+                    _first_sk=_sk.get("first_step") or ""
+                    if _first_sk and _first_sk[:40].lower() \
+                            not in _txt.lower():
+                        _txt+=f"; {_first_sk.rstrip('.')}"
+                # ask geometry restructures the headline:
+                # same skeleton under a negative target, a
+                # purpose, a quantity or a named beneficiary
+                # does not share one surface frame
+                _txt=_geometry_headline(
+                    _txt,task,root,
+                    deep_mind._domain_words(words,root,limit=8),
+                    deep_mind._beneficiary(words),
+                    root.get("object") or "",
+                    "decrease" if root.get("action") in (
+                        "reduce","stop","prevent","avoid",
+                        "cut","fix") else
+                    "maintain" if root.get("action") in (
+                        "protect","save","keep","maintain")
+                    else "learn" if root.get("action") in (
+                        "learn","teach","prepare","revise",
+                        "improve") else
+                    "grow" if root.get("action") in (
+                        "grow","increase","attract","earn",
+                        "build","get","bring","help","sell")
+                    else "change",
+                    anchors=len(_text_hits(
+                        _txt,deep_mind._domain_words(
+                            words,root,limit=8))),
+                    tier={"relation":3,"memory":3,
+                          "request-relation":2,
+                          "book-relation":1}.get(
+                              _sk.get("structure_source"),0),
+                    rel=_sk.get("arrow_rel",""),
+                    rel_ends=(_sk.get("arrow_a",""),
+                              _sk.get("arrow_b","")),
+                    banned=set(_negated))
+                if not _txt.endswith("."):
+                    _txt+="."
+                if _positive_mention(_txt,_negated):
+                    continue
+                _ok,_miss=_idea_anchor_gate(
+                    _txt,task,words,root)
+                if not _ok:
+                    _gate_missing=_miss
+                    continue
+                _new_idea=_txt[:1].upper()+_txt[1:]
+                _hypothesis=True
+                _idea_prov={
+                    "sources":["skeleton:"+_sk.get(
+                        "method","bisociation")],
+                    "facts":[f"{_sk['arrow_a']} "
+                             f"--{_sk['arrow_rel']}--> "
+                             f"{_sk['arrow_b']}"],
+                    "words":list(_sk.get(
+                        "provenance_words") or [])[:3]}
+                candidates=[_new_idea]
+                candidate_ranking=[{
+                    "kind":"skeleton-hypothesis",
+                    "score":45.0,
+                    "task_words":_idea_prov["words"][:3],
+                    "grounded_neighbours":[]}]
+                warns=warns+[
+                    f"hypothesis from {_sk.get('method')} "
+                    f"skeleton (creativity product "
+                    f"{_prod:.2f}), not a lived fact"]
+                _gate_missing=[]
+                break
         if _new_idea:
             # candidates beside a done headline pass the
             # same gate; a foreign candidate under a good
@@ -7959,8 +8550,12 @@ def think_task_fast(mind, agent, task, gateway=None):
                          "score":x.get("score")}
                         for x in skeletons]})
         if status=="low_confidence" else None)
+    _named=bool(status=="done" and _new_idea
+                and _mechanism_named(_new_idea)
+                and _idea_anchor_gate(
+                    _new_idea,task,words,root)[0])
     _final_confidence=_calibrated_confidence(
-        calibration,status,_hypothesis)
+        calibration,status,_hypothesis,named=_named)
     if provenance_id:
         try:
             store.update_provenance_confidence(

@@ -58,21 +58,64 @@ def constraint_phrases(task):
     # an amount needs a digit: "small budget, what..." matched
     # "budget," as a stated amount live; amount outranks the
     # qualifier phrase it overlaps ("small budget 500")
+    # Access/audience walls define the task as surely as money:
+    # "blind students, offline only" and "shy quiet child" were
+    # extracted as no wall at all, so skeletons answered a
+    # sighted, online, confident audience that was never asked
+    # for. Coordinated negations are one wall stated whole:
+    # the two-word cap truncated "without buying new books" to
+    # "without buying new" and "without discounts and paid ads"
+    # lost its second means. Number-word durations ("thirty
+    # minutes a week", "in two weeks") bind like digit ones.
+    _num = (r"(?:\d+|one|two|three|four|five|six|seven|eight|"
+            r"nine|ten|fifteen|twenty|thirty|forty|fifty|sixty|"
+            r"ninety|hundred)")
     for pat in (r"budget\s*(?:of\s*)?\d[\d,]*",
                 r"(?:almost\s+no|no|low|small|tight|limited|little|"
                 r"minimal|less|zero)\s+(?:daily\s+)?(?:budget|cost|"
                 r"money|effort|time|rent|capital|investment)",
                 r"\d[\d,]*\s*(?:rupees|rs|inr|\$)",
                 r"\b(?:tomorrow|tonight|today|this week|this month)\b",
-                r"\b(?:within|in)\s+\d+\s+(?:hours?|days?|weeks?|months?)\b",
+                r"\b(?:within|in)\s+" + _num +
+                r"\s+(?:minutes?|hours?)\s+(?:a|per|each)\s+"
+                r"(?:day|week|month)\b",
+                r"\b(?:within|in)\s+" + _num +
+                r"\s+(?:minutes?|hours?|days?|weeks?|months?)\b",
+                r"\b" + _num +
+                r"\s+(?:minutes?|hours?)\s+(?:a|per|each)\s+"
+                r"(?:day|week|month)\b",
                 r"\bdeadline\b",
-                r"\b(?:costly|expensive|pricey|unaffordable)\b",
+                r"\b(?:costly|expensive|pricey|unaffordable|cheaply)\b",
                 r"\b(?:uncertain|unreliable|unpredictable)\b",
                 r"\b(?:difficult|too hard|very hard)\b",
-                r"without\s+\w+(?:\s+\w+)?", r"no\s+\w+(?:\s+\w+)?",
+                r"\boffline(?:\s+only)?\b",
+                r"\b(?:blind|deaf|wheelchair|visually impaired|"
+                r"hearing impaired)\b(?:\s+\w+)?",
+                r"\b(?:shy|quiet|introverted|introvert|anxious|"
+                r"nervous|elderly)"
+                r"(?:\s+(?:shy|quiet|introverted|anxious|"
+                r"nervous))?(?:\s+\w+)?",
+                r"without\s+(?!(?:and|without)\b)\w+"
+                r"(?:\s+(?!(?:and|without)\b)\w+){0,2}"
+                r"(?:\s+and\s+(?:without\s+)?\w+"
+                r"(?:\s+\w+){0,1})?",
+                r"no\s+\w+(?:\s+\w+)?",
                 r"\bsmall\b", r"\bempty\b", r"\bdaily\b", r"\bfree\b"):
         for m in re.finditer(pat, low):
             c = m.group(0).strip()
+            # a wall phrase ends where the ask resumes: trim
+            # trailing connectives/verbs the noun-phrase
+            # patterns swallowed ("without discounts grow",
+            # "blind and") -- the wall is what was stated,
+            # not the clause after it
+            _parts = c.split()
+            while len(_parts) > 1 and (
+                    _parts[-1] in ("and", "without", "in", "on",
+                                   "for", "with", "the", "a")
+                    or (_parts[0] in ("without", "no")
+                        and _parts[-1] in VERBS)):
+                _parts.pop()
+            c = " ".join(_parts)
             # skip matches overlapping a more specific one
             # ("no budget" inside "almost no budget", "budget
             # 500" inside "small budget 500"): one wall, once
@@ -94,8 +137,17 @@ def constraint_kind(c):
     if c.startswith("none stated"):
         return "inferred"
     if re.search(r"tomorrow|tonight|today|week|month|deadline|"
-                 r"\b\d+\s+(?:hours?|days?)\b|no time|little time", c):
+                 r"\b(?:\d+|one|two|three|four|five|six|seven|"
+                 r"eight|nine|ten|fifteen|twenty|thirty|forty|"
+                 r"fifty|sixty|ninety|hundred)\s+"
+                 r"(?:minutes?|hours?|days?)\b|no time|little time", c):
         return "time"
+    if re.search(r"offline|blind|deaf|wheelchair|impaired|"
+                 r"without internet|no internet", c):
+        return "access"
+    if re.search(r"\b(?:shy|quiet|introvert|anxious|nervous|"
+                 r"elderly)\b", c):
+        return "audience"
     if re.search(r"uncertain|unreliable|unpredictable|risk", c):
         return "uncertainty"
     if re.search(r"difficult|hard", c):
@@ -193,8 +245,13 @@ def problem_root(task, words, associations):
     # ("difficult exam tomorrow" is a time problem), uncertainty
     # outranks cost ("rain uncertain, irrigation costly" wants a
     # hedge before it wants borrowing).
-    _prio = {"time": 0, "uncertainty": 1, "resource": 2,
-             "difficulty": 3, "inferred": 4}
+    # access/audience walls bind first: a plan the named
+    # people cannot use at all fails before cost or time
+    # is even reached ("blind students, offline" answered
+    # with a screen app is not a cheaper answer, it is none)
+    _prio = {"access": 0, "audience": 0, "time": 1,
+             "uncertainty": 2, "resource": 3,
+             "difficulty": 4, "inferred": 5}
     constraints = sorted(constraint_phrases(task),
                          key=lambda c: _prio[constraint_kind(c)])
     inferred = not constraints
@@ -298,7 +355,7 @@ def problem_root(task, words, associations):
     return {
         "goal": _clip(task, 80),
         "action": verb, "object": lever,
-        "constraints": constraints[:4],
+        "constraints": constraints[:6],
         "constraints_inferred": inferred,
         "hidden_assumption": hidden,
         "real_need_underneath": real_need,
@@ -3497,7 +3554,29 @@ def _failure_causes(words, root, associations, rel_by_word,
             if parts else
             f"one pass over {_dom} at the smallest scale; "
             f"read {_need_signal(need, who, root)}"),
-    }[kind]
+        "access": (f"a channel '{constraint}' cannot use"
+                   + (f", ignoring {named}" if parts else ""),
+                   f"{_dom} offered through a channel "
+                   f"'{constraint}' forbids; {who} cannot "
+                   f"take part at all ({ground['source']})",
+                   f"move {_dom} to a channel '{constraint}' "
+                   f"permits"
+                   + (f" through {named}" if parts else "")
+                   + f"; {who} taking part is the first read"),
+        "audience": (f"a format '{constraint}' will not enter"
+                     + (f", ignoring {named}" if parts else ""),
+                     f"{_dom} staged for a confident audience "
+                     f"while '{constraint}' stays outside; "
+                     f"{who} never start ({ground['source']})",
+                     f"lower the entry step for '{constraint}'"
+                     + (f" through {named}" if parts else "")
+                     + f"; {who} starting at all decides"),
+    }.get(kind) or (
+        f"untested route for {_dom}",
+        f"{_dom} scaled beside '{constraint}' with no "
+        f"return from {who} observed",
+        f"one pass over {_dom}; read "
+        f"{_need_signal(need, who, root)}")
     add(wall[0], wall[1], wall[2],
         ground["source"] if strong else "structural-prior",
         ground["evidence"] if strong else "")
@@ -3655,7 +3734,36 @@ def _bisociation_core(w, f, rels, source, root, who, task_words=(),
         usable = _usable_rels(w, rels, task_words)
         if usable:
             core = _rel_operator(w, usable[0], source=source, domain=domain, who=who)[0]
+            # tail shape from how the material was reached:
+            # remote structure lands across the domain, a
+            # path associate on it, read evidence on trial
             if len(domain) >= 3:
+                # tail shape from the relation moved: a
+                # trigger lands, a contrast is judged, a
+                # prerequisite is sequenced -- different
+                # mechanisms, different sentence geometry
+                _rel0 = usable[0].get("rel", "")
+                if _rel0 in ("cause", "causes", "entails"):
+                    if source == "book-relation":
+                        return (f"{core} -- read trigger, "
+                                f"trial on {dom} for {who}")
+                    if source == "request-relation":
+                        return (f"{core}, stated trigger "
+                                f"beside {dom} for {who}")
+                    if who and who != "people":
+                        return (f"{core}, landing on {dom}, "
+                                f"{who} reading the answer")
+                    return f"{core} -- {dom} for {who}"
+                if _rel0 == "opposite":
+                    return f"{core} beside {dom}, {who} judging"
+                if _rel0 in ("requires", "blocked-by"):
+                    return f"{core}, sequenced over {dom} for {who}"
+                if _rel0 in ("used-for", "capable"):
+                    return f"{core} -- {dom} put to work for {who}"
+                if _rel0 == "similar":
+                    return f"{core}, pattern over {dom} for {who}"
+                if source == "book-relation":
+                    return f"{core} -- trial on {dom} for {who}"
                 return f"{core} -- {dom} for {who}"
             if domain:
                 return f"{core}, on {dom} for {who}"
@@ -3786,9 +3894,240 @@ def _relax_grounding(kind, associations, rel_by_word, memories,
     return {"names": [], "source": "structural-prior",
             "evidence": ""}
 
+# ---- creativity scoring: novelty x groundedness x respect ----
+# A bisociation candidate earns its slot by all three at once
+# (Koestler: two habitually incompatible matrices; Mednick:
+# mutually remote elements combined to meet requirements;
+# structure-mapping: the relation structure, not surface
+# attributes, is what transfers). Novelty is field distance
+# from the task's own fields; groundedness is the typed
+# structure actually held (mechanism arrow > composition >
+# placement > field prior) weighted by evidence tier;
+# constraint respect is whether the transferred arrow can
+# live inside the stated walls -- an arrow whose endpoint is
+# a forbidden means respects nothing, and a field prior
+# cannot show respect it has no structure to check. The
+# product, not any single axis, ranks candidates: a remote
+# word with no arrow and a same-field arrow with no distance
+# both score near zero, which is the honest shape of
+# "interesting but unusable" and "usable but obvious".
+_GLUE_FIELDS = {"life", "feelings", "mind", "people", "general",
+                "world"}
+_WALL_ANSWERING = {
+    "resource": {"used-for", "requires", "part", "has-part",
+                 "capable"},
+    "time": {"requires", "subevent", "part", "cause"},
+    "uncertainty": {"blocked-by", "cause", "opposite"},
+    "difficulty": {"part", "has-part", "subevent", "requires"},
+    "access": {"used-for", "capable", "symbol", "location"},
+    "audience": {"cause", "opposite", "goal", "desires",
+                 "causes-desire"},
+    "inferred": {"cause", "used-for", "requires", "capable",
+                 "opposite", "blocked-by"},
+}
+_TIER_W = {"relation": 1.0, "request-relation": 0.8,
+           "book-relation": 0.65, "memory": 0.75,
+           "field-prior": 0.1}
+
+def _creativity(a, rels, memories, context, root,
+                task_fields=(), negated=()):
+    w, f = a["word"], a.get("field") or "general"
+    usable = _usable_rels(w, rels or [], context)
+    mem = _lived_mem(memories, w)
+    source = (rel_source(usable[0]) if usable else
+              "memory" if mem else "field-prior")
+    if task_fields:
+        novelty = (0.15 if f in task_fields else
+                   0.45 if f in _GLUE_FIELDS else 1.0)
+    else:
+        novelty = {"distant": 0.9, "bridge": 0.7,
+                   "companion": 0.55, "remote": 0.95}.get(
+                       a.get("why_kind"), 0.4)
+    rank = _structure_rank(w, {w: rels or []}, memories, context)
+    grounded = max(0.03, min(1.0, rank / 3.0)
+                   * _TIER_W.get(source, 0.5)
+                   + (0.15 if mem and usable else 0.0))
+    neg = {str(n).lower() for n in negated or ()}
+    ends = {usable[0]["a"], usable[0]["b"]} if usable else {w}
+    if ends & neg or w in neg:
+        respect = 0.0
+    elif source == "field-prior":
+        respect = 0.4
+    elif root.get("constraints_inferred"):
+        respect = 0.85
+    else:
+        kind = constraint_kind(
+            (root.get("constraints") or [""])[0])
+        rel = usable[0]["rel"] if usable else ""
+        respect = 1.0 if rel in _WALL_ANSWERING.get(
+            kind, set()) else 0.75
+    return {"novelty": round(novelty, 3),
+            "groundedness": round(min(1.0, grounded), 3),
+            "constraint_respect": round(respect, 3),
+            "product": round(novelty * grounded * respect, 4),
+            "source_field": f,
+            "relation": usable[0]["rel"] if usable else "",
+            "arrow": ([usable[0]["a"], usable[0]["rel"],
+                       usable[0]["b"]] if usable else []),
+            "source": source}
+
+def _walls_phrase(root, need="uncertain"):
+    """Every stated wall, named as stated with its kind.
+    Naming only the first wall let candidates respect the
+    audience trait while silently dropping the forbidden
+    means beside it."""
+    if root.get("constraints_inferred"):
+        return f"need={need}, wall unstated"
+    walls = [c for c in (root.get("constraints") or [])
+             if c and not str(c).startswith("none stated")]
+    if not walls:
+        return f"need={need}, wall unstated"
+    return "inside " + ", ".join(
+        f"'{c}' ({constraint_kind(c)})" for c in walls)
+
+def incubated_skeleton(deferred, words, root, tick,
+                       task_fields=(), negated=()):
+    """Resurface a deferred bisociation candidate after
+    intervening work, recomposed in the new context.
+
+    Incubation (Wallas; Sio & Ormerod's meta-analysis finds
+    the benefit largest for divergent tasks) is not replay:
+    only the arrow, its field and its source were stored --
+    no wording -- so what returns is composed from that
+    structure against THIS task's domain, wall and
+    beneficiary. It resurfaces only when time actually
+    passed (>=2 intervening tasks/ticks), the context
+    actually changed (domain overlap below half), the field
+    is still distant from the new task, and no endpoint is
+    now forbidden. Otherwise it stays deferred; forcing it
+    back into the same context is just repetition."""
+    if not deferred:
+        return None
+    domain = _domain_words(words, root)
+    who = _beneficiary(words)
+    neg = {str(n).lower() for n in negated or ()}
+    best = None
+    for d in deferred:
+        if tick - int(d.get("born_tick") or 0) < 3:
+            continue  # no intervening work yet
+        arrow = d.get("arrow") or []
+        if len(arrow) != 3:
+            continue
+        a, rel, b = arrow
+        if {a, b, d.get("word")} & neg:
+            continue
+        if task_fields and d.get("field") in task_fields:
+            continue  # no longer remote in this context
+        old = set(d.get("domain") or ())
+        new = set(domain)
+        if old and new and len(old & new) * 2 >= len(old | new):
+            continue  # same context, not incubation
+        cand = {"word": d["word"], "field": d.get("field"),
+                "strength": 0.5, "why_kind": "remote"}
+        creat = _creativity(
+            cand, [{"a": a, "rel": rel, "b": b,
+                    "evidence": ("conceptnet:x" if d.get(
+                        "source") == "book-relation" else
+                        "request:x" if d.get("source") ==
+                        "request-relation" else "lived")}],
+            [], list(words), root, task_fields=task_fields,
+            negated=negated)
+        if creat["product"] < 0.08:
+            continue
+        if best is None or creat["product"] > best[0]:
+            best = (creat["product"], d, creat)
+    if best is None:
+        return None
+    _, d, creat = best
+    a, rel, b = d["arrow"]
+    w = d["word"]
+    source = d.get("source") or "relation"
+    op, label = _rel_operator(
+        w, {"a": a, "rel": rel, "b": b}, source=source,
+        domain=domain, who=who)
+    wall = _walls_phrase(root, root["real_need_underneath"])
+    domp = _domain_phrase(words, root)
+    waited = tick - int(d.get("born_tick") or 0)
+    return {
+        "method": "bisociation",
+        "incubated": {"waited": waited,
+                      "born_domain": list(d.get("domain")
+                                          or ())},
+        "creativity": {**creat, "mapping": {
+            "from": d["arrow"],
+            "to": [root.get("object", ""), who]
+                  + list(domain[:2])}},
+        "core_concept": _clip(
+            f"{op} -- {domp} for {who}", 110),
+        "mechanism": _clip(
+            f"{a} --{rel}--> {b} ({source}, deferred "
+            f"{waited} ticks beside "
+            f"{', '.join(d.get('domain') or ()) or 'an earlier task'}"
+            f"); {label} tested on {domp} for {who}; {wall}",
+            250),
+        "structure_source": source,
+        "structure_rank": _STRUCTURE_RANK.get(rel, 1.0),
+        "who_it_serves": who,
+        "why_it_works": (
+            f"{a} --{rel}--> {b} held from an earlier "
+            f"context; {b} is the end that moves "
+            f"{root['object']} for {who} "
+            f"({root['real_need_underneath']})"),
+        "first_step": (
+            f"{op} where {root['real_need_underneath']} "
+            f"is at stake in {domp}; {b} answering after "
+            f"{waited} deferred ticks is the read, {wall}"
+            if root.get("real_need_underneath")
+            not in (None, "uncertain") else
+            f"Beside {domp}, {who} test whether '{a}' "
+            f"still moves {b} after {waited} ticks, {wall}"
+            if who != "people" and rel == "opposite" else
+            f"{who} try the held '{a}' move on {domp} "
+            f"first; {b} moving beside "
+            f"{root.get('object', '')} decides, {wall}"
+            if who != "people" else
+            f"Try the held trigger on {domp} now: "
+            f"{op[0].lower()}{op[1:]}, {b} answering "
+            f"beside {root.get('object', '')}, {wall}"
+            if rel in ("cause", "causes", "entails")
+            and root.get("action") in (
+                "learn", "teach", "prepare", "revise",
+                "improve", "create", "plan", "design",
+                "write", "find", "build") else
+            f"After {waited} ticks away, {op[0].lower()}"
+            f"{op[1:]} beside {domp}; {b} answering "
+            f"is the verdict, {wall}"
+            if rel in ("cause", "causes", "entails") else
+            f"{op} across {domp}; {b} is where {who} "
+            f"feel it first, {wall}"
+            if rel == "opposite" else
+            f"{op} on {domp} with {who}; "
+            f"watch {b}, {wall}"),
+        "risk": (f"deferred {source} arrow {a} --{rel}--> "
+                 f"{b} was untested in its first context "
+                 f"and is untested beside {domp}"),
+        **_scores(0.5, d.get("field") or "general",
+                  min(1.0, _STRUCTURE_RANK.get(rel, 1.0) / 2),
+                  0.5),
+        "provenance_words": list(words) + [w],
+        "provenance_links": [[t, w] for t in words[:3]],
+        "arrow_a": a, "arrow_rel": rel, "arrow_b": b,
+        "confidence": round(min(0.8, 0.35
+                                + creat["product"]), 2),
+        "feeling_fit": 0.0,
+        "groundedness": {
+            "relevance": creat["groundedness"],
+            "source_mix": {source: 1},
+            "reaches_target": creat["product"] >= 0.15,
+            "evidence": f"{a} --{rel}--> {b}",
+            "connection": [a, b],
+            "abstain": creat["product"] < 0.15},
+    }
+
 def idea_skeletons(task, words, root, associations, memories,
                    rel_by_word, method_bias=None, failures=None,
-                   echo=()):
+                   echo=(), task_fields=(), negated=(),
+                   remote=(), deferred_out=None, fatigue=None):
     # Category twins of a task anchor (drugstore beside shop)
     # may rescue a near-empty slate, but they never drive a
     # skeleton: transferring structure onto a synonym of the
@@ -3812,6 +4151,15 @@ def idea_skeletons(task, words, root, associations, memories,
                 and not (_domain and a["word"] in _generic
                          and a["word"] not in words)] \
         or associations
+    # Remote-association search results join as material for
+    # bisociation/recombination only: they were searched in
+    # distant fields for mechanism structure, they are not
+    # evidence about this task and must not pose as slate
+    # relevance. Dedup against the slate by word.
+    _seen_w = {a["word"] for a in material}
+    remote_material = [a for a in (remote or ())
+                       if a["word"] not in _seen_w
+                       and a["word"] not in echo]
     who = _beneficiary(words)
     # Structure must bring an endpoint outside task+slate for
     # definitional links (see DEFINITIONAL_RELS); causal arrows
@@ -3820,13 +4168,54 @@ def idea_skeletons(task, words, root, associations, memories,
     constraint = constraint_label(root)
     need = root["real_need_underneath"]
     out = []
-    # 1) bisociation: transfer remote structure onto the task
+    # 1) bisociation: transfer remote structure onto the task.
+    # Candidates rank by novelty x groundedness x constraint
+    # respect, not structure rank alone -- rank alone picked
+    # same-field arrows (usable, obvious) over distant
+    # mechanism structure, which is association, not
+    # bisociation. Candidates that lose the two slots but
+    # hold a real arrow are deferred for incubation, not
+    # discarded: a changed context may make them the answer.
+    _cand_pool = material + remote_material
+    _creat = {a["word"]: _creativity(
+        a, rel_by_word.get(a["word"]) or [], memories, context,
+        root, task_fields=task_fields, negated=negated)
+        for a in _cand_pool}
+    # Fatigue: the same distant arrow heading every task is
+    # a template wearing evidence. A candidate used in recent
+    # tasks pays for its repetition, so the next-best distant
+    # structure -- often the deferred one -- gets its turn.
+    for _w, _c in _creat.items():
+        _f = (fatigue or {}).get(_w, 0)
+        if _f:
+            _c["fatigue"] = _f
+            _c["product"] = round(
+                _c["product"] / (1 + 0.8 * _f), 4)
+    _ranked_cand = sorted(
+        _cand_pool,
+        key=lambda x: (-_creat[x["word"]]["product"],
+                       -_structure_rank(x["word"], rel_by_word,
+                                        memories, context),
+                       -x.get("strength", 0)))
     used_fields = set()
-    for a in sorted(material,
-                    key=lambda x: (-_structure_rank(
-                        x["word"], rel_by_word, memories, context),
-                        -x["strength"])):
+    for a in _ranked_cand:
         if len(out) >= 2:
+            # deferred, not dropped (incubation pool)
+            if deferred_out is not None:
+                for _d in _ranked_cand:
+                    _dc = _creat[_d["word"]]
+                    if _dc["arrow"] and _dc["product"] >= 0.08 \
+                            and _d["word"] not in {
+                                s["provenance_words"][-1]
+                                for s in out
+                                if s.get("provenance_words")}:
+                        deferred_out.append({
+                            "word": _d["word"],
+                            "field": _d.get("field", "general"),
+                            "arrow": _dc["arrow"],
+                            "source": _dc["source"],
+                            "product": _dc["product"],
+                            "domain": list(_domain)})
             break
         if a["word"] in echo:
             continue  # synonym of the anchor drives nothing
@@ -3858,9 +4247,7 @@ def idea_skeletons(task, words, root, associations, memories,
         _domp = _domain_phrase(words, root)
         _uncovered = [d for d in _domain
                       if d not in structure.lower()]
-        _wall = (f"inside '{constraint}' "
-                 f"({constraint_kind(constraint)})"
-                 if _stated else f"need={need}, wall unstated")
+        _wall = _walls_phrase(root, need)
         if source == "field-prior":
             mechanism = _clip(
                 f"{structure}; {_domp} for {who} "
@@ -3945,6 +4332,42 @@ def idea_skeletons(task, words, root, associations, memories,
                                  f"at stake in {_domp}; "
                                  f"{_unc} shows {who} "
                                  f"which pole serves it")
+                    elif root.get('object') in _uncovered \
+                            and root.get('action') in (
+                            'learn', 'teach', 'prepare',
+                            'revise', 'improve'):
+                        first = (f"Let {who} handle both "
+                                 f"poles on {root['object']} "
+                                 f"first; {_unc} shows which "
+                                 f"side teaches faster")
+                    elif root.get('object') in _uncovered \
+                            and root.get('action') in (
+                            'protect', 'keep', 'save',
+                            'maintain', 'stop', 'prevent',
+                            'reduce', 'cut', 'fix'):
+                        first = (f"{_op} guarding "
+                                 f"{root['object']}; the "
+                                 f"pole that keeps {_unc} "
+                                 f"clear wins for {who}")
+                    elif root.get('object') in _uncovered \
+                            and root.get('action') in (
+                            'grow', 'increase', 'attract',
+                            'earn', 'build', 'get', 'bring',
+                            'help', 'sell'):
+                        first = (f"Put both poles in front "
+                                 f"of {who} on "
+                                 f"{root['object']}; {_unc} "
+                                 f"moving toward one pole "
+                                 f"is the draw")
+                    elif root.get('object') in _uncovered \
+                            and root.get('action') in (
+                            'create', 'plan', 'design',
+                            'write', 'find'):
+                        first = (f"Draft {root['object']} "
+                                 f"both ways: "
+                                 f"{_op[0].lower()}{_op[1:]}, "
+                                 f"{_unc} marking the "
+                                 f"stronger draft for {who}")
                     elif root.get('object') in _uncovered:
                         first = (f"{_op} around "
                                  f"{root['object']}; "
@@ -3967,6 +4390,40 @@ def idea_skeletons(task, words, root, associations, memories,
                                  f"{_watch} answering "
                                  f"beside {_unc} is the "
                                  f"read for {who}")
+                    elif root.get('object') in _uncovered \
+                            and root.get('action') in (
+                            'protect', 'keep', 'save',
+                            'maintain', 'stop', 'prevent'):
+                        first = (f"{_op} guarding "
+                                 f"{root['object']}; "
+                                 f"{_unc} staying clear "
+                                 f"while {_watch} moves "
+                                 f"is the hold for {who}")
+                    elif root.get('object') in _uncovered \
+                            and root.get('action') in (
+                            'learn', 'teach', 'prepare',
+                            'revise', 'improve'):
+                        first = (f"Practice it on "
+                                 f"{root['object']} first: "
+                                 f"{_op[0].lower()}{_op[1:]}, "
+                                 f"{_watch} answering beside "
+                                 f"{_unc} for {who}")
+                    elif root.get('object') in _uncovered \
+                            and root.get('action') in (
+                            'create', 'plan', 'design',
+                            'build', 'write', 'find'):
+                        first = (f"Draft it around "
+                                 f"{root['object']}: "
+                                 f"{_op[0].lower()}{_op[1:]}, "
+                                 f"{_unc} marking where "
+                                 f"{_watch} lands for {who}")
+                    elif root.get('object') in _uncovered \
+                            and who != "people":
+                        first = (f"{who} pull it first: "
+                                 f"{_op[0].lower()}{_op[1:]} "
+                                 f"around {root['object']}, "
+                                 f"{_watch} answering beside "
+                                 f"{_unc}")
                     elif root.get('object') in _uncovered:
                         first = (f"{_op} around "
                                  f"{root['object']}; "
@@ -4014,8 +4471,21 @@ def idea_skeletons(task, words, root, associations, memories,
                        if source == "book-relation" else
                        "one arrow, not a tested routine")
                     + f" beside {_domp}")
+        # The mechanism names its own arrow: a candidate whose
+        # text never states the relation it transfers is a
+        # label, not a mechanism, however it scored. The arrow
+        # leads so clipping cannot sever it from the claim.
+        if source in STRUCTURE_SOURCES and _u \
+                and "--" not in mechanism:
+            mechanism = _clip(
+                f"{evidence} ({source}); {mechanism}", 240)
         out.append({
             "method": "bisociation",
+            "creativity": {**_creat[w],
+                           "mapping": {
+                               "from": _creat[w]["arrow"],
+                               "to": [root.get("object", ""),
+                                      who] + list(_domain[:2])}},
             "core_concept": _bisociation_core(
                 w, f, rels, source, root, who, context,
                 gist=(mem["gist"] if mem else ""),
@@ -4209,6 +4679,30 @@ def idea_skeletons(task, words, root, associations, memories,
             f"{who} start the smallest, timed",
             f"splitting {named if gn else _domp} forever "
             f"avoids the core of {constraint} ({_gsrc})")
+    elif kind in ("access", "audience"):
+        # The wall is who must be able to use it, not what it
+        # costs: borrowing idle capacity answers nothing here.
+        # The move is composed from the named trait/wall, the
+        # grounding material actually held, and the domain --
+        # channel first, content second, judged by whether
+        # the named people can take part at all.
+        relax = (
+            f"Design '{constraint}' first"
+            + (f": {named} carries {_domp}" if gn
+               else f" on {_domp}"),
+            f"{constraint} decides the channel for {_domp} "
+            f"before content ({_gsrc}"
+            + (f", {_gev}" if _gev else "")
+            + f"); {named if gn else _domp} is the material "
+              f"{who} meet first, {need} read from whether "
+              f"they can take part",
+            f"{need} for {who} is only reachable through a "
+            f"channel '{constraint}' permits ({_gsrc})",
+            f"put {named if gn else _domp} in front of {who} "
+            f"once, inside '{constraint}'; their taking part "
+            f"decides the next step",
+            f"a channel '{constraint}' forbids reads as no "
+            f"offer at all to {who} ({_gsrc} grounding)")
     elif kind == "inferred":
         relax = (
             (f"'{gn[0]}' beside {_domp}: {_clip(_gev, 60)}"
@@ -4289,15 +4783,18 @@ def idea_skeletons(task, words, root, associations, memories,
                   else 0.0, 0.7),
         "provenance_words": words + gn, "provenance_links": [],
     })
-    # 4) recombination of two distant associates
-    if len(associations) >= 2:
+    # 4) recombination of two distant associates: conceptual
+    # blending needs two input spaces with distinguishable
+    # structure and a cross-space mapping, so the pair ranks
+    # by the same creativity product and must differ in field
+    # from each other, not merely be the two strongest words
+    if len(associations) + len(remote_material) >= 2:
         ranked = sorted(
-            material or associations,
-            key=lambda x: (-_structure_rank(
-                x["word"], rel_by_word, memories, context),
-                -x["strength"]))
+            _cand_pool or associations,
+            key=lambda x: (-_creat[x["word"]]["product"],
+                           -x.get("strength", 0)))
         a = ranked[0]
-        b = next((x for x in reversed(ranked)
+        b = next((x for x in ranked[1:]
                   if x["word"] != a["word"]
                   and x["field"] != a["field"]), ranked[-1])
         def _struct(x):
@@ -4317,10 +4814,7 @@ def idea_skeletons(task, words, root, associations, memories,
                               rel_by_word.get(b["word"]) or [], src_b,
                               context)
         _domp = _domain_phrase(words, root)
-        _wall = (f"inside '{constraint}' "
-                 f"({constraint_kind(constraint)})"
-                 if not root.get("constraints_inferred")
-                 else f"need={need}, wall unstated")
+        _wall = _walls_phrase(root, need)
         if src_a == src_b == "field-prior":
             _first, _second = ((sa, sb) if a["strength"]
                                >= b["strength"] else (sb, sa))
@@ -4347,8 +4841,37 @@ def idea_skeletons(task, words, root, associations, memories,
                     f"'{a['word']}'/{a['field']} and "
                     f"'{b['word']}'/{b['field']} may read as "
                     f"two offers on {_domp}")
+        _ca, _cb = _creat[a["word"]], _creat[b["word"]]
+        _arrows = [" --{}--> ".format(x["arrow"][1]).join(
+            (x["arrow"][0], x["arrow"][2]))
+            for x in (_ca, _cb) if x["arrow"]]
+        if _arrows and "--" not in rec_mech:
+            rec_mech = _clip(
+                "; ".join(_arrows) + f"; {rec_mech}", 250)
         out.append({
             "method": "recombination",
+            "creativity": {
+                "novelty": round(max(_ca["novelty"],
+                                     _cb["novelty"]), 3),
+                "groundedness": round(min(
+                    _ca["groundedness"],
+                    _cb["groundedness"]), 3),
+                "constraint_respect": round(min(
+                    _ca["constraint_respect"],
+                    _cb["constraint_respect"]), 3),
+                "product": round(
+                    max(_ca["novelty"], _cb["novelty"])
+                    * min(_ca["groundedness"],
+                          _cb["groundedness"])
+                    * min(_ca["constraint_respect"],
+                          _cb["constraint_respect"]), 4),
+                "source_field": a["field"] + "+" + b["field"],
+                "relation": _ca["relation"],
+                "arrow": _ca["arrow"],
+                "mapping": {"from": [_ca["arrow"],
+                                     _cb["arrow"]],
+                            "to": [root.get("object", ""),
+                                   who] + list(_domain[:2])}},
             "core_concept": _clip(
                 f"Join {la} beside {lb} on "
                 f"{_domain_phrase(words, root)}", 110),
@@ -4522,6 +5045,17 @@ def idea_skeletons(task, words, root, associations, memories,
         sk["score"] = round(max(0.0, min(1.0,
             sk["score"] * (0.55 + 0.45 * sk["confidence"])
             + fit)), 3)
+        # cross-task fatigue: a source arrow that headed
+        # recent tasks yields, however strong it is, or one
+        # lived trigger answers every unrelated ask
+        if fatigue:
+            _src_w = (sk.get("arrow_a")
+                      or (sk.get("provenance_words")
+                          or [None])[-1])
+            _fc = fatigue.get(_src_w, 0) if _src_w else 0
+            if _fc:
+                sk["score"] = round(
+                    sk["score"] / (1 + 0.8 * _fc), 3)
     out.sort(key=lambda s: -s["score"])
     # Method diversity is the point of skeletons: an honest
     # structural-prior inversion now scores below two bisociations

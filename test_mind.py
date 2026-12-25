@@ -5976,6 +5976,135 @@ for _chain, _mat in (
     assert all(_w in _toks for _w in _chain), (_chain, _txt)
 print("hub/none geometry OK", _gap_texts[0][:120])
 print("night cycle 1B OK")
+# --- night cycle 1 creativity: bisociation scoring, remote
+# search, incubation, constraint completeness, false-done gate
+import deep_mind as _dm_nc
+from task_engine import (_negated_terms as _neg_nc,
+                         _mechanism_named as _mech_nc,
+                         _calibrated_confidence as _cal_nc,
+                         _idea_anchor_gate as _gate_nc)
+# constraint extraction completeness
+assert "offline only" in _dm_nc.constraint_phrases(
+    "explain physics to blind students, offline only")
+assert any("blind" in c for c in _dm_nc.constraint_phrases(
+    "explain physics to blind students in a library"))
+assert "shy quiet child" in _dm_nc.constraint_phrases(
+    "birthday for a shy quiet child without loud music")
+assert "without discounts and paid ads" in \
+    _dm_nc.constraint_phrases(
+        "grow channel without discounts and paid ads")
+assert "in thirty minutes a week" in \
+    _dm_nc.constraint_phrases(
+        "teach chess in thirty minutes a week")
+assert _dm_nc.constraint_kind("offline") == "access"
+assert _dm_nc.constraint_kind("shy children") == "audience"
+# negated means: lack is not a ban, hyphenated noun is not a
+# negation, transactional gerund bans its object, coordinated
+# modifier bans the noun
+assert _neg_nc("plumbers get no repeat customers") == []
+assert "show" not in _neg_nc("reduce no-shows without phone calls")
+assert _neg_nc("library without buying new books") == ["book"]
+assert set(_neg_nc("without discounts and paid ads")) == \
+    {"discount", "ads"}
+# creativity product: distant mechanism > same-field mechanism
+# > distant field prior; forbidden endpoint respects nothing
+_root_nc = {"object": "shop", "constraints": ["low budget"],
+            "constraints_inferred": False,
+            "real_need_underneath": "security"}
+_arrow_nc = [{"a": "fence", "rel": "opposite", "b": "goats",
+              "evidence": "lived"}]
+_c_far = _dm_nc._creativity(
+    {"word": "fence", "field": "nature"}, _arrow_nc, [],
+    ["shop"], _root_nc, task_fields={"business"})
+_c_same = _dm_nc._creativity(
+    {"word": "fence", "field": "business"}, _arrow_nc, [],
+    ["shop"], _root_nc, task_fields={"business"})
+_c_prior = _dm_nc._creativity(
+    {"word": "fence", "field": "nature"}, [], [],
+    ["shop"], _root_nc, task_fields={"business"})
+_c_banned = _dm_nc._creativity(
+    {"word": "fence", "field": "nature"}, _arrow_nc, [],
+    ["shop"], _root_nc, task_fields={"business"},
+    negated=["goats"])
+assert _c_far["product"] > _c_same["product"] > 0, _c_far
+assert _c_far["product"] > _c_prior["product"], _c_prior
+assert _c_banned["constraint_respect"] == 0.0, _c_banned
+# incubation: no resurface without intervening work or in the
+# same context; resurface recomposed in a changed context
+_def_nc = [{"word": "fence", "field": "nature",
+            "arrow": ["fence", "opposite", "goats"],
+            "source": "relation", "product": 0.7,
+            "domain": ["library", "teenager"],
+            "born_tick": 1}]
+_root2_nc = {"object": "bread", "constraints": ["low budget"],
+             "constraints_inferred": False,
+             "real_need_underneath": "security"}
+assert _dm_nc.incubated_skeleton(
+    _def_nc, ["bakery", "bread", "waste"], _root2_nc,
+    tick=2, task_fields={"business"}) is None
+assert _dm_nc.incubated_skeleton(
+    _def_nc, ["library", "teenager", "reading"],
+    {**_root2_nc, "object": "library"}, tick=9,
+    task_fields={"education"}) is None
+_inc_nc = _dm_nc.incubated_skeleton(
+    _def_nc, ["bakery", "bread", "waste"], _root2_nc,
+    tick=9, task_fields={"business"})
+assert _inc_nc and _inc_nc["incubated"]["waited"] == 8
+assert "fence --opposite--> goats" in _inc_nc["mechanism"]
+assert "low budget" in _inc_nc["mechanism"]
+assert "library" not in _inc_nc["core_concept"]
+# false-done gate: mechanism + every wall named, or not done
+assert not _mech_nc("stage love beside shop for people")
+assert _mech_nc("fence --opposite--> goats beside shop")
+_ok_nc, _miss_nc = _gate_nc(
+    "stage trust beside physics students in library",
+    "explain physics to blind students offline",
+    ["physics", "blind", "student", "library"],
+    {"object": "physics",
+     "constraints": ["offline", "blind students"],
+     "constraints_inferred": False})
+assert not _ok_nc and _miss_nc, _miss_nc
+# calibration: done above abstention only when named
+assert _cal_nc({"evidence": 2.0, "known_ratio": 1.0},
+               "done", False, named=False) < \
+    _cal_nc({"evidence": 2.0, "known_ratio": 1.0},
+            "low_confidence", False)
+assert _cal_nc({"evidence": 0.0, "known_ratio": 1.0},
+               "done", True, named=True) >= 0.42
+# end to end: seeded distant lived structure answers unseen
+# tasks with cross-field mechanism skeletons, no false done
+_m_nc = Mind(Store(tempfile.mktemp(suffix=".db")))
+setattr(_m_nc, "offline", True)
+for _ep_nc in (
+        "rain helps garden soil stay wet because water "
+        "reaches roots",
+        "a fence prevents goats entering the vegetable "
+        "garden",
+        "practice improves guitar rhythm because fingers "
+        "learn timing",
+        "a sponge absorbs water and releases it when "
+        "squeezed"):
+    _m_nc.observe(_ep_nc, source="lived")
+_done_nc = 0
+for _t_nc in (
+        "a bakery wastes bread every evening, how to cut "
+        "waste with low budget",
+        "explain physics to blind students in a library "
+        "with no internet, offline only",
+        "build a rate limiter for our api that works "
+        "offline",
+        "accept UPI payments in a small shop without "
+        "internet"):
+    _r_nc = think_task_fast(_m_nc, "test", _t_nc)
+    if _r_nc["status"] == "done":
+        _done_nc += 1
+        assert _mech_nc(_r_nc["new_idea"]), _r_nc["new_idea"]
+        assert _r_nc["confidence"] >= 0.42
+    _sk_nc = _r_nc["inner_state"]["idea_skeletons"]
+    assert any((s.get("creativity") or {}).get(
+        "product", 0) >= 0.08 for s in _sk_nc), _sk_nc
+assert _done_nc >= 3, _done_nc
+print("night cycle 1 creativity OK done", _done_nc)
 
 
 print("ALL OK")
