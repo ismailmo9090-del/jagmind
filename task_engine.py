@@ -348,7 +348,8 @@ def unsupported_language_message(lang):
             "the answer back")
 
 
-def _language_gate_result(agent, task, lang, msg=None):
+def _language_gate_result(agent, task, lang, msg=None,
+                          curiosity=None):
     """low_confidence superset shape for gated input (non-
     English, or mostly-nonsense), returned before any
     ingestion: nothing observed, visited, provenanced or
@@ -359,6 +360,8 @@ def _language_gate_result(agent, task, lang, msg=None):
         "agent": agent, "task": task,
         "status": "low_confidence", "confidence": 0.0,
         "low_confidence_reason": msg, "language": lang,
+        "curiosity_question": curiosity
+        or _curiosity_question("language", lang, ""),
         "loop": {"mode": "agent_language_sense",
                  "note": "no server LLM key configured; calling "
                          "agent runs A/D/E with the evidence "
@@ -2850,6 +2853,182 @@ def _headline_counterfactual(run_spread, coherence_factor,
         return []
 
 
+def _curiosity_question(kind, a, b, detail=""):
+    """One question naming the exact relationship the mind
+    cannot yet state, composed from the evidence that is
+    missing (unknown word, uncorroborated arrow, unlinked
+    associate, constraint) -- construction varies with the
+    kind of gap and the words themselves, never one frame
+    with nouns swapped. English only; ends with '?'."""
+    a = str(a or "").strip()
+    b = str(b or "").strip()
+    detail = str(detail or "").strip()
+    pick = sum(ord(c) for c in kind + a + b) % 3
+    if kind == "language":
+        return [
+            f"In English, who acts on what here -- which "
+            f"named thing is meant to change which other "
+            f"named thing in this {a} task?",
+            f"Translated into English, what is the actor, "
+            f"what does it act on, and what outcome would "
+            f"show the {a} request worked?",
+            f"What English words name the two ends of this "
+            f"{a} task -- the lever someone can pull and "
+            f"the outcome it should move?",
+        ][pick]
+    if kind in ("unknown", "nonsense"):
+        if b:
+            return [
+                f"What does '{a}' do to '{b}' -- cause it, "
+                f"block it, or merely sit beside it"
+                + (f" ({detail})" if detail else "") + "?",
+                f"How is '{a}' tied to '{b}': what changes "
+                f"in '{b}' when '{a}' is present versus "
+                f"absent?",
+                f"Which way does the link run between "
+                f"'{a}' and '{b}', and what lived fact "
+                f"shows that direction?",
+            ][pick]
+        return [
+            f"What is '{a}' connected to -- what does it "
+            f"change, need, or prevent?",
+            f"When '{a}' appears, what else changes with "
+            f"it, and in which direction?",
+            f"What would count as '{a}' working: which "
+            f"outcome moves because of it?",
+        ][pick]
+    if kind == "spof":
+        return [
+            f"Besides '{a}', what else moves '{b}'"
+            + (f" -- {detail}" if detail else "")
+            + ", or is '{a}' truly the only road in?",
+            f"If '{a}' were unavailable, what second "
+            f"relationship could still reach '{b}'?",
+            f"What blocks or weakens '{a}' on its way to "
+            f"'{b}', and what stands behind it then?",
+        ][pick]
+    if kind == "uncorroborated":
+        return [
+            f"What lived fact, beyond {detail or 'the stored arrow'}, "
+            f"shows '{a}' actually moves '{b}' rather than "
+            f"keeping company with it?",
+            f"When '{a}' changed before, did '{b}' follow "
+            f"-- and what else changed at the same time?",
+            f"Does '{a}' reach '{b}' directly, or through "
+            f"a middle step nobody has named yet?",
+        ][pick]
+    if kind == "alternative":
+        return [
+            f"Does '{a}' genuinely move '{b}', or do the "
+            f"two only co-occur"
+            + (f" ({detail})" if detail else "") + "?",
+            f"What would happen to '{b}' if '{a}' were "
+            f"removed while everything else stayed?",
+            f"Which is doing the work on '{b}': '{a}', or "
+            f"the company '{a}' keeps?",
+        ][pick]
+    if kind == "unlinked":
+        return [
+            f"How does '{a}' bear on '{b}' -- does it "
+            f"cause, block, or enable it"
+            + (f" under {detail}" if detail else "") + "?",
+            f"If '{a}' strengthened, would '{b}' improve "
+            f"or worsen, and through what step?",
+            f"What has to happen between '{a}' and '{b}' "
+            f"for one to move the other"
+            + (f", given {detail}" if detail else "") + "?",
+        ][pick]
+    # pair: two domain words, no stated relationship at all
+    return [
+        f"How are '{a}' and '{b}' related in this task: "
+        f"which one is the lever and which the outcome?",
+        f"What changes in '{b}' when '{a}' changes, and "
+        f"what carries that change across?",
+        f"Does '{a}' help or hinder '{b}' here"
+        + (f", given {detail}" if detail else "")
+        + ", and what fact would settle it?",
+    ][pick]
+
+
+def _missing_relationship_question(words, grounded_task,
+                                   domain_words, associations,
+                                   grounded_neighbours, seed_tail,
+                                   counterfactuals, root):
+    """Pick the exact missing relationship behind a
+    low_confidence task from its own evidence gaps, in
+    order: an unknown word's tie to a known anchor; a
+    headline arrow that is uncorroborated, single-point, or
+    shadowed by an untested alternative path; a grounded
+    associate never linked to the domain; finally the two
+    domain words themselves."""
+    unknown = [w for w in words if w not in grounded_task]
+    anchors = [w for w in domain_words if w in grounded_task]
+    if unknown and len(unknown) * 2 >= max(1, len(words)):
+        # anchor on the task's own outcome/domain word, never
+        # seed fill that merely lit beside it (quantum tied
+        # to 'joy' says nothing; quantum tied to the named
+        # outcome is the relationship actually missing)
+        obj = str((root or {}).get("object") or "").split()
+        anchor = next((t for t in obj
+                       if t in words and t != unknown[0]), "")
+        if not anchor:
+            anchor = anchors[0] if anchors else next(
+                (w for w in reversed(domain_words)
+                 if w != unknown[0]), "")
+        if not anchor and associations:
+            anchor = associations[0]["word"]
+        return _curiosity_question(
+            "unknown", unknown[0], anchor,
+            detail=f"{len(unknown)} of {len(words)} task "
+                   f"words are not grounded in memory")
+    if counterfactuals:
+        cf = counterfactuals[0]
+        lever, outcome = cf.get("lever"), cf.get("outcome")
+        if cf.get("single_point_of_failure"):
+            return _curiosity_question(
+                "spof", lever, outcome,
+                detail=f"removing it drops {outcome} "
+                       f"activation {cf['baseline_activation']} "
+                       f"to {cf['without_activation']}")
+        if abs(cf.get("outcome_delta") or 0) <= 0.001:
+            src = (cf.get("removed") or {}).get("source")
+            return _curiosity_question(
+                "uncorroborated", lever, outcome,
+                detail=f"the {src} arrow" if src else "")
+        alt = cf.get("alternative_path") or []
+        if len(alt) >= 2:
+            return _curiosity_question(
+                "alternative", alt[-2], outcome,
+                detail="alternative path "
+                       + " -> ".join(alt))
+    cands = [a for a in associations
+             if a["word"] in grounded_neighbours
+             and a["word"] not in seed_tail]
+    focus = anchors[0] if anchors else (
+        domain_words[0] if domain_words else
+        (words[0] if words else ""))
+    if cands and focus:
+        top = max(cands, key=lambda a: a.get("strength", 0.0))
+        constraints = (root or {}).get("constraints") or []
+        return _curiosity_question(
+            "unlinked", top["word"], focus,
+            detail=constraints[0] if constraints else
+            f"'{top['word']}' lit at strength "
+            f"{top.get('strength')} with no headline link "
+            f"to '{focus}'")
+    if len(domain_words) >= 2:
+        constraints = (root or {}).get("constraints") or []
+        return _curiosity_question(
+            "pair", domain_words[0], domain_words[1],
+            detail=constraints[0] if constraints else "")
+    if words:
+        obj = str((root or {}).get("object") or "").strip()
+        return _curiosity_question(
+            "unknown", words[0],
+            obj if obj and obj not in words else "")
+    return _curiosity_question("unknown", "this task", "")
+
+
 def think_task_fast(mind, agent, task, gateway=None):
     # English gate BEFORE ingestion: no embeddings rebuild, no
     # observation, visit, provenance or association may learn
@@ -2874,13 +3053,23 @@ def think_task_fast(mind, agent, task, gateway=None):
         grounded_existing(store, _raw_words),
         proper_nouns(task), request=True)
     if _teach_nothing:
+        _unknown=[w for w in dict.fromkeys(_raw_words)
+                  if w in _blocked]
+        _known=[w for w in dict.fromkeys(words)
+                if w not in _blocked]
         return _language_gate_result(
             agent, task, "english",
             msg=("input does not match known concepts "
                  f"(known-word ratio {_known_ratio:.2f}); "
                  "possible nonsense or missing context - ask "
                  "one clarifying question, do not invent "
-                 "advice"))
+                 "advice"),
+            curiosity=_curiosity_question(
+                "nonsense",
+                _unknown[0] if _unknown else "this task",
+                _known[0] if _known else "",
+                detail=f"known-word ratio "
+                       f"{_known_ratio:.2f}"))
     if _blocked:
         words=[w for w in words if w not in _blocked
                and w+"s" not in _blocked]
@@ -4072,6 +4261,16 @@ def think_task_fast(mind, agent, task, gateway=None):
         if len(_chain)>=5: break
     _surprise=round(1.0-(associations[0]["strength"]
                          if associations else 0.0),3)
+    # Low confidence must ask, not just refuse: one question
+    # naming the exact missing relationship (unknown tie,
+    # uncorroborated/single-point headline, unlinked
+    # associate). Done tasks carry null -- no filler question.
+    curiosity_question=(
+        _missing_relationship_question(
+            words,_grounded_task,_domain,associations,
+            _grounded_neighbours,_seed_tail,counterfactuals,
+            root)
+        if status=="low_confidence" else None)
     result={
         "agent":agent,"task":task,"status":status,
         # hypothesis from associates: medium confidence,
@@ -4079,6 +4278,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         "confidence":(0.5 if _hypothesis else
                       round(min(1.0,evidence_strength/14),3)),
         "low_confidence_reason":low_reason,
+        "curiosity_question":curiosity_question,
         "language":lang,
         "loop":loop or {
             "mode":"agent_language_sense",

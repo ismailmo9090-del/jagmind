@@ -14,7 +14,8 @@ from senses import run_sense, SENSES
 from dashboard import dashboard_html
 from agent_gateway import Gateway, log_page
 from task_engine import (think_task_fast, detect_language,
-                         ask_question as _scoped_ask)
+                         ask_question as _scoped_ask,
+                         _curiosity_question)
 from persistence import restore, save as _snap_save, start_autosave
 
 restore(_DB)
@@ -625,6 +626,8 @@ def _task_language_reject(agent, task):
     return {"agent": agent, "task": task,
             "status": "low_confidence", "confidence": 0.0,
             "low_confidence_reason": msg, "language": lang,
+            "curiosity_question": _curiosity_question(
+                "language", lang, ""),
             "loop": {"mode": "agent_language_sense", "note": msg},
             "activated": [], "remote_associates": [],
             "relations": [], "new_idea": "", "candidates": [],
@@ -634,6 +637,7 @@ def _task_language_reject(agent, task):
             "inner_state": {"problem_root": None, "evidence": {},
                             "activated_memories": [],
                             "associations": [],
+                            "counterfactuals": [],
                             "slate_quality": {},
                             "idea_skeletons": [],
                             "feelings_deep": {},
