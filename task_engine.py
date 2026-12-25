@@ -1177,13 +1177,13 @@ def think_task_fast(mind, agent, task, gateway=None):
                     "value"):
                 continue
             if k=="mechanism" and isinstance(v,str):
-                v=_clip_words(v,150)
+                v=_clip_words(v,170)
             elif k=="why_it_works" and isinstance(v,str):
-                v=_clip_words(v,130)
+                v=_clip_words(v,100)
             elif k=="first_step" and isinstance(v,str):
-                v=_clip_words(v,150)
+                v=_clip_words(v,130)
             elif k=="failure_causes":
-                v=[{k2:(_clip_words(v2,70) if k2 in
+                v=[{k2:(_clip_words(v2,60) if k2 in
                         ("cause","removal") else v2)
                     for k2,v2 in c.items()
                     if not (k2=="evidence" and not v2)}
@@ -1290,10 +1290,10 @@ def think_task_fast(mind, agent, task, gateway=None):
         for _txt,_score,_kind,_th,_gh in _pool:
             if _txt in _seen_c: continue
             _seen_c.add(_txt)
-            candidates.append(_clip_words(_txt,170))
+            candidates.append(_clip_words(_txt,150))
             candidate_ranking.append({
                 "kind":_kind,"score":round(_score,3),
-                "task_words":_th,"grounded_neighbours":_gh})
+                "task_words":_th[:3],"grounded_neighbours":_gh[:2]})
             if len(candidates)>=3: break
     # new_idea is the highest grounded candidate when done;
     # an empty headline on a done task hid the answer in
@@ -1350,31 +1350,22 @@ def think_task_fast(mind, agent, task, gateway=None):
                              if not low_reason else []),
         "candidate_scores":[{"method":s["method"],"score":s["score"]}
                             for s in skeletons],
-        # ask superset fields from this question
-        "mind_says":(_clip_words(best["core_concept"],100) if best and _new_idea else (low_reason or "")),
-        "chain":_chain,"sentence_chain":list(_chain),
-        "focus":_focus_word,"focus_word":_focus_word,
+        # old ask fields from this question (superset; the
+        # full ask shape lives in ask_question above)
+        "sentence_chain":list(_chain),
+        "focus_word":_focus_word,
         "depth":len(_chain),"surprise":_surprise,
-        "connection":_chain[:2],
-        "evidence":(candidates[0] if candidates and not low_reason
-                    else (f"{headline_rels[0]['a']} "
-                          f"--{headline_rels[0]['rel']}--> "
-                          f"{headline_rels[0]['b']}"
-                          if headline_rels else "")),
-        "coherence":round(min(1.0,evidence_strength/14),3),
-        "silent":status=="low_confidence",
-        "content_words":_domain,
         "provenance_id":provenance_id,
         "learned":learned,
         "feelings":feelings,
         "inner_state":{
             "problem_root":root,
-            "evidence":evidence,
+            "evidence":{**evidence,"cases":evidence["cases"][:3],"book_facts":evidence["book_facts"][:5],"analogies":evidence["analogies"][:3]},
             "activated_memories":memories,
-            "associations":[{**a,"why":_clip_words(a.get("why",""),50)} for a in associations],
+            "associations":[{**a,"why":_clip_words(a.get("why",""),40)} for a in associations],
             "slate_quality":slate_quality,
             "idea_skeletons":public_skeletons,
-            "feelings_deep":feelings_deep,
+            "feelings_deep":{**feelings_deep,"mind_wants":_clip_words(feelings_deep.get("mind_wants",""),80),"mind_fears":_clip_words(feelings_deep.get("mind_fears",""),80),"tone_for_agent":_clip_words(feelings_deep.get("tone_for_agent",""),80)},
             "warnings":[_clip_words(w,130) for w in warns],
         },
         "language_sense_task":(
