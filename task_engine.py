@@ -112,12 +112,27 @@ def think_task_fast(mind, agent, task, gateway=None):
         # budget's graph neighbours (customers/earn) still lit.
         return 0.1 if w in framing or w.rstrip("s") in framing else 1.0
     # framing words do not make the task their field: a
-    # low-budget farm task is not a business task.
-    task_fields={field_of.get(w) or FIELD_LEXICON.get(w)
-                 or field_of.get(w+"s") or FIELD_LEXICON.get(w+"s")
-                 for w in words
-                 if w not in framing and w not in modifiers} \
-        - {None, "general", "world", "name"}
+    # low-budget farm task is not a business task. Neither do
+    # modifiers: live "regular"/"small" carry the weak sensed
+    # tag "education", so a tea-shop task counted as an
+    # education task -- education fill got the task-field boost,
+    # seed-cap and distant-cap exemptions, and question/exam/
+    # learn stacked 3/8 on its slate. Only concept words name
+    # what a task is about, and the weak sensed default
+    # "education" counts only when the word itself is education
+    # vocabulary (exam/student), never from a stored tag alone.
+    task_fields=set()
+    for w in words:
+        if w in framing or w in modifiers or not is_concept(w):
+            continue
+        f=(field_of.get(w) or FIELD_LEXICON.get(w)
+           or field_of.get(w+"s") or FIELD_LEXICON.get(w+"s"))
+        if f in (None, "general", "world", "name"):
+            continue
+        if f == "education" and FIELD_LEXICON.get(w) != "education" \
+                and FIELD_LEXICON.get(w+"s") != "education":
+            continue
+        task_fields.add(f)
     seed_roots={w:w for w in seeds}
     seed_roots.update({w+"s":w for w in seeds})
     seeds=list(seed_roots)

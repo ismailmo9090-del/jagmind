@@ -2173,4 +2173,39 @@ assert sum(a["field"] == "education"
 assert "question" not in _faint_words, _slate_faint
 assert "learn" not in _faint_words, _slate_faint
 print("faint stray field gate OK:", _faint_words)
+# Modifier tags must not make a task about their field: live
+# "regular"/"small" carry the weak sensed tag "education", so
+# a tea-shop task counted as education and question/exam/learn
+# stacked on its slate. An exam task is still education.
+_mod = Mind(Store(tempfile.mktemp(suffix=".db")))
+_mod.store.add_node("regular", field="education")
+_mod.store.add_node("small", field="education")
+for _s in (
+        "customers like warm tea in a small shop near home",
+        "regular customers trust the shop and people return "
+        "for tea",
+        "welcome and care make customers feel at home in "
+        "the shop",
+        "students prepare for an exam by asking questions "
+        "and learn",
+        "exam questions help students learn in the classroom",
+        "garden flowers and melody calm people after work",
+        "food and rest help family people feel safe",
+        "trust grows when people keep promises so friends "
+        "feel safe") * 3:
+    _mod.observe(_s, source="test")
+_mod_tea = think_task_fast(
+    _mod, "test",
+    "Grow a small tea shop with low budget and regular "
+    "customers")
+assert not any(a["field"] == "education" for a in
+               _mod_tea["inner_state"]["associations"]), \
+    _mod_tea["remote_associates"]
+_mod_exam = think_task_fast(
+    _mod, "test", "Prepare students for an exam with questions")
+assert any(a["field"] == "education" for a in
+           _mod_exam["inner_state"]["associations"]), \
+    _mod_exam["remote_associates"]
+print("modifier field gate OK:", _mod_tea["activated"],
+      "|", _mod_exam["activated"])
 print("ALL OK")
