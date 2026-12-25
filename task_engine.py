@@ -379,6 +379,164 @@ def run_llm_loop(task, evidence, root):
             "critic": critic, "calls": cap[0]}
 
 
+
+_REL_VERB = {
+    "cause": "{a} leads to {b}", "causes": "{a} leads to {b}",
+    "requires": "{b} needs {a} first",
+    "used-for": "{a} is for {b}", "capable": "{a} can {b}",
+    "desires": "{a} wants {b}", "prevents": "{a} stops {b}",
+    "blocked-by": "{b} blocks {a}", "location": "{a} sits at {b}",
+    "part-of": "{a} is part of {b}", "isa": "{a} is a {b}",
+    "created-by": "{b} makes {a}", "has": "{a} has {b}",
+    "intervention": "{a} moves {b}",
+}
+
+def _verbalise_arrow(a, rel, b):
+    """An arrow in words derived from its own relation type, so
+    different evidence reads differently, not one frame."""
+    frame = _REL_VERB.get(rel, "{a} connects to {b}")
+    return frame.format(a=a, b=b)
+
+def _synthesise_idea(words, root, memories, evidence,
+                     headline_rels, skeletons, grounded_neighbours):
+    """Highest grounded idea, composed from this moment's facts.
+
+    Fact units (lived episodes, evidence cases, arrows) are
+    picked greedily for complementary task-domain coverage, then
+    combined with a construction chosen by evidence type:
+    episode+episode narrates both moments, arrow+episode reads
+    the arrow against the moment, arrow+arrow chains the verbs.
+    No fact material -> best skeleton mechanism (already
+    domain-grounded) or "" so the caller can downgrade to
+    low_confidence instead of done+empty.
+    Returns (text, provenance_dict)."""
+    import re as _re_s
+    from generation import _clip as _clip_words
+    domain = deep_mind._domain_words(words, root, limit=8)
+    def hits(text, pool):
+        low = (text or "").lower()
+        return [w for w in pool if _re_s.search(
+            r"\b" + _re_s.escape(w) + r"s?\b", low)]
+    units = []  # (tier, kind, text, clause, source_label)
+    seen = set()
+    for m in memories or []:
+        gist = (m.get("gist") or "").strip()
+        if not gist or gist in seen:
+            continue
+        if str(m.get("source", "")).startswith(("agent-task",
+                                                "agent-ask")):
+            continue  # a past request is not a fact
+        seen.add(gist)
+        units.append((3, "episode", gist, gist.rstrip("."),
+                      f"lived:{m.get('source', 'episode')}"))
+    for c in (evidence or {}).get("cases", []):
+        txt = (c.get("text") or "").strip()
+        if txt and txt not in seen:
+            seen.add(txt)
+            tier = 3 if c.get("source") not in (
+                "book", "book-relation") else 1
+            units.append((tier, "episode", txt, txt.rstrip("."),
+                          str(c.get("source", "case"))))
+    for r in headline_rels or []:
+        txt = f"{r['a']} --{r['rel']}--> {r['b']}"
+        if txt in seen:
+            continue
+        seen.add(txt)
+        src = deep_mind.rel_source(r)
+        tier = {"relation": 3, "request-relation": 2,
+                "book-relation": 1}.get(src, 2)
+        units.append((tier, "arrow", txt,
+                      _verbalise_arrow(r["a"], r["rel"], r["b"]),
+                      src))
+    for b in (evidence or {}).get("book_facts", []):
+        txt = b.get("fact") or ""
+        if not txt or txt in seen or not b.get("a"):
+            continue
+        seen.add(txt)
+        tier = 3 if b.get("source") not in (
+            "book", "book-relation", "book-relation") else 1
+        if b.get("source") == "request-relation":
+            tier = 2
+        units.append((tier, "arrow", txt,
+                      _verbalise_arrow(b["a"], b["rel"], b["b"]),
+                      str(b.get("source", "book"))))
+    # only units touching the task domain or a grounded neighbour
+    units = [u for u in units
+             if hits(u[2], domain) or hits(u[2],
+                                           grounded_neighbours)]
+    picked, covered = [], set()
+    while units and len(picked) < 3:
+        def gain(u):
+            return (2 * len([w for w in hits(u[2], domain)
+                             if w not in covered])
+                    + len(hits(u[2], grounded_neighbours))
+                    + u[0])
+        units.sort(key=lambda u: -gain(u))
+        if picked and gain(units[0]) <= units[0][0]:
+            break  # adds no new domain material
+        u = units.pop(0)
+        picked.append(u)
+        covered |= set(hits(u[2], domain))
+        if len(picked) >= 2 and len(covered) >= 2:
+            break
+    constraint = deep_mind.constraint_label(root)
+    phrase = deep_mind._domain_phrase(words, root)
+    who = deep_mind._beneficiary(words)
+    neighbours = []
+    for u in picked:
+        for w in hits(u[2], grounded_neighbours):
+            if w not in neighbours:
+                neighbours.append(w)
+    if len(picked) >= 2:
+        kinds = [u[1] for u in picked]
+        clauses = [u[3] for u in picked]
+        if kinds == ["episode", "episode"] or \
+                set(kinds) == {"episode"}:
+            text = (f"{clauses[0].capitalize()}; "
+                    f"{clauses[1]}. "
+                    f"For {phrase}, the opening sits where those "
+                    f"two moments meet"
+                    + (f" -- around '{neighbours[0]}'"
+                       if neighbours else "")
+                    + f" -- inside '{constraint}', for {who}.")
+        elif kinds[0] == "arrow" and kinds[1] == "episode":
+            text = (f"{clauses[0].capitalize()}, and lived "
+                    f"memory adds: {clauses[1]}. "
+                    f"On {phrase} that makes the arrow the lever "
+                    f"for {who}, inside '{constraint}'.")
+        elif kinds[0] == "episode" and kinds[1] == "arrow":
+            text = (f"{clauses[0].capitalize()}. "
+                    f"{clauses[1].capitalize()} -- so on "
+                    f"{phrase}, {who} gain when that link is "
+                    f"made visible inside '{constraint}'.")
+        else:
+            text = (f"{clauses[0].capitalize()}; "
+                    f"{clauses[1]}. "
+                    f"Chained on {phrase}, those links give {who} "
+                    f"a path inside '{constraint}'.")
+        if len(picked) > 2:
+            text += f" Also held: {picked[2][3]}."
+    elif len(picked) == 1 and skeletons:
+        best = skeletons[0]
+        text = (f"{picked[0][3].capitalize()}. "
+                f"{best['mechanism']}")
+    elif skeletons:
+        best = skeletons[0]
+        text = f"{best['core_concept']}: {best['mechanism']}"
+        picked = []
+    else:
+        return "", {"sources": [], "words": []}
+    if len(hits(text, domain)) < 2 and len(domain) >= 2:
+        text = text.rstrip(".") + f" -- on {phrase}."
+    prov_words = []
+    for w in domain + neighbours:
+        if w in hits(text, [w]) and w not in prov_words:
+            prov_words.append(w)
+    return _clip_words(text, 320), {
+        "sources": [u[4] for u in picked],
+        "facts": [u[2] for u in picked],
+        "words": prov_words}
+
 def think_task_fast(mind, agent, task, gateway=None):
     # English gate BEFORE ingestion: no embeddings rebuild, no
     # observation, visit, provenance or association may learn
@@ -1298,14 +1456,39 @@ def think_task_fast(mind, agent, task, gateway=None):
     # new_idea is the highest grounded candidate when done;
     # an empty headline on a done task hid the answer in
     # inner_state. Low confidence stays empty, honestly.
-    _new_idea=""
+    _new_idea=""; _idea_prov={"sources":[],"facts":[],"words":[]}
     if status=="done":
         _new_idea=(loop.get("critic") if loop else None) or ""
+        if not _new_idea:
+            _new_idea,_idea_prov=_synthesise_idea(
+                words,root,memories,evidence,headline_rels,
+                skeletons,_grounded_neighbours)
+        if _new_idea and _idea_prov.get("facts"):
+            # synthesis of >=1 facts headlines; fact echoes stay
+            # below it as evidence candidates
+            _kind="synthesis:"+"+".join(
+                "episode" if ":" in src or src=="case"
+                else "arrow" for src in _idea_prov["sources"])
+            candidates=([_clip_words(_new_idea,220)]
+                        +[c for c in candidates
+                          if c!=_clip_words(_new_idea,220)])[:3]
+            candidate_ranking=([{
+                "kind":_kind,"score":99.0,
+                "task_words":_idea_prov["words"][:3],
+                "grounded_neighbours":[
+                    w for w in _idea_prov["words"]
+                    if w in _grounded_neighbours][:2]}]
+                +candidate_ranking)[:3]
         if not _new_idea and candidates:
             _new_idea=candidates[0]
-        if not _new_idea and best:
-            _new_idea=_clip_words(
-                f"{best['core_concept']}: {best['mechanism']}",180)
+        if not _new_idea:
+            # done+empty is a lie: no grounded material means
+            # low_confidence, honestly
+            status="low_confidence"
+            low_reason=("no grounded fact or skeleton material "
+                        "to compose an idea from; teach the mind "
+                        "relevant facts first")
+            candidates=[]; candidate_ranking=[]
     # Old ask fields, populated from THIS question (superset):
     # focus is a task domain word, chain walks focus ->
     # grounded neighbours slated for this task only.
@@ -1345,6 +1528,7 @@ def think_task_fast(mind, agent, task, gateway=None):
                       "source":deep_mind.rel_source(r)}
                      for r in headline_rels[:3]],
         "new_idea":_new_idea,
+        "new_idea_provenance":_idea_prov,
         "candidates":candidates if not low_reason else [],
         "candidate_ranking":(candidate_ranking
                              if not low_reason else []),
@@ -1589,7 +1773,21 @@ def ask_question(mind, question):
     evidence = (f"{top.get('kind')}: {top.get('text')} joins "
                 f"{focus} and {neighbour}") if top else ""
     if status == "done":
-        says = f"{focus} relates to {neighbour} because {evidence}."
+        # composed from the top evidence itself: an episode is
+        # narrated, an arrow is verbalised by its relation type
+        _txt = (top.get("text") or "").strip()
+        if top.get("kind") == "lived-episode":
+            says = (f"{_txt.capitalize()}. That is where "
+                    f"{focus} meets {neighbour} in memory.")
+        elif "--" in _txt and "-->" in _txt:
+            _a, _rest = _txt.split(" --", 1)
+            _rel, _b = _rest.split("--> ", 1)
+            says = (f"{_verbalise_arrow(_a.strip(), _rel.strip(), _b.strip()).capitalize()} "
+                    f"-- that link is what joins {focus} to "
+                    f"{neighbour}.")
+        else:
+            says = (f"{_txt.capitalize()} -- {focus} and "
+                    f"{neighbour} meet there.")
         reason = None
     else:
         reason = (f"low_confidence: no lived memory of focus "
