@@ -1103,6 +1103,32 @@ class Store:
                     out.append(r)
         return out
 
+    def category_twins(self, words, forms):
+        """Words joined to a task form by isa/kind/similar only.
+
+        Echo detection must not ride on relations_for: its
+        per-word touch cap and specificity ranking (isa last)
+        dropped drugstore --isa--> shop from the fetch, so a
+        kind-of-shop slated as a remote associate and headed a
+        live tea-shop answer ("borrow what works for pharmacy
+        to move drugstore"). A category link to the task is a
+        fact to look up directly, not structure to rank."""
+        words = [w.lower() for w in dict.fromkeys(words) if w]
+        forms = [f.lower() for f in dict.fromkeys(forms) if f]
+        if not words or not forms:
+            return set()
+        qw = ",".join("?" * len(words))
+        qf = ",".join("?" * len(forms))
+        rows = self.db.execute(
+            "SELECT a, b FROM relations WHERE rel IN "
+            "('isa','kind','similar') AND "
+            f"((a IN ({qw}) AND b IN ({qf})) OR "
+            f"(b IN ({qw}) AND a IN ({qf})))",
+            words + forms + words + forms).fetchall()
+        form_set = set(forms)
+        return {(r["b"] if r["a"] in form_set else r["a"])
+                for r in rows} - form_set
+
     def relation_count(self):
         return self.db.execute(
             "SELECT COUNT(*) c FROM relations").fetchone()["c"]

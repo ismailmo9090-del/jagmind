@@ -1755,4 +1755,43 @@ _r_farm = think_task_fast(
     "help a farmer earn more from a small field in dry season")
 assert "welcome" not in _r_farm["activated"], _r_farm["activated"]
 print("episode-companion recall OK:", _r_comp["activated"])
+# Category-twin echo must not depend on the ranked relation
+# fetch: drugstore --isa--> shop was capped out of
+# relations_for (isa ranks last, touches capped), so a kind
+# of the task anchor slated as a remote associate and headed
+# a live answer via pharmacy --similar--> drugstore. The
+# direct lookup finds it, and echo words drive no skeleton.
+_twin_mind = Mind(Store(tempfile.mktemp(suffix=".db")))
+_twin_mind.store.add_relations([
+    ("drugstore", "isa", "shop", "conceptnet:isa"),
+    ("pharmacy", "similar", "drugstore", "conceptnet:similar"),
+    ("market", "related", "shop", "conceptnet:related")])
+assert _twin_mind.store.category_twins(
+    ["drugstore", "market", "pharmacy"],
+    ["shop", "shops", "customer", "customers"]) == {"drugstore"}
+_twin_root = {"object": "shop", "action": "grow",
+              "constraints": ["low budget"],
+              "constraints_inferred": False,
+              "real_need_underneath": "belonging"}
+_twin_assoc = [
+    {"word": "drugstore", "field": "business", "strength": 0.9,
+     "why": "activation path shop -> drugstore"},
+    {"word": "market", "field": "business", "strength": 0.8,
+     "why": "activation path customers -> market"},
+    {"word": "wonder", "field": "mind", "strength": 0.2,
+     "why": "grounded mind memory; distant on purpose"}]
+_twin_rels = {"drugstore": [{"a": "pharmacy", "rel": "similar",
+                             "b": "drugstore", "weight": 0.9,
+                             "evidence": "conceptnet:similar"}]}
+_twin_skels = _dm.idea_skeletons(
+    "grow a small tea shop", ["tea", "shop", "customers"],
+    _twin_root, _twin_assoc, [], _twin_rels, echo={"drugstore"})
+assert not any("drugstore" in s["core_concept"]
+               for s in _twin_skels), _twin_skels
+# Slate quality is reported honestly when seed fill pads it.
+assert "slate_quality" in _r_comp["inner_state"]
+assert _r_comp["inner_state"]["slate_quality"]["associates"] == \
+    len(_r_comp["inner_state"]["associations"])
+print("category-twin echo + slate quality OK:",
+      [s["core_concept"] for s in _twin_skels])
 print("ALL OK")

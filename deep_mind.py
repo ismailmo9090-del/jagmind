@@ -1347,7 +1347,20 @@ def _relax_grounding(kind, associations, rel_by_word, memories,
             "evidence": ""}
 
 def idea_skeletons(task, words, root, associations, memories,
-                   rel_by_word, method_bias=None, failures=None):
+                   rel_by_word, method_bias=None, failures=None,
+                   echo=()):
+    # Category twins of a task anchor (drugstore beside shop)
+    # may rescue a near-empty slate, but they never drive a
+    # skeleton: transferring structure onto a synonym of the
+    # task ("borrow what works for pharmacy to move
+    # drugstore") is the task restated, not bisociation.
+    echo = set(echo or ())
+    # Every skeleton method draws material from this list, so
+    # echo is filtered once here (constraint-relax borrowed
+    # the twin as "idle capacity" when only bisociation and
+    # recombination were guarded).
+    material = [a for a in associations
+                if a["word"] not in echo] or associations
     who = _beneficiary(words)
     # Structure must bring an endpoint outside task+slate for
     # definitional links (see DEFINITIONAL_RELS); causal arrows
@@ -1364,6 +1377,8 @@ def idea_skeletons(task, words, root, associations, memories,
                         -x["strength"])):
         if len(out) >= 2:
             break
+        if a["word"] in echo:
+            continue  # synonym of the anchor drives nothing
         if a["field"] in used_fields or a["word"] in ADJ:
             continue
         if a["word"].rstrip("s") == str(root["object"]).rstrip("s"):
@@ -1410,7 +1425,7 @@ def idea_skeletons(task, words, root, associations, memories,
     # failure markers / arrows first, labelled structural priors
     # after), removed worst-first. Core names the worst cause, so
     # different tasks invert different things.
-    causes = _failure_causes(words, root, associations,
+    causes = _failure_causes(words, root, material,
                              rel_by_word, failures, who,
                              constraint, need, memories)
     lived = [c for c in causes
@@ -1474,7 +1489,7 @@ def idea_skeletons(task, words, root, associations, memories,
     kind = constraint_kind((root.get("constraints") or [""])[0]
                            if not root.get("constraints_inferred")
                            else "none stated")
-    ground = _relax_grounding(kind, associations, rel_by_word,
+    ground = _relax_grounding(kind, material, rel_by_word,
                               memories, context)
     gn = ground["names"]
     named = ("'" + "', '".join(gn) + "'") if gn else ""
@@ -1579,10 +1594,12 @@ def idea_skeletons(task, words, root, associations, memories,
     })
     # 4) recombination of two distant associates
     if len(associations) >= 2:
-        ranked = sorted(associations,
-                        key=lambda x: (-_structure_rank(
-                            x["word"], rel_by_word, memories, context),
-                            -x["strength"]))
+        ranked = sorted(
+            [a for a in associations if a["word"] not in echo]
+            or associations,
+            key=lambda x: (-_structure_rank(
+                x["word"], rel_by_word, memories, context),
+                -x["strength"]))
         a = ranked[0]
         b = next((x for x in reversed(ranked)
                   if x["word"] != a["word"]

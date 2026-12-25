@@ -432,6 +432,18 @@ def think_task_fast(mind, agent, task, gateway=None):
         and (r.get("a") if r.get("b") == w else r.get("b"))
         in _task_forms
         for r in rel_by_word.get(w) or [])}
+    # The fetched relation slice cannot be trusted for this:
+    # relations_for caps touches per word and ranks isa last,
+    # so drugstore --isa--> shop (a kind of the task anchor)
+    # never reached rel_by_word and drugstore slated as a
+    # remote associate, then drove bisociation via pharmacy
+    # --similar--> drugstore. Look category links up directly.
+    try:
+        echo |= {w for w in store.category_twins(
+            [w for _, w in lit], _task_forms)
+            if w not in SEED_WORDS}
+    except Exception:
+        pass
     weak |= echo
     associations=deep_mind.build_associations(
         lit,graph["nodes"]+companion_nodes,field_of,rel_by_word,
@@ -456,10 +468,27 @@ def think_task_fast(mind, agent, task, gateway=None):
     skeletons=deep_mind.idea_skeletons(task,words,root,associations,
                                        memories,rel_by_word,
                                        method_bias=steering["method_bias"],
-                                       failures=failures)
+                                       failures=failures,echo=echo)
     feelings_deep=deep_mind.feelings_deep(mind,root,words,
                                           appraisal,steering)
     warns=deep_mind.warnings(store,task,words,skeletons)
+    # Honest slate quality: when no domain/distant memory
+    # qualifies, generic seed fill pads the slate (5/8 live).
+    # Padding labelled "distant on purpose" still reads as
+    # association to the agent; name the thinness plainly so
+    # it weights skeletons built on the tail accordingly.
+    _seed_tail=[a["word"] for a in associations
+                if a["word"] in SEED_WORDS
+                and "distant on purpose" in a.get("why","")]
+    slate_quality={
+        "associates":len(associations),
+        "seed_tail":len(_seed_tail),
+        "thin":len(_seed_tail)*2>=max(1,len(associations)),
+    }
+    if slate_quality["thin"]:
+        warns=(warns[:3]+[
+            f"thin slate: {len(_seed_tail)}/{len(associations)} "
+            "associates are generic seed fill, not task memory"])
     feelings=feelings_deep["dominant"]
     best=skeletons[0] if skeletons else None
     # Headline relations must be structure between concepts this
@@ -533,6 +562,7 @@ def think_task_fast(mind, agent, task, gateway=None):
             "problem_root":root,
             "activated_memories":memories,
             "associations":associations,
+            "slate_quality":slate_quality,
             "idea_skeletons":public_skeletons,
             "feelings_deep":feelings_deep,
             "warnings":warns,
