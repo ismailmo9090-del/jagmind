@@ -920,9 +920,11 @@ def think_task_fast(mind, agent, task, gateway=None):
     # Evidence, not templated idea sentences: headline candidates
     # are the strongest facts/cases/analogies found. Skeletons
     # stay in inner_state as raw material, clearly not the answer.
+    # analogies stay in evidence as raw material; as headline
+    # candidates random requires-arrows (kiss->greet) read as
+    # answers and headed live tasks
     candidates=([c["text"] for c in evidence["cases"][:2]]
-                + [b["fact"] for b in evidence["book_facts"][:3]]
-                + [a["case"] for a in evidence["analogies"][:2]])
+                + [b["fact"] for b in evidence["book_facts"][:3]])
     # Confidence: language, nonsense, weak retrieval. Never fill
     # the gap with generic advice dressed as done.
     lang=detect_language(task)
