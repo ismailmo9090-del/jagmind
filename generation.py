@@ -44,6 +44,113 @@ def _known_word(word):
     return bool(variants & _KNOWN_WORDS)
 from predict import STOP as _STOP
 
+# ---- number-aware composition grammar ----
+# Chain words arrive in whatever number the evidence stored
+# them (cows, customers, people, business, news); every verb,
+# possessive, count noun and article the composer puts next
+# to one is conjugated from that word's own morphology at
+# composition time, never from a fixed singular frame.
+_PLURAL_IRREG = {"people", "children", "men", "women", "feet",
+                 "teeth", "geese", "mice", "oxen", "data"}
+_SINGULAR_S = {"news", "series", "species", "physics",
+               "mathematics", "economics", "politics",
+               "business", "status", "analysis", "basis",
+               "crisis", "chaos", "lens", "canvas", "gas"}
+
+
+def _head_word(word):
+    toks = re.findall(r"[a-z]+(?:-[a-z]+)*",
+                      str(word or "").lower())
+    return toks[-1].split("-")[-1] if toks else ""
+
+
+def is_plural(word):
+    """Morphological number of a (possibly multi-word) subject:
+    irregular plurals, -ies/-es/-s plurals whose singular is a
+    known word, against singular -s mass/abstract nouns."""
+    w = _head_word(word)
+    if not w:
+        return False
+    if w in _PLURAL_IRREG:
+        return True
+    if w in _SINGULAR_S or w.endswith(("ss", "us", "is")):
+        return False
+    if len(w) > 4 and w.endswith("ies"):
+        return _known_word(w[:-3] + "y")
+    if len(w) > 4 and w.endswith(
+            ("ses", "xes", "zes", "ches", "shes")):
+        return _known_word(w[:-2])
+    if len(w) > 3 and w.endswith("s"):
+        return _known_word(w[:-1]) or _known_word(w[:-2])
+    return False
+
+
+_IRREG_VERB = {"is": "are", "was": "were", "has": "have",
+               "does": "do", "isn't": "aren't"}
+
+
+def agree(subject, verb):
+    """Third-person-singular verb phrase conjugated for the
+    subject's number: agree('cows', 'is') -> 'are',
+    agree('customers', 'causes') -> 'cause',
+    agree('people', 'is used for') -> 'are used for'.
+    A compound subject (list/tuple or 'x and y') is plural."""
+    if isinstance(subject, (list, tuple, set)):
+        plural = len([s for s in subject if s]) != 1
+    elif " and " in str(subject or ""):
+        plural = True
+    else:
+        plural = is_plural(subject)
+    if not plural:
+        return verb
+    head, _, rest = str(verb).partition(" ")
+    if head in _IRREG_VERB:
+        head = _IRREG_VERB[head]
+    elif head in ("can", "could", "would", "should", "will",
+                  "may", "might", "must"):
+        pass
+    elif len(head) > 4 and head.endswith("ies"):
+        head = head[:-3] + "y"
+    elif head.endswith(("sses", "xes", "zes", "ches", "shes")):
+        head = head[:-2]
+    elif head.endswith("s") and not head.endswith("ss"):
+        head = head[:-1]
+    return head + (" " + rest if rest else "")
+
+
+def possessive(word):
+    """friends -> friends', people -> people's, rain -> rain's."""
+    w = str(word or "")
+    if is_plural(w) and w.lower().endswith("s"):
+        return w + "'"
+    return w + "'s"
+
+
+def plural_noun(noun):
+    w = str(noun or "")
+    if w in ("leaf",):
+        return "leaves"
+    if len(w) > 2 and w.endswith("y") \
+            and w[-2] not in "aeiou":
+        return w[:-1] + "ies"
+    if w.endswith(("s", "x", "z", "ch", "sh")):
+        return w + "es"
+    return w + "s"
+
+
+def count_noun(n, noun):
+    """count_noun(1, 'visit') -> '1 visit'; (0/2) -> 'visits'."""
+    return f"{n} {noun if n == 1 else plural_noun(noun)}"
+
+
+def article(word):
+    """a/an from the following word's opening sound."""
+    w = _head_word(word)
+    if w.startswith(("hour", "honest", "heir")):
+        return "an"
+    return "an" if w[:1] in "aeiou" else "a"
+
+
 # ---- English-only gate (shared by every surface) ----
 # The mind thinks in English only. Non-English input is refused
 # BEFORE ingestion with the exact unsupported-language message;
@@ -1769,17 +1876,17 @@ class Generator:
         if max(dx, dy) >= 8 and max(dx, dy) >= 2 * max(1, min(dx, dy)):
             hub, leaf = (x, y) if dx >= dy else (y, x)
             quals.append((0.48 + 0.02 * min(12, abs(dx - dy)),
-                          f"{hub} a hub beside {leaf}"))
+                          f"{hub} {agree(hub, 'is')} a hub beside {leaf}"))
         elif 0 < max(dx, dy) <= 2:
             quals.append((0.44, "both ends nearly leaves"))
         if max(vx, vy) >= 10 and max(vx, vy) >= 3 * max(1, min(vx, vy)):
             seen, fresh = (x, y) if vx >= vy else (y, x)
             quals.append((0.46,
-                          f"{seen} well visited, {fresh} not"))
+                          f"{seen} {agree(seen, 'is')} well visited, {fresh} {agree(fresh, 'is')} not"))
         if fat >= 7:
             hot = x if self._fatigue(x) >= self._fatigue(y) else y
             quals.append((0.34 + 0.03 * min(6, fat - 4),
-                          f"{hot} returning {fat} times lately"))
+                          f"{hot} {agree(hot, 'keeps')} returning {fat} times lately"))
         rel = self._rel_between(facts, x, y)
         kind = "lived" if lived else "read-only"
         # lived/read is a qualifier only when the route mixes
@@ -1789,13 +1896,13 @@ class Generator:
         if rel and rel[0] in self._REL_VERB:
             verb = self._REL_VERB[rel[0]]
             subj, obj = (y, x) if rel[1] else (x, y)
-            core = f"{subj} {verb} {obj}"
+            core = f"{subj} {agree(subj, verb)} {obj}"
             if mixed or not lived:
                 quals.append((0.58 if not lived else 0.4,
                               "lived" if lived
                               else "read, not lived"))
         elif fx and fy and fx != fy:
-            core = f"{x}--{y} crosses {fx} into {fy}"
+            core = f"{x} and {y} cross {fx} into {fy}"
             quals = [q for q in quals
                      if "giving way" not in q[1]]
             if total > 1:
@@ -1828,7 +1935,7 @@ class Generator:
             if mixed or not lived:
                 quals.append((0.4, kind))
         else:
-            core = f"{x}--{y}"
+            core = f"{x} {agree(x, 'meets')} {y}"
             if mixed or not lived:
                 quals.append((0.58 if not lived else 0.4, kind))
         # keep the qualifiers the evidence makes salient:
@@ -1944,7 +2051,7 @@ class Generator:
             through = path[1]
             atoms.append((0.38 + 0.04 * min(
                               6, degrees.get(through) or 0),
-                          0, f"{a} reaches {b} only through "
+                          0, f"{a} {agree(a, 'reaches')} {b} only through "
                              f"{through}", "route"))
         if path and len(chain) > 2 and len(path) != len(chain):
             if len(path) < len(chain):
@@ -1966,10 +2073,10 @@ class Generator:
                          f"{b} in the chain with no route "
                          f"under it")
             elif pos <= 1:
-                shape = (f"{mid} follows {a} in the chain, "
+                shape = (f"{mid} {agree(mid, 'follows')} {a} in the chain, "
                          f"but nothing carries it on to {b}")
             else:
-                shape = (f"{mid} stands {pos} steps into the "
+                shape = (f"{mid} {agree(mid, 'stands')} {pos} steps into the "
                          f"chain toward {b}, unrouted")
             atoms.append((0.5 + 0.05 * len(chain), -1, shape,
                           "route"))
@@ -2120,20 +2227,19 @@ class Generator:
             if visits == 0 and not lived_sup:
                 _fam.append((0.44, -1,
                              f"{w_} ({fields.get(w_, 'general')}) "
-                             f"is unvisited ground",
+                             f"{agree(w_, 'is')} unvisited ground",
                              "familiarity"))
             elif visits >= 25:
-                extra = (f", {lived_sup} lived supports"
+                extra = (f", {count_noun(lived_sup, 'lived support')}"
                          if lived_sup else "")
                 _fam.append((0.4 + 0.004 * min(60, visits), 1,
-                             f"{w_} is well-trodden ground "
-                             f"({visits} visits{extra})",
+                             f"{w_} {agree(w_, 'is')} well-trodden ground "
+                             f"({count_noun(visits, 'visit')}{extra})",
                              "familiarity"))
             elif visits <= 3 and lived_sup:
                 _fam.append((0.38 + 0.05 * lived_sup, 1,
-                             f"{w_} has {lived_sup} lived "
-                             f"supports behind only {visits} "
-                             f"visits", "familiarity"))
+                             f"{w_} {agree(w_, 'has')} {count_noun(lived_sup, 'lived support')} "
+                             f"behind only {count_noun(visits, 'visit')}", "familiarity"))
         if _fam:
             atoms.append(max(_fam, key=lambda t: t[0]))
         # endpoint asymmetry: degree and visit contrast
@@ -2144,14 +2250,14 @@ class Generator:
         if max(da, db) >= 6 and max(da, db) >= 2.5 * max(1, min(da, db)):
             hub, leaf = (a, b) if da >= db else (b, a)
             atoms.append((0.42 + 0.03 * min(14, abs(da - db)), 0,
-                          f"{hub} carries {max(da, db)} "
-                          f"neighbours against {leaf}'s "
+                          f"{hub} {agree(hub, 'carries')} {max(da, db)} "
+                          f"neighbours against {possessive(leaf)} "
                           f"{min(da, db)}", "asymmetry"))
         elif max(va, vb) >= 12 and max(va, vb) >= 3 * max(1, min(va, vb)):
             seen, fresh = (a, b) if va >= vb else (b, a)
             atoms.append((0.44 + 0.004 * min(60, abs(va - vb)), 0,
-                          f"{seen} has {max(va, vb)} visits "
-                          f"behind it, {fresh} only "
+                          f"{seen} {agree(seen, 'has')} {count_noun(max(va, vb), 'visit')} "
+                          f"behind {'them' if is_plural(seen) else 'it'}, {fresh} only "
                           f"{min(va, vb)}", "asymmetry"))
         # hub/leaf shape, both ends scored: a hub facing a
         # leaf is the asymmetry atom above; a lone extreme
@@ -2161,15 +2267,15 @@ class Generator:
             deg = degrees.get(w_) or 0
             if deg >= 14:
                 _hub.append((0.4 + 0.012 * min(30, deg), 0,
-                             f"{w_} is a hub here "
+                             f"{w_} {agree(w_, 'is')} a hub here "
                              f"({deg} neighbours)", "hub"))
             elif deg == 0:
                 _hub.append((0.52, -1,
-                             f"{w_} has no neighbours at all",
+                             f"{w_} {agree(w_, 'has')} no neighbours at all",
                              "hub"))
             elif deg <= 2:
                 _hub.append((0.5 - 0.04 * deg, -1,
-                             f"{w_} is nearly a leaf "
+                             f"{w_} {agree(w_, 'is')} nearly a leaf "
                              f"({deg} neighbour"
                              f"{'' if deg == 1 else 's'})",
                              "hub"))
@@ -2186,7 +2292,7 @@ class Generator:
                      else "at the end" if w_ == b
                      else "in the middle")
             atoms.append((0.3 + 0.05 * min(6, returns), -1,
-                          f"{w_} keeps returning {where} "
+                          f"{w_} {agree(w_, 'keeps')} returning {where} "
                           f"({returns} recent thoughts)",
                           "fatigue"))
         # coherence against groundedness: salience is the
@@ -2253,13 +2359,13 @@ class Generator:
             if da != db:
                 dims.append((0.34 + 0.03 * min(12, abs(da - db)),
                              "degree",
-                             f"{a} carries {da} neighbours "
+                             f"{a} {agree(a, 'carries')} {da} neighbours "
                              f"into the meeting, {b} {db}",
                              f"{da} against {db} neighbours"))
             if la != lb:
                 dims.append((0.4 + 0.06 * min(6, abs(la - lb)),
                              "lived",
-                             f"{a} has {la} lived supports "
+                             f"{a} {agree(a, 'has')} {count_noun(la, 'lived support')} "
                              f"where they meet, {b} {lb}",
                              f"{la} against {lb} lived supports"))
             if dims:
@@ -2287,7 +2393,7 @@ class Generator:
                     where = (f"the route out of {a} breaks "
                              f"first at {weak}, {w:.2f}")
                 else:
-                    where = (f"{weak} is where the {a}--{b} "
+                    where = (f"{weak} {agree(weak, 'is')} where the {a}--{b} "
                              f"route breaks first, at {w:.2f}")
                 where += (", lived" if weakest[3]
                           else ", read-only")
@@ -2351,15 +2457,15 @@ class Generator:
                    + 0.03 * min(6, skew)
                    + (0.12 if not common and not closest else 0))
             if na == 0 and nb == 0:
-                text = (f"neither {a} nor {b} has a scanned "
+                text = (f"neither {a} nor {b} {agree(b, 'has')} a scanned "
                         f"neighbour to start from")
             elif na == 0 or nb == 0:
                 empty, other, n_other = ((a, b, nb) if na == 0
                                          else (b, a, na))
                 text = (f"{empty} scans empty while {other} "
-                        f"shows {n_other} neighbours")
+                        f"{agree(other, 'shows')} {count_noun(n_other, 'neighbour')}")
             elif na == nb:
-                text = (f"{a} and {b} scan {na} neighbours "
+                text = (f"{a} and {b} scan {count_noun(na, 'neighbour')} "
                         f"each, evenly matched")
             elif skew >= 3:
                 wide, narrow = (a, b) if na > nb else (b, a)
@@ -2375,7 +2481,7 @@ class Generator:
             atoms.append((sal, -1, text, "search"))
         if common:
             shown = common[:3]
-            verb = "neighbours" if len(shown) == 1 else "neighbour"
+            verb = agree(shown[0] if len(shown) == 1 else shown, "neighbours")
             extra = (f", {len(common) - 3} more besides"
                      if len(common) > 3 else "")
             atoms.append((0.8 + 0.07 * min(4, len(common)), 1,
@@ -2440,7 +2546,7 @@ class Generator:
                         f"and {other} its missing spoke")
             elif fat >= 3:
                 hot = a if self._fatigue(a) >= self._fatigue(b) else b
-                text = (f"for all {hot}'s returning, no route "
+                text = (f"for all {possessive(hot)} returning, no route "
                         f"within three steps joins {a} to {b}")
             elif fa == fb:
                 text = (f"inside {fa} itself, no route within "
@@ -2512,16 +2618,16 @@ class Generator:
                         f"settle first", True)
             if weakest:
                 if weak == b:
-                    q = (f"if arrival at {b} fails at "
-                         f"{weak_w:.2f}, is {a} stranded "
+                    q = (f"if arrival at {b} {agree(b, 'fails')} at "
+                         f"{weak_w:.2f}, {agree(a, 'is')} {a} stranded "
                          f"or rerouted")
                 elif weakest[0] == a:
-                    q = (f"if {weak} gives way at "
+                    q = (f"if {weak} {agree(weak, 'gives')} way at "
                          f"{weak_w:.2f}, does anything else "
                          f"carry {a} toward {b}")
                 else:
-                    q = (f"if {weak} breaks at "
-                         f"{weak_w:.2f}, does {b} fail "
+                    q = (f"if {weak} {agree(weak, 'breaks')} at "
+                         f"{weak_w:.2f}, {agree(b, 'does')} {b} fail "
                          f"outright or reroute around it")
                 if weak_w < 0.2:
                     q += ", thin as that step is"
@@ -2552,8 +2658,8 @@ class Generator:
             if facts["crossings"]:
                 node, ff, tf = facts["crossings"][0]
                 if node == a:
-                    q = (f"does {b} ({tf}) keep what {a} "
-                         f"({ff}) sends across at "
+                    q = (f"{agree(b, 'does')} {b} ({tf}) keep what {a} "
+                         f"({ff}) {agree(a, 'sends')} across at "
                          f"{weak_w:.2f}")
                 elif node == b:
                     q = (f"what changes at {b} itself, "
@@ -2577,23 +2683,23 @@ class Generator:
                 rel = self._rel_between(facts, x, y)
                 if rel and rel[0] in self._REL_VERB:
                     subj, obj = (y, x) if rel[1] else (x, y)
-                    q = (f"is {subj} really the thing that "
-                         f"{self._REL_VERB[rel[0]]} {obj}, "
+                    q = (f"{agree(subj, 'is')} {subj} really the thing that "
+                         f"{agree(subj, self._REL_VERB[rel[0]])} {obj}, "
                          f"at {weak_w:.2f}")
                 elif alt and alt not in (x, y):
                     q = (f"is the {x}--{y} step ({weak_w:.2f}) "
                          f"carrying {a} toward {b}, or is "
                          f"{alt} doing the work")
                 elif x == a and y == b:
-                    q = (f"does {b} answer {a} directly at "
+                    q = (f"{agree(b, 'does')} {b} answer {a} directly at "
                          f"{weak_w:.2f}, or only through "
                          f"something between them")
                 elif y == b:
-                    q = (f"does {x} actually deliver {b}, "
+                    q = (f"{agree(x, 'does')} {x} actually deliver {b}, "
                          f"registering {weak_w:.2f} "
                          f"({'lived' if weakest[3] else 'read-only'})")
                 elif x == a:
-                    q = (f"what does {a} hand to {y} at "
+                    q = (f"what {agree(a, 'does')} {a} hand to {y} at "
                          f"{weak_w:.2f} that {b} could use")
                 else:
                     q = (f"what carries {a} past {x} to {y} "
@@ -2623,11 +2729,11 @@ class Generator:
                         fb = facts["fields"].get(b)
                         deg = ctx.get("material_degree") or 0
                         if fx and fb and fx != fb:
-                            q = (f"does {x} ({fx}) get as "
+                            q = (f"{agree(x, 'does')} {x} ({fx}) get as "
                                  f"far as {b} ({fb})")
                         elif deg >= 8:
-                            q = (f"among {x}'s {deg} "
-                                 f"neighbours, is {b} "
+                            q = (f"among {possessive(x)} {deg} "
+                                 f"neighbours, {agree(b, 'is')} {b} "
                                  f"reachable at all")
                         elif ctx.get("material_near") == b:
                             q = (f"would {x} reach back "
@@ -2636,23 +2742,23 @@ class Generator:
                             q = (f"would {x} reach {b} at "
                                  f"all, or stop at {a}")
                     elif attach == "read":
-                        q = (f"is {x}'s read-only step to "
+                        q = (f"{agree(x, 'is')} {possessive(x)} read-only step to "
                              f"{b} real beside {a}")
                     elif attach == "episode":
-                        q = (f"does {x} from that moment "
+                        q = (f"{agree(x, 'does')} {x} from that moment "
                              f"change the {a}--{b} route")
                     elif attach == "lived":
-                        q = (f"does {x} carry {a} to {b} "
+                        q = (f"{agree(x, 'does')} {x} carry {a} to {b} "
                              f"better than the route itself")
                     else:
-                        q = (f"does {x} change what {a} "
-                             f"sends to {b}")
+                        q = (f"{agree(x, 'does')} {x} change what {a} "
+                             f"{agree(a, 'sends')} to {b}")
                     gaps.append((0.74, q))
             if ctx.get("episode_other") and ctx.get("episode_atom"):
                 other = ctx["episode_other"]
                 tag = ctx.get("feeling_tag")
                 gaps.append((0.78,
-                             f"does {b} still mean what it "
+                             f"{agree(b, 'does')} {b} still mean what it "
                              f"meant beside {other}"
                              + (f", when {tag} coloured it"
                                 if tag else "")))
@@ -2671,27 +2777,27 @@ class Generator:
             if ctx.get("failure_label"):
                 return (-1,
                         f"until {ctx['failure_label']} is "
-                        f"dealt with, {b} stays out of reach "
+                        f"dealt with, {b} {agree(b, 'stays')} out of reach "
                         f"from {a}", False)
             if ctx.get("person") and \
                     (ctx["person"].get("trust", 0.5) < 0.5):
                 p = ctx["person"]
                 return (-1,
                         f"pressing {a} toward {b} now risks "
-                        f"the {p.get('interactions', 0)} "
-                        f"exchanges behind trust "
+                        f"the {count_noun(p.get('interactions', 0), 'exchange')} "
+                        f"behind trust "
                         f"{p.get('trust', 0.5):.2f}", False)
             if path and len(path) > 2 and weakest:
                 if weak_w < 0.05:
                     return (-1,
-                            f"{weak} at only {weak_w:.2f} is "
+                            f"{weak} at only {weak_w:.2f} {agree(weak, 'is')} "
                             f"nearly no step at all between "
                             f"{a} and {b}", False)
                 if weakest[0] == a:
                     return (-1,
                             f"the route out of {a} hangs on "
                             f"{weak} at {weak_w:.2f}; lose it "
-                            f"and {b} is unreachable", False)
+                            f"and {b} {agree(b, 'is')} unreachable", False)
                 if weak == b:
                     return (-1,
                             f"arrival at {b} hangs on the "
@@ -2753,7 +2859,7 @@ class Generator:
                         f"is the entire claim; nothing stands "
                         f"behind it", False)
             return (-1,
-                    f"{b} rests on {weak} before {weak} has "
+                    f"{b} {agree(b, 'rests')} on {weak} before {weak} {agree(weak, 'has')} "
                     f"earned it", False)
         if form == "plan":
             if not path:
@@ -2780,14 +2886,14 @@ class Generator:
                 if need_word:
                     tail = (f"{need_word} pulls and the "
                             f"thinnest step is {weak_w:.2f}; "
-                            f"stop where {b} fails to answer")
+                            f"stop where {b} {agree(b, 'fails')} to answer")
                 elif len(steps) <= 2:
                     tail = (f"one firm step at {weak_w:.2f}; "
-                            f"if {b} does not answer, {a} "
+                            f"if {b} {agree(b, 'does')} not answer, {a} "
                             f"was the wrong start")
                 else:
                     tail = (f"thinnest step {weak_w:.2f}; "
-                            f"stop where {b} fails to answer")
+                            f"stop where {b} {agree(b, 'fails')} to answer")
             elif weakest and weak == b:
                 tail = (f"the arrival step is the thin one "
                         f"at {weak_w:.2f}; watch {b} itself")
@@ -2795,10 +2901,10 @@ class Generator:
                 tail = (f"stop where the lived steps give "
                         f"out before {b}")
             else:
-                tail = (f"stop where {b} fails to answer"
+                tail = (f"stop where {b} {agree(b, 'fails')} to answer"
                         if not need_word else
-                        f"{need_word} is the pull; stop where "
-                        f"{b} fails to answer it")
+                        f"{need_word} {agree(need_word, 'is')} the pull; stop where "
+                        f"{b} {agree(b, 'fails')} to answer it")
             return (1, f"{seq}; {tail}", False)
         if form == "analogy" and ctx.get("method") in (
                 "blend", "bisociation", "recombination"):
@@ -2832,7 +2938,7 @@ class Generator:
                                 f"joins neither side"
                                 f"{_contrast}", False)
                     return (0,
-                            f"{_hinge} is the only ground "
+                            f"{_hinge} {agree(_hinge, 'is')} the only ground "
                             f"{a} ({fa}) and {b} ({fb}) "
                             f"share, unjoined as it is"
                             f"{_contrast}", False)
@@ -2854,8 +2960,8 @@ class Generator:
                             f"registers {weak_w:.2f}"
                             f"{_contrast}", False)
                 return (1,
-                        f"{_hinge} carries {fa} into {fb} "
-                        f"at {weak_w:.2f}, and {b} answers "
+                        f"{_hinge} {agree(_hinge, 'carries')} {fa} into {fb} "
+                        f"at {weak_w:.2f}, and {b} {agree(b, 'answers')} "
                         f"{a} from the far side"
                         f"{_contrast}", False)
             if _seek:
@@ -2899,8 +3005,8 @@ class Generator:
                 x, rel, y = parallel
                 verb = self._REL_VERB.get(rel, "is linked with")
                 return (1,
-                        f"{x} {verb} {y} the way {a} stands "
-                        f"to {mid}, so {b} is the {y} of "
+                        f"{x} {agree(x, verb)} {y} the way {a} {agree(a, 'stands')} "
+                        f"to {mid}, so {b} {agree(b, 'is')} the {y} of "
                         f"this side", False)
             edges = facts["edges"]
             if len(edges) >= 2 and mid != b:
@@ -2910,7 +3016,7 @@ class Generator:
                             f"{last[0]}--{last[1]} already "
                             f"registers {last[2]:.2f}, at "
                             f"least the {first[0]}--{first[1]} "
-                            f"step's {first[2]:.2f}; {b} is "
+                            f"step's {first[2]:.2f}; {b} {agree(b, 'is')} "
                             f"where that repeat lands", False)
                 return (1,
                         f"repeating {first[0]}--{first[1]} "
@@ -2923,7 +3029,7 @@ class Generator:
             if fa and fb and fa != fb:
                 return (1,
                         f"{a} in {fa} answering to {b} in "
-                        f"{fb} is the analogy itself, "
+                        f"{fb} {agree(b, 'is')} the analogy itself, "
                         f"registering {w0:.2f}", False)
             va = (facts["nodes"].get(a) or {}).get("visits") or 0
             vb = (facts["nodes"].get(b) or {}).get("visits") or 0
@@ -2937,7 +3043,7 @@ class Generator:
         if ctx.get("directed"):
             d = ctx["directed"]
             return (1,
-                    f"{d['b']} following {d['a']} was earned "
+                    f"{d['b']} following {d['a']} {agree(d['b'], 'was')} earned "
                     f"by doing, at weight "
                     f"{float(d.get('weight') or 0):.2f}, not "
                     f"by keeping company", False)
@@ -2945,11 +3051,11 @@ class Generator:
         if other:
             tag = ctx.get("feeling_tag")
             return (1,
-                    f"{b} still arrives with {other} beside "
+                    f"{b} still {agree(b, 'arrives')} with {other} beside "
                     f"it"
                     + (f" and {tag} attached" if tag else ""),
                     False)
-        return (1, f"{a} is why {b} is in reach at all", False)
+        return (1, f"{a} {agree(a, 'is')} why {b} {agree(b, 'is')} in reach at all", False)
 
     def _missing_question(self, ctx):
         a, b, weak = ctx["a"], ctx["b"], ctx["weak"]
@@ -2959,7 +3065,7 @@ class Generator:
         if closest and len(closest) == 2:
             x = ctx.get("material_word")
             if x and x not in (a, b):
-                return (f"does {x} corroborate the direct "
+                return (f"{agree(x, 'does')} {x} corroborate the direct "
                         f"{a}--{b} step, or only stand "
                         f"near {a}")
             return (f"what besides the direct {a}--{b} "
@@ -2970,10 +3076,10 @@ class Generator:
                         f"actually joins {a} to {b}, and "
                         f"which only stand near both")
             if len(common) == 2:
-                return (f"does {common[0]} or {common[1]} "
+                return (f"{agree(common[1], 'does')} {common[0]} or {common[1]} "
                         f"join {a} to {b}, or do both only "
                         f"stand near them")
-            return (f"does {common[0]} join {a} to {b}, or "
+            return (f"{agree(common[0], 'does')} {common[0]} join {a} to {b}, or "
                     f"only stand near both")
         if closest and len(closest) > 2:
             return (f"which step of "
@@ -2984,12 +3090,12 @@ class Generator:
             if self._fatigue(x) >= 3 and \
                     "fatigue" not in (ctx.get("_chosen_kinds")
                                       or []):
-                return (f"{x} keeps returning beside {a}; "
+                return (f"{x} {agree(x, 'keeps')} returning beside {a}; "
                         f"what would it have to do for {b} "
                         f"to come within reach")
             deg = ctx.get("material_degree") or 0
             if deg >= 14:
-                return (f"among {x}'s {deg} neighbours, "
+                return (f"among {possessive(x)} {deg} neighbours, "
                         f"which one reaches from {a} "
                         f"toward {b}")
             if ctx.get("material_near") == b:
@@ -3053,7 +3159,7 @@ class Generator:
                         f"hypothesis, not a route.")
             x = ctx.get("material_word") or weak
             return (f"Find one lived moment touching {a} and "
-                    f"{x}; until then {b} stays a question, "
+                    f"{x}; until then {b} {agree(b, 'stays')} a question, "
                     f"not a claim.")
         form = ctx["form"]
         alt = ctx.get("alternative")
@@ -3082,10 +3188,10 @@ class Generator:
                     f"before leaning any weight on {b}.")
         if form == "plan":
             if mid == b or weak == b:
-                return (f"If {b} does not answer {a} at "
+                return (f"If {b} {agree(b, 'does')} not answer {a} at "
                         f"{weak_w:.2f}, the start was wrong, "
                         f"not the staging.")
-            return (f"If {weak} fails at {weak_w:.2f}, {b} "
+            return (f"If {weak} {agree(weak, 'fails')} at {weak_w:.2f}, {b} "
                     f"needs a different bridge than {mid}; "
                     f"if it holds, the route firms.")
         if form == "analogy":
@@ -3099,9 +3205,9 @@ class Generator:
                         f"that does not answer is only a "
                         f"resemblance.")
             return (f"Try the {a}--{mid} move once at {mid} "
-                    f"and watch whether {b} answers the way "
+                    f"and watch whether {b} {agree(b, 'answers')} the way "
                     f"{mid} did.")
-        return (f"Watch {b} the next time {a} is present; "
+        return (f"Watch {b} the next time {a} {agree(a, 'is')} present; "
                 f"{weak} at {weak_w:.2f} is where the claim "
                 f"will show itself.")
 
@@ -3461,10 +3567,10 @@ class Generator:
             others = [w for w in ep_words if w != x][:2]
             text = f"'{g}'"
             if others:
-                text += (f" -- {x} was there with "
+                text += (f" -- {x} {agree(x, 'was')} there with "
                          + " and ".join(others))
             else:
-                text += f" -- {x} was in that moment"
+                text += f" -- {x} {agree(x, 'was')} in that moment"
             extra.append((0.84 + 0.05 * len(others), 1, text, "episode"))
         elif x in nb_a or x in nb_b:
             near = a if x in nb_a else b
@@ -3535,7 +3641,7 @@ class Generator:
             elif lead in ("firm", "saturated"):
                 core = f"the {x}--{near} step is firm at {wgt:.2f}"
             elif lead == "read":
-                core = (f"{x} is read beside {near} "
+                core = (f"{x} {agree(x, 'is')} read beside {near} "
                         f"at {wgt:.2f}, never lived")
             elif lead == "novel":
                 core = (f"{x} (novelty {novelty:.2f}) beside "
@@ -3580,7 +3686,7 @@ class Generator:
                 elif dim == "support":
                     quals.append(f"support {support}")
                 elif dim == "visits":
-                    quals.append(f"{visits} visits behind {x}")
+                    quals.append(f"{count_noun(visits, 'visit')} behind {x}")
                 elif dim == "unvisited":
                     quals.append("unvisited")
                 elif dim == "hub":
@@ -3621,7 +3727,7 @@ class Generator:
                 ffar = (self.store.node(far) or {}).get(
                     "field", "general")
                 if ffar != fx and deg and deg >= 8:
-                    attach = (f"{x} ({fx}) has {deg} neighbours "
+                    attach = (f"{x} ({fx}) {agree(x, 'has')} {deg} neighbours "
                               f"and {far} ({ffar}) is none "
                               f"of them")
                     sal2 = 0.86
@@ -3630,15 +3736,15 @@ class Generator:
                               f"to {x} ({fx})")
                     sal2 = 0.8
                 elif deg and deg >= 8:
-                    attach = (f"{x} has {deg} neighbours "
-                              f"and {far} is none of them")
+                    attach = (f"{x} {agree(x, 'has')} {deg} neighbours "
+                              f"and {far} {agree(far, 'is')} none of them")
                     sal2 = 0.82
                 elif deg:
-                    attach = (f"{far} is not among {x}'s "
+                    attach = (f"{far} {agree(far, 'is')} not among {possessive(x)} "
                               f"{deg} neighbours")
                     sal2 = 0.72 + 0.02 * deg
                 else:
-                    attach = f"{x} reaches {near} but not {far}"
+                    attach = f"{x} {agree(x, 'reaches')} {near} but not {far}"
                     sal2 = 0.76
                 extra.append((sal2, -1, attach, "extra"))
             elif not far_edge.get("lived"):
@@ -3658,12 +3764,12 @@ class Generator:
                 fw = far_edge.get("weight") or 0
                 if fw >= 1.0:
                     extra.append((0.7, 1,
-                                  f"{x} also reaches {far} "
+                                  f"{x} also {agree(x, 'reaches')} {far} "
                                   f"firmly at {fw:.2f}, lived",
                                   "extra"))
                 elif fw < 0.2:
                     extra.append((0.74, -1,
-                                  f"{x} reaches {far} only "
+                                  f"{x} {agree(x, 'reaches')} {far} only "
                                   f"thinly, {fw:.2f} lived",
                                   "extra"))
         elif x != mid:
@@ -3675,17 +3781,17 @@ class Generator:
                 deg_x = 0
             fat_x = self._fatigue(x)
             if deg_x >= 14:
-                text = (f"{x} ({fx}), a hub of {deg_x}, is the "
+                text = (f"{x} ({fx}), a hub of {deg_x}, {agree(x, 'is')} the "
                         f"nearest fresh material to {a} and {b}")
             elif fat_x >= 2:
-                text = (f"{x} ({fx}) keeps returning near {a} "
+                text = (f"{x} ({fx}) {agree(x, 'keeps')} returning near {a} "
                         f"and {b} ({fat_x} recent thoughts)")
             elif fx not in (facts["fields"].get(a),
                             facts["fields"].get(b)):
-                text = (f"{x} ({fx}) is fresh material from "
+                text = (f"{x} ({fx}) {agree(x, 'is')} fresh material from "
                         f"outside both {a} and {b}")
             else:
-                text = (f"{x} ({fx}) is the nearest fresh "
+                text = (f"{x} ({fx}) {agree(x, 'is')} the nearest fresh "
                         f"material to {a} and {b}")
             extra.append((0.74 + 0.01 * min(16, deg_x)
                           + 0.03 * min(4, fat_x), 0, text, "extra"))
@@ -3762,7 +3868,7 @@ class Generator:
                     (1, f"'{rival_q}' stands at "
                         f"{rival_score:.2f}", False),
                     (-1, f"the new claim about "
-                         f"{' and '.join(conn[:2])} reaches "
+                         f"{' and '.join(conn[:2])} reach "
                          f"only {cand_score:.2f}", False),
                     (0, overlap + extra, False),
                     (-1, f"a gap of {gap:.2f} weakens the "
@@ -3948,7 +4054,7 @@ class Generator:
             # neutral leads; the counts are the content
             stats = [(abs(trust - 0.5) + 0.2, 1 if trust >= 0.5 else -1,
                       f"{p['name']}'s trust sits at "
-                      f"{trust:.2f} after {inter} exchanges"),
+                      f"{trust:.2f} after {count_noun(inter, 'exchange')}"),
                      (abs(aff - 0.5),
                       1 if aff >= 0.5 else -1,
                       f"affection toward {p['name']} "
@@ -3976,12 +4082,12 @@ class Generator:
                     g = g[0].lower() + g[1:] if g else g
                     ctx["episode_atom"] = (
                         0.9, 1,
-                        f"'{g}' lends {ep_other[0]} to "
+                        f"'{g}' {agree(ep_other[0], 'lends')} {ep_other[0]} to "
                         f"this scene")
                 else:
                     ctx["episode_atom"] = (
                         0.85, 1,
-                        f"{ep_other[0]} comes from a lived "
+                        f"{ep_other[0]} {agree(ep_other[0], 'comes')} from a lived "
                         f"moment beside {a}")
             # which chain words are borrowed, which carry the
             # need, which are the seed: the scene's own makeup
@@ -4030,7 +4136,7 @@ class Generator:
                         if ev_gist else label))
                     ctx["extra_atoms"].append((
                         0.9, -1,
-                        f"{label} stands between {a} and {b} "
+                        f"{label} {agree(label, 'stands')} between {a} and {b} "
                         f"({worst.get('source')})"))
                 else:
                     form = "question"
@@ -4066,7 +4172,7 @@ class Generator:
                         ctx["extra_atoms"].append((
                             0.86, 1,
                             f"the arrow {r['a']} "
-                            f"{self._REL_VERB[r['rel']]} "
+                            f"{agree(r['a'], self._REL_VERB[r['rel']])} "
                             f"{r['b']} is what this borrows"))
                 if src:
                     evidence = (self._evidence_for(cand, a, b, path)
