@@ -1445,7 +1445,9 @@ def _geometry_headline(text, task, root, domain, who, obj,
         # ask's own verb class
         _toks = set(_re_gh.findall(r"[a-z]+",
                                    str(task).lower()))
-        if _toks & {"learn", "teach", "study", "practice",
+        if _toks & {"learn", "learning", "teach", "study",
+                    "studying", "remember", "recall",
+                    "memorize", "memorise", "practice",
                     "revise", "prepare"}:
             act_class = "learn"
         elif _toks & {"get", "grow", "attract", "earn",
@@ -1573,6 +1575,10 @@ def _geometry_headline(text, task, root, domain, who, obj,
     _beside_obj = ("" if uncovered and _obj_ok and
                    _forms(uncovered[0]) & _forms(obj)
                    else beside)
+    # a place cannot move, be held or be returned for more
+    # of ("customers still holding shop", "seeing shop
+    # move"): those check shapes need a movable object
+    _move_ok = _obj_ok and obj not in _HYP_PLACE
     # a named beneficiary with no other geometry is seated
     # explicitly; an inferred one never gets this clause
     if who_exp and not (neg or purpose or qty):
@@ -1597,7 +1603,7 @@ def _geometry_headline(text, task, root, domain, who, obj,
             close.append(
                 f"On read evidence, {who} seeing "
                 f"{obj} move{_beside_obj} decides it."
-                if _obj_ok else
+                if _move_ok else
                 f"On read evidence, {who} doing it again "
                 f"unaided{_beside_obj} decides it."
                 if act_class == "learn" else
@@ -1607,28 +1613,28 @@ def _geometry_headline(text, task, root, domain, who, obj,
         elif act_class == "grow":
             close.append(f"{cap(who)} returning for more "
                          f"{obj}{_beside_obj} is the sign."
-                         if _obj_ok else
+                         if _move_ok else
                          f"{cap(who)} returning on their "
                          f"own{_beside_obj} is the sign.")
         elif act_class == "learn":
             close.append(f"{cap(who)} doing the next "
                          f"{obj} step unaided{_beside_obj} "
                          f"is the sign."
-                         if _obj_ok else
+                         if _move_ok else
                          f"{cap(who)} doing the next step "
                          f"unaided{_beside_obj} is the sign.")
         elif act_class == "maintain":
             close.append(f"{cap(who)} still holding "
                          f"{obj} on an ordinary day"
                          f"{_beside_obj} is the check."
-                         if _obj_ok else
+                         if _move_ok else
                          f"{cap(who)} still holding up on "
                          f"an ordinary day{_beside_obj} "
                          f"is the check.")
         else:
             close.append(f"{cap(who)} seeing {obj} move"
                          f"{_beside_obj} is the sign{rel_bit}."
-                         if _obj_ok else
+                         if _move_ok else
                          f"{cap(who)} noticing a change "
                          f"they can point to{_beside_obj} "
                          f"is the sign{rel_bit}.")

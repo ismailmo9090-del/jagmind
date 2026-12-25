@@ -4906,6 +4906,14 @@ assert "more village" not in _geom_bad_obj[0], _geom_bad_obj
 assert "seeing student move" not in _geom_bad_obj[1], \
     _geom_bad_obj
 assert "beside water" not in _geom_bad_obj[2], _geom_bad_obj
+# a place object cannot be held/moved/returned-for-more
+_geom_place = _geom_purge(
+    "A village shop has few customers for customers.",
+    "how can a small tea shop keep regular customers "
+    "coming back", {"action": "keep"},
+    ["tea", "shop", "customers"], "customers", "shop",
+    "maintain", anchors=3, tier=3)
+assert "holding shop" not in _geom_place, _geom_place
 print("geometry object-slot guard OK", _geom_bad_obj)
 _emitted_purge = (_tick_texts_purge + _headlines_purge
                   + list(_variant_texts_purge.values()))
