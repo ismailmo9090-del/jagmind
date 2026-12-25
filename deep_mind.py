@@ -377,11 +377,11 @@ def activated_memories(store, task, words, act, limit=3,
         score = (1.2 * len(domain)
                  + 0.15 * len(direct & framing)
                  + min(0.3, 0.2 * echo))
-        scored.append((score, matched, e, direct))
+        scored.append((score, matched, e, direct, domain, strong))
     scored.sort(key=lambda x: -x[0])
     out, seen = [], set()
     from generation import whole_clause
-    for score, matched, e, direct in scored:
+    for score, matched, e, direct, domain, strong in scored:
         # a gist is quoted as a clause downstream, so it must be
         # whole clauses, not a 70-char clip severed mid-thought
         # ("...stretch the"); the limit only picks the boundary
@@ -389,11 +389,26 @@ def activated_memories(store, task, words, act, limit=3,
         if gist in seen:
             continue
         seen.add(gist)
+        # Confidence from what actually joins this episode to
+        # the task: domain anchors in the gist itself earn it,
+        # associate-only contact and past-request episodes earn
+        # less, and the connection names only anchors the gist
+        # contains (evidence/connection faithfulness).
+        _conn = [w for w in sorted(domain)
+                 if _token_in(gist, w)][:3]
+        _conf = round(min(0.9, 0.3 + 0.18 * len(_conn)
+                          + 0.05 * min(3, len(strong))
+                          - (0.18 if e["source"]
+                             in REQUEST_SOURCES else 0.0)), 3)
         out.append({
             "gist": gist, "source": e["source"],
             "when": time.strftime("%Y-%m-%d", time.gmtime(e["ts"])),
             "why_lit": _why_lit(direct, matched, act, e, score),
-            "strength": round(min(1.0, score / 3), 3)})
+            "strength": round(min(1.0, score / 3), 3),
+            "confidence": _conf,
+            "source_tier": ("request" if e["source"]
+                            in REQUEST_SOURCES else "lived"),
+            "connection": _conn})
         if len(out) >= limit:
             break
     return out
@@ -685,12 +700,45 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         usable = _usable_rels(word, rel_by_word.get(word) or [],
                               list(exclude) + [x["word"] for x in out])
         rel = usable[0] if usable else None
+        # Confidence on every associate, calibrated from the
+        # arrow cited (specificity, tier, belief history) and
+        # how it reached the slate: a typed path/bridge from a
+        # task anchor is evidence, distant fill is a prior, and
+        # bare co-activation never claims a mechanism. The
+        # connection named is exactly the pair the cited
+        # relation/why contains -- never a pair the evidence
+        # does not mention.
+        _kind_factor = {"path": 1.0, "bridge": 0.95,
+                        "companion": 0.9, "semantic": 0.85,
+                        "faint": 0.7, "spread": 0.65,
+                        "distant": 0.5}.get(kind, 0.65)
+        if rel:
+            _g = chain_groundedness(
+                [rel], [rel["a"], rel["b"]],
+                subject=[rel["a"]], target=[rel["b"]])
+            _conf = round(_g["confidence"] * _kind_factor
+                          * (0.75 + 0.25 * min(1.0, strength)), 3)
+            _tier = rel_source(rel)
+            _conn = [rel["a"], rel["b"]]
+            _versions = _g["belief_versions"]
+        else:
+            _conf = round(min(0.45, (0.16 + 0.3 * min(
+                1.0, strength)) * _kind_factor), 3)
+            _tier = "co-activation"
+            _conn = ([anchor, word] if anchor
+                     and _token_in(why, anchor)
+                     and _token_in(why, word) else [word])
+            _versions = []
         out.append({
             "word": word, "field": field,
             "strength": round(min(1.0, strength), 3),
             "relation": (f"{rel['a']} --{rel['rel']}--> {rel['b']}"
                          if rel else "co-activation"),
             "why": _clip(why, 240),
+            "confidence": _conf, "source_tier": _tier,
+            "connection": _conn,
+            **({"belief_versions": _versions} if _versions
+               else {}),
             **({"why_kind": kind} if kind else {}),
             **({"anchor": anchor} if anchor else {})})
         per_field[field] = per_field.get(field, 0) + 1
@@ -3976,13 +4024,148 @@ def idea_skeletons(task, words, root, associations, memories,
             "provenance_links": [[t, a["word"]] for t in words[:2]] +
                                 [[a["word"], b["word"]]],
         })
+    # Confidence on every skeleton, from its own evidence:
+    # a lived arrow reaching the domain earns most, book
+    # structure less and labelled, a field/structural prior
+    # abstains however strongly the associate lit. Weak
+    # skeletons are demoted in score so a prior cannot
+    # headline over grounded material on strength alone.
+    # Evidence/connection are faithful by construction: the
+    # connection named is the pair the cited evidence holds.
+    _assoc_by_word = {a["word"]: a for a in associations}
+    for sk in out:
+        src = sk.get("structure_source", "")
+        versions = []
+        if sk["method"] == "bisociation" and sk.get("arrow_a"):
+            _row = next((r for r in rel_by_word.get(
+                sk["provenance_words"][-1]) or []
+                if r.get("a") == sk["arrow_a"]
+                and r.get("b") == sk["arrow_b"]), 
+                {"a": sk["arrow_a"], "rel": sk["arrow_rel"],
+                 "b": sk["arrow_b"],
+                 "evidence": ("conceptnet:x" if src
+                              == "book-relation" else
+                              "request:x" if src
+                              == "request-relation" else "lived")})
+            _g = chain_groundedness(
+                [_row], [sk["arrow_a"], sk["arrow_b"]],
+                subject=[sk["arrow_a"]] + list(words),
+                target=list(_domain) + list(words))
+            conf = _g["confidence"]
+            _assoc = _assoc_by_word.get(
+                sk["provenance_words"][-1]) or {}
+            if _assoc.get("why_kind") == "distant" \
+                    and not _assoc.get("anchor"):
+                conf = round(conf * 0.75, 3)
+            sk["evidence"] = (f"{sk['arrow_a']} "
+                              f"--{sk['arrow_rel']}--> "
+                              f"{sk['arrow_b']}")
+            sk["connection"] = [sk["arrow_a"], sk["arrow_b"]]
+            versions = _g["belief_versions"]
+            sk["groundedness"] = {
+                "relevance": _g["relevance"],
+                "source_mix": _g["source_mix"],
+                "reaches_target": _g["reaches_target"]}
+        elif sk["method"] == "bisociation":
+            _w = sk["provenance_words"][-1]
+            _assoc = _assoc_by_word.get(_w) or {}
+            if src == "memory":
+                conf = round(min(0.78, 0.52 + 0.2 * float(
+                    _assoc.get("strength") or 0)), 3)
+                sk["evidence"] = _clip(sk["mechanism"], 160)
+            else:  # field-prior: a search label, not evidence
+                conf = round(min(0.35, 0.2 + 0.15 * float(
+                    _assoc.get("strength") or 0)), 3)
+                _dom0 = _domain[0] if _domain else _w
+                sk["evidence"] = (f"no typed arrow held "
+                                  f"joining {_w} to {_dom0}")
+            sk["connection"] = [c for c in (
+                (_domain[0] if _domain else None), _w)
+                if c and _token_in(sk["evidence"], c)] or [_w]
+            sk["groundedness"] = {"relevance": round(
+                conf, 3), "source_mix": {src: 1},
+                "reaches_target": False}
+        elif sk["method"] == "inversion":
+            _causes = sk.get("failure_causes") or []
+            _earned = [c for c in _causes
+                       if c.get("source") != "structural-prior"]
+            conf = round(min(0.85, 0.24 + 0.55 * len(_earned)
+                             / max(1, len(_causes))
+                             + (0.08 if src == "failure-memory"
+                                else 0.0)), 3) if _causes else 0.2
+            _worst = _causes[0] if _causes else {}
+            sk["evidence"] = (_worst.get("evidence")
+                              or _clip(_worst.get("cause")
+                                       or sk["mechanism"], 160))
+            _m = re.match(r"(.+?) --(.+?)--> (.+)",
+                          sk["evidence"])
+            sk["connection"] = ([_m.group(1), _m.group(3)]
+                                if _m else [c for c in _domain
+                                            if _token_in(
+                                                sk["evidence"],
+                                                c)][:2]
+                                or [c for c in (
+                                    list(_domain) + list(words)
+                                    + constraint.split())
+                                    if _token_in(sk["evidence"],
+                                                 c)][:2]
+                                or list(words[:1]))
+            sk["groundedness"] = {
+                "relevance": round(len(_earned)
+                                   / max(1, len(_causes)), 3),
+                "source_mix": {s: sum(
+                    1 for c in _causes
+                    if c.get("source") == s)
+                    for s in sorted({c.get("source")
+                                     for c in _causes})},
+                "reaches_target": bool(_earned)}
+        elif sk["method"] == "constraint-relax":
+            conf = {"relation": 0.68, "memory": 0.64,
+                    "request-relation": 0.55,
+                    "book-relation": 0.52,
+                    "association": 0.42}.get(src, 0.3)
+            sk["evidence"] = (sk.get("grounding_evidence")
+                              or _clip(sk["mechanism"], 160))
+            sk["connection"] = [c for c in (
+                list(sk.get("provenance_words") or [])
+                + list(_domain))
+                if _token_in(sk["evidence"], c)][:2] \
+                or list(words[:1])
+            sk["groundedness"] = {"relevance": conf,
+                                  "source_mix": {src: 1},
+                                  "reaches_target": conf >= 0.45}
+        else:  # recombination: only as grounded as its halves
+            _rank = float(sk.get("structure_rank") or 0)
+            conf = round(min(0.8, 0.24 + 0.16 * _rank
+                             + (0.1 if "relation" in src
+                                and "field-prior" not in src
+                                else 0.0)), 3)
+            if src == "field-prior+field-prior":
+                conf = min(conf, 0.32)
+            _pair = list(sk.get("provenance_words") or [])[-2:]
+            sk["evidence"] = _clip(
+                " with ".join(_pair) + ": " + sk["mechanism"]
+                if len(_pair) == 2 else sk["mechanism"], 180)
+            sk["connection"] = [c for c in _pair
+                                if _token_in(sk["evidence"],
+                                             c)] or _pair[:1]
+            sk["groundedness"] = {"relevance": round(
+                min(1.0, _rank / 3), 3),
+                "source_mix": {src: 1},
+                "reaches_target": conf >= 0.45}
+        sk["confidence"] = conf
+        sk["abstain"] = conf < 0.45
+        if versions:
+            sk["belief_versions"] = versions
     # feelings steer ranking: a safety-hungry mind favours removing
     # failure causes, a play/seek-hungry mind favours strange
     # transfers. Bias is reported per skeleton, never hidden.
     for sk in out:
         fit = round((method_bias or {}).get(sk["method"], 0), 3)
         sk["feeling_fit"] = fit
-        sk["score"] = round(max(0.0, min(1.0, sk["score"] + fit)), 3)
+        sk["score"] = round(max(0.0, min(1.0,
+            (sk["score"] + fit)
+            * (0.55 + 0.45 * sk["confidence"]))), 3)
     out.sort(key=lambda s: -s["score"])
     # Method diversity is the point of skeletons: an honest
     # structural-prior inversion now scores below two bisociations
