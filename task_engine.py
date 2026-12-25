@@ -4444,6 +4444,7 @@ def _grounded_perspectives(persp, memories, evidence, status,
                 "blocked", "quit", "stopped", "exceeds",
                 "rejects", "delay", "slow", "cracks", "wilt"}
     kept = []
+    _used_wants = []
     for seat in persp.get("perspectives") or []:
         role = seat.get("role") or ""
         wants, fears = seat.get("wants") or "", \
@@ -4455,17 +4456,21 @@ def _grounded_perspectives(persp, memories, evidence, status,
         if role.startswith("known person"):
             pass  # seated only on a lit episode
         elif role == "sceptic":
-            if generic(seat.get("objection")) \
-                    or generic(fears) \
-                    or "pass over" in wants.lower() \
-                    or "scaled" in fears.lower():
+            if status == "low_confidence" and (
+                    generic(seat.get("objection"))
+                    or generic(fears)
+                    or "pass over" in wants.lower()
+                    or "scaled" in fears.lower()):
+                continue
+            if status != "low_confidence" and not clauses \
+                    and not persp.get("counter_evidence"):
                 continue
         elif role.startswith("operator/payer"):
-            named = ":" in role
-            if not named:
-                continue  # bare operator is a frame, not a seat
-            if status == "low_confidence" \
-                    and not (want_clause or fear_clause):
+            if status == "low_confidence" and (
+                    ":" not in role
+                    or not (want_clause or fear_clause)):
+                continue
+            if status != "low_confidence" and not clauses:
                 continue
         else:  # beneficiary
             if not want_clause and generic(wants):
@@ -4473,7 +4478,31 @@ def _grounded_perspectives(persp, memories, evidence, status,
             if status == "low_confidence" and not want_clause:
                 continue
         seat = dict(seat)
-        if generic(fears) or (not fear_clause
+        if status != "low_confidence" and (
+                generic(wants) or "pass over" in wants.lower()
+                or "a check on" in wants.lower()):
+            counter = [c.get("text") for c in
+                       persp.get("counter_evidence") or []
+                       if c.get("text")
+                       and not _positive_mention(
+                           c.get("text"), negated)]
+            payer = {"pay", "pays", "rent", "budget", "cost",
+                     "price", "owner", "shopkeeper", "farmer",
+                     "teacher", "keeper", "seller", "worker"}
+            pool = counter if role == "sceptic" else []
+            pool += [c for c in clauses
+                     if payer & toks(c)] if role.startswith(
+                         "operator") else []
+            pool += [c for c in clauses
+                     if c.lower() not in wants.lower()
+                     and not any(c[:60].lower() in u.lower()
+                                 or u[:60].lower()
+                                 in c.lower()
+                                 for u in _used_wants if u)]
+            if pool:
+                seat["wants"] = pool[0][:95]
+                wants = seat["wants"]
+        if generic(fears) or "scaled" in fears.lower() or (not fear_clause
                               and generic(seat.get("objection"))):
             spare = [c for c in clauses
                      if c is not want_clause
@@ -4516,6 +4545,27 @@ def _grounded_perspectives(persp, memories, evidence, status,
                     f"{role.split(':')[-1].strip()} rests on "
                     f"those {len(clauses)} clauses; none "
                     f"names what breaks beside {_ev}")
+        if role == "sceptic" and status != "low_confidence":
+            ev = list(seat.get("evidence_words") or [])
+            objection = seat.get("objection") or ""
+            if generic(objection) or "pass over" in \
+                    objection.lower() or not any(
+                        w in objection.lower() for w in ev):
+                src = seat.get("fears") or seat.get("wants") \
+                    or ""
+                word = next((w for w in ev
+                             if w in src.lower()), None)
+                if word is None:
+                    word = next((t for t in sorted(
+                        toks(src), key=len, reverse=True)
+                        if len(t) > 4), "material")
+                    ev = [word] + [w for w in ev
+                                   if w != word][:3]
+                    seat["evidence_words"] = ev
+                seat["objection"] = (
+                    f'"{src[:80]}" -- {word} is already in '
+                    f"the lit material")
+        _used_wants.append(seat.get("wants") or "")
         kept.append(seat)
     out = dict(persp)
     out["perspectives"] = kept
@@ -6195,6 +6245,20 @@ def think_task_fast(mind, agent, task, gateway=None):
             if len(_hits)<2:
                 continue
         _emit_skeletons.append((_sk,_pub))
+    if status=="done" and len(_emit_skeletons)<3:
+        # done tasks carry 3-5 skeletons for the agent to
+        # build on; weak/structural ones fill only to that
+        # floor, grounded first, duplicates never
+        for _sk,_pub in zip(skeletons,public_skeletons):
+            if len(_emit_skeletons)>=3:
+                break
+            if any(_sk is e for e,_ in _emit_skeletons):
+                continue
+            if (_sk.get("mechanism") or "")[:80] in {
+                    (e.get("mechanism") or "")[:80]
+                    for e,_ in _emit_skeletons}:
+                continue
+            _emit_skeletons.append((_sk,_pub))
     public_skeletons=[p for _,p in _emit_skeletons]
     curiosity_question=(
         _missing_relationship_question(

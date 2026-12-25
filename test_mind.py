@@ -4676,4 +4676,111 @@ assert any(t["kind"] == "sense" and t["score"] != 0.55
 print("sense digestion OK", _sr1["score"], _sr2["score"],
       "|", _sr1["thought"][:160])
 
+# --- final quality slice B: negation, calibration, need,
+# perspectives, counterfactual lever choice ---
+from task_engine import _negated_terms as _neg_t
+from task_engine import _positive_mention as _pos_m
+assert _neg_t("repeat customers without discounts") == ["discount"]
+assert _neg_t("grow buyers with no ads") == ["ad"] or \
+    _neg_t("grow buyers with no ads") == ["ads"]
+assert "sugar" in _neg_t("enjoy taste while we avoid sugar")
+assert "plastic" in _neg_t("do not use plastic bags")
+assert _neg_t("small shop with no budget") == []
+assert _neg_t("revise without forgetting earlier lessons") == []
+assert _pos_m("discount offers bring customers back", ["discount"])
+assert not _pos_m("grow customers without discounts", ["discount"])
+
+def _slice_b_mind(seeds):
+    _m = Mind(Store(tempfile.mktemp(suffix=".db")))
+    _m.offline = True
+    for _s in seeds:
+        _m.observe(_s, source="test-slice-b")
+    return _m
+
+_shop_b = _slice_b_mind([
+    "discount offers bring customers back to the shop for "
+    "repeat buying",
+    "customers return when the shopkeeper remembers their "
+    "name and usual order",
+    "regular customers trust a shop that keeps quality "
+    "steady every week"])
+_r_b = think_task_fast(
+    _shop_b, "test",
+    "how can a small shop get repeat customers without "
+    "discounts")
+assert _r_b["status"] == "done" and _r_b["new_idea"], _r_b
+for _txt_b in [_r_b["new_idea"]] + _r_b["candidates"]:
+    assert not _pos_m(_txt_b, ["discount"]), _txt_b
+for _sk_b in _r_b["inner_state"]["idea_skeletons"]:
+    assert not _pos_m(_sk_b["core_concept"] + " "
+                      + _sk_b["mechanism"], ["discount"]), _sk_b
+for _p_b in _r_b["inner_state"]["perspectives"]:
+    assert not _pos_m(_p_b["wants"], ["discount"]), _p_b
+assert _r_b["inner_state"]["problem_root"][
+    "real_need_underneath"] == "uncertain", _r_b["inner_state"]
+
+_rate_b = _slice_b_mind([
+    "a rate limiter allows a fixed number of requests in a "
+    "time window",
+    "token bucket rate limiting refills tokens steadily and "
+    "rejects requests when empty",
+    "api servers use rate limits to stop abuse and protect "
+    "shared capacity",
+    "when request rate exceeds the limit the server returns "
+    "a retry response"])
+_r_rate_b = think_task_fast(
+    _rate_b, "test",
+    "how should a server limit request rate when bursts arrive")
+assert _r_rate_b["status"] == "done" and _r_rate_b["new_idea"]
+assert _r_rate_b["confidence"] > 0.25, _r_rate_b["calibration"]
+assert _r_rate_b["inner_state"]["problem_root"][
+    "real_need_underneath"] == "uncertain"
+_cf_b = _r_rate_b["inner_state"]["counterfactuals"]
+assert _cf_b and _cf_b[0]["outcome_delta"] > 0, _cf_b
+_r_non_b = think_task_fast(
+    _rate_b, "test", "flibberty zqxwobble snarp the wizzletron")
+assert _r_non_b["status"] == "low_confidence" \
+    and not _r_non_b["new_idea"]
+_r_hi_b = think_task_fast(
+    _rate_b, "test", "मुझे दुकान के लिए ग्राहक चाहिए")
+assert _r_hi_b["status"] == "low_confidence"
+
+_eng_b = _slice_b_mind([
+    "a database index speeds up queries that filter rows "
+    "by a column",
+    "caching repeated query results reduces database load "
+    "and latency",
+    "connection pooling reuses open database connections "
+    "across requests"])
+_r_eng_b = think_task_fast(
+    _eng_b, "test",
+    "why is our database query slow and how do we speed it up")
+assert _r_eng_b["status"] == "done" and _r_eng_b["new_idea"]
+# exact memories lit: calibration must see them, not report ~0
+assert _r_eng_b["calibration"].get("memories", 0) > 0, \
+    _r_eng_b["calibration"]
+assert _r_eng_b["confidence"] > 0.25, _r_eng_b["confidence"]
+assert _r_eng_b["inner_state"]["problem_root"][
+    "real_need_underneath"] == "uncertain"
+_cf_eng_b = _r_eng_b["inner_state"]["counterfactuals"]
+assert _cf_eng_b and _cf_eng_b[0]["outcome_delta"] > 0, _cf_eng_b
+
+# low confidence: no generic skeletons or perspective frames
+_r_low_b = think_task_fast(
+    _shop_b, "test",
+    "how can a bakery grow repeat buyers with no ads")
+if _r_low_b["status"] == "low_confidence":
+    for _sk_b in _r_low_b["inner_state"]["idea_skeletons"]:
+        assert "distant fill" not in _sk_b["mechanism"]
+        assert "structural-prior" != _sk_b.get(
+            "structure_source")
+    for _p_b in _r_low_b["inner_state"]["perspectives"]:
+        assert "payer side unlit" not in _p_b["wants"]
+        assert "voted need" not in _p_b["wants"]
+        assert "operator unnamed" not in _p_b["wants"]
+print("slice B negation/calibration/need/counterfactual OK",
+      _r_b["new_idea"][:60], _r_eng_b["confidence"],
+      _cf_b[0]["lever"], _cf_b[0]["outcome_delta"])
+
+
 print("ALL OK")
