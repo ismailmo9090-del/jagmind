@@ -28,6 +28,7 @@ means across stages.
 | stage1 | fact memories + structural retrieval + evidence + need fix | 3.89 | 3.87 | 13, tie 14 |
 | stage2 | evidence headline, low_confidence, loop A-G instructions | 4.19 | 4.39 | 27/40 |
 | stage3 | template removal, security gating, audit fixes | 3.88 | 4.19 | 31/40 |
+| stage4 | quality5: dedupe, feelings, sense, corpus v2, gate contract, no templates | 3.925 | 4.25 | 30/40, tie 3 |
 
 Raw tasks, mind outputs, answers, pairs, ratings and scores are
 the `*.json` files beside this README, per stage label.

@@ -1,0 +1,322 @@
+[
+ {
+  "id": 1,
+  "X": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 4,
+   "specificity": 5
+  },
+  "Y": {
+   "correctness": 5,
+   "usefulness": 4,
+   "originality": 3,
+   "specificity": 4
+  },
+  "winner": "X"
+ },
+ {
+  "id": 2,
+  "X": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 4,
+   "specificity": 5
+  },
+  "Y": {
+   "correctness": 5,
+   "usefulness": 4,
+   "originality": 3,
+   "specificity": 4
+  },
+  "winner": "X"
+ },
+ {
+  "id": 3,
+  "X": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 3,
+   "specificity": 5
+  },
+  "Y": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 3,
+   "specificity": 4
+  },
+  "winner": "X"
+ },
+ {
+  "id": 4,
+  "X": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 3,
+   "specificity": 5
+  },
+  "Y": {
+   "correctness": 5,
+   "usefulness": 4,
+   "originality": 3,
+   "specificity": 4
+  },
+  "winner": "X"
+ },
+ {
+  "id": 5,
+  "X": {
+   "correctness": 5,
+   "usefulness": 4,
+   "originality": 3,
+   "specificity": 5
+  },
+  "Y": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 3,
+   "specificity": 5
+  },
+  "winner": "Y"
+ },
+ {
+  "id": 6,
+  "X": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 3,
+   "specificity": 5
+  },
+  "Y": {
+   "correctness": 5,
+   "usefulness": 4,
+   "originality": 2,
+   "specificity": 4
+  },
+  "winner": "X"
+ },
+ {
+  "id": 7,
+  "X": {
+   "correctness": 5,
+   "usefulness": 4,
+   "originality": 3,
+   "specificity": 4
+  },
+  "Y": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 3,
+   "specificity": 5
+  },
+  "winner": "Y"
+ },
+ {
+  "id": 8,
+  "X": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 3,
+   "specificity": 5
+  },
+  "Y": {
+   "correctness": 5,
+   "usefulness": 4,
+   "originality": 2,
+   "specificity": 4
+  },
+  "winner": "X"
+ },
+ {
+  "id": 9,
+  "X": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 4,
+   "specificity": 5
+  },
+  "Y": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 3,
+   "specificity": 4
+  },
+  "winner": "X"
+ },
+ {
+  "id": 10,
+  "X": {
+   "correctness": 5,
+   "usefulness": 4,
+   "originality": 3,
+   "specificity": 4
+  },
+  "Y": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 3,
+   "specificity": 5
+  },
+  "winner": "Y"
+ },
+ {
+  "id": 11,
+  "X": {
+   "correctness": 5,
+   "usefulness": 4,
+   "originality": 3,
+   "specificity": 4
+  },
+  "Y": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 4,
+   "specificity": 5
+  },
+  "winner": "Y"
+ },
+ {
+  "id": 12,
+  "X": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 3,
+   "specificity": 5
+  },
+  "Y": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 3,
+   "specificity": 4
+  },
+  "winner": "tie"
+ },
+ {
+  "id": 13,
+  "X": {
+   "correctness": 4,
+   "usefulness": 4,
+   "originality": 3,
+   "specificity": 5
+  },
+  "Y": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 3,
+   "specificity": 5
+  },
+  "winner": "Y"
+ },
+ {
+  "id": 14,
+  "X": {
+   "correctness": 5,
+   "usefulness": 4,
+   "originality": 3,
+   "specificity": 5
+  },
+  "Y": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 4,
+   "specificity": 5
+  },
+  "winner": "Y"
+ },
+ {
+  "id": 15,
+  "X": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 4,
+   "specificity": 5
+  },
+  "Y": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 3,
+   "specificity": 4
+  },
+  "winner": "X"
+ },
+ {
+  "id": 16,
+  "X": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 4,
+   "specificity": 5
+  },
+  "Y": {
+   "correctness": 5,
+   "usefulness": 4,
+   "originality": 4,
+   "specificity": 4
+  },
+  "winner": "X"
+ },
+ {
+  "id": 17,
+  "X": {
+   "correctness": 4,
+   "usefulness": 4,
+   "originality": 3,
+   "specificity": 5
+  },
+  "Y": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 3,
+   "specificity": 4
+  },
+  "winner": "Y"
+ },
+ {
+  "id": 18,
+  "X": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 3,
+   "specificity": 5
+  },
+  "Y": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 4,
+   "specificity": 5
+  },
+  "winner": "Y"
+ },
+ {
+  "id": 19,
+  "X": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 3,
+   "specificity": 5
+  },
+  "Y": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 3,
+   "specificity": 4
+  },
+  "winner": "X"
+ },
+ {
+  "id": 20,
+  "X": {
+   "correctness": 5,
+   "usefulness": 5,
+   "originality": 3,
+   "specificity": 5
+  },
+  "Y": {
+   "correctness": 5,
+   "usefulness": 4,
+   "originality": 2,
+   "specificity": 4
+  },
+  "winner": "X"
+ }
+]
