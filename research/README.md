@@ -28,6 +28,22 @@ folder with a PDF does not count as done.
 - [sources.md](sources.md) — every cited source with URL.
 - `JagMind-Human-Mind-Research.pdf` — PDF edition of this research.
 - [final-quality-push.md](final-quality-push.md) — final quality push mechanisms, measurement, honest limits; PDF: `JagMind-Final-Quality-Push.pdf`.
+- [template-purge.md](template-purge.md) — strict no-template rule, frames
+  found and removed per surface, evidence-atom composition, acceptance gate
+  numbers, honest residue. PDF: `JagMind-Template-Purge.pdf`.
+- [night-cycle-1-creativity.md](night-cycle-1-creativity.md) — bisociation,
+  remote association and incubation: research, mechanism changes and
+  measured before/after. PDF: `JagMind-Night-Cycle-1-Creativity.pdf`.
+- [night-cycle-1-simulation.md](night-cycle-1-simulation.md) — episodic
+  simulation, theory of mind and curiosity mechanisms.
+  PDF: `JagMind-Night-Cycle-1-Simulation.pdf`.
+- [night-cycle-1-beyond.md](night-cycle-1-beyond.md) — beyond-human
+  measurement: which claims the emitted output supports today, and which
+  it does not. PDF: `JagMind-Night-Cycle-1-Beyond.pdf`.
+- [night-cycle-2-live-audit.md](night-cycle-2-live-audit.md) — keyless live
+  audit of the deployed mind (build `19313c2`): route matrix, latency, six
+  tasks, defects ranked with exact examples.
+  PDF: `JagMind-Night-Cycle-2-Live-Audit.pdf`.
 
 ## Honesty rules for this research
 
@@ -39,6 +55,3 @@ folder with a PDF does not count as done.
   tirelessness), not imitation of human limits or claims of sentience.
 - No template-based thinking: fixed sentence frames with swapped nouns are a
   failure mode, in research conclusions and in the mind itself.
-- [template-purge.md](template-purge.md) — strict no-template rule, frames
-  found and removed per surface, evidence-atom composition, acceptance gate
-  numbers, honest residue. PDF: `JagMind-Template-Purge.pdf`.

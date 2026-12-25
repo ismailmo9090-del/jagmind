@@ -1,0 +1,372 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R 12 0 R 14 0 R 16 0 R] /Count 6 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >>
+endobj
+5 0 obj
+<< /Length 3660 >>
+stream
+BT 48 792 Td
+/F2 11 Tf 0 -14 Td (Night cycle 1C -- beyond-human measurement) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Measurement only. This cycle changed no thinking mechanism: it) Tj
+/F1 9 Tf 0 -14 Td (added instruments \(`bench.py` `beyond` section\), a sealed eval) Tj
+/F1 9 Tf 0 -14 Td (stage5 \(`eval/stage5-protocol.md`\), and this document. The point) Tj
+/F1 9 Tf 0 -14 Td (is to state exactly which "beyond human" claims the emitted) Tj
+/F1 9 Tf 0 -14 Td (output supports today, and which it does not, before anyone) Tj
+/F1 9 Tf 0 -14 Td (builds more mechanism on top of an unmeasured claim.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Numbers below are from two `bench.py 200` runs on this branch) Tj
+/F1 9 Tf 0 -14 Td (\(bench mind: 10 lived samples + ticks, offline\). Run-to-run) Tj
+/F1 9 Tf 0 -14 Td (variation exists because store SQL `RANDOM\(\)` is unseeded; where) Tj
+/F1 9 Tf 0 -14 Td (the two runs differ, both values are given as a range. This is) Tj
+/F1 9 Tf 0 -14 Td (not the corpus-loaded production mind, and n is small) Tj
+/F1 9 Tf 0 -14 Td (\(20 surface tasks, 12 labelled calibration tasks\). Treat every) Tj
+/F1 9 Tf 0 -14 Td (number as an instrument reading, not a capability proof.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (1. Many hypotheses vs working-memory limits) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Human reference: the focus of attention holds roughly 3-5) Tj
+/F1 9 Tf 0 -14 Td (meaningful chunks in young adults when rehearsal and recoding) Tj
+/F1 9 Tf 0 -14 Td (are blocked -- Cowan's "magical number 4" reconsideration) Tj
+/F1 9 Tf 0 -14 Td (\(Cowan 2010 summary \(https://pmc.ncbi.nlm.nih.gov/articles/PMC2864034/\)\).) Tj
+/F1 9 Tf 0 -14 Td (Central response selection also behaves as a serial bottleneck:) Tj
+/F1 9 Tf 0 -14 Td (even when parallel processing was more efficient and financially) Tj
+/F1 9 Tf 0 -14 Td (rewarded, participants still failed to process two response) Tj
+/F1 9 Tf 0 -14 Td (selections in parallel) Tj
+/F1 9 Tf 0 -14 Td (\(Han & Marois 2013 \(https://pmc.ncbi.nlm.nih.gov/articles/PMC4150022/\)\).) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Instrument: per task, count emitted `idea_skeletons`) Tj
+/F1 9 Tf 0 -14 Td (\(hypotheses\), their distinct methods, method-mix entropy, and) Tj
+/F1 9 Tf 0 -14 Td (mean pairwise Jaccard distance of content words) Tj
+/F1 9 Tf 0 -14 Td (\(`bench.hypothesis_diversity`\). Also a composite working set) Tj
+/F1 9 Tf 0 -14 Td (\(hypotheses + perspective seats + counterfactuals\) and the) Tj
+/F1 9 Tf 0 -14 Td (association slate size/fields.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Readings \(20 tasks, 11 done\):) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (| measure | value |) Tj
+/F1 9 Tf 0 -14 Td (|---|---|) Tj
+/F1 9 Tf 0 -14 Td (| hypotheses per task, mean / max | 2.05-2.10 / 3-4 |) Tj
+/F1 9 Tf 0 -14 Td (| hypotheses per done task, mean | 3.0-3.09 |) Tj
+/F1 9 Tf 0 -14 Td (| share of tasks with >4 hypotheses | **0.00** |) Tj
+/F1 9 Tf 0 -14 Td (| distinct methods per done task | 3.0-3.09 \(all of them\) |) Tj
+/F1 9 Tf 0 -14 Td (| method entropy \(done\) | 1.00 |) Tj
+/F1 9 Tf 0 -14 Td (| pairwise Jaccard distance \(done\) | 0.76-0.78 |) Tj
+/F1 9 Tf 0 -14 Td (| associations per task / fields | 8.0 / 3.55-3.75 |) Tj
+/F1 9 Tf 0 -14 Td (| working set mean / max | 6.7-6.8 / 8 |) Tj
+/F1 9 Tf 0 -14 Td (| share of tasks working set >4 | 0.95 |) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Honest reading: the published surface never holds more than) Tj
+/F1 9 Tf 0 -14 Td (4 hypotheses at once, so a many-hypothesis claim is **not) Tj
+/F1 8 Tf 0 -22 Td (JagMind research - night-cycle-1-beyond.md - page 1/6) Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 5 0 R >>
+endobj
+7 0 obj
+<< /Length 3803 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (supported** at the surface an agent actually receives. What is) Tj
+/F1 9 Tf 0 -14 Td (supported: the hypotheses it does emit are method-diverse) Tj
+/F1 9 Tf 0 -14 Td (\(every done task's skeletons use distinct methods, entropy) Tj
+/F1 9 Tf 0 -14 Td (1.0\) and lexically non-redundant \(Jaccard distance ~0.77, not) Tj
+/F1 9 Tf 0 -14 Td (one idea relabelled\). The working-set composite \(6.7 mean\)) Tj
+/F1 9 Tf 0 -14 Td (exceeds 4 on 95% of tasks, but seats and counterfactuals are) Tj
+/F1 9 Tf 0 -14 Td (not chunks in Cowan's sense and the comparison must not be) Tj
+/F1 9 Tf 0 -14 Td (sold as one; it shows breadth of simultaneous structure, not) Tj
+/F1 9 Tf 0 -14 Td (a working-memory measurement. Internal search may consider) Tj
+/F1 9 Tf 0 -14 Td (more candidates than it emits -- this instrument cannot see) Tj
+/F1 9 Tf 0 -14 Td (that, and no claim is made from it.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (2. Calibration, Brier/ECE, and the feedback loop) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Human reference: superforecasters in the Good Judgment) Tj
+/F1 9 Tf 0 -14 Td (tournaments maintained accuracy across hundreds of questions) Tj
+/F1 9 Tf 0 -14 Td (over years, scored by Brier score, with training, teaming and) Tj
+/F1 9 Tf 0 -14 Td (tracking as performance boosters) Tj
+/F1 9 Tf 0 -14 Td (\(Mellers et al. 2015 \(https://pubmed.ncbi.nlm.nih.gov/25987508/\)\);) Tj
+/F1 9 Tf 0 -14 Td (a decade on, elite forecasters still updated more often and in) Tj
+/F1 9 Tf 0 -14 Td (smaller steps than the open crowd \(~11 forecasts per question,) Tj
+/F1 9 Tf 0 -14 Td (mean step 0.036, vs 2.8 and 0.059\)) Tj
+/F1 9 Tf 0 -14 Td (\(Good Judgment) Tj
+/F1 9 Tf 0 -14 Td (\(https://goodjudgment.substack.com/p/superforecasters-a-decade-of-stochastic\)\).) Tj
+/F1 9 Tf 0 -14 Td (The Brier score is a strictly proper scoring rule -- honest) Tj
+/F1 9 Tf 0 -14 Td (probabilities uniquely minimise the expected score) Tj
+/F1 9 Tf 0 -14 Td (\(Gneiting & Raftery 2007, DOI 10.1198/016214506000001437,) Tj
+/F1 9 Tf 0 -14 Td (reference) Tj
+/F1 9 Tf 0 -14 Td (\(https://github.com/joshspeagle/cd_sbi/blob/HEAD/references/GneitingRaftery2007.md\)\).) Tj
+/F1 9 Tf 0 -14 Td (ECE is the bin-weighted gap between mean confidence and) Tj
+/F1 9 Tf 0 -14 Td (outcome rate; it depends on binning and is noisy in small bins) Tj
+/F1 9 Tf 0 -14 Td (\(Guo et al. 2017 \(http://proceedings.mlr.press/v70/guo17a/guo17a.pdf\)) Tj
+/F1 9 Tf 0 -14 Td (use 15 bins on thousands of predictions -- our 5 bins on 12) Tj
+/F1 9 Tf 0 -14 Td (tasks is a coarse instrument by comparison\).) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Instruments: existing ECE/Brier/coverage-risk on the 12) Tj
+/F1 9 Tf 0 -14 Td (labelled tasks, now extended with log loss, AUC, sharpness,) Tj
+/F1 9 Tf 0 -14 Td (distinct confidence values and reliability bins) Tj
+/F1 9 Tf 0 -14 Td (\(`bench._calibration_scores`\); `bench.feedback_loop_scores`) Tj
+/F1 9 Tf 0 -14 Td (over scored feedback records \(ECE/Brier/log loss/AUC/) Tj
+/F1 9 Tf 0 -14 Td (sharpness/base rate/confidence gap/chronological split-half\);) Tj
+/F1 9 Tf 0 -14 Td (and a closed-loop probe: score the labelled set, report the) Tj
+/F1 9 Tf 0 -14 Td (known outcome for every done prediction through) Tj
+/F1 9 Tf 0 -14 Td (`mind.feedback`, re-run the same tasks, re-score.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Readings:) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (| measure | value |) Tj
+/F1 9 Tf 0 -14 Td (|---|---|) Tj
+/F1 9 Tf 0 -14 Td (| labelled set ECE / Brier / log loss | 0.073-0.076 / 0.063 / 0.20 |) Tj
+/F1 9 Tf 0 -14 Td (| labelled set AUC / sharpness | 0.97 / 0.36 |) Tj
+/F1 9 Tf 0 -14 Td (| distinct confidence values \(12 tasks\) | 8 |) Tj
+/F1 8 Tf 0 -22 Td (JagMind research - night-cycle-1-beyond.md - page 2/6) Tj
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 7 0 R >>
+endobj
+9 0 obj
+<< /Length 4104 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (| mean confidence: known / unknown / nonsense / wrong-sense | 0.76 / 0.05 / 0.00 / 0.24 |) Tj
+/F1 9 Tf 0 -14 Td (| abstention: known / unknown / nonsense / wrong-sense | 0 / 1.0 / 1.0 / 0.5 |) Tj
+/F1 9 Tf 0 -14 Td (| feedback given in loop probe | 6-7 done predictions |) Tj
+/F1 9 Tf 0 -14 Td (| Brier before -> after feedback | 0.044-0.059 -> 0.037-0.048 |) Tj
+/F1 9 Tf 0 -14 Td (| ECE before -> after | 0.124-0.159 -> 0.115-0.146 |) Tj
+/F1 9 Tf 0 -14 Td (| mean confidence delta: known / wrong-sense | +0.013 / ?0.020...?0.042 |) Tj
+/F1 9 Tf 0 -14 Td (| feedback records n / Brier / gap | 6-7 / 0.083-0.096 / ?0.04...+0.03 |) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Honest reading: on this small labelled set the mind separates) Tj
+/F1 9 Tf 0 -14 Td (held from unheld material well \(AUC 0.97-1.0 in the loop) Tj
+/F1 9 Tf 0 -14 Td (probe\) and abstains completely on unknown/nonsense classes.) Tj
+/F1 9 Tf 0 -14 Td (The feedback loop moves in the right direction -- confidence) Tj
+/F1 9 Tf 0 -14 Td (rises slightly where outcomes worked and falls where they did) Tj
+/F1 9 Tf 0 -14 Td (not, Brier and ECE both improve after one round -- but with) Tj
+/F1 9 Tf 0 -14 Td (6-7 feedback records and labels true by construction, this) Tj
+/F1 9 Tf 0 -14 Td (shows the loop is wired and sign-correct, not that it) Tj
+/F1 9 Tf 0 -14 Td (calibrates against the real world. Nothing here is comparable) Tj
+/F1 9 Tf 0 -14 Td (to superforecaster numbers: different task type \(groundedness) Tj
+/F1 9 Tf 0 -14 Td (of own answer vs geopolitical events\), n=12 vs hundreds of) Tj
+/F1 9 Tf 0 -14 Td (questions, and no longitudinal tracking. The superforecasting) Tj
+/F1 9 Tf 0 -14 Td (lesson actually imported is procedural: score every stated) Tj
+/F1 9 Tf 0 -14 Td (confidence against its outcome, update in small steps, keep) Tj
+/F1 9 Tf 0 -14 Td (the record -- which is what `feedback_records` now measures.) Tj
+/F1 9 Tf 0 -14 Td (Sharpness is reported beside ECE so a calibrated constant) Tj
+/F1 9 Tf 0 -14 Td (forecast \(ECE 0, sharpness 0, AUC 0.5\) can never read as skill.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (3. Provenance completeness vs source monitoring) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Human reference: people do not store a source tag with a) Tj
+/F1 9 Tf 0 -14 Td (memory; source is attributed at retrieval from the memory's) Tj
+/F1 9 Tf 0 -14 Td (qualities, and misattribution is routine when sources feel) Tj
+/F1 9 Tf 0 -14 Td (alike \(Johnson, Hashtroudi & Lindsay 1993,) Tj
+/F1 9 Tf 0 -14 Td (Source monitoring \(https://psycnet.apa.org:443/doi/10.1037/0033-2909.114.1.3\)\).) Tj
+/F1 9 Tf 0 -14 Td (A system that stores provenance at write time can, in) Tj
+/F1 9 Tf 0 -14 Td (principle, do what human memory cannot -- if the stored) Tj
+/F1 9 Tf 0 -14 Td (provenance actually reaches the output.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Instrument: every citable unit of a task output \(headline,) Tj
+/F1 9 Tf 0 -14 Td (each skeleton, each relation, each activated memory, each) Tj
+/F1 9 Tf 0 -14 Td (evidence case, each book fact, the provenance row\) counts as) Tj
+/F1 9 Tf 0 -14 Td (cited only if it names a classifiable source tier -- lived /) Tj
+/F1 9 Tf 0 -14 Td (book / request / prior \(`bench.provenance_units`,) Tj
+/F1 9 Tf 0 -14 Td (`bench.source_tier`\). Observer labels are not tiers; a) Tj
+/F1 9 Tf 0 -14 Td (headline tier without cited words counts as uncited; a) Tj
+/F1 9 Tf 0 -14 Td (`book_facts` entry whose source reads `relation` is counted) Tj
+/F1 9 Tf 0 -14 Td (lived, because that is what it claims.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Readings: provenance completeness **1.00** \(155/155 units\) in) Tj
+/F1 9 Tf 0 -14 Td (the second run; 0.949 \(148/156\) in the first, before) Tj
+/F1 9 Tf 0 -14 Td (`association` and joined `a+b` structure sources were) Tj
+/F1 9 Tf 0 -14 Td (classified as the prior/mixed tiers they honestly are. Tier) Tj
+/F1 9 Tf 0 -14 Td (mix is the informative part once completeness saturates:) Tj
+/F1 8 Tf 0 -22 Td (JagMind research - night-cycle-1-beyond.md - page 3/6) Tj
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 9 0 R >>
+endobj
+11 0 obj
+<< /Length 3565 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (skeletons 29 lived / 12 prior; headlines 8 lived / 1 request /) Tj
+/F1 9 Tf 0 -14 Td (2 prior of 11; relations 15 lived / 1 request; book facts) Tj
+/F1 9 Tf 0 -14 Td (14 lived / 1 request / 0 book on this bench mind.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Honest reading: supported -- every citable unit on these tasks) Tj
+/F1 9 Tf 0 -14 Td (names its tier, including the unflattering ones \(prior-only) Tj
+/F1 9 Tf 0 -14 Td (headlines are labelled prior, not dressed as memory\). Not) Tj
+/F1 9 Tf 0 -14 Td (supported: completeness of *citation* is not correctness of) Tj
+/F1 9 Tf 0 -14 Td (*citation*. This instrument does not verify that a cited lived) Tj
+/F1 9 Tf 0 -14 Td (source actually entails the claim built on it, and the bench) Tj
+/F1 9 Tf 0 -14 Td (mind has almost no book tier to test book provenance against.) Tj
+/F1 9 Tf 0 -14 Td (The next instrument worth building is entailment spot-checks) Tj
+/F1 9 Tf 0 -14 Td (on cited units, not a higher completeness percentage.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (4. Bias guards vs consider-the-opposite) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Human reference: considering a plausible alternative outcome) Tj
+/F1 9 Tf 0 -14 Td (-- not only the opposite -- debiases likelihood judgments, by) Tj
+/F1 9 Tf 0 -14 Td (making people spontaneously consider further alternatives;) Tj
+/F1 9 Tf 0 -14 Td (the alternative must seem plausible to work \(Hirt & Markman) Tj
+/F1 9 Tf 0 -14 Td (1995, Multiple explanation \(https://psycnet.apa.org/record/1996-13589-001\)\).) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Instrument: per-guard coverage over the 20 tasks) Tj
+/F1 9 Tf 0 -14 Td (\(`bench.bias_guards`\), each guard judged from emitted fields:) Tj
+/F1 9 Tf 0 -14 Td (sceptic seat with objection + evidence words; counter-evidence) Tj
+/F1 9 Tf 0 -14 Td (present; absence of counter-evidence explicitly flagged;) Tj
+/F1 9 Tf 0 -14 Td (any grounded bias flag; computed counterfactual; inversion) Tj
+/F1 9 Tf 0 -14 Td (hypothesis; sceptic objection left unaddressed.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Readings:) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (| guard | coverage |) Tj
+/F1 9 Tf 0 -14 Td (|---|---|) Tj
+/F1 9 Tf 0 -14 Td (| sceptic seat | 1.00 |) Tj
+/F1 9 Tf 0 -14 Td (| grounded bias flag | 0.95 |) Tj
+/F1 9 Tf 0 -14 Td (| counterfactual computed | 0.95 |) Tj
+/F1 9 Tf 0 -14 Td (| inversion hypothesis | 0.65-0.70 |) Tj
+/F1 9 Tf 0 -14 Td (| counter-evidence present | 0.15-0.20 |) Tj
+/F1 9 Tf 0 -14 Td (| absence of counter-evidence flagged | 0.35 |) Tj
+/F1 9 Tf 0 -14 Td (| either counter guard | 0.55 |) Tj
+/F1 9 Tf 0 -14 Td (| sceptic objection unaddressed | **0.80** |) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Flag mix: `unstated_constraint` 18, `one_sided_evidence` 7,) Tj
+/F1 9 Tf 0 -14 Td (no other flag types fired on these tasks.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Honest reading: the seats and flags exist on nearly every) Tj
+/F1 9 Tf 0 -14 Td (task, and an inversion \(consider-the-opposite as a generated) Tj
+/F1 9 Tf 0 -14 Td (hypothesis\) appears on about two-thirds. But the guard that) Tj
+/F1 9 Tf 0 -14 Td (matters most in the human literature -- actually holding the) Tj
+/F1 9 Tf 0 -14 Td (opposing evidence and answering the objection -- is the) Tj
+/F1 9 Tf 0 -14 Td (weakest: counter-evidence is present on only 15-20% of tasks,) Tj
+/F1 9 Tf 0 -14 Td (45% have neither counter-evidence nor a flag naming its) Tj
+/F1 8 Tf 0 -22 Td (JagMind research - night-cycle-1-beyond.md - page 4/6) Tj
+ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 11 0 R >>
+endobj
+13 0 obj
+<< /Length 3470 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (absence, and the sceptic objection is left unaddressed on) Tj
+/F1 9 Tf 0 -14 Td (80%. A seat nobody answers is decoration; by that standard) Tj
+/F1 9 Tf 0 -14 Td (the bias-guard claim is **not yet supported**, and this) Tj
+/F1 9 Tf 0 -14 Td (instrument now makes the gap a number that must move.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (5. Eval stage5 \(sealed\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (40 new unseen tasks \(`eval/tasks-stage5.json`, SHA-256) Tj
+/F1 9 Tf 0 -14 Td (`c77e9b170a60abfb8762955dcbf7de63841b4f6fa9d529166b7d18e619f530f1`\),) Tj
+/F1 9 Tf 0 -14 Td (protocol and blind rubric in `eval/stage5-protocol.md`, seal) Tj
+/F1 9 Tf 0 -14 Td (verified by `eval/seal_stage5.py`. Not run; nothing in this) Tj
+/F1 9 Tf 0 -14 Td (branch was tuned to the tasks. Stage5 also records the) Tj
+/F1 9 Tf 0 -14 Td (secondary measures above per task, so the next build is) Tj
+/F1 9 Tf 0 -14 Td (judged on answer quality and on these instruments together.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Claims ledger) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Supported by this measurement, at bench scale:) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- Emitted hypotheses are method-diverse and non-redundant) Tj
+/F1 9 Tf 0 -14 Td (  \(distinct methods = count, Jaccard distance ~0.77\).) Tj
+/F1 9 Tf 0 -14 Td (- Simultaneous emitted structure \(hypotheses + seats +) Tj
+/F1 9 Tf 0 -14 Td (  counterfactual\) exceeds 4 items on 95% of tasks.) Tj
+/F1 9 Tf 0 -14 Td (- Confidence separates held from unheld material \(AUC ~0.97\)) Tj
+/F1 9 Tf 0 -14 Td (  with complete abstention on unknown/nonsense classes.) Tj
+/F1 9 Tf 0 -14 Td (- The feedback loop is closed and sign-correct over one round.) Tj
+/F1 9 Tf 0 -14 Td (- Every citable output unit names a source tier, priors) Tj
+/F1 9 Tf 0 -14 Td (  labelled as priors.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Not supported, and not claimed:) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- Many-hypothesis breadth beyond human working memory:) Tj
+/F1 9 Tf 0 -14 Td (  emitted hypotheses never exceeded 4 per task.) Tj
+/F1 9 Tf 0 -14 Td (- Superforecaster-grade calibration: n=12, labels by) Tj
+/F1 9 Tf 0 -14 Td (  construction, no longitudinal record yet.) Tj
+/F1 9 Tf 0 -14 Td (- Citation correctness/entailment: completeness measured,) Tj
+/F1 9 Tf 0 -14 Td (  entailment not.) Tj
+/F1 9 Tf 0 -14 Td (- Effective bias guarding: counter-evidence usually absent,) Tj
+/F1 9 Tf 0 -14 Td (  sceptic objection unaddressed on 80% of tasks.) Tj
+/F1 9 Tf 0 -14 Td (- Anything about the corpus-loaded production mind or real) Tj
+/F1 9 Tf 0 -14 Td (  user tasks: bench mind, 20+12 tasks, offline.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Sources) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- Cowan, working-memory capacity 3-5 chunks:) Tj
+/F1 9 Tf 0 -14 Td (  https://pmc.ncbi.nlm.nih.gov/articles/PMC2864034/) Tj
+/F1 9 Tf 0 -14 Td (- Han & Marois 2013, serial bottleneck despite reward:) Tj
+/F1 9 Tf 0 -14 Td (  https://pmc.ncbi.nlm.nih.gov/articles/PMC4150022/) Tj
+/F1 9 Tf 0 -14 Td (- Johnson, Hashtroudi & Lindsay 1993, source monitoring:) Tj
+/F1 9 Tf 0 -14 Td (  https://psycnet.apa.org:443/doi/10.1037/0033-2909.114.1.3) Tj
+/F1 9 Tf 0 -14 Td (- Hirt & Markman 1995, multiple explanation debiasing:) Tj
+/F1 9 Tf 0 -14 Td (  https://psycnet.apa.org/record/1996-13589-001) Tj
+/F1 8 Tf 0 -22 Td (JagMind research - night-cycle-1-beyond.md - page 5/6) Tj
+ET
+endstream
+endobj
+14 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 13 0 R >>
+endobj
+15 0 obj
+<< /Length 778 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (- Gneiting & Raftery 2007, strictly proper scoring rules,) Tj
+/F1 9 Tf 0 -14 Td (  DOI 10.1198/016214506000001437:) Tj
+/F1 9 Tf 0 -14 Td (  https://github.com/joshspeagle/cd_sbi/blob/HEAD/references/GneitingRaftery2007.md) Tj
+/F1 9 Tf 0 -14 Td (- Guo et al. 2017, ECE and calibration:) Tj
+/F1 9 Tf 0 -14 Td (  http://proceedings.mlr.press/v70/guo17a/guo17a.pdf) Tj
+/F1 9 Tf 0 -14 Td (- Mellers et al. 2015, superforecasters:) Tj
+/F1 9 Tf 0 -14 Td (  https://pubmed.ncbi.nlm.nih.gov/25987508/) Tj
+/F1 9 Tf 0 -14 Td (- Good Judgment, superforecasters a decade on:) Tj
+/F1 9 Tf 0 -14 Td (  https://goodjudgment.substack.com/p/superforecasters-a-decade-of-stochastic) Tj
+/F1 8 Tf 0 -22 Td (JagMind research - night-cycle-1-beyond.md - page 6/6) Tj
+ET
+endstream
+endobj
+16 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 15 0 R >>
+endobj
+xref
+0 17
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000149 00000 n 
+0000000217 00000 n 
+0000000290 00000 n 
+0000004002 00000 n 
+0000004138 00000 n 
+0000007993 00000 n 
+0000008129 00000 n 
+0000012285 00000 n 
+0000012422 00000 n 
+0000016040 00000 n 
+0000016178 00000 n 
+0000019701 00000 n 
+0000019839 00000 n 
+0000020669 00000 n 
+trailer
+<< /Size 17 /Root 1 0 R >>
+startxref
+20807
+%%EOF

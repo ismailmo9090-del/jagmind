@@ -1,0 +1,314 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R 12 0 R 14 0 R] /Count 5 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >>
+endobj
+5 0 obj
+<< /Length 3658 >>
+stream
+BT 48 792 Td
+/F2 11 Tf 0 -14 Td (Night cycle 2C -- live audit \(keyless\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Date: 2026-12-26, about 02:42 IST. Target: `https://jagmind.onrender.com`.) Tj
+/F1 9 Tf 0 -14 Td (Method: 22 sequential keyless GET requests, no owner/agent key, no code) Tj
+/F1 9 Tf 0 -14 Td (changes. Live build reported by `/` and `/status` was `19313c2`, exactly) Tj
+/F1 9 Tf 0 -14 Td (the local `main` head at audit time, so this audit is **not** explained by) Tj
+/F1 9 Tf 0 -14 Td (deploy lag. Status at audit start: 72,861 nodes, 224,321 edges, 1,169) Tj
+/F1 9 Tf 0 -14 Td (thoughts, 430 ticks, character `friend`, activity `awake`.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Fairness note: every task response carried) Tj
+/F1 9 Tf 0 -14 Td (`loop.mode = "agent_language_sense"` with the note "no server LLM key) Tj
+/F1 9 Tf 0 -14 Td (configured; calling agent runs A/D/E with the evidence below". So) Tj
+/F1 9 Tf 0 -14 Td (`new_idea` is a skeleton handed to the calling agent, not a finished) Tj
+/F1 9 Tf 0 -14 Td (answer. It is still judged here because the response marks the task) Tj
+/F1 9 Tf 0 -14 Td (`done` with a confidence value and presents that skeleton as the idea;) Tj
+/F1 9 Tf 0 -14 Td (the evidence, constraints, associations and calibration around it are) Tj
+/F1 9 Tf 0 -14 Td (entirely the mind's own output.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Latency \(single sequential pass, warm service\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (| request | HTTP | ms | bytes |) Tj
+/F1 9 Tf 0 -14 Td (|---|---|---:|---:|) Tj
+/F1 9 Tf 0 -14 Td (| `GET /` | 200 | 288 | 142 |) Tj
+/F1 9 Tf 0 -14 Td (| `GET /status` | 200 | 458 | 7,828 |) Tj
+/F1 9 Tf 0 -14 Td (| `GET /feelings` | 200 | 709 | 952 |) Tj
+/F1 9 Tf 0 -14 Td (| `GET /own-thought` | 200 | 5,986 | 1,391 |) Tj
+/F1 9 Tf 0 -14 Td (| `GET /imagine?seed=river` | 200 | 3,497 | 1,832 |) Tj
+/F1 9 Tf 0 -14 Td (| `GET /think?seed=river&steps=5` | 200 | 3,156 | 1,345 |) Tj
+/F1 9 Tf 0 -14 Td (| task blind-library | 200 | 3,713 | 14,278 |) Tj
+/F1 9 Tf 0 -14 Td (| task birthday | 200 | 2,687 | 14,727 |) Tj
+/F1 9 Tf 0 -14 Td (| task bakery | 200 | 4,130 | 15,506 |) Tj
+/F1 9 Tf 0 -14 Td (| task rate-limiter | 200 | 4,293 | 14,045 |) Tj
+/F1 9 Tf 0 -14 Td (| task exam-freeze | 200 | 3,206 | 17,672 |) Tj
+/F1 9 Tf 0 -14 Td (| task shop-away | 200 | 4,299 | 16,861 |) Tj
+/F1 9 Tf 0 -14 Td (| `GET /agent/protocol` | 200 | 933 | 1,032 |) Tj
+/F1 9 Tf 0 -14 Td (| `GET /dashboard` | 200 | 676 | 49,684 |) Tj
+/F1 9 Tf 0 -14 Td (| `GET /processes` | 200 | 284 | 568 |) Tj
+/F1 9 Tf 0 -14 Td (| `GET /graph?limit=1` | 200 | 743 | 233 |) Tj
+/F1 9 Tf 0 -14 Td (| `GET /activation` | 200 | 281 | 245 |) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Tasks \(`GET /agent/task?agent=night2-audit&task=...&wait=25`\): median) Tj
+/F1 9 Tf 0 -14 Td (3,922 ms, range 2,687-4,299 ms, payloads 14-18 KB. The slowest single) Tj
+/F1 9 Tf 0 -14 Td (call was `/own-thought` at 5,986 ms for a 1.4 KB response. Nothing timed) Tj
+/F1 9 Tf 0 -14 Td (out and nothing returned 5xx; latency is usable but the thinking routes) Tj
+/F1 9 Tf 0 -14 Td (cost 3-6 s each, so an agent loop polling several of them per step will) Tj
+/F1 9 Tf 0 -14 Td (feel it.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Route matrix \(keyless\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Public, HTTP 200: `/`, `/status`, `/feelings`, `/own-thought`,) Tj
+/F1 9 Tf 0 -14 Td (`/imagine`, `/think`, `/agent/task`, `/agent/protocol`, `/dashboard`,) Tj
+/F1 9 Tf 0 -14 Td (`/processes`, `/graph?limit=1`, `/activation`.) Tj
+/F1 8 Tf 0 -22 Td (JagMind research - night-cycle-2-live-audit.md - page 1/5) Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 5 0 R >>
+endobj
+7 0 obj
+<< /Length 4459 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Owner-gated, HTTP 401 with `{"detail":"owner key required for memories"}`) Tj
+/F1 9 Tf 0 -14 Td (\(280-705 ms\): `/episodes`, `/recall?q=river`, `/tasks`, `/life-story`,) Tj
+/F1 9 Tf 0 -14 Td (`/inner-speech`. That gating is consistent and correct.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Two public surfaces deserve a deliberate decision rather than default:) Tj
+/F1 9 Tf 0 -14 Td (`/graph?limit=1` exposes node names/fields and totals \(72,890 nodes,) Tj
+/F1 9 Tf 0 -14 Td (224,505 edges by then\) and `/activation` exposes the last agent name and) Tj
+/F1 9 Tf 0 -14 Td (activated words \(`agent: "night2-audit"`\) -- though its `task` and `idea`) Tj
+/F1 9 Tf 0 -14 Td (fields were empty strings even immediately after a completed task, which) Tj
+/F1 9 Tf 0 -14 Td (also means the dashboard activation wave has no idea text to show.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (The six tasks) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (All six returned `status: "done"`. None returned `low_confidence`.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (1. **Blind library** \(conf 0.475\). Asked: neighbourhood library blind) Tj
+/F1 9 Tf 0 -14 Td (   readers use independently, no smartphone app, small budget, one idea) Tj
+/F1 9 Tf 0 -14 Td (   + main risk. `new_idea`: "Make 'moelfre' the visible proof of) Tj
+/F1 9 Tf 0 -14 Td (   'village' on 'design', 'neighbourhood', 'library' and 'blind' with) Tj
+/F1 9 Tf 0 -14 Td (   people; design, neighbourhood watched. One concrete is the scale it) Tj
+/F1 9 Tf 0 -14 Td (   has to work at; inside 'small budget', 'no smartphone app'." No) Tj
+/F1 9 Tf 0 -14 Td (   library mechanism, no risk, and "moelfre" is unexplained noise.) Tj
+/F1 9 Tf 0 -14 Td (   Constraints were at least parsed \(`blind readers`, `small budget`,) Tj
+/F1 9 Tf 0 -14 Td (   `no smartphone app`\); associations school/books/student were sane.) Tj
+/F1 9 Tf 0 -14 Td (2. **Birthday** \(conf 0.507\). Asked: memorable surprise for a shy) Tj
+/F1 9 Tf 0 -14 Td (   70-year-old grandmother who dislikes crowds and noise, almost no) Tj
+/F1 9 Tf 0 -14 Td (   money. `new_idea` proposed putting "the birthday routine on a) Tj
+/F1 9 Tf 0 -14 Td (   visible calendar queue: one dated slot at a time..." and ended) Tj
+/F1 9 Tf 0 -14 Td (   "Money moving for people beside birthday, while the rest stays put,) Tj
+/F1 9 Tf 0 -14 Td (   is the reading." A scheduling frame, not a surprise; the) Tj
+/F1 9 Tf 0 -14 Td (   crowds/noise constraint was dropped from `problem_root.constraints`) Tj
+/F1 9 Tf 0 -14 Td (   \(only `shy 70`, `almost no money` kept\).) Tj
+/F1 9 Tf 0 -14 Td (3. **Bakery** \(conf 0.740 -- the highest\). Asked: village bakery losing) Tj
+/F1 9 Tf 0 -14 Td (   evening customers to a town shop, cannot deliver, cannot discount.) Tj
+/F1 9 Tf 0 -14 Td (   `new_idea`: "A village shop has few customers in the evening. At one) Tj
+/F1 9 Tf 0 -14 Td (   concrete, for customers, is the scale it has to hold. How can the) Tj
+/F1 9 Tf 0 -14 Td (   owner bring people without spending much money. Whether town shop it) Tj
+/F1 9 Tf 0 -14 Td (   cannot is what customers get from it." This is an echo of an older) Tj
+/F1 9 Tf 0 -14 Td (   stored task, not an idea, and it received the audit's highest) Tj
+/F1 9 Tf 0 -14 Td (   confidence. `problem_root.constraints` was `["none stated"]` -- both) Tj
+/F1 9 Tf 0 -14 Td (   explicit "cannot" constraints were missed, and a bias flag then) Tj
+/F1 9 Tf 0 -14 Td (   complained about an "unstated_constraint".) Tj
+/F1 9 Tf 0 -14 Td (4. **Rate limiter** \(conf 0.478\). Asked: fair rate limiter when one user) Tj
+/F1 9 Tf 0 -14 Td (   creates many accounts; mechanism, failure mode, test. `new_idea`:) Tj
+/F1 9 Tf 0 -14 Td (   "the failed pattern blocks users: Fourth JagMind attempt for a) Tj
+/F1 9 Tf 0 -14 Td (   completely new competition idea \(1/5 earned\). At one user, for users,) Tj
+/F1 9 Tf 0 -14 Td (   is the scale it has to hold. change the account element of that) Tj
+/F1 9 Tf 0 -14 Td (   pattern for users, then re-read 'design', 'rate', 'limiter' and) Tj
+/F1 9 Tf 0 -14 Td (   'public'..." An unrelated stored failure memory became the idea.) Tj
+/F1 9 Tf 0 -14 Td (   Constraints collapsed to `["small"]`; the many-accounts fairness) Tj
+/F1 9 Tf 0 -14 Td (   requirement vanished. Calibration labelled money/bank/savings/servant) Tj
+/F1 8 Tf 0 -22 Td (JagMind research - night-cycle-2-live-audit.md - page 2/5) Tj
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 7 0 R >>
+endobj
+9 0 obj
+<< /Length 4392 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (   as the *relevant* associates.) Tj
+/F1 9 Tf 0 -14 Td (5. **Exam freeze** \(conf 0.580\). The best of the six: close each) Tj
+/F1 9 Tf 0 -14 Td (   practice round with a from-memory recall prompt, test by next-day) Tj
+/F1 9 Tf 0 -14 Td (   unaided practice. Still garbled in places \("close each practice) Tj
+/F1 9 Tf 0 -14 Td (   practice round", "inside within two weeks:"\), the 30-minutes-a-day) Tj
+/F1 9 Tf 0 -14 Td (   budget never shapes the routine, and calibration listed `remember` --) Tj
+/F1 9 Tf 0 -14 Td (   the anchor of its own idea -- as irrelevant.) Tj
+/F1 9 Tf 0 -14 Td (6. **Shop away** \(conf 0.734\). Asked: stop losing sales while the owner) Tj
+/F1 9 Tf 0 -14 Td (   steps away for an hour, no hiring, no CCTV. `new_idea`: "Small shop) Tj
+/F1 9 Tf 0 -14 Td (   is the seat it has to serve beside owner. Losing sales is what has) Tj
+/F1 9 Tf 0 -14 Td (   to fall beside owner: lived memory sets 'money' against 'noise':) Tj
+/F1 9 Tf 0 -14 Td (   stage that contrast... One concrete beside owner is the scale it has) Tj
+/F1 9 Tf 0 -14 Td (   to work at." No mechanism. The no-CCTV constraint was lost) Tj
+/F1 9 Tf 0 -14 Td (   \(constraints: `without hiring anyone or`, `small`\), and candidate #2) Tj
+/F1 9 Tf 0 -14 Td (   was the bakery task from minutes earlier in this same audit, quoted) Tj
+/F1 9 Tf 0 -14 Td (   back truncated: "village is the opposite of evening: A village bakery) Tj
+/F1 9 Tf 0 -14 Td (   sells good bread but loses evening customers to a town shop...") Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Own thought / imagine / think) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- `/own-thought` chain `tea -> shop -> budget`, thought is graph) Tj
+/F1 9 Tf 0 -14 Td (  telemetry: "Tea shows 5 neighbours scanned and budget shows 4, yet) Tj
+/F1 9 Tf 0 -14 Td (  customers--budget at 1.23, support 37, 85 visits behind customers, 27) Tj
+/F1 9 Tf 0 -14 Td (  neighbours, but customers holds budget at 1.23 and spreads to 27) Tj
+/F1 9 Tf 0 -14 Td (  neighbours, tea not among them...") Tj
+/F1 9 Tf 0 -14 Td (- `/imagine?seed=river` chain `river -> large -> city -> capital`;) Tj
+/F1 9 Tf 0 -14 Td (  `idea` and `thought` were byte-identical, ending "does river really) Tj
+/F1 9 Tf 0 -14 Td (  reach city?" Nothing is imagined; a generic adjective \("large"\) sits) Tj
+/F1 9 Tf 0 -14 Td (  mid-chain with, by its own admission, "no route under it".) Tj
+/F1 9 Tf 0 -14 Td (- `/think?seed=river&steps=5` chain `river -> water -> farming ->) Tj
+/F1 9 Tf 0 -14 Td (  waste`, same telemetry shape, ending "does river really reach water?") Tj
+/F1 9 Tf 0 -14 Td (- All three returned `silent: true`, `gate: {ok: false, reasons:) Tj
+/F1 9 Tf 0 -14 Td (  ["ungrounded evidence"]}`, `silent_reason: null`, `simulation: null`,) Tj
+/F1 9 Tf 0 -14 Td (  `person_model: null` -- yet still emitted a full thought. If the gate) Tj
+/F1 9 Tf 0 -14 Td (  failed and the mind is silent, the payload should say so plainly) Tj
+/F1 9 Tf 0 -14 Td (  instead of shipping the rejected thought with a null reason.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Defects, ranked) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (1. **`done` + confidence on non-ideas.** 6/6 tasks `done`, 0) Tj
+/F1 9 Tf 0 -14 Td (   `low_confidence`, while at least 4 of 6 `new_idea` values \(blind) Tj
+/F1 9 Tf 0 -14 Td (   library, bakery, rate limiter, shop-away\) contain no usable) Tj
+/F1 9 Tf 0 -14 Td (   mechanism. Worst inversion: the pure echo \(bakery\) scored 0.740 and) Tj
+/F1 9 Tf 0 -14 Td (   the mechanism-free shop answer 0.734, above the one partly real idea) Tj
+/F1 9 Tf 0 -14 Td (   \(exam freeze, 0.580\). Confidence currently rewards familiarity of) Tj
+/F1 9 Tf 0 -14 Td (   stored text, not answer quality -- the exact failure the calibration) Tj
+/F1 9 Tf 0 -14 Td (   work is meant to prevent.) Tj
+/F1 9 Tf 0 -14 Td (2. **Stored-task leakage into ideas.** One failure memory, "Fourth) Tj
+/F1 9 Tf 0 -14 Td (   JagMind attempt for a completely new competition idea", appeared in) Tj
+/F1 9 Tf 0 -14 Td (   `counter_evidence`/warnings for **all six** tasks and became the) Tj
+/F1 9 Tf 0 -14 Td (   rate-limiter `new_idea` itself. Past requests are being treated as) Tj
+/F1 9 Tf 0 -14 Td (   lived evidence and as idea material. `sceptic objection unaddressed`) Tj
+/F1 8 Tf 0 -22 Td (JagMind research - night-cycle-2-live-audit.md - page 3/5) Tj
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 9 0 R >>
+endobj
+11 0 obj
+<< /Length 4461 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (   warnings fired on 5 of 6 tasks and changed nothing in the output.) Tj
+/F1 9 Tf 0 -14 Td (3. **Self-contamination within a session.** Tasks submitted minutes) Tj
+/F1 9 Tf 0 -14 Td (   earlier in this audit reappeared as `activated_memories` for later) Tj
+/F1 9 Tf 0 -14 Td (   tasks \(birthday recalled blind-library; bakery recalled both; shop) Tj
+/F1 9 Tf 0 -14 Td (   recalled bakery, blind-library and birthday\), and the bakery task) Tj
+/F1 9 Tf 0 -14 Td (   was returned as a candidate answer to shop-away. By `/graph`, totals) Tj
+/F1 9 Tf 0 -14 Td (   had grown from 72,861/224,321 to 72,890/224,505, including a new) Tj
+/F1 9 Tf 0 -14 Td (   phrase node literally named `using cctv`. Auditing or using the mind) Tj
+/F1 9 Tf 0 -14 Td (   pollutes the evidence base it then cites.) Tj
+/F1 9 Tf 0 -14 Td (4. **Constraint parsing drops the binding constraints.** Bakery) Tj
+/F1 9 Tf 0 -14 Td (   "cannot deliver / cannot discount" -> `["none stated"]`; rate) Tj
+/F1 9 Tf 0 -14 Td (   limiter many-accounts fairness -> `["small"]`; birthday) Tj
+/F1 9 Tf 0 -14 Td (   crowds/noise dropped; shop no-CCTV dropped and "without hiring) Tj
+/F1 9 Tf 0 -14 Td (   anyone or" kept as a truncated fragment. Only blind-library kept its) Tj
+/F1 9 Tf 0 -14 Td (   full constraint set. Ideas cannot respect walls the parser never) Tj
+/F1 9 Tf 0 -14 Td (   recorded.) Tj
+/F1 9 Tf 0 -14 Td (5. **Protocol promises 15 ideas; payload carries 1-3 candidates.**) Tj
+/F1 9 Tf 0 -14 Td (   `/agent/protocol` and `language_sense_task` instruct "D generate 15) Tj
+/F1 9 Tf 0 -14 Td (   ideas", but `candidates` held 1 \(blind, birthday, rate, exam\), 2) Tj
+/F1 9 Tf 0 -14 Td (   \(bakery\) or 3 \(shop\) entries, and `idea_skeletons` only 3-4. The) Tj
+/F1 9 Tf 0 -14 Td (   calling agent is told to do breadth work the mind's own slate does) Tj
+/F1 9 Tf 0 -14 Td (   not model.) Tj
+/F1 9 Tf 0 -14 Td (6. **Template residue in feelings.** The fragment "calm and safety sit) Tj
+/F1 9 Tf 0 -14 Td (   over settled \(N points at most\) while playfulness sits X under,) Tj
+/F1 9 Tf 0 -14 Td (   frustration next at Y" recurred across own-thought, imagine, think) Tj
+/F1 9 Tf 0 -14 Td (   and blind-library, and "Playfulness, frustration and loneliness) Tj
+/F1 9 Tf 0 -14 Td (   crowd within 1 point at the head of 5 pressing needs" appeared three) Tj
+/F1 9 Tf 0 -14 Td (   times nearly verbatim. Numbers change; the frame does not -- the) Tj
+/F1 9 Tf 0 -14 Td (   pattern the template purge was meant to eliminate.) Tj
+/F1 9 Tf 0 -14 Td (7. **Think/imagine/own-thought emit telemetry, not thought.** Neighbour) Tj
+/F1 9 Tf 0 -14 Td (   counts, weights and "does X really reach Y?" closers, `idea ==) Tj
+/F1 9 Tf 0 -14 Td (   thought` on imagine, gate-failed yet emitted, `simulation` and) Tj
+/F1 9 Tf 0 -14 Td (   `person_model` null on all three despite the simulation mechanisms) Tj
+/F1 9 Tf 0 -14 Td (   from night cycle 1B. These surfaces do not yet show imagination,) Tj
+/F1 9 Tf 0 -14 Td (   simulation or an own thought an agent could use.) Tj
+/F1 9 Tf 0 -14 Td (8. **Calibration relevance labels are unreliable.** Rate-limiter) Tj
+/F1 9 Tf 0 -14 Td (   "relevant" = money/bank/savings/servant; exam-freeze listed its own) Tj
+/F1 9 Tf 0 -14 Td (   anchor `remember` as irrelevant while building the idea on it. An) Tj
+/F1 9 Tf 0 -14 Td (   agent trusting these labels would weight the wrong evidence.) Tj
+/F1 9 Tf 0 -14 Td (9. **Latency and payload weight.** Thinking routes 2.7-6.0 s; task) Tj
+/F1 9 Tf 0 -14 Td (   payloads 14-18 KB mostly inner-state scaffolding. Workable for) Tj
+/F1 9 Tf 0 -14 Td (   occasional calls, heavy as a per-step mind in an agent loop.) Tj
+/F1 9 Tf 0 -14 Td (10. **Public graph/activation surfaces** \(see route matrix\) expose node) Tj
+/F1 9 Tf 0 -14 Td (    names, totals and last-agent activity keyless, while `/activation`) Tj
+/F1 9 Tf 0 -14 Td (    simultaneously fails to carry the task/idea it exists to display.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (What held up) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- Live build equals local main \(`19313c2`\); no deploy lag, no 5xx, no) Tj
+/F1 9 Tf 0 -14 Td (  timeouts in 22 requests.) Tj
+/F1 9 Tf 0 -14 Td (- Memory routes are uniformly owner-gated \(401\) keyless.) Tj
+/F1 9 Tf 0 -14 Td (- Blind-library constraint parsing and school/books/student associations) Tj
+/F1 8 Tf 0 -22 Td (JagMind research - night-cycle-2-live-audit.md - page 4/5) Tj
+ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 11 0 R >>
+endobj
+13 0 obj
+<< /Length 1368 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (  were correct; exam-freeze produced a real, testable mechanism.) Tj
+/F1 9 Tf 0 -14 Td (- Warnings/bias flags often *noticed* the right problem \(unaddressed) Tj
+/F1 9 Tf 0 -14 Td (  sceptic objection, book-only evidence, unstated constraint\) -- the) Tj
+/F1 9 Tf 0 -14 Td (  defect is that noticing does not gate, downgrade or repair the answer.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Bottom line) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (The service is up, current and gated correctly, but on this evidence the) Tj
+/F1 9 Tf 0 -14 Td (task surface is not yet trustworthy as direction for an agent: it says) Tj
+/F1 9 Tf 0 -14 Td (`done` with its highest confidence on echoes and leaked memories, loses) Tj
+/F1 9 Tf 0 -14 Td (the constraints that make tasks hard, and cites its own recent inputs as) Tj
+/F1 9 Tf 0 -14 Td (evidence. Fix order suggested by severity: gate `done`/confidence on) Tj
+/F1 9 Tf 0 -14 Td (idea mechanism quality \(defect 1\), stop past-task text entering ideas) Tj
+/F1 9 Tf 0 -14 Td (and counter-evidence \(2, 3\), then constraint parsing \(4\). Re-audit with) Tj
+/F1 9 Tf 0 -14 Td (the same six tasks after fixes; identical prompts make regressions and) Tj
+/F1 9 Tf 0 -14 Td (improvements directly comparable.) Tj
+/F1 8 Tf 0 -22 Td (JagMind research - night-cycle-2-live-audit.md - page 5/5) Tj
+ET
+endstream
+endobj
+14 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 13 0 R >>
+endobj
+xref
+0 15
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000142 00000 n 
+0000000210 00000 n 
+0000000283 00000 n 
+0000003993 00000 n 
+0000004129 00000 n 
+0000008640 00000 n 
+0000008776 00000 n 
+0000013220 00000 n 
+0000013357 00000 n 
+0000017871 00000 n 
+0000018009 00000 n 
+0000019430 00000 n 
+trailer
+<< /Size 15 /Root 1 0 R >>
+startxref
+19568
+%%EOF

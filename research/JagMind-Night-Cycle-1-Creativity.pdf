@@ -1,0 +1,309 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R 12 0 R 14 0 R] /Count 5 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >>
+endobj
+5 0 obj
+<< /Length 3776 >>
+stream
+BT 48 792 Td
+/F2 11 Tf 0 -14 Td (Night cycle 1 -- creativity: bisociation, remote association, incubation) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Owner direction \(Mohammad Ismail\): human-level novel creation and) Tj
+/F1 9 Tf 0 -14 Td (out-of-the-box thinking first; nothing template-based. This note) Tj
+/F1 9 Tf 0 -14 Td (records the research the mechanism is built on, what was changed,) Tj
+/F1 9 Tf 0 -14 Td (and the measured before/after on unseen tasks. Sources were) Tj
+/F1 9 Tf 0 -14 Td (verified through web search result text on 2026-12-26; direct) Tj
+/F1 9 Tf 0 -14 Td (page opening failed in the research tool, so citations below are) Tj
+/F1 9 Tf 0 -14 Td (to the sources as returned by search, with URLs copied verbatim) Tj
+/F1 9 Tf 0 -14 Td (from those results. No citation here is from memory.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Research) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Bisociation \(Koestler\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Arthur Koestler's *The Act of Creation* \(1964\) proposes that) Tj
+/F1 9 Tf 0 -14 Td (creative acts share one pattern, "bisociation": a situation or) Tj
+/F1 9 Tf 0 -14 Td (idea perceived simultaneously in two self-consistent but) Tj
+/F1 9 Tf 0 -14 Td (habitually incompatible frames of reference \("matrices"\), as) Tj
+/F1 9 Tf 0 -14 Td (opposed to routine association within a single plane. The) Tj
+/F1 9 Tf 0 -14 Td (previous independence of the combined components is itself a) Tj
+/F1 9 Tf 0 -14 Td (measure of the achievement. Computational-creativity work) Tj
+/F1 9 Tf 0 -14 Td (\(Dubitzky et al., 2012\) restates this as joining unrelated,) Tj
+/F1 9 Tf 0 -14 Td (often conflicting information from two domains in a new way.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- https://en.wikipedia.org/wiki/The_Act_of_Creation) Tj
+/F1 9 Tf 0 -14 Td (- https://www.themarginalian.org/2013/05/20/arthur-koestler-creativity-bisociation/) Tj
+/F1 9 Tf 0 -14 Td (- https://pure.ulster.ac.uk/ws/files/11215574/BisociationKoestler.pdf) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Design consequence: a candidate whose source field is the task's) Tj
+/F1 9 Tf 0 -14 Td (own field is association, not bisociation, however strong its) Tj
+/F1 9 Tf 0 -14 Td (arrow. Novelty must be measured as field distance, and the two) Tj
+/F1 9 Tf 0 -14 Td (matrices must both be named in the candidate.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Remote associates \(Mednick\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Mednick \(1962, *Psychological Review*\) defined creative thinking) Tj
+/F1 9 Tf 0 -14 Td (as forming associative elements into new combinations that meet) Tj
+/F1 9 Tf 0 -14 Td (specific requirements or are useful; "the more mutually remote) Tj
+/F1 9 Tf 0 -14 Td (the elements of the new combination, the more creative the) Tj
+/F1 9 Tf 0 -14 Td (process or solution." Creative people were proposed to have) Tj
+/F1 9 Tf 0 -14 Td (flatter associative hierarchies, reaching remote elements more) Tj
+/F1 9 Tf 0 -14 Td (fluently. A later revisit \(2013\) found hierarchies did not differ) Tj
+/F1 9 Tf 0 -14 Td (between low- and high-creative people, but creative people showed) Tj
+/F1 9 Tf 0 -14 Td (higher associative fluency and more uncommon responses -- access) Tj
+/F1 9 Tf 0 -14 Td (matters more than storage shape.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- https://pmc.ncbi.nlm.nih.gov/articles/PMC3924568/) Tj
+/F1 9 Tf 0 -14 Td (- https://onlinelibrary.wiley.com/doi/10.1002/jocb.35) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Design consequence: remoteness alone is not creativity -- the) Tj
+/F1 9 Tf 0 -14 Td (combination must also meet the task's requirements. Hence scoring) Tj
+/F1 8 Tf 0 -22 Td (JagMind research - night-cycle-1-creativity.md - page 1/5) Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 5 0 R >>
+endobj
+7 0 obj
+<< /Length 3919 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (is a product \(novelty x groundedness x constraint respect\), so a) Tj
+/F1 9 Tf 0 -14 Td (remote word with no structure and a same-field arrow with no) Tj
+/F1 9 Tf 0 -14 Td (distance both score near zero. And because access is the) Tj
+/F1 9 Tf 0 -14 Td (bottleneck, the task path actively searches distant fields for) Tj
+/F1 9 Tf 0 -14 Td (mechanism structure when the slate holds none, instead of waiting) Tj
+/F1 9 Tf 0 -14 Td (for spreading activation to surface it.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Conceptual blending \(Fauconnier & Turner\) and structure mapping \(Gentner\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Blending theory \(*The Way We Think*, 2002\): two input spaces, a) Tj
+/F1 9 Tf 0 -14 Td (generic space holding shared structure, selective projection into) Tj
+/F1 9 Tf 0 -14 Td (a blend, and emergent structure present in neither input.) Tj
+/F1 9 Tf 0 -14 Td (Gentner's structure-mapping theory \(1983\) says what transfers in) Tj
+/F1 9 Tf 0 -14 Td (an analogy is relational structure, not object attributes, and) Tj
+/F1 9 Tf 0 -14 Td (systematicity prefers relations embedded in a connected system) Tj
+/F1 9 Tf 0 -14 Td (\(causal chains\) over isolated matches.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- https://sites.cc.gatech.edu/computing/classes/AY2018/cs8803cc_spring/research_papers/Fauco) Tj
+/F1 9 Tf 0 -14 Td (nnier_Turner.pdf) Tj
+/F1 9 Tf 0 -14 Td (- https://www.hf.uio.no/ilos/english/research/centre/lce/studies/digital-teaching-materials/) Tj
+/F1 9 Tf 0 -14 Td (conceptual-blending-or-conceptual-integration---text---saric-script.pdf) Tj
+/F1 9 Tf 0 -14 Td (- https://archive.org/stream/crm_ai__dss/gentner1983a_djvu.txt) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Design consequence: every bisociation/recombination candidate) Tj
+/F1 9 Tf 0 -14 Td (carries a mechanism-shaped mapping -- the source arrow) Tj
+/F1 9 Tf 0 -14 Td (\(`a --rel--> b`\) and the target roles it lands on \(object,) Tj
+/F1 9 Tf 0 -14 Td (beneficiary, domain words\) -- and mechanism relations) Tj
+/F1 9 Tf 0 -14 Td (\(cause/block/require/use/capability/opposite\) outrank placement) Tj
+/F1 9 Tf 0 -14 Td (or property links in groundedness. Recombination requires two) Tj
+/F1 9 Tf 0 -14 Td (inputs from different fields, not the two strongest words.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Constraint relaxation) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Insight research \(Knoblich, Ohlsson and colleagues\) treats) Tj
+/F1 9 Tf 0 -14 Td (impasse as an over-constrained representation; resolution comes) Tj
+/F1 9 Tf 0 -14 Td (from relaxing constraints and decomposing chunks, revising the) Tj
+/F1 9 Tf 0 -14 Td (representation so dormant knowledge becomes usable. Dynamic) Tj
+/F1 9 Tf 0 -14 Td (constraint-relaxation theory \(Suzuki & Hiraki\) models object,) Tj
+/F1 9 Tf 0 -14 Td (relational and goal constraints weakening through failure.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- https://escholarship.org/content/qt5v08t49z/qt5v08t49z.pdf?t=sh6q3w) Tj
+/F1 9 Tf 0 -14 Td (- https://gshi.si.aoyama.ac.jp/hiblog/wp-content/uploads/sites/3/2009/07/nagoya.pdf) Tj
+/F1 9 Tf 0 -14 Td (- https://pubmed.ncbi.nlm.nih.gov/40930231/) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Design consequence: stated walls are first-class data. Extraction) Tj
+/F1 9 Tf 0 -14 Td (must be complete \(access/audience walls, coordinated negations,) Tj
+/F1 9 Tf 0 -14 Td (number-word durations\), each wall is its own anchor group a) Tj
+/F1 9 Tf 0 -14 Td (headline must name, and the constraint-relax skeleton's move) Tj
+/F1 9 Tf 0 -14 Td (depends on the kind of wall -- borrowing idle capacity answers a) Tj
+/F1 9 Tf 0 -14 Td (money wall, not a blind/offline or shy-audience wall.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Incubation \(Wallas; Sio & Ormerod\)) Tj
+/F1 8 Tf 0 -22 Td (JagMind research - night-cycle-1-creativity.md - page 2/5) Tj
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 7 0 R >>
+endobj
+9 0 obj
+<< /Length 3751 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Wallas \(*The Art of Thought*, 1926\): preparation, incubation,) Tj
+/F1 9 Tf 0 -14 Td (illumination, verification. Sio & Ormerod \(2009, *Psychological) Tj
+/F1 9 Tf 0 -14 Td (Bulletin* 135\(1\), 94-120, DOI 10.1037/a0014212\) meta-analysed) Tj
+/F1 9 Tf 0 -14 Td (incubation studies and found a positive incubation effect, with) Tj
+/F1 9 Tf 0 -14 Td (divergent-thinking tasks benefiting more than linguistic/visual) Tj
+/F1 9 Tf 0 -14 Td (insight tasks; longer preparation gave larger effects, and filling) Tj
+/F1 9 Tf 0 -14 Td (the interval with high-demand work shrank the effect.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- https://psycnet.apa.org:443/doi/10.1037/a0014212) Tj
+/F1 9 Tf 0 -14 Td (- https://www.themarginalian.org/2013/08/28/the-art-of-thought-graham-wallas-stages/) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Design consequence: bisociation candidates that lose the two) Tj
+/F1 9 Tf 0 -14 Td (slots but hold a real arrow are deferred \(arrow, field, source,) Tj
+/F1 9 Tf 0 -14 Td (born domain -- no wording stored\) and resurface only after at) Tj
+/F1 9 Tf 0 -14 Td (least two intervening tasks, in a changed context, still distant) Tj
+/F1 9 Tf 0 -14 Td (from the new task, with wording recomposed from the arrow) Tj
+/F1 9 Tf 0 -14 Td (against the new domain/walls/beneficiary. Replay in the same) Tj
+/F1 9 Tf 0 -14 Td (context is repetition, not incubation, and is refused.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Divergent-thinking evaluation) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Guilford/Torrance scoring separates fluency \(count of relevant) Tj
+/F1 9 Tf 0 -14 Td (ideas\), flexibility \(range of categories\), originality \(rarity\)) Tj
+/F1 9 Tf 0 -14 Td (and elaboration \(detail\). Fluency inflates the other indices, so) Tj
+/F1 9 Tf 0 -14 Td (counts must be read per candidate, not as volume.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- https://en.wikipedia.org/wiki/Torrance_Tests_of_Creative_Thinking) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Design consequence: the proof below counts candidates that are) Tj
+/F1 9 Tf 0 -14 Td (simultaneously cross-field, mechanism-named and) Tj
+/F1 9 Tf 0 -14 Td (constraint-respecting, plus distinct skeleton signatures -- not) Tj
+/F1 9 Tf 0 -14 Td (raw candidate volume.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Mechanism implemented) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (In `deep_mind.py`:) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- `_creativity\(\)`: novelty \(field distance from task fields;) Tj
+/F1 9 Tf 0 -14 Td (  same-field 0.15, glue 0.45, distant 1.0\) x groundedness) Tj
+/F1 9 Tf 0 -14 Td (  \(structure rank x evidence tier\) x constraint respect \(0 if an) Tj
+/F1 9 Tf 0 -14 Td (  endpoint is a forbidden means; wall-answering relation 1.0;) Tj
+/F1 9 Tf 0 -14 Td (  field prior 0.4\). Candidates rank by product; skeleton fatigue) Tj
+/F1 9 Tf 0 -14 Td (  divides the product of recently used source words so one arrow) Tj
+/F1 9 Tf 0 -14 Td (  cannot head every task.) Tj
+/F1 9 Tf 0 -14 Td (- Bisociation/recombination skeletons carry the compact) Tj
+/F1 9 Tf 0 -14 Td (  `creativity` scores and mechanism-shaped `mapping`; mechanism) Tj
+/F1 9 Tf 0 -14 Td (  text leads with its own arrow and names every stated wall.) Tj
+/F1 9 Tf 0 -14 Td (- `incubated_skeleton\(\)`: deferred candidates resurface as above.) Tj
+/F1 9 Tf 0 -14 Td (- Constraint extraction: access walls \(offline, blind, deaf,) Tj
+/F1 9 Tf 0 -14 Td (  wheelchair\), audience walls \(shy, quiet, introverted, anxious,) Tj
+/F1 9 Tf 0 -14 Td (  elderly\), coordinated negations whole \("without discounts and) Tj
+/F1 8 Tf 0 -22 Td (JagMind research - night-cycle-1-creativity.md - page 3/5) Tj
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 9 0 R >>
+endobj
+11 0 obj
+<< /Length 4085 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (  paid ads", "without buying new books"\), number-word durations) Tj
+/F1 9 Tf 0 -14 Td (  \("in thirty minutes a week", "in two weeks"\); new kinds) Tj
+/F1 9 Tf 0 -14 Td (  `access`/`audience` with their own relax/failure moves.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (In `task_engine.py`:) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (- Remote-association search: when the slate holds no cross-field) Tj
+/F1 9 Tf 0 -14 Td (  mechanism structure, search graph nodes in distant fields for) Tj
+/F1 9 Tf 0 -14 Td (  lived/corroborated mechanism arrows; found structure joins) Tj
+/F1 9 Tf 0 -14 Td (  skeleton material only, never slate relevance.) Tj
+/F1 9 Tf 0 -14 Td (- Incubation persistence: task counter, deferred pool \(capped,) Tj
+/F1 9 Tf 0 -14 Td (  deduped\), recent-source fatigue, all in store state.) Tj
+/F1 9 Tf 0 -14 Td (- Negated-means completeness: hyphenated "no-shows" is not a ban) Tj
+/F1 9 Tf 0 -14 Td (  on shows; "no repeat customers" is a lack, not a ban on) Tj
+/F1 9 Tf 0 -14 Td (  customers; transactional gerunds ban their object \("without) Tj
+/F1 9 Tf 0 -14 Td (  buying new books" -> books\); coordinated modifiers \("discounts) Tj
+/F1 9 Tf 0 -14 Td (  and paid ads" -> ads\).) Tj
+/F1 9 Tf 0 -14 Td (- False-done gate: a headline must name domain coverage, every) Tj
+/F1 9 Tf 0 -14 Td (  stated wall group, any stated quantity, and a mechanism \(typed) Tj
+/F1 9 Tf 0 -14 Td (  arrow or relation/outcome verb\). Gate failure first tries) Tj
+/F1 9 Tf 0 -14 Td (  repair -- recompose with exactly the missing wall phrases and) Tj
+/F1 9 Tf 0 -14 Td (  the best skeleton's arrow -- then abstains. A labelled) Tj
+/F1 9 Tf 0 -14 Td (  structural-prior relax text may not headline. A bisociation) Tj
+/F1 9 Tf 0 -14 Td (  skeleton naming arrow+walls+domain may headline as a labelled) Tj
+/F1 9 Tf 0 -14 Td (  hypothesis instead of abstaining beside held structure.) Tj
+/F1 9 Tf 0 -14 Td (- Calibration: done sits above the abstention cap only when) Tj
+/F1 9 Tf 0 -14 Td (  mechanism and walls are named; an unnamed done is capped below) Tj
+/F1 9 Tf 0 -14 Td (  an honest abstention. Known-word ratio counts lexicon words, so) Tj
+/F1 9 Tf 0 -14 Td (  ordinary domain vocabulary \(bakery, bread, waste\) no longer) Tj
+/F1 9 Tf 0 -14 Td (  reads as nonsense while fnord/blorp still fail.) Tj
+/F1 9 Tf 0 -14 Td (- Leakage guard: a foreign-event episode sharing two generic) Tj
+/F1 9 Tf 0 -14 Td (  domain words cannot headline without deep overlap \(>=3 domain) Tj
+/F1 9 Tf 0 -14 Td (  words or the task object\).) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F2 11 Tf 0 -14 Td (Proof \(same external ruler, before = main 55fe537, after = this branch\)) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Mind seeded with 20 generic lived episodes in distant fields) Tj
+/F1 9 Tf 0 -14 Td (\(rain/soil, fence/goats, practice/rhythm, ...\); none names a task) Tj
+/F1 9 Tf 0 -14 Td (domain. 12 unseen varied tasks run sequentially on one mind, then) Tj
+/F1 9 Tf 0 -14 Td (8 rubric probe types \(blind/offline physics, shy/quiet birthday,) Tj
+/F1 9 Tf 0 -14 Td (bakery, rate limiter, farm, tap, UPI offline, without-discounts) Tj
+/F1 9 Tf 0 -14 Td (channel\). Candidate = emitted idea skeleton. Cross-field = quoted) Tj
+/F1 9 Tf 0 -14 Td (source word whose field is not a task field; mechanism-named =) Tj
+/F1 9 Tf 0 -14 Td (relation word in candidate text with a non-prior structure source;) Tj
+/F1 9 Tf 0 -14 Td (constraint-respecting = names the wall and never positively) Tj
+/F1 9 Tf 0 -14 Td (proposes a forbidden means; false-done = done with no mechanism) Tj
+/F1 9 Tf 0 -14 Td (named in idea or skeletons.) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (| set | cand | cross | mech | constr | all3 | distinct sigs | false-done | done |) Tj
+/F1 9 Tf 0 -14 Td (|---|---|---|---|---|---|---|---|---|) Tj
+/F1 9 Tf 0 -14 Td (| 12 tasks before | 9 | 1 | 2 | 4 | 0 | 8/9 | 1 | 1/12 |) Tj
+/F1 9 Tf 0 -14 Td (| 12 tasks after | 37 | 27 | 29 | 27 | 17 | 19/37 | 0 | 12/12 |) Tj
+/F1 8 Tf 0 -22 Td (JagMind research - night-cycle-1-creativity.md - page 4/5) Tj
+ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 11 0 R >>
+endobj
+13 0 obj
+<< /Length 959 >>
+stream
+BT 48 792 Td
+/F1 9 Tf 0 -14 Td (| probes before | 2 | 0 | 0 | 2 | 0 | 2/2 | 0 | 0/8 |) Tj
+/F1 9 Tf 0 -14 Td (| probes after | 24 | 18 | 17 | 21 | 13 | 16/24 | 0 | 8/8 |) Tj
+/F1 9 Tf 0 -14 Td () Tj
+/F1 9 Tf 0 -14 Td (Honest limits: the seeded lived pool is small, so the same few) Tj
+/F1 9 Tf 0 -14 Td (arrows \(fence/opposite, practice/cause, rain/cause\) rotate across) Tj
+/F1 9 Tf 0 -14 Td (tasks despite fatigue -- distinct signatures 19/37 shows real but) Tj
+/F1 9 Tf 0 -14 Td (incomplete diversity; a richer lived corpus widens this. Headlines) Tj
+/F1 9 Tf 0 -14 Td (are labelled hypotheses at 0.42 when they rest on transferred) Tj
+/F1 9 Tf 0 -14 Td (structure, not lived fact. Constraint-respecting is 27/37, not) Tj
+/F1 9 Tf 0 -14 Td (37/37: inversion/relax skeletons under an abstention-free slate) Tj
+/F1 9 Tf 0 -14 Td (still sometimes name only their own wall.) Tj
+/F1 8 Tf 0 -22 Td (JagMind research - night-cycle-1-creativity.md - page 5/5) Tj
+ET
+endstream
+endobj
+14 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 13 0 R >>
+endobj
+xref
+0 15
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000142 00000 n 
+0000000210 00000 n 
+0000000283 00000 n 
+0000004111 00000 n 
+0000004247 00000 n 
+0000008218 00000 n 
+0000008354 00000 n 
+0000012157 00000 n 
+0000012294 00000 n 
+0000016432 00000 n 
+0000016570 00000 n 
+0000017581 00000 n 
+trailer
+<< /Size 15 /Root 1 0 R >>
+startxref
+17719
+%%EOF
