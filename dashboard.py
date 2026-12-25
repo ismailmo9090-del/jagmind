@@ -15,19 +15,20 @@ _TEMPLATE = r"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <style>
 :root{--ink:#1c2b33;--muted:#66757f;--navy:#173a5e;--deep:#0e2238;
 --cream:#faf7f0;--marigold:#d9930d;--line:rgba(23,58,94,.14);
---glass:rgba(255,255,255,.62);--glass-line:rgba(255,255,255,.75)}
+--glass:rgba(255,255,255,.5);--glass-line:rgba(255,255,255,.82);
+--glass-grad:linear-gradient(135deg,rgba(255,255,255,.58),rgba(255,255,255,.34) 46%,rgba(255,255,255,.46))}
 *{box-sizing:border-box}
 body{margin:0;color:var(--ink);
 font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
 -webkit-font-smoothing:antialiased;
 background:
- radial-gradient(900px 520px at 12% -8%,rgba(217,147,13,.13),transparent 60%),
- radial-gradient(1000px 620px at 92% 0%,rgba(23,58,94,.13),transparent 62%),
- radial-gradient(760px 520px at 55% 112%,rgba(47,111,78,.10),transparent 60%),
+ radial-gradient(900px 520px at 12% -8%,rgba(217,147,13,.19),transparent 60%),
+ radial-gradient(1000px 620px at 92% 0%,rgba(23,58,94,.18),transparent 62%),
+ radial-gradient(760px 520px at 55% 112%,rgba(47,111,78,.15),transparent 60%),
  linear-gradient(180deg,#f8f5ee,#f3efe6)}
 header{display:flex;align-items:center;gap:14px;padding:15px 28px;
-position:sticky;top:0;z-index:20;background:rgba(250,247,240,.72);
-backdrop-filter:blur(14px) saturate(1.25);-webkit-backdrop-filter:blur(14px) saturate(1.25);
+position:sticky;top:0;z-index:20;background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(250,247,240,.42));
+backdrop-filter:blur(18px) saturate(1.45);-webkit-backdrop-filter:blur(18px) saturate(1.45);
 border-bottom:1px solid var(--line)}
 .logo{width:41px;height:41px;border-radius:12px;display:grid;place-items:center;
 background:linear-gradient(145deg,#1d4a78,#102c47);font-weight:700;color:#f7ead2;
@@ -44,19 +45,19 @@ box-shadow:0 0 0 4px rgba(47,158,95,.16);animation:pulse 2.6s ease-in-out infini
 50%{box-shadow:0 0 0 7px rgba(47,158,95,.05)}}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));
 gap:14px;padding:22px 28px 0;max-width:1460px;margin:0 auto}
-.stat{background:var(--glass);border:1px solid var(--glass-line);border-radius:18px;
-padding:16px 18px;box-shadow:0 10px 28px rgba(28,43,51,.08),inset 0 1px 0 rgba(255,255,255,.8);
-backdrop-filter:blur(14px) saturate(1.3);-webkit-backdrop-filter:blur(14px) saturate(1.3)}
+.stat{background:var(--glass-grad);border:1px solid var(--glass-line);border-radius:18px;
+padding:16px 18px;box-shadow:0 10px 28px rgba(28,43,51,.09),inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(255,255,255,.35);
+backdrop-filter:blur(18px) saturate(1.45);-webkit-backdrop-filter:blur(18px) saturate(1.45)}
 .stat b{font-size:27px;display:block;font-weight:730;letter-spacing:-.02em;color:var(--deep)}
 .stat span{color:var(--muted);font-size:13px}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 392px;gap:16px;
 padding:16px 28px 30px;max-width:1460px;margin:0 auto}
 @media(max-width:1050px){.layout{grid-template-columns:1fr;padding:14px 14px 24px}
 .stats{padding:16px 14px 0}header{padding:13px 16px}}
-.panel{background:var(--glass);border:1px solid var(--glass-line);border-radius:18px;
+.panel{background:var(--glass-grad);border:1px solid var(--glass-line);border-radius:18px;
 padding:20px 22px;margin-bottom:16px;
-box-shadow:0 12px 32px rgba(28,43,51,.08),inset 0 1px 0 rgba(255,255,255,.8);
-backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3)}
+box-shadow:0 12px 32px rgba(28,43,51,.09),inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(255,255,255,.35);
+backdrop-filter:blur(18px) saturate(1.45);-webkit-backdrop-filter:blur(18px) saturate(1.45)}
 .panel h2{font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;
 color:var(--muted);margin:0 0 14px;font-weight:650}
 #scene{width:100%;height:650px;border-radius:16px;overflow:hidden;position:relative;
@@ -77,15 +78,18 @@ box-shadow:0 8px 24px rgba(0,0,0,.25)}
 #scenecontrols button{margin:0;padding:6px 11px;font-size:12.5px;border-radius:9px;
 background:rgba(255,255,255,.12);color:#eef3f8;border:1px solid rgba(255,255,255,.18)}
 #scenecontrols button:hover{background:rgba(255,255,255,.22)}
-#legendbar{left:12px;bottom:12px;flex-wrap:wrap;max-width:min(560px,86%)}
+#legendbar{left:12px;top:58px;flex-wrap:wrap;max-width:min(500px,58%)}
 #legendbar i{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:5px;
 box-shadow:inset -2px -2px 3px rgba(0,0,0,.35),inset 1px 1px 2px rgba(255,255,255,.55)}
 #taskbar{left:50%;transform:translateX(-50%);bottom:12px;width:min(680px,94%);
 padding:7px}
-#taskbar input{flex:1;width:auto;background:rgba(255,255,255,.92);border:0}
+#taskbar input{flex:1;min-width:0;width:auto;background:rgba(255,255,255,.92);border:0}
 #taskbar button{margin:0;background:var(--marigold);color:#241703;white-space:nowrap}
 #taskbar button:hover{background:#c07f08}
-@media(max-width:900px){#legendbar{display:none}#taskbar{bottom:10px}}
+@media(max-width:900px){#taskbar{bottom:10px}
+#legendbar{top:86px;left:10px;max-width:calc(100% - 20px);font-size:11.5px;padding:6px 9px;gap:6px}
+#scenecount{max-width:46%;font-size:11.5px}
+#scenecontrols button{padding:5px 8px;font-size:11.5px}}
 #tooltip{position:absolute;pointer-events:none;z-index:6;display:none;
 background:rgba(250,247,240,.94);border:1px solid var(--line);border-radius:11px;
 padding:8px 12px;font-size:13px;color:var(--ink);
@@ -203,6 +207,8 @@ function fieldColor(f){if(FIELD_COLORS[f])return FIELD_COLORS[f];
  let h=0;for(const c of String(f))h=(h*31+c.charCodeAt(0))>>>0;
  return FALLBACK[h%FALLBACK.length];}
 const fmt=ts=>ts?new Date(ts*1000).toLocaleString():'never';
+const num=(v,d=2)=>(typeof v==='number'&&isFinite(v))?v.toFixed(d):esc(v??'—');
+const pct=v=>(typeof v==='number'&&isFinite(v))?Math.round((Math.abs(v)<=1.5?v*100:v))+'%':'—';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 '>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const OWNER_KEY=(()=>{try{const q=new URLSearchParams(location.search).get('key');
@@ -220,9 +226,10 @@ const ofetch=(u,opts={})=>fetch(u,{...opts,headers:{...(opts.headers||{}),...(OW
    to the whole mind. */
 const box=document.getElementById('scene'),tip=document.getElementById('tooltip');
 const scene=new THREE.Scene();
-scene.fog=new THREE.FogExp2(0x0e2238,0.00011);
+scene.background=new THREE.Color(0x0b1e33);
+scene.fog=new THREE.FogExp2(0x0b1e33,0.00011);
 const camera=new THREE.PerspectiveCamera(56,1,0.5,9000);
-const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
 let pixelCap=Math.min(devicePixelRatio||1,1.75);
 renderer.setPixelRatio(pixelCap);
 box.appendChild(renderer.domElement);
@@ -413,7 +420,7 @@ function applyCam(){
  camera.far=Math.max(9000,cam.dist*8);
  camera.updateProjectionMatrix();
 }
-function flyTo(worldPos,dist,ms=1100){
+function flyTo(worldPos,dist,ms=1100){hideTip();
  fly={t0:performance.now(),ms,
   fromT:cam.target.clone(),toT:worldPos.clone(),
   fromD:cam.dist,toD:dist};
@@ -421,7 +428,7 @@ function flyTo(worldPos,dist,ms=1100){
 }
 function worldPos(i){return new THREE.Vector3(pos[i*3],pos[i*3+1],pos[i*3+2])
  .applyMatrix4(group.matrixWorld);}
-function resetView(){selectedIdx=-1;showLinks(-1);refreshLabels();
+function resetView(){selectedIdx=-1;showLinks(-1);refreshLabels();hideTip();
  flyTo(new THREE.Vector3(),920);}
 function toggleRotate(){autoTurn=!autoTurn;
  document.getElementById('rotbtn').textContent=
@@ -476,13 +483,16 @@ function selectWord(idx,flyDist){
 }
 
 /* pointer controls: rotate / pan / pinch / wheel zoom */
-const pointers=new Map();let dragMoved=0,pinchD=0,hoverEv=null,hoverAt=0;
 const cvs=renderer.domElement;
+const pointers=new Map();let dragMoved=0,pinchD=0,hoverEv=null,hoverAt=0,hoverIdx=-1;
+function hideTip(){hoverEv=null;hoverIdx=-1;tip.style.display='none';box.style.cursor='grab';}
+box.addEventListener('pointermove',e=>{if(e.target!==cvs)hideTip();});
+box.addEventListener('pointerleave',hideTip);
 cvs.addEventListener('pointerdown',e=>{
  cvs.setPointerCapture(e.pointerId);
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,
   pan:e.shiftKey||e.button===2||e.button===1});
- dragMoved=0;lastTouch=performance.now();fly=null;
+ dragMoved=0;lastTouch=performance.now();fly=null;hideTip();
  if(pointers.size===2){const p=[...pointers.values()];
   pinchD=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);}
 });
@@ -521,23 +531,28 @@ cvs.addEventListener('contextmenu',e=>e.preventDefault());
 cvs.addEventListener('dblclick',e=>{const idx=pick(e);
  if(idx>=0)selectWord(idx,16);});
 function clampDist(d){return Math.min(6000,Math.max(3,d));}
-box.addEventListener('wheel',e=>{e.preventDefault();
+box.addEventListener('wheel',e=>{e.preventDefault();hideTip();
  cam.dist=clampDist(cam.dist*Math.exp(e.deltaY*0.00135));
  lastTouch=performance.now();fly=null;},{passive:false});
 
 function hover(){
- if(!hoverEv||pointers.size)return;
+ if(!hoverEv||pointers.size||fly){if(tip.style.display!=='none')hideTip();return;}
  const now=performance.now();if(now-hoverAt<70)return;hoverAt=now;
+ /* re-pick every tick: auto-rotation moves spheres under a still
+    pointer, so a cached word would go stale/mismatched */
  const idx=pick(hoverEv);
  if(idx>=0){
   const r=box.getBoundingClientRect();
+  if(idx!==hoverIdx){hoverIdx=idx;
+   tip.innerHTML=`<b>${esc(names[idx])}</b> · ${esc(fields[fieldIdx[idx]])}<br>`+
+    `${degree[idx]} links · lived ${lived[idx]}× · used ${visits[idx]}×`;}
   tip.style.display='block';
-  tip.style.left=(hoverEv.clientX-r.left+14)+'px';
-  tip.style.top=(hoverEv.clientY-r.top+12)+'px';
-  tip.innerHTML=`<b>${esc(names[idx])}</b> · ${esc(fields[fieldIdx[idx]])}<br>`+
-   `${degree[idx]} links · lived ${lived[idx]}× · used ${visits[idx]}×`;
+  tip.style.left=Math.max(6,Math.min(hoverEv.clientX-r.left+14,
+   r.width-tip.offsetWidth-6))+'px';
+  tip.style.top=Math.max(6,Math.min(hoverEv.clientY-r.top+12,
+   r.height-tip.offsetHeight-6))+'px';
   box.style.cursor='pointer';
- }else{tip.style.display='none';box.style.cursor='grab';}
+ }else{hoverIdx=-1;tip.style.display='none';box.style.cursor='grab';}
 }
 
 /* activation wave: a task lights the mind hop by hop */
@@ -690,6 +705,14 @@ function animate(){
  if(autoTurn&&!pointers.size&&now-lastTouch>6000)group.rotation.y+=0.00085;
  group.scale.setScalar(1+Math.sin(now/2400)*0.007); /* breathing */
  applyCam();hover();stepWave(now);
+ /* fog scaled to zoom: far cloud fades into the deep backdrop
+    when inside the mind instead of washing pale; whole-mind
+    view keeps the original gentle depth cueing */
+ const fogT=Math.min(0.008,Math.max(0.000035,0.1/cam.dist));
+ scene.fog.density+=(fogT-scene.fog.density)*0.08;
+ if(edgeObj){const cap=degradeStep>=2?0.07:0.15;
+  const eT=Math.min(cap,cam.dist<120?0.055:cam.dist<420?0.1:0.15);
+  edgeObj.material.opacity+=(eT-edgeObj.material.opacity)*0.08;}
  const labelScale=Math.max(9,cam.dist*0.052);
  for(const sp of labelPool)if(sp.visible)
   sp.scale.set(labelScale,labelScale/4,1);
@@ -746,7 +769,7 @@ async function inspect(name){
   `</div><div style="margin-top:10px"><b>Thoughts with this word</b>`+
   (d.recent_thoughts_with_it.map(t=>
    `<div class="item"><span class="src">${esc(t.kind)}</span>${esc(t.text)}
-    <div class="meta">${fmt(t.ts)} · score ${t.score}</div></div>`).join('')
+    <div class="meta">${fmt(t.ts)} · score ${num(t.score)}</div></div>`).join('')
    ||'<div class="meta">none yet</div>')+'</div>';
 }
 function searchWord(){
@@ -778,7 +801,7 @@ async function refresh(){
  const latest=s.recent_thoughts[0];
  document.getElementById('now').innerHTML=latest?
   `<div class="chain">${esc(latest.chain.length?latest.chain.join(' → '):latest.text)}</div>
-   <div class="meta">${esc(latest.kind)} · judge score ${latest.score} · ${fmt(latest.ts)}</div>`
+   <div class="meta">${esc(latest.kind)} · judge score ${num(latest.score)} · ${fmt(latest.ts)}</div>`
   :'waking up…';
  document.getElementById('livetext').textContent=
   'awake · '+(s.activity||(s.current_activity?s.current_activity.activity:'thinking'))+
@@ -792,13 +815,13 @@ async function refresh(){
   `<div class="meta">Top need: ${esc((s.homeostasis||{}).top_need||'')}</div>`;
  document.getElementById('recent').innerHTML=s.recent_thoughts.map(t=>
   `<div class="item"><span class="src">${esc(t.kind)}</span>${esc(t.text)}
-   <div class="meta">score ${t.score} · ${fmt(t.ts)}</div></div>`).join('');
+   <div class="meta">score ${num(t.score)} · ${fmt(t.ts)}</div></div>`).join('');
  const dv=s.sentence_dive;const ws=s.workspace||{};
  document.getElementById('dive').innerHTML=(dv&&dv.chain&&dv.chain.length)?
   dv.chain.map(n=>`<div class="item" style="margin-left:${n.depth*18}px">${esc(n.sentence)}
     <div class="meta">depth ${n.depth}${n.focus?' · dived into “'+esc(n.focus)+'”':''}</div></div>`).join('')
   +`<div class="meta">${dv.sentences_thought} sentences thought · max depth ${dv.max_depth} · ${dv.backtracks} backtracks</div>`
-  :(ws.slots&&ws.slots.length?ws.slots.map(x=>`<div class="item"><span class="src">${esc(x.name)}</span>need ${esc(x.need)} · salience ${x.salience}<div class="meta">prediction error ${x.prediction_error} · novelty ${x.novelty}</div></div>`).join(''):'<div class="meta">Waking up…</div>');
+  :(ws.slots&&ws.slots.length?ws.slots.map(x=>`<div class="item"><span class="src">${esc(x.name)}</span>need ${esc(x.need)} · salience ${pct(x.salience)}<div class="meta">prediction error ${pct(x.prediction_error)} · novelty ${pct(x.novelty)}</div></div>`).join(''):'<div class="meta">Waking up…</div>');
  const pr=await (await ofetch('/processes')).json();
  document.getElementById('processes').innerHTML=
   Object.entries(pr.processes).map(([k,v])=>
@@ -821,7 +844,7 @@ async function act(url,method='GET'){
    (r.items||[]).join(' · ')||JSON.stringify(r)))+'</div>'+
   '<div class="meta">'+esc(r.why||r.thought||'')+
   (r.feasibility?' · feasibility: '+esc(r.feasibility.label)+' — '+esc(r.feasibility.why):'')+
-  (r.logic?' · logic confidence '+r.logic.confidence:'')+'</div>';
+  (r.logic?' · logic confidence '+pct(r.logic.confidence):'')+'</div>';
  refresh().catch(()=>{});
 }
 document.addEventListener('click',e=>{
