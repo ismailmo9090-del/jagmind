@@ -386,7 +386,16 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
     # even when its domain words are task words (excluded from lit),
     # so grounded business memory may fill; an exam task's fields do
     # not include business, so shop stays contamination there.
-    lit_fields = {field_of.get(w, "general") for _, w in lit} \
+    # Only strongly lit words anoint their field. Every lit word
+    # counted before, however faint: a stray "exam" at activation
+    # 0.03 on a live tea-shop task made education a "lit field",
+    # boosting question/learn/exam (+0.45, and sparing them the
+    # off-field -0.25) onto the slate ahead of lived welcome/
+    # garden/melody. A faint word may earn its own slot by
+    # relevance/companion/bridge below; it does not bless its
+    # whole field. 0.2 is the main lit pass floor.
+    lit_fields = {field_of.get(w, "general")
+                  for a, w in lit if a >= 0.2} \
         | set(task_fields or ())
     # Bridge map: a grounded word tied by a structure relation
     # to a task/lit word is distant WITH a path -- exactly the
@@ -576,6 +585,7 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         return ("lived" if (n.get("lived_support") or 0) >= 2
                 else "padding")
     seed_fill_taken = [0]
+    distant_fields = set()
     for grounded_only, relevant_only, seed_mode in (
             (True, True, "cap"), (True, False, "distant"),
             (True, True, "all"), (True, False, "all"),
@@ -650,6 +660,16 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                     and not bridge.get(n["name"]):
                 continue  # zero-activation frequency, not a path;
                 # a structure bridge IS a path, act or not
+            if seed_mode == "distant" \
+                    and f not in (task_fields or ()) \
+                    and f in distant_fields:
+                continue  # distant fill is bisociation breadth:
+                # one representative per foreign field. A second
+                # faint word from the same foreign field is that
+                # domain restating itself (education stacking
+                # exam/question/learn on a tea-shop slate); it
+                # may still enter later passes if the slate is
+                # genuinely short.
             # Honest fill strength/why: flat 0.18 "no path yet"
             # made generic seed padding indistinguishable from
             # bridged/faintly-lit memory, and skeleton ranking
@@ -681,9 +701,11 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                 _why = (f"grounded {f} memory; distant on "
                         f"purpose, no path yet")
                 _strength = 0.12
-            if add(n["name"], f, _strength, _why) \
-                    and seed_mode == "cap" and _kind:
+            _added = add(n["name"], f, _strength, _why)
+            if _added and seed_mode == "cap" and _kind:
                 seed_fill_taken[0] += 1
+            if _added and seed_mode == "distant":
+                distant_fields.add(f)
             if len(out) >= target:
                 return out
     # Last resort: weak/faint lit candidates fill the tail only

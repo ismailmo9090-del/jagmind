@@ -2134,4 +2134,43 @@ _pad_in = [w for w in _t_words
 assert _t_words.index("trust") < _t_words.index(_pad_in[2]), \
     _slate_t
 print("lived seed not padding OK:", _t_words)
+# A faint stray must not anoint its whole field: "exam" at
+# activation 0.03 on a live tea-shop task made education a
+# "lit field", boosting question/learn/exam onto the slate
+# (3/8 education) ahead of lived distant memory. Only strongly
+# lit words (>=0.2) bless a field, and distant fill takes one
+# representative per foreign field.
+def _fnode(w, f, lived=4, visits=10, support=None):
+    return {"name": w, "field": f,
+            "support": support or max(lived, 2),
+            "visits": visits, "connections": 3, "novelty": 0.3,
+            "lived_support": lived, "source": "lived"}
+_slate_faint = _dm.build_associations(
+    [(0.9, "road"), (0.74, "market"), (0.03, "exam")],
+    [_fnode("trust", "feelings", 6, 74),
+     _fnode("people", "life", 11, 60),
+     _fnode("food", "life", 5, 40),
+     _fnode("garden", "nature", 3, 5),
+     _fnode("melody", "art", 3, 5),
+     _fnode("question", "education", 0, 22, 2),
+     _fnode("learn", "education", 6, 30),
+     _fnode("exam", "education", 8, 30),
+     _fnode("classroom", "education", 5, 5),
+     _fnode("dream", "mind", 0, 20, 2),
+     _fnode("safety", "life", 0, 20, 2),
+     _fnode("calm", "feelings", 2, 20)],
+    {"road": "business", "market": "business",
+     "exam": "education"}, {}, {}, {}, target=8,
+    grounded_of={"road": True, "market": True, "exam": True},
+    task_fields={"business"},
+    act={"road": 0.9, "market": 0.74, "exam": 0.03,
+         "garden": 0.05, "melody": 0.04, "classroom": 0.05},
+    exclude={"shop", "tea", "customers"})
+_faint_words = [a["word"] for a in _slate_faint]
+assert "trust" in _faint_words, _slate_faint
+assert sum(a["field"] == "education"
+           for a in _slate_faint) <= 1, _slate_faint
+assert "question" not in _faint_words, _slate_faint
+assert "learn" not in _faint_words, _slate_faint
+print("faint stray field gate OK:", _faint_words)
 print("ALL OK")
