@@ -596,10 +596,19 @@ class Mind:
             # per-slot prediction error, not the global level
             # copied into every slot: half the mind-wide recent
             # surprise, half how uncertain the predictor is
-            # about this bid's own need (learned transitions
-            # out of the need word). Slots genuinely differ.
-            _pe=round(.5*self.surprise_level
-                      +.5*self.predictor.uncertainty(need),4)
+            # about continuing what this activity last thought
+            # (its most recent chain in metrics; need word
+            # before it has thought anything). Slots differ
+            # because their last thoughts differ.
+            _chain=next((x.get("chain") for x in
+                         reversed(self.metrics)
+                         if x.get("activity")==a
+                         and x.get("chain")),None)
+            _unc=(sum(self.predictor.uncertainty(w)
+                      for w in _chain)/len(_chain)
+                  if _chain else
+                  self.predictor.uncertainty(need))
+            _pe=round(.5*self.surprise_level+.5*_unc,4)
             b={"name":a,"need":need,
                "prediction_error":_pe,
                "prediction_error_global":round(

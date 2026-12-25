@@ -4643,6 +4643,7 @@ print("feelings naming OK:", _hexpr)
 _bm2 = Mind(Store(tempfile.mktemp(suffix=".db"))); _bm2.offline = True
 for _ in range(20):
     _bm2.predictor.learn_sequence(["care", "people"], weight=1.0)
+_bm2.metrics.append({"activity": "social", "chain": ["care"]})
 _bids = _bm2._bids([])
 _pes = {b["need"]: b["prediction_error"] for b in _bids}
 assert len(set(_pes.values())) > 1, _pes
