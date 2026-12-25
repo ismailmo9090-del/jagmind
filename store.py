@@ -853,13 +853,21 @@ class Store:
             # episodes: trigram FTS was slower for common terms
             # (row materialisation dominates), so no FTS table.
             where = " OR ".join("text LIKE ?" for _ in safe)
-            overlap_sql = " + ".join(
-                "(text LIKE ?)" for _ in safe)
-            rows = self.db.execute(
-                f"SELECT * FROM episodes WHERE {where} "
-                f"ORDER BY ({overlap_sql}) DESC, id DESC "
-                "LIMIT 1000",
-                [f"%{t}%" for t in safe] * 2).fetchall()
+            if len(safe) == 1:
+                # single term: overlap is constant, recency order
+                # lets SQLite stop at the cap
+                rows = self.db.execute(
+                    f"SELECT * FROM episodes WHERE {where} "
+                    "ORDER BY id DESC LIMIT 1000",
+                    [f"%{safe[0]}%"]).fetchall()
+            else:
+                overlap_sql = " + ".join(
+                    "(text LIKE ?)" for _ in safe)
+                rows = self.db.execute(
+                    f"SELECT * FROM episodes WHERE {where} "
+                    f"ORDER BY ({overlap_sql}) DESC, id DESC "
+                    "LIMIT 1000",
+                    [f"%{t}%" for t in safe] * 2).fetchall()
         else:
             rows = self.db.execute(
                 "SELECT * FROM episodes ORDER BY id DESC "
@@ -895,19 +903,22 @@ class Store:
             score = (overlap * (0.35 + 0.65 * recency)
                      * (0.7 + 0.6 * emotion_match)
                      * (0.7 + 0.6 * workspace_match))
-            hits.append({**dict(r),
-                         "words": json.loads(r["words"] or "[]"),
-                         "matched_terms": matched,
-                         "recall_score": round(score, 4),
-                         "score_parts": {
-                             "overlap": overlap,
-                             "recency": round(recency, 4),
-                             "emotion_match": emotion_match,
-                             "workspace_match":
-                                 round(workspace_match, 4)}})
-        hits.sort(key=lambda h: (-h["recall_score"],
-                                 -(h["ts"] or 0)))
-        out = hits[:limit]
+            hits.append((round(score, 4), r["ts"] or 0, r,
+                         matched, overlap, recency,
+                         emotion_match, workspace_match))
+        hits.sort(key=lambda h: (-h[0], -h[1]))
+        out = [{**dict(r),
+                "words": json.loads(r["words"] or "[]"),
+                "matched_terms": matched,
+                "recall_score": score,
+                "score_parts": {
+                    "overlap": overlap,
+                    "recency": round(recency, 4),
+                    "emotion_match": emotion_match,
+                    "workspace_match": round(workspace_match, 4)}}
+               for (score, _ts, r, matched, overlap, recency,
+                    emotion_match, workspace_match)
+               in hits[:limit]]
         if len(cached) > 128:
             cached.clear()
         cached[cache_key] = (time.time(), [dict(h) for h in out])
