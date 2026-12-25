@@ -213,7 +213,7 @@ def think_task_fast(mind, agent, task, gateway=None):
     # Content words only: request verbs ("help/get/make") co-occur
     # with everything ever asked, so help->scared lit fear for a
     # farm task. Graph spreading already seeds content-only.
-    sem={}; sem_from={}; sem_sources={}
+    sem={}; sem_from={}
     for w in words:
         # framing words do not seed semantic search at all:
         # budget's PPMI neighbours ARE the shop domain.
@@ -222,8 +222,6 @@ def think_task_fast(mind, agent, task, gateway=None):
         for nb in _timed(lambda w=w: store.semantic_neighbours(w,8),3,[]) or []:
             if not is_concept(nb["name"]) or nb["name"] in framing:
                 continue
-            sem_sources.setdefault(nb["name"],set()).add(
-                seed_roots.get(w,w))
             weighted=nb["similarity"]*seed_weight(w)
             if weighted>sem.get(nb["name"],0):
                 sem[nb["name"]]=weighted; sem_from[nb["name"]]=w
@@ -247,20 +245,18 @@ def think_task_fast(mind, agent, task, gateway=None):
         # innate seed vocabulary is earned remoteness and keeps
         # full weight; the single-seed off-field leaf is damped
         # exactly as off-field book spread is (x0.4).
+        # Semantic-list overlap is NOT convergence: task words
+        # share contexts, so one underlying link (tea-bubble)
+        # can put bubble in several seeds' neighbour lists.
+        # Only structural convergence (graph links to >=2 seeds,
+        # companion repetition) exempts an off-field word.
         coherence=1.0
         if task_fields and f not in task_fields \
                 and name not in SEED_WORDS \
-                and len(sem_sources.get(name,()))<2 \
                 and len(seed_links.get(name,()))<2:
             coherence=0.4
         act[name]=act.get(name,0)+sim*1.4*field_weight(f) \
             *_math.sqrt(specificity(name))*coherence
-        # Semantic convergence counts toward multi-seed
-        # coherence downstream (weak/multi_seed), same as graph
-        # convergence: a word two task words both mean-close to
-        # is this task's sense, whichever channel found it.
-        seed_links.setdefault(name,set()).update(
-            sem_sources.get(name,()))
     try:
         for name, g in store.word_grounding(list(act)).items():
             # A "general" placeholder (word absent from the cached
