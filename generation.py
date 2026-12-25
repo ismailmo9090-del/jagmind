@@ -621,25 +621,95 @@ FORM_BY_METHOD = {"recall": "cause", "social": "warning",
                   "walk": "question", "wander": "question"}
 
 
+_CAUSAL_MARKERS = frozenset(
+    "because therefore thus hence consequently".split())
+
+
+def _gist_is_causal(gist):
+    """An episode that itself states a consequence ('rain
+    helps crops because water reaches fields') is cause
+    evidence; a bare co-occurrence memory is not."""
+    toks = set(re.findall(r"[a-z]+", str(gist or "").lower()))
+    return bool(toks & _CAUSAL_MARKERS) or " so " in \
+        f" {str(gist or '').lower()} "
+
+
+def evidence_form(facts, path, directed=(), method=None,
+                  need=None):
+    """Form from the evidence type actually gathered, not
+    from the method label or a quota: a directed intervention
+    or a causal typed arrow is a cause claim; an opposition
+    arrow is a warning; a similarity arrow or a grounded
+    field crossing is an analogy; no route at all is a
+    question (the gap is the evidence); a firm all-lived
+    route under seek is a plan to use/test it, not a
+    manufactured question. Returns None when the evidence
+    is neutral and the method/need default should stand."""
+    if directed:
+        return "cause"
+    rels = {r.get("rel") for r in (facts or {}).get(
+        "relations") or []}
+    if rels & {"opposite", "blocked-by"}:
+        return "warning"
+    if rels & {"cause", "requires", "entails",
+               "causes-desire"}:
+        return "cause"
+    if rels & {"similar", "isa", "kind"}:
+        return "analogy"
+    facts = facts or {}
+    weakest = facts.get("weakest")
+    weak_w = weakest[2] if weakest else 0.0
+    if not path:
+        if method in ("walk", "wander", "incubation") \
+                and need in ("seek", "grief", None):
+            return "question"
+        return None
+    if facts.get("crossings") and facts.get("lived_frac", 0) > 0 \
+            and need in ("seek", "play", "care"):
+        return "analogy"
+    if weakest and weak_w < 0.05 \
+            and need in ("safety", "rage"):
+        return "warning"
+    if need == "seek" and facts.get("lived_frac", 0) >= 0.99 \
+            and weak_w >= 0.85 and len(path) >= 3:
+        return "plan"
+    return None
+
+
 def predicted_form(cand, need=None):
     """The form thought() will actually emit for a candidate,
-    as far as selection can know before composing: walk form
-    follows the need, recall under seek sometimes asks, social
-    warns only on low trust, and an inversion without grounded
-    failure evidence honestly downgrades to a question. Form
-    fatigue scored on the method label alone (walk=question,
-    inversion=warning) fatigued the wrong forms and let the
-    real question share run to four fifths of all thoughts."""
-    method = (cand or {}).get("method") or (cand or {}).get("kind")
+    as far as selection can know before composing: evidence
+    the candidate already carries (directed edges, typed
+    relations, a causal episode gist, grounded failure)
+    drives the form the same way thought() lets gathered
+    evidence drive it; method/need is only the neutral
+    default. Form fatigue scored on the method label alone
+    (walk=question, inversion=warning) fatigued the wrong
+    forms and let the real question share run away."""
+    cand = cand or {}
+    method = cand.get("method") or cand.get("kind")
+    if cand.get("directed_edges"):
+        return "cause"
+    rels = {r.get("rel") for r in cand.get("relations") or []
+            if isinstance(r, dict)}
+    if rels & {"opposite", "blocked-by"}:
+        return "warning"
+    if rels & {"cause", "requires", "entails", "causes-desire"}:
+        return "cause"
+    if rels & {"similar", "isa", "kind"}:
+        return "analogy"
     if method in ("walk", "incubation", "wander"):
         return {"seek": "question", "safety": "warning",
                 "play": "analogy", "care": "analogy",
                 "calm": "plan", "rage": "warning",
                 "grief": "question"}.get(need, "question")
     if method == "recall":
-        if need == "seek" and hash(
-                tuple((cand or {}).get("chain") or [])) % 2:
-            return "question"
+        if need == "seek":
+            ep = cand.get("episode") or {}
+            gist = statement_gist(ep.get("text"),
+                                  ep.get("source"))
+            return "cause" if _gist_is_causal(gist) \
+                else "question"
         return "cause"
     if method == "social":
         trust = ((cand or {}).get("person") or {}).get("trust", 0.5)
@@ -2886,6 +2956,15 @@ class Generator:
                              f"{mid}"))
             return (-1, max(gaps, key=lambda g: g[0])[1], True)
         if form == "warning":
+            _or = ctx.get("opposition_relation")
+            if _or:
+                _verb = self._REL_VERB.get(_or.get("rel"),
+                                           "opposes")
+                return (-1,
+                        f"{_or['a']} {agree(_or['a'], _verb)} "
+                        f"{_or['b']}, so pressing {a} toward "
+                        f"{b} pushes against that arrow",
+                        False)
             if not path and not ctx.get("failure_label") \
                     and not ctx.get("person"):
                 return (-1,
@@ -3165,6 +3244,15 @@ class Generator:
                     f"by doing, at weight "
                     f"{float(d.get('weight') or 0):.2f}, not "
                     f"by keeping company", False)
+        _cr = ctx.get("causal_relation")
+        if _cr:
+            _verb = self._REL_VERB.get(_cr.get("rel"),
+                                       "causes")
+            return (1,
+                    f"{_cr['a']} {agree(_cr['a'], _verb)} "
+                    f"{_cr['b']}, and that arrow is the "
+                    f"claim the {a}--{b} route rests on",
+                    False)
         other = ctx.get("episode_other")
         if other:
             tag = ctx.get("feeling_tag")
@@ -4106,16 +4194,18 @@ class Generator:
                     if not self._is_name_word(d.get("a"), _allow)
                     and not self._is_name_word(d.get("b"), _allow)]
         form = FORM_BY_METHOD.get(method, "question")
-        if method in ("walk", "incubation"):
+        if method in ("walk", "incubation", "wander"):
             form = {"seek": "question", "safety": "warning",
                     "play": "analogy", "care": "analogy",
                     "calm": "plan", "rage": "warning",
                     "grief": "question"}.get(need, "question")
         if need == "safety" and method == "blend":
             form = "warning"
-        if need == "seek" and method == "recall" \
-                and hash(tuple(chain)) % 2:
-            form = "question"
+        if need == "seek" and method == "recall":
+            _ep0 = cand.get("episode") or {}
+            form = "cause" if _gist_is_causal(statement_gist(
+                _ep0.get("text"), _ep0.get("source"))) \
+                else "question"
         evidence = self._evidence_for(cand, a, b, path)
         connection = [a, b]
         ctx = {"chain": chain, "path": path, "a": a, "b": b,
@@ -4336,6 +4426,40 @@ class Generator:
             else:
                 form = "question"
                 ctx["form"] = form
+        # evidence drives form: a directed/causal arrow, an
+        # opposition, a similarity/crossing or a bare gap
+        # outranks the method/need default gathered above.
+        # Social (person trust) and grounded-failure inversion
+        # already carry their own evidence form and keep it.
+        if method != "social" and not (
+                method == "inversion"
+                and ctx.get("failure_label")):
+            _ef = evidence_form(facts, path, directed,
+                                method, need)
+            if _ef and _ef != form:
+                form = _ef
+                ctx["form"] = form
+            for _r in facts.get("relations") or []:
+                if form == "cause" and _r.get("rel") in (
+                        "cause", "requires", "entails",
+                        "causes-desire"):
+                    ctx.setdefault("causal_relation", _r)
+                if form == "warning" and _r.get("rel") in (
+                        "opposite", "blocked-by"):
+                    ctx.setdefault("opposition_relation", _r)
+            if directed and form == "cause" \
+                    and not ctx.get("directed"):
+                d = directed[0]
+                ctx["directed"] = d
+                connection = [d["a"], d["b"]]
+                evidence = (f"[lived intervention edge] "
+                            f"{d['a']} => {d['b']} (weight "
+                            f"{d.get('weight')}, deliberate "
+                            f"action before outcome)")
+                ctx["extra_atoms"].append((
+                    0.99, 1,
+                    f"doing {d['a']} deliberately came "
+                    f"before {d['b']} followed"))
         # faithfulness: the allowed vocabulary is this
         # thought's own evidence -- chain/path and their
         # fields, relation/directed endpoints, the quoted
