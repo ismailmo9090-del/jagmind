@@ -71,7 +71,7 @@ class Mind:
         self._recent_meta=[]
         self._recent_angles=[]
         try:
-            for t in reversed(store.recent_thoughts(40)):
+            for t in reversed(store.recent_thoughts(120)):
                 self._remember_thought(
                     {"text":t.get("text",""),"chain":t.get("chain") or [],
                      "form":None,"connection":(t.get("chain") or [])[:1]
@@ -146,7 +146,7 @@ class Mind:
         cset=set(chain)
         conn={str(c).lower() for c in thought.get("connection") or []}
         worst=0.0
-        for i,m in enumerate(reversed(self._recent_meta[-80:])):
+        for i,m in enumerate(reversed(self._recent_meta[-120:])):
             jac=0.0
             if tokens and m["tokens"]:
                 jac=len(tokens&m["tokens"])/len(tokens|m["tokens"])
@@ -169,7 +169,30 @@ class Mind:
                         and thought.get("form")==m.get("form"):
                     return 0.9
         return 0.0
-    def _question_from_evidence(self,cand,thought,silent=False):
+    def _text_repeat(self,text):
+        """Near-duplicate wording vs the last 120 thoughts:
+        token jaccard>=0.62, or jaccard>=0.35 with difflib
+        ratio>=0.78 (stricter and wider than the 0.85/40 bench
+        line, so duplicate emits are structurally suppressed,
+        not luck-dependent)."""
+        import difflib
+        norm=" ".join(re.sub(r"[^a-z0-9 ]","",
+                             str(text or "").lower()).split())
+        tokens=set(norm.split())
+        if not tokens: return 0.0
+        for m in self._recent_meta[-120:]:
+            if not m["tokens"]: continue
+            jac=len(tokens&m["tokens"])/len(tokens|m["tokens"])
+            if jac>=0.62: return jac
+            if jac>=0.35:
+                mnorm=" ".join(re.sub(r"[^a-z0-9 ]","",
+                                      m["text"].lower()).split())
+                _sm=difflib.SequenceMatcher(None,norm,mnorm)
+                if _sm.quick_ratio()>=0.78 and _sm.ratio()>=0.78:
+                    return _sm.ratio()
+        return 0.0
+    def _question_from_evidence(self,cand,thought,silent=False,
+                                avoid=()):
         """A grounded-but-repeated (or ungrounded) thought becomes
         a question composed from the actual gap: what material
         sits near the chain (episode words vs neighbours, their
@@ -195,6 +218,9 @@ class Mind:
             except Exception:
                 pass
         material=list(dict.fromkeys(ep_material+nb_material))
+        if avoid:
+            fresh=[w for w in material if w not in set(avoid)]
+            if fresh: material=fresh
         _used=[w for c in self.recent_chains[-12:] for w in c]
         material.sort(key=lambda w:_used.count(w))
         x=material[0] if material else mid
@@ -275,7 +301,7 @@ class Mind:
             norm=" ".join(re.sub(r"[^a-z0-9 ]","",full.lower()).split())
             qtoks=set(norm.split())
             sim=0.0
-            for m in self._recent_meta[-60:]:
+            for m in self._recent_meta[-120:]:
                 if not (qtoks and m["tokens"] and
                         len(qtoks&m["tokens"])
                         /max(1,len(qtoks|m["tokens"]))>=0.3):
@@ -783,7 +809,7 @@ class Mind:
                 return out
             cands=_evaluate(raw)
             _recent_text_list=[m["text"]
-                               for m in self._recent_meta[-80:]]
+                               for m in self._recent_meta[-120:]]
             def _has_rival(t):
                 try:
                     fn=getattr(self.store,"contradicting_thoughts",None)
@@ -911,6 +937,21 @@ class Mind:
                             _rev={**thought,"contradictions":
                                   _rev.get("contradictions",[])}
                 thought=_rev
+            if thought and best is not None \
+                    and self._text_repeat(thought.get("text")):
+                # Fallback question / silent / belief paths did
+                # not pass _try's repeat check: regenerate the
+                # question from material the repeated wording
+                # did not use, instead of emitting a near-copy.
+                _avoid=set(re.findall(r"[a-z0-9]+",
+                                      thought["text"].lower()))
+                _alt=self._question_from_evidence(
+                    best,thought,
+                    silent=bool(thought.get("silent")),
+                    avoid=_avoid)
+                if _alt and not self._text_repeat(_alt):
+                    thought={**thought,"text":_alt,
+                             "form":"question"}
             if thought:
                 thought.pop("_rival_repeat",None)
                 thought["gate"]=emit_gate(
