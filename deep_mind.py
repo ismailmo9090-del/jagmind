@@ -1246,8 +1246,8 @@ def _rel_operator(w, r):
     if rel in ("goal", "desires", "causes-desire"):
         return (f"Aim '{a}' at '{b}'", f"'{a}' aimed at '{b}'")
     if rel == "blocked-by":
-        return (f"Remove '{b}', the block on '{a}'",
-                f"'{b}' removed from '{a}'")
+        return (f"'{b}' is blocking '{a}': clear that path",
+                f"'{b}' cleared from '{a}'")
     if rel == "subevent":
         return (f"Embed '{b}' as a step inside '{a}'",
                 f"'{b}' as a step in '{a}'")
