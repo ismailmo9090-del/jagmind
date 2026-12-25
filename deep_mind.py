@@ -2015,19 +2015,17 @@ def idea_skeletons(task, words, root, associations, memories,
         mech = sk.get("mechanism", "")
         hits = [w for w in domain if w in mech.lower()]
         if len(hits) < 2:
-            named = ", ".join(domain[:3]) or obj
+            second = next((w for w in domain if w != obj), obj)
             sk["mechanism"] = _clip(
-                f"For {obj} ({named}) inside '{constraint}': "
-                + mech, 240)
+                f"For {obj} and {second} inside '{constraint}': "
+                + mech, 200)
         fs = sk.get("first_step", "")
         if any(p in fs for p in ("5 people", "Prototype both loops",
                                  "Run the reversible version",
                                  "List 3 nearby", "One-cycle")):
             fs = (f"Try it once on {obj} with {who} inside "
-                  f"'{constraint}'; count who returns or says "
-                  f"yes, and what they name as why.")
+                  f"'{constraint}'; count who returns.")
         if not any(w in fs.lower() for w in domain):
-            fs = fs.rstrip(".") + \
-                f" Begin with {obj} itself, inside '{constraint}'."
+            fs = fs.rstrip(".") + f" Start with {obj}."
         sk["first_step"] = fs
     return picked[:4]

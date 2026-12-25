@@ -898,11 +898,14 @@ def think_task_fast(mind, agent, task, gateway=None):
     except Exception:
         pass
     from generation import _clip as _clip_words
-    public_skeletons=[{k:(_clip_words(v,220) if k in ("mechanism",
+    public_skeletons=[{k:(_clip_words(v,180) if k in ("mechanism",
                         "why_it_works") and isinstance(v,str)
                         else v)
                        for k,v in s.items()
-                       if not k.startswith("provenance")}
+                       if not k.startswith("provenance")
+                       and k not in ("structure_rank",
+                                     "novelty","groundedness",
+                                     "value")}
                       for s in skeletons]
     # Evidence, not templated idea sentences: headline candidates
     # are the strongest facts/cases/analogies found. Skeletons
@@ -979,7 +982,7 @@ def think_task_fast(mind, agent, task, gateway=None):
             "problem_root":root,
             "evidence":evidence,
             "activated_memories":memories,
-            "associations":[{**a,"why":a.get("why","")[:80]} for a in associations],
+            "associations":[{**a,"why":_clip_words(a.get("why",""),70)} for a in associations],
             "slate_quality":slate_quality,
             "idea_skeletons":public_skeletons,
             "feelings_deep":feelings_deep,
