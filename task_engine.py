@@ -8563,20 +8563,54 @@ def ask_question(mind, question):
                  + (f"; grounded hops {path}."
                     if len(chain) > 2 else "."))
     else:
-        says += (f" That {e.get('source') or 'lived'} "
-                 f"episode joins {focus} and {target} "
-                 f"by co-occurrence"
-                 + (f" on {', '.join(_ov[:3])}"
-                    if _ov else "")
-                 + f"; hops: {path}.")
+        # Bare co-occurrence: compose from measured geometry --
+        # where focus/target sit in the episode text, how many
+        # question words it shares, chain length, source.
+        _etext = (e.get("text") or "").lower()
+        _fp = _etext.find(focus.lower())
+        _tp = _etext.find(target.lower())
+        _gap = (abs(_tp - _fp) if _fp >= 0 and _tp >= 0
+                else None)
+        _src = e.get("source") or "lived"
+        if _gap is not None and _gap <= 40:
+            says += (f" In that {_src} episode {focus} and "
+                     f"{target} sit {_gap} characters apart"
+                     + (f", sharing {', '.join(_ov[:3])}"
+                        if _ov else "")
+                     + f"; the chain runs {path}.")
+        elif len(_ov) >= 3:
+            says += (f" {len(_ov)} question words "
+                     f"({', '.join(_ov[:4])}) meet inside "
+                     f"that {_src} episode, which is the "
+                     f"whole of the {focus}-{target} join; "
+                     f"hops {path}.")
+        elif len(chain) > 2:
+            says += (f" No typed arrow is held between "
+                     f"{focus} and {target}; the {_src} "
+                     f"episode carries both"
+                     + (f" beside {', '.join(_ov[:2])}"
+                        if _ov else "")
+                     + f", and the grounded route is "
+                       f"{path}.")
+        else:
+            says += (f" {focus.capitalize()} and {target} "
+                     f"appear together in that {_src} "
+                     f"episode and nowhere typed; that "
+                     f"togetherness, on "
+                     f"{', '.join(_ov[:2]) or 'the question words'}, "
+                     f"is all that joins them.")
     if len(eps) > 1:
-        says += (f" {len(eps)} episodes touch the "
-                 f"question; this one shares "
-                 f"{', '.join(_ov[:3]) or 'the most'}.")
+        _runner = sorted(eps[1][2]) if len(eps[1]) > 2 else []
+        says += (f" Of {len(eps)} episodes touching the "
+                 f"question this shares {len(_ov)} words"
+                 + (f" against the next one's {len(_runner)}"
+                    if _runner else "")
+                 + ".")
     evidence = (f"[{e.get('source') or 'lived'} episode] "
                 f"\"{whole_clause(e.get('text') or '', 240)}\" "
-                f"joins {focus} and {target}"
-                + (f" on {', '.join(_ov[:4])}" if _ov else "")
+                f"carries {focus} with {target}"
+                + (f" sharing {', '.join(_ov[:4])}"
+                   if _ov else "")
                 + f"; relationship={relationship}; "
                   f"hops {path}")
     if rel:
