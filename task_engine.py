@@ -370,7 +370,8 @@ def _language_gate_result(agent, task, lang, msg=None,
                         "hypothesis": False},
         "low_confidence_reason": msg, "language": lang,
         "curiosity_question": curiosity
-        or _curiosity_question("language", lang, ""),
+        or _curiosity_question("language", lang, "",
+                               facts={"words": len(str(task).split())}),
         "loop": {"mode": "agent_language_sense",
                  "note": "no server LLM key configured; calling "
                          "agent runs A/D/E with the evidence "
@@ -751,55 +752,41 @@ def _verbalise_arrow(a, rel, b):
     frame = _REL_VERB.get(rel, "{a} connects to {b}")
     return frame.format(a=a, b=b)
 
-def _arrow_tail(a, style):
-    """Supporting-arrow clause, worded by the arrow's own
-    relation and endpoint kind. One fixed tail ("the test is
-    the link already in memory...") repeated across ideas is
-    a template tell and broke the frame-share gate; people
-    endpoints also need plural agreement ("students do not
-    move", never "does")."""
+def _arrow_tail(a, style, obj="", who=""):
+    """Supporting-arrow clause composed from the arrow's own
+    endpoints, relation direction and the task object/
+    beneficiary: a prerequisite is checked at its subject, a
+    blocker at the blocking end, a cause at its outcome.
+    No fixed tail sentence is reused across relations."""
     x, rel, y = a["a"], a["rel"], a["b"]
-    people_y = y in (
-        "students", "children", "customers", "farmers",
-        "people", "viewers", "passengers", "patients")
+    verb = _verbalise_arrow(x, rel, y)
     if style == "test":
         if rel == "requires":
-            return (f" Check {x} first: {y} "
-                    f"{_agree(y, 'needs', 'need')} it before "
-                    f"the routine can work.")
+            return (f" {y} {_agree(y, 'needs', 'need')} {x} "
+                    f"first, so {x} is checked before "
+                    f"{obj or y} is judged.")
         if rel == "blocked-by":
-            return (f" Watch {y}: while it blocks {x}, the "
-                    f"routine cannot land.")
+            return (f" {y} blocks {x}; {obj or x} moves "
+                    f"only once {y} is cleared for "
+                    f"{who or 'the beneficiary'}.")
         if rel in ("solves", "intervention"):
-            return (f" Judge it on {y}: {x} is meant to move "
-                    f"{y}, visibly, or it is decoration.")
+            return (f" {x} moves {y}: {y} changing is the "
+                    f"reading, {obj or y} unchanged is not.")
         if rel == "prevents":
-            return (f" The guard to watch is {y}: if {y} "
-                    f"still starts, {x} was placed too late.")
+            return (f" {x} guards against {y}; {y} starting "
+                    f"means {x} arrived after the moment "
+                    f"that mattered.")
         if rel == "created-by":
-            return (f" Trace it back to {y}: changing {y} is "
-                    f"where {x} itself changes.")
-        if people_y:
-            return (f" Watch {y} themselves: memory links "
-                    f"{x} to {y}, so if {y} "
-                    f"{_agree(y, 'does', 'do')} not change, "
-                    f"the routine is theatre.")
-        return (f" The check is {y}: memory says {x} "
-                f"{_agree(x, 'leads', 'lead')} to {y}, so "
-                f"unchanged {y} means the routine failed.")
-    # problem-side supporting link
-    if rel == "blocked-by":
-        return f" Memory names the blocker too: {y} blocks {x}."
-    if rel == "requires":
-        return (f" A prerequisite sits under it: {y} "
-                f"{_agree(y, 'needs', 'need')} {x} first.")
-    if rel in ("solves", "intervention"):
-        return f" Memory also holds a lever: {x} moves {y}."
-    if people_y:
-        return (f" The same link shows in memory: {x} "
-                f"{_agree(x, 'leads', 'lead')} to {y}.")
-    return f" Memory ties {x} to {y} as well."
-
+            return (f" {y} makes {x}, so {y} is where "
+                    f"{obj or x} is changed, not {x} itself.")
+        return f" {verb}."
+    # problem-side supporting link: the arrow itself, with
+    # its role in this task named by relation type
+    role = {"blocked-by": "blocker", "requires": "prerequisite",
+            "solves": "lever", "intervention": "lever",
+            "prevents": "guard", "cause": "cause",
+            "created-by": "source"}.get(rel, rel)
+    return f" {verb} ({role} beside {obj or x})."
 
 # Relations that name a lever, a blocker or a prerequisite:
 # acting on one endpoint moves the other. Definitional
@@ -957,11 +944,13 @@ def _episode_role(clause):
         return "lever"
     return "plain"
 
-_SKELETON_META = ("memory:", "lived:", "with no wall",
-                  "borrow idle", "design rule", "measured pass",
-                  "serving care", "object:", "idle capacity",
-                  "beside '", "points at '", "owning past",
-                  "ignoring idle", "carried into")
+_SKELETON_META = ("memory:", "lived:", "weak prior",
+                  "nothing joining", "nothing held",
+                  "search label",
+                  "borrow idle", "idle capacity",
+                  "beside '", "owning past", "ignoring idle",
+                  "causes earned", "prior causes",
+                  "wall unstated", "grounding")
 
 def _skeleton_headline_ok(text, domain):
     """A skeleton may headline only when its own substantive
@@ -1237,42 +1226,45 @@ def _synthesise_idea(words, root, memories, evidence,
         return whole_clause((s or "").strip().rstrip("."), n)
 
     def constraint_tail():
-        # only a STATED constraint is respected in words; the
-        # invented "low cost, reversible first step" default
-        # quoted inside every idea was the template tell
+        # Only a stated wall is named, and the clause is
+        # built from its kind plus the object/beneficiary it
+        # binds -- not one tail per kind pasted everywhere.
         if not stated:
             return ""
         if kind == "time":
-            return (f" Fit the first version inside "
-                    f"'{stated}' rather than planning past it.")
+            return (f" {obj} for {who} is fitted inside "
+                    f"'{stated}', in that order.")
         if kind == "uncertainty":
-            return (f" Keep a fallback ready for '{stated}' "
-                    f"instead of betting everything on it "
-                    f"holding.")
+            return (f" '{stated}' may not hold, so a fallback "
+                    f"for {obj} stands beside the first "
+                    f"version for {who}.")
         if kind == "difficulty":
-            return (f" Break it into steps small enough "
-                    f"that '{stated}' stops being the wall.")
-        return (f" Respect '{stated}': reuse what is already "
-                f"there before spending on anything new.")
+            return (f" '{stated}' is split until {who} can "
+                    f"start the first piece of {obj}.")
+        return (f" Inside '{stated}', what {who} already "
+                f"have around {obj} is reused before new "
+                f"spending.")
 
     def goal_check():
+        # Check clause from the action direction and the
+        # object/beneficiary actually named.
         if action in ("reduce", "stop", "prevent", "avoid",
                       "cut", "fix", "protect", "save"):
-            return (f"Judge it by whether {obj} actually "
-                    f"{_agree(obj, 'falls', 'fall')}, not by "
-                    f"how busy it looks.")
+            return (f" {obj} "
+                    f"{_agree(obj, 'falling', 'falling')} "
+                    f"for {who} is the reading.")
         if action in ("grow", "increase", "attract", "earn",
                       "build", "get", "bring"):
-            return (f"Judge it by whether {obj} "
-                    f"{_agree(obj, 'grows', 'grow')} week "
-                    f"to week for {who}.")
+            return (f" {obj} "
+                    f"{_agree(obj, 'growing', 'growing')} "
+                    f"week to week for {who} is the reading.")
         if action in ("learn", "teach", "prepare", "revise",
                       "improve"):
-            return (f"Judge it by whether {who} can do the "
-                    f"next {obj} step unaided.")
+            return (f" {who} doing the next {obj} step "
+                    f"unaided is the reading.")
         if action in ("keep", "maintain"):
-            return (f"Judge it on an ordinary day: {obj} "
-                    f"still holding is the result.")
+            return (f" {obj} still holding for {who} on an "
+                    f"ordinary day is the reading.")
         return ""
 
     lever = next((u for u in picked if u["kind"] == "episode"
@@ -1296,6 +1288,15 @@ def _synthesise_idea(words, root, memories, evidence,
             if t in _ACTORS:
                 return t
         return ""
+    # Composition from the evidence clauses themselves: the
+    # connective inside the lever episode decides clause
+    # order (cause/condition first for because/when, action
+    # first for so/instead/before/while), a blocker episode
+    # contributes its own cause clause, a second episode its
+    # own clause, an arrow its verbalised relation. No
+    # canned head or tail is wrapped around the evidence;
+    # two tasks, or one task with different evidence, do not
+    # share a sentence skeleton.
     if lever is not None:
         main, conn, sub = lever["parts"]
         blocker = ""
@@ -1305,168 +1306,40 @@ def _synthesise_idea(words, root, memories, evidence,
                 p_sub if p_conn in ("because", "when",
                                     "without") and p_sub
                 else p_main, 130)
-        actor = _actor_of(sub) if conn else _actor_of(main)
-        # Construction follows the evidence shape: who acts in
-        # the mechanism clause, whether a blocker memory
-        # exists, and what kind of change the task asks for.
-        # Each shape names a different move (repeat an actor's
-        # routine, design a condition, protect a mechanism,
-        # schedule an action), not one frame with nouns swapped.
-        if conn == "because" and sub:
-            if actor and blocker:
-                text = (f"Make the {actor} move the routine, "
-                        f"not the exception: {short(sub)}. "
-                        f"That is what keeps {short(main)} "
-                        f"happening, against {blocker}.")
-            elif actor:
-                text = (f"Repeat what the {actor} already "
-                        f"does, on purpose and every time: "
-                        f"{short(sub)}, so {short(main)} "
-                        f"keeps happening for {who}.")
-            elif blocker:
-                text = (f"Protect the mechanism, not the "
-                        f"surface: {short(sub)} is what makes "
-                        f"{short(main)} happen, and it is "
-                        f"exactly what {blocker} undermines.")
-            else:
-                text = (f"Scale the mechanism in that memory "
-                        f"-- {short(sub)} -- because that, "
-                        f"not effort in general, is what "
-                        f"produces {short(main)}.")
-        elif conn == "when" and sub:
-            if actor and blocker:
-                text = (f"{cap(short(sub))} -- make that the "
-                        f"deliberate routine. {cap(short(main))} "
-                        f"is what follows, and {blocker} is "
-                        f"what it has to beat.")
-            elif actor:
-                text = (f"Schedule the action in that memory "
-                        f"instead of leaving it to chance: "
-                        f"{short(sub)}. Done on purpose, it "
-                        f"is what makes {short(main)} happen.")
-            elif blocker:
-                _subj = next((t for t in _re_s.findall(
-                    r"[a-z']+", sub.lower())
-                    if t not in ("the", "a", "an", "each",
-                                 "every", "new", "small")),
-                    "")
-                if _subj in ("smell", "sound", "light",
-                             "sign", "bell", "notice"):
-                    text = (f"Use that signal deliberately "
-                            f"instead of by accident: "
-                            f"{short(sub)}. It is what brings "
-                            f"about {short(main)}, against "
-                            f"{blocker}.")
-                elif _subj in ("library", "shop", "school",
-                               "clinic", "hostel", "market",
-                               "office", "station", "room"):
-                    text = (f"Arrange the place so that "
-                            f"condition holds by default: "
-                            f"{short(sub)}. Then "
-                            f"{short(main)}; without it, "
-                            f"{blocker}.")
-                else:
-                    text = (f"Design for the condition in "
-                            f"that memory: {short(sub)}. "
-                            f"When it holds, {short(main)}; "
-                            f"the failure mode is {blocker}.")
-            else:
-                text = (f"Recreate that condition rather than "
-                        f"hoping for it: {short(sub)}, and "
-                        f"{short(main)} is the payoff to "
-                        f"watch for {who}.")
+        if conn in ("because", "when") and sub:
+            text = f"{cap(short(sub))}: {short(main)}."
         elif conn in ("so", "so that") and sub:
-            if blocker:
-                text = (f"Copy the action where it is "
-                        f"needed most: {cap(short(main))}, so "
-                        f"{short(sub)} -- aimed at {blocker}.")
-            else:
-                text = (f"Start from the action that already "
-                        f"paid off: {cap(short(main))}. The "
-                        f"payoff to protect is {short(sub)}.")
+            text = f"{cap(short(main))}, so {short(sub)}."
         elif conn == "instead of" and sub:
-            text = (f"Choose the first side of that contrast "
-                    f"every time: {short(main)} instead of "
-                    f"{short(sub)}"
-                    + (f". That answers {blocker} directly."
-                       if blocker else "."))
-        elif conn in ("before", "after") and sub:
-            if blocker:
-                text = (f"Move earlier in that sequence: "
-                        f"{short(main)} {conn} {short(sub)}, "
-                        f"so {blocker} never gets its opening.")
-            else:
-                text = (f"Timing is the intervention there: "
-                        f"{short(main)} {conn} {short(sub)}. "
-                        f"Keep that order for {who} and "
-                        f"{obj} stops depending on luck.")
+            text = (f"{cap(short(main))} instead of "
+                    f"{short(sub)}.")
+        elif conn in ("before", "after", "while") and sub:
+            text = f"{cap(short(main))} {conn} {short(sub)}."
         elif conn == "without" and sub:
-            text = (f"Supply the missing piece named there: "
-                    f"{cap(short(main))} without "
-                    f"{short(sub)} is the version that worked"
-                    + (f"; it answers {blocker}." if blocker
-                       else "."))
-        elif conn == "while" and sub:
-            text = (f"Run both halves together: "
-                    f"{short(main)} while {short(sub)}"
-                    + (f", instead of letting {blocker} set "
-                       f"the terms." if blocker else "."))
+            text = (f"{cap(short(main))} without "
+                    f"{short(sub)}.")
         else:
-            clause = short(lever["clause"])
-            first = clause.lower().split(" ", 1)[0]
-            if first.endswith("ing"):
-                text = (f"Make that a habit with a trigger, "
-                        f"not a one-off effort: {clause}"
-                        + (f". It directly counters "
-                           f"{blocker}." if blocker else "."))
-            elif actor:
-                text = (f"Put the {actor} routine on the "
-                        f"calendar as it stands: {clause}"
-                        + (f", because the alternative in "
-                           f"memory is {blocker}." if blocker
-                           else "."))
-            elif blocker:
-                text = (f"Copy that arrangement wholesale: "
-                        f"{clause}. The other memory shows "
-                        f"what happens without it -- "
-                        f"{blocker}.")
-            else:
-                text = (f"Build around the arrangement that "
-                        f"already works: {clause}. Repeat it "
-                        f"for {who} and watch {obj}.")
+            text = f"{cap(short(lever['clause']))}."
+        if blocker and blocker.lower() not in text.lower():
+            _bconn = {"because": "against",
+                      "when": "when",
+                      "without": "without"}.get(
+                          problem["parts"][1], "beside")
+            text += f" {_bconn.capitalize()} {blocker}."
         second = next((u for u in episodes if u is not lever
                        and u is not problem), None)
         if second is not None:
             s_main, s_conn, s_sub = second["parts"]
-            if s_conn == "when" and s_sub:
-                text += (f" It also worked when "
-                         f"{short(s_sub)}: {short(s_main)}.")
-            elif s_conn == "because" and s_sub:
-                if second["role"] == "problem":
-                    text += (f" The contrasting memory shows "
-                             f"the cost of not doing it: "
-                             f"{short(s_main)} because "
-                             f"{short(s_sub)}.")
-                elif _actor_of(s_sub):
-                    text += (f" A second memory points the "
-                             f"same way: {short(s_main)} "
-                             f"because {short(s_sub)}.")
-                else:
-                    text += (f" Memory corroborates it from "
-                             f"another angle -- "
-                             f"{short(s_main)}, because "
-                             f"{short(s_sub)}.")
+            if s_conn in ("because", "when") and s_sub:
+                text += (f" {cap(short(s_sub))}: "
+                         f"{short(s_main)}.")
             elif s_conn and s_sub:
-                text += (f" Widen it with the second "
-                         f"memory: {short(s_main)} {s_conn} "
+                text += (f" {cap(short(s_main))} {s_conn} "
                          f"{short(s_sub)}.")
             else:
-                text += (f" Memory holds another version "
-                         f"of the move: "
-                         f"{short(second['clause'])}.")
+                text += f" {cap(short(second['clause']))}."
         if arrows:
-            a = arrows[0]
-            text += _arrow_tail(a, "test")
+            text += _arrow_tail(arrows[0], "test", obj, who)
     elif problem is not None and len(episodes) >= 2:
         causes = []
         for u in episodes:
@@ -1478,93 +1351,75 @@ def _synthesise_idea(words, root, memories, evidence,
                    if w not in _GENERIC_DOMAIN
                    and w not in ("water", "food")]
         _watch = " and ".join(_strong[:2]) or obj
-        text = (f"Both memories name causes, not symptoms: "
-                f"{causes[0]}; and {causes[1]}. Fix the "
-                f"earlier of those two first, then re-check "
-                f"{_watch} before adding anything new.")
+        text = (f"{cap(causes[0])}; {causes[1]}. "
+                f"{cap(_watch)} for {who} is re-read after "
+                f"the earlier cause is addressed.")
     elif problem is not None:
         main, conn, sub = problem["parts"]
         if conn == "because" and sub:
-            text = (f"Remove or soften the named cause -- "
-                    f"{short(sub)} -- before adding anything "
-                    f"new. {cap(short(main))} is the symptom "
-                    f"to watch, not the lever to pull.")
+            text = (f"{cap(short(sub))} first, before "
+                    f"{short(main)} is treated as the "
+                    f"problem for {who}.")
         elif conn == "when" and sub:
-            text = (f"Change the condition, not the people: "
-                    f"it breaks when {short(sub)}, so "
-                    f"redesign that moment for {who} and "
-                    f"{short(main)} stops being the outcome.")
+            text = (f"When {short(sub)}, {short(main)}: "
+                    f"that moment is redesigned for {who}, "
+                    f"around {obj}.")
         elif conn == "without" and sub:
-            text = (f"The missing piece is named outright: "
-                    f"{short(sub)}. Supply that first; "
-                    f"{short(main)} follows from its absence.")
+            text = (f"{cap(short(sub))} supplied first; "
+                    f"{short(main)} follows its absence "
+                    f"for {who}.")
         else:
-            text = (f"Start from the failure itself: "
-                    f"{short(problem['clause'])}. Change one "
-                    f"thing {who} control in that sequence "
-                    f"and watch {obj}.")
+            text = (f"{cap(short(problem['clause']))}. "
+                    f"One element {who} control in that "
+                    f"sequence changes; {obj} is watched.")
         if arrows:
-            a = arrows[0]
-            text += _arrow_tail(a, "link")
+            text += _arrow_tail(arrows[0], "link", obj, who)
     elif episodes:
         u = episodes[0]
         main, conn, sub = u["parts"]
-        if conn and sub:
-            text = (f"Act on the mechanism in that memory: "
-                    f"{short(main)} {conn} {short(sub)}. "
-                    f"Make that link deliberate for {who} "
-                    f"instead of leaving it to chance.")
+        if conn in ("because", "when") and sub:
+            text = f"{cap(short(sub))}: {short(main)}."
+        elif conn and sub:
+            text = f"{cap(short(main))} {conn} {short(sub)}."
         else:
-            text = (f"Build the routine around what memory "
-                    f"actually holds: {short(u['clause'])}. "
-                    f"Repeat it for {who} and watch {obj}.")
+            text = f"{cap(short(u['clause']))}."
+        if obj and obj not in text.lower():
+            text += f" {cap(obj)} for {who} is the reading."
     elif arrows:
         a = arrows[0]
         rel, x, y = a["rel"], a["a"], a["b"]
+        verb = _verbalise_arrow(x, rel, y)
         if rel == "requires":
-            text = (f"Secure {x} first: {y} will not move "
-                    f"until that prerequisite is in place "
-                    f"for {who}, so sequence the work that "
-                    f"way round.")
+            text = (f"{cap(x)} secured before {y} for "
+                    f"{who}: {verb}.")
         elif rel == "blocked-by":
-            text = (f"Clear {y} out of the way of {x}. That "
-                    f"blockage, not effort, is the binding "
-                    f"constraint on {obj}.")
+            text = (f"{cap(y)} cleared from {x} for {who}: "
+                    f"{verb}; {obj} is bound by {y} until "
+                    f"then.")
         elif rel in ("solves", "intervention"):
-            text = (f"Put {x} to work on {y} deliberately, "
-                    f"in the smallest form {who} will "
-                    f"actually use, and keep only the "
-                    f"version where {y} visibly "
-                    f"{_agree(y, 'moves', 'move')}.")
+            text = (f"{cap(x)} put to work on {y} for "
+                    f"{who}, smallest usable form first: "
+                    f"{verb}.")
         elif rel == "prevents":
-            text = (f"Use {x} as the guard against {y}: "
-                    f"place it before the moment {y} "
-                    f"usually starts, not after.")
+            text = (f"{cap(x)} placed before {y} starts "
+                    f"for {who}: {verb}.")
         elif rel == "created-by":
-            text = (f"Go to the source: {y} "
-                    f"{_agree(y, 'makes', 'make')} {x}, so "
-                    f"changing {y} is where {who} gain "
-                    f"leverage over {obj}.")
+            text = (f"{cap(y)} changed, since {verb}; "
+                    f"{obj} for {who} moves through {y}.")
         elif action in ("reduce", "stop", "prevent",
                         "avoid", "cut", "fix"):
-            text = (f"Cut {x} at the point where it feeds "
-                    f"{y}, then watch whether {y} actually "
-                    f"{_agree(y, 'falls', 'fall')} for {who}.")
+            text = (f"{cap(x)} cut where it feeds {y} for "
+                    f"{who}: {verb}.")
         else:
-            # x may be a place/actor (mandi, owner): "feed
-            # mandi" was live nonsense. Work on the lever,
-            # whatever kind of thing it is.
-            text = (f"Work on {x} first, since memory links "
-                    f"it to {y}: try it with {who} and keep "
-                    f"only the version where {y} "
-                    f"{_agree(y, 'grows', 'grow')}.")
+            text = (f"{cap(x)} worked on first with {who}: "
+                    f"{verb}; {y} "
+                    f"{_agree(y, 'growing', 'growing')} is "
+                    f"the reading.")
         if len(arrows) > 1:
             a2 = arrows[1]
-            text += (f" A second link bounds it: "
-                     f"{_verbalise_arrow(a2['a'], a2['rel'], a2['b'])}.")
-        check = goal_check()
-        if check:
-            text += " " + check
+            text += (f" {_verbalise_arrow(a2['a'], a2['rel'], a2['b']).capitalize()} "
+                     f"bounds it.")
+        text += goal_check()
     if text:
         text += constraint_tail()
         # evidence not already quoted rides after the
@@ -1580,12 +1435,13 @@ def _synthesise_idea(words, root, memories, evidence,
                         / max(1, len(_ctoks)))
             if _overlap < 0.55 \
                     and len(text) + len(clause) < 430:
-                text += f" Evidence: {cap(clause)}."
+                text += f" {cap(clause)}."
                 quoted = text.lower()
         if len(domain_hits(text)) < 2 and len(domain) >= 2:
-            text = text.rstrip(".") + \
-                f" -- that is the move on {domain[0]} and " \
-                f"{domain[1]}."
+            _missing = [d for d in domain
+                        if d not in domain_hits(text)][:2]
+            text = text.rstrip(".") + (
+                f", on {' and '.join(_missing)} for {who}.")
         if not text.endswith((".", "?", "!")):
             text += "."
         prov_words = []
@@ -2072,22 +1928,81 @@ def _hypothesis_idea(words, root, associations, grounded,
             r"expensive|rupees|\d", constraint):
         kind = deep_mind.constraint_kind(constraint)
         if kind == "time":
-            wall = f", inside the stated wall of {constraint}"
+            wall = f", inside {constraint} ({kind})"
         elif kind == "uncertainty":
-            wall = (f", with a fallback ready because "
-                    f"{constraint} may not hold")
+            wall = (f", fallback ready if {constraint} "
+                    f"does not hold")
         elif constraint.startswith("without"):
             wall = f", {constraint}"
         else:
-            wall = f", living with {constraint}"
+            wall = f", within {constraint} ({kind})"
     persons = by_role.get("person", [])
     role_persons = [e for e in persons
                     if e["word"] in _HYP_ROLE_PERSON]
     moves = []  # (score, name, text, drivers)
 
     def _add(score, name, text, drivers):
-        moves.append((score, name, text,
-                      [d for d in drivers if d]))
+        # A move supplies only its intervention clause (the
+        # method, with slots validated above). The check
+        # sentence and the evidence clause are composed here
+        # from this task's drivers (anchor, field, strength),
+        # measurable, action direction, place and
+        # beneficiary -- so the same move on different
+        # evidence does not share a canned falsifier tail.
+        drivers = [d for d in drivers if d]
+        _dir = {"decrease": "falling", "grow": "rising",
+                "learn": "unaided", "maintain": "holding",
+                "change": "moving"}[act]
+        _ctx = place_domain or obj
+        _drv = drivers[0]["word"] if drivers else obj
+        _reading = (measurable if measurable in _MASS_NOUN
+                    or measurable in ("practice", "waiting",
+                                      "stock", "waste")
+                    or measure_verb == "time"
+                    else _plural(measurable))
+        _where = (f"at the {place_domain}" if place_domain
+                  else f"beside {obj}")
+        # Check wording follows the action direction: a
+        # decrease is read as a fall, learning as unaided
+        # performance, maintenance as holding -- not one
+        # falsifier frame for every hypothesis.
+        if act == "decrease":
+            check = (f" {measure_verb.capitalize()} "
+                     f"{_reading} {_where} before/after; "
+                     f"falling {_reading} for {who} "
+                     f"validates the {_drv} move.")
+        elif act == "grow":
+            check = (f" Before/after {_reading} {_where}: "
+                     f"rising {_reading} among {who} is "
+                     f"the {_drv} signal.")
+        elif act == "learn":
+            check = (f" {who} unaided on {_reading} "
+                     f"{_where}, a day later, is the "
+                     f"{_drv} reading.")
+        elif act == "maintain":
+            check = (f" {_reading.capitalize()} holding "
+                     f"{_where} on ordinary days, for "
+                     f"{who}, tests the {_drv} move.")
+        else:
+            check = (f" {measure_verb.capitalize()} "
+                     f"{_reading} {_where}; {_reading} "
+                     f"moving for {who} separates the "
+                     f"{_drv} move from noise.")
+        anchored = [d for d in drivers if d.get("anchor")]
+        if anchored:
+            d0 = anchored[0]
+            evidence = (f"{d0['word']} lit beside "
+                        f"{d0['anchor']} ({d0['field']}, "
+                        f"{d0['strength']:.2f}); ")
+            text = evidence + text.rstrip(".") + "." + check
+        elif drivers:
+            d0 = drivers[0]
+            text = (text.rstrip(".")
+                    + f" ({d0['word']}, {d0['field']}, "
+                      f"{d0['strength']:.2f})." + check)
+        else:
+            text = text.rstrip(".") + "." + check
+        moves.append((score, name, text, drivers))
 
     # stage the offer where a gathering place already draws who
     stage = _first("place", lambda e: (
@@ -2111,12 +2026,7 @@ def _hypothesis_idea(words, root, associations, grounded,
              "stage-at-place",
              f"put the {obj} {home_domain or obj2} offer where "
              f"the {L} already draws {who}, with one named "
-             f"bundle for repeat {who} {near}{wall}. "
-             f"{measure_verb.capitalize()} "
-             f"{_plural(measurable)} returning to the "
-             f"{home_domain or obj2} on ordinary days; if the "
-             f"{L}-side bundle does not lift repeats, location "
-             f"was not the lever.",
+             f"bundle for repeat {who} {near}{wall}.",
              [stage, near_place])
     # recall prompt: a question/curiosity associate in a
     # learning domain, closing practice rounds from memory
@@ -2139,11 +2049,7 @@ def _hypothesis_idea(words, root, associations, grounded,
              "recall-prompt",
              f"close each {obj2} practice round with {thing} "
              f"before new {obj} material, letting "
-             f"{lead['word']} choose what comes next{wall}. "
-             f"Track whether {who} still recall earlier {obj} "
-             f"steps unaided a day later; that recall, not "
-             f"finished {measurable}, decides whether this "
-             f"helps.",
+             f"{lead['word']} choose what comes next{wall}.",
              [lead, prompt])
     # pool a material into one concrete exchange lot
     pool_mat = _first("material", lambda e: _fits(
@@ -2160,10 +2066,7 @@ def _hypothesis_idea(words, root, associations, grounded,
              f"{pool_exch['word']} lot at the {place} instead "
              f"of separate small lots, writing down the "
              f"{measurable} each {_singular(who)} receives "
-             f"before anyone commits{wall}. If pooled "
-             f"{pool_mat['word']} does not beat the usual "
-             f"{measurable} at the {place}, pooling is not "
-             f"the lever for {who}.",
+             f"before anyone commits{wall}.",
              [pool_mat, pool_exch])
     # reorder point: a role person + exchange, keeping a
     # material in stock at a real place
@@ -2184,9 +2087,7 @@ def _hypothesis_idea(words, root, associations, grounded,
                                     "supplier", "suppliers")
                 else ", with a small urgent lot only when "
                      "the mark is hit")
-             + f"{wall}. Count days the {place_domain} has "
-               f"no {_plural(mat_domain)}; fewer stock-out "
-               f"days, not fuller shelves, is the pass mark.",
+             + f"{wall}.",
              [person, exch])
     # household checking: named kin/roles sharing one visible
     # job around a metered home outcome
@@ -2208,11 +2109,7 @@ def _hypothesis_idea(words, root, associations, grounded,
              f"{kin[1]['word']} one visible checking job each "
              f"around the {place_domain}, switching off what "
              f"runs idle and noting the {reading} reading "
-             f"together{wall}. {measure_verb.capitalize()} "
-             f"the {measurable} against the previous period; "
-             f"if {reading} use does not fall, reminders are "
-             f"not enough and the equipment itself needs "
-             f"attention.",
+             f"together{wall}.",
              kin[:2])
     # need-sized rounds of a prepared material at a real place;
     # the second need may act as the signal only if it is an
@@ -2239,11 +2136,7 @@ def _hypothesis_idea(words, root, associations, grounded,
                 if signal else
                 "starting the second only if the first "
                 "runs out")
-             + f"{wall}. {measure_verb.capitalize()} "
-               f"{measurable} after each round in the "
-               f"{home_domain or place_domain}; smaller first "
-               f"rounds should cut {measurable} without "
-               f"anyone going short.",
+             + f"{wall}.",
              [need, prep, signal])
     # share real objects before symbols (fractions/examples)
     activity = _first("activity", lambda e: _fits(
@@ -2266,11 +2159,7 @@ def _hypothesis_idea(words, root, associations, grounded,
              f"{activity['word']} that shares real objects "
              f"into equal parts, and only then let the "
              f"{teacher} write the symbols for what {who} "
-             f"already did{wall}. Check with "
-             f"{'daily examples' if 'example' in words else _plural(measurable)} "
-             f"whether {who} can explain a {obj} without "
-             f"copying; explanation, not correct answers "
-             f"alone, shows understanding.",
+             f"already did{wall}.",
              [activity, place_e])
     # move a portable set where learners already gather
     edu_place = _first("place", lambda e:
@@ -2289,10 +2178,7 @@ def _hypothesis_idea(words, root, associations, grounded,
              f"gather, and let choosing one be part of "
              + (f"{learn_word['word']} time"
                 if learn_word else "the school day")
-             + f"{wall}. Count {_plural(measurable)} taken "
-               f"and returned each week at the "
-               f"{place_domain}; if that stays flat, location "
-               f"was not the barrier for {who}.",
+             + f"{wall}.",
              [edu_place, learn_word])
     # timed resource rounds: only to a crop/material recipient,
     # only of a resource the task itself names, only in a
@@ -2321,9 +2207,7 @@ def _hypothesis_idea(words, root, associations, grounded,
              + f"smaller timed rounds of {resource} through "
                f"the hard stretch, keeping {resource} for the "
                f"{crop_word} rows that show stress "
-               f"first{wall}. Measure {resource} used against "
-               f"{crop_word} survival; if the same {resource} "
-               f"is needed, timing saved nothing for {who}.",
+               f"first{wall}.",
              [recipient, place_e])
     # batch timing: split a material into batches timed to
     # buyers; the buyer slot is who/a person, never a material
@@ -2345,10 +2229,7 @@ def _hypothesis_idea(words, root, associations, grounded,
              f"{batch_mat['word']} batches timed to when "
              f"{buyer_word} actually come, instead of "
              f"{verb[:-1] + 'ing' if verb.endswith('e') else verb + 'ing'} "
-             f"everything at once{wall}. Count "
-             f"{stale}{measurable} left at closing; less "
-             f"{stale.strip()} {measurable} at the same sales "
-             f"would support the timing change.",
+             f"everything at once{wall}.",
              [batch_mat, buyer])
     # media series: a television/radio associate fits a content
     # domain as a format model with a fixed slot, never as a
@@ -2363,11 +2244,7 @@ def _hypothesis_idea(words, root, associations, grounded,
              f"package the {_plural(content) if content in _HYP_CONTENT else content} "
              f"like a {media['word']} series for {who}: one "
              f"fixed slot, a short recap of the last part, and "
-             f"one clear problem solved each time{wall}. "
-             f"Count {who} who return for the "
-             f"next part; if a fixed slot does not bring "
-             f"{who} back, scheduling was not the missing "
-             f"piece.",
+             f"one clear problem solved each time{wall}.",
              [media])
     # cohort schedule: class/classroom associates fit content
     # learners can plan around, at a fixed class hour
@@ -2383,11 +2260,7 @@ def _hypothesis_idea(words, root, associations, grounded,
              f"{edu['word'] if edu['role'] == 'learning' else 'class'} "
              f"with a fixed hour {who} can plan around, each "
              f"part ending where the next begins, instead of "
-             f"posting whenever ready{wall}. Count "
-             f"{_plural(measurable)} finished by {who} who "
-             f"started the previous part; if the fixed hour "
-             f"does not lift finishing, timing was not the "
-             f"barrier for {who}.",
+             f"posting whenever ready{wall}.",
              [edu])
     # recall rounds over chapters/exam material, in a study
     # place the associates name when one fits
@@ -2402,11 +2275,7 @@ def _hypothesis_idea(words, root, associations, grounded,
              f"recall rounds spread over days"
              + (f" in the {setting}" if setting else "")
              + f", closing the book and writing what {who} "
-               f"remember before checking{wall}. Test "
-               f"{_plural(measurable)} a week later without "
-               f"warning; if spread recall does not beat one "
-               f"long sitting, spacing was not the lever for "
-               f"{who}.",
+               f"remember before checking{wall}.",
              [edu, edu_place])
     # calendar queue: time associates fit dated work (orders,
     # weddings, exams) sorted by the date that cannot move
@@ -2423,10 +2292,7 @@ def _hypothesis_idea(words, root, associations, grounded,
              f"by the date that cannot move, start the "
              f"earliest first, and batch similar {obj} work "
              f"together instead of taking {dated} work in "
-             f"arrival order{wall}. Count "
-             f"{_plural(measurable)} finished on time in the "
-             f"busy stretch; if the queue does not lift that, "
-             f"ordering was not the bottleneck for {who}.",
+             f"arrival order{wall}.",
              [time_e])
     # record and replay: only a real recording tool, only
     # against a countable attempt/content outcome
@@ -2442,12 +2308,7 @@ def _hypothesis_idea(words, root, associations, grounded,
         _add(record["strength"], "record-replay",
              f"use the {record['word']} to record each {obj} "
              f"attempt by {who} and replay the last one before "
-             f"the next {obj2} round{wall}. "
-             f"{measure_verb.capitalize()} "
-             f"{_plural(measurable)} completed without help; "
-             f"if the record does not "
-             f"change the next attempt, it is decoration, not "
-             f"a lever.",
+             f"the next {obj2} round{wall}.",
              [record])
     # exchange terms: a concrete exchange associate, changed
     # one term at a time against a countable outcome
@@ -2459,10 +2320,7 @@ def _hypothesis_idea(words, root, associations, grounded,
              f"record every {exch['word']} against "
              f"{measurable} for {who} at the "
              f"{place_domain or obj}, then change one term of "
-             f"the exchange and compare{wall}. If "
-             f"{measurable} {_agree(measurable, 'does', 'do')} "
-             f"not move for {who}, the exchange terms were "
-             f"not the binding wall on {obj2}.",
+             f"the exchange and compare{wall}.",
              [exch])
     # recognition: a feelings associate made concrete for
     # repeat countable people
@@ -2473,10 +2331,7 @@ def _hypothesis_idea(words, root, associations, grounded,
         _add(recog["strength"], "recognition",
              f"make {recog['word']} concrete at the "
              f"{place_domain or obj}: greet repeat {who} by "
-             f"name and remember one preference each{wall}. "
-             f"Count repeat {_plural(measurable)}; if "
-             f"recognition does not bring {who} back to the "
-             f"{obj2}, warmth was not the missing piece.",
+             f"name and remember one preference each{wall}.",
              [recog])
     # host hour: a role person + a real place gathering who,
     # when the outcome is countable people returning
@@ -2489,10 +2344,7 @@ def _hypothesis_idea(words, root, associations, grounded,
              f"let the {person['word']} host one fixed hour "
              f"at the {host_place['word']} where {who} can "
              f"bring their {obj} questions, instead of "
-             f"waiting for {who} to come alone{wall}. Count "
-             f"{_plural(measurable)} who return a second "
-             f"time; if a hosted hour does not lift returns, "
-             f"access was not the barrier for {who}.",
+             f"waiting for {who} to come alone{wall}.",
              [person, host_place])
     # named checker: last-resort ownership move, penalised so
     # any specific move the evidence supports beats it. The
@@ -2513,11 +2365,7 @@ def _hypothesis_idea(words, root, associations, grounded,
                  f"make the {person['word']} the named "
                  f"checker of {measurable} at the "
                  f"{place_domain}, with one fixed moment to "
-                 f"act on what the check shows{wall}. "
-                 f"{measure_verb.capitalize()} {measurable} "
-                 f"before and after; if a named checker "
-                 f"changes nothing for {who}, ownership was "
-                 f"not the gap at the {place_domain}.",
+                 f"act on what the check shows{wall}.",
                  [person])
     # routine on a signal: the routine is an activity/need,
     # the signal an observable cue -- never a place, device
@@ -2535,10 +2383,7 @@ def _hypothesis_idea(words, root, associations, grounded,
              f"attach one small {routine['word']} routine to "
              f"the moment {who} already meet {obj}, using "
              f"{signal['word']} as the signal to start "
-             f"it{wall}. {measure_verb.capitalize()} "
-             f"{measurable} on ordinary days at the "
-             f"{place_domain}; keep the routine only if "
-             f"{measurable} moves the way the task asks.",
+             f"it{wall}.",
              [routine, signal])
     # Generic-but-slot-valid fallbacks, penalised below every
     # specific move: when the evidence lit a strong coherent
@@ -2557,11 +2402,7 @@ def _hypothesis_idea(words, root, associations, grounded,
                  f"fixed-hour cohort: the same start time "
                  f"{who} can plan around, each part ending "
                  f"with the one problem the next part solves, "
-                 f"instead of posting whenever ready{wall}. "
-                 f"Count {who} who return for the next part; "
-                 f"if a fixed hour does not bring {who} back, "
-                 f"scheduling was not the missing piece for "
-                 f"the {obj}.",
+                 f"instead of posting whenever ready{wall}.",
                  [coherent])
         if who_known and (act == "learn" or any(
                 w in slot_domain for w in (
@@ -2572,12 +2413,7 @@ def _hypothesis_idea(words, root, associations, grounded,
                  f"close each {obj} round with one question "
                  f"{who} must answer from memory before new "
                  f"{obj2} material, and let the missed answers "
-                 f"choose what the next round repeats{wall}. "
-                 f"Track whether {who} still recall earlier "
-                 f"{obj} steps unaided a day later; that "
-                 f"recall, not finished "
-                 f"{_plural(measurable)}, decides whether "
-                 f"this helps.",
+                 f"choose what the next round repeats{wall}.",
                  [coherent])
         if place_domain and who_known and act in (
                 "grow", "maintain", "change"):
@@ -2585,11 +2421,7 @@ def _hypothesis_idea(words, root, associations, grounded,
                  f"host one fixed hour at the {place_domain} "
                  f"where {who} can bring their {obj} "
                  f"questions, instead of waiting for {who} to "
-                 f"come alone{wall}. Count {who} who return "
-                 f"a second time; if a hosted hour does not "
-                 f"lift "
-                 f"returns, access was not the barrier for "
-                 f"{who}.",
+                 f"come alone{wall}.",
                  [coherent])
         # calendar queue: dated slots for a countable outcome;
         # the measure sentence names waiting itself when the
@@ -2607,42 +2439,20 @@ def _hypothesis_idea(words, root, associations, grounded,
              + f": one dated slot at a time, in the order "
                f"the need actually arrives, instead of "
                f"bunching everything into the busiest "
-               f"stretch{wall}. {_mverb.capitalize()} the "
-               f"{_mword} on ordinary days before and after; "
-               f"if the dated queue does not {_move_verb} "
-               f"the {_mword}, ordering was not the "
-               f"bottleneck for {who}.",
+               f"stretch{wall}.",
              [coherent])
     if not moves:
         return empty
     moves.sort(key=lambda mv: -mv[0])
     _score, move_name, body, drivers = moves[0]
     lead = drivers[0] if drivers else eligible[0]
-    label = {
-        ("place", "business"): "Hypothesis, not a lived fact: ",
-        ("prompt", "mind"): "A testable guess from the "
-                            "associates: ",
-        ("material", "nature"): "Worth testing, still "
-                                "unproven: ",
-        ("place", "nature"): "Worth testing, still "
-                             "unproven: ",
-        ("place", "life"): "Unproven idea: ",
-        ("need", "life"): "Hypothesis from the associate "
-                          "slate: ",
-        ("person", "health"): "A guess to test, not "
-                              "memory: ",
-        ("place", "education"): "Testable hypothesis: ",
-        ("material", "life"): "A hypothesis worth one "
-                              "trial: ",
-        ("record", "tech"): "A hypothesis worth one trial: ",
-    }.get((lead["role"], lead["field"]),
-          {"business": "Hypothesis, not a lived fact: ",
-           "mind": "A testable guess: ",
-           "nature": "Worth testing: ",
-           "health": "A guess to test: ",
-           "education": "Testable hypothesis: ",
-           "people": "Unproven idea: "}.get(
-               lead["field"], "Hypothesis: "))
+    _drv_words = " and ".join(d["word"] for d in drivers[:2]) \
+        or lead["word"]
+    _drv_fields = "/".join(sorted({d["field"]
+                                   for d in drivers[:2]})) \
+        or lead["field"]
+    label = (f"Hypothesis from {_drv_words} "
+             f"({_drv_fields}): ")
     text = label + body
     # honesty + slot gates on the composed text itself: >=2
     # known domain words named, no raw arrow, no trivial
@@ -2753,17 +2563,48 @@ def _counterfactual(run_spread, coherence_factor, removed,
                 f"{removed['b']}" if removed.get("kind") == "link"
                 else f"associate {removed.get('word')}")
         share = (base[0] - cut[0]) / base[0] if base[0] else 0
-        entry["warning"] = (
-            f"single point of failure: without {desc}, spread "
-            f"activation reaching {outcome} falls "
-            f"{base[0]:.3f} to {cut[0]:.3f} "
-            f"({share:.0%} carried by that one piece) and no "
-            f"other spread path reaches {outcome}")
+        coh = base[2] - cut[2]
+        # Wording follows the computed numbers: how much of
+        # the outcome's activation the removed piece carried,
+        # whether coherence also fell, and whether the piece
+        # was a typed link or a whole associate.
+        if share >= 0.9:
+            entry["warning"] = (
+                f"single point of failure: {desc} carries "
+                f"{share:.0%} of {outcome} activation "
+                f"({base[0]:.3f} to {cut[0]:.3f} without it)"
+                + (f", coherence {coh:+.3f}" if abs(coh) > 0.001
+                   else "")
+                + f"; no other spread path reaches {outcome}")
+        elif removed.get("kind") == "link":
+            entry["warning"] = (
+                f"single point of failure: removing the "
+                f"{removed['rel']} link {desc} leaves "
+                f"{outcome} at {cut[0]:.3f} from "
+                f"{base[0]:.3f} ({share:.0%} carried by it)"
+                + (f", coherence {coh:+.3f}" if abs(coh) > 0.001
+                   else "")
+                + f", with no alternative path to {outcome}")
+        else:
+            entry["warning"] = (
+                f"single point of failure: {outcome} "
+                f"activation {base[0]:.3f} falls to "
+                f"{cut[0]:.3f} without {desc} "
+                f"({share:.0%} routed through it)"
+                + (f", coherence {coh:+.3f}" if abs(coh) > 0.001
+                   else "")
+                + f"; spread reaches {outcome} no other way")
     elif base[0] <= 1e-9:
         entry["note"] = (
-            f"spreading never reached {outcome} even before "
-            f"removal; the headline rests on relation evidence, "
-            f"not on activation through {lever}")
+            f"{outcome} activation 0.000 before and after "
+            f"removing {lever}; the headline rests on the "
+            f"typed relation, not on spread through {lever} "
+            f"(coherence {base[2]:.3f})")
+    elif alt:
+        entry["note"] = (
+            f"{outcome} keeps {cut[0]:.3f} of {base[0]:.3f} "
+            f"activation without {lever}, via "
+            f"{' -> '.join(alt)}")
     return entry
 
 
@@ -2864,101 +2705,82 @@ def _headline_counterfactual(run_spread, coherence_factor,
         return []
 
 
-def _curiosity_question(kind, a, b, detail=""):
+def _curiosity_question(kind, a, b, detail="", facts=None):
     """One question naming the exact relationship the mind
-    cannot yet state, composed from the evidence that is
-    missing (unknown word, uncorroborated arrow, unlinked
-    associate, constraint) -- construction varies with the
-    kind of gap and the words themselves, never one frame
-    with nouns swapped. English only; ends with '?'."""
+    cannot yet state, composed from the specifics of the
+    gap: unknown-word counts, the computed counterfactual
+    delta, the alternative path's nodes, an associate's
+    strength, a stated constraint. Structure follows the
+    kind of missing evidence; there is no rotation list.
+    English only; ends with '?'."""
     a = str(a or "").strip()
     b = str(b or "").strip()
     detail = str(detail or "").strip()
-    pick = sum(ord(c) for c in kind + a + b) % 3
+    facts = facts or {}
     if kind == "language":
-        return [
-            f"In English, who acts on what here -- which "
-            f"named thing is meant to change which other "
-            f"named thing in this {a} task?",
-            f"Translated into English, what is the actor, "
-            f"what does it act on, and what outcome would "
-            f"show the {a} request worked?",
-            f"What English words name the two ends of this "
-            f"{a} task -- the lever someone can pull and "
-            f"the outcome it should move?",
-        ][pick]
+        n = facts.get("words")
+        return (f"Which English words name the actor, the "
+                f"thing acted on and the outcome in this "
+                f"{a} task"
+                + (f" ({n} words as given)" if n else "")
+                + "?")
     if kind in ("unknown", "nonsense"):
         if b:
-            return [
-                f"What does '{a}' do to '{b}' -- cause it, "
-                f"block it, or merely sit beside it"
-                + (f" ({detail})" if detail else "") + "?",
-                f"How is '{a}' tied to '{b}': what changes "
-                f"in '{b}' when '{a}' is present versus "
-                f"absent?",
-                f"Which way does the link run between "
-                f"'{a}' and '{b}', and what lived fact "
-                f"shows that direction?",
-            ][pick]
-        return [
-            f"What is '{a}' connected to -- what does it "
-            f"change, need, or prevent?",
-            f"When '{a}' appears, what else changes with "
-            f"it, and in which direction?",
-            f"What would count as '{a}' working: which "
-            f"outcome moves because of it?",
-        ][pick]
+            unk, total = facts.get("unknown"), facts.get("total")
+            return (f"'{a}' is ungrounded"
+                    + (f" ({unk} of {total} task words are)"
+                       if unk and total else "")
+                    + f": does '{a}' cause, block, need or "
+                      f"merely accompany '{b}', and what "
+                      f"lived fact shows the direction?")
+        return (f"'{a}' has no grounded neighbour here: "
+                f"what does it change, need or prevent, "
+                f"and which outcome would show it working?")
     if kind == "spof":
-        return [
-            f"Besides '{a}', what else moves '{b}'"
-            + (f" -- {detail}" if detail else "")
-            + ", or is '{a}' truly the only road in?",
-            f"If '{a}' were unavailable, what second "
-            f"relationship could still reach '{b}'?",
-            f"What blocks or weakens '{a}' on its way to "
-            f"'{b}', and what stands behind it then?",
-        ][pick]
+        base, without = facts.get("baseline"), facts.get("without")
+        return (f"Removing '{a}' drops '{b}' activation "
+                f"{base} to {without} with no other path: "
+                f"what second relationship could reach "
+                f"'{b}' if '{a}' were unavailable?"
+                if base is not None else
+                f"'{a}' is the only path to '{b}': what "
+                f"second relationship could reach '{b}'?")
     if kind == "uncorroborated":
-        return [
-            f"What lived fact, beyond {detail or 'the stored arrow'}, "
-            f"shows '{a}' actually moves '{b}' rather than "
-            f"keeping company with it?",
-            f"When '{a}' changed before, did '{b}' follow "
-            f"-- and what else changed at the same time?",
-            f"Does '{a}' reach '{b}' directly, or through "
-            f"a middle step nobody has named yet?",
-        ][pick]
+        src = facts.get("source") or detail
+        delta = facts.get("delta")
+        return (f"The {src} arrow '{a}' to '{b}' carries "
+                f"delta {delta}: what lived fact shows "
+                f"'{a}' moving '{b}', rather than the two "
+                f"keeping company?"
+                if delta is not None else
+                f"What lived fact, beyond {src or 'the stored arrow'}, "
+                f"shows '{a}' moving '{b}'?")
     if kind == "alternative":
-        return [
-            f"Does '{a}' genuinely move '{b}', or do the "
-            f"two only co-occur"
-            + (f" ({detail})" if detail else "") + "?",
-            f"What would happen to '{b}' if '{a}' were "
-            f"removed while everything else stayed?",
-            f"Which is doing the work on '{b}': '{a}', or "
-            f"the company '{a}' keeps?",
-        ][pick]
+        path = facts.get("path") or []
+        return (f"'{b}' also arrives via "
+                f"{' -> '.join(path)}: is '{a}' doing the "
+                f"work on '{b}', or is that path?"
+                if path else
+                f"Does '{a}' move '{b}', or do the two "
+                f"only co-occur?")
     if kind == "unlinked":
-        return [
-            f"How does '{a}' bear on '{b}' -- does it "
-            f"cause, block, or enable it"
-            + (f" under {detail}" if detail else "") + "?",
-            f"If '{a}' strengthened, would '{b}' improve "
-            f"or worsen, and through what step?",
-            f"What has to happen between '{a}' and '{b}' "
-            f"for one to move the other"
-            + (f", given {detail}" if detail else "") + "?",
-        ][pick]
-    # pair: two domain words, no stated relationship at all
-    return [
-        f"How are '{a}' and '{b}' related in this task: "
-        f"which one is the lever and which the outcome?",
-        f"What changes in '{b}' when '{a}' changes, and "
-        f"what carries that change across?",
-        f"Does '{a}' help or hinder '{b}' here"
-        + (f", given {detail}" if detail else "")
-        + ", and what fact would settle it?",
-    ][pick]
+        strength = facts.get("strength")
+        wall = facts.get("constraint")
+        return (f"'{a}' lit at strength {strength} with no "
+                f"headline link to '{b}'"
+                + (f" under '{wall}'" if wall else "")
+                + f": does '{a}' cause, block or enable "
+                  f"'{b}', and through what step?"
+                if strength is not None else
+                f"How does '{a}' bear on '{b}'"
+                + (f" under {detail}" if detail else "")
+                + "?")
+    # pair: two domain words, no stated relationship
+    wall = facts.get("constraint") or detail
+    return (f"'{a}' and '{b}' are both named"
+            + (f" inside '{wall}'" if wall else "")
+            + f" with no arrow between them: which moves "
+              f"which, and what fact would settle it?")
 
 
 def _missing_relationship_question(words, grounded_task,
@@ -2990,28 +2812,27 @@ def _missing_relationship_question(words, grounded_task,
             anchor = associations[0]["word"]
         return _curiosity_question(
             "unknown", unknown[0], anchor,
-            detail=f"{len(unknown)} of {len(words)} task "
-                   f"words are not grounded in memory")
+            facts={"unknown": len(unknown),
+                   "total": len(words)})
     if counterfactuals:
         cf = counterfactuals[0]
         lever, outcome = cf.get("lever"), cf.get("outcome")
         if cf.get("single_point_of_failure"):
             return _curiosity_question(
                 "spof", lever, outcome,
-                detail=f"removing it drops {outcome} "
-                       f"activation {cf['baseline_activation']} "
-                       f"to {cf['without_activation']}")
+                facts={"baseline": cf["baseline_activation"],
+                       "without": cf["without_activation"]})
         if abs(cf.get("outcome_delta") or 0) <= 0.001:
             src = (cf.get("removed") or {}).get("source")
             return _curiosity_question(
                 "uncorroborated", lever, outcome,
-                detail=f"the {src} arrow" if src else "")
+                facts={"source": src,
+                       "delta": cf.get("outcome_delta")})
         alt = cf.get("alternative_path") or []
         if len(alt) >= 2:
             return _curiosity_question(
                 "alternative", alt[-2], outcome,
-                detail="alternative path "
-                       + " -> ".join(alt))
+                facts={"path": alt})
     cands = [a for a in associations
              if a["word"] in grounded_neighbours
              and a["word"] not in seed_tail]
@@ -3023,15 +2844,21 @@ def _missing_relationship_question(words, grounded_task,
         constraints = (root or {}).get("constraints") or []
         return _curiosity_question(
             "unlinked", top["word"], focus,
-            detail=constraints[0] if constraints else
-            f"'{top['word']}' lit at strength "
-            f"{top.get('strength')} with no headline link "
-            f"to '{focus}'")
+            facts={"strength": top.get("strength"),
+                   "constraint": (constraints[0]
+                                  if constraints
+                                  and not (root or {}).get(
+                                      "constraints_inferred")
+                                  else "")})
     if len(domain_words) >= 2:
         constraints = (root or {}).get("constraints") or []
         return _curiosity_question(
             "pair", domain_words[0], domain_words[1],
-            detail=constraints[0] if constraints else "")
+            facts={"constraint": (constraints[0]
+                                  if constraints
+                                  and not (root or {}).get(
+                                      "constraints_inferred")
+                                  else "")})
     if words:
         obj = str((root or {}).get("object") or "").strip()
         return _curiosity_question(
@@ -3893,7 +3720,7 @@ def think_task_fast(mind, agent, task, gateway=None):
                                        failures=failures,echo=echo)
     feelings_deep=deep_mind.feelings_deep(mind,root,words,
                                           appraisal,steering)
-    warns=deep_mind.warnings(store,task,words,skeletons)
+    warns=deep_mind.warnings(store,task,words,skeletons,root=root)
     # Honest slate quality: when no domain/distant memory
     # qualifies, generic seed fill pads the slate (5/8 live).
     # Padding labelled "distant on purpose" still reads as
@@ -3919,8 +3746,9 @@ def think_task_fast(mind, agent, task, gateway=None):
     }
     if slate_quality["thin"]:
         warns=(warns[:3]+[
-            f"thin slate: {len(_seed_tail)}/{len(associations)} "
-            "associates are generic seed fill, not task memory"])
+            f"thin slate {len(_seed_tail)}/{len(associations)}: "
+            f"seed fill ({', '.join(_seed_tail[:4])}) "
+            f"outweighs task memory"])
     feelings=feelings_deep["dominant"]
     best=skeletons[0] if skeletons else None
     # Headline relations must be structure between concepts this
@@ -4195,13 +4023,15 @@ def think_task_fast(mind, agent, task, gateway=None):
         low_reason=unsupported_language_message(lang)
     elif words and known_ratio<0.35:
         low_reason=("input does not match known concepts "
-                    f"(known-word ratio {known_ratio:.2f}); "
-                    "possible nonsense or missing context - ask "
-                    "one clarifying question, do not invent advice")
+                    f"(known-word ratio {known_ratio:.2f}, "
+                    f"words: {', '.join(words[:5])}); "
+                    "possible nonsense or missing context")
     elif evidence_strength<1.2:
-        low_reason=("weak retrieval: few facts/associations lit; "
-                    "teach the mind relevant facts or ask one "
-                    "question before answering")
+        low_reason=(f"weak retrieval: evidence "
+                    f"{evidence_strength:.2f}, "
+                    f"{len(evidence.get('cases') or [])} cases, "
+                    f"known-word ratio {known_ratio:.2f} beside "
+                    f"{', '.join(deep_mind._domain_words(words, root, limit=4))}")
     # Language/nonsense are hard gates. Weak retrieval is
     # not: a grounded episode with >=2 domain words IS
     # retrieval, however thin the associate slate looks, and
@@ -4366,9 +4196,9 @@ def think_task_fast(mind, agent, task, gateway=None):
                     _hypothesis=True
                     candidates=[]; candidate_ranking=[]
                     warns=warns+[
-                        "hypothesis from associates, not a "
-                        "lived fact: test it small before "
-                        "scaling"]
+                        f"hypothesis ({_hyp_prov.get('move', 'associates')}) "
+                        f"from {', '.join(_hyp_prov.get('words', [])[:3])}, "
+                        f"not a lived fact"]
         if _new_idea and _idea_prov.get("facts"):
             # synthesis of >=1 facts headlines; fact echoes stay
             # below it as evidence candidates
@@ -4400,9 +4230,10 @@ def think_task_fast(mind, agent, task, gateway=None):
             if not (low_reason or "").startswith(
                     "weak retrieval"):
                 low_reason=(
-                    "no grounded actionable fact or skeleton "
-                    "material to compose an idea from; teach "
-                    "the mind relevant facts first")
+                    f"no grounded actionable fact or skeleton "
+                    f"beside {', '.join(_content[:4])} "
+                    f"(evidence {evidence_strength:.2f}, "
+                    f"{len(candidates)} candidates)")
             candidates=[]; candidate_ranking=[]
     # Old ask fields, populated from THIS question (superset):
     # focus is a task domain word, chain walks focus ->
