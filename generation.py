@@ -571,9 +571,12 @@ class Generator:
                 if not is_concept(w):
                     verdict = True
                 elif lived < 2 and degree <= 3 and \
-                        node.get("field") in ("general",
-                                              "education"):
-                    verdict = True  # unintegrated sensed leaf
+                        node.get("field") == "education":
+                    # unintegrated leaf in the weak sensed
+                    # default field; a general-field leaf lived
+                    # once (kelp beside brine) is real new
+                    # material, not a headline label
+                    verdict = True
                 elif lived < 2 and w not in FIELD_LEXICON \
                         and w not in SEED_WORDS:
                     nbs = self._neighbours(w, limit=12)
@@ -802,9 +805,14 @@ class Generator:
             for end in range(start + 3,
                              min(len(words), start + 5) + 1):
                 win = words[start:end]
+                # coherence first, then rotate away from fatigued
+                # material so the same episode does not headline
+                # the same window (and wording) every recall
                 key = (self.field_coherence(win) >= 0.5,
-                       self.field_coherence(win),
-                       -self._fatigue(win[0]), len(win))
+                       self.field_coherence(win)
+                       - 0.09 * sum(self._fatigue(w) for w in win)
+                       + self.rng.uniform(0, 0.12),
+                       len(win))
                 if best_key is None or key > best_key:
                     best, best_key = win, key
         return best or words[:5]
@@ -817,8 +825,8 @@ class Generator:
                 if r["name"] not in _NON_ENGLISH_STRONG
                 and not self._is_name_word(r["name"])]
         rows.sort(key=lambda w: -(
-            self._lived_common(w) - 0.5 * self._fatigue(w)
-            + self.rng.uniform(0, 0.6)))
+            self._lived_common(w) - 1.1 * self._fatigue(w)
+            + self.rng.uniform(0, 1.3)))
         return rows
 
     def _episodes(self, broadcast):
@@ -1004,8 +1012,8 @@ class Generator:
         # lived/common and field-coherent associates lead, so a
         # skeleton chain is not built on rare leaves
         assoc.sort(key=lambda a: -(
-            a["strength"] + 0.25 * self._lived_common(a["word"])
-            + (0.2 if self._pair_coherent(anchor, a["word"])
+            a["strength"] + 0.15 * self._lived_common(a["word"])
+            + (0.1 if self._pair_coherent(anchor, a["word"])
                else 0.0)
             - 0.14 * self._fatigue(a["word"])))
         assoc = assoc[:8]
@@ -1302,7 +1310,7 @@ class Generator:
         score = round(max(0, min(1, .36 * coh + .22 * ground
                                  + .16 * novelty + .14 * value
                                  + .12 * bmatch + bias
-                                 + .06 * material
+                                 + .03 * material
                                  - .25 * max(0.0, 0.5 - fcoh)
                                  - repeat_penalty - form_penalty
                                  - name_penalty)), 3)
