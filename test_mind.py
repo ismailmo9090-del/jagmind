@@ -4,12 +4,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from store import Store
 from mind import Mind
 mind = Mind(Store(tempfile.mktemp(suffix=".db")))
+setattr(mind, "offline", True)  # tests never sense over network
 mind.observe("rain helps crops grow in fields", source="test")
 mind.observe("people talk and trust grows with care", source="test")
 r = mind.own_thought()
 print(r)
 assert r["chain"] and r["evidence"] and r["coherence"] >= 0
-assert "connects to" in r["thought"]
+# no fixed sentence template: form varies, old wording is gone
+assert r["thought"] and "That path is the evidence" not in r["thought"]
 acts = {}
 for _ in range(100):
     mind.homeo.adjust(connection=-.45)
@@ -2275,4 +2277,225 @@ for _marker in ("InstancedMesh", "SphereGeometry", "/graph/full",
     assert _marker in _html, _marker
 assert "THREE.Points" not in _html
 print("dashboard full-graph + spheres OK")
+
+# ================= GAP-FIX: forms/methods/causation/recall =================
+# Interfaces under test: tick phase order SALIENCE->ENRICH->GENERATE
+# ->EVALUATE; thought form/method/evidence/consequence + metrics
+# form/method/text; method_stats + feedback(method=, deliberate=,
+# prior=) directed intervention edges; store.recall context/emotion
+# scoring; meaning.phrase_concepts; held-out observe->recall.
+import re as _re_gap
+_FORMS = {"analogy", "cause", "warning", "question", "plan",
+          "competition"}
+_OLD_TPL = _re_gap.compile(
+    r"connects to .* through .* That path is the evidence")
+
+
+def _gap_mind():
+    _m = Mind(Store(tempfile.mktemp(suffix=".db")))
+    setattr(_m, "offline", True)  # curiosity verify: no network
+    return _m
+
+
+# bench gap-fix keys (b = run(200) above): forms diverse, old
+# template zero, method stats present, held-out facts recalled
+assert b["template_instances"] == 0, b["template_instances"]
+assert len(b["thought_forms"]) >= 3, b["thought_forms"]
+assert b["method_stats"] and any(
+    v["tried"] >= 3 for v in b["method_stats"].values()), \
+    b["method_stats"]
+assert b["method_success_diversity"] >= 0
+assert b["held_out_detail"]["recall_fraction"] == 1.0, \
+    b["held_out_detail"]
+assert 0.5 <= b["held_out_learning"] <= 1.0, b["held_out_learning"]
+print("gap bench OK forms", b["thought_forms"],
+      "diversity", b["method_success_diversity"],
+      "held_out", b["held_out_learning"], b["held_out_detail"])
+
+# phase order enrich-before-generate; >=3 forms; zero old template;
+# recall/social/imagine modes actually win ticks (metrics methods)
+_g = _gap_mind()
+for _s in ("rain helps crops grow because water reaches fields",
+           "students learn by asking questions like curious children",
+           "trust grows when people keep promises so friends feel safe",
+           "sleep helps memory consolidate because rest repairs the mind",
+           "music calms people after work like rest for the body",
+           "curiosity makes questions grow therefore learning deepens",
+           "customers like warm tea in a small shop near home"):
+    _g.observe(_s, source="test")
+for _s in ("friends talk and care for people instead of staying alone",
+           "Asha keeps promises and friends feel safe with her care",
+           "people talk with Asha and trust grows through warm care"):
+    _g.observe(_s, source="test", person="Asha")
+_r = _g.tick()
+_ph = _r["phases"]
+assert _ph.index("SALIENCE") < _ph.index("ENRICH") \
+    < _ph.index("GENERATE") < _ph.index("EVALUATE"), _ph
+_t = _r["thought"] or {}
+assert _t.get("form") in _FORMS and _t.get("method"), _t
+assert _t.get("evidence") and _t.get("consequence"), _t
+for _ in range(159):
+    _g.tick()
+_gm = [x for x in _g.metrics if x["activity"] != "feedback"]
+assert all(x.get("form") in _FORMS and x.get("method")
+           and x.get("text") for x in _gm), _gm[:3]
+_gforms = {x["form"] for x in _gm}
+_gmethods = {x["method"] for x in _gm}
+assert len(_gforms) >= 3, _gforms
+assert not any(_OLD_TPL.search(x["text"]) for x in _gm)
+assert {"recall", "imagine"} <= _gmethods, _gmethods
+# social simulation needs a known person and a care deficit to
+# steer it; a dedicated social mind must win social ticks
+_gs = _gap_mind()
+for _s in ("friends talk and care for people instead of staying alone",
+           "Asha keeps promises and friends feel safe with her care",
+           "people talk with Asha and trust grows through warm care",
+           "trust grows when people keep promises so friends feel safe"):
+    _gs.observe(_s, source="test", person="Asha")
+for _ in range(60):
+    _gs.homeo.adjust(connection=-.45)
+    _gs.tick(seed_words=["people", "care", "talk"])
+_smethods = {x["method"] for x in _gs.metrics
+             if x["activity"] != "feedback"}
+assert "social" in _smethods, _smethods
+assert {"recall", "social", "imagine"} <= (_gmethods | _smethods)
+print("gap phases/forms/methods OK", sorted(_gforms),
+      sorted(_gmethods | _smethods))
+
+# deliberate + prior feedback earns a directed intervention edge;
+# non-deliberate feedback, and deliberate-but-not-prior, earn none
+_g2 = _gap_mind()
+_g2.observe("watering seedlings brings steady growth in the garden",
+            source="test")
+_g2.observe("pruning roses brings spring blooms in the garden",
+            source="test")
+assert not _g2.store.directed_edges(["seedlings", "growth"])
+_g2.feedback("watering seedlings", True, result="garden growth",
+             deliberate=False, action="watering seedlings",
+             outcome="garden growth", prior=True)
+assert not _g2.store.directed_edges(["seedlings", "growth"]), \
+    _g2.store.directed_edges(["seedlings", "growth"])
+_g2.feedback("watering seedlings", True, result="garden growth",
+             deliberate=True, action="watering seedlings",
+             outcome="garden growth", prior=True)
+_edges = _g2.store.directed_edges(["seedlings", "growth"])
+assert _edges and "seedlings" in str(_edges).lower() \
+    and "growth" in str(_edges).lower(), _edges
+_g2.feedback("pruning roses", True, result="spring blooms",
+             deliberate=True, action="pruning roses",
+             outcome="spring blooms", prior=False)
+assert not _g2.store.directed_edges(["roses", "blooms"]), \
+    _g2.store.directed_edges(["roses", "blooms"])
+print("gap intervention edge OK", _edges)
+
+# method_stats rates move with feedback(method=): success lifts a
+# method above the prior, repeated failure pulls it back down
+_g3 = _gap_mind()
+_g3.feedback("recall a promise kept", True, method="recall")
+_st = _g3.method_stats()["recall"]
+assert _st["tried"] >= 1 and _st["success"] >= 1 \
+    and _st["rate"] > 0.5, _st
+for _ in range(4):
+    _g3.feedback("recall a promise kept", False, method="recall")
+_st2 = _g3.method_stats()["recall"]
+assert _st2["tried"] > _st["tried"] \
+    and _st2["rate"] < _st["rate"], (_st, _st2)
+_g3.feedback("imagine a scene", False, method="imagine")
+assert _g3.method_stats()["imagine"]["rate"] < 0.5, \
+    _g3.method_stats()
+print("gap method_stats OK", _g3.method_stats())
+
+# belief revision: a seeded contradiction competes with the new
+# thought and surfaces as a competition-form thought
+_g4 = _gap_mind()
+for _ in range(3):
+    _g4.observe("practice builds confidence for students in class",
+                source="test")
+for _ in range(10):
+    _g4.tick(seed_words=["practice", "confidence"])
+_g4.observe("practice does not build confidence for students",
+            source="test")
+_g4.observe("practice prevents confidence and students fear class",
+            source="test")
+# the older, stronger rival belief already in memory
+_g4.store.save_thought(
+    "reflect",
+    "practice does not build confidence; practice prevents "
+    "confidence in students", 0.99, ["practice", "confidence"])
+_comp = None
+for _ in range(40):
+    _r4 = _g4.tick(seed_words=["practice", "confidence"])
+    if (_r4.get("thought") or {}).get("form") == "competition":
+        _comp = _r4["thought"]
+        break
+assert _comp is not None, [x.get("form") for x in _g4.metrics[-10:]]
+assert _comp.get("evidence") and _comp.get("consequence"), _comp
+print("gap competition OK", _comp["text"][:110])
+
+# phrase concepts: adj+noun and verb+object units, negation pairs
+from meaning import phrase_concepts as _phrase_concepts
+_pc = _phrase_concepts(
+    "warm tea in a small shop helps people build trust")
+_phrases = [p["phrase"] if isinstance(p, dict) else str(p)
+            for p in _pc["phrases"]]
+assert "warm tea" in _phrases, _pc
+assert "build trust" in _phrases, _pc
+_kinds = {p.get("kind") for p in _pc["phrases"]
+          if isinstance(p, dict)}
+assert {"adj_noun", "verb_object"} <= _kinds, _pc
+_pc2 = _phrase_concepts("not fear but trust guides students")
+assert _pc2["negations"] and "fear" in str(_pc2["negations"]) \
+    and "trust" in str(_pc2["negations"]), _pc2
+_pc3 = _phrase_concepts("rain does not save water for farmers")
+assert _pc3["negations"] and "water" in str(_pc3["negations"]), _pc3
+print("gap phrase_concepts OK", _phrases, _pc2["negations"])
+
+# recall context/emotion scoring: same query term in both
+# episodes; workspace context and emotion each pick their match,
+# even against recency, with recall_score/score_parts exposed
+_g6 = _gap_mind()
+_g6.store.save_episode(
+    "test", "lantern glows beside quiet harbor water and boats",
+    ["lantern", "glows", "quiet", "harbor", "water", "boats"],
+    None, emotion="calm")
+_g6.store.save_episode(
+    "test", "lantern hangs above busy market stalls and crowds",
+    ["lantern", "hangs", "busy", "market", "stalls", "crowds"],
+    None, emotion="sadness")
+_hits = _g6.store.recall("lantern", 5,
+                         context_words=["harbor", "water", "boats"])
+assert _hits and "harbor" in _hits[0]["text"], _hits
+assert _hits[0]["recall_score"] >= _hits[-1]["recall_score"], _hits
+assert any("workspace" in k or "context" in k
+           for k in _hits[0]["score_parts"]), _hits[0]
+_hits = _g6.store.recall("lantern", 5,
+                         context_words=["market", "stalls", "crowds"])
+assert _hits and "market" in _hits[0]["text"], _hits
+_hits = _g6.store.recall("lantern", 5, emotion="calm")
+assert _hits and "harbor" in _hits[0]["text"], _hits
+assert any("emotion" in k for k in _hits[0]["score_parts"]), _hits[0]
+_hits = _g6.store.recall("lantern", 5, emotion="sadness")
+assert _hits and "market" in _hits[0]["text"], _hits
+print("gap recall context/emotion OK",
+      _hits[0]["recall_score"], _hits[0]["score_parts"])
+
+# held-out mini: fresh-domain fact unknown before, observed once,
+# still recalled after intervening ticks (anchor-only query)
+_g7 = _gap_mind()
+_g7.observe("rain helps crops grow because water reaches fields",
+            source="test")
+_g7.observe("students learn by asking questions like children",
+            source="test")
+assert not _g7.store.recall("brine", 5)
+for _ in range(10):
+    _g7.tick()
+_g7.observe("kelp thrives in cold brine pools beside harbor stones",
+            source="test")
+for _ in range(30):
+    _g7.tick()
+_hits7 = _g7.store.recall("brine", 5)
+assert _hits7 and any("kelp" in (h.get("text") or "")
+                      for h in _hits7), _hits7
+assert _g7.recall("brine")["found"]
+print("gap held-out mini OK", _hits7[0]["text"])
 print("ALL OK")

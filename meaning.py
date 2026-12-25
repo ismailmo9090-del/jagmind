@@ -682,6 +682,162 @@ def extract_relations(text, from_request=False):
                 _first(s[m.end():]))
     return out[:8]
 
+# ---- phrase concepts: modifier+head units and negations ----
+# Single words lose the unit the sentence actually built: "happy
+# students" and "sad students" light the same node, "protects
+# crops" is two loose words, and "not fear but trust" must yield
+# an opposite pair, never a broken token node like "not". Pure
+# function of the text: no DB, no state.
+_PLAIN_ADJECTIVES = set(
+    "small big large little young old new good bad free safe unsafe "
+    "regular main warm cold kind brave honest proud strong weak "
+    "fresh shy daily early late ready sure certain able possible "
+    "available important different whole single recent current "
+    "deep high low full empty open quiet loud soft hard bright "
+    "dark clean dirty rich poor busy calm sad glad sick afraid "
+    "sorry wet hot cool fast slow quick shallow narrow wide "
+    "thick thin tall short long".split())
+_ADJ_SUFFIXES = ("ous", "ful", "less", "ive", "al", "ic")
+# -ly words that are adjectives, not adverbs ("quickly students"
+# is no phrase; "lonely students" is)
+_LY_ADJECTIVES = {"daily", "weekly", "monthly", "yearly", "early",
+                  "lonely", "friendly", "lovely", "lively"}
+# Transitive verbs whose noun sense hides them from NON_NOUN
+# ("teaches students", "read books"): in front of a concept
+# object they are the verb of a verb+object unit.
+_ACTION_VERBS = set(
+    "teach teaches visit visits offer offers greet greets meet "
+    "meets watch watches read reads write writes sing sings play "
+    "plays love loves give gives take takes bring brings keep "
+    "keeps find finds show shows tell tells ask asks answer "
+    "answers learn learns".split())
+_NEGATIONS = {"not", "no", "never", "without"}
+# Determiners/quantifiers modify grammar, not meaning: "other
+# students" is not a phrase concept worth a node.
+_DETERMINERS = set(
+    "other another same each every any some such own several many "
+    "much few all both either neither".split())
+
+def _adjective_ish(word):
+    if (len(word) < 3 or word in _PRED_STOP or is_meta(word)
+            or word in _DETERMINERS or word in _NEGATIONS):
+        return False
+    if word in _PLAIN_ADJECTIVES or word in _LY_ADJECTIVES:
+        return True
+    if word.endswith("ly"):
+        return False  # adverb: quickly, slowly, really
+    if len(word) >= 5 and word.endswith(_ADJ_SUFFIXES):
+        return True
+    if len(word) >= 4 and word.endswith("y") \
+            and word not in _ACTION_VERBS:
+        return True  # happy, angry, daily; also noun compounds
+        # (family home) -- a real English modifier+head unit
+    # participle adjectives: tired/scared/worried students
+    return word in NON_NOUN and word.endswith(("ed", "en"))
+
+def _verb_ish(word):
+    if word in _REL_VERBS or word in _ACTION_VERBS:
+        return True  # helps/makes are meta words but real verbs
+    if (len(word) < 3 or word in _PRED_STOP or is_meta(word)
+            or word in _DETERMINERS or word in _NEGATIONS
+            or word.endswith("ly")):
+        return False
+    if _adjective_ish(word):
+        return False
+    # Inflected forms are absent from NON_NOUN (protects/visited/
+    # offered); their bases decide, and a bare inflection that is
+    # not itself a concept noun is a verb in front of an object.
+    # Plural concept nouns (students practice) stay subjects.
+    if base_forms(word) & NON_NOUN:
+        return True
+    return (len(word) > 4 and word.endswith(("s", "ed", "ing"))
+            and not is_concept(word))
+
+def phrase_concepts(text):
+    """Modifier+head units and negation pairs in one text.
+
+    Returns {"phrases": [{"phrase", "kind", "head", "modifier"}],
+    "negations": [{"a", "b"}]}. kind is "adj_noun" (happy
+    students) or "verb_object" (protects crops); adj_noun wins
+    when a pair reads both ways. A negation yields an opposite
+    pair -- the negated concept against its contrast ("not fear
+    but trust"), else the nearest preceding head concept, else
+    the following concept -- and is dropped when no partner
+    exists, so "not" itself never becomes a node. At most 8
+    phrases, deduped, stopwords/meta skipped."""
+    cleaned = (text or "").lower().replace("n't", " not")
+    phrases, negations = [], []
+    seen_phrases, seen_negations = set(), set()
+
+    def concept_at(toks, i):
+        return (0 <= i < len(toks) and len(toks[i]) >= 3
+                and is_concept(toks[i]))
+
+    def head_concept(toks, start, end):
+        """First concept head in toks[start:end]: an adjective-ish
+        concept in front of another concept is its modifier, not
+        the head ("but deep confidence" contrasts confidence,
+        not deep -- deep carries a noun sense)."""
+        for k in range(start, min(len(toks), end)):
+            if concept_at(toks, k):
+                if _adjective_ish(toks[k]) \
+                        and concept_at(toks, k + 1):
+                    continue
+                return toks[k]
+        return None
+
+    for sent in re.split(r"[.!?;\n]+", cleaned):
+        toks = re.findall(r"[a-z][a-z-]*", sent)
+        for i in range(len(toks) - 1):
+            mod, head = toks[i], toks[i + 1]
+            if not concept_at(toks, i + 1):
+                continue
+            if _adjective_ish(mod):
+                kind = "adj_noun"
+            elif _verb_ish(mod):
+                kind = "verb_object"
+            else:
+                continue
+            key = (kind, mod, head)
+            if key in seen_phrases or len(phrases) >= 8:
+                continue
+            seen_phrases.add(key)
+            phrases.append({"phrase": f"{mod} {head}", "kind": kind,
+                            "head": head, "modifier": mod})
+        for i, tok in enumerate(toks):
+            if tok not in _NEGATIONS or len(negations) >= 4:
+                continue
+            pair = None
+            if "but" in toks[i + 1:]:
+                j = toks.index("but", i + 1)
+                negated = [toks[k] for k in range(i + 1, j)
+                           if concept_at(toks, k)]
+                contrast = head_concept(toks, j + 1, j + 6)
+                if negated and contrast:
+                    # head of the negated phrase is its last
+                    # concept ("not stage fear but confidence")
+                    pair = (negated[-1], contrast)
+            if pair is None:
+                negated = head_concept(toks, i + 1, i + 5)
+                if negated:
+                    partner = next((toks[k] for k in range(
+                        i - 1, max(-1, i - 7), -1)
+                        if concept_at(toks, k)
+                        and toks[k] != negated), None)
+                    if partner is None:
+                        start = toks.index(negated, i + 1) + 1
+                        partner = head_concept(
+                            toks, start, start + 6)
+                        if partner == negated:
+                            partner = None
+                    if partner:
+                        pair = (negated, partner)
+            if pair and pair[0] != pair[1] \
+                    and pair not in seen_negations:
+                seen_negations.add(pair)
+                negations.append({"a": pair[0], "b": pair[1]})
+    return {"phrases": phrases, "negations": negations}
+
 def proper_evidence(text):
     """Orthographic evidence per word: (capitalised, lowercase) counts.
 
@@ -726,6 +882,9 @@ def proper_nouns(text):
 # derived), so a fetch ranked by weight alone returns only vague
 # rows and the specific arrows never reach a skeleton.
 REL_SPECIFICITY = {
+    # intervention: a deliberate act with a known outcome is the
+    # most specific arrow the mind owns -- directed, not company
+    "intervention": 0,
     "cause": 0, "opposite": 0, "blocked-by": 0, "requires": 1,
     "used-for": 1, "capable": 2, "goal": 2, "desires": 2,
     "causes-desire": 2, "entails": 2, "symbol": 2,

@@ -1,85 +1,225 @@
-"""Benchmark: 6 metrics over N ticks + first100 vs last100."""
-import os, sys, tempfile
-sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-def run(ticks=500,db=None):
+"""Benchmark: metrics over N ticks + first100 vs last100.
+
+Gap-fix metrics: thought-form counts, old-template instances,
+method success diversity (from mind.method_stats()), and a real
+held-out learning test -- three fresh-domain facts that are NOT in
+the bench samples, observed once via mind.observe() at tick ~100,
+then measured at tick ~400 for (a) recall: store.recall(anchor)
+finds the fact, and (b) usable: a seeded tick's chain or a
+think_task_fast association contains a fact word. The anchor-only
+queries never contain the target words, so nothing is taught by
+the measurement itself. Bench is offline: mind.offline is set so
+curiosity verification must not make sense/network calls.
+"""
+import os, re, sys, tempfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+# Fresh-domain held-out facts: (anchor, target words, fact text).
+# None of these words appear in the bench samples or the seed graph;
+# each fact is observed exactly once, at the observe tick below.
+_HELD_OUT = [
+    ("brine", ("kelp", "pools", "harbor"),
+     "kelp thrives in cold brine pools beside harbor stones"),
+    ("tidewater", ("oyster", "silt"),
+     "oyster beds filter tidewater silt before marsh channels drain"),
+    ("sorghum", ("millet", "stalks"),
+     "millet seedlings shade sorghum stalks during dry winds"),
+]
+_OLD_TEMPLATE = re.compile(
+    r"connects to .* through .* That path is the evidence")
+
+
+def _held_out_measure(mind, observed_at, measured_at):
+    """Recall + usable fractions for the held-out facts.
+
+    Recall is measured for every fact before any usable probe, and
+    both probes query with the anchor word only -- the target words
+    are never put in front of the mind by the measurement."""
+    from task_engine import think_task_fast
+    facts = []
+    for anchor, targets, text in _HELD_OUT:
+        hits = mind.store.recall(anchor, limit=5)
+        recalled = any(text in (h.get("text") or "")
+                       or set(targets) & set(h.get("words") or [])
+                       for h in hits)
+        facts.append({"anchor": anchor, "recalled": bool(recalled),
+                      "usable": False})
+    for fact, (anchor, targets, _text) in zip(facts, _HELD_OUT):
+        usable = False
+        # seeded tick: does the thought chain reach a fact word?
+        try:
+            r = mind.tick(seed_words=[anchor])
+            chain = ((r.get("thought") or {}).get("chain") or [])
+            usable = bool(set(targets) & set(chain))
+        except Exception:
+            usable = False
+        if not usable:
+            # task associations from the anchor alone
+            try:
+                r = think_task_fast(
+                    mind, "bench",
+                    f"what is {anchor} connected to in nature")
+                assoc = [a["word"] for a in
+                         r["inner_state"]["associations"]]
+                usable = bool(set(targets) & set(assoc))
+            except Exception:
+                usable = False
+        fact["usable"] = bool(usable)
+    n = max(1, len(facts))
+    recall_frac = sum(f["recalled"] for f in facts) / n
+    usable_frac = sum(f["usable"] for f in facts) / n
+    return {"held_out_learning": round((recall_frac + usable_frac) / 2, 3),
+            "held_out_detail": {
+                "observed_at_tick": observed_at,
+                "measured_at_tick": measured_at,
+                "recall_fraction": round(recall_frac, 3),
+                "usable_fraction": round(usable_frac, 3),
+                "facts": facts}}
+
+
+def run(ticks=500, db=None):
     from store import Store
     from mind import Mind
-    path=db or tempfile.mktemp(suffix=".db")
-    mind=Mind(Store(path))
-    samples=["rain helps crops grow because water reaches fields",
-             "students learn by asking questions like curious children",
-             "trust grows when people keep promises so friends feel safe",
-             "sleep helps memory consolidate because rest repairs the mind",
-             "markets move when supply changes but demand stays steady",
-             "music calms people after work like rest for the body",
-             "friends talk and care for people instead of staying alone",
-             "curiosity makes questions grow therefore learning deepens",
-             "customers like warm tea in a small shop near home",
-             "farmers save water because careful irrigation helps crops"]
-    for s in samples: mind.observe(s,source="bench")
-    acts={}; dreams=0
+    path = db or tempfile.mktemp(suffix=".db")
+    mind = Mind(Store(path))
+    # offline bench: no sense/network calls (curiosity verification
+    # is gated on this flag by the coordinator)
+    setattr(mind, "offline", True)
+    samples = ["rain helps crops grow because water reaches fields",
+               "students learn by asking questions like curious children",
+               "trust grows when people keep promises so friends feel safe",
+               "sleep helps memory consolidate because rest repairs the mind",
+               "markets move when supply changes but demand stays steady",
+               "music calms people after work like rest for the body",
+               "friends talk and care for people instead of staying alone",
+               "curiosity makes questions grow therefore learning deepens",
+               "customers like warm tea in a small shop near home",
+               "farmers save water because careful irrigation helps crops"]
+    for s in samples:
+        # one known person, so the social generation mode has
+        # somebody real to simulate instead of starving
+        mind.observe(s, source="bench",
+                     person="Asha" if s.startswith("friends") else None)
+    # held-out schedule: observe at tick ~100, measure at tick ~400;
+    # shorter runs scale down proportionally so the test stays real
+    observe_at = min(100, max(5, ticks // 5))
+    measure_at = min(400, ticks)
+    held_out = None
+    acts = {}; dreams = 0
     for i in range(ticks):
-        if i%10==0:
-            mind.observe(samples[(i//10)%len(samples)]+f" variation{i}",source="bench")
-        r=mind.tick(); acts[r["activity"]]=acts.get(r["activity"],0)+1
-        if r.get("dream"): dreams+=1
-    m=[x for x in mind.metrics if x["activity"]!="feedback"]
-    def avg(rows,k): return round(sum(x.get(k,0) for x in rows)/max(1,len(rows)),3)
-    needs={}
-    for x in m: needs[x.get("need")]=needs.get(x.get("need"),0)+1
-    out={"ticks":ticks,
-      "mean_coherence":avg(m,"coherence"),
-      "mean_groundedness":avg(m,"groundedness"),
-      "novelty_rate":avg(m,"novelty"),
-      "pct_thoughts_with_causal_content":round(100*avg(m,"causal"),1),
-      "need_diversity":round(len([k for k in needs if k])/7,3),
-      "needs_served":needs,
-      "learning_rate":round(sum(x["surprise"]*(1+x["coherence"]) for x in m)/max(1,len(m)),3),
-      "first100":{"coherence":avg(m[:100],"coherence"),"groundedness":avg(m[:100],"groundedness"),"novelty":avg(m[:100],"novelty")},
-      "last100":{"coherence":avg(m[-100:],"coherence"),"groundedness":avg(m[-100:],"groundedness"),"novelty":avg(m[-100:],"novelty")},
-      "activities":acts,"dreams":dreams,"counts":mind.store.counts(),
+        if i == observe_at:
+            for _anchor, _targets, text in _HELD_OUT:
+                mind.observe(text, source="bench-held-out")
+        if i == measure_at and held_out is None:
+            held_out = _held_out_measure(mind, observe_at, i)
+        if i % 10 == 0:
+            mind.observe(samples[(i // 10) % len(samples)]
+                         + f" variation{i}", source="bench")
+        r = mind.tick(); acts[r["activity"]] = acts.get(r["activity"], 0) + 1
+        if r.get("dream"): dreams += 1
+    if held_out is None:  # measure_at == ticks: measure at the end
+        held_out = _held_out_measure(mind, observe_at, ticks)
+    m = [x for x in mind.metrics if x["activity"] != "feedback"]
+    def avg(rows, k):
+        return round(sum(x.get(k, 0) for x in rows) / max(1, len(rows)), 3)
+    needs = {}
+    for x in m: needs[x.get("need")] = needs.get(x.get("need"), 0) + 1
+    # gap-fix: thought forms + old fixed template must be gone
+    thought_forms = {}
+    for x in m:
+        if x.get("form"):
+            thought_forms[x["form"]] = thought_forms.get(x["form"], 0) + 1
+    template_instances = sum(
+        1 for x in m if _OLD_TEMPLATE.search(x.get("text") or ""))
+    # gap-fix: method success diversity = spread of success rates
+    # across methods tried at least 3 times; honest 0 when fewer
+    # than two methods qualify (no invented diversity)
+    method_stats = {}
+    if hasattr(mind, "method_stats"):
+        try:
+            method_stats = {
+                str(k): {"tried": int(v.get("tried", 0)),
+                         "success": v.get("success", 0),
+                         "rate": round(float(v.get("rate", 0.0)), 3)}
+                for k, v in (mind.method_stats() or {}).items()}
+        except Exception:
+            method_stats = {}
+    rates = [v["rate"] for v in method_stats.values() if v["tried"] >= 3]
+    method_success_diversity = (round(max(rates) - min(rates), 3)
+                                if len(rates) >= 2 else 0)
+    out = {"ticks": ticks,
+      "mean_coherence": avg(m, "coherence"),
+      "mean_groundedness": avg(m, "groundedness"),
+      "novelty_rate": avg(m, "novelty"),
+      "pct_thoughts_with_causal_content": round(100 * avg(m, "causal"), 1),
+      "need_diversity": round(len([k for k in needs if k]) / 7, 3),
+      "needs_served": needs,
+      "learning_rate": round(
+          sum(x["surprise"] * (1 + x["coherence"]) for x in m)
+          / max(1, len(m)), 3),
+      "first100": {"coherence": avg(m[:100], "coherence"),
+                   "groundedness": avg(m[:100], "groundedness"),
+                   "novelty": avg(m[:100], "novelty")},
+      "last100": {"coherence": avg(m[-100:], "coherence"),
+                  "groundedness": avg(m[-100:], "groundedness"),
+                  "novelty": avg(m[-100:], "novelty")},
+      "activities": acts, "dreams": dreams, "counts": mind.store.counts(),
+      "thought_forms": thought_forms,
+      "template_instances": template_instances,
+      "method_stats": method_stats,
+      "method_success_diversity": method_success_diversity,
+      **held_out,
       **_meaning_metrics(mind),
-      "phase_sample":mind.phase_log[-1] if mind.phase_log else None}
+      "phase_sample": mind.phase_log[-1] if mind.phase_log else None}
     return out
+
+
 def _meaning_metrics(mind):
     from task_engine import think_task_fast
     from meaning import is_junk, is_name_only, is_concept
     mind.store.rebuild_embeddings()
-    pairs=[("rain","water"),("students","questions"),("trust","people"),
-           ("sleep","memory"),("music","calms"),("curiosity","questions"),
-           ("customers","tea"),("farmers","water")]
-    hits=0
-    for a,expected in pairs:
-        top=[n["name"] for n in mind.store.semantic_neighbours(a,5)]
-        if expected in top: hits+=1
-    tasks=["how can a small tea shop get more customers",
-           "how to stop water waste in farming",
-           "empty shop earning with little effort budget 500 no rent",
-           "student is scared of exams, how to help"]
-    junk=0; total=0; examples={}; assoc_counts=[]; substance=[]
+    pairs = [("rain", "water"), ("students", "questions"),
+             ("trust", "people"), ("sleep", "memory"),
+             ("music", "calms"), ("curiosity", "questions"),
+             ("customers", "tea"), ("farmers", "water")]
+    hits = 0
+    for a, expected in pairs:
+        top = [n["name"] for n in mind.store.semantic_neighbours(a, 5)]
+        if expected in top: hits += 1
+    tasks = ["how can a small tea shop get more customers",
+             "how to stop water waste in farming",
+             "empty shop earning with little effort budget 500 no rent",
+             "student is scared of exams, how to help"]
+    junk = 0; total = 0; examples = {}; assoc_counts = []; substance = []
     for t in tasks:
-        r=think_task_fast(mind,"bench",t)
-        inner=r["inner_state"]
-        examples[t]=[a["word"] for a in inner["associations"]]
+        r = think_task_fast(mind, "bench", t)
+        inner = r["inner_state"]
+        examples[t] = [a["word"] for a in inner["associations"]]
         assoc_counts.append(len(inner["associations"]))
         for s in inner["idea_skeletons"]:
             substance.append(1 if all(s.get(k) for k in
-                ("mechanism","why_it_works","first_step","risk",
-                 "core_concept","who_it_serves")) else 0)
+                ("mechanism", "why_it_works", "first_step", "risk",
+                 "core_concept", "who_it_serves")) else 0)
         for a in inner["associations"]:
-            total+=1
-            if is_junk(a["word"],a["field"]) \
+            total += 1
+            if is_junk(a["word"], a["field"]) \
                     or is_name_only(a["word"]) \
                     or not is_concept(a["word"]) or a["word"] in (
-                    "ukraine","christmas","travel","european"):
-                junk+=1
-    eps=max(1,mind.store.episode_count())
-    return {"semantic_recall_at_5":round(hits/len(pairs),3),
-      "relation_coverage":round(min(1.0,mind.store.relation_count()/eps),3),
-      "relations":mind.store.relation_count(),
-      "junk_associate_rate":round(junk/max(1,total),3),
-      "skeleton_substance":round(sum(substance)/max(1,len(substance)),3),
-      "association_count_mean":round(sum(assoc_counts)/max(1,len(assoc_counts)),2),
-      "example_associates":examples}
-if __name__=="__main__":
-    import json; print(json.dumps(run(int(sys.argv[1]) if len(sys.argv)>1 else 500),indent=2))
+                    "ukraine", "christmas", "travel", "european"):
+                junk += 1
+    eps = max(1, mind.store.episode_count())
+    return {"semantic_recall_at_5": round(hits / len(pairs), 3),
+      "relation_coverage": round(
+          min(1.0, mind.store.relation_count() / eps), 3),
+      "relations": mind.store.relation_count(),
+      "junk_associate_rate": round(junk / max(1, total), 3),
+      "skeleton_substance": round(sum(substance) / max(1, len(substance)), 3),
+      "association_count_mean": round(
+          sum(assoc_counts) / max(1, len(assoc_counts)), 2),
+      "example_associates": examples}
+
+
+if __name__ == "__main__":
+    import json
+    print(json.dumps(run(int(sys.argv[1]) if len(sys.argv) > 1 else 500),
+                     indent=2))

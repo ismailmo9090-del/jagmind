@@ -48,6 +48,41 @@ class Mind:
         self.metrics=[]; self.goals=[]
         self._sense_idx=0; self.recent_chains=[]; self.incubation=[]
         self.phase_log=[]; self.last_thought=None; self.need_served={}
+        self.offline=False  # bench/tests: curiosity verify must not hit network
+        self._method_stats=self._load_json_state("method_stats",{})
+        self.open_questions=self._load_json_state("open_questions",[])
+        self.curiosity_log=[]
+    def _load_json_state(self,key,default):
+        try:
+            import json as _j
+            v=self.store.get_state(key)
+            return _j.loads(v) if v else default
+        except Exception:
+            return default
+    def _save_json_state(self,key,value):
+        try:
+            import json as _j
+            self.store.set_state(key,_j.dumps(value)[:20000])
+        except Exception:
+            pass
+    # ---- method-level metacognition ----
+    def method_stats(self):
+        out={}
+        for m,st in (self._method_stats or {}).items():
+            tried=int(st.get("tried",0)); succ=float(st.get("success",0))
+            out[m]={"tried":tried,"success":round(succ,2),
+                    "rate":round((succ+1)/(tried+2),3)}  # Laplace prior
+        return out
+    def method_bias(self):
+        # bias in score units: proven methods up, failing methods down
+        return {m:round((st["rate"]-.5)*.24,3)
+                for m,st in self.method_stats().items() if st["tried"]>=2}
+    def _record_method(self,method,success):
+        if not method: return
+        st=self._method_stats.setdefault(method,{"tried":0,"success":0.0})
+        st["tried"]=int(st.get("tried",0))+1
+        st["success"]=float(st.get("success",0))+float(success)
+        self._save_json_state("method_stats",self._method_stats)
     # ---- SENSE / PREDICT / LEARN ----
     def observe(self,text,person=None,source="agent"):
         with self.lock:
@@ -105,6 +140,22 @@ class Mind:
                 rels=[(a,r,b,"request:"+ev)
                       for a,r,b,ev in rels]
             if rels: self.store.add_relations(rels)
+            # phrase concepts: adj+noun / verb+object become nodes;
+            # negation is an opposite edge, never a broken token
+            try:
+                from meaning import phrase_concepts
+                pc=phrase_concepts(text)
+                for ph in pc.get("phrases",[]):
+                    self.store.add_node(ph["phrase"],
+                        fields.get(ph["head"],"general"),novelty=.7)
+                    self.store.link(ph["phrase"],ph["head"],.8*req_w)
+                    if ph.get("modifier"):
+                        self.store.link(ph["phrase"],ph["modifier"],.5*req_w)
+                neg=[(n["a"],"opposite",n["b"],text[:200])
+                     for n in pc.get("negations",[]) if n.get("a") and n.get("b")]
+                if neg: self.store.add_relations(neg)
+            except Exception:
+                pass
             for a,b in zip(words,words[1:]):
                 # even in a coherent task, a cross-field adjacency
                 # is juxtaposition until lived experience earns it
@@ -116,7 +167,15 @@ class Mind:
                 self.store.link(a,b,(.4+.6*surprise)*pw)
             self.predictor.learn_sequence(
                 words,weight=(.5+surprise)*req_w)
-            self.store.save_episode(source,text,words,person)
+            # appraisal first so the episode carries its feeling tag
+            appraisal=self.homeo.feel(words,surprise,person=bool(person))
+            _emo=self.homeo.state()["emotions"]
+            emotion=max(_emo,key=_emo.get) if _emo else None
+            try:
+                self.store.save_episode(source,text,words,person,
+                                        emotion=emotion)
+            except TypeError:
+                self.store.save_episode(source,text,words,person)
             # aggregate case evidence may demote an established name
             # (or rehabilitate a common noun) without waiting for a
             # restart; only scan when this text could change a verdict
@@ -124,9 +183,6 @@ class Mind:
                 self.store.repair_names(
                     {w:f for w,(f,_l) in SEED.items()}, words[:25])
             if person: self.store.touch_person(person,.02,.01)
-            # appraisal, not unconditional comfort: frightening
-            # input lowers safety/calm, loss lowers grief-resolution
-            appraisal=self.homeo.feel(words,surprise,person=bool(person))
             self._save_homeo()
             return {"surprise":surprise,"expected":expected[:6],
                     "learned_words":learned,"words":words,
@@ -136,7 +192,13 @@ class Mind:
                     "appraisal":appraisal,
                     "feelings":self.feelings.express()}
     def recall(self,query):
-        hits=self.store.recall(query)
+        ctx=list(self.recent_chains[-1]) if self.recent_chains else []
+        _emo=self.homeo.state()["emotions"]
+        emotion=max(_emo,key=_emo.get) if _emo else None
+        try:
+            hits=self.store.recall(query,context_words=ctx,emotion=emotion)
+        except TypeError:
+            hits=self.store.recall(query)
         if not hits:
             return {"found":False,"remembered":None,
                     "answer":"I have not seen that yet."}
@@ -164,7 +226,11 @@ class Mind:
                "goal_relevance":min(1,d.get(need,0)*3+(.2 if need==top else 0)),
                "emotional_intensity":min(1,d.get(need,0)*3),
                "novelty":min(1,d.get(need,0)*2+self.rng.uniform(0,.25)),
-               "somatic_bias":self.store.marker_bias(seed_words or [a],need=need)}
+               "somatic_bias":self.store.marker_bias(seed_words or [a],need=need)
+                   + self.method_bias().get(
+                       {"social":"social","imagine":"imagine",
+                        "reflect":"recall","explore":"blend",
+                        "wander":"walk","blend":"blend"}.get(a,""),0.0)}
             if a=="reflect":
                 b["goal_relevance"]=max(b["goal_relevance"],min(1,d.get("safety",0)*3))
             bids.append(b)
@@ -198,22 +264,49 @@ class Mind:
             if activity=="explore" or cur["mode"]=="bored":
                 seeds+=[r["name"] for r in self.store.random_nodes(limit=4)]
             self.generator.incubation=self.incubation[-1] if self.incubation else None
-            # GENERATE (DMN)
-            raw=self.generator.candidates(seeds or ["curiosity"],goal_words,n=5)
-            phases.append("GENERATE"); wallas.append("incubation")
-            # ENRICH via workspace contributions (only bus)
-            self.workspace.contribute("memory",{"episodes":[e["text"][:80] for e in recent_eps]})
+            # ENRICH before GENERATE: memory/emotion/prediction/goal
+            # enter the workspace broadcast first, and the generator
+            # seeds + biases candidates from that broadcast. (The
+            # old order generated blind, then enriched for show.)
+            self.workspace.contribute("memory",
+                {"episodes":[e["text"][:80] for e in recent_eps],
+                 "episodes_full":recent_eps})
             self.workspace.contribute("emotion",{"feelings":self.feelings.express(),
                 "homeostasis":self.homeo.state(),"top_need":top_need})
             self.workspace.contribute("prediction",{"expected":expected[:6],
                 "surprise":self.last_surprise,"curiosity":cur})
             self.workspace.contribute("goal",{"need":need,"activity":activity})
             phases.append("ENRICH")
+            broadcast=self.workspace.broadcast()
+            bias=dict(self.method_bias())
+            # method fatigue + activity match + skeleton exploration:
+            # without this recall/imagine win every tick on groundedness
+            _recent=[x.get("method") for x in self.metrics[-15:]]
+            for _m in set(_recent):
+                if _m: bias[_m]=bias.get(_m,0)-min(.18,.02*_recent.count(_m))
+            _actm={"social":"social","imagine":"imagine","reflect":"recall",
+                   "explore":"blend","wander":"walk","blend":"blend"}.get(activity)
+            if _actm: bias[_actm]=bias.get(_actm,0)+.08
+            for _m in ("bisociation","inversion","constraint-relax","recombination"):
+                if self.method_stats().get(_m,{}).get("tried",0)<5:
+                    bias[_m]=bias.get(_m,0)+.05
+            # GENERATE (DMN) from the enriched broadcast
+            raw=self.generator.candidates(seeds or ["curiosity"],goal_words,n=6,
+                broadcast=broadcast,activity=activity,need=need,
+                method_bias=bias,anchored=bool(seed_words),
+                anchor_words=list(seed_words))
+            phases.append("GENERATE"); wallas.append("incubation")
             # EVALUATE (ECN) + safety scan in thought()
-            cands=[self.generator.evaluate(c,goal_words,self.recent_chains,need) for c in raw]
+            cands=[self.generator.evaluate(c,list(goal_words)+seeds,
+                     self.recent_chains,need,
+                     broadcast=broadcast,method_bias=bias) for c in raw]
             cands.sort(key=lambda c:-c["score"])
             best=cands[0] if cands else None
-            thought=self.generator.thought(best) if best else None
+            thought=self.generator.thought(best,need=need) if best else None
+            # BELIEF REVISION: contradicting thoughts compete before
+            # emit; the losing side's links weaken either way.
+            if thought:
+                thought=self._belief_revision(thought,best)
             phases.append("EVALUATE"); wallas.append("illumination")
             self.workspace.contribute("coherence",{"score":best["coherence"] if best else 0})
             # EMIT-or-INCUBATE + hard-rule gate
@@ -234,6 +327,15 @@ class Mind:
                 for a,b in zip(thought["chain"],thought["chain"][1:]):
                     self.store.link(a,b,.05 if emitted else .01)
                 self.recent_chains=(self.recent_chains+[thought["chain"]])[-20:]
+            if thought:
+                # success is quality-weighted, not just emitted:
+                # methods whose thoughts score higher earn higher rates
+                self._record_method(thought.get("method"),
+                    thought.get("score",0) if emitted
+                    else 0.35*thought.get("score",0))
+                if thought.get("form")=="question":
+                    self._open_question(thought,expected)
+            self._curiosity_verify(activity)
             self.homeo.serve(need,.09 if emitted else .03)
             self._save_homeo()
             # rotate a small serve so no need starves unnoticed in logs
@@ -251,12 +353,97 @@ class Mind:
                 "novelty":thought["novelty"] if thought else 0,
                 "relational":1 if thought and thought["relational"] else 0,
                 "causal":1 if thought and thought.get("causal") else 0,
-                "surprise":self.last_surprise,"emitted":emitted})
+                "surprise":self.last_surprise,"emitted":emitted,
+                "form":thought.get("form") if thought else None,
+                "method":thought.get("method") if thought else None,
+                "text":thought.get("text","") if thought else ""})
             return {"activity":activity,"need":need,"thought":thought,"emitted":emitted,
                     "winner":winner,"slots":self.workspace.slots,"phases":phases,
                     "wallas":wallas,"dream":dream,"curiosity":cur,
                     "contributions":self.workspace.broadcast()["contributions"],
                     "homeostasis":self.homeo.state(),"surprise":self.last_surprise}
+    def _belief_revision(self,thought,best):
+        try:
+            fn=getattr(self.store,"contradicting_thoughts",None)
+            contra=fn(thought["chain"],limit=3) if fn else []
+        except Exception:
+            contra=[]
+        # only a genuinely strong rival competes; a weak negated
+        # mention is noise, not a belief conflict
+        contra=[c for c in contra if float(c.get("score",0) or 0)>=0.55]
+        if not contra:
+            thought["contradictions"]=[]; return thought
+        # competition: candidate score vs strongest contradiction
+        rival=max(contra,key=lambda c:c.get("score",0))
+        cand_score=thought.get("score",0)
+        rival_score=float(rival.get("score",0) or 0)
+        if rival_score>=cand_score:
+            # candidate loses: weaken its chain links, emit competition
+            for a,b in zip(thought["chain"],thought["chain"][1:]):
+                try: self.store.adjust_link(a,b,-.08)
+                except Exception: pass
+            return {**thought,"form":"competition",
+                "text":(f"Two beliefs compete: '{thought['text'][:110]}' "
+                        f"against '{rival.get('text','')[:110]}'. "
+                        f"The older belief is stronger "
+                        f"({rival_score:.2f} vs {cand_score:.2f}), so I "
+                        f"hold both and weaken the new claim until a "
+                        f"deliberate test decides."),
+                "evidence":rival.get("why","contradicting thought"),
+                "consequence":"Test the contested link deliberately; "
+                              "the outcome becomes a directed edge.",
+                "contradictions":contra,"causal":False}
+        # candidate wins: weaken the losing (old) side's links
+        for a,b in zip(rival.get("chain") or [],(rival.get("chain") or [])[1:]):
+            try: self.store.adjust_link(a,b,-.05)
+            except Exception: pass
+        thought["contradictions"]=contra
+        thought["text"]+=(" An older belief disagreed "
+                           f"('{rival.get('text','')[:80]}'); this "
+                           "one is stronger, so the old links weaken.")
+        return thought
+    def _open_question(self,thought,expected):
+        q={"question":thought["text"][:200],"chain":thought["chain"],
+           "prediction":list(dict.fromkeys(
+               list(expected[:3])+thought["chain"][-2:])),
+           "opened_tick":self.tick_count,"verified":False}
+        self.open_questions=(self.open_questions+[q])[-20:]
+        self._save_json_state("open_questions",self.open_questions)
+    def _curiosity_verify(self,activity):
+        # every 25th explore tick, verify one open prediction by
+        # sensing; offline (bench/tests) counts honestly, no network
+        if activity!="explore" or self.tick_count%25!=0:
+            return
+        pending=[q for q in self.open_questions if not q.get("verified")]
+        if not pending:
+            return
+        q=pending[0]
+        if getattr(self,"offline",False):
+            self.curiosity_log.append(
+                {"question":q["question"][:80],"verified":False,
+                 "reason":"offline: sense skipped, prediction stays open"})
+            return
+        try:
+            r=self.sense_once()
+        except Exception as e:
+            r={"ok":False,"error":str(e)[:80]}
+        sensed=set()
+        for item in r.get("items") or []:
+            sensed|=set(words_of(item))
+        pred=set(q.get("prediction") or [])
+        hit=len(pred & sensed)/max(1,len(pred))
+        error=round(1-hit,3)
+        # belief edge updates with the error: confirmed links firm,
+        # refuted links weaken in proportion to error
+        delta=.12 if hit>0 else -.12*error
+        for a,b in zip(q["chain"],q["chain"][1:]):
+            try: self.store.adjust_link(a,b,delta)
+            except Exception: pass
+        q["verified"]=True; q["error"]=error; q["sense_ok"]=bool(r.get("ok"))
+        self._save_json_state("open_questions",self.open_questions)
+        self.curiosity_log.append(
+            {"question":q["question"][:80],"verified":True,
+             "error":error,"sense_ok":bool(r.get("ok"))})
     def live_tick(self): return self.tick()
     def own_thought(self):
         r=self.tick(); t=r["thought"] or {}
@@ -264,6 +451,8 @@ class Mind:
                 "sentence_chain":t.get("chain",[]),"score":t.get("score",0),
                 "coherence":t.get("coherence",0),"evidence":t.get("evidence"),
                 "connection":t.get("connection"),"activity":r["activity"],
+                "form":t.get("form"),"method":t.get("method"),
+                "consequence":t.get("consequence"),
                 "wake_body":r["emitted"] and t.get("score",0)>=.62,
                 "feelings":self.feelings.express()}
     def imagine(self):
@@ -293,7 +482,8 @@ class Mind:
             r["embeddings"]=self.store.rebuild_embeddings()
             self.homeo.adjust(calm=.3,safety=.05); self._save_homeo()
             return {**r,"feelings":self.feelings.express()}
-    def feedback(self,thought,worked,result="",provenance_id=None,agent=None):
+    def feedback(self,thought,worked,result="",provenance_id=None,agent=None,
+                 deliberate=False,action="",outcome="",prior=True,method=""):
         words=words_of(thought or "")
         delta=.25 if worked else -.15
         links_adjusted=0; rels_adjusted=0
@@ -321,12 +511,31 @@ class Mind:
                           calm=.04 if worked else -.04,
                           grief=.03 if worked else -.05)
         self._save_homeo()
+        # directed causal edge: only a deliberate action that came
+        # before its outcome earns A=>B 'intervention' status
+        intervention=[]
+        if deliberate and prior and (action or thought) and (outcome or result):
+            fn=getattr(self.store,"add_intervention",None)
+            if fn:
+                try:
+                    intervention=fn(action or thought,outcome or result,
+                                    worked=worked,deliberate=True,prior=True)
+                except Exception:
+                    intervention=[]
+        if method:
+            self._record_method(method,1.0 if worked else 0.0)
+        elif prov and prov.get("candidate"):
+            self._record_method(str(prov["candidate"]).split(":")[0]
+                                if ":" in str(prov["candidate"]) else "",
+                                1.0 if worked else 0.0)
         self.store.add_marker(thought or "",words,self.homeo.top_need(),1.0 if worked else -1.0)
         self.store.save_thought("feedback",f"{thought} -> {worked}",1 if worked else 0,words)
         self.metrics.append({"tick":self.tick_count,"activity":"feedback",
             "coherence":.5,"groundedness":.5,"novelty":.5,"relational":1,"causal":1,"need":self.homeo.top_need(),
             "surprise":self.last_surprise,"emitted":bool(worked)})
-        return {"ok":True,"worked":worked,"links_adjusted":links_adjusted,"relations_adjusted":rels_adjusted,"provenance_id":prov["id"] if prov else None}
+        return {"ok":True,"worked":worked,"links_adjusted":links_adjusted,"relations_adjusted":rels_adjusted,"provenance_id":prov["id"] if prov else None,
+                "intervention_edges":intervention,
+                "method_stats":self.method_stats()}
     def set_character(self,name):
         if name in CHARACTERS: self.character=name
         return {"character":self.character,**modulation(self.character)}
@@ -345,4 +554,7 @@ class Mind:
                 "workspace":self.workspace.broadcast(),
                 "recent_thoughts":self.store.recent_thoughts(10),
                 "predictor":self.predictor.stats(),
+                "method_stats":self.method_stats(),
+                "open_questions":[q for q in self.open_questions
+                                  if not q.get("verified")][-5:],
                 "rules":RULES,"ticks":self.tick_count}

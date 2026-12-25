@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS tasks(
   status TEXT DEFAULT 'pending', result TEXT, done_ts REAL);
 CREATE TABLE IF NOT EXISTS episodes(
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, source TEXT,
-  person TEXT, text TEXT, words TEXT);
+  person TEXT, text TEXT, words TEXT, emotion TEXT);
 """
 
 def _locked(fn):
@@ -80,6 +80,12 @@ class Store:
             self.db.execute("ALTER TABLE episodes ADD COLUMN fragile INTEGER DEFAULT 1")
         if "replays" not in ecols:
             self.db.execute("ALTER TABLE episodes ADD COLUMN replays INTEGER DEFAULT 0")
+        if "emotion" not in ecols:
+            # Emotional tag of the lived moment (the feeling state
+            # when it was encoded); recall is mood-congruent, so
+            # the tag must be stored with the episode, not guessed
+            # from its words later. Old episodes stay NULL.
+            self.db.execute("ALTER TABLE episodes ADD COLUMN emotion TEXT")
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS embeddings(
           word TEXT PRIMARY KEY, vector TEXT, updated REAL);
@@ -481,6 +487,26 @@ class Store:
         r = self.db.execute("SELECT * FROM people WHERE name=?", (name,)).fetchone()
         return dict(r)
 
+    def people_list(self, limit=20):
+        """Known people, most-interacted first, with how many
+        episodes each actually lived in -- affection/trust alone
+        cannot tell a close person from a name mentioned once."""
+        rows = self.db.execute(
+            "SELECT p.*, COUNT(e.id) AS episodes FROM people p "
+            "LEFT JOIN episodes e ON e.person=p.name "
+            "GROUP BY p.name ORDER BY p.interactions DESC, "
+            "p.last_seen DESC LIMIT ?", (limit,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def person_episodes(self, name, limit=5):
+        """Most recent episodes lived with one person, newest
+        first. Case-insensitive: the same person arrives as
+        "Ismail" from one agent and "ismail" from another."""
+        rows = self.db.execute(
+            "SELECT * FROM episodes WHERE lower(person)=lower(?) "
+            "ORDER BY id DESC LIMIT ?", (name, limit)).fetchall()
+        return [{**dict(r), "words": json.loads(r["words"] or "[]")}
+                for r in rows]
 
     # ---- graph export for the neural dashboard ----
     def graph(self, limit=220):
@@ -618,10 +644,14 @@ class Store:
 
     # ---- episodic memory: what was seen, where, from which source ----
     @_locked
-    def save_episode(self, source, text, words, person=None):
+    def save_episode(self, source, text, words, person=None,
+                     emotion=None):
+        tag = str(emotion).strip().lower() if emotion else None
         cur = self.db.execute(
-            "INSERT INTO episodes(ts,source,person,text,words) VALUES(?,?,?,?,?)",
-            (time.time(), source, person, text[:600], json.dumps(words)))
+            "INSERT INTO episodes(ts,source,person,text,words,emotion) "
+            "VALUES(?,?,?,?,?,?)",
+            (time.time(), source, person, text[:600],
+             json.dumps(words), tag or None))
         for w in set(words):
             self.db.execute(
                 "UPDATE nodes SET support=support+1, "
@@ -711,19 +741,84 @@ class Store:
                                 s["name"]))
         return out[:limit]
 
-    def recall(self, query, limit=8):
-        """Recall episodes matching a query: seen where, and when."""
-        terms = [t for t in query.lower().split() if len(t) > 2]
+    def recall(self, query, limit=8, context_words=None,
+               emotion=None):
+        """Recall episodes matching a query: seen where, and when.
+
+        Ranking is multiplicative with floors, the way episodic
+        recall actually behaves: overlap is the gate, recency
+        (30-day half-life), mood congruence (the emotion tag the
+        episode was encoded under) and workspace match (words
+        currently lit) only modulate it. Floors keep an old but
+        strongly matching episode above a recent weak one --
+        overlap 3 at 90 days still beats overlap 1 today -- and
+        an unspecified emotion/context is neutral (match 0.5,
+        factor 1.0), so plain recall(query) callers see overlap
+        tempered by recency only. Each hit carries recall_score
+        and its score_parts."""
+        terms = list(dict.fromkeys(
+            t for t in (query or "").lower().split() if len(t) > 2))
+        if not terms:
+            return []
+        # SQL pre-filter over ALL episodes, not a recent window:
+        # a floor in the formula cannot surface an old episode
+        # the fetch already dropped.
+        safe = [t for t in terms
+                if all(c.isalnum() or c == "-" for c in t)]
+        if safe:
+            where = " OR ".join("text LIKE ?" for _ in safe)
+            rows = self.db.execute(
+                f"SELECT * FROM episodes WHERE {where} "
+                "ORDER BY id DESC LIMIT 3000",
+                [f"%{t}%" for t in safe]).fetchall()
+        else:
+            rows = self.db.execute(
+                "SELECT * FROM episodes ORDER BY id DESC "
+                "LIMIT 2000").fetchall()
+        context = {str(w).lower() for w in (context_words or [])
+                   if w}
+        want_emotion = (str(emotion).strip().lower()
+                        if emotion else None)
+        now = time.time()
         hits = []
-        for r in self.db.execute(
-                "SELECT * FROM episodes ORDER BY id DESC LIMIT 2000"):
-            text = r["text"].lower()
-            score = sum(1 for t in terms if t in text)
-            if score:
-                hits.append((score, {**dict(r),
-                                     "words": json.loads(r["words"] or "[]")}))
-        hits.sort(key=lambda x: (-x[0], -x[1]["ts"]))
-        return [h[1] for h in hits[:limit]]
+        for r in rows:
+            text = (r["text"] or "").lower()
+            matched = [t for t in terms if t in text]
+            overlap = len(matched)
+            if not overlap:
+                continue
+            if r["ts"]:
+                age_days = max(0.0, (now - r["ts"]) / 86400.0)
+                recency = 0.5 ** (age_days / 30.0)
+            else:
+                recency = 0.5
+            if want_emotion is None:
+                emotion_match = 0.5
+            else:
+                emotion_match = (1.0 if (r["emotion"] or "")
+                                 == want_emotion else 0.0)
+            if not context:
+                workspace_match = 0.5
+            else:
+                ep_words = set(json.loads(r["words"] or "[]"))
+                workspace_match = (
+                    len(context & ep_words) / len(context))
+            score = (overlap * (0.35 + 0.65 * recency)
+                     * (0.7 + 0.6 * emotion_match)
+                     * (0.7 + 0.6 * workspace_match))
+            hits.append({**dict(r),
+                         "words": json.loads(r["words"] or "[]"),
+                         "matched_terms": matched,
+                         "recall_score": round(score, 4),
+                         "score_parts": {
+                             "overlap": overlap,
+                             "recency": round(recency, 4),
+                             "emotion_match": emotion_match,
+                             "workspace_match":
+                                 round(workspace_match, 4)}})
+        hits.sort(key=lambda h: (-h["recall_score"],
+                                 -(h["ts"] or 0)))
+        return hits[:limit]
 
     def consolidate(self, limit=30):
         with self.lock:
@@ -732,7 +827,18 @@ class Store:
         """Active systems consolidation: replay fragile/recent episodes
         in order, strengthen, downscale all edges .97, prune <.08,
         3 REM recombinations of distant recent items."""
-        eps=list(reversed(self.recent_episodes(limit)))
+        # replay recent AND a slice of older episodes: replaying
+        # only the recent window let a fact observed once decay
+        # out of the graph within a few hundred ticks
+        recent=self.recent_episodes(max(10,limit-10))
+        seen={e["id"] for e in recent}
+        older=[dict(r) for r in self.db.execute(
+            "SELECT * FROM episodes ORDER BY RANDOM() LIMIT ?",
+            (limit,))]
+        for e in older:
+            e["words"]=json.loads(e["words"] or "[]")
+        eps=list(reversed(recent)) + [e for e in older
+                                      if e["id"] not in seen][:10]
         replayed=0; recent_words=[]
         for idx,e in enumerate(eps):
             ws=e.get("words") or []
@@ -1034,7 +1140,12 @@ class Store:
         rows = self.db.execute(
             "SELECT a, rel, b, evidence FROM relations WHERE "
             "evidence NOT LIKE 'conceptnet:%' AND "
-            "evidence NOT LIKE 'wordnet:%'").fetchall()
+            "evidence NOT LIKE 'wordnet:%' AND "
+            # intervention arrows are earned by a deliberate act
+            # and its outcome, not extracted from a sentence;
+            # their tag evidence re-extracts to nothing and the
+            # audit must never delete them
+            "evidence NOT LIKE 'intervention:%'").fetchall()
         # Arrows extracted from request episodes before source
         # tagging claim lived evidence they never had; retag
         # them (question-evidence rows are deleted below by
@@ -1174,6 +1285,170 @@ class Store:
     def relation_count(self):
         return self.db.execute(
             "SELECT COUNT(*) c FROM relations").fetchone()["c"]
+
+    @_locked
+    def add_intervention(self, action, outcome, worked=True,
+                         deliberate=True, prior=True):
+        """Directed causal edge from a deliberate act to its
+        outcome: action-head --intervention--> outcome-head.
+
+        Co-occurrence only says two words kept company; an
+        intervention says "I did X on purpose, before Y, and Y
+        followed" -- the one observation that licenses a causal
+        arrow. So the edge exists ONLY when the act was
+        deliberate and prior to the outcome; anything else is
+        correlation wearing causal clothes and returns [].
+        A worked intervention starts at weight 2.5 (co-occurrence
+        relations start at 1.0) and strengthens on repetition; a
+        failed one is stored weak (0.4) and tagged failed, and a
+        later failure decays an earlier success -- belief
+        revision, not erasure. Returns the created/updated
+        [{a, rel, b, weight}] with stored weights."""
+        if not (deliberate and prior):
+            return []
+        from meaning import _concepts, _head, FIELD_LEXICON
+
+        def heads(text, cap):
+            found = list(dict.fromkeys(_concepts(
+                (text or "").lower())))
+            head = _head((text or "").lower())
+            if head in found:  # head noun first, then the rest
+                found.remove(head)
+                found.insert(0, head)
+            return found[:cap]
+
+        action_heads = heads(action, 3)
+        # A second outcome concept is usually time/place context
+        # ("customers returned every morning" must not earn
+        # samples-->morning); only a conjoined outcome ("sales
+        # rose and trust grew") claims two results.
+        outcome_heads = heads(
+            outcome, 2 if " and " in (outcome or "").lower()
+            else 1)
+        if not action_heads or not outcome_heads:
+            return []
+        weight = 2.5 if worked else 0.4
+        evidence = ("intervention:deliberate,prior" if worked
+                    else "intervention:failed,deliberate,prior")
+        created = []
+        for a in action_heads:
+            for b in outcome_heads:
+                if a == b or len(created) >= 4:
+                    continue
+                for w in (a, b):
+                    self.add_node(w, FIELD_LEXICON.get(w, "general"))
+                self.db.execute(
+                    "INSERT INTO relations(a,rel,b,weight,evidence) "
+                    "VALUES(?,'intervention',?,?,?) "
+                    "ON CONFLICT(a,rel,b) DO UPDATE SET "
+                    "weight=CASE WHEN excluded.evidence LIKE "
+                    "'intervention:failed%' THEN "
+                    "MAX(0.05, relations.weight*0.6) ELSE "
+                    "MAX(relations.weight, excluded.weight)+0.3 END, "
+                    "evidence=excluded.evidence",
+                    (a, b, weight, evidence))
+                stored = self.db.execute(
+                    "SELECT weight FROM relations WHERE a=? AND "
+                    "rel='intervention' AND b=?",
+                    (a, b)).fetchone()["weight"]
+                created.append({"a": a, "rel": "intervention",
+                                "b": b,
+                                "weight": round(stored, 3)})
+        self.db.commit()
+        return created
+
+    def directed_edges(self, words, limit=10):
+        """Intervention arrows touching any of these words,
+        strongest first: what the mind has actually done to
+        these concepts, or what doing something did to them."""
+        if isinstance(words, str):
+            words = words.split()
+        words = [w.lower() for w in dict.fromkeys(words or [])
+                 if w]
+        if not words:
+            return []
+        q = ",".join("?" * len(words))
+        rows = self.db.execute(
+            f"SELECT a,rel,b,weight,evidence FROM relations "
+            f"WHERE rel='intervention' AND (a IN ({q}) OR "
+            f"b IN ({q})) ORDER BY weight DESC LIMIT ?",
+            words + words + [limit]).fetchall()
+        return [dict(r) for r in rows]
+
+    def contradicting_thoughts(self, chain, limit=3):
+        """Recent thoughts that argue with this chain, for belief
+        revision: a thought sharing a chain concept while
+        negating it ("customers do not trust discounts" against
+        a trust chain), or carrying the opposite end of an
+        opposite relation to a chain word. Returns
+        [{text, chain, why}], newest first."""
+        if isinstance(chain, str):
+            chain = chain.split()
+        chain_words = {str(w).lower() for w in (chain or [])
+                       if len(str(w)) > 2}
+        if not chain_words:
+            return []
+        import re as _re
+        negations = {"not", "no", "never", "without"}
+        opposite_of = {}
+        q = ",".join("?" * len(chain_words))
+        for r in self.db.execute(
+                f"SELECT a,b FROM relations WHERE rel='opposite' "
+                f"AND (a IN ({q}) OR b IN ({q}))",
+                list(chain_words) + list(chain_words)):
+            for x, y in ((r["a"], r["b"]), (r["b"], r["a"])):
+                if x in chain_words:
+                    opposite_of.setdefault(y, x)
+        out, seen = [], set()
+        for r in self.db.execute(
+                "SELECT text, chain, score FROM thoughts "
+                "ORDER BY id DESC LIMIT 300"):
+            text = r["text"] or ""
+            if text in seen or text.startswith("Two beliefs compete"):
+                continue
+            t_chain = [str(w).lower() for w in
+                       json.loads(r["chain"] or "[]")]
+            toks = _re.findall(r"[a-z][a-z-]*", text.lower())
+            shared = chain_words & (set(t_chain) | set(toks))
+            why = None
+            neg_at = [i for i, t in enumerate(toks)
+                      if t in negations]
+            if shared and neg_at:
+                # explicit negation OF a shared concept only:
+                # "not/no/never/without <shared>", "<shared> does
+                # not", "not ... <shared>" within 2 tokens. A stray
+                # "not neutral / does not follow" in a thought is
+                # prose, not a contradicting belief.
+                hit_word = None
+                for i in neg_at:
+                    # negation before the concept, or "<shared>
+                    # does/is not" -- "care, not pressure" negates
+                    # pressure, not care
+                    after = toks[i + 1:i + 3]
+                    w = next((t for t in after if t in shared), None)
+                    if not w and i >= 2 and toks[i - 1] in (
+                            "does", "do", "is", "are", "did"):
+                        w = next((t for t in toks[max(0, i - 3):i - 1]
+                                  if t in shared), None)
+                    if w:
+                        hit_word = w
+                        break
+                if hit_word:
+                    why = (f"negates shared concept '{hit_word}'")
+            if why is None and opposite_of:
+                hit = next((w for w in t_chain + toks
+                            if w in opposite_of), None)
+                if hit:
+                    why = (f"carries '{hit}', opposite of "
+                           f"'{opposite_of[hit]}' in the chain")
+            if why:
+                seen.add(text)
+                out.append({"text": text, "chain": t_chain,
+                            "why": why,
+                            "score": float(r["score"] or 0)})
+                if len(out) >= limit:
+                    break
+        return out
 
     @_locked
     def save_provenance(self, agent, task, candidate, words, links, rels):

@@ -105,6 +105,12 @@ class FeedbackIn(BaseModel):
     thought: str = _S(2000); worked: bool; note: str = _S(2000)
     provenance_id: int | None = None
     agent: str | None = Field(None, max_length=200)
+    # Intervention report: a deliberate act, done before the
+    # outcome, is causal evidence; all optional, old payloads
+    # keep working with deliberate=False (no causal edge).
+    deliberate: bool = False; action: str = _S(2000)
+    outcome: str = _S(2000); prior: bool = True
+    method: str = _S(200)
 class TaskIn(BaseModel):
     text: str = Field(max_length=2000)
 class AgentTaskIn(BaseModel):
@@ -118,6 +124,9 @@ class ReportIn(BaseModel):
     power: str = _S(2000); result: str = _S(4000)
     worked: bool = True; provenance_id: int | None = None
     job: int | None = None
+    deliberate: bool = False; action: str = _S(2000)
+    outcome: str = _S(2000); prior: bool = True
+    method: str = _S(200)
 class RegisterIn(BaseModel):
     name: str = Field(max_length=200)
     tools: list = Field(default=[], max_length=100)
@@ -190,7 +199,10 @@ def character(body: CharacterIn):
 
 @app.post("/feedback")
 def feedback(body: FeedbackIn):
-    r = mind.feedback(body.thought, body.worked, body.note, body.provenance_id, body.agent)
+    r = mind.feedback(body.thought, body.worked, body.note, body.provenance_id, body.agent,
+                      deliberate=body.deliberate, action=body.action,
+                      outcome=body.outcome, prior=body.prior,
+                      method=body.method)
     return {"ok": True, "verdict": "strengthened" if body.worked else "weakened",
             "mood": mind.feelings.express(), **r}
 
@@ -366,11 +378,16 @@ def agent_report(body: ReportIn):
     threading.Thread(target=lambda: (
         mind.observe(f"{body.power} -> {body.result}",
                      person=body.agent, source="agent-report"),
-        mind.feedback(body.power, body.worked, body.result[:300], body.provenance_id or (_jobs.get(body.job) or {}).get("provenance_id"), body.agent)),
+        mind.feedback(body.power, body.worked, body.result[:300], body.provenance_id or (_jobs.get(body.job) or {}).get("provenance_id"), body.agent,
+                      deliberate=body.deliberate, action=body.action,
+                      outcome=body.outcome, prior=body.prior,
+                      method=body.method)),
         daemon=True).start()
     gateway.log(body.agent, "report", "agent->mind", question="",
                 answer=body.result, power=body.power,
-                meta={"worked": body.worked})
+                meta={"worked": body.worked,
+                      "deliberate": body.deliberate,
+                      "method": body.method})
     return {"ok": True, "mind_says": "noted, I will remember this"}
 
 @app.get("/agent/log")
@@ -421,17 +438,24 @@ def agent_task_get(agent: str = "agent", task: str = "", wait: int = 0):
 @app.get("/agent/report")
 def agent_report_get(agent: str = "agent", power: str = "",
                      result: str = "", worked: bool = True,
-                     provenance_id: int = 0, job: int = 0):
+                     provenance_id: int = 0, job: int = 0,
+                     deliberate: bool = False, action: str = "",
+                     outcome: str = "", prior: bool = True,
+                     method: str = ""):
     agent, power, result = agent[:200], power[:2000], result[:4000]
+    action, outcome, method = action[:2000], outcome[:2000], method[:200]
     pid = provenance_id or (_jobs.get(job) or {}).get("provenance_id")
     def _learn():
         mind.observe(f"{power} -> {result}", person=agent,
                      source="agent-report")
-        mind.feedback(power or result, worked, result[:300], pid, agent)
+        mind.feedback(power or result, worked, result[:300], pid, agent,
+                      deliberate=deliberate, action=action,
+                      outcome=outcome, prior=prior, method=method)
     threading.Thread(target=_learn, daemon=True).start()
     gateway.log(agent, "report", "agent->mind", question="",
                 answer=result, power=power,
-                meta={"worked": worked, "via": "GET"})
+                meta={"worked": worked, "via": "GET",
+                      "deliberate": deliberate, "method": method})
     return {"ok": True, "mind_says": "noted, I will remember this"}
 
 @app.post("/agent/task")
