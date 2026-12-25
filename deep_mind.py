@@ -2135,19 +2135,19 @@ def idea_skeletons(task, words, root, associations, memories,
         if src_a == src_b == "field-prior":
             rec_mech = _clip(
                 f"weak priors only for '{a['word']}' and "
-                f"'{b['word']}' (no lived structure held): try "
-                f"{la} beside {lb} as prompts on "
-                f"{_domain_phrase(words, root)} for {who}, "
-                f"inside '{constraint}'.", 210)
+                f"'{b['word']}' on {_domain_phrase(words, root)} "
+                f"(no lived structure held): try {la} beside "
+                f"{lb} as prompts for {who}, inside "
+                f"'{constraint}'.", 210)
             rec_why = (f"No evidence either prompt moves {who} "
                        f"in {_domain_phrase(words, root)} yet; "
                        f"the join is a question, not a loop.")
         else:
             rec_mech = _clip(
-                f"{sa} {sb} "
-                f"On {_domain_phrase(words, root)}, '{a['word']}' "
-                f"is where {who} enter and '{b['word']}' is what "
-                f"they come back for, inside '{constraint}'.", 230)
+                f"On {_domain_phrase(words, root)}: {sa} {sb} "
+                f"'{a['word']}' is where {who} enter and "
+                f"'{b['word']}' is what they come back for, "
+                f"inside '{constraint}'.", 230)
             rec_why = _clip(
                 f"{la.capitalize()} brings {who} in through "
                 f"'{a['word']}' ({a['field']}); {lb} gives them "
