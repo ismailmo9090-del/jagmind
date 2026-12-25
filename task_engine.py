@@ -605,6 +605,57 @@ def _verbalise_arrow(a, rel, b):
         return f"{subj} " + verb.format(a=a, b=b)
     return f"{subj} {verb} {other}"
 
+
+def _arrow_tail(a, style):
+    """Supporting-arrow clause, worded by the arrow's own
+    relation and endpoint kind. One fixed tail ("the test is
+    the link already in memory...") repeated across ideas is
+    a template tell and broke the frame-share gate; people
+    endpoints also need plural agreement ("students do not
+    move", never "does")."""
+    x, rel, y = a["a"], a["rel"], a["b"]
+    people_y = y in (
+        "students", "children", "customers", "farmers",
+        "people", "viewers", "passengers", "patients")
+    if style == "test":
+        if rel == "requires":
+            return (f" Check {x} first: {y} "
+                    f"{_agree(y, 'needs', 'need')} it before "
+                    f"the routine can work.")
+        if rel == "blocked-by":
+            return (f" Watch {y}: while it blocks {x}, the "
+                    f"routine cannot land.")
+        if rel in ("solves", "intervention"):
+            return (f" Judge it on {y}: {x} is meant to move "
+                    f"{y}, visibly, or it is decoration.")
+        if rel == "prevents":
+            return (f" The guard to watch is {y}: if {y} "
+                    f"still starts, {x} was placed too late.")
+        if rel == "created-by":
+            return (f" Trace it back to {y}: changing {y} is "
+                    f"where {x} itself changes.")
+        if people_y:
+            return (f" Watch {y} themselves: memory links "
+                    f"{x} to {y}, so if {y} "
+                    f"{_agree(y, 'does', 'do')} not change, "
+                    f"the routine is theatre.")
+        return (f" The check is {y}: memory says {x} "
+                f"{_agree(x, 'leads', 'lead')} to {y}, so "
+                f"unchanged {y} means the routine failed.")
+    # problem-side supporting link
+    if rel == "blocked-by":
+        return f" Memory names the blocker too: {y} blocks {x}."
+    if rel == "requires":
+        return (f" A prerequisite sits under it: {y} "
+                f"{_agree(y, 'needs', 'need')} {x} first.")
+    if rel in ("solves", "intervention"):
+        return f" Memory also holds a lever: {x} moves {y}."
+    if people_y:
+        return (f" The same link shows in memory: {x} "
+                f"{_agree(x, 'leads', 'lead')} to {y}.")
+    return f" Memory ties {x} to {y} as well."
+
+
 # Relations that name a lever, a blocker or a prerequisite:
 # acting on one endpoint moves the other. Definitional
 # relations (used-for/part/isa/location/has) only say what a
@@ -1270,10 +1321,7 @@ def _synthesise_idea(words, root, memories, evidence,
                          f"{short(second['clause'])}.")
         if arrows:
             a = arrows[0]
-            text += (f" The test is the link already in "
-                     f"memory: {_verbalise_arrow(a['a'], a['rel'], a['b'])}"
-                     f" -- if {a['b']} does not move, the "
-                     f"routine is theatre.")
+            text += _arrow_tail(a, "test")
     elif problem is not None and len(episodes) >= 2:
         causes = []
         for u in episodes:
@@ -1312,8 +1360,7 @@ def _synthesise_idea(words, root, memories, evidence,
                     f"and watch {obj}.")
         if arrows:
             a = arrows[0]
-            text += (f" Memory also links them: "
-                     f"{_verbalise_arrow(a['a'], a['rel'], a['b'])}.")
+            text += _arrow_tail(a, "link")
     elif episodes:
         u = episodes[0]
         main, conn, sub = u["parts"]
