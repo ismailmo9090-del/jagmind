@@ -513,14 +513,18 @@ function pick(e){
  _inv.copy(group.matrixWorld).invert();
  const o=_ray.ray.origin.clone().applyMatrix4(_inv);
  const d=_ray.ray.direction.clone().transformDirection(_inv);
+ /* hoisted locals + division only for points already inside
+    the current best cone: this scans every sphere on hover */
+ const ox=o.x,oy=o.y,oz=o.z,dx=d.x,dy=d.y,dz=d.z,P=pos,S=baseScale;
  let best=-1,bestScore=1;
- for(let i=0;i<N;i++){
-  const px=pos[i*3]-o.x,py=pos[i*3+1]-o.y,pz=pos[i*3+2]-o.z;
-  const t=px*d.x+py*d.y+pz*d.z;if(t<0)continue;
-  const cx=px-d.x*t,cy=py-d.y*t,cz=pz-d.z*t;
-  const thresh=baseScale[i]*1.5+t*0.014;
-  const score=(cx*cx+cy*cy+cz*cz)/(thresh*thresh);
-  if(score<bestScore){bestScore=score;best=i;}
+ for(let i=0,j=0;i<N;i++,j+=3){
+  const px=P[j]-ox,py=P[j+1]-oy,pz=P[j+2]-oz;
+  const t=px*dx+py*dy+pz*dz;if(t<0)continue;
+  const cx=px-dx*t,cy=py-dy*t,cz=pz-dz*t;
+  const dist2=cx*cx+cy*cy+cz*cz;
+  const thresh=S[i]*1.5+t*0.014;
+  if(dist2<bestScore*thresh*thresh){
+   bestScore=dist2/(thresh*thresh);best=i;}
  }
  return best;
 }
