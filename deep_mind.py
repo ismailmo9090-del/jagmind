@@ -403,6 +403,25 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             _seen_rel.add(_key)
             for _cand, _partner in ((_key[0], _key[2]),
                                     (_key[2], _key[0])):
+                # Direction matters, same rule as _usable_rels:
+                # candidate as subject of a book requires/
+                # used-for/location arrow into the task word is
+                # an unactivated subject (fiddle --requires-->
+                # practice bridged onto a live exam slate and
+                # headed its idea), not distant memory. The
+                # partner's outgoing arrow to the candidate
+                # (road --cause--> harvest), symmetric rels and
+                # lived arrows are real bridges.
+                if _cand == _key[0] \
+                        and rel_source(_r) == "book-relation" \
+                        and _key[1] in (
+                            "used-for", "has", "has-part",
+                            "location", "near", "property",
+                            "requires", "capable", "goal",
+                            "desires", "causes-desire",
+                            "blocked-by", "symbol", "created-by",
+                            "entails", "receives", "subevent"):
+                    continue
                 if _partner in _partners \
                         and _cand not in _partners:
                     bridge.setdefault(_cand, set()).add(_partner)
@@ -610,9 +629,9 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                              + 0.04 * min(len(bridge[n["name"]]), 2)
                              + 0.06 * min(_act_n, 1.0) ** 0.5)
             elif _act_n >= 0.03:
-                _why = (f"faintly lit by this task "
-                        f"(activation {_act_n:.2f}); "
-                        f"grounded {f} memory")
+                _why = (f"{'faintly lit' if _act_n < 0.2 else 'lit'} "
+                        f"by this task (activation {_act_n:.2f}), "
+                        f"held from lead slate; grounded {f} memory")
                 _strength = 0.10 + 0.10 * min(_act_n, 1.0) ** 0.5
             else:
                 _why = (f"grounded {f} memory; distant on "

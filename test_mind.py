@@ -1988,4 +1988,34 @@ assert _b_words.index("harvest") < min(
     (_b_words.index(a["word"]) for a in _seed_fill),
     default=99), _slate_b
 print("bridge distant fill OK:", _b_words)
+# Bridge direction: candidate as subject of a book requires
+# arrow into a lit word is an unactivated subject, not a
+# bridge (fiddle --requires--> practice headed a live exam
+# idea); the partner's outgoing arrow still bridges.
+_slate_f = _dm.build_associations(
+    [(0.9, "practice")],
+    [{"name": "fiddle", "field": "life", "support": 4,
+      "visits": 0, "connections": 3, "novelty": 0.5,
+      "lived_support": 3, "source": "lived"},
+     {"name": "patience", "field": "feelings", "support": 4,
+      "visits": 0, "connections": 3, "novelty": 0.5,
+      "lived_support": 3, "source": "lived"}],
+    {"practice": "education"},
+    {"practice": [
+        {"a": "fiddle", "rel": "requires", "b": "practice",
+         "weight": 1.0, "source": "conceptnet"},
+        {"a": "practice", "rel": "requires", "b": "patience",
+         "weight": 1.0, "source": "conceptnet"}]},
+    {}, {}, target=8,
+    grounded_of={"practice": True},
+    task_fields={"education"},
+    act={"practice": 0.9}, exclude={"exam"})
+_f_words = [a["word"] for a in _slate_f]
+assert "patience" in _f_words, _slate_f
+assert not any("bridged" in a["why"] for a in _slate_f
+               if a["word"] == "fiddle"), _slate_f
+assert _f_words.index("patience") < (
+    _f_words.index("fiddle") if "fiddle" in _f_words else 99), \
+    _slate_f
+print("bridge direction OK:", _f_words)
 print("ALL OK")
