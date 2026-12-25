@@ -654,7 +654,7 @@ def _synthesise_idea(words, root, memories, evidence,
         return "", {"sources": [], "words": []}
     # budget by dropping whole trailing clauses, never by
     # clipping mid-sentence into a dangling fragment
-    text = whole_clause(text, 420)
+    text = whole_clause(text, 360)
     if len(hits(text, domain)) < 2 and len(domain) >= 2:
         text = text.rstrip(".") + f" -- on {phrase}."
     if text and not text.endswith((".", "?", "!")):
@@ -1474,13 +1474,13 @@ def think_task_fast(mind, agent, task, gateway=None):
                     "value"):
                 continue
             if k=="mechanism" and isinstance(v,str):
-                v=whole_clause(v,220)
+                v=whole_clause(v,170)
             elif k=="why_it_works" and isinstance(v,str):
-                v=whole_clause(v,140)
+                v=whole_clause(v,100)
             elif k=="first_step" and isinstance(v,str):
-                v=whole_clause(v,180)
+                v=whole_clause(v,140)
             elif k=="failure_causes":
-                v=[{k2:(whole_clause(v2,90) if k2 in
+                v=[{k2:(whole_clause(v2,70) if k2 in
                         ("cause","removal") else v2)
                     for k2,v2 in c.items()
                     if not (k2=="evidence" and not v2)}
@@ -1603,7 +1603,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         for _txt,_score,_kind,_th,_gh in _pool:
             if _txt in _seen_c: continue
             _seen_c.add(_txt)
-            candidates.append(whole_clause(_txt,240))
+            candidates.append(whole_clause(_txt,200))
             candidate_ranking.append({
                 "kind":_kind,"score":round(_score,3),
                 "task_words":_th[:3],"grounded_neighbours":_gh[:2]})
