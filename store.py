@@ -1,5 +1,5 @@
 """SQLite memory: thought graph, thoughts, agents, people, state."""
-import hashlib, hmac, json, re, sqlite3, threading, time
+import hashlib, hmac, json, math, re, sqlite3, threading, time
 from config import DB_PATH
 
 SCHEMA = """
@@ -157,6 +157,31 @@ class Store:
             # the tag must be stored with the episode, not guessed
             # from its words later. Old episodes stay NULL.
             self.db.execute("ALTER TABLE episodes ADD COLUMN emotion TEXT")
+        # Sleep/forgetting state, additive: stability is the
+        # episode's forgetting time-constant in days, utility
+        # its sleep-measured usefulness, gist_words the meaning
+        # trace that outlasts the verbatim episode, faded the
+        # honest-forgetting flag (row/provenance kept, recall
+        # no longer surfaces it). Legacy rows stay NULL and
+        # retrievability() derives a conservative stability.
+        _ecols = [r[1] for r in
+                  self.db.execute("PRAGMA table_info(episodes)")]
+        for _col, _type in (("stability", "REAL"),
+                            ("utility", "REAL"),
+                            ("gist_words", "TEXT"),
+                            ("faded", "INTEGER DEFAULT 0"),
+                            ("recalls", "INTEGER DEFAULT 0"),
+                            ("last_access", "REAL")):
+            if _col not in _ecols:
+                self.db.execute(
+                    f"ALTER TABLE episodes ADD COLUMN "
+                    f"{_col} {_type}")
+        _xcols = [r[1] for r in
+                  self.db.execute("PRAGMA table_info(edges)")]
+        if "faded" not in _xcols:
+            self.db.execute(
+                "ALTER TABLE edges ADD COLUMN "
+                "faded INTEGER DEFAULT 0")
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS embeddings(
           word TEXT PRIMARY KEY, vector TEXT, updated REAL);
@@ -393,7 +418,8 @@ class Store:
                   self.db.execute("SELECT name, field FROM nodes")}
         votes = {}
         for r in self.db.execute(
-                "SELECT a, b, weight FROM edges WHERE a<b"):
+                "SELECT a, b, weight FROM edges WHERE a<b "
+                "AND COALESCE(faded,0)=0"):
             for word, other in ((r["a"], r["b"]), (r["b"], r["a"])):
                 if fields.get(word) not in ("general", None, ""):
                     continue
@@ -537,7 +563,7 @@ class Store:
             self.db.execute(
                 "INSERT INTO edges(a,b,weight,lived) VALUES(?,?,?,1) "
                 "ON CONFLICT(a,b) DO UPDATE SET "
-                "weight=weight+excluded.weight, lived=1",
+                "weight=weight+excluded.weight, lived=1, faded=0",
                 (x, y, w))
         self.db.commit()
 
@@ -589,6 +615,7 @@ class Store:
                 "e.previous_weight, e.previous_evidence, "
                 "e.weakened_tick, e.history "
                 "FROM edges e JOIN nodes n ON n.name=e.b WHERE e.a=? "
+                "AND COALESCE(e.faded,0)=0 "
                 "ORDER BY e.lived DESC, e.weight DESC LIMIT ?",
                 (name.lower(), limit * 2)).fetchall()
             from predict import STOP
@@ -604,6 +631,7 @@ class Store:
         def build():
             rows = self.db.execute(
                 "SELECT b AS name, weight FROM edges WHERE a=? "
+                "AND COALESCE(faded,0)=0 "
                 "ORDER BY lived DESC, weight DESC LIMIT ?",
                 (name.lower(), limit * 2)).fetchall()
             from predict import STOP
@@ -862,7 +890,7 @@ class Store:
                 q = ",".join("?" * len(chunk))
                 for r in self.db.execute(
                         f"SELECT a,b,weight FROM edges WHERE a<b "
-                        f"AND a IN ({q})", chunk):
+                        f"AND COALESCE(faded,0)=0 AND a IN ({q})", chunk):
                     if r["b"] in names:
                         edges.append({"a": r["a"], "b": r["b"],
                                       "weight": round(r["weight"], 2)})
@@ -913,7 +941,8 @@ class Store:
                 "FROM nodes ORDER BY name").fetchall()
                 if r["name"] not in STOP and r["field"] != "junk"]
             edge_rows = [tuple(r) for r in self.db.execute(
-                "SELECT a, b, weight FROM edges WHERE a<b")]
+                "SELECT a, b, weight FROM edges WHERE a<b "
+                "AND COALESCE(faded,0)=0")]
         if True:
             rows = [{"name": r[0], "field": r[1], "visits": r[2],
                      "lived_support": r[3]} for r in rows]
@@ -999,11 +1028,24 @@ class Store:
         from predict import STOP
         words = [w for w in (words or []) if w not in STOP]
         tag = str(emotion).strip().lower() if emotion else None
+        # Encoding strength sets the forgetting time-constant:
+        # a lived declarative episode starts near a 12-day
+        # stability, a request ingredient list (someone else's
+        # juxtaposition) near 2-4 days, an emotionally tagged
+        # moment lasts longer. Sleep/replay then moves it by
+        # measured utility, never by a fixed schedule alone.
+        try:
+            from meaning import REQUEST_SOURCES, request_weight
+            _escale = (request_weight(words)
+                       if source in REQUEST_SOURCES else 1.0)
+        except Exception:
+            _escale = 1.0
+        _stability = 2.0 + 10.0 * _escale + (3.0 if tag else 0.0)
         cur = self.db.execute(
-            "INSERT INTO episodes(ts,source,person,text,words,emotion) "
-            "VALUES(?,?,?,?,?,?)",
+            "INSERT INTO episodes(ts,source,person,text,words,"
+            "emotion,stability) VALUES(?,?,?,?,?,?,?)",
             (time.time(), source, person, text[:600],
-             json.dumps(words), tag or None))
+             json.dumps(words), tag or None, _stability))
         for w in set(words):
             self.db.execute(
                 "UPDATE nodes SET support=support+1, "
@@ -1173,7 +1215,8 @@ class Store:
             row = self.db.execute(
                 "SELECT weight, lived, previous_weight, "
                 "previous_evidence, weakened_tick, history "
-                "FROM edges WHERE a=? AND b=?",
+                "FROM edges WHERE a=? AND b=? "
+                "AND COALESCE(faded,0)=0",
                 (a.lower(), b.lower())).fetchone()
             return self._row_with_versions(row) if row else None
         hit = self._cached_read(
@@ -1181,7 +1224,7 @@ class Store:
         return self._copy_rows([hit])[0] if hit else None
 
     def recall(self, query, limit=8, context_words=None,
-               emotion=None):
+               emotion=None, now=None, include_faded=False):
         """Recall episodes matching a query: seen where, and when.
 
         Ranking is multiplicative with floors, the way episodic
@@ -1200,7 +1243,8 @@ class Store:
         if not terms:
             return []
         limit = max(1, min(int(limit or 8), 50))
-        cache_key = (tuple(terms), limit,
+        cache_key = (tuple(terms), limit, bool(include_faded),
+                     None if now is None else int(now // 3600),
                      tuple(sorted(str(w).lower()
                                   for w in (context_words or [])
                                   if w)),
@@ -1249,13 +1293,18 @@ class Store:
                    if w}
         want_emotion = (str(emotion).strip().lower()
                         if emotion else None)
-        now = time.time()
+        now = time.time() if now is None else float(now)
         hits = []
         for r in rows:
             text = (r["text"] or "").lower()
             matched = [t for t in terms if t in text]
             overlap = len(matched)
             if not overlap:
+                continue
+            if r["faded"] and not include_faded:
+                # honest forgetting: the trace exists (the row
+                # and its provenance are kept) but it is no
+                # longer retrievable as a memory
                 continue
             if r["ts"]:
                 age_days = max(0.0, (now - r["ts"]) / 86400.0)
@@ -1273,12 +1322,23 @@ class Store:
                 ep_words = set(json.loads(r["words"] or "[]"))
                 workspace_match = (
                     len(context & ep_words) / len(context))
-            score = (overlap * (0.35 + 0.65 * recency)
+            retr = self.retrievability(r, now)
+            gist = json.loads(r["gist_words"] or "[]") \
+                if "gist_words" in r.keys() else []
+            gist_hit = bool(set(gist) & set(matched))
+            # fuzzy trace: the gist (meaning) trace decays on a
+            # ~3x slower clock than the verbatim episode, so a
+            # consolidated meaning can surface after its exact
+            # wording has faded
+            r_eff = max(retr, self.retrievability(
+                r, now, gist=True) if gist_hit else 0.0)
+            score = (overlap * (0.35 + 0.65 * r_eff)
                      * (0.7 + 0.6 * emotion_match)
                      * (0.7 + 0.6 * workspace_match))
             hits.append((round(score, 4), r["ts"] or 0, r,
                          matched, overlap, recency,
-                         emotion_match, workspace_match))
+                         emotion_match, workspace_match,
+                         retr, r_eff, gist))
         hits.sort(key=lambda h: (-h[0], -h[1]))
         out = [{**dict(r),
                 "words": json.loads(r["words"] or "[]"),
@@ -1288,32 +1348,147 @@ class Store:
                     "overlap": overlap,
                     "recency": round(recency, 4),
                     "emotion_match": emotion_match,
-                    "workspace_match": round(workspace_match, 4)}}
+                    "workspace_match": round(workspace_match, 4),
+                    "retrievability": round(retr, 4),
+                    "gist_retrievability": round(r_eff, 4),
+                    "utility": r["utility"],
+                    "stability_days": r["stability"],
+                    "gist_words": gist,
+                    "faded": bool(r["faded"])}}
                for (score, _ts, r, matched, overlap, recency,
-                    emotion_match, workspace_match)
+                    emotion_match, workspace_match, retr,
+                    r_eff, gist)
                in hits[:limit]]
         if len(cached) > 128:
             cached.clear()
         cached[cache_key] = (time.time(), [dict(h) for h in out])
         return out
 
-    def consolidate(self, limit=30):
+    @staticmethod
+    def retrievability(row, now=None, gist=False):
+        """Forgetting curve R = exp(-age / stability).
+
+        Age runs from the last retrieval/replay (last_access)
+        when there is one, else from encoding. Stability is
+        the episode's own time-constant in days: sleep grows
+        it for useful material, so the same age forgets junk
+        and keeps what earned replay. Legacy rows without a
+        measured stability derive a conservative one from
+        their replay count rather than fading on deploy.
+        gist=True reads the slower meaning trace (~3x)."""
+        now = time.time() if now is None else float(now)
+        keys = row.keys() if hasattr(row, "keys") else row
+        stab = row["stability"] if "stability" in keys else None
+        if not stab:
+            replays = (row["replays"] or 0) \
+                if "replays" in keys else 0
+            stab = 21.0 + 7.0 * replays
+        anchor = None
+        if "last_access" in keys:
+            anchor = row["last_access"]
+        anchor = anchor or row["ts"] or now
+        age_days = max(0.0, (now - anchor) / 86400.0)
+        return math.exp(-age_days / (stab * (3.0 if gist else 1.0)))
+
+    @_locked
+    def reconsolidate(self, episode_id, prediction_error,
+                      now=None):
+        """Retrieval makes a memory labile; what happens next
+        decides whether it restabilises stronger.
+
+        A moderate prediction error on recall (the cue partly
+        matched, partly surprised) is the updating signal:
+        stability grows with the error and the episode's
+        measured utility, and a faded trace can revive. No
+        error (exact repetition) teaches almost nothing; a
+        near-total mismatch is not this memory being updated
+        but a different one, so it does not overwrite it."""
+        now = time.time() if now is None else float(now)
+        r = self.db.execute(
+            "SELECT * FROM episodes WHERE id=?",
+            (episode_id,)).fetchone()
+        if r is None:
+            return None
+        pe = max(0.0, min(1.0, float(prediction_error or 0.0)))
+        gain = 4.0 * pe * (1.0 - pe)  # inverted-U, peak at .5
+        utility = r["utility"]
+        utility = 0.4 if utility is None else float(utility)
+        stab = r["stability"] or (21.0 + 7.0 * (r["replays"] or 0))
+        new_stab = min(365.0, stab * (1.0 + 0.6 * gain * utility))
+        revived = bool(r["faded"]) and gain > 0.25
+        self.db.execute(
+            "UPDATE episodes SET stability=?, last_access=?, "
+            "recalls=COALESCE(recalls,0)+1, "
+            "faded=CASE WHEN ? THEN 0 ELSE faded END "
+            "WHERE id=?",
+            (new_stab, now, 1 if revived else 0, episode_id))
+        self.db.commit()
+        cache = getattr(self, "_recall_cache", None)
+        if cache:
+            cache.clear()
+        return {"episode_id": episode_id,
+                "prediction_error": round(pe, 4),
+                "gain": round(gain, 4),
+                "stability_before": round(stab, 3),
+                "stability_after": round(new_stab, 3),
+                "revived": revived}
+
+    def consolidate(self, limit=30, now=None):
         with self.lock:
-            return self._consolidate(limit)
-    def _consolidate(self, limit=30):
-        """Active systems consolidation: replay fragile/recent episodes
-        in order, strengthen, downscale all edges .97, prune <.08,
-        3 REM recombinations of distant recent items."""
-        # replay recent AND a slice of older episodes: replaying
-        # only the recent window let a fact observed once decay
-        # out of the graph within a few hundred ticks
-        recent=self.recent_episodes(max(10,limit-10))
-        seen={e["id"] for e in recent}
-        # rowid jump, not ORDER BY RANDOM(): sorting every
-        # episode to pick 30 made dream cost grow with life
-        # lived; the jump samples the same older slice in
-        # bounded time (random_nodes' trick)
-        older=[dict(r) for r in self.db.execute(
+            return self._consolidate(limit, now=now)
+    def _consolidate(self, limit=30, now=None):
+        """Sleep: selective consolidation, not uniform decay.
+
+        Replay is chosen and weighted by measured utility --
+        corroboration across distinct episodes, source
+        evidence quality, typed relations among its words,
+        field coherence, and lived outcome -- and by spacing:
+        a partly-forgotten useful episode gains most from
+        replay, an already-fresh one almost nothing, so
+        replay cannot amplify junk or run away. Gist words
+        (words corroborated across episodes) are extracted
+        and their links strengthened; no arbitrary pair is
+        ever welded. Lived edges downscale selectively
+        (weak edges fade fast, strong ones barely move) and
+        renormalise above a soft cap; edges/episodes that
+        fade are flagged, never deleted, so provenance
+        survives forgetting."""
+        now = time.time() if now is None else float(now)
+        from meaning import (REQUEST_SOURCES, request_weight,
+                             pair_compatible)
+        # bounded corroboration scan: pair/word counts over
+        # distinct recent episodes (the evidence utility is
+        # measured from, not assumed)
+        scan = [dict(r) for r in self.db.execute(
+            "SELECT id, source, words FROM episodes "
+            "ORDER BY id DESC LIMIT 1000")]
+        pair_eps, word_eps = {}, {}
+        for e in scan:
+            if e["source"] in REQUEST_SOURCES:
+                # an asker's ingredient list corroborates
+                # nothing: repetition there is juxtaposition,
+                # not lived evidence
+                continue
+            ws = json.loads(e["words"] or "[]")
+            for w in set(ws):
+                word_eps[w] = word_eps.get(w, 0) + 1
+            for a, b in zip(ws, ws[1:]):
+                if a != b:
+                    k = frozenset((a, b))
+                    pair_eps[k] = pair_eps.get(k, 0) + 1
+        markers = []
+        try:
+            for r in self.db.execute(
+                    "SELECT chain, outcome FROM somatic_markers "
+                    "ORDER BY id DESC LIMIT 200"):
+                markers.append(
+                    (set(json.loads(r["chain"] or "[]")),
+                     float(r["outcome"] or 0.0)))
+        except Exception:
+            pass
+        recent = self.recent_episodes(max(10, limit - 10))
+        seen = {e["id"] for e in recent}
+        older = [dict(r) for r in self.db.execute(
             "SELECT * FROM episodes WHERE id >= "
             "(SELECT ABS(RANDOM()) % MAX(1, MAX(id)) "
             "FROM episodes) LIMIT ?", (limit,))]
@@ -1322,57 +1497,177 @@ class Store:
                 "SELECT * FROM episodes ORDER BY id DESC "
                 "LIMIT ?", (limit,))]
         for e in older:
-            e["words"]=json.loads(e["words"] or "[]")
-        eps=list(reversed(recent)) + [e for e in older
-                                      if e["id"] not in seen][:10]
-        replayed=0; recent_words=[]
-        for idx,e in enumerate(eps):
-            ws=e.get("words") or []
-            recent_words += ws
-            recency=(idx+1)/max(1,len(eps))
-            rc=(e.get("replays") or 0)+1
-            from meaning import REQUEST_SOURCES, request_weight
-            # sleep replay must not re-weld request ingredient lists
-            # at lived strength every night
-            escale = (request_weight(ws) if e.get("source")
-                      in REQUEST_SOURCES else 1.0)
-            for a,b in zip(ws,ws[1:]):
-                self.link(a,b,rc*recency*.1*escale); replayed+=1
-            self.db.execute("UPDATE episodes SET fragile=0,replays=? WHERE id=?",
-                            (rc,e["id"]))
-        # Book knowledge does not fade in sleep; only lived links
-        # downscale/prune (also bounds dream cost at corpus scale).
+            e["words"] = json.loads(e["words"] or "[]")
+        eps = list(reversed(recent)) + [e for e in older
+                                        if e["id"] not in seen][:10]
+        # typed relations among candidate words, one query
+        union = sorted({w for e in eps
+                        for w in (e.get("words") or [])})
+        rel_pairs = set()
+        if union:
+            q = ",".join("?" * len(union))
+            rel_pairs = {frozenset((r["a"], r["b"]))
+                         for r in self.db.execute(
+                             f"SELECT a, b FROM relations "
+                             f"WHERE a IN ({q}) LIMIT 5000",
+                             union)}
+        fields = self.node_fields(union) if union else {}
+
+        def utility_of(e):
+            ws = e.get("words") or []
+            pairs = [frozenset((a, b))
+                     for a, b in zip(ws, ws[1:]) if a != b]
+            corrob = (sum(min(1.0, (pair_eps.get(k, 1) - 1) / 2.0)
+                          for k in pairs) / len(pairs)
+                      if pairs else 0.0)
+            escale = (request_weight(ws)
+                      if e.get("source") in REQUEST_SOURCES
+                      else 1.0)
+            rel = (sum(1 for k in pairs if k in rel_pairs)
+                   / len(pairs) if pairs else 0.0)
+            coh = (sum(1.0 if pair_compatible(
+                        fields.get(a, "general"),
+                        fields.get(b, "general")) else 0.0
+                       for a, b in zip(ws, ws[1:]))
+                   / len(pairs) if pairs else 0.5)
+            outs = [o for chain, o in markers
+                    if len(chain & set(ws)) >= 2]
+            outcome = (max(0.0, min(1.0, 0.5 + sum(outs)
+                                    / len(outs)))
+                       if outs else 0.5)
+            return max(0.0, min(1.0,
+                                0.50 * corrob + 0.20 * escale
+                                + 0.10 * rel + 0.10 * coh
+                                + 0.10 * outcome))
+
+        # selective downscale + renormalisation first, so
+        # replay below is measured against the slept graph:
+        # weak lived edges lose ~4%/sleep, strong ones ~0;
+        # weights above the soft cap halve their excess, so
+        # no link can sit at 96 while meaning 8
         self.db.execute(
-            "UPDATE edges SET weight=weight*0.97 WHERE lived=1")
-        cur=self.db.execute(
-            "DELETE FROM edges WHERE weight<0.08 AND lived=1")
-        pruned=cur.rowcount; self.db.commit()
-        uniq=list(dict.fromkeys(recent_words))
-        rem=[]
-        if len(uniq)>=4:
-            for i in range(3):
-                a=uniq[i % len(uniq)]; b=uniq[-(i+1)]
-                if a!=b:
-                    self.link(a,b,.2); rem.append([a,b])
-        # English/Hinglish function-word junk migration also runs
-        # in dream (idempotent; startup already ran it once, but
-        # words ingested since -- e.g. before the API language
-        # gate -- get demoted/deleted here, never in episodes).
+            "UPDATE edges SET weight=weight*"
+            "(1-0.04*exp(-weight)) "
+            "WHERE lived=1 AND COALESCE(faded,0)=0")
+        self.db.execute(
+            "UPDATE edges SET weight=8+(weight-8)*0.5 "
+            "WHERE lived=1 AND weight>8")
+        tick = self._belief_tick()
+        cur = self.db.execute(
+            "UPDATE edges SET faded=1, previous_weight=weight, "
+            "previous_evidence='faded in sleep: downscaled "
+            "below retrievability without corroborating "
+            "replay', weakened_tick=? "
+            "WHERE weight<0.08 AND lived=1 "
+            "AND COALESCE(faded,0)=0", (tick,))
+        faded_edges = cur.rowcount
+        self.db.commit()
+
+        replayed = 0; gist_links = []; faded_eps = 0
+        utilities = []
+        for e in eps:
+            ws = e.get("words") or []
+            if not ws:
+                continue
+            utility = utility_of(e)
+            utilities.append(utility)
+            retr = self.retrievability(e, now)
+            spacing = 1.0 - retr
+            # gist: words this episode shares with other lived
+            # episodes -- the meaning that survives verbatim
+            gist = [w for w in dict.fromkeys(ws)
+                    if word_eps.get(w, 0) >= 2]
+            stab = e.get("stability") or \
+                (21.0 + 7.0 * (e.get("replays") or 0))
+            if utility < 0.4 and retr < 0.03:
+                # weak, uncorroborated and already below
+                # retrievability: fade it honestly. The row,
+                # source and text stay; recall stops
+                # surfacing it and generation stops quoting it
+                self.db.execute(
+                    "UPDATE episodes SET faded=1, utility=?, "
+                    "gist_words=? WHERE id=?",
+                    (utility, json.dumps(gist), e["id"]))
+                if not e.get("faded"):
+                    faded_eps += 1
+                continue
+            if utility < 0.4 and retr <= 0.5:
+                # aged and uncorroborated: sleep does not
+                # rehearse it back to freshness; it keeps
+                # decaying on its own curve (a fresh fragile
+                # episode still gets its first replay above
+                # retrievability 0.5, whatever its utility)
+                self.db.execute(
+                    "UPDATE episodes SET utility=?, "
+                    "gist_words=? WHERE id=?",
+                    (utility, json.dumps(gist), e["id"]))
+                continue
+            # replay gain: utility^2 (junk barely moves) x
+            # spacing (fresh memories gain ~nothing, so
+            # repeated sleep cannot run away) x diminishing
+            # returns on the link's current weight
+            # first consolidation of a fresh episode still
+            # counts (the night after learning); after that,
+            # only real spacing earns more stability, so
+            # repeated sleep at one instant cannot inflate it
+            spacing_eff = max(
+                spacing, 0.3 if not e.get("replays") else 0.0)
+            gain = utility * utility * spacing_eff
+            new_stab = min(365.0, stab * (1.0 + 1.2 * gain))
+            rc = (e.get("replays") or 0) + 1
+            self.db.execute(
+                "UPDATE episodes SET fragile=0, replays=?, "
+                "stability=?, utility=?, gist_words=?, "
+                "last_access=? WHERE id=?",
+                (rc, new_stab, utility, json.dumps(gist),
+                 now if gain > 0.05 else e.get("last_access"),
+                 e["id"]))
+            pairs = list(zip(ws, ws[1:]))
+            gist_pairs = [(a, b) for i, a in enumerate(gist)
+                          for b in gist[i + 1:]]
+            for a, b in pairs + gist_pairs:
+                if a == b:
+                    continue
+                row = self.db.execute(
+                    "SELECT weight FROM edges WHERE a=? AND b=?",
+                    (a, b)).fetchone()
+                w = row["weight"] if row else 0.0
+                delta = 0.35 * gain / (1.0 + max(0.0, w))
+                if delta < 0.001:
+                    continue
+                self.link(a, b, delta)
+                replayed += 1
+                if (a, b) in gist_pairs and a not in ws[:0]:
+                    gist_links.append([a, b])
+        self.db.commit()
         try:
-            junk_demoted=self.demote_function_words()
+            junk_demoted = self.demote_function_words()
         except Exception:
-            junk_demoted=0
-        # Rare/name pollution also decays in sleep: a sensed
-        # label own thoughts kept visiting must not wake up
-        # familiar (see demote_rare_name_nodes).
+            junk_demoted = 0
         try:
-            rare_demoted=self.demote_rare_name_nodes()
+            rare_demoted = self.demote_rare_name_nodes()
         except Exception:
-            rare_demoted=0
-        return {"replayed_episodes":len(eps),"replayed_links":replayed,
-                "downscale":0.97,"pruned":pruned,"rem_recombinations":rem,
-                "junk_demoted":junk_demoted,
-                "rare_demoted":rare_demoted}
+            rare_demoted = 0
+        cache = getattr(self, "_recall_cache", None)
+        if cache:
+            cache.clear()
+        return {"replayed_episodes": len(eps),
+                "replayed_links": replayed,
+                "downscale": "selective: 1-0.04*exp(-weight)",
+                "pruned": 0,
+                "faded_edges": faded_edges,
+                "faded_episodes": faded_eps,
+                "gist_links": [list(x) for x in
+                               dict.fromkeys(map(tuple,
+                                                 gist_links))][:12],
+                "rem_recombinations": [list(x) for x in
+                               dict.fromkeys(map(tuple,
+                                                 gist_links))][:12],
+                "mean_utility": round(
+                    sum(utilities) / len(utilities), 4)
+                if utilities else None,
+                "junk_demoted": junk_demoted,
+                "rare_demoted": rare_demoted}
     @_locked
     def add_marker(self,thought,chain,need,outcome):
         self.db.execute("INSERT INTO somatic_markers(ts,thought,chain,need,outcome) VALUES(?,?,?,?,?)",
@@ -1544,7 +1839,8 @@ class Store:
                 edges = [(r["a"], r["b"], min(r["weight"] or 0, 3.0))
                          for r in self.db.execute(
                              "SELECT a,b,weight FROM edges "
-                             "WHERE a<b ORDER BY weight DESC "
+                             "WHERE a<b AND COALESCE(faded,0)=0 "
+                             "ORDER BY weight DESC "
                              "LIMIT 6000")]
                 ep_count = self.episode_count()
             vectors = build_ppmi(eps, edges)
@@ -2539,7 +2835,7 @@ class Store:
                             "link strengthened by deliberate "
                             "adjustment"))
                     self.db.execute(
-                        "UPDATE edges SET weight=?, "
+                        "UPDATE edges SET weight=?, faded=0, "
                         "previous_weight=?, "
                         "previous_evidence=?, weakened_tick=?, "
                         "history=? WHERE a=? AND b=?",

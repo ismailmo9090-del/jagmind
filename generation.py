@@ -446,6 +446,20 @@ def statement_gist(text, source=None):
     return ""
 
 
+def episode_gist(episode):
+    """Declarative gist of an episode, or "" when faded.
+
+    Honest forgetting at the wording surface: a faded
+    episode's verbatim text is no longer retrievable, so no
+    thought may quote it as remembered material. Its gist
+    words (the slower meaning trace) may still steer the
+    chain; the exact sentence may not."""
+    e = episode or {}
+    if e.get("faded"):
+        return ""
+    return statement_gist(e.get("text"), e.get("source"))
+
+
 def asked_episode(episode):
     """Episode is a question, by source mark or by form."""
     e = episode or {}
@@ -754,8 +768,7 @@ def predicted_form(cand, need=None):
     if method == "recall":
         if need == "seek":
             ep = cand.get("episode") or {}
-            gist = statement_gist(ep.get("text"),
-                                  ep.get("source"))
+            gist = episode_gist(ep)
             return "cause" if _gist_is_causal(gist) \
                 else "question"
         return "cause"
@@ -1455,7 +1468,7 @@ class Generator:
         as lived material. Question episodes still teach words
         and edges at ingestion; they never echo as thoughts."""
         return [e for e in episodes
-                if statement_gist(e.get("text"), e.get("source"))]
+                if episode_gist(e)]
 
     # ---------- provenanced evidence (FIX5) ----------
     def _path_evidence(self, a, b, path):
@@ -1486,7 +1499,8 @@ class Generator:
         withheld, and a gist carrying headline names is not
         quoted either -- provenance without the junk."""
         src = str(e.get("source") or "lived")
-        gist = statement_gist(e.get("text"), src)
+        gist = "" if e.get("faded") else \
+            statement_gist(e.get("text"), src)
         if src in ("conceptnet", "wordnet"):
             kind = "book"
         elif not gist and asked_episode(e):
@@ -1829,8 +1843,7 @@ class Generator:
             allow = re.findall(
                 r"[a-z]+",
                 str(cand_e.get("person") or "").lower())
-            gist = statement_gist(cand_e.get("text"),
-                                  cand_e.get("source"))
+            gist = episode_gist(cand_e)
             if not self._gist_name_words(gist, allow):
                 e = cand_e
                 break
@@ -2144,8 +2157,7 @@ class Generator:
                 "emotion": e.get("emotion"),
                 "words": ws,
                 "gist": self._sentence(
-                    statement_gist(e.get("text"),
-                                   e.get("source")), 110)})
+                    episode_gist(e), 110)})
         simulation = {"label": "simulated", "lived": False,
                       "fragments": fragments,
                       "shared_words": shared,
@@ -2204,8 +2216,7 @@ class Generator:
         memories = []
         for e in self._statement_episodes(
                 self._episodes(broadcast))[:6]:
-            gist = statement_gist(e.get("text"),
-                                  e.get("source"))
+            gist = episode_gist(e)
             allow = re.findall(
                 r"[a-z]+", str(e.get("person") or "").lower())
             if gist and not self._gist_name_words(gist, allow):
@@ -2363,8 +2374,7 @@ class Generator:
             _allow = re.findall(
                 r"[a-z]+", str(ep.get("person") or "").lower())
             if self._gist_name_words(
-                    statement_gist(ep.get("text"),
-                                   ep.get("source")), _allow):
+                    episode_gist(ep), _allow):
                 continue
             _ws = [w for w in self._clean_chain(ep["words"], _allow)
                    if self.store.node(w)
@@ -5391,8 +5401,7 @@ class Generator:
         ep_words = []
         gist = ""
         if episode:
-            gist = statement_gist(episode.get("text"),
-                                  episode.get("source"))
+            gist = episode_gist(episode)
             if gist and self._gist_name_words(gist, allow):
                 gist = ""
             ep_words = [w for w in self._clean_chain(
@@ -6053,9 +6062,7 @@ class Generator:
                     break
         _recall_gist = ""
         if method == "recall" and cand.get("episode"):
-            _recall_gist = statement_gist(
-                cand["episode"].get("text"),
-                cand["episode"].get("source"))
+            _recall_gist = episode_gist(cand["episode"])
             if self._gist_name_words(_recall_gist, _allow):
                 _recall_gist = ""
         if method == "recall" and cand.get("episode") \
@@ -6253,8 +6260,7 @@ class Generator:
                                 ep.get("words") or [], _allow)
                             if w not in chain]
                 if ep and ep_other:
-                    gist = statement_gist(ep.get("text"),
-                                          ep.get("source"))
+                    gist = episode_gist(ep)
                     if gist and not self._gist_name_words(
                             gist, _allow):
                         g = self._sentence(gist, 100)
@@ -6428,7 +6434,7 @@ class Generator:
             [d.get("a") for d in directed],
             [d.get("b") for d in directed],
             _ep.get("words") or [],
-            statement_gist(_ep.get("text"), _ep.get("source")),
+            episode_gist(_ep),
             (cand.get("person") or {}).get("name"),
             ctx.get("alternative"), ctx.get("material_word"),
             ctx.get("episode_other"), ctx.get("feeling_tag"),

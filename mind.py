@@ -895,6 +895,43 @@ class Mind:
             # coherent problem-task = full evidence; ingredient
             # list = weak (see meaning.request_weight)
             req_w = request_weight(words) if is_request else 1.0
+            # Predictive processing, precision-weighted: the
+            # prediction error (surprise) is the learning
+            # signal, but only in proportion to how much the
+            # signal can be trusted. Precision comes from
+            # grounding (known-word ratio), source coherence
+            # and lived-vs-request evidence. The gain is an
+            # inverted-U over the precision-adjusted error:
+            # fully expected input teaches ~nothing (already
+            # modelled), a moderate miss teaches most, and a
+            # near-total miss at low precision is noise to be
+            # curious about, not structure to weld in.
+            precision = max(0.0, min(1.0,
+                known_ratio * (0.35 + 0.65 * req_w)
+                * (0.6 if is_request else 1.0)))
+            _pe_adj = surprise * (1.0 - 0.4 * precision)
+            _gain = 4.0 * _pe_adj * (1.0 - _pe_adj)
+            learning_rate = round(
+                (0.12 + 0.88 * _gain)
+                * (0.35 + 0.65 * precision), 4)
+            curiosity_open = None
+            if surprise > 0.65 and precision < 0.45:
+                _uncertain = [w for w in words
+                              if self.predictor.uncertainty(w)
+                              > 0.7][:6]
+                if _uncertain:
+                    curiosity_open = {
+                        "words": _uncertain,
+                        "prediction_error": surprise,
+                        "precision": round(precision, 4),
+                        "reason": "high prediction error at "
+                                  "low precision: explore "
+                                  "before learning it as fact"}
+                    self.curiosity_log.append(
+                        {"verified": False,
+                         "curiosity_open": curiosity_open})
+                    self.curiosity_log = \
+                        self.curiosity_log[-50:]
             field_of_source={"news":"world","knowledge":"education",
               "weather":"nature","sport":"sport","cinema":"art",
               "tech":"tech","science":"science","agent":"general",
@@ -960,9 +997,10 @@ class Mind:
                         fields.get(a, known.get(a) or "general"),
                         fields.get(b, known.get(b) or "general")):
                     pw = min(pw, REQUEST_WEIGHT)
-                self.store.link(a,b,(.4+.6*surprise)*pw)
+                self.store.link(
+                    a,b,(.4+.6*surprise)*pw*learning_rate)
             self.predictor.learn_sequence(
-                words,weight=(.5+surprise)*req_w)
+                words,weight=(.5+surprise)*req_w*learning_rate)
             # appraisal first so the episode carries its feeling tag
             appraisal=self.homeo.feel(words,surprise,person=bool(person))
             _emo=self.homeo.state()["emotions"]
@@ -1008,7 +1046,12 @@ class Mind:
             _curiosity_resolved=self._resolve_curiosity(
                 words,evidence=text[:160])
             self._save_homeo()
-            return {"surprise":surprise,"expected":expected[:6],
+            return {"surprise":surprise,
+                    "prediction_error":surprise,
+                    "precision":round(precision,4),
+                    "learning_rate":learning_rate,
+                    "curiosity_open":curiosity_open,
+                    "expected":expected[:6],
                     "learned_words":learned,"words":words,
                     "blocked_words":sorted(blocked),
                     "known_ratio":round(known_ratio,3),
@@ -1035,15 +1078,50 @@ class Mind:
         if not hits:
             _qwords=[w for w in words_of(query)
                      if w not in NON_ENGLISH_TOKENS][:4]
+            # honest forgetting: a faded trace is not "never
+            # known" and not quotable either -- say which
+            try:
+                _faded=self.store.recall(
+                    query,include_faded=True)
+                _faded=[x for x in _faded if x.get("faded")]
+            except Exception:
+                _faded=[]
+            if _faded:
+                _f=_faded[0]
+                return {"found":False,"remembered":None,
+                        "faded":True,
+                        "source":_f.get("source"),
+                        "ts":_f.get("ts"),
+                        "gist_words":(_f.get("score_parts")
+                                      or {}).get("gist_words"),
+                        "answer":("A faded trace from "
+                                  f"{_f.get('source')} once "
+                                  "carried that, but its "
+                                  "details are no longer "
+                                  "retrievable; I will not "
+                                  "invent them.")}
             return {"found":False,"remembered":None,
                     "answer":("No episode in memory carries "
                               + (", ".join(_qwords)
                                  if _qwords else "that")
                               + "; nothing to recall from.")}
         h=hits[0]
+        # reconsolidation: recall with a partial mismatch
+        # (some query terms the episode does not carry) is
+        # the updating signal; exact recall teaches little
+        _recons=None
+        try:
+            _terms={w for w in words_of(query)}
+            _carried=set(h.get("words") or [])
+            _pe=(1-len(_terms&_carried)/len(_terms)
+                 if _terms else 0.0)
+            _recons=self.store.reconsolidate(h["id"],_pe)
+        except Exception:
+            _recons=None
         _others=len(hits)-1
         return {"found":True,"remembered":h["text"],"source":h["source"],
                 "ts":h["ts"],"memories":hits,
+                "reconsolidation":_recons,
                 "answer":(f'Via {h["source"]}'
                           + (f", one of {len(hits)} matching "
                              f"episodes" if _others else "")
@@ -2679,9 +2757,9 @@ class Mind:
                          "focus":path[-1]["node"]
                                  if path else None})}
     # ---- sleep: replay + prune + recombine ----
-    def dream(self):
+    def dream(self,now=None):
         with self.lock:
-            r=self.store.consolidate(30)
+            r=self.store.consolidate(30,now=now)
             r["embeddings"]=self.store.rebuild_embeddings()
             self.homeo.adjust(calm=.3,safety=.05); self._save_homeo()
             return {**r,"feelings":self.feelings.express({"activity":"reflect"})}
