@@ -5051,4 +5051,49 @@ finally:
      _per._base_remote, _per._known_stamp,
      _per._remote_floor) = _saved_per
 
+# --- slice G: frames composed from evidence geometry ---
+# feelings: a spread, drifted state must not repeat one
+# canned structure line across different inputs; the ranked
+# deficit geometry and the appraised words are the content
+from homeostasis import Homeostasis as _HG
+_hg = _HG()
+for _ in range(60):
+    _hg.tick()
+_feel_texts = []
+for _t in ["how can a small tea shop get more customers",
+           "student is scared of exams how to help",
+           "how can friends build trust by promises",
+           "why do markets move when supply changes",
+           "teach fractions using pieces of roti",
+           "plan meals on a tight budget for hostel"]:
+    _hg.feel(_t.split())
+    _feel_texts.append(_hg.express())
+assert len(set(_feel_texts)) >= 5, _feel_texts
+assert not any("shortfall is spread" in t for t in _feel_texts)
+assert _hg.express() == _hg.express()  # same state, same text
+# missing-route question: different route geometry (weakest
+# opening vs arrival, lived mix) builds different skeletons,
+# and the old which-step frame is gone
+from generation import Generator as _GG
+_gg = _GG(_pm.store)
+def _mq(route):
+    return _gg._missing_question(
+        {"a": route[0], "b": route[-1], "weak": route[1],
+         "facts": {"fields": {}, "degrees": {}},
+         "search": {"common": [], "closest_path": route}})
+_qs = [_mq(["rain", "water", "crops", "fields"]),
+       _mq(["trust", "promises", "friends", "people"]),
+       _mq(["sleep", "memory", "mind"]),
+       _mq(["customers", "tea", "shop", "home", "people"]),
+       _gg._missing_question(
+           {"a": "rain", "b": "trust", "weak": "water",
+            "facts": {"fields": {}, "degrees": {}},
+            "search": {"common": ["water", "people"],
+                       "closest_path": None}})]
+assert not any("would a lived moment confirm first" in q
+               for q in _qs), _qs
+assert len({_skel_purge(q) for q in _qs}) >= 3, _qs
+print("slice G geometry frames OK", len(set(_feel_texts)),
+      len({_skel_purge(q) for q in _qs}))
+
 print("ALL OK")
