@@ -18,13 +18,13 @@ Sources (verified 2026-12-24):
 Usage (build machine only; NOT a runtime dependency):
   python corpus_build.py --conceptnet corpus_src/conceptnet.csv.gz \
       --wordnet corpus_src/WNdb-3.0.tar.gz --out corpus.json.gz \
-      [--nodes 70000] [--edges 220000] [--relations 160000]
+      [--nodes 76000] [--edges 220000] [--relations 160000]
 
 Deterministic: same inputs -> same artifact (sorted, seeded ties).
 Concepts are single tokens (hyphenated compounds allowed); phrases
 the task tokenizer can never light are dropped, however numerous.
 """
-import argparse, gzip, json, math, re, sys, tarfile
+import argparse, functools, gzip, json, math, re, sys, tarfile
 from collections import Counter, defaultdict
 
 sys.path.insert(0, ".")
@@ -72,7 +72,35 @@ SEEDS = {
   iot embedded firmware hardware circuit circuits voltage current
   signal signals frequency frequencies antenna antennas satellite
   satellites gps bluetooth wifi ethernet router routers modem
-  modems printer printers scanner scanners projector projectors""",
+  modems printer printers scanner scanners projector projectors
+  programmer parser motherboard microcode groupware fileserver
+  data-structure search-engine operating-system computer-science
+  virtual-reality blockchain cryptocurrency user-interface recursion
+  iteration constant constants subroutine subroutines instance instances
+  inheritance polymorphism encapsulation abstraction abstractions module
+  modules runtimes compilers interpreters profiler profilers linker
+  linkers loader loaders assembler assemblers bytecode opcode opcodes
+  register registers stack stacks heap heaps pointer tuple tuples
+  dictionaries deque deques vertex vertices hashtable hashtables
+  traversal traversals recursions memoization caches buffer buffers
+  stream streams packet datagram switches hubs fiber optics receiver
+  receivers transmitter transmitters actuator actuators microcontroller
+  microcontrollers processor processors motherboards bios kernel kernels
+  bootloader bootloaders filesystem filesystems directory directories
+  spreadsheet spreadsheets presentation presentations replication
+  replications clusters subdomain subdomains ftp smtp imap udp url urls
+  uri sdk cli gui devops pipeline pipelines deployments codebase
+  codebases terminals shells macos ios desktop desktops keyboards
+  microphone microphones headphone headphones earphone earphones
+  batteries adapter adapters cable cables connector connectors usb nfc
+  accelerometer gyroscope gyroscopes compass compasses barometer
+  barometers thermometer thermometers hygrometer hygrometers serverless
+  microservice kubernetes emulator emulators simulator simulators
+  transpiler bundler bundlers minifier linter formatter tracer tracers
+  logger loggers telemetry visualisation visualisations visualizations
+  flowchart flowcharts wireframes mockup mockups storyboard storyboards
+  usability accessibilities responsiveness latencies throughputs
+  bandwidths availabilities durability""",
  "cyber": """cybersecurity security hacking hacker hackers ethical-
   hacking penetration pentesting vulnerability vulnerabilities
   exploit exploits malware virus viruses trojan ransomware spyware
@@ -107,7 +135,20 @@ SEEDS = {
   vulnerability-scanner siem soc analyst analysts alert alerts
   log logs monitoring threat-intelligence indicators ioc iocs
   malware-analysis reverse-engineering disassembly debugger
-  debuggers assembly binary binaries executable executables""",
+  debuggers assembly binary binaries executable executables
+  cryptovirus scareware bootkit access-code back-door adware
+  cyberattack cybercrime identity-theft antimalware tokenization
+  passcode passphrase credential credentials keypair keystore leakage
+  infiltration interception fraudster fraudsters scammer scammers
+  spammer spammers zombie beacon beacons header headers injections
+  deadlock deserialization serialization jailbreak hypervisor
+  hypervisors containerization microsegmentation endpoint endpoints
+  workstation workstations obfuscation steganography watermark
+  watermarks honeypot honeypots honeynet decoy decoys adversary
+  adversaries defender defenders responder responders triage
+  containment eradication remediation mitigation mitigations dropper
+  droppers stager stagers implant implants trojans worm worms mule
+  mules perimeter perimeters segmentation""",
  "business": """business businesses shop shops store stores market
   markets customer customers client clients sale sales selling
   sold buy buying buyer buyers seller sellers price prices pricing
@@ -154,7 +195,38 @@ SEEDS = {
   teams hiring hires recruitment recruitments interview interviews
   training trainings onboarding culture cultures productivity
   performance performances appraisal appraisals incentive
-  incentives bonus bonuses commission commissions""",
+  incentives bonus bonuses commission commissions upi fintech
+  commerce shopping earnings bargain purchase resale payout
+  taxation payroll procurement wholesaler retailer marketplace
+  market-research margin rebate rebates coupon coupons voucher
+  vouchers loyalty loyalties affiliate affiliates royalty royalties
+  licence licences license licenses franchisor franchisors franchisee
+  franchisees wholesalers retailers manufacturer manufacturers producer
+  producers consumer consumers prospect leads funnel funnels retentions
+  churns payrolls allowance allowances reimbursement reimbursements
+  receipt receipts billings ledger ledgers journal journals accountancy
+  bookkeeper bookkeepers vat excise tariff tariffs subsidy grant grants
+  mortgage mortgages overdraft overdrafts deposit deposits withdrawal
+  withdrawals stakeholder stakeholders bond bonds fund funds cofounder
+  cofounders executive executives chairman treasurer treasurers
+  committee agenda agendas tender tenders bid bids quotation quotations
+  estimate estimates forecast forecasts projection projections tactic
+  tactics stockroom stockrooms shipment shipments dispatch trademark
+  trademarks patent patents copyright copyrights publicity sponsorship
+  sponsorships endorsement endorsements influencer influencers oligopoly
+  oligopolies cartel cartels takeover takeovers buyout buyouts
+  divestiture spin-off joint-venture alliance alliances collaboration
+  collaborations clause clauses guarantee guarantees annuity annuities
+  retirements gratuity gratuities reorganization liquidation bankruptcy
+  insolvency solvency liquidity profitability competitiveness depreciation
+  amortisation amortization accrual accruals payable payables freight
+  freights cargo cargoes brokerage brokerages reinsurance reinsurances
+  underwriter underwriters actuary actuaries collateral collaterals
+  guarantor guarantors debtor debtors creditor creditors borrower
+  borrowers lender lenders depositor depositors bondholder bondholders
+  debenture debentures prospectus prospectuses redemption redemptions
+  dilution dilutions warrant warrants swaps hedges arbitrage speculation
+  speculations diversifications allocation benchmark""",
  "people": """people person persons human humans man men woman women
   boy boys girl girls child children baby babies parent parents
   mother mothers father fathers family families friend friends
@@ -288,7 +360,7 @@ SEEDS = {
 }
 SEED_FIELD = {}
 for _f in ("cyber", "business", "tech", "people", "mind", "life"):
-    for _w in SEEDS[_f].split():
+    for _w in re.sub(r"-\s*\n\s*", "-", SEEDS[_f]).split():
         SEED_FIELD.setdefault(_w, _f)
 for _w, _f in FIELD_LEXICON.items():
     SEED_FIELD.setdefault(_w, _f)
@@ -329,6 +401,10 @@ WN_PTR = {"@": "isa", "@i": "isa", "~": "kind", "~i": "kind",
           "+": "derived", ">": "cause", "*": "entails",
           "^": "related", ";c": "context", "-c": "context"}
 
+# ConceptNet repeats the same lemmas millions of times;
+# caching clean() is output-identical and cuts build time
+# several-fold (build machine only, never runtime).
+@functools.lru_cache(maxsize=None)
 def clean(word):
     w = word.strip().lower().replace("_", "-").replace("'", "")
     if not (3 <= len(w) <= 32):
@@ -460,7 +536,7 @@ def main():
     ap.add_argument("--conceptnet", required=True)
     ap.add_argument("--wordnet", required=True)
     ap.add_argument("--out", default="corpus.json.gz")
-    ap.add_argument("--nodes", type=int, default=70000)
+    ap.add_argument("--nodes", type=int, default=76000)
     ap.add_argument("--edges", type=int, default=220000)
     ap.add_argument("--relations", type=int, default=160000)
     args = ap.parse_args()
@@ -502,7 +578,13 @@ def main():
             field[w] = top
     # Priority-field neighbourhoods relabel weak tags: a word
     # keeping strong company with cyber/tech/business seeds is
-    # that field, whatever a lexicographer file called it.
+    # that field, whatever a lexicographer file called it. Two
+    # evidence rules, unioned: raw seed-neighbour weight, and
+    # distinct-seed affinity with relation weights (isa/similar
+    # speak louder than location/context). Naive multi-hop
+    # propagation was measured and rejected -- it floods through
+    # hubs (virus -> chemistry -> the world) and labelled-
+    # neighbour expansion samples were taxonomy junk.
     dvotes = defaultdict(Counter)
     for (a, _r, b), (w, _s) in pool.items():
         fa, fb = SEED_FIELD.get(a), SEED_FIELD.get(b)
@@ -517,6 +599,45 @@ def main():
         total = sum(v.values())
         if score >= 3.0 and score / total >= 0.5:
             field[w] = top
+    rel_w = {"isa": 1.0, "similar": 1.0, "kind": 0.9, "part": 0.8,
+             "has-part": 0.8, "has": 0.7, "used-for": 0.9,
+             "capable": 0.8, "property": 0.6, "derived": 0.7,
+             "cause": 0.6, "requires": 0.8, "goal": 0.7,
+             "context": 0.4, "related": 0.5, "location": 0.3,
+             "near": 0.3, "opposite": 0.4, "desires": 0.5,
+             "blocked-by": 0.6, "subevent": 0.6, "manner": 0.5,
+             "symbol": 0.5, "created-by": 0.6, "receives": 0.5,
+             "entails": 0.7, "causes-desire": 0.5}
+    best_seed_link = {}
+    for (a, r, b), (w, _s) in pool.items():
+        for x, y in ((a, b), (b, a)):
+            f = SEED_FIELD.get(y)
+            if f in DOMAIN_BOOST and x not in SEED_FIELD:
+                k = (x, f, y)
+                v = rel_w.get(r, 0.5) * min(w, 2.0)
+                if v > best_seed_link.get(k, 0):
+                    best_seed_link[k] = v
+    affinity = defaultdict(lambda: defaultdict(lambda: [0, 0.0]))
+    for (x, f, _y), v in best_seed_link.items():
+        e = affinity[x][f]
+        e[0] += 1
+        e[1] += v
+    protected = {"tech", "cyber", "business"}
+    for w, per_field in affinity.items():
+        top, (n_seeds, score) = max(per_field.items(),
+                                     key=lambda kv: kv[1][1])
+        total = sum(v[1] for v in per_field.values())
+        share = score / total if total else 0
+        if not ((n_seeds >= 2 and score >= 1.4 and share >= 0.45)
+                or (n_seeds >= 1 and score >= 2.4 and share >= 0.6)):
+            continue
+        cur = field.get(w, "general")
+        if cur in protected and top not in protected:
+            continue
+        if cur in protected and top != cur and \
+                not (n_seeds >= 3 or score >= 3.0):
+            continue
+        field[w] = top
     for w in deg:
         field.setdefault(w, "general")
 
@@ -546,6 +667,12 @@ def main():
             s += DOMAIN_BOOST[f] * (3.0 if prox.get(w, 9) <= 1
                                     else 1.6 if prox.get(w, 9) == 2
                                     else 0.6)
+        per_field = affinity.get(w)
+        if per_field:
+            top, (_n, aff) = max(per_field.items(),
+                                  key=lambda kv: kv[1][1])
+            share = aff / sum(v[1] for v in per_field.values())
+            s += DOMAIN_BOOST[top] * min(1.6, aff / 2.5) * share
         if "-" in w:
             s -= 0.4
         if len(w) > 16:
@@ -557,17 +684,27 @@ def main():
     # Reserve room for the owner's priority fields first; degree
     # alone fills the corpus with everyday nouns and starves
     # coding/cyber vocabulary, which is sparser in both sources.
-    quota = {"cyber": 4000, "tech": 9000, "business": 9000,
-             "people": 8000, "mind": 8000}
+    quota = {"cyber": 3000, "tech": 13000, "business": 10000,
+             "people": 7000, "mind": 8000}
     for f, q in quota.items():
-        keep |= {w for w in ranked if field[w] == f} if False else set()
         taken = 0
         for w in ranked:
             if taken >= q:
                 break
             if field[w] == f and w not in keep:
                 keep.add(w); taken += 1
+    caps = {"mind": 12000, "life": 12000, "health": 7000,
+            "general": 14000, "nature": 4000, "feelings": 3200,
+            "science": 3200}
+    kept_field = Counter(field[w] for w in keep)
     for w in ranked:
+        if len(keep) >= args.nodes:
+            break
+        if w in keep or kept_field[field[w]] >= caps.get(field[w],
+                                                         10 ** 9):
+            continue
+        keep.add(w); kept_field[field[w]] += 1
+    for w in ranked:  # caps bind only while alternatives exist
         if len(keep) >= args.nodes:
             break
         keep.add(w)
@@ -577,10 +714,13 @@ def main():
     print(f"selected {len(keep)} concepts", flush=True)
 
     # typed relations among kept, strongest first
+    def _prio(w):
+        return field[w] in DOMAIN_BOOST or w in SEED_FIELD
     rel_ranked = sorted(
         ((w, a, r, b, s) for (a, r, b), (w, s) in pool.items()
          if a in keep and b in keep),
-        key=lambda x: (-x[0], x[1], x[2], x[3]))
+        key=lambda x: (-(x[0] + (0.6 if _prio(x[1]) or _prio(x[3])
+                                 else 0)), x[1], x[2], x[3]))
     relations = rel_ranked[:args.relations]
 
     # undirected edges: best weight per pair, degree-capped greedy
@@ -589,14 +729,20 @@ def main():
         key = (a, b) if a < b else (b, a)
         if w > pair_w.get(key, 0):
             pair_w[key] = w
-    edge_ranked = sorted(pair_w.items(),
-                         key=lambda kv: (-kv[1], kv[0]))
+    # priority endpoints win edge budget too: fewer priority
+    # isolates dropped at the connected filter, denser domain
+    # subgraph for retrieval, same total edge budget
+    edge_ranked = sorted(
+        pair_w.items(),
+        key=lambda kv: (-(kv[1] + (0.5 if _prio(kv[0][0])
+                                   or _prio(kv[0][1]) else 0)),
+                        kv[0]))
     degree = Counter(); edges = []
     for (a, b), w in edge_ranked:
         if len(edges) >= args.edges:
             break
-        cap_a = 22 if a in SEED_FIELD else 14
-        cap_b = 22 if b in SEED_FIELD else 14
+        cap_a = 34 if a in SEED_FIELD else 24 if _prio(a) else 16
+        cap_b = 34 if b in SEED_FIELD else 24 if _prio(b) else 16
         if degree[a] >= cap_a or degree[b] >= cap_b:
             continue
         edges.append((a, b, round(0.35 + 0.35 * min(w, 3.5), 3)))
@@ -609,7 +755,7 @@ def main():
         src_of.setdefault(a, s); src_of.setdefault(b, s)
 
     artifact = {
-        "version": 1,
+        "version": 2,
         "sources": [
             "ConceptNet 5.7 (CC BY-SA 4.0; some assertions CC BY 4.0) "
             "https://conceptnet.io",
@@ -617,6 +763,7 @@ def main():
             "All rights reserved. (permissive licence, notice "
             "retained)"],
         "fields": sorted({field[w] for w in nodes}),
+        "field_counts": dict(Counter(field[w] for w in nodes)),
         "nodes": [[w, field[w], src_of.get(w, "wordnet")]
                   for w in nodes],
         "edges": [[idx[a], idx[b], w] for a, b, w in edges],
