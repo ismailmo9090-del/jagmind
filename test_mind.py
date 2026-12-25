@@ -1660,4 +1660,60 @@ assert "see" not in _w11 and "hear" not in _w11, _w11
 assert "talk" in _w11, _w11  # activated act keeps its slot
 assert len(_w11) == 8, _w11
 print("seed-act fill gate OK:", _w11)
+# Unactivated noun seeds must not take every tail slot ahead of
+# grounded lived memory from other fields (rest/dream/sleep tail
+# on live tea-shop slates): at most two generic seeds fill before
+# distant lived words get their bisociation slots.
+_tail_fields = {"market": "business", "road": "business",
+                "cashier": "business", "rest": "life",
+                "dream": "mind", "sleep": "life", "food": "life",
+                "curiosity": "mind", "garden": "nature",
+                "melody": "music", "river": "nature",
+                "festival": "culture", "invoice": "business"}
+_tail_fill = [{"name": w, "field": _tail_fields[w], "support": 4,
+               "visits": 0, "connections": 4, "novelty": 0.3,
+               "lived_support": 4, "source": "lived"}
+              for w in ("rest", "dream", "sleep", "food",
+                        "curiosity", "garden", "melody", "river",
+                        "festival", "invoice")]
+_slate12 = _dm.build_associations(
+    [(0.9, "market"), (0.8, "road"), (0.5, "cashier")],
+    _tail_fill, _tail_fields, {}, {}, {}, target=8,
+    grounded_of={"market": True, "road": True, "cashier": True},
+    task_fields={"business"},
+    act={"market": 0.9, "road": 0.8, "cashier": 0.5,
+         "garden": 0.09, "melody": 0.07, "river": 0.05,
+         "festival": 0.04})
+_w12 = [a["word"] for a in _slate12]
+assert len(_w12) == 8, _w12
+assert sum(w in ("rest", "dream", "sleep", "food", "curiosity")
+           for w in _w12) <= 2, _w12
+assert sum(w in ("garden", "melody", "river", "festival")
+           for w in _w12) >= 3, _w12
+assert "invoice" not in _w12, _w12  # zero-activation frequency
+print("seed-tail deferral OK:", _w12)
+# Synonym echo may not complete a slate through the tail
+# (consumer beside customers, live): with seven real associates
+# available it stays out; the slate is honestly seven.
+_echo_fields = {"market": "business", "road": "business",
+                "cashier": "business", "consumer": "business",
+                "trust": "feelings", "people": "life",
+                "care": "feelings", "curiosity": "mind"}
+_echo_fill = [{"name": w, "field": _echo_fields[w], "support": 4,
+               "visits": 0, "connections": 4, "novelty": 0.3,
+               "lived_support": 4, "source": "lived"}
+              for w in ("trust", "people", "care", "curiosity")]
+_slate13 = _dm.build_associations(
+    [(0.9, "market"), (0.85, "consumer"), (0.8, "road"),
+     (0.5, "cashier")],
+    _echo_fill, _echo_fields, {}, {}, {}, target=8,
+    grounded_of={w: True for w in _echo_fields},
+    task_fields={"business"}, weak={"consumer"},
+    echo={"consumer"},
+    act={"market": 0.9, "consumer": 0.85, "road": 0.8,
+         "cashier": 0.5})
+_w13 = [a["word"] for a in _slate13]
+assert "consumer" not in _w13, _w13
+assert len(_w13) >= 6, _w13
+print("synonym-echo tail gate OK:", _w13)
 print("ALL OK")

@@ -217,7 +217,8 @@ THREAT_WORDS = {"scared", "afraid", "fear", "anxiety", "anxious",
 def build_associations(lit, fill_nodes, field_of, rel_by_word,
                        paths, sem_from, target=12, grounded_of=None,
                        task_fields=None, field_bias=None, act=None,
-                       exclude=(), weak=(), book_only=(), multi_seed=()):
+                       exclude=(), weak=(), book_only=(), multi_seed=(),
+                       echo=()):
     """8-12 diverse associations, each with relation + evidence."""
     out, per_field = [], {}
     # Book knowledge informs, lived memory leads. Corpus cliques
@@ -282,6 +283,10 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             field_of.get(x[1], "general"), 0)))
     max_act = max([a for a, w in lit] + [1.0])
     for a, w in lit:
+        if w in echo:
+            continue  # synonym echo restates the task however
+            # strongly it lit (consumer at 0.85 beside customers);
+            # only the near-empty tail rescue below may use it
         if w in weak and a / max_act < 0.55:
             continue  # book-only, single-seed, off-field leaf
             # (trash/rubbish/garbage on a farming task): it may
@@ -324,7 +329,7 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
     for a, w in lit:
         if len(out) >= target:
             break
-        if a < 0.08 or a >= 0.2 or w in weak:
+        if a < 0.08 or a >= 0.2 or w in weak or w in echo:
             continue
         f = field_of.get(w, "general")
         # cap field_cap, not main-pass 3: three nature associates
@@ -450,8 +455,27 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
     # frequency, not association, however grounded. Only if that
     # cannot fill the slate may other grounded words in, and only a
     # truly cold memory relaxes to weak traces (never to junk).
-    for grounded_only, relevant_only in ((True, True), (True, False),
-                                         (False, False)):
+    # Unactivated noun seeds are capped/deferred between those
+    # passes: seed relevance exemption let rest/dream/curiosity/
+    # sleep/food take every tail slot ahead of grounded lived
+    # memory from other fields -- exactly the distant material
+    # bisociation needs. Two seeds may fill early (a cold mind
+    # still slates); then distant memory the task faintly
+    # activated (act>=0.03 -- remoteness earned by a path, not
+    # sensed frequency: zero-activation card/claim/account must
+    # stay behind seeds) competes; only then may the remaining
+    # seeds fill. A seed whose own field
+    # is what the task is about (love on a feelings task), or one
+    # the task actually activated, is not generic fill.
+    def _unact_seed(name, f):
+        return (name in SEED_WORDS
+                and (act or {}).get(name, 0) < 0.05
+                and f not in (task_fields or ()))
+    seed_fill_taken = [0]
+    for grounded_only, relevant_only, seed_mode in (
+            (True, True, "cap"), (True, False, "distant"),
+            (True, True, "all"), (True, False, "all"),
+            (False, False, "all")):
      for cap in (3, field_cap):
         for n in fill:
             f = field_of.get(n["name"], n.get("field", "general"))
@@ -504,8 +528,19 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                     lived_support=n.get("lived_support"),
                     source=n.get("source")):
                 continue
-            add(n["name"], f, 0.18,
-                f"grounded {f} memory; distant on purpose, no path yet")
+            if _unact_seed(n["name"], f) and (
+                    seed_mode == "distant"
+                    or (seed_mode == "cap"
+                        and seed_fill_taken[0] >= 2)):
+                continue
+            if seed_mode == "distant" \
+                    and n["name"] not in SEED_WORDS \
+                    and (act or {}).get(n["name"], 0) < 0.03:
+                continue  # zero-activation frequency, not a path
+            if add(n["name"], f, 0.18,
+                   f"grounded {f} memory; distant on purpose, "
+                   f"no path yet") and _unact_seed(n["name"], f):
+                seed_fill_taken[0] += 1
             if len(out) >= target:
                 return out
     # Last resort: weak/faint lit candidates fill the tail only
@@ -515,10 +550,19 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
     # Two tail stages: field_cap first, then relaxed -- a cold
     # mono-field memory still fills its slate, but only after
     # every diverse alternative above has had its chance.
-    for cap in (field_cap, target):
-     for a, w in lit:
+    # Synonym echo (consumer beside customers) is not weak
+    # association, it is the task restated: it reached a live
+    # slate through this tail as the eighth word. Echo may only
+    # rescue a near-empty slate (<6), never complete a full one.
+    for allow_echo in (False, True):
+     if allow_echo and len(out) >= min(6, target):
+        break
+     for cap in (field_cap, target):
+      for a, w in lit:
         if len(out) >= target:
             break
+        if not allow_echo and w in echo:
+            continue
         if a < 0.08 or w in [x["word"] for x in out]:
             continue
         if grounded_of is not None and not grounded_of.get(w, False):

@@ -360,16 +360,17 @@ def think_task_fast(mind, agent, task, gateway=None):
     # trust beside customers is earned, not a twin.
     _task_forms = set(words) | {w + "s" for w in words} \
         | {w.rstrip("s") for w in words}
-    weak |= {w for _, w in lit if w not in SEED_WORDS and any(
+    echo = {w for _, w in lit if w not in SEED_WORDS and any(
         r.get("rel") in ("isa", "kind", "similar")
         and (r.get("a") if r.get("b") == w else r.get("b"))
         in _task_forms
         for r in rel_by_word.get(w) or [])}
+    weak |= echo
     associations=deep_mind.build_associations(
         lit,graph["nodes"],field_of,rel_by_word,paths,sem_from,target=8,
         grounded_of=grounded_of,task_fields=task_fields,
         field_bias=steering["field_bias"],act=act,weak=weak,
-        book_only=book_only,
+        echo=echo, book_only=book_only,
         multi_seed={w for w, roots in seed_links.items()
                     if len(roots) >= 2},
         exclude=framing | modifiers | set(words)
