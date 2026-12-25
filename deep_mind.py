@@ -352,7 +352,9 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
         if grounded_of is not None and not grounded_of.get(w, False):
             continue
         why = (f"lived beside '{companion_from[w][0]}' in "
-               f"{companion_from[w][1]} episodes (episode recall)"
+               f"{companion_from[w][1]} episode"
+               f"{'s' if companion_from[w][1] != 1 else ''} "
+               f"(episode recall)"
                if companion_from and w in companion_from else
                f"meaning close to '{sem_from[w]}' in lived "
                f"memory (PPMI cosine)" if w in sem_from else
@@ -542,7 +544,8 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                 continue  # zero-activation frequency, not a path
             _why = (f"lived beside "
                     f"'{companion_from[n['name']][0]}' in "
-                    f"{companion_from[n['name']][1]} episodes "
+                    f"{companion_from[n['name']][1]} episode"
+                    f"{'s' if companion_from[n['name']][1] != 1 else ''} "
                     f"(episode recall)"
                     if companion_from
                     and n["name"] in companion_from else

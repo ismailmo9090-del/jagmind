@@ -273,9 +273,12 @@ def think_task_fast(mind, agent, task, gateway=None):
     companion_from={}
     companion_nodes=[]
     try:
-        _anchors=[w for w in seeds
-                  if w not in framing
-                  and w.rstrip("s") not in framing]
+        # Original task words, not seed plural variants: variants
+        # as separate anchors double-counted one episode's
+        # convergence and displayed "lived beside 'confidences'".
+        _anchors=[w for w in dict.fromkeys(words)
+                  if w not in VERBS and is_concept(w)
+                  and w not in framing and w not in modifiers]
         _comps=[c for c in store.episode_companions(_anchors)
                 if c["score"]>=1.5
                 and c["name"] not in seed_set

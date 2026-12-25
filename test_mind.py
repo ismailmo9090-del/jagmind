@@ -1732,6 +1732,17 @@ _comps = {c["name"]: c for c in
               ["tea", "shop", "customers"])}
 assert _comps["welcome"]["score"] >= 1.5, _comps.get("welcome")
 assert _comps["invoice"]["score"] < 1.5, _comps.get("invoice")
+# Sensing volume must not expire domain memory: bury the welcome
+# episodes under 1600 newer sensed episodes and recall still
+# finds them (a recent-window scan lost them live).
+for _i in range(1600):
+    _comp_mind.store.save_episode(
+        "sensed", f"headline {_i} market report",
+        ["headline", "market", "report"])
+_comps2 = {c["name"]: c for c in
+           _comp_mind.store.episode_companions(
+               ["tea", "shop", "customer"])}
+assert _comps2["welcome"]["score"] >= 1.5, _comps2.get("welcome")
 _r_comp = think_task_fast(
     _comp_mind, "test",
     "help me grow a small tea shop with low budget and more "

@@ -629,8 +629,23 @@ class Store:
         if not roots:
             return []
         from meaning import REQUEST_SOURCES, request_weight
+        # Anchor lookup in SQL over ALL episodes, not a recent
+        # window: sensing adds episodes constantly, so a recent
+        # scan silently expires old domain memory (welcome lived
+        # beside shop in the evening, unreachable by morning
+        # under sensed volume) while seed fill never expires.
+        forms = sorted({f for f in roots if f.isalpha()})
+        if not forms:
+            return []
+        where = " OR ".join("words LIKE ?" for _ in forms)
+        rows = self.db.execute(
+            f"SELECT source, words FROM episodes WHERE {where} "
+            "ORDER BY id DESC LIMIT 3000",
+            [f'%"{f}"%' for f in forms]).fetchall()
         agg = {}
-        for e in self.recent_episodes(1500):
+        for r in rows:
+            e = {"source": r["source"],
+                 "words": json.loads(r["words"] or "[]")}
             ws = e.get("words") or []
             present = {roots[w] for w in ws if w in roots}
             if not present:
