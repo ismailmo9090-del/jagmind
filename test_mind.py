@@ -3340,6 +3340,230 @@ print("slice G hypothesis-from-associates OK", _done_g,
       "/12 done,", _hyp_g, "hypotheses, frame",
       _grams_g.most_common(1)[0])
 
+# --- slice J: hypothesis slot-role validation + frame diversity ---
+# Live defects: "make the customers the named checker of
+# lucknow" (beneficiary plural as checker, place name as
+# checked object), "give farming smaller timed rounds of
+# waste" on a hostel task (abstract activity recipient, waste
+# as resource, nature move off-domain), "television as the
+# signal" on a channel task (device as start cue), and the
+# checker frame on 3/8 tasks. Every move slot must now fit
+# the associate role/field and the task domain, or a different
+# move is chosen, or the answer stays low_confidence.
+from task_engine import (_hypothesis_idea as _hyp_j,
+                         _HYP_CHECKABLE as _CHK_J,
+                         _HYP_RESOURCE as _RES_J,
+                         _HYP_SIGNAL as _SIG_J)
+def _assoc_j(w, f, s, why):
+    return {"word": w, "field": f, "strength": s, "why": why,
+            "relation": "co-activation"}
+def _words_j(t):
+    return [w[:-1] if w.endswith("s") and len(w) > 4 else w
+            for w in t.split() if len(w) > 2]
+def _audit_j(task, root, assoc):
+    text, prov = _hyp_j(_words_j(task), root, assoc,
+                        {a["word"] for a in assoc}, set())
+    low = text.lower()
+    # audit patterns absent in every composed hypothesis
+    for _bad_j in ("checker of lucknow",
+                   "customers the named checker",
+                   "rounds of waste", "give farming",
+                   "television as the signal",
+                   "classroom as the signal",
+                   "church as the signal"):
+        assert _bad_j not in low, (task, text)
+    _m_j = _re_d.search(r"named checker of ([a-z]+)", low)
+    assert not _m_j or _m_j.group(1) in _CHK_J, text
+    _m_j = _re_d.search(r"rounds of ([a-z]+)", low)
+    assert not _m_j or _m_j.group(1) in _RES_J, text
+    _m_j = _re_d.search(r"using ([a-z]+) as the signal", low)
+    assert not _m_j or _m_j.group(1) in _SIG_J, text
+    return text, prov
+# customers + street on a Lucknow tea task: stage, not checker
+_t_j, _p_j = _audit_j(
+    "how can a small tea shop in lucknow keep regular "
+    "customers coming back",
+    {"action": "keep", "constraints": ["small"]},
+    [_assoc_j("customers", "business", .9,
+              "activation path shop -> customers"),
+     _assoc_j("street", "life", .5,
+              "activation path shop -> street")])
+assert _p_j.get("move") == "stage-at-place", _t_j
+# farming + hunger on a hostel task: need rounds, never
+# resource rounds of waste; farming alone: honest low
+_t_j, _p_j = _audit_j(
+    "how can a hostel reduce food waste in the mess",
+    {"action": "reduce", "constraints": []},
+    [_assoc_j("farming", "nature", .9,
+              "activation path food -> farming"),
+     _assoc_j("hunger", "life", .8,
+              "activation path food -> hunger"),
+     _assoc_j("taste", "life", .4,
+              "activation path food -> taste")])
+assert _p_j.get("move") == "need-rounds", _t_j
+_t_j, _p_j = _audit_j(
+    "how can a hostel reduce food waste in the mess",
+    {"action": "reduce", "constraints": []},
+    [_assoc_j("farming", "nature", .9,
+              "activation path food -> farming"),
+     _assoc_j("agriculture", "nature", .6,
+              "activation path food -> agriculture")])
+assert not _t_j, _t_j
+# television on a channel task: series format, not signal;
+# television on a tea task: never slotted, honest low
+_t_j, _p_j = _audit_j(
+    "how can a video channel grow lectures for beginners",
+    {"action": "grow", "constraints": []},
+    [_assoc_j("television", "tech", .9,
+              "activation path video -> television"),
+     _assoc_j("audio", "tech", .6,
+              "activation path video -> audio")])
+assert _p_j.get("move") == "media-series", _t_j
+_t_j, _p_j = _audit_j(
+    "how can a small tea shop keep regular customers "
+    "coming back",
+    {"action": "keep", "constraints": ["small"]},
+    [_assoc_j("television", "tech", .9,
+              "activation path shop -> television"),
+     _assoc_j("audio", "tech", .6,
+              "activation path shop -> audio")])
+assert not _t_j, _t_j
+# checker done right (nurse/stock/clinic) and blocked when
+# the person field and act do not fit (doctor/bakery/grow)
+_t_j, _p_j = _audit_j(
+    "how can a village clinic keep essential medicines "
+    "in stock",
+    {"action": "keep", "constraints": []},
+    [_assoc_j("nurse", "health", .8,
+              "activation path clinic -> nurse"),
+     _assoc_j("hospital", "health", .6,
+              "activation path clinic -> hospital")])
+assert _p_j.get("move") == "named-checker", _t_j
+assert "checker of stock at the clinic" in _t_j, _t_j
+_t_j, _p_j = _audit_j(
+    "how can a small bakery sell bread before it goes stale",
+    {"action": "sell", "constraints": ["small"]},
+    [_assoc_j("doctor", "health", .8,
+              "activation path bread -> doctor"),
+     _assoc_j("hospital", "health", .6,
+              "activation path bread -> hospital")])
+assert not _t_j, _t_j
+# resource rounds done right: crop recipient, task-named
+# water, nature domain
+_t_j, _p_j = _audit_j(
+    "how can farmers protect crops during dry weeks with "
+    "little water",
+    {"action": "protect", "constraints": []},
+    [_assoc_j("plants", "nature", .8,
+              "activation path crops -> plants"),
+     _assoc_j("farm", "nature", .6,
+              "activation path crops -> farm")])
+assert _p_j.get("move") == "resource-rounds", _t_j
+assert "rounds of water" in _t_j, _t_j
+# live-like fresh corpus: 12 tasks, corpus only, no lived
+# facts; >=9 done with sensible slots, no move repeated >2,
+# frame 4-gram max share <0.2, checker frame <=2
+_jm = Mind(Store(tempfile.mktemp(suffix=".db")))
+setattr(_jm, "offline", True)
+_ingest_e(_jm.store)
+_TASKS_J = (
+    ("tea-lucknow", "how can a small tea shop in Lucknow keep "
+     "regular customers coming back every morning",
+     {"tea", "shop", "customers"}),
+    ("python", "how can students learn python programming on "
+     "a phone with daily practice",
+     {"students", "python", "practice"}),
+    ("village", "how can village farmers get a fair price "
+     "at the mandi", {"farmers", "mandi", "price"}),
+    ("channel", "how can a new youtube channel in Lucknow get "
+     "students to watch coding lectures daily",
+     {"channel", "students", "lectures"}),
+    ("electricity", "how can a family reduce the monthly "
+     "electricity bill at home",
+     {"family", "electricity", "bill", "home"}),
+    ("hostel", "how can a boys hostel in Lucknow cut mess "
+     "food waste when students skip dinner",
+     {"hostel", "mess", "food", "waste"}),
+    ("medicines", "how can a village clinic keep essential "
+     "medicines in stock", {"clinic", "medicines", "stock"}),
+    ("library", "how can a school library get students to "
+     "borrow books every week",
+     {"library", "students", "books"}),
+    ("fractions", "how can a teacher help children understand "
+     "fractions with daily examples",
+     {"teacher", "children", "fractions", "examples"}),
+    ("farming", "how can farmers protect crops during dry "
+     "weeks with little water", {"farmers", "crops", "water"}),
+    ("bakery", "how can a small bakery sell bread before it "
+     "goes stale", {"bakery", "bread", "stale"}),
+    ("tailor", "how can a tailor finish wedding orders on "
+     "time during busy season",
+     {"tailor", "wedding", "orders"}))
+_MOVE_SIG_J = (
+    ("stage-at-place", "named bundle"),
+    ("recall-prompt", "answer from memory"),
+    ("pool-material", "pool the"),
+    ("cohort-schedule", "fixed hour"),
+    ("household-check", "checking job each"),
+    ("need-rounds", "smaller rounds sized to expected"),
+    ("reorder-point", "reorder point"),
+    ("move-portable", "rotating set"),
+    ("share-objects", "equal parts"),
+    ("resource-rounds", "timed rounds of"),
+    ("batch-timing", "batches timed"),
+    ("calendar-queue", "visible calendar"),
+    ("media-series", "series for"),
+    ("recall-rounds", "recall rounds"),
+    ("named-checker", "named checker"))
+_grams_j = _Counter_d(); _moves_j = _Counter_d()
+_done_j = 0
+for _name_j, _task_j, _dom_j in _TASKS_J:
+    _r_j = think_task_fast(_jm, "test", _task_j)
+    _idea_j = _r_j["new_idea"] or ""
+    _low_j = _idea_j.lower()
+    _toks_j = set(_re_d.findall(r"[a-z]+", _low_j))
+    if _r_j["status"] == "done" \
+            and len(_dom_j & _toks_j) >= 2:
+        _done_j += 1
+    else:
+        print("slice J not done/sensible:", _name_j,
+              _r_j["status"], _idea_j)
+    for _bad_j in ("checker of lucknow",
+                   "customers the named checker",
+                   "rounds of waste", "give farming",
+                   "television as the signal",
+                   "classroom as the signal",
+                   "church as the signal", "count season",
+                   "meet youtube", "-->"):
+        assert _bad_j not in _low_j, (_name_j, _idea_j)
+    _m_j = _re_d.search(r"named checker of ([a-z]+)", _low_j)
+    assert not _m_j or _m_j.group(1) in _CHK_J, _idea_j
+    _m_j = _re_d.search(r"rounds of ([a-z]+)", _low_j)
+    assert not _m_j or _m_j.group(1) in _RES_J, _idea_j
+    _m_j = _re_d.search(r"using ([a-z]+) as the signal",
+                        _low_j)
+    assert not _m_j or _m_j.group(1) in _SIG_J, _idea_j
+    _move_j = next((n for n, sig in _MOVE_SIG_J
+                    if sig in _low_j), "other:" + _low_j[:24])
+    if _r_j["status"] == "done":
+        _moves_j[_move_j] += 1
+    _seq_j = _re_d.findall(r"[a-z']+", _low_j)
+    for _g_j in {" ".join(_seq_j[i:i + 4])
+                 for i in range(len(_seq_j) - 3)}:
+        _grams_j[_g_j] += 1
+assert _done_j >= 9, _done_j
+assert _moves_j.most_common(1)[0][1] <= 2, _moves_j
+assert _moves_j.get("named-checker", 0) <= 2, _moves_j
+assert _grams_j.most_common(1)[0][1] / len(_TASKS_J) < 0.2, \
+    _grams_j.most_common(3)
+for _q_j in ("how can zorblax quibbles frobnicate the wuzzle",
+             "flibberty gibbet snorple wuzzle"):
+    _u_j = think_task_fast(_jm, "test", _q_j)
+    assert _u_j["status"] == "low_confidence" \
+        and not _u_j["new_idea"], (_q_j, _u_j["status"])
+print("slice J slot validation OK", _done_j, "/12 done, moves",
+      dict(_moves_j), "frame", _grams_j.most_common(1)[0])
+
 # --- slice H: mechanism chain quality gate + ask latency ---
 # Live defects: done answers whose mechanism was nonsense
 # (vaccines -> body has leg, sleep aims at rest for memory,
