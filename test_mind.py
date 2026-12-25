@@ -4676,4 +4676,52 @@ assert any(t["kind"] == "sense" and t["score"] != 0.55
 print("sense digestion OK", _sr1["score"], _sr2["score"],
       "|", _sr1["thought"][:160])
 
+# --- slice A: number grammar, faithfulness, evidence form ---
+from generation import (agree as _agree_a, is_plural as _pl_a,
+                        possessive as _poss_a,
+                        count_noun as _cn_a,
+                        unfaithful_words as _unf_a,
+                        trace_words as _trace_a,
+                        evidence_form as _ef_a,
+                        Generator as _GenA)
+assert _agree_a("cows", "is") == "are"
+assert _agree_a("customers", "causes") == "cause"
+assert _agree_a("people", "is used for") == "are used for"
+assert _agree_a("business", "is") == "is"
+assert _agree_a(["people"], "sits") == "sit"
+assert _pl_a("rises") and not _pl_a("news")
+assert _poss_a("friends") == "friends'"
+assert _cn_a(1, "visit") == "1 visit"
+assert _cn_a(2, "visit") == "2 visits"
+assert _unf_a("lightning splits the bill",
+              _trace_a(["bill", "money"])) == ["lightning"]
+assert not _unf_a("crops follow rain on the route",
+                  _trace_a(["rain", "crop"]))
+assert _ef_a({"relations": [{"rel": "cause"}]},
+             ["a", "b"], (), "walk", "seek") == "cause"
+assert _ef_a({"relations": [{"rel": "opposite"}]},
+             ["a", "b"], (), "walk", "seek") == "warning"
+assert _ef_a({"relations": []}, None, (), "walk",
+             "seek") == "question"
+_gen_a = _GenA(_pm.store, rng=_random_purge.Random(11))
+_th_a = _gen_a.thought(
+    {"chain": ["bill", "money"], "method": "recombination",
+     "coherence": 0.7, "groundedness": 0.6, "novelty": 0.5,
+     "score": 0.6,
+     "skeleton": {"core_concept": "lightning over thunder",
+                  "why_it_works": "storms split the sky",
+                  "who_it_serves": "sailors",
+                  "structure_source": "structural-prior",
+                  "first_step": "watch lightning",
+                  "risk": "thunder follows"}},
+    need="seek")
+assert "lightning" not in _th_a["text"].lower(), _th_a["text"]
+assert "thunder" not in _th_a["text"].lower(), _th_a["text"]
+assert "lightning" not in _th_a["consequence"].lower()
+_gate_a = _emit_gate({**_th_a, "unfaithful": ["lightning"]})
+assert not _gate_a["ok"] and any(
+    "unfaithful" in r for r in _gate_a["reasons"]), _gate_a
+print("slice A grammar/faithfulness/form OK:",
+      _th_a["form"], "|", _th_a["text"][:140])
+
 print("ALL OK")

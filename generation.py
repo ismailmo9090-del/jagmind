@@ -79,7 +79,7 @@ def is_plural(word):
         return _known_word(w[:-3] + "y")
     if len(w) > 4 and w.endswith(
             ("ses", "xes", "zes", "ches", "shes")):
-        return _known_word(w[:-2])
+        return _known_word(w[:-2]) or _known_word(w[:-1])
     if len(w) > 3 and w.endswith("s"):
         return _known_word(w[:-1]) or _known_word(w[:-2])
     return False
@@ -96,7 +96,9 @@ def agree(subject, verb):
     agree('people', 'is used for') -> 'are used for'.
     A compound subject (list/tuple or 'x and y') is plural."""
     if isinstance(subject, (list, tuple, set)):
-        plural = len([s for s in subject if s]) != 1
+        _subs = [s for s in subject if s]
+        plural = len(_subs) != 1 or (
+            bool(_subs) and is_plural(_subs[0]))
     elif " and " in str(subject or ""):
         plural = True
     else:
@@ -2523,7 +2525,7 @@ class Generator:
             dims = []
             if fa != fb:
                 dims.append((0.72, "field",
-                             f"{a} in {fa} meets {b} in {fb}"
+                             f"{a} in {fa} {agree(a, 'meets')} {b} in {fb}"
                              + (f" at {mid}" if mid not in (a, b)
                                 else ""),
                              f"{fa} against {fb}"))
@@ -2642,7 +2644,7 @@ class Generator:
             elif na == 0 or nb == 0:
                 empty, other, n_other = ((a, b, nb) if na == 0
                                          else (b, a, na))
-                text = (f"{empty} scans empty while {other} "
+                text = (f"{empty} {agree(empty, 'scans')} empty while {other} "
                         f"{agree(other, 'shows')} {count_noun(n_other, 'neighbour')}")
             elif na == nb:
                 text = (f"{a} and {b} scan {count_noun(na, 'neighbour')} "
@@ -3061,7 +3063,15 @@ class Generator:
         if form == "plan":
             if not path:
                 bridge = ctx.get("material_word") or mid
-                seq = f"{a} then test {bridge} then {b}"
+                seq = (f"{a} then test {b}"
+                       if bridge in (a, b) else
+                       f"{a} then test {bridge} then {b}")
+                if bridge in (a, b):
+                    return (1,
+                            f"{seq}; a lived step there "
+                            f"either grounds the {a}--{b} "
+                            f"claim or the plan stops there",
+                            False)
                 return (1,
                         f"{seq}; {bridge} either becomes "
                         f"the missing route or the plan "
