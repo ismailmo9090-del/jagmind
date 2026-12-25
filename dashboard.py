@@ -1,94 +1,161 @@
-"""Professional live dashboard: true 3D neural network (Three.js),
-live thinking stream, senses feed with sources, episodic recall."""
+"""Live dashboard: the whole mind as real spheres in 3D.
 
-def dashboard_html(app_name, tagline):
-    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+Every word the mind knows is one shaded sphere (InstancedMesh,
+count == node count, no sampling), every memory link a line.
+Infinite logarithmic zoom, click/search fly-to, and when any
+agent gives the mind a task an activation wave spreads through
+the network hop by hop. Clean glass panels, navy/cream/marigold,
+no neon: show the real data, do not decorate it.
+"""
+
+_TEMPLATE = r"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{app_name} · Live Mind</title>
+<title>__APP_NAME__ · Live Mind</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
-:root{{--bg:#f7f6f3;--panel:#ffffff;--panel2:#f1efe9;--line:#e3e0d8;
---text:#1c2b33;--muted:#687782;--accent:#14532d;--navy:#173a5e;--amber:#b45309}}
-*{{box-sizing:border-box}} body{{margin:0;background:var(--bg);color:var(--text);
+:root{--ink:#1c2b33;--muted:#66757f;--navy:#173a5e;--deep:#0e2238;
+--cream:#faf7f0;--marigold:#d9930d;--line:rgba(23,58,94,.14);
+--glass:rgba(255,255,255,.62);--glass-line:rgba(255,255,255,.75)}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);
 font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
--webkit-font-smoothing:antialiased}}
-header{{display:flex;align-items:center;gap:14px;padding:16px 28px;
-border-bottom:1px solid var(--line);background:#fff;position:sticky;top:0;z-index:5}}
-.logo{{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;
-background:var(--navy);font-weight:700;color:#fff;font-size:19px;letter-spacing:.02em}}
-header h1{{font-size:20px;margin:0;font-weight:700;letter-spacing:-.01em}}
-header .sub{{color:var(--muted);font-size:13px;margin-top:1px}}
-.live{{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--muted);
-font-size:13px;background:var(--panel2);border:1px solid var(--line);
-border-radius:999px;padding:7px 14px}}
-.dot{{width:8px;height:8px;border-radius:50%;background:#15803d}}
-.stats{{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
-gap:14px;padding:22px 28px 0;max-width:1440px;margin:0 auto}}
-.stat{{background:var(--panel);border:1px solid var(--line);border-radius:14px;
-padding:16px 18px;box-shadow:0 1px 2px rgba(28,43,51,.04)}}
-.stat b{{font-size:27px;display:block;font-weight:700;letter-spacing:-.02em}}
-.stat span{{color:var(--muted);font-size:13px}}
-.layout{{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:16px;
-padding:16px 28px 30px;max-width:1440px;margin:0 auto}}
-@media(max-width:1050px){{.layout{{grid-template-columns:1fr}}}}
-.panel{{background:var(--panel);border:1px solid var(--line);border-radius:16px;
-padding:20px 22px;margin-bottom:16px;box-shadow:0 1px 2px rgba(28,43,51,.04)}}
-.panel h2{{font-size:13px;letter-spacing:.07em;text-transform:uppercase;
-color:var(--muted);margin:0 0 14px;font-weight:600}}
-#scene{{width:100%;height:580px;border-radius:12px;overflow:hidden;position:relative;
-background:#fbfaf7;border:1px solid var(--line)}}
-#tooltip{{position:absolute;pointer-events:none;background:#fff;
-border:1px solid var(--line);border-radius:9px;padding:8px 12px;font-size:13px;
-display:none;z-index:3;box-shadow:0 6px 18px rgba(28,43,51,.12)}}
-.hint{{color:var(--muted);font-size:13px;margin-top:10px}}
-button{{background:var(--navy);color:#fff;border:0;border-radius:9px;padding:10px 16px;
-font-size:14px;font-weight:600;cursor:pointer;margin:0 6px 8px 0}}
-button:hover{{background:#102c47}} button.ghost{{background:#fff;
-border:1px solid var(--line);color:var(--text)}}
-button.ghost:hover{{border-color:#c9c4b8}}
-input{{background:#fff;border:1px solid var(--line);color:var(--text);
-border-radius:9px;padding:10px 13px;font-size:14px;width:62%}}
-input:focus{{outline:2px solid #bcd3e8;border-color:var(--navy)}}
-.chain{{font-size:17px;line-height:1.55;color:var(--navy);font-weight:600}}
-.meta{{color:var(--muted);font-size:13px;margin-top:5px;line-height:1.55}}
-.item{{border-top:1px solid var(--line);padding:11px 0;font-size:14px;line-height:1.55}}
-.item:first-of-type{{border-top:0}}
-.src{{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.04em;
-text-transform:uppercase;color:var(--navy);background:#e8eef4;
-border-radius:6px;padding:2px 8px;margin-right:8px}}
-.bar{{height:8px;background:#eceae3;border-radius:6px;overflow:hidden;margin:4px 0 10px}}
-.bar i{{display:block;height:100%;background:var(--navy)}}
-.tag{{display:inline-block;background:var(--panel2);border:1px solid var(--line);
-border-radius:999px;padding:4px 12px;margin:3px;font-size:13px;cursor:pointer}}
-.tag:hover{{border-color:var(--navy);color:var(--navy)}}
-.answer{{background:#f0f6f1;border:1px solid #cfe3d4;border-radius:12px;
-padding:13px 15px;font-size:14.5px;line-height:1.65;margin-top:12px;display:none}}
-.legend{{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;color:var(--muted);font-size:12.5px}}
-.legend i{{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px}}
-footer{{max-width:1440px;margin:0 auto;padding:0 28px 28px;color:var(--muted);font-size:13px}}
+-webkit-font-smoothing:antialiased;
+background:
+ radial-gradient(900px 520px at 12% -8%,rgba(217,147,13,.13),transparent 60%),
+ radial-gradient(1000px 620px at 92% 0%,rgba(23,58,94,.13),transparent 62%),
+ radial-gradient(760px 520px at 55% 112%,rgba(47,111,78,.10),transparent 60%),
+ linear-gradient(180deg,#f8f5ee,#f3efe6)}
+header{display:flex;align-items:center;gap:14px;padding:15px 28px;
+position:sticky;top:0;z-index:20;background:rgba(250,247,240,.72);
+backdrop-filter:blur(14px) saturate(1.25);-webkit-backdrop-filter:blur(14px) saturate(1.25);
+border-bottom:1px solid var(--line)}
+.logo{width:41px;height:41px;border-radius:12px;display:grid;place-items:center;
+background:linear-gradient(145deg,#1d4a78,#102c47);font-weight:700;color:#f7ead2;
+font-size:19px;box-shadow:0 6px 16px rgba(16,44,71,.28),inset 0 1px 0 rgba(255,255,255,.35)}
+header h1{font-size:20px;margin:0;font-weight:720;letter-spacing:-.015em}
+header .sub{color:var(--muted);font-size:13px;margin-top:1px}
+.live{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--muted);
+font-size:13px;background:var(--glass);border:1px solid var(--glass-line);
+border-radius:999px;padding:7px 14px;box-shadow:0 4px 14px rgba(28,43,51,.07);
+backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.dot{width:8px;height:8px;border-radius:50%;background:#2f9e5f;
+box-shadow:0 0 0 4px rgba(47,158,95,.16);animation:pulse 2.6s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 3px rgba(47,158,95,.18)}
+50%{box-shadow:0 0 0 7px rgba(47,158,95,.05)}}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));
+gap:14px;padding:22px 28px 0;max-width:1460px;margin:0 auto}
+.stat{background:var(--glass);border:1px solid var(--glass-line);border-radius:18px;
+padding:16px 18px;box-shadow:0 10px 28px rgba(28,43,51,.08),inset 0 1px 0 rgba(255,255,255,.8);
+backdrop-filter:blur(14px) saturate(1.3);-webkit-backdrop-filter:blur(14px) saturate(1.3)}
+.stat b{font-size:27px;display:block;font-weight:730;letter-spacing:-.02em;color:var(--deep)}
+.stat span{color:var(--muted);font-size:13px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 392px;gap:16px;
+padding:16px 28px 30px;max-width:1460px;margin:0 auto}
+@media(max-width:1050px){.layout{grid-template-columns:1fr;padding:14px 14px 24px}
+.stats{padding:16px 14px 0}header{padding:13px 16px}}
+.panel{background:var(--glass);border:1px solid var(--glass-line);border-radius:18px;
+padding:20px 22px;margin-bottom:16px;
+box-shadow:0 12px 32px rgba(28,43,51,.08),inset 0 1px 0 rgba(255,255,255,.8);
+backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3)}
+.panel h2{font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;
+color:var(--muted);margin:0 0 14px;font-weight:650}
+#scene{width:100%;height:650px;border-radius:16px;overflow:hidden;position:relative;
+background:radial-gradient(720px 520px at 50% 42%,#1a3d63 0%,#122c49 46%,#0b1e33 100%);
+border:1px solid rgba(16,44,71,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),
+inset 0 -40px 80px rgba(0,0,0,.28);touch-action:none;cursor:grab}
+#scene:active{cursor:grabbing}
+@media(max-width:640px){#scene{height:520px}.panel{padding:16px}}
+#scene canvas{display:block}
+.glassbar{position:absolute;z-index:4;display:flex;align-items:center;gap:8px;
+background:rgba(13,32,52,.46);border:1px solid rgba(255,255,255,.22);
+border-radius:14px;padding:8px 11px;color:#eef3f8;font-size:12.5px;
+backdrop-filter:blur(12px) saturate(1.3);-webkit-backdrop-filter:blur(12px) saturate(1.3);
+box-shadow:0 8px 24px rgba(0,0,0,.25)}
+#scenecount{top:12px;left:12px;font-weight:600;letter-spacing:.01em}
+#scenecount b{color:#f4c95d}
+#scenecontrols{top:12px;right:12px;padding:5px}
+#scenecontrols button{margin:0;padding:6px 11px;font-size:12.5px;border-radius:9px;
+background:rgba(255,255,255,.12);color:#eef3f8;border:1px solid rgba(255,255,255,.18)}
+#scenecontrols button:hover{background:rgba(255,255,255,.22)}
+#legendbar{left:12px;bottom:12px;flex-wrap:wrap;max-width:min(560px,86%)}
+#legendbar i{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:5px;
+box-shadow:inset -2px -2px 3px rgba(0,0,0,.35),inset 1px 1px 2px rgba(255,255,255,.55)}
+#taskbar{left:50%;transform:translateX(-50%);bottom:12px;width:min(680px,94%);
+padding:7px}
+#taskbar input{flex:1;width:auto;background:rgba(255,255,255,.92);border:0}
+#taskbar button{margin:0;background:var(--marigold);color:#241703;white-space:nowrap}
+#taskbar button:hover{background:#c07f08}
+@media(max-width:900px){#legendbar{display:none}#taskbar{bottom:10px}}
+#tooltip{position:absolute;pointer-events:none;z-index:6;display:none;
+background:rgba(250,247,240,.94);border:1px solid var(--line);border-radius:11px;
+padding:8px 12px;font-size:13px;color:var(--ink);
+box-shadow:0 10px 26px rgba(0,0,0,.28);backdrop-filter:blur(8px)}
+.hint{color:var(--muted);font-size:13px;margin-top:11px;line-height:1.55}
+button{background:var(--navy);color:#fff;border:0;border-radius:10px;padding:10px 16px;
+font-size:14px;font-weight:620;cursor:pointer;margin:0 6px 8px 0;
+box-shadow:0 4px 12px rgba(23,58,94,.2)}
+button:hover{background:#102c47}button.ghost{background:rgba(255,255,255,.7);
+border:1px solid var(--line);color:var(--ink);box-shadow:none}
+button.ghost:hover{border-color:#b9c4cd}
+input{background:rgba(255,255,255,.85);border:1px solid var(--line);color:var(--ink);
+border-radius:10px;padding:10px 13px;font-size:14px;width:62%}
+input:focus{outline:2px solid rgba(217,147,13,.55);border-color:var(--marigold)}
+.chain{font-size:17px;line-height:1.55;color:var(--navy);font-weight:620}
+.meta{color:var(--muted);font-size:13px;margin-top:5px;line-height:1.55}
+.item{border-top:1px solid var(--line);padding:11px 0;font-size:14px;line-height:1.55}
+.item:first-of-type{border-top:0}
+.src{display:inline-block;font-size:11px;font-weight:650;letter-spacing:.04em;
+text-transform:uppercase;color:var(--navy);background:rgba(23,58,94,.09);
+border-radius:6px;padding:2px 8px;margin-right:8px}
+.bar{height:8px;background:rgba(23,58,94,.1);border-radius:6px;overflow:hidden;margin:4px 0 10px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#2f6f8f,var(--marigold));
+border-radius:6px;transition:width .8s ease}
+.tag{display:inline-block;background:rgba(255,255,255,.72);border:1px solid var(--line);
+border-radius:999px;padding:4px 12px;margin:3px;font-size:13px;cursor:pointer}
+.tag:hover{border-color:var(--marigold);color:var(--navy)}
+.answer{background:rgba(240,246,241,.8);border:1px solid rgba(47,111,78,.25);
+border-radius:13px;padding:13px 15px;font-size:14.5px;line-height:1.65;
+margin-top:12px;display:none}
+footer{max-width:1460px;margin:0 auto;padding:0 28px 28px;color:var(--muted);font-size:13px}
 </style></head><body>
 <header>
  <div class="logo">J</div>
- <div><h1>{app_name}</h1><div class="sub">{tagline}</div></div>
+ <div><h1>__APP_NAME__</h1><div class="sub">__TAGLINE__</div></div>
  <div class="live"><span class="dot"></span><span id="livetext">awake · thinking</span></div>
 </header>
 <div class="stats" id="stats"></div>
 <div class="layout">
  <div>
   <div class="panel">
-   <h2>Neural network · words and their links in 3D</h2>
-   <div id="scene"><div id="tooltip"></div></div>
-   <div class="hint">Drag to rotate · scroll to zoom · hover a word · click to inspect.
-   Bigger node = thought about more. Lines = memory links. <span id=\"growth\"></span></div>
-   <div class="legend" id="legend"></div>
+   <h2>The whole mind · every word a sphere, every link a line</h2>
+   <div id="scene">
+    <div class="glassbar" id="scenecount">loading the mind…</div>
+    <div class="glassbar" id="scenecontrols">
+     <button onclick="resetView()">Reset view</button>
+     <button id="rotbtn" onclick="toggleRotate()">Pause turn</button>
+    </div>
+    <div class="glassbar" id="legendbar"></div>
+    <div class="glassbar" id="taskbar">
+     <input id="taskin" placeholder="Give the mind a task… (English)"
+       onkeydown="if(event.key==='Enter')giveTask()">
+     <button onclick="giveTask()">Think</button>
+    </div>
+    <div id="tooltip"></div>
+   </div>
+   <div class="hint">Drag to turn · scroll or pinch to zoom — right into one word, or
+   out to the whole mind · click a sphere to fly to it and see its links ·
+   double-click to dive close · shift-drag to pan. <span id="growth"></span></div>
+   <div id="taskout"></div>
    <div style="margin-top:12px">
-    <input id="search" placeholder="Search a word it knows…">
-    <button onclick="searchWord()">Find in network</button>
+    <input id="search" placeholder="Search a word it knows…"
+      onkeydown="if(event.key==='Enter')searchWord()">
+    <button onclick="searchWord()">Fly to word</button>
    </div>
   </div>
   <div class="panel">
    <h2>Ask its memory — “have you seen this? where?”</h2>
-   <input id="recallq" placeholder="What do you remember seeing?" style="width:62%">
+   <input id="recallq" placeholder="What do you remember seeing?" style="width:62%"
+     onkeydown="if(event.key==='Enter')askRecall()">
    <button onclick="askRecall()">Recall</button>
    <div class="answer" id="recallout"></div>
   </div>
@@ -115,244 +182,639 @@ footer{{max-width:1440px;margin:0 auto;padding:0 28px 28px;color:var(--muted);fo
    <div id="processes">waking…</div></div>
   <div class="panel"><h2>Feelings</h2><div id="mood">…</div></div>
   <div class="panel"><h2>Word inspector</h2>
-   <div id="detail" class="meta">Click any word in the 3D network to see its
-   connections, when it was learned, when it was last used, and the thoughts it appeared in.</div>
+   <div id="detail" class="meta">Click any sphere in the mind to fly to it and see
+   its connections, when it was learned, when it was last used, and the
+   thoughts it appeared in.</div>
   </div>
   <div class="panel"><h2>Recent thoughts</h2><div id="recent"></div></div>
  </div>
 </div>
-<footer>JagMind · a mind that thinks, sees, hears, feels and works in parallel. Owner examples are never seed content.</footer>
+<footer>__APP_NAME__ · a mind that thinks, sees, hears, feels and works in parallel.
+Owner examples are never seed content.</footer>
 <script>
-const COLORS={{life:0xb45309,tech:0x173a5e,mind:0x5b5ea6,feelings:0xa63d57,
-education:0x2f6f4e,health:0x7a8b99,business:0x8a6d1f,art:0x9c6644,
-world:0x33658a,nature:0x4c7a57,sport:0xb85c38,science:0x6d597a,
-creator:0xa2672a,general:0x8a97a3,coined:0x14532d}};
-const HEX={{life:'#b45309',tech:'#173a5e',mind:'#5b5ea6',feelings:'#a63d57',
-education:'#2f6f4e',health:'#7a8b99',business:'#8a6d1f',art:'#9c6644',
-world:'#33658a',nature:'#4c7a57',sport:'#b85c38',science:'#6d597a',
-creator:'#a2672a',general:'#8a97a3',coined:'#14532d'}};
-document.getElementById('legend').innerHTML=Object.keys(HEX).slice(0,10)
- .map(k=>`<span><i style="background:${{HEX[k]}}"></i>${{k}}</span>`).join('');
+const FIELD_COLORS={life:'#c26a1b',tech:'#5b8fc4',mind:'#8b8fd9',
+feelings:'#c65b77',education:'#4da873',health:'#93a8b5',business:'#c9a227',
+art:'#b57e52',world:'#5d97bd',nature:'#6da368',sport:'#cf7a4a',
+science:'#9a86b8',creator:'#c08a3e',general:'#9aa7b1',coined:'#3f9e6b',
+cyber:'#4fb3a9',people:'#d08a5a',name:'#7d8a96',chunk:'#a8b0b8',
+history:'#b59a6a',language:'#7fa6c9',food:'#cf9455',home:'#a3b18a'};
+const FALLBACK=['#8fa8bf','#c2a878','#93b8a4','#c49ab0','#a8a2c8','#b8b09a'];
+function fieldColor(f){if(FIELD_COLORS[f])return FIELD_COLORS[f];
+ let h=0;for(const c of String(f))h=(h*31+c.charCodeAt(0))>>>0;
+ return FALLBACK[h%FALLBACK.length];}
 const fmt=ts=>ts?new Date(ts*1000).toLocaleString():'never';
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}}[c]));
-/* Owner key: open /dashboard?key=OWNER_KEY once; it moves to
-   sessionStorage and out of the URL, then rides as a header on
-   memory routes (/episodes, /recall) which 401 without it once
-   OWNER_KEY is set on the server. */
-const OWNER_KEY=(()=>{{try{{const q=new URLSearchParams(location.search).get('key');
- if(q){{sessionStorage.setItem('jagmind_owner_key',q);
-  history.replaceState(null,'',location.pathname);}}
- return sessionStorage.getItem('jagmind_owner_key')||'';}}catch(e){{return '';}}}})();
-const ofetch=u=>fetch(u,{{headers:OWNER_KEY?{{'x-owner-key':OWNER_KEY}}:{{}}}});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
+'>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const OWNER_KEY=(()=>{try{const q=new URLSearchParams(location.search).get('key');
+ if(q){sessionStorage.setItem('jagmind_owner_key',q);
+  history.replaceState(null,'',location.pathname);}
+ return sessionStorage.getItem('jagmind_owner_key')||'';}catch(e){return '';}})();
+const ofetch=u=>fetch(u,{headers:OWNER_KEY?{'x-owner-key':OWNER_KEY}:{}});
 
-/* ---------- true 3D scene ---------- */
-const box=document.getElementById('scene'), tip=document.getElementById('tooltip');
+/* ================= the living mind =================
+   One real shaded sphere per word (InstancedMesh, count ==
+   node count), all links as one LineSegments. Deterministic
+   volume layout: field clusters spread through x/y/z depth so
+   the mind expands in every direction, linked words pulled
+   gently together. Logarithmic zoom from inside one word out
+   to the whole mind. */
+const box=document.getElementById('scene'),tip=document.getElementById('tooltip');
 const scene=new THREE.Scene();
-const camera=new THREE.PerspectiveCamera(58,box.clientWidth/600,0.1,2000);
-camera.position.z=340;
-const renderer=new THREE.WebGLRenderer({{antialias:true,alpha:true}});
-renderer.setSize(box.clientWidth,600);renderer.setPixelRatio(devicePixelRatio);
+scene.fog=new THREE.FogExp2(0x0e2238,0.00011);
+const camera=new THREE.PerspectiveCamera(56,1,0.5,9000);
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+let pixelCap=Math.min(devicePixelRatio||1,1.75);
+renderer.setPixelRatio(pixelCap);
 box.appendChild(renderer.domElement);
-scene.add(new THREE.AmbientLight(0xffffff,0.75));
-const key=new THREE.PointLight(0xffffff,0.9);key.position.set(160,180,220);scene.add(key);
+scene.add(new THREE.AmbientLight(0xfff2df,0.62));
+const sun=new THREE.DirectionalLight(0xffffff,0.95);
+sun.position.set(420,520,640);scene.add(sun);
+const fill=new THREE.PointLight(0xf4c95d,0.55,2600);
+fill.position.set(-520,-260,420);scene.add(fill);
+const rim=new THREE.DirectionalLight(0x9fc4e8,0.4);
+rim.position.set(-380,180,-620);scene.add(rim);
 const group=new THREE.Group();scene.add(group);
-let meshes={{}},edgeLines=[],selected=null,autoRotate=true;
-let knownWords=new Set(),growthTarget=1,lastTotals=null;
-function makeLabel(text){{
- const c=document.createElement('canvas');c.width=256;c.height=64;
- const g=c.getContext('2d');g.font='600 30px system-ui';g.textAlign='center';
- g.fillStyle='rgba(28,43,51,0.92)';g.fillText(text,128,40);
- const sp=new THREE.Sprite(new THREE.SpriteMaterial(
-   {{map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}}));
- sp.scale.set(34,8.5,1);return sp;
-}}
-async function loadGraph(){{
- const lim=2500;
- const g=await (await fetch('/graph?limit='+lim)).json();
- const totalNodes=g.total_nodes||g.nodes.length, totalEdges=g.total_edges||g.edges.length;
- growthTarget=Math.min(1.9,1+Math.log10(1+totalNodes)*0.32+Math.log10(1+totalEdges)*0.2);
- const grew=lastTotals&&(totalNodes>lastTotals[0]||totalEdges>lastTotals[1]);
- lastTotals=[totalNodes,totalEdges];
- document.getElementById('growth').textContent=` Mind size: ${{totalNodes}} words · ${{totalEdges}} links — the network grows as it learns.`;
- while(group.children.length)group.remove(group.children[0]);
- meshes={{}};edgeLines=[];
- const R=330,pos={{}};
- window._fitZ=R*growthTarget*2.55;
- g.nodes.forEach((n,i)=>{{
-   const t=Math.acos(1-2*(i+0.5)/g.nodes.length),p=Math.PI*(1+Math.sqrt(5))*i;
-   pos[n.name]=new THREE.Vector3(R*Math.sin(t)*Math.cos(p),
-                                 R*Math.cos(t),R*Math.sin(t)*Math.sin(p));
- }});
- /* gentle force relaxation so linked words pull together */
- for(let k=0;k<10;k++){{
-   for(const e of g.edges){{
-     const a=pos[e.a],b=pos[e.b];if(!a||!b)continue;
-     const d=b.clone().sub(a),dist=Math.max(d.length(),1);
-     const f=(dist-46)*0.002*Math.min(e.weight,3);
-     a.add(d.multiplyScalar(f/dist));b.sub(d.multiplyScalar(f/dist));
-   }}
- }}
- const pts=[];for(const e of g.edges){{if(pos[e.a]&&pos[e.b])pts.push(pos[e.a],pos[e.b]);}}
- const seg=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts),
-   new THREE.LineBasicMaterial({{color:0xb9c2c9,transparent:true,opacity:0.28}}));
- group.add(seg);edgeLines=[seg];
- const pgeo=new THREE.BufferGeometry();
- const parr=new Float32Array(g.nodes.length*3),carr=new Float32Array(g.nodes.length*3);
- const col=new THREE.Color();
- g.nodes.forEach((n,i)=>{{const p=pos[n.name];
-   parr.set([p.x,p.y,p.z],i*3);
-   col.set(COLORS[n.field]||COLORS.general);carr.set([col.r,col.g,col.b],i*3);}});
- pgeo.setAttribute('position',new THREE.BufferAttribute(parr,3));
- pgeo.setAttribute('color',new THREE.BufferAttribute(carr,3));
- const ptsMesh=new THREE.Points(pgeo,new THREE.PointsMaterial(
-   {{size:7,vertexColors:true,sizeAttenuation:true,transparent:true,opacity:0.95}}));
- ptsMesh.userData.nodes=g.nodes;group.add(ptsMesh);meshes={{_points:ptsMesh}};
- const labelled=[...g.nodes].sort((a,b)=>(b.connections+b.visits)-(a.connections+a.visits)).slice(0,70);
- for(const n of labelled){{const label=makeLabel(n.name);
-   label.position.copy(pos[n.name]);label.position.y+=9;group.add(label);}}
- knownWords=new Set(g.nodes.map(n=>n.name));
- if(selected)highlight(selected);
-}}
-function highlight(name){{selected=name;}}
-let drag=null;
-renderer.domElement.addEventListener('pointerdown',e=>{{
- drag={{x:e.clientX,y:e.clientY,moved:false}};autoRotate=false;}});
-addEventListener('pointermove',e=>{{
- if(drag){{
-   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-   if(Math.abs(dx)+Math.abs(dy)>3)drag.moved=true;
-   group.rotation.y+=dx*0.007;group.rotation.x+=dy*0.007;
-   drag.x=e.clientX;drag.y=e.clientY;
- }}
- hover(e);
-}});
-addEventListener('pointerup',e=>{{
- if(drag&&!drag.moved){{const hit=pick(e);if(hit)inspect(hit.userData.name);}}
- drag=null;setTimeout(()=>autoRotate=true,6000);
-}});
-box.addEventListener('wheel',e=>{{e.preventDefault();window._userZoom=true;clearTimeout(window._zoomT);window._zoomT=setTimeout(()=>window._userZoom=false,8000);
- camera.position.z=Math.min(1100,Math.max(170,
-   camera.position.z*(e.deltaY<0?0.9:1.1)));}},{{passive:false}});
-const ray=new THREE.Raycaster();
-function pick(e){{
- const r=renderer.domElement.getBoundingClientRect();
- if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return null;
- ray.setFromCamera(new THREE.Vector2(
-   ((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);
- ray.params.Points.threshold=9;
- const pm=meshes._points;if(!pm)return null;
- const hits=ray.intersectObject(pm);
- if(!hits.length)return null;
- return {{userData:pm.userData.nodes[hits[0].index]}};
-}}
-function hover(e){{
- const hit=pick(e);
- if(hit){{
-   const n=hit.userData,r=box.getBoundingClientRect();
-   tip.style.display='block';
-   tip.style.left=(e.clientX-r.left+14)+'px';
-   tip.style.top=(e.clientY-r.top+10)+'px';
-   tip.innerHTML=`<b>${{esc(n.name)}}</b> · ${{esc(n.field)}}<br>`+
-     `${{n.connections}} links · used ${{n.visits}}×`;
-   box.style.cursor='pointer';
- }}else{{tip.style.display='none';box.style.cursor='grab';}}
-}}
-(function animate(){{
- requestAnimationFrame(animate);
- if(autoRotate)group.rotation.y+=0.0016;
- const cur=group.scale.x,next=cur+(growthTarget-cur)*0.02;
- group.scale.setScalar(next);
- if(window._fitZ&&!window._userZoom)
-   camera.position.z+=(window._fitZ-camera.position.z)*0.03;
-  renderer.render(scene,camera);
-}})();
-addEventListener('resize',()=>{{
- camera.aspect=box.clientWidth/600;camera.updateProjectionMatrix();
- renderer.setSize(box.clientWidth,600);}});
 
-/* ---------- panels ---------- */
-async function inspect(name){{
- highlight(name);
+let N=0,names=[],fields=[],fieldIdx=[],visits=[],lived=[],degree=[],
+    pos=null,baseScale=null,baseCol=null,adj=[],idxByName=new Map(),
+    spheres=null,edgeObj=null,totalNodes=0,totalEdges=0,loadedAt=0;
+const _m4=new THREE.Matrix4(),_q=new THREE.Quaternion(),
+      _v=new THREE.Vector3(),_s=new THREE.Vector3(),_c=new THREE.Color();
+function setSphere(i,scale){_v.set(pos[i*3],pos[i*3+1],pos[i*3+2]);
+ _s.setScalar(scale);_m4.compose(_v,_q,_s);spheres.setMatrixAt(i,_m4);}
+
+function hashSeed(str){let h=2166136261;
+ for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}
+ return h>>>0;}
+function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;
+ let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;
+ return((t^t>>>14)>>>0)/4294967296;};}
+
+function layout(g){
+ N=g.names.length;names=g.names;fields=g.fields;fieldIdx=g.field_idx;
+ visits=g.visits;lived=g.lived;degree=g.degree;
+ totalNodes=g.total_nodes;totalEdges=g.total_edges;
+ idxByName=new Map(names.map((n,i)=>[n,i]));
+ pos=new Float32Array(N*3);baseScale=new Float32Array(N);
+ baseCol=new Float32Array(N*3);adj=Array.from({length:N},()=>[]);
+ /* field cluster centres on a sphere, words scattered through
+    the volume around them: depth in every axis */
+ const centres=fields.map((f,i)=>{
+  const t=Math.acos(1-2*(i+0.5)/Math.max(fields.length,1)),
+        p=Math.PI*(1+Math.sqrt(5))*i,R=255;
+  return[R*Math.sin(t)*Math.cos(p),R*Math.cos(t)*0.82,R*Math.sin(t)*Math.sin(p)];});
+ for(let i=0;i<N;i++){
+  const r=rng(hashSeed(names[i])),c=centres[fieldIdx[i]]||[0,0,0];
+  const u=r()*2-1,th=r()*Math.PI*2,rr=Math.sqrt(1-u*u),
+        rad=34+205*Math.pow(r(),0.62);
+  let x=c[0]+rad*rr*Math.cos(th),y=c[1]+rad*u*0.9,z=c[2]+rad*rr*Math.sin(th);
+  const hub=1-Math.min(0.34,degree[i]/420); /* hubs drawn to the heart */
+  pos[i*3]=x*hub;pos[i*3+1]=y*hub;pos[i*3+2]=z*hub;
+  baseScale[i]=Math.min(7.5,1.55+Math.log1p(visits[i]+lived[i]*2)*0.85
+                           +Math.sqrt(degree[i])*0.15);
+  _c.set(fieldColor(fields[fieldIdx[i]]));
+  const livedBoost=lived[i]>0?1.14:0.92;
+  baseCol[i*3]=Math.min(1,_c.r*livedBoost);
+  baseCol[i*3+1]=Math.min(1,_c.g*livedBoost);
+  baseCol[i*3+2]=Math.min(1,_c.b*livedBoost);
+ }
+ const e=g.edges;
+ for(let k=0;k<e.length;k+=3){adj[e[k]].push(e[k+1],e[k+2]);
+                               adj[e[k+1]].push(e[k],e[k+2]);}
+ /* two gentle relaxation passes: linked words lean together,
+    the cloud keeps its volume */
+ for(let pass=0;pass<2;pass++){
+  for(let k=0;k<e.length;k+=3){
+   const a=e[k]*3,b=e[k+1]*3;
+   const dx=pos[b]-pos[a],dy=pos[b+1]-pos[a+1],dz=pos[b+2]-pos[a+2];
+   const d=Math.sqrt(dx*dx+dy*dy+dz*dz)||1;
+   if(d>72){const f=(d-72)/d*0.012;
+    pos[a]+=dx*f;pos[a+1]+=dy*f;pos[a+2]+=dz*f;
+    pos[b]-=dx*f;pos[b+1]-=dy*f;pos[b+2]-=dz*f;}
+  }
+ }
+}
+
+let hiLines=null,waveLines=null,shell=null;
+const HI_MAX=700,WAVE_MAX=40000;
+function dynLines(max,color,opacity){
+ const geo=new THREE.BufferGeometry();
+ geo.setAttribute('position',
+  new THREE.BufferAttribute(new Float32Array(max*6),3));
+ geo.setDrawRange(0,0);
+ const obj=new THREE.LineSegments(geo,new THREE.LineBasicMaterial(
+  {color,transparent:true,opacity,depthWrite:false}));
+ obj.frustumCulled=false;return obj;
+}
+function buildScene(){
+ while(group.children.length){const o=group.children[0];
+  group.remove(o);if(o.geometry)o.geometry.dispose();
+  if(o.material)o.material.dispose();}
+ spheres=new THREE.InstancedMesh(
+  new THREE.SphereGeometry(1,9,7),
+  new THREE.MeshStandardMaterial({roughness:0.36,metalness:0.06}),
+  N);
+ spheres.frustumCulled=false;
+ for(let i=0;i<N;i++){setSphere(i,baseScale[i]);
+  _c.setRGB(baseCol[i*3],baseCol[i*3+1],baseCol[i*3+2]);
+  spheres.setColorAt(i,_c);}
+ spheres.instanceMatrix.needsUpdate=true;
+ if(spheres.instanceColor)spheres.instanceColor.needsUpdate=true;
+ group.add(spheres);
+ /* every link, one draw */
+ const epos=new Float32Array(totalEdges*6);let w=0;
+ for(let i=0;i<N;i++){const a=adj[i];
+  for(let k=0;k<a.length;k+=2){const j=a[k];if(j<=i)continue;
+   epos[w++]=pos[i*3];epos[w++]=pos[i*3+1];epos[w++]=pos[i*3+2];
+   epos[w++]=pos[j*3];epos[w++]=pos[j*3+1];epos[w++]=pos[j*3+2];}}
+ const egeo=new THREE.BufferGeometry();
+ egeo.setAttribute('position',new THREE.BufferAttribute(epos.subarray(0,w),3));
+ edgeObj=new THREE.LineSegments(egeo,new THREE.LineBasicMaterial(
+  {color:0x8fb4d6,transparent:true,opacity:0.15,depthWrite:false}));
+ edgeObj.frustumCulled=false;group.add(edgeObj);
+ hiLines=dynLines(HI_MAX,0xf4c95d,0.95);group.add(hiLines);
+ waveLines=dynLines(WAVE_MAX,0xffd27a,0.9);group.add(waveLines);
+ shell=new THREE.Mesh(new THREE.SphereGeometry(1,36,24),
+  new THREE.MeshBasicMaterial({color:0xf4c95d,transparent:true,opacity:0,
+   side:THREE.BackSide,depthWrite:false}));
+ shell.visible=false;group.add(shell);
+ buildLabels();
+ document.getElementById('scenecount').innerHTML=
+  `<b>${totalNodes.toLocaleString()}</b> spheres · `+
+  `<b>${totalEdges.toLocaleString()}</b> links · one sphere per word`;
+ document.getElementById('growth').textContent=
+  ` Showing all ${totalNodes.toLocaleString()} words and `+
+  `${totalEdges.toLocaleString()} links — nothing sampled.`;
+ const counts={};fieldIdx.forEach(f=>counts[fields[f]]=(counts[fields[f]]||0)+1);
+ document.getElementById('legendbar').innerHTML=
+  Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,9)
+  .map(([f])=>`<span><i style="background:${fieldColor(f)}"></i>${esc(f)}</span>`)
+  .join('');
+ loadedAt=Date.now();
+ if(selectedIdx>=0)showLinks(selectedIdx);
+}
+
+/* labels: a small sprite pool — hubs when far, the selected
+   word and its neighbours when close */
+const labelPool=[];
+function buildLabels(){
+ labelPool.length=0;
+ for(let i=0;i<40;i++){
+  const c=document.createElement('canvas');c.width=320;c.height=80;
+  const tex=new THREE.CanvasTexture(c);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial(
+   {map:tex,transparent:true,depthWrite:false}));
+  sp.visible=false;sp.userData={canvas:c,tex,word:''};
+  group.add(sp);labelPool.push(sp);
+ }
+ refreshLabels();
+}
+function drawLabel(sp,word){
+ if(sp.userData.word===word)return;sp.userData.word=word;
+ const g=sp.userData.canvas.getContext('2d');
+ g.clearRect(0,0,320,80);g.font='600 34px system-ui';g.textAlign='center';
+ g.shadowColor='rgba(6,18,32,.9)';g.shadowBlur=7;
+ g.fillStyle='rgba(250,247,240,.96)';g.fillText(word,160,50);
+ sp.userData.tex.needsUpdate=true;
+}
+let selectedIdx=-1;
+function refreshLabels(){
+ if(!labelPool.length||!N)return;
+ let want=[];
+ if(selectedIdx>=0){
+  want=[selectedIdx];
+  const nb=[];const a=adj[selectedIdx];
+  for(let k=0;k<a.length;k+=2)nb.push([a[k],a[k+1]]);
+  nb.sort((x,y)=>y[1]-x[1]);
+  want=want.concat(nb.slice(0,23).map(x=>x[0]));
+ }else if(cam.dist<1500){
+  want=degree.map((d,i)=>[d+visits[i]*2,i])
+   .sort((a,b)=>b[0]-a[0]).slice(0,26).map(x=>x[1]);
+ }
+ labelPool.forEach((sp,i)=>{
+  if(i>=want.length){sp.visible=false;return;}
+  const idx=want[i];drawLabel(sp,names[idx]);
+  sp.position.set(pos[idx*3],pos[idx*3+1]+baseScale[idx]+4.5,pos[idx*3+2]);
+  sp.visible=true;sp.userData.idx=idx;
+ });
+}
+
+/* camera: target + spherical, logarithmic infinite zoom */
+const cam={target:new THREE.Vector3(),theta:0.6,phi:1.12,dist:920};
+let fly=null,autoTurn=true,lastTouch=0;
+function applyCam(){
+ const sp=Math.sin(cam.phi);
+ camera.position.set(
+  cam.target.x+cam.dist*sp*Math.sin(cam.theta),
+  cam.target.y+cam.dist*Math.cos(cam.phi),
+  cam.target.z+cam.dist*sp*Math.cos(cam.theta));
+ camera.lookAt(cam.target);
+ camera.near=Math.max(0.05,cam.dist/4000);
+ camera.far=Math.max(9000,cam.dist*8);
+ camera.updateProjectionMatrix();
+}
+function flyTo(worldPos,dist,ms=1100){
+ fly={t0:performance.now(),ms,
+  fromT:cam.target.clone(),toT:worldPos.clone(),
+  fromD:cam.dist,toD:dist};
+ lastTouch=performance.now();
+}
+function worldPos(i){return new THREE.Vector3(pos[i*3],pos[i*3+1],pos[i*3+2])
+ .applyMatrix4(group.matrixWorld);}
+function resetView(){selectedIdx=-1;showLinks(-1);refreshLabels();
+ flyTo(new THREE.Vector3(),920);}
+function toggleRotate(){autoTurn=!autoTurn;
+ document.getElementById('rotbtn').textContent=
+  autoTurn?'Pause turn':'Resume turn';}
+
+/* picking: nearest sphere to the pointer ray, in group space */
+const _ray=new THREE.Raycaster(),_inv=new THREE.Matrix4();
+function pick(e){
+ if(!N)return -1;
+ const r=renderer.domElement.getBoundingClientRect();
+ if(e.clientX<r.left||e.clientX>r.right||
+    e.clientY<r.top||e.clientY>r.bottom)return -1;
+ _ray.setFromCamera(new THREE.Vector2(
+  ((e.clientX-r.left)/r.width)*2-1,
+  -((e.clientY-r.top)/r.height)*2+1),camera);
+ group.updateMatrixWorld();
+ _inv.copy(group.matrixWorld).invert();
+ const o=_ray.ray.origin.clone().applyMatrix4(_inv);
+ const d=_ray.ray.direction.clone().transformDirection(_inv);
+ let best=-1,bestScore=1;
+ for(let i=0;i<N;i++){
+  const px=pos[i*3]-o.x,py=pos[i*3+1]-o.y,pz=pos[i*3+2]-o.z;
+  const t=px*d.x+py*d.y+pz*d.z;if(t<0)continue;
+  const cx=px-d.x*t,cy=py-d.y*t,cz=pz-d.z*t;
+  const perp=Math.sqrt(cx*cx+cy*cy+cz*cz);
+  const thresh=baseScale[i]*1.5+t*0.014;
+  const score=perp/thresh;
+  if(score<bestScore){bestScore=score;best=i;}
+ }
+ return best;
+}
+
+function showLinks(idx){
+ if(!hiLines)return;
+ const attr=hiLines.geometry.attributes.position;let w=0;
+ if(idx>=0){
+  const nb=[];const a=adj[idx];
+  for(let k=0;k<a.length;k+=2)nb.push([a[k],a[k+1]]);
+  nb.sort((x,y)=>y[1]-x[1]);
+  for(const[j]of nb.slice(0,HI_MAX)){
+   attr.array[w++]=pos[idx*3];attr.array[w++]=pos[idx*3+1];
+   attr.array[w++]=pos[idx*3+2];attr.array[w++]=pos[j*3];
+   attr.array[w++]=pos[j*3+1];attr.array[w++]=pos[j*3+2];
+  }
+ }
+ hiLines.geometry.setDrawRange(0,w/3);attr.needsUpdate=true;
+}
+function selectWord(idx,flyDist){
+ if(idx<0)return;selectedIdx=idx;showLinks(idx);refreshLabels();
+ flyTo(worldPos(idx),flyDist||Math.min(cam.dist,64));
+ inspect(names[idx]);
+}
+
+/* pointer controls: rotate / pan / pinch / wheel zoom */
+const pointers=new Map();let dragMoved=0,pinchD=0,hoverEv=null,hoverAt=0;
+const cvs=renderer.domElement;
+cvs.addEventListener('pointerdown',e=>{
+ cvs.setPointerCapture(e.pointerId);
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,
+  pan:e.shiftKey||e.button===2||e.button===1});
+ dragMoved=0;lastTouch=performance.now();fly=null;
+ if(pointers.size===2){const p=[...pointers.values()];
+  pinchD=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);}
+});
+cvs.addEventListener('pointermove',e=>{
+ hoverEv=e;
+ const p=pointers.get(e.pointerId);
+ if(!p)return;
+ const dx=e.clientX-p.x,dy=e.clientY-p.y;
+ dragMoved+=Math.abs(dx)+Math.abs(dy);
+ p.x=e.clientX;p.y=e.clientY;lastTouch=performance.now();
+ if(pointers.size===2){
+  const q=[...pointers.values()];
+  const d=Math.hypot(q[0].x-q[1].x,q[0].y-q[1].y);
+  if(pinchD>0&&d>0)cam.dist=clampDist(cam.dist*pinchD/d);
+  pinchD=d;return;
+ }
+ if(p.pan){
+  const s=cam.dist*0.0011;
+  const right=new THREE.Vector3().setFromMatrixColumn(camera.matrix,0);
+  const up=new THREE.Vector3().setFromMatrixColumn(camera.matrix,1);
+  cam.target.addScaledVector(right,-dx*s).addScaledVector(up,dy*s);
+ }else{
+  cam.theta-=dx*0.0052;
+  cam.phi=Math.min(3.05,Math.max(0.09,cam.phi-dy*0.0052));
+ }
+});
+function endPointer(e){
+ const wasClick=pointers.size===1&&dragMoved<6;
+ pointers.delete(e.pointerId);
+ if(wasClick){const idx=pick(e);if(idx>=0)selectWord(idx);}
+ lastTouch=performance.now();
+}
+cvs.addEventListener('pointerup',endPointer);
+cvs.addEventListener('pointercancel',e=>pointers.delete(e.pointerId));
+cvs.addEventListener('contextmenu',e=>e.preventDefault());
+cvs.addEventListener('dblclick',e=>{const idx=pick(e);
+ if(idx>=0)selectWord(idx,16);});
+function clampDist(d){return Math.min(6000,Math.max(3,d));}
+box.addEventListener('wheel',e=>{e.preventDefault();
+ cam.dist=clampDist(cam.dist*Math.exp(e.deltaY*0.00135));
+ lastTouch=performance.now();fly=null;},{passive:false});
+
+function hover(){
+ if(!hoverEv||pointers.size)return;
+ const now=performance.now();if(now-hoverAt<70)return;hoverAt=now;
+ const idx=pick(hoverEv);
+ if(idx>=0){
+  const r=box.getBoundingClientRect();
+  tip.style.display='block';
+  tip.style.left=(hoverEv.clientX-r.left+14)+'px';
+  tip.style.top=(hoverEv.clientY-r.top+12)+'px';
+  tip.innerHTML=`<b>${esc(names[idx])}</b> · ${esc(fields[fieldIdx[idx]])}<br>`+
+   `${degree[idx]} links · lived ${lived[idx]}× · used ${visits[idx]}×`;
+  box.style.cursor='pointer';
+ }else{tip.style.display='none';box.style.cursor='grab';}
+}
+
+/* activation wave: a task lights the mind hop by hop */
+let wave=null,lastActSeq=-1;
+const GOLD=[1.0,0.78,0.28],WHITE=[1.0,0.96,0.88];
+function startWave(words){
+ if(!N||!spheres)return;
+ endWave(true);
+ const seeds=[...new Set(words.map(w=>idxByName.get(
+  String(w).toLowerCase())).filter(i=>i!==undefined))];
+ if(!seeds.length)return;
+ const hop=new Map(),parent=new Map(),queue=[];
+ seeds.forEach(i=>{hop.set(i,0);queue.push(i);});
+ let head=0;
+ while(head<queue.length&&hop.size<26000){
+  const i=queue[head++],h=hop.get(i);
+  if(h>=7)continue;
+  const a=adj[i];
+  for(let k=0;k<a.length;k+=2){const j=a[k];
+   if(!hop.has(j)){hop.set(j,h+1);parent.set(j,i);queue.push(j);
+    if(hop.size>=26000)break;}}
+ }
+ const levels=[...hop.entries()].sort((a,b)=>a[1]-b[1]);
+ const cen=new THREE.Vector3();
+ seeds.forEach(i=>cen.add(new THREE.Vector3(
+  pos[i*3],pos[i*3+1],pos[i*3+2])));
+ cen.divideScalar(seeds.length);
+ wave={t0:performance.now(),levels,parent,seeds,lit:new Set(),
+       edgeW:0,centroid:cen,fading:false};
+ shell.position.copy(cen);shell.visible=true;
+ const attr=waveLines.geometry.attributes.position;
+ waveLines.geometry.setDrawRange(0,0);attr.needsUpdate=true;
+ lastTouch=performance.now();
+}
+function endWave(instant){
+ if(!wave)return;
+ for(const i of wave.lit){
+  _c.setRGB(baseCol[i*3],baseCol[i*3+1],baseCol[i*3+2]);
+  spheres.setColorAt(i,_c);setSphere(i,baseScale[i]);
+ }
+ if(spheres.instanceColor)spheres.instanceColor.needsUpdate=true;
+ spheres.instanceMatrix.needsUpdate=true;
+ waveLines.geometry.setDrawRange(0,0);
+ shell.visible=false;wave=null;
+}
+function stepWave(now){
+ if(!wave)return;
+ const el=(now-wave.t0)/1000;
+ const hopFloat=el/0.42;               /* one hop every .42s */
+ const attr=waveLines.geometry.attributes.position;
+ let dirty=false;
+ for(const[i,h]of wave.levels){
+  if(h>hopFloat)break;
+  if(wave.lit.has(i))continue;
+  wave.lit.add(i);dirty=true;
+  const t=Math.max(0,1-h/7);
+  _c.setRGB(baseCol[i*3]+(GOLD[0]-baseCol[i*3])*t,
+            baseCol[i*3+1]+(GOLD[1]-baseCol[i*3+1])*t,
+            baseCol[i*3+2]+(GOLD[2]-baseCol[i*3+2])*t);
+  if(h===0)_c.setRGB(WHITE[0],WHITE[1],WHITE[2]);
+  spheres.setColorAt(i,_c);
+  if(h===0)setSphere(i,baseScale[i]*2.1);
+  const p=wave.parent.get(i);
+  if(p!==undefined&&wave.edgeW<WAVE_MAX*6){
+   let w=wave.edgeW;
+   attr.array[w++]=pos[p*3];attr.array[w++]=pos[p*3+1];
+   attr.array[w++]=pos[p*3+2];attr.array[w++]=pos[i*3];
+   attr.array[w++]=pos[i*3+1];attr.array[w++]=pos[i*3+2];
+   wave.edgeW=w;
+  }
+ }
+ if(dirty){
+  if(spheres.instanceColor)spheres.instanceColor.needsUpdate=true;
+  spheres.instanceMatrix.needsUpdate=true;
+  waveLines.geometry.setDrawRange(0,wave.edgeW/3);
+  attr.needsUpdate=true;
+ }
+ const grow=Math.min(1,el/3.4);
+ shell.scale.setScalar(24+grow*560);
+ shell.material.opacity=0.13*(1-grow)+0.02;
+ if(el>4.6){ /* fade home */
+  const f=Math.min(1,(el-4.6)/1.1);
+  for(const i of wave.lit){
+   _c.setRGB(baseCol[i*3],baseCol[i*3+1],baseCol[i*3+2]);
+   const cur=new THREE.Color();spheres.getColorAt(i,cur);
+   cur.lerp(_c,0.14);spheres.setColorAt(i,cur);
+  }
+  if(spheres.instanceColor)spheres.instanceColor.needsUpdate=true;
+  waveLines.material.opacity=0.9*(1-f);
+  shell.material.opacity*=0.9;
+  if(f>=1){waveLines.material.opacity=0.9;endWave(true);}
+ }
+}
+async function pollActivation(){
+ try{
+  const a=await (await fetch('/activation')).json();
+  if(lastActSeq<0){lastActSeq=a.seq;
+   if(a.seq&&Date.now()/1000-a.ts<12)
+    startWave([...(a.activated||[]),...(a.associates||[])]);
+   return;}
+  if(a.seq>lastActSeq){lastActSeq=a.seq;
+   startWave([...(a.activated||[]),...(a.associates||[])]);
+   if(a.task)showTaskResult(a.agent,a.task,a.idea,'');
+  }
+ }catch(e){}
+}
+function showTaskResult(agent,task,idea,root){
+ const el=document.getElementById('taskout');
+ el.innerHTML=`<div class="answer" style="display:block">
+  <span class="src">${esc(agent||'mind')}</span><b>${esc(task)}</b>`+
+  (root?`<div class="meta">Root need: ${esc(root)}</div>`:'')+
+  (idea?`<div style="margin-top:6px">Direction: <b>${esc(idea)}</b></div>`:'')+
+  `</div>`;
+}
+async function giveTask(){
+ const inp=document.getElementById('taskin');
+ const task=inp.value.trim();if(!task)return;
+ inp.value='';showTaskResult('dashboard',task,'thinking…','');
+ try{
+  let d=await (await fetch('/agent/task?agent=dashboard&wait=20&task='+
+   encodeURIComponent(task))).json();
+  while(d.status==='thinking'&&d.poll){
+   await new Promise(r=>setTimeout(r,1500));
+   d=await (await fetch(d.poll)).json();
+  }
+  const inner=d.inner_state||{};
+  startWave([...(d.activated||[]),
+   ...((inner.associations||[]).map(a=>a.word))]);
+  const sk=(inner.idea_skeletons||[])[0]||{};
+  showTaskResult('dashboard',task,sk.core_concept||d.new_idea||'',
+   (inner.problem_root||{}).real_need_underneath||'');
+  const a=await (await fetch('/activation')).json();
+  lastActSeq=Math.max(lastActSeq,a.seq);
+  refresh().catch(()=>{});
+ }catch(e){showTaskResult('dashboard',task,'mind unreachable — try again','');}
+}
+
+/* render loop: breathing rhythm, fly tween, fps auto-degrade */
+let frames=0,fpsAt=performance.now(),degradeStep=0;
+function animate(){
+ requestAnimationFrame(animate);
+ const now=performance.now();
+ if(fly){
+  const t=Math.min(1,(now-fly.t0)/fly.ms);
+  const e=1-Math.pow(1-t,3);
+  cam.target.lerpVectors(fly.fromT,fly.toT,e);
+  cam.dist=fly.fromD*Math.pow(fly.toD/fly.fromD,e);
+  if(t>=1)fly=null;
+ }
+ if(autoTurn&&!pointers.size&&now-lastTouch>6000)group.rotation.y+=0.00085;
+ group.scale.setScalar(1+Math.sin(now/2400)*0.007); /* breathing */
+ applyCam();hover();stepWave(now);
+ const labelScale=Math.max(9,cam.dist*0.052);
+ for(const sp of labelPool)if(sp.visible)
+  sp.scale.set(labelScale,labelScale/4,1);
+ renderer.render(scene,camera);
+ frames++;
+ if(now-fpsAt>2400){
+  const fps=frames*1000/(now-fpsAt);frames=0;fpsAt=now;
+  if(fps<24&&degradeStep<3){
+   degradeStep++;
+   if(degradeStep===1){pixelCap=Math.min(pixelCap,1.25);
+    renderer.setPixelRatio(pixelCap);resize();}
+   else if(degradeStep===2&&edgeObj)edgeObj.material.opacity=0.07;
+   else if(degradeStep===3&&spheres){
+    spheres.geometry.dispose();
+    spheres.geometry=new THREE.SphereGeometry(1,7,5);}
+  }
+ }
+}
+function resize(){
+ const w=box.clientWidth,h=box.clientHeight;
+ camera.aspect=w/h;renderer.setSize(w,h);applyCam();
+}
+addEventListener('resize',resize);
+
+async function loadGraph(){
+ const g=await (await fetch('/graph/full')).json();
+ layout(g);buildScene();resize();
+}
+async function maybeReload(){
+ /* never rebuild the whole mind on a timer: only when it has
+    genuinely grown, or every five minutes */
+ try{
+  const s=await (await fetch('/status')).json();
+  const n=(s.counts||{}).nodes||0;
+  if(Math.abs(n-totalNodes)>25||Date.now()-loadedAt>300000)
+   await loadGraph();
+ }catch(e){}
+}
+
+/* ================= panels ================= */
+async function inspect(name){
  const d=await (await fetch('/word/'+encodeURIComponent(name))).json();
  const el=document.getElementById('detail');
- if(!d.word){{el.innerHTML=`<b>${{esc(name)}}</b> — not learned yet.`;return;}}
+ if(!d.word){el.innerHTML=`<b>${esc(name)}</b> — not learned yet.`;return;}
  const w=d.word;
- el.innerHTML=`<div style="font-size:21px;font-weight:700;color:var(--text)">${{esc(w.name)}}
-   <span class="meta">· ${{esc(w.field)}}</span></div>
-  <div class="item"><b>${{d.connection_count}}</b> connections ·
-   thought/used <b>${{w.visits}}</b> times<br>
-   Learned: ${{fmt(w.created)}}<br>Last used: ${{fmt(w.last_used)}}<br>
-   Novelty: ${{Math.round(w.novelty*100)}}%</div>
+ el.innerHTML=`<div style="font-size:21px;font-weight:720;color:var(--ink)">${esc(w.name)}
+   <span class="meta">· ${esc(w.field)}</span></div>
+  <div class="item"><b>${d.connection_count}</b> connections ·
+   thought/used <b>${w.visits}</b> times<br>
+   Learned: ${fmt(w.created)}<br>Last used: ${fmt(w.last_used)}<br>
+   Novelty: ${Math.round(w.novelty*100)}%</div>
   <div><b>Linked to</b><br>`+
-  d.connections.map(c=>`<span class="tag" data-w="${{esc(c.name)}}">${{esc(c.name)}} · ${{c.weight.toFixed(1)}}</span>`).join('')+
+  d.connections.map(c=>`<span class="tag" data-w="${esc(c.name)}">${esc(c.name)} · ${c.weight.toFixed(1)}</span>`).join('')+
   `</div><div style="margin-top:10px"><b>Thoughts with this word</b>`+
   (d.recent_thoughts_with_it.map(t=>
-   `<div class="item"><span class="src">${{esc(t.kind)}}</span>${{esc(t.text)}}
-    <div class="meta">${{fmt(t.ts)}} · score ${{t.score}}</div></div>`).join('')
+   `<div class="item"><span class="src">${esc(t.kind)}</span>${esc(t.text)}
+    <div class="meta">${fmt(t.ts)} · score ${t.score}</div></div>`).join('')
    ||'<div class="meta">none yet</div>')+'</div>';
-}}
-function searchWord(){{
+}
+function searchWord(){
  const q=document.getElementById('search').value.trim().toLowerCase();
- if(q)inspect(q);
-}}
-async function askRecall(){{
+ if(!q)return;
+ const idx=idxByName.get(q);
+ if(idx!==undefined)selectWord(idx,42);
+ else inspect(q);
+}
+async function askRecall(){
  const q=document.getElementById('recallq').value.trim();if(!q)return;
  const r=await (await ofetch('/recall?q='+encodeURIComponent(q))).json();
  const el=document.getElementById('recallout');el.style.display='block';
- if(!r.memories){{el.innerHTML='<div class="meta">Memories are owner-locked — open this page once with ?key=OWNER_KEY.</div>';return;}}
+ if(!r.memories){el.innerHTML='<div class="meta">Memories are owner-locked — open this page once with ?key=OWNER_KEY.</div>';return;}
  el.innerHTML='<b>'+esc(r.answer)+'</b>'+r.memories.slice(1).map(m=>
-  `<div class="item"><span class="src">${{esc(m.source)}}</span>${{esc(m.text)}}
-   <div class="meta">${{fmt(m.ts)}}</div></div>`).join('');
-}}
-async function refresh(){{
+  `<div class="item"><span class="src">${esc(m.source)}</span>${esc(m.text)}
+   <div class="meta">${fmt(m.ts)}</div></div>`).join('');
+}
+async function refresh(){
  const s=await (await fetch('/status')).json();
  document.getElementById('stats').innerHTML=
-  [['Words known',(s.counts||s.graph||{{}}).nodes],['Memory links',(s.counts||s.graph||{{}}).edges],
-   ['Thoughts thought',(s.counts||s.graph||{{}}).thoughts],['Character',s.character],
+  [['Words known',(s.counts||s.graph||{}).nodes],
+   ['Memory links',(s.counts||s.graph||{}).edges],
+   ['Thoughts thought',(s.counts||s.graph||{}).thoughts],
+   ['Character',s.character],
    ['Mood',typeof s.feelings==='string'?s.feelings:(s.mood_words||'')]]
-  .map(([k,v])=>`<div class="stat"><b>${{esc(v)}}</b><span>${{esc(k)}}</span></div>`).join('');
+  .map(([k,v])=>`<div class="stat"><b>${esc(
+   typeof v==='number'?v.toLocaleString():v)}</b><span>${esc(k)}</span></div>`).join('');
  const latest=s.recent_thoughts[0];
  document.getElementById('now').innerHTML=latest?
-  `<div class="chain">${{esc(latest.chain.length?latest.chain.join(' → '):latest.text)}}</div>
-   <div class="meta">${{esc(latest.kind)}} · judge score ${{latest.score}} · ${{fmt(latest.ts)}}</div>`
+  `<div class="chain">${esc(latest.chain.length?latest.chain.join(' → '):latest.text)}</div>
+   <div class="meta">${esc(latest.kind)} · judge score ${latest.score} · ${fmt(latest.ts)}</div>`
   :'waking up…';
  document.getElementById('livetext').textContent=
   'awake · '+(s.activity||(s.current_activity?s.current_activity.activity:'thinking'))+
   ' · '+s.character;
- const needs=(s.homeostasis||{{}}).needs||{{}};
+ const needs=(s.homeostasis||{}).needs||{};
  document.getElementById('mood').innerHTML=
-  `<i>“${{esc(typeof s.feelings==='string'?s.feelings:(s.expression||''))}}”</i>`+
+  `<i>“${esc(typeof s.feelings==='string'?s.feelings:(s.expression||''))}”</i>`+
   Object.entries(needs).map(([k,v])=>
-   `<div class="meta" style="margin-top:8px">${{esc(k)}} · ${{Math.round(v*100)}}%</div>
-    <div class="bar"><i style="width:${{Math.round(v*100)}}%"></i></div>`).join('')+
-  `<div class="meta">Top need: ${{esc((s.homeostasis||{{}}).top_need||'')}}</div>`;
+   `<div class="meta" style="margin-top:8px">${esc(k)} · ${Math.round(v*100)}%</div>
+    <div class="bar"><i style="width:${Math.round(v*100)}%"></i></div>`).join('')+
+  `<div class="meta">Top need: ${esc((s.homeostasis||{}).top_need||'')}</div>`;
  document.getElementById('recent').innerHTML=s.recent_thoughts.map(t=>
-  `<div class="item"><span class="src">${{esc(t.kind)}}</span>${{esc(t.text)}}
-   <div class="meta">score ${{t.score}} · ${{fmt(t.ts)}}</div></div>`).join('');
- const dv=s.sentence_dive; const ws=s.workspace||{{}};
+  `<div class="item"><span class="src">${esc(t.kind)}</span>${esc(t.text)}
+   <div class="meta">score ${t.score} · ${fmt(t.ts)}</div></div>`).join('');
+ const dv=s.sentence_dive;const ws=s.workspace||{};
  document.getElementById('dive').innerHTML=(dv&&dv.chain&&dv.chain.length)?
-  dv.chain.map(n=>{{
-   const sent=esc(n.sentence);
-   return `<div class="item" style="margin-left:${{n.depth*18}}px">${{sent}}
-    <div class="meta">depth ${{n.depth}}${{n.focus?' · dived into “'+esc(n.focus)+'”':''}}</div></div>`;}}).join('')
-  +`<div class="meta">${{dv.sentences_thought}} sentences thought · max depth ${{dv.max_depth}} · ${{dv.backtracks}} backtracks</div>`
-  :(ws.slots&&ws.slots.length?ws.slots.map(x=>`<div class="item"><span class="src">${{esc(x.name)}}</span>need ${{esc(x.need)}} · salience ${{x.salience}}<div class="meta">prediction error ${{x.prediction_error}} · novelty ${{x.novelty}}</div></div>`).join(''):'<div class="meta">Waking up…</div>');
+  dv.chain.map(n=>`<div class="item" style="margin-left:${n.depth*18}px">${esc(n.sentence)}
+    <div class="meta">depth ${n.depth}${n.focus?' · dived into “'+esc(n.focus)+'”':''}</div></div>`).join('')
+  +`<div class="meta">${dv.sentences_thought} sentences thought · max depth ${dv.max_depth} · ${dv.backtracks} backtracks</div>`
+  :(ws.slots&&ws.slots.length?ws.slots.map(x=>`<div class="item"><span class="src">${esc(x.name)}</span>need ${esc(x.need)} · salience ${x.salience}<div class="meta">prediction error ${x.prediction_error} · novelty ${x.novelty}</div></div>`).join(''):'<div class="meta">Waking up…</div>');
  const pr=await (await fetch('/processes')).json();
- const icons={{}};
  document.getElementById('processes').innerHTML=
   Object.entries(pr.processes).map(([k,v])=>
-   `<div class="item"><span class="src">${{esc(k)}}</span>
-    ${{esc(v.doing)}}<div class="meta">${{v.beats}} beats · since ${{fmt(v.since)}}</div></div>`
+   `<div class="item"><span class="src">${esc(k)}</span>
+    ${esc(v.doing)}<div class="meta">${v.beats} beats · since ${fmt(v.since)}</div></div>`
   ).join('');
  const ep=await (await ofetch('/episodes?limit=14')).json();
- document.getElementById('episodes').innerHTML=!ep.episodes? '<div class="meta">Memories are owner-locked — open this page once with ?key=OWNER_KEY.</div>' :ep.episodes.length?
-  ep.episodes.map(m=>
-   `<div class="item"><span class="src">${{esc(m.source)}}</span>${{esc(m.text)}}
-    <div class="meta">seen ${{fmt(m.ts)}}${{m.person?' · with '+esc(m.person):''}}</div></div>`).join('')
+ document.getElementById('episodes').innerHTML=!ep.episodes?
+  '<div class="meta">Memories are owner-locked — open this page once with ?key=OWNER_KEY.</div>'
+  :ep.episodes.length?ep.episodes.map(m=>
+   `<div class="item"><span class="src">${esc(m.source)}</span>${esc(m.text)}
+    <div class="meta">seen ${fmt(m.ts)}${m.person?' · with '+esc(m.person):''}</div></div>`).join('')
   :'<div class="meta">Nothing seen yet — press “Look at the world”.</div>';
-}}
-async function act(url,method='GET'){{
- const r=await (await fetch(url,{{method}})).json();
+}
+async function act(url,method='GET'){
+ const r=await (await fetch(url,{method})).json();
  document.getElementById('out').innerHTML=
   '<div class="chain" style="margin-top:8px">'+
   esc(r.chain?r.chain.join(' → '):(r.idea||r.summary||
@@ -360,9 +822,24 @@ async function act(url,method='GET'){{
   '<div class="meta">'+esc(r.why||r.thought||'')+
   (r.feasibility?' · feasibility: '+esc(r.feasibility.label)+' — '+esc(r.feasibility.why):'')+
   (r.logic?' · logic confidence '+r.logic.confidence:'')+'</div>';
- await loadGraph();refresh();
-}}
-document.addEventListener('click',e=>{{const t=e.target.closest('[data-w]');if(t)inspect(t.dataset.w);}});
-loadGraph().catch(()=>setTimeout(loadGraph,3000));refresh().catch(()=>setTimeout(refresh,3000));
-setInterval(()=>refresh().catch(()=>{{}}),4000);setInterval(()=>loadGraph().catch(()=>{{}}),30000);
-</script></body></html>"""
+ refresh().catch(()=>{});
+}
+document.addEventListener('click',e=>{
+ const t=e.target.closest('[data-w]');
+ if(t){const idx=idxByName.get(t.dataset.w.toLowerCase());
+  if(idx!==undefined)selectWord(idx,42);else inspect(t.dataset.w);}
+});
+resize();animate();
+loadGraph().then(()=>pollActivation())
+ .catch(()=>setTimeout(()=>loadGraph().catch(()=>{}),3000));
+refresh().catch(()=>setTimeout(refresh,3000));
+setInterval(()=>refresh().catch(()=>{}),4000);
+setInterval(pollActivation,2000);
+setInterval(maybeReload,60000);
+</script></body></html>
+"""
+
+
+def dashboard_html(app_name, tagline):
+    return (_TEMPLATE.replace("__APP_NAME__", app_name)
+            .replace("__TAGLINE__", tagline))

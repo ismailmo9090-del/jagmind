@@ -544,6 +544,48 @@ class Store:
         self._graph_cache = (limit, time.time(), result)
         return result
 
+    def graph_full(self):
+        """Every word and link, compact arrays for the 3D mind.
+
+        The dashboard draws one real sphere per word, so it needs
+        the whole graph, not the windowed /graph sample. Names and
+        per-node numbers travel as parallel arrays and edges as a
+        flat [i, j, weight*10, ...] list; with gzip this stays
+        around a megabyte at corpus scale. Cached 60s: building it
+        scans 65k nodes / 194k links.
+        """
+        cache = getattr(self, "_graph_full_cache", None)
+        if cache and time.time() - cache[0] < 60:
+            return cache[1]
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT name, field, visits, lived_support "
+                "FROM nodes ORDER BY name").fetchall()
+            names = [r["name"] for r in rows]
+            index = {n: i for i, n in enumerate(names)}
+            fields = sorted({(r["field"] or "general") for r in rows})
+            fidx = {f: i for i, f in enumerate(fields)}
+            field_idx = [fidx[r["field"] or "general"] for r in rows]
+            visits = [int(r["visits"] or 0) for r in rows]
+            lived = [int(r["lived_support"] or 0) for r in rows]
+            degree = [0] * len(names)
+            edges = []
+            for r in self.db.execute(
+                    "SELECT a, b, weight FROM edges WHERE a<b"):
+                i, j = index.get(r["a"]), index.get(r["b"])
+                if i is None or j is None:
+                    continue
+                degree[i] += 1; degree[j] += 1
+                edges += [i, j, max(1, min(99, round(r["weight"] * 10)))]
+            result = {"names": names, "fields": fields,
+                      "field_idx": field_idx, "visits": visits,
+                      "lived": lived, "degree": degree,
+                      "edges": edges,
+                      "total_nodes": len(names),
+                      "total_edges": len(edges) // 3}
+            self._graph_full_cache = (time.time(), result)
+            return result
+
     def word_grounding(self, words):
         """Field/support/visits/connections for specific words, even
         when they fall outside the graph window."""

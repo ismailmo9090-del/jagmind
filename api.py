@@ -4,6 +4,7 @@ import hmac, os, secrets, threading, time
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
+from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field
 from config import APP_NAME, APP_TAGLINE, VERSION, BUILD, DB_PATH as _DB
 from store import Store
@@ -35,6 +36,9 @@ async def lifespan(app):
 
 app = FastAPI(title=APP_NAME, description=APP_TAGLINE, version=VERSION,
               lifespan=lifespan)
+# The full 3D graph is ~65k words / 194k links of JSON; gzip
+# keeps it near a megabyte on the wire.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 # --- security ---------------------------------------------------
 # Keys issued by /connect are stored hashed (store.verify_agent_key)
@@ -257,6 +261,36 @@ def processes_route():
 def graph(limit: int = 220):
     return store.graph(limit=min(limit, 3000))
 
+@app.get("/graph/full")
+def graph_full():
+    return store.graph_full()
+
+# Last task activation, for the dashboard wave: when any agent
+# gives the mind a task, the words it lit up are recorded here
+# and the dashboard polls this to animate the spread.
+_activation = {"seq": 0, "ts": 0, "agent": "", "task": "",
+               "activated": [], "associates": [], "idea": ""}
+def _record_activation(agent, task, result):
+    try:
+        inner = result.get("inner_state") or {}
+        assoc = [a.get("word") for a in inner.get("associations") or []
+                 if isinstance(a, dict) and a.get("word")]
+        skel = inner.get("idea_skeletons") or []
+        _activation.update(
+            seq=_activation["seq"] + 1, ts=time.time(),
+            agent=str(agent)[:200], task=str(task)[:300],
+            activated=[str(w)[:80] for w in
+                       (result.get("activated") or [])][:24],
+            associates=assoc[:24],
+            idea=str((skel[0] or {}).get("core_concept") or
+                     result.get("new_idea") or "")[:300])
+    except Exception:
+        pass
+
+@app.get("/activation")
+def activation():
+    return _activation
+
 @app.get("/word/{name}")
 def word(name: str):
     detail = store.word_detail(name)
@@ -376,6 +410,7 @@ def agent_task_get(agent: str = "agent", task: str = "", wait: int = 0):
         try:
             r = think_task_fast(mind, agent, task, gateway)
             r["job"] = job_id; r["status"] = "done"; _jobs[job_id] = r
+            _record_activation(agent, task, r)
         except Exception as e:
             _jobs[job_id] = {"job": job_id, "status": "error", "error": str(e)}
         _snap_save(store.db_path)
@@ -402,5 +437,6 @@ def agent_report_get(agent: str = "agent", power: str = "",
 @app.post("/agent/task")
 def agent_task(body: AgentTaskIn):
     result = think_task_fast(mind, body.agent, body.task, gateway)
+    _record_activation(body.agent, body.task, result)
     _snap_save(store.db_path)
     return result

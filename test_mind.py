@@ -2253,4 +2253,26 @@ assert any(a["field"] == "education" for a in
     _mod_exam["remote_associates"]
 print("modifier field gate OK:", _mod_tea["activated"],
       "|", _mod_exam["activated"])
+
+# Dashboard overhaul: full graph carries every word/link in
+# compact arrays, activation records task lighting, dashboard
+# draws real instanced spheres (not flat points).
+_gf_store = Store(tempfile.mktemp(suffix=".db"))
+for _w, _f in (("alpha", "mind"), ("beta", "life"), ("gamma", "tech")):
+    _gf_store.add_node(_w, field=_f)
+_gf_store.link("alpha", "beta", 1.5)
+_gf_store.link("beta", "gamma", 0.5)
+_gf = _gf_store.graph_full()
+assert _gf["total_nodes"] == 3 and _gf["total_edges"] == 2, _gf
+assert len(_gf["names"]) == len(_gf["field_idx"]) == 3
+assert len(_gf["edges"]) == 6  # flat [i, j, weight*10] triples
+assert all(0 <= _gf["edges"][k] < 3 for k in (0, 1, 3, 4))
+from dashboard import dashboard_html as _dh2
+_html = _dh2("JagMind", "tag")
+for _marker in ("InstancedMesh", "SphereGeometry", "/graph/full",
+                "/activation", "startWave", "giveTask",
+                "backdrop-filter", "clampDist"):
+    assert _marker in _html, _marker
+assert "THREE.Points" not in _html
+print("dashboard full-graph + spheres OK")
 print("ALL OK")
