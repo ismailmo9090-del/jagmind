@@ -115,10 +115,30 @@ def _language_reject(text):
 # poll (p95 ~2.5s local). Cache the bytes for the same window;
 # gzip middleware still applies on the wire.
 _json_cache = {}
+_json_refreshing = set()
 def _cached_json(key, ttl, builder):
+    # Stale-while-revalidate: an expired entry is served as-is
+    # and rebuilt in a background thread, so no poll ever pays
+    # the rebuild (status/graph-full p95 spikes were exactly
+    # the unlucky poll after TTL expiry). First-ever build is
+    # synchronous.
     now = time.time()
     hit = _json_cache.get(key)
-    if hit and now - hit[0] < ttl:
+    if hit:
+        if now - hit[0] >= ttl and key not in _json_refreshing:
+            _json_refreshing.add(key)
+            def _refresh():
+                try:
+                    body = json.dumps(
+                        builder(),
+                        separators=(",", ":")).encode()
+                    _json_cache[key] = (time.time(), body)
+                except Exception:
+                    pass
+                finally:
+                    _json_refreshing.discard(key)
+            threading.Thread(target=_refresh,
+                             daemon=True).start()
         return Response(content=hit[1],
                         media_type="application/json")
     body = json.dumps(builder(),
