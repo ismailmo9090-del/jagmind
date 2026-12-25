@@ -772,6 +772,25 @@ class Store:
                                 s["name"]))
         return out[:limit]
 
+    def episode_pair(self, a, b):
+        """True when a lived episode holds both words: direct
+        episodic support for a connection, stronger than a weak
+        adjacency edge weight alone suggests."""
+        try:
+            row = self.db.execute(
+                "SELECT 1 FROM episodes WHERE words LIKE ? "
+                "AND words LIKE ? LIMIT 1",
+                (f'%"{a}"%', f'%"{b}"%')).fetchone()
+            return bool(row)
+        except Exception:
+            return False
+
+    def edge_weight(self, a, b):
+        row = self.db.execute(
+            "SELECT weight, lived FROM edges WHERE a=? AND b=?",
+            (a.lower(), b.lower())).fetchone()
+        return dict(row) if row else None
+
     def recall(self, query, limit=8, context_words=None,
                emotion=None):
         """Recall episodes matching a query: seen where, and when.

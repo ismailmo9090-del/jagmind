@@ -58,6 +58,7 @@ class Mind:
         self.metrics=[]; self.goals=[]
         self._sense_idx=0; self.recent_chains=[]; self.incubation=[]
         self.phase_log=[]; self.last_thought=None; self.need_served={}
+        self._recent_texts=[]
         self.offline=False  # bench/tests: curiosity verify must not hit network
         self._method_stats=self._load_json_state("method_stats",{})
         self.open_questions=self._load_json_state("open_questions",[])
@@ -465,7 +466,7 @@ class Mind:
                 if self.method_stats().get(_m,{}).get("tried",0)<5:
                     bias[_m]=bias.get(_m,0)+.05
             # GENERATE (DMN) from the enriched broadcast
-            raw=self.generator.candidates(seeds or ["curiosity"],goal_words,n=6,
+            raw=self.generator.candidates(seeds or ["curiosity"],goal_words,n=10,
                 broadcast=broadcast,activity=activity,need=need,
                 method_bias=bias,anchored=bool(seed_words),
                 anchor_words=list(seed_words))
@@ -475,19 +476,95 @@ class Mind:
                      self.recent_chains,need,
                      broadcast=broadcast,method_bias=bias) for c in raw]
             cands.sort(key=lambda c:-c["score"])
-            best=cands[0] if cands else None
-            thought=self.generator.thought(best,need=need) if best else None
-            # BELIEF REVISION: contradicting thoughts compete before
-            # emit; the losing side's links weaken either way.
-            if thought:
+            # EMIT GATE + DEDUPE: walk candidates best-first; a
+            # thought emits only with coherence>=0.5, grounded
+            # evidence citing both connection words, no STOP in
+            # chain, and not near-identical to a recent thought.
+            # Nothing passing -> honest silent question, never a
+            # fake analogy/competition dressed as insight.
+            import difflib
+            from predict import STOP as _STOP
+            _recent_texts=list(self._recent_texts[-40:])+[x.get("text","") for x in self.metrics[-30:]]
+            try:
+                _recent_texts+=[t.get("text","") for t in
+                                self.store.recent_thoughts(30)]
+            except Exception: pass
+            _norm=lambda t:" ".join(re.sub(r"[^a-z0-9 ]","",
+                str(t or "").lower()).split())
+            _recent_norm=[_norm(t) for t in _recent_texts if t]
+            best=None; thought=None; dup_best=None
+            for cand in cands:
+                t=self.generator.thought(cand,need=need)
+                ev=str(t.get("evidence") or "").lower()
+                conn=[str(c).lower() for c in t.get("connection") or []]
+                grounded=("no grounded path" not in ev
+                    and "weak prior" not in ev
+                    and "field-prior" not in ev
+                    and "no lived structure" not in ev)
+                cites=all(c in ev for c in conn[:2]) if len(conn)>=2 else False
+                dup=any(difflib.SequenceMatcher(None,_norm(t["text"]),r).ratio()>=0.85
+                        for r in _recent_norm) or (
+                        list(t.get("chain") or []) in
+                        [list(c) for c in self.recent_chains[-12:]])
+                if (t.get("coherence",0)>=0.5 and grounded and cites
+                        and not t["sanity_flags"]
+                        and not (set(t.get("chain") or [])&_STOP)):
+                    if dup:
+                        if dup_best is None: dup_best=(cand,t)
+                        continue
+                    best,thought=cand,t; break
+            if thought is None and dup_best is not None:
+                # grounded but said before: ask it as a new
+                # question instead of repeating or going silent
+                best,_t=dup_best
+                _ch=_t["chain"]; _a,_b=_ch[0],_ch[-1]
+                _mid=_ch[1] if len(_ch)>1 else _a
+                _qs=[f"What changes if {_a} leads to {_b} through "
+                      f"{_mid}, and what would prove it?",
+                     f"Is {_mid} really the bridge from {_a} to "
+                      f"{_b}, or only a coincidence of memory?",
+                     f"If {_a} stopped, would {_b} still arrive "
+                      f"through {_mid}?"]
+                thought={**_t,"text":_qs[(self.tick_count+sum(1 for c in self.recent_chains if list(c)==list(_ch)))%len(_qs)],
+                         "form":"question","silent":False}
+            if thought is None and cands:
+                best=next((c for c in cands
+                           if list(c["chain"]) not in self.recent_chains[-12:]),
+                          cands[0])
+                _ch=[w for w in best["chain"] if w not in _STOP] or best["chain"]
+                _a,_b=_ch[0],_ch[-1]
+                _qs=[f"No grounded path yet for {_a} <-> {_b}; "
+                      f"what would connect them honestly?",
+                     f"I cannot yet connect {_a} to {_b} with "
+                     f"evidence; what lived fact would join them?",
+                     f"{_a} and {_b} are not honestly connected "
+                     f"in my memory yet; what should I observe?"]
+                thought={"text":_qs[self.tick_count%len(_qs)],
+                    "form":"question",
+                    "method":best.get("method"),"connection":[_a,_b],
+                    "evidence":f"no grounded path yet for {_a} and {_b}",
+                    "consequence":"Observe or test before claiming.",
+                    "coherence":best.get("coherence",0),
+                    "groundedness":best.get("groundedness",0),
+                    "novelty":best.get("novelty",0),
+                    "score":min(best.get("score",0),0.29),
+                    "chain":_ch,"relational":True,"causal":False,
+                    "directed_edges":[],"sanity_flags":[],
+                    "silent":True}
+            elif thought is not None:
+                thought["silent"]=False
+                # BELIEF REVISION only for gate-passing thoughts
                 thought=self._belief_revision(thought,best)
+            if thought:
+                self._recent_texts=(self._recent_texts
+                                    +[thought["text"]])[-60:]
             phases.append("EVALUATE"); wallas.append("illumination")
             self.workspace.contribute("coherence",{"score":best["coherence"] if best else 0})
             # EMIT-or-INCUBATE + hard-rule gate
             emitted=False
-            if thought and thought["score"]>=EMIT_THRESHOLD and not thought["sanity_flags"] \
-               and not (thought.get("coherence",0)<0.5
-                        and "no grounded path" in str(thought.get("evidence",""))) \
+            if thought and not thought.get("silent") \
+               and thought["score"]>=EMIT_THRESHOLD and not thought["sanity_flags"] \
+               and thought.get("coherence",0)>=0.5 \
                and not re.search(r"\bi am human\b",thought["text"].lower()):
                 self.store.save_thought(activity,thought["text"],thought["score"],thought["chain"])
                 for w in thought["chain"]: self.store.visit(w)
@@ -546,9 +623,12 @@ class Mind:
             contra=[]
         # only a genuinely strong rival competes; a weak negated
         # mention is noise, not a belief conflict
-        _norm=lambda t:" ".join(str(t or "").lower().split())
+        _norm=lambda t:" ".join(re.sub(r"[^a-z0-9 ]","",
+            str(t or "").lower()).split())
+        import difflib
         contra=[c for c in contra if float(c.get("score",0) or 0)>=0.55
-                and _norm(c.get("text"))!=_norm(thought.get("text"))
+                and difflib.SequenceMatcher(None,_norm(c.get("text")),
+                    _norm(thought.get("text"))).ratio()<0.85
                 and list(c.get("chain") or [])!=list(thought.get("chain") or [])]
         if not contra:
             thought["contradictions"]=[]; return thought
@@ -568,7 +648,9 @@ class Mind:
                         f"({rival_score:.2f} vs {cand_score:.2f}), so I "
                         f"hold both and weaken the new claim until a "
                         f"deliberate test decides."),
-                "evidence":rival.get("why","contradicting thought"),
+                "evidence":(f"{thought['connection'][0]} and "
+                    f"{thought['connection'][-1]} contested: "
+                    + str(rival.get("why","contradicting thought"))),
                 "consequence":"Test the contested link deliberately; "
                               "the outcome becomes a directed edge.",
                 "contradictions":contra,"causal":False}
@@ -631,6 +713,7 @@ class Mind:
                 "coherence":t.get("coherence",0),"evidence":t.get("evidence"),
                 "connection":t.get("connection"),"activity":r["activity"],
                 "form":t.get("form"),"method":t.get("method"),
+                "silent":bool(t.get("silent")),
                 "consequence":t.get("consequence"),
                 "wake_body":r["emitted"] and t.get("score",0)>=.62,
                 "feelings":self.feelings.express()}
@@ -640,7 +723,9 @@ class Mind:
         fields=sorted({(self.store.node(w) or {}).get("field","general") for w in chain})
         return {"idea":t.get("text",""),"thought":t.get("text",""),
                 "fields":fields,"score":t.get("score",0),"chain":chain,
-                "coherence":t.get("coherence",0),"evidence":t.get("evidence")}
+                "coherence":t.get("coherence",0),"evidence":t.get("evidence"),
+                "connection":t.get("connection"),
+                "silent":bool(t.get("silent"))}
     def wander(self,seed=None,steps=5):
         r=self.tick(seed_words=[seed] if seed else [])
         t=r["thought"] or {}

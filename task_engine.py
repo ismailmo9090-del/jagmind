@@ -887,7 +887,8 @@ def think_task_fast(mind, agent, task, gateway=None):
                 store.visit(w)
     except Exception:
         pass
-    public_skeletons=[{k:(v[:120] if k in ("mechanism",
+    from generation import _clip as _clip_words
+    public_skeletons=[{k:(_clip_words(v,220) if k in ("mechanism",
                         "why_it_works") and isinstance(v,str)
                         else v)
                        for k,v in s.items()
