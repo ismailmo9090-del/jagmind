@@ -200,6 +200,9 @@ class Generator:
         try:
             for r in self.store.relations_for(
                     [a["word"] for a in assoc] + seeds, limit=40):
+                # uncorroborated book arrows never drive a thought
+                if r.get("source") == "book" and not r.get("corroborated"):
+                    continue
                 rel_by_word.setdefault(r["a"], []).append(r)
                 rel_by_word.setdefault(r["b"], []).append(r)
         except Exception:

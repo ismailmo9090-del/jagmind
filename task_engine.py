@@ -810,8 +810,16 @@ def think_task_fast(mind, agent, task, gateway=None):
             anchor_words=words)
     except Exception:
         failures=[]
+    # skeletons/headline: uncorroborated book arrows are
+    # evidence to label, never structure to emit as thought
+    skel_rel_by_word={}
+    for r in rels:
+        if r.get("source")=="book" and not r.get("corroborated"):
+            continue
+        skel_rel_by_word.setdefault(r["a"],[]).append(r)
+        skel_rel_by_word.setdefault(r["b"],[]).append(r)
     skeletons=deep_mind.idea_skeletons(task,words,root,associations,
-                                       memories,rel_by_word,
+                                       memories,skel_rel_by_word,
                                        method_bias=steering["method_bias"],
                                        failures=failures,echo=echo)
     feelings_deep=deep_mind.feelings_deep(mind,root,words,
@@ -856,7 +864,9 @@ def think_task_fast(mind, agent, task, gateway=None):
     # land used for farming) explain activation; headline rows
     # are the mechanism arrows an agent should build on.
     headline_rels=[r for r in rels
-                   if deep_mind.is_structure_rel(r)
+                   if not (r.get("source")=="book"
+                           and not r.get("corroborated"))
+                   and deep_mind.is_structure_rel(r)
                    and not deep_mind.is_definitional_echo(
                        r, _focus)
                    and r["a"] in _focus and r["b"] in _focus]

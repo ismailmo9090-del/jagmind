@@ -553,8 +553,16 @@ class Mind:
                     "silent":True}
             elif thought is not None:
                 thought["silent"]=False
-                # BELIEF REVISION only for gate-passing thoughts
-                thought=self._belief_revision(thought,best)
+                # BELIEF REVISION only for gate-passing thoughts;
+                # a competition already said recently is a repeat,
+                # not a new belief conflict
+                _rev=self._belief_revision(thought,best)
+                if _rev.get("form")=="competition" and any(
+                        difflib.SequenceMatcher(None,_norm(_rev["text"]),r).ratio()>=0.85
+                        for r in _recent_norm):
+                    _rev={**thought,"contradictions":
+                          _rev.get("contradictions",[])}
+                thought=_rev
             if thought:
                 self._recent_texts=(self._recent_texts
                                     +[thought["text"]])[-60:]

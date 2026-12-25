@@ -1307,6 +1307,21 @@ class Store:
                     break
                 if (r["a"], r["rel"], r["b"]) not in seen:
                     out.append(r)
+        # Provenance + corroboration on every arrow: book rows
+        # (conceptnet/wordnet evidence) may only drive a thought
+        # when a lived episode holds both endpoints; lived and
+        # asker-stated rows are corroborated by their evidence.
+        for r in out:
+            ev = str(r.get("evidence") or "")
+            if ev.startswith(("conceptnet:", "wordnet:")):
+                r["source"] = "book"
+                r["corroborated"] = self.episode_pair(r["a"], r["b"])
+            elif ev.startswith("request:"):
+                r["source"] = "request"; r["corroborated"] = True
+            elif ev.startswith("intervention:"):
+                r["source"] = "intervention"; r["corroborated"] = True
+            else:
+                r["source"] = "lived"; r["corroborated"] = True
         return out
 
     def category_twins(self, words, forms):
