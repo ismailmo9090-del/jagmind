@@ -213,7 +213,7 @@ def think_task_fast(mind, agent, task, gateway=None):
     # Content words only: request verbs ("help/get/make") co-occur
     # with everything ever asked, so help->scared lit fear for a
     # farm task. Graph spreading already seeds content-only.
-    sem={}; sem_from={}
+    sem={}; sem_from={}; sem_sources={}
     for w in words:
         # framing words do not seed semantic search at all:
         # budget's PPMI neighbours ARE the shop domain.
@@ -222,6 +222,8 @@ def think_task_fast(mind, agent, task, gateway=None):
         for nb in _timed(lambda w=w: store.semantic_neighbours(w,8),3,[]) or []:
             if not is_concept(nb["name"]) or nb["name"] in framing:
                 continue
+            sem_sources.setdefault(nb["name"],set()).add(
+                seed_roots.get(w,w))
             weighted=nb["similarity"]*seed_weight(w)
             if weighted>sem.get(nb["name"],0):
                 sem[nb["name"]]=weighted; sem_from[nb["name"]]=w
@@ -235,8 +237,30 @@ def think_task_fast(mind, agent, task, gateway=None):
         # association and must outrank a book leaf like trash.
         # Degree damping is softened here -- a lived word's
         # degree is inflated by corpus links it never chose.
+        # But PPMI also ingests graph edges, so this channel
+        # needs the same sense selection as spreading: a word
+        # lit by ONE task seed, outside every field the task is
+        # about, is usually the wrong sense of that seed
+        # (tea -> bubble, field people, headed a live tea-shop
+        # slate at full strength while welcome/trust sat below
+        # it). Convergence across seeds, an in-field word, or
+        # innate seed vocabulary is earned remoteness and keeps
+        # full weight; the single-seed off-field leaf is damped
+        # exactly as off-field book spread is (x0.4).
+        coherence=1.0
+        if task_fields and f not in task_fields \
+                and name not in SEED_WORDS \
+                and len(sem_sources.get(name,()))<2 \
+                and len(seed_links.get(name,()))<2:
+            coherence=0.4
         act[name]=act.get(name,0)+sim*1.4*field_weight(f) \
-            *_math.sqrt(specificity(name))
+            *_math.sqrt(specificity(name))*coherence
+        # Semantic convergence counts toward multi-seed
+        # coherence downstream (weak/multi_seed), same as graph
+        # convergence: a word two task words both mean-close to
+        # is this task's sense, whichever channel found it.
+        seed_links.setdefault(name,set()).update(
+            sem_sources.get(name,()))
     try:
         for name, g in store.word_grounding(list(act)).items():
             # A "general" placeholder (word absent from the cached
@@ -302,11 +326,18 @@ def think_task_fast(mind, agent, task, gateway=None):
                 # field is still stray juxtaposition (cyber
                 # "attacks" beside students in sensed headlines
                 # slated on an exam task): companion recall
-                # needs the task's own field, a glue seed field,
-                # an unclassified field, or convergence across
-                # >=2 distinct task anchors.
-                if f not in task_fields and f not in (
-                        "general","life","feelings","mind","people") \
+                # needs the task's own field, an unclassified
+                # field, innate seed vocabulary, or convergence
+                # across >=2 distinct task anchors. Glue FIELDS
+                # alone no longer exempt: corpus tagging put
+                # bubble in "people", and the field exemption
+                # made it a companion of tea, stripped its weak
+                # status, and headed a live tea-shop slate --
+                # the exemption was meant for seed words like
+                # trust/care, not anything the corpus filed
+                # under a glue heading.
+                if f not in task_fields and f != "general" \
+                        and name not in SEED_WORDS \
                         and len(c["anchors"])<2:
                     continue
                 field_of.setdefault(name,f)
@@ -393,11 +424,12 @@ def think_task_fast(mind, agent, task, gateway=None):
     # cyber "attacks" on a live exam slate), or one thin PPMI
     # pairing (farmer -> musician on a farm slate). The old rule
     # exempted lived/semantic channels, so exactly those two
-    # slated. Earned remoteness survives: multi-seed convergence,
-    # in-field words, innate seed vocabulary, and anything strong
-    # enough to dominate (build_associations' 0.55 relative bar)
-    # are not weak; weak words may still fill a short slate's
-    # tail as last resort, below grounded memory.
+    # slated. Earned remoteness survives: multi-seed convergence
+    # (graph or semantic), in-field words and innate seed
+    # vocabulary are not weak. Dominating activation alone no
+    # longer exempts a weak word (tea -> bubble headed a live
+    # slate that way); weak words may still fill a short
+    # slate's tail as last resort, below grounded memory.
     weak={w for _,w in lit
           if w not in SEED_WORDS
           and len(seed_links.get(w,()))<2

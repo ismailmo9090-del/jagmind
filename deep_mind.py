@@ -287,11 +287,19 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             continue  # synonym echo restates the task however
             # strongly it lit (consumer at 0.85 beside customers);
             # only the near-empty tail rescue below may use it
-        if w in weak and a / max_act < 0.55:
-            continue  # book-only, single-seed, off-field leaf
-            # (trash/rubbish/garbage on a farming task): it may
-            # lead a slate only when it truly dominates, never
-            # block grounded lived fill from the tail slots.
+        if w in weak:
+            continue  # single-seed, off-field leaf, however
+            # strongly it lit. The old dominance exception
+            # (a/max >= 0.55) let tea -> bubble head a live
+            # tea-shop slate: a weak word by construction has
+            # neither multi-seed convergence nor companion
+            # repetition, so dominating activation is sense
+            # capture by one seed, not earned remoteness.
+            # Earned remoteness is not weak (companion recall
+            # and convergence remove it from the set upstream).
+            # Weak words keep only the last-resort tail below,
+            # after grounded lived fill, so a cold slate is
+            # never short but a stray never leads or blocks.
         if a / max_act < 0.12 or a < 0.2:
             continue  # 2-hop residue ("card" via competition at
             # 0.09) is activation noise, not an associate; grounded

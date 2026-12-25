@@ -1910,4 +1910,31 @@ assert _r_comp["inner_state"]["slate_quality"]["associates"] == \
     len(_r_comp["inner_state"]["associations"])
 print("category-twin echo + slate quality OK:",
       [s["core_concept"] for s in _twin_skels])
+# Single-anchor sense capture must not head a slate: bubble
+# lived repeatedly beside tea alone, corpus-tagged "people".
+# The glue-field companion exemption stripped its weak status
+# and undamped semantic activation put it above welcome/trust
+# on a live tea-shop task. Companion glue exemption is for seed
+# vocabulary only, semantic activation is sense-damped like
+# graph spread, and weak words never enter the main lit pass
+# however strongly one seed lit them.
+_bub = Mind(Store(tempfile.mktemp(suffix=".db")))
+for _i in range(6):
+    _bub.observe("bubble tea foam pearl milk sugar drink",
+                 source="sensed-news")
+_bub.store.add_node("bubble", field="people")
+for _i in range(4):
+    _bub.observe("shop customers welcome trust regulars morning",
+                 source="agent-report")
+    _bub.observe("tea shop customers warm welcome daily",
+                 source="agent-report")
+_bub.store.rebuild_embeddings()
+_r_bub = think_task_fast(
+    _bub, "test", "help my small tea shop get more customers "
+                  "on a low budget")
+_w_bub = [a["word"] for a in _r_bub["inner_state"]["associations"]]
+assert _w_bub[0] == "welcome", _w_bub
+assert "bubble" not in _w_bub, _w_bub
+assert "trust" in _w_bub, _w_bub
+print("single-anchor sense capture OK:", _w_bub)
 print("ALL OK")
