@@ -482,7 +482,7 @@ def dashboard():
 def protocol():
     return {"mind": APP_NAME,
             "how": ["Translate task to English first (mind thinks in English only; Hindi/nonsense/weak retrieval returns status low_confidence with reason). GET /agent/task?agent=NAME&task=ENGLISH_TASK&wait=20 -> evidence + inner_state + language_sense_task; translate final answer back to user language",
-                    "Loop: A understand (goal/givens/constraints/hidden assumption/readings literal-game-metaphor-physical), B/C recall+jump from evidence, D generate 15 ideas naming memory/mechanism, E criticise separately (goal/physics/constraints/non-obvious), F retry different reading max 3 then low_confidence/one question, G report evidence used",
+                    "Loop: A understand (goal/givens/constraints/hidden assumption/readings literal-game-metaphor-physical), B/C recall+jump from evidence, D generate 15 ideas naming memory/mechanism, E criticise separately (goal/physics/constraints/non-obvious) and answer the sceptic objection in inner_state.perspectives, weighing counter_evidence/bias_flags, F retry different reading max 3 then low_confidence/one question, G report evidence used",
                     "GET /agent/report?agent=NAME&power=...&result=...&worked=true&fact_ids=1,2 (fact_ids from evidence.cases you used)",
                     "Memory routes need owner key when OWNER_KEY set; /agent/log shows every exchange"],
             "rule": "Agent is body/power/language; mind guides, remembers, feels. Owner above both."}
@@ -637,6 +637,9 @@ def _task_language_reject(agent, task):
                             "slate_quality": {},
                             "idea_skeletons": [],
                             "feelings_deep": {},
+                            "perspectives": [],
+                            "counter_evidence": [],
+                            "bias_flags": [],
                             "warnings": [msg]},
             "language_sense_task": msg,
             "plan": ["Translate the task to English and retry."]}
