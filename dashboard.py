@@ -730,8 +730,13 @@ function showTaskResult(agent,task,idea,root){
  const el=document.getElementById('taskout');
  el.innerHTML=`<div class="answer" style="display:block">
   <span class="src">${esc(agent||'mind')}</span><b>${esc(task)}</b>`+
-  (root?`<div class="meta">Root need: ${esc(root)}</div>`:'')+
-  (idea?`<div style="margin-top:6px">Direction: <b>${esc(idea)}</b></div>`:'')+
+  ((root&&idea)?`<div style="margin-top:6px">Underneath it
+   sits <b>${esc(root)}</b>; the mind points toward
+   <b>${esc(idea)}</b>.</div>`
+   :idea?`<div style="margin-top:6px">The mind points toward
+   <b>${esc(idea)}</b>.</div>`
+   :root?`<div class="meta">Underneath it sits
+   ${esc(root)}, no direction yet.</div>`:'')+
   `</div>`;
 }
 async function giveTask(){
@@ -987,8 +992,9 @@ async function refresh(){
    <div class="meta">${esc(latest.kind)} · judge score ${num(latest.score)} · ${fmt(latest.ts)}</div>`
   :'waking up…';
  document.getElementById('livetext').textContent=
-  'awake · '+(s.activity||(s.current_activity?s.current_activity.activity:'thinking'))+
-  ' · '+s.character;
+  (()=>{const a=s.activity||(s.current_activity?
+   s.current_activity.activity:'thinking');
+   return 'awake, '+a+' as the '+s.character;})();
  const needs=(s.homeostasis||{}).needs||{};
  document.getElementById('mood').innerHTML=
   `<i>“${esc(typeof s.feelings==='string'?s.feelings:(s.expression||''))}”</i>`+

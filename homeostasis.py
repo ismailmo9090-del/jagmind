@@ -260,6 +260,8 @@ class Homeostasis:
             vals=[h.get(top,self.v[top])
                   for h in self._history[-12:]]
             swing=max(vals)-min(vals)
+            if any(k=="trajectory" for _,k,_ in signals):
+                swing=0.05  # movement already said; no echo
             if swing>=0.12:
                 signals.append((swing/2,"volatility",
                     f"{e1} has swung {pts(swing)} points across "

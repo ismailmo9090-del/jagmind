@@ -204,6 +204,21 @@ async def _security(request, call_next):
     resp.headers["Referrer-Policy"] = "no-referrer"
     return resp
 
+def _feelings_text(result):
+    """feelings is the expression string on every route. The
+    task engine's low_confidence shape carries feelings={} --
+    normalise at the door (additive: the dict, when non-empty,
+    rides along as feelings_raw; inner_state.feelings_deep is
+    untouched) so clients never see two types for one field."""
+    if isinstance(result, dict) and not isinstance(
+            result.get("feelings"), str):
+        raw = result.get("feelings")
+        result = {**result,
+                  "feelings": mind.feelings.express()}
+        if raw:
+            result["feelings_raw"] = raw
+    return result
+
 _S = lambda n=200: Field(default="", max_length=n)
 class ConnectIn(BaseModel):
     name: str = Field(max_length=200); role: str = Field("assistant", max_length=100)
@@ -349,15 +364,49 @@ def status(request: Request, key: str = ""):
 def life_story(request: Request, key: str = ""):
     if not _owner_ok(request, key):
         raise HTTPException(401, "owner key required for memories")
-    eps = store.recent_episodes(20)
-    return {"episodes": len(eps),
-            "story": [e["text"][:160] for e in reversed(eps)]}
+    eps = list(reversed(store.recent_episodes(20)))
+    # Each line is composed from what that episode actually
+    # carries -- who was there, where it came from, the emotion
+    # recorded with it, how long after the previous episode it
+    # landed -- so the story's shape follows the life, not a
+    # frame with the text swapped in.
+    story = []
+    prev_ts = None
+    for e in eps:
+        gap = (e.get("ts") or 0) - prev_ts if prev_ts else 0
+        prev_ts = e.get("ts") or prev_ts
+        when = ("after a quiet stretch of "
+                f"{int(gap // 3600)}h" if gap >= 3600 else
+                f"{int(gap // 60)} minutes on" if gap >= 120
+                else "")
+        who = (f"with {e['person']}" if e.get("person")
+               else f"through {e['source']}"
+               if e.get("source") not in (None, "", "agent")
+               else "")
+        mood = (f" ({e['emotion']})" if e.get("emotion")
+                else "")
+        lead = ", ".join(x for x in (when, who) if x)
+        text = str(e.get("text") or "")[:160]
+        story.append((f"{lead}: {text}{mood}" if lead
+                      else f"{text}{mood}"))
+    return {"episodes": len(eps), "story": story,
+            "sources": sorted({e.get("source") or ""
+                               for e in eps} - {""}),
+            "people": sorted({e.get("person") or ""
+                              for e in eps} - {""})}
 
 @app.get("/attachment")
 def attachment(request: Request, person: str = "", key: str = ""):
-    return {"person": person,
-            "homeostasis": mind.homeo.state(),
-            "note": "connection deficit steers social reflection"}
+    st = mind.homeo.state()
+    care_short = st["deficits"].get("care", 0)
+    note = (f"care sits {round(care_short * 100)} points "
+            f"short of settled and "
+            f"{'leads every other need' if st['top_need'] == 'care' and care_short else 'no need leads' if not max(st['deficits'].values()) else st['top_need'] + ' leads instead'}"
+            f", so thinking is steered toward "
+            f"{st['steer']}"
+            + (f"; {person} is who was asked about"
+               if person else ""))
+    return {"person": person, "homeostasis": st, "note": note}
 
 @app.get("/episodes")
 def episodes(request: Request, limit: int = 30, key: str = ""):
@@ -455,7 +504,10 @@ def ctrl_task(body: CtrlTaskIn):
 def authorize(task_id: int, body: AuthorizeIn):
     return {"task_id": task_id, "tool": body.tool,
             "authorized": not body.irreversible,
-            "note": "irreversible actions need owner" if body.irreversible else "ok"}
+            "note": (f"{body.action} cannot be undone, so it "
+                     f"waits for the owner" if body.irreversible
+                     else f"{body.action} can be undone; "
+                          f"{body.tool} may proceed")}
 @app.post("/ctrl/tasks/{task_id}/step")
 def ctrl_step(task_id: int, body: StepIn):
     t = _ctrl["tasks"].get(task_id)
@@ -472,7 +524,26 @@ def claim_done(task_id: int, body: ClaimIn):
 def inner_speech(request: Request, goal: str = "", key: str = ""):
     _gate(request, key)
     t = mind.own_thought()
-    return {"goal": goal, "inner_speech": t["thought"], "chain": t["chain"]}
+    chain = t.get("chain") or []
+    goal_words = {w.strip(".,;:!?").lower()
+                  for w in (goal or "").split() if len(w) > 2}
+    touched = [w for w in chain
+               if str(w).lower() in goal_words]
+    if goal and touched:
+        frame = (f"toward {goal}: the chain reaches "
+                 f"{', '.join(touched)} on its way through "
+                 f"{len(chain)} steps")
+    elif goal:
+        frame = (f"toward {goal}: nothing in the current "
+                 f"chain touches it yet; the mind is on "
+                 f"{chain[0] if chain else 'nothing named'}")
+    else:
+        frame = (f"no goal given; {len(chain)} steps from "
+                 f"{chain[0] if chain else 'silence'}")
+    return {"goal": goal,
+            "inner_speech": f"{frame} -- {t['thought']}",
+            "thought": t["thought"], "chain": chain,
+            "feelings": mind.feelings.express()}
 
 @app.get("/dashboard", response_class=HTMLResponse)
 def dashboard():
@@ -506,9 +577,11 @@ def agent_ask(body: AskIn):
                 "language_sense_task": msg,
                 "provenance_id": None,
                 "feelings": mind.feelings.express(),
-                "instruction": "Translate the question to English "
-                               "and retry; translate the answer "
-                               "back to the user language."}
+                "instruction": (
+                    f"That question arrived as {lang} "
+                    f"('{body.question[:40]}'); translate it "
+                    f"to English, ask again, and carry the "
+                    f"answer back into {lang}.")}
     # scoped to THIS question first, before think_task observes
     # it as an episode (else the question becomes its own evidence)
     scoped = _scoped_ask(mind, body.question)
@@ -551,15 +624,57 @@ def agent_ask(body: AskIn):
             or len(_touch & {
                 t.strip(".,;:!?").lower().rstrip("s")
                 for t in str(c.get("text", "")).split()}) >= 2]
-    facts = ([c["text"] for c in ev.get("cases") or []]
-             + [b["fact"] for b in ev.get("book_facts") or []])
+    cases = ev.get("cases") or []
+    book = ev.get("book_facts") or []
+    facts = ([c["text"] for c in cases]
+             + [b["fact"] for b in book])
     answer = scoped["mind_says"]
     status = scoped["status"]
+    focus = scoped.get("focus")
+    chain = scoped.get("chain") or []
     if status == "done" and facts:
-        answer += (" What my memory holds: "
-                   + "; ".join(facts[:3])
-                   + ". Build the answer on this evidence with "
-                     "the loop in language_sense_task.")
+        # composed from the evidence mix: lived cases and book
+        # facts are named as what they are, in the proportions
+        # actually retrieved, tied to the focus they touch
+        # do not re-quote what mind_says already quoted: name
+        # the mix, and only spell out pieces not yet on the page
+        shown = answer.lower()
+        new_cases = [c["text"] for c in cases
+                     if c["text"].lower() not in shown]
+        new_book = [b["fact"] for b in book
+                    if b["fact"].lower() not in shown]
+        parts = []
+        if cases:
+            parts.append(
+                f"{len(cases)} lived "
+                f"{'case' if len(cases) == 1 else 'cases'}"
+                + (": " + "; ".join(new_cases[:2])
+                   if new_cases else " (quoted above)"))
+        if book:
+            parts.append(
+                f"{len(book)} from the books"
+                + (": " + "; ".join(new_book[:2])
+                   if new_book else " (quoted above)"))
+        answer += (f" On {focus or 'this'}, memory gives "
+                   + " | ".join(parts)
+                   + f" -- {len(facts)} "
+                   f"{'piece' if len(facts) == 1 else 'pieces'} "
+                   f"in all, reached through "
+                   f"{' -> '.join(map(str, chain[:4])) or focus}.")
+    elif status != "done":
+        # honest low, composed from what is missing: the focus
+        # that could not be grounded, the closest path walked,
+        # and how far coherence got
+        missing = focus or "the thing asked about"
+        closest = (" -> ".join(map(str, chain[:4]))
+                   if chain else "no path at all")
+        answer += (f" What is missing is a grounded link for "
+                   f"{missing}: the closest I can walk is "
+                   f"{closest}, coherence "
+                   f"{round(scoped.get('coherence') or 0, 2)}, "
+                   f"and {len(facts)} usable "
+                   f"{'fact' if len(facts) == 1 else 'facts'} "
+                   f"touch it.")
     gateway.log(body.agent, "ask", "agent->mind->agent",
                 question=body.question, answer=answer,
                 meta={"status": status})
@@ -585,8 +700,48 @@ def agent_ask(body: AskIn):
                 result.get("language_sense_task"),
             "provenance_id": result.get("provenance_id"),
             "feelings": mind.feelings.express(),
-            "instruction": "Act with your power, then POST "
-                           "/agent/report with fact_ids used."}
+            "instruction": _ask_instruction(
+                status, focus, cases, book, chain)}
+
+def _ask_instruction(status, focus, cases, book, chain):
+    ids = [c.get("id") for c in cases if c.get("id") is not None]
+    if status == "done":
+        cite = (f"fact_ids={','.join(map(str, ids))}"
+                if ids else "the fact_ids you used")
+        mix = " and ".join(
+            x for x in (f"{len(cases)} lived" if cases else "",
+                        f"{len(book)} book" if book else "")
+            if x) or "no"
+        return (f"Answer on {focus or 'the question'} from the "
+                f"{mix} pieces above, then POST /agent/report "
+                f"with {cite} and whether it worked.")
+    return (f"No grounded chain for {focus or 'this'} yet "
+            f"({' -> '.join(map(str, chain[:3])) or 'no path'} "
+            f"is as far as memory walks): narrow the question "
+            f"to one named thing, or supply the missing fact "
+            f"via /observe, then ask again.")
+
+def _report_says(agent, power, result, worked, deliberate,
+                 method, fact_ids):
+    # acknowledgement composed from what was actually reported:
+    # the act, its outcome, whether it was deliberate, the
+    # method named and the evidence it consumed
+    act = (power or result or "that").strip()[:120]
+    outcome = (result or "").strip()[:120]
+    bits = [f"{act} -> {outcome}" if outcome and power
+            else act]
+    bits.append("it worked" if worked else "it did not work")
+    if deliberate:
+        bits.append("done deliberately, so it counts as "
+                    "causal evidence")
+    if method:
+        bits.append(f"method {method} is on record")
+    if fact_ids:
+        bits.append(f"{len(fact_ids)} cited "
+                    f"{'fact' if len(fact_ids) == 1 else 'facts'} "
+                    f"will be weighed by this outcome")
+    return (f"{agent}, noted: " + "; ".join(bits)
+            + ". I will remember it that way.")
 
 @app.post("/agent/report")
 def agent_report(body: ReportIn):
@@ -603,7 +758,11 @@ def agent_report(body: ReportIn):
                 meta={"worked": body.worked,
                       "deliberate": body.deliberate,
                       "method": body.method})
-    return {"ok": True, "mind_says": "noted, I will remember this"}
+    return {"ok": True,
+            "mind_says": _report_says(
+                body.agent, body.power, body.result,
+                body.worked, body.deliberate, body.method,
+                body.fact_ids)}
 
 @app.get("/agent/log")
 def agent_log(request: Request, limit: int = 100, key: str = ""):
@@ -676,7 +835,8 @@ def agent_task_get(agent: str = "agent", task: str = "", wait: int = 0):
                      "poll": f"/agent/result?job={job_id}"}
     def _run():
         try:
-            r = think_task_fast(mind, agent, task, gateway)
+            r = _feelings_text(
+                think_task_fast(mind, agent, task, gateway))
             r["job"] = job_id; _jobs[job_id] = r  # keep low_confidence status
             _record_activation(agent, task, r)
         except Exception as e:
@@ -709,14 +869,19 @@ def agent_report_get(agent: str = "agent", power: str = "",
                 answer=result, power=power,
                 meta={"worked": worked, "via": "GET",
                       "deliberate": deliberate, "method": method})
-    return {"ok": True, "mind_says": "noted, I will remember this"}
+    return {"ok": True,
+            "mind_says": _report_says(
+                agent, power, result, worked, deliberate,
+                method,
+                [x for x in fact_ids.split(",") if x.strip()])}
 
 @app.post("/agent/task")
 def agent_task(body: AgentTaskIn):
     rejected = _task_language_reject(body.agent, body.task)
     if rejected is not None:
         return rejected
-    result = think_task_fast(mind, body.agent, body.task, gateway)
+    result = _feelings_text(
+        think_task_fast(mind, body.agent, body.task, gateway))
     _record_activation(body.agent, body.task, result)
     _snap_save(store.db_path)
     return result

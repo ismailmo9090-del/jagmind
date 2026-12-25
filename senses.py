@@ -55,12 +55,31 @@ def sense_weather():
     except Exception:
         data = json.loads(_get("https://wttr.in/Lucknow?format=j1"))
         c = data["current_condition"][0]
-        return ("weather", [f"Home weather: {c['temp_C']}°C, "
-                             f"{c['weatherDesc'][0]['value']}, "
-                             f"wind {c['windspeedKmph']} km/h"])
-    text = (f"Home weather: {cur['temperature_2m']}°C, wind "
-            f"{cur['wind_speed_10m']} km/h, code {cur['weather_code']}")
-    return ("weather", [text])
+        temp, wind = float(c['temp_C']), float(c['windspeedKmph'])
+        desc = c['weatherDesc'][0]['value']
+        return ("weather", [_weather_text(temp, wind, desc)])
+    code = cur['weather_code']
+    sky = ("clear" if code == 0 else "mostly clear" if code <= 2
+           else "overcast" if code == 3 else "foggy" if code <= 49
+           else "drizzling" if code <= 59 else "raining"
+           if code <= 69 else "snowing" if code <= 79
+           else "showery" if code <= 86 else "stormy")
+    return ("weather", [_weather_text(
+        float(cur['temperature_2m']),
+        float(cur['wind_speed_10m']), sky)])
+
+def _weather_text(temp, wind, sky):
+    # composed from the readings themselves: how the air feels
+    # against the wind that is moving it, under this sky
+    feel = ("biting" if temp < 8 else "cool" if temp < 18
+            else "mild" if temp < 27 else "warm" if temp < 35
+            else "hot")
+    air = ("still air" if wind < 5 else
+           f"a light {wind:.0f} km/h breeze" if wind < 20 else
+           f"a pushing {wind:.0f} km/h wind" if wind < 40 else
+           f"a hard {wind:.0f} km/h wind")
+    return (f"At home it is {temp:.0f}°C and {feel}, {sky} "
+            f"overhead, with {air}.")
 
 def sense_science():
     url = ("http://export.arxiv.org/api/query?search_query=cat:cs.AI"
@@ -88,7 +107,16 @@ def run_sense(mind, index=0):
     for item in items:
         result = mind.observe(item, source=name)
         learned += result["learned_words"]
-    mind.store.save_thought("sense", f"{name}: " + " | ".join(items)[:300],
-                            0.55, [])
+    fresh = [w for w in learned if w]
+    lead = (f"{name} brought {len(items)} "
+            f"{'item' if len(items) == 1 else 'items'}")
+    if fresh:
+        lead += (f" and {len(fresh)} words I had not held: "
+                 + ", ".join(fresh[:6]))
+    else:
+        lead += ", nothing in it new to me"
+    mind.store.save_thought(
+        "sense", (lead + ". " + " | ".join(items))[:340],
+        0.55, [])
     return {"sense": name, "ok": True, "items": items,
             "learned_words": learned[:15]}
