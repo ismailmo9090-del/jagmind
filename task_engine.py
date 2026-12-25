@@ -4159,6 +4159,224 @@ def _ask_low_message(p):
     return f"low_confidence: {lead}; {core}. {teach}"
 
 
+def _task_evidence_root(root, words, negated=()):
+    """Need from task evidence only. problem_root also votes
+    associates, and the slate is padded with seed fill
+    (trust/love/calm), so engineering and sleep tasks came
+    back need=belonging from padding nobody lived. Only
+    need words the task itself contains vote; a tie or no
+    such word is uncertain, honestly. The hidden assumption
+    is recomposed from the same task facts so it cannot
+    quote the associate vote it no longer rests on."""
+    from collections import Counter
+    votes, named = Counter(), {}
+    for w in words or []:
+        need = deep_mind.NEED_OF.get(w) or deep_mind.NEED_OF.get(
+            _neg_stem(w))
+        if need:
+            votes[need] += 1
+            named.setdefault(need, []).append(w)
+    ranked = votes.most_common()
+    if ranked and (len(ranked) == 1
+                   or ranked[0][1] > ranked[1][1]):
+        real_need = ranked[0][0]
+    else:
+        real_need = "uncertain"
+    root = dict(root or {})
+    root["real_need_underneath"] = real_need
+    root["also_touches"] = [n for n, _ in ranked
+                            if n != real_need][:2]
+    if root.get("object") in set(negated or ()):
+        root["object"] = next(
+            (w for w in words if w not in deep_mind.PEOPLE),
+            root.get("object"))
+    domain = deep_mind._domain_words(words, root, limit=4)
+    dom = ", ".join(f"'{w}'" for w in domain) or "the task"
+    wall = "" if root.get("constraints_inferred") else (
+        (root.get("constraints") or [""])[0])
+    parts = []
+    if real_need != "uncertain":
+        parts.append(
+            f"{', '.join(repr(w) for w in named[real_need])} "
+            f"in the task name {real_need}"
+            + (f", ahead of {ranked[1][0]} from "
+               f"{', '.join(repr(w) for w in named[ranked[1][0]])}"
+               if len(ranked) > 1 else ""))
+    elif ranked:
+        parts.append(
+            "task need words split "
+            + "/".join(f"{n} ({', '.join(named[n])})"
+                       for n, _ in ranked[:3])
+            + f" beside {dom}")
+    else:
+        parts.append(f"no need word in {dom}")
+    if wall:
+        parts.append(f"stated wall '{wall}' "
+                     f"({deep_mind.constraint_kind(wall)})")
+    # order by which evidence is stronger: a stated wall
+    # outranks a single need word, several need words
+    # outrank the wall; the object/action closes only when
+    # it adds a fact the parts above have not named
+    if wall and ranked and ranked[0][1] < 2:
+        parts.reverse()
+    obj, act = root.get("object") or "", root.get("action") or ""
+    if obj and obj not in dom and act:
+        parts.append(f"{act} '{obj}' is the move asked for")
+    elif not wall and real_need == "uncertain" and not ranked:
+        parts.append("no wall stated either, so the binding "
+                     "part is unnamed")
+    root["hidden_assumption"] = "; ".join(parts)
+    return root
+
+_PERSP_GENERIC = (
+    "voted need", "lit clauses name no want", "clauses, none "
+    "negative", "have not been tested", "need=", "wall=unstated",
+    "payer side unlit", "operator unnamed", "wall unstated",
+    "0 failure markers", "failure mode unnamed", "0 earned",
+    "is spent on", "arrives before", "resolves against",
+    "who absorbs", "what stops at", "spending past",
+    "buying past", "owning past", "no idle capacity",
+    "structural-prior", "payer clauses", "reaches people",
+    "while ", "missing desire arrow")
+
+def _grounded_perspectives(persp, memories, evidence, status,
+                           negated=()):
+    """Seats argue from this task's evidence or they do not
+    sit. deep_mind always seats beneficiary/operator/sceptic,
+    filling unlit seats with frames naming the domain words
+    ("operator unnamed... payer side unlit", "4 clauses, none
+    negative") -- the same seats on every task, contaminated
+    by whatever the slate padded. Keep a seat only when its
+    wants/fears quote a clause this task lit (memory/case/
+    book), a named operator under a stated wall, a failure
+    marker, or a known person's lit episode. A kept seat
+    whose fears are frame filler gets the strongest unused
+    lit clause instead; with no such clause the seat drops.
+    Under low_confidence only clause-quoted seats remain."""
+    import re as _re_g
+    clauses = []
+    for m in memories or []:
+        if m.get("gist"):
+            clauses.append(m["gist"])
+    for c in (evidence or {}).get("cases") or []:
+        text = c.get("text") or ""
+        if "(from:" in text:
+            text = text.split("(from:", 1)[1].rstrip(") ")
+        if text and text not in clauses:
+            clauses.append(text)
+    for b in (evidence or {}).get("book_facts") or []:
+        if b.get("fact") and b["fact"] not in clauses:
+            clauses.append(b["fact"])
+    clauses = [c for c in clauses
+               if not _positive_mention(c, negated)]
+
+    def toks(text):
+        return set(_re_g.findall(r"[a-z]+",
+                                 str(text or "").lower()))
+
+    def quoted(text):
+        """Clause this text is quoting, by token coverage."""
+        tt = toks(text) - {"the", "a", "an", "and", "or",
+                           "when", "with", "for", "to", "of"}
+        if len(tt) < 3:
+            return None
+        best, cover = None, 0.0
+        for c in clauses:
+            ct = toks(c)
+            if ct:
+                cov = len(tt & ct) / len(tt)
+                if cov > cover:
+                    best, cover = c, cov
+        return best if cover >= 0.6 else None
+
+    def generic(text):
+        low = str(text or "").lower()
+        return any(g in low for g in _PERSP_GENERIC)
+
+    hard_neg = {"lost", "failed", "fail", "fear", "scared",
+                "empty", "waiting", "debt", "broke", "pain",
+                "hurt", "damage", "refused", "rejected",
+                "ignored", "stale", "broken", "stuck",
+                "blocked", "quit", "stopped", "exceeds",
+                "rejects", "delay", "slow", "cracks", "wilt"}
+    kept = []
+    for seat in persp.get("perspectives") or []:
+        role = seat.get("role") or ""
+        wants, fears = seat.get("wants") or "", \
+            seat.get("fears") or ""
+        if _positive_mention(wants, negated):
+            continue
+        want_clause = quoted(wants)
+        fear_clause = quoted(fears)
+        if role.startswith("known person"):
+            pass  # seated only on a lit episode
+        elif role == "sceptic":
+            if generic(seat.get("objection")) \
+                    or generic(fears):
+                continue
+        elif role.startswith("operator/payer"):
+            named = ":" in role
+            if not named:
+                continue  # bare operator is a frame, not a seat
+            if status == "low_confidence" \
+                    and not (want_clause or fear_clause):
+                continue
+        else:  # beneficiary
+            if not want_clause and generic(wants):
+                continue
+            if status == "low_confidence" and not want_clause:
+                continue
+        seat = dict(seat)
+        if generic(fears) or (not fear_clause
+                              and generic(seat.get("objection"))):
+            spare = [c for c in clauses
+                     if c is not want_clause
+                     and c.lower() not in wants.lower()]
+            spare=[c for c in spare if hard_neg & toks(c)]
+            spare.sort(key=lambda c: -len(
+                hard_neg & toks(c)))
+            if spare:
+                seat["fears"] = spare[0][:95]
+                neg = sorted(hard_neg & toks(spare[0]))
+                seat["objection"] = (
+                    f"{'/'.join(neg[:2])} in that clause is "
+                    f"what {role.split(':')[-1].strip()} "
+                    f"meet again"
+                    if neg else
+                    f"that clause, not the want clause, is "
+                    f"the cost side for "
+                    f"{role.split(':')[-1].strip()}")
+                ev = list(seat.get("evidence_words") or [])
+                for w in sorted(toks(spare[0]) & hard_neg):
+                    if w not in ev:
+                        ev.append(w)
+                seat["evidence_words"] = ev[:5]
+            elif role.startswith("known person"):
+                pass
+            elif status == "low_confidence":
+                continue
+            else:
+                # honest minimal: name exactly what is unlit,
+                # from this seat's own evidence words and the
+                # clauses that did light
+                _ev=", ".join(f"'{w}'" for w in
+                              (seat.get("evidence_words")
+                               or [])[:3])
+                seat["fears"]=(
+                    f"no cost clause among the {len(clauses)} "
+                    f"lit beside {_ev}")
+                seat["objection"]=(
+                    f"cost side for "
+                    f"{role.split(':')[-1].strip()} rests on "
+                    f"those {len(clauses)} clauses; none "
+                    f"names what breaks beside {_ev}")
+        kept.append(seat)
+    out = dict(persp)
+    out["perspectives"] = kept
+    if not any(s.get("role") == "sceptic" for s in kept):
+        out["sceptic_warning"] = None
+    return out
+
 def _calibrated_confidence(calibration, status, hypothesis):
     """Confidence as P(grounded answer correct), from the
     relevance-weighted features only. A hypothesis from
@@ -4997,7 +5215,9 @@ def think_task_fast(mind, agent, task, gateway=None):
         exclude=framing | modifiers | set(words)
         | {w+"s" for w in words} | _neg_forms,
         suppress=suppress)
-    root=deep_mind.problem_root(task,words,associations)
+    root=_task_evidence_root(
+        deep_mind.problem_root(task,words,associations),
+        words,_negated)
     memories=deep_mind.activated_memories(store,task,words,act,framing=framing)
     evidence=build_evidence(
         store,task,words,root,associations,rels,
@@ -5513,6 +5733,9 @@ def think_task_fast(mind, agent, task, gateway=None):
                 _txt=f"{_core}: {_mech}" if _core else _mech
             _th=_hits(_substantive(_txt),_content)
             _gh=_hits(_substantive(_txt),_grounded_neighbours)
+            if "distant fill" in _mech or (
+                    "weak " in _mech and "prior" in _mech):
+                continue  # padding is not headline material
             _src=str(_sk.get("structure_source") or "")
             _tier=max((_src_rank.get(p,0.5)
                        for p in _src.split("+")),default=0.5)
@@ -5702,6 +5925,11 @@ def think_task_fast(mind, agent, task, gateway=None):
     except Exception:
         _persp={"perspectives":[],"counter_evidence":[],
                 "bias_flags":[],"sceptic_warning":None}
+    _persp=_grounded_perspectives(
+        _persp,
+        [m for m in memories
+         if not _positive_mention(m.get("gist"),_negated)],
+        _persp_evidence,status,_negated)
     if _persp.get("sceptic_warning") and not any(
             "sceptic objection" in w for w in warns):
         warns=warns+[_persp["sceptic_warning"]]
@@ -5709,6 +5937,48 @@ def think_task_fast(mind, agent, task, gateway=None):
     # naming the exact missing relationship (unknown tie,
     # uncorroborated/single-point headline, unlinked
     # associate). Done tasks carry null -- no filler question.
+    # Emitted skeletons: dedupe exact mechanisms, drop weak-
+    # prior/distant padding when grounded structure exists,
+    # and under low_confidence emit only grounded skeletons
+    # (or none) -- generic skeletons under an abstention read
+    # as an answer the mind just refused to give.
+    _emit_skeletons=[]; _seen_mech=set()
+    _grounded_src=("memory","relation","failure","request")
+    _has_grounded_skel=any(
+        any(g in str(s.get("structure_source") or "")
+            for g in _grounded_src)
+        and "distant fill" not in (s.get("mechanism") or "")
+        for s in skeletons)
+    for _sk,_pub in zip(skeletons,public_skeletons):
+        _mech=_sk.get("mechanism") or ""
+        if _mech in _seen_mech:
+            continue
+        _seen_mech.add(_mech)
+        _weak=("distant fill" in _mech
+               or ("weak " in _mech and "prior" in _mech)
+               or "no idle capacity" in _mech)
+        if _weak:
+            continue
+        if str(_sk.get("structure_source") or "") \
+                =="structural-prior" and len(skeletons)>1 \
+                and ("0 earned" in _mech
+                     or not any(c.get("source") not in
+                                (None,"structural-prior")
+                                for c in _sk.get(
+                                    "failure_causes") or [])):
+            continue
+        if status=="low_confidence":
+            _src=str(_sk.get("structure_source") or "")
+            if not any(g in _src for g in _grounded_src) \
+                    or _src=="structural-prior":
+                continue
+            _hits=[w for w in _domain
+                   if w in ((_sk.get("core_concept") or "")
+                            +" "+_mech).lower()]
+            if len(_hits)<2:
+                continue
+        _emit_skeletons.append((_sk,_pub))
+    public_skeletons=[p for _,p in _emit_skeletons]
     curiosity_question=(
         _missing_relationship_question(
             words,_grounded_task,_domain,associations,
@@ -5775,7 +6045,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         "candidate_ranking":(candidate_ranking
                              if not low_reason else []),
         "candidate_scores":[{"method":s["method"],"score":s["score"]}
-                            for s in skeletons],
+                            for s,_ in _emit_skeletons],
         # old ask fields from this question (superset; the
         # full ask shape lives in ask_question above)
         "sentence_chain":list(_chain),
