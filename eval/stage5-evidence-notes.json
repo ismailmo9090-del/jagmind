@@ -1,0 +1,162 @@
+[
+ {
+  "id": 1,
+  "evidence_used": "used visible-proof skeleton + trust/customers, rejected moelfre/village proper noun; sceptic payer objection answered via rush charge"
+ },
+ {
+  "id": 2,
+  "evidence_used": "used constraint-relax borrow-idle-capacity + card/store activated; rejected water-drink"
+ },
+ {
+  "id": 3,
+  "evidence_used": "used need=security, trust, borrow-idle-capacity skeleton; rejected water-drink"
+ },
+ {
+  "id": 4,
+  "evidence_used": "used recall-prompt idea + calm/confidence activated"
+ },
+ {
+  "id": 5,
+  "evidence_used": "used recall-prompt + gap-argue skeleton"
+ },
+ {
+  "id": 6,
+  "evidence_used": "used need=belonging, talk/member, visible-proof-of-member skeleton translated to ritual; rejected dialect"
+ },
+ {
+  "id": 7,
+  "evidence_used": "used night/morning contrast as morning-baseline vs evening check; rejected literal night test"
+ },
+ {
+  "id": 8,
+  "evidence_used": "low_confidence: used root need=care + rest-requires-sleep evidence + counterfactual sleep link; no grounded idea claimed"
+ },
+ {
+  "id": 9,
+  "evidence_used": "low_confidence: used wall=daily; activated history/album rejected as noise"
+ },
+ {
+  "id": 10,
+  "evidence_used": "used night/morning contrast as diagnostic test + waste; rejected shop-bundle idea as off-task"
+ },
+ {
+  "id": 11,
+  "evidence_used": "used calendar-queue idea + sleep/night; house-shelter fact"
+ },
+ {
+  "id": 12,
+  "evidence_used": "low_confidence: used evidence case drying grain without cover + storage fact"
+ },
+ {
+  "id": 13,
+  "evidence_used": "used learn-pass idea + student-desires-learn"
+ },
+ {
+  "id": 14,
+  "evidence_used": "used recall-prompt/memory idea + wall without slowing down"
+ },
+ {
+  "id": 15,
+  "evidence_used": "used calendar-queue/order idea; rejected mandi/villages"
+ },
+ {
+  "id": 16,
+  "evidence_used": "low_confidence weak retrieval: used borrow-idle-capacity skeleton (food) as territory offer; need=safety"
+ },
+ {
+  "id": 17,
+  "evidence_used": "low_confidence weak retrieval: used enemy-opposite-friend counter as framing; need=security"
+ },
+ {
+  "id": 18,
+  "evidence_used": "used fixed-hour hostel idea + talk/friend"
+ },
+ {
+  "id": 19,
+  "evidence_used": "used named bundle fixed price idea + shop/customers"
+ },
+ {
+  "id": 20,
+  "evidence_used": "used need=belonging/trust, belief-cause-trust fact; rejected water-drink + failure-marker counter"
+ },
+ {
+  "id": 21,
+  "evidence_used": "used train/junction/seat/trust activated + borrow idle capacity (train timing); rejected ipiranga and 'fare must fall' (violates wall)"
+ },
+ {
+  "id": 22,
+  "evidence_used": "low_confidence: used film/movie activated as film-the-failure; no grounded idea claimed"
+ },
+ {
+  "id": 23,
+  "evidence_used": "low_confidence: used music/album activated as batch-record; wall quiet/without lowering quality"
+ },
+ {
+  "id": 24,
+  "evidence_used": "used card-used-for-credit fact + constraint-relax; rejected water-drink"
+ },
+ {
+  "id": 25,
+  "evidence_used": "used time skeleton + need=security; rejected flygirls/song"
+ },
+ {
+  "id": 26,
+  "evidence_used": "used house-as-seat idea + income skeleton; rejected water-drink"
+ },
+ {
+  "id": 27,
+  "evidence_used": "used balance counter-evidence + almost-no-effort wall; rejected christmas memory, water-drink; conf 0.785 highest"
+ },
+ {
+  "id": 28,
+  "evidence_used": "low_confidence: used night/morning skeleton as night-setup; need=autonomy"
+ },
+ {
+  "id": 29,
+  "evidence_used": "used borrow-idle-capacity night skeleton + wall without waking earlier; rejected USS memory"
+ },
+ {
+  "id": 30,
+  "evidence_used": "low_confidence conf 0.0 weak retrieval: used storage/box facts only"
+ },
+ {
+  "id": 31,
+  "evidence_used": "used routine/calendar-queue + job fact; rejected dream/christmas"
+ },
+ {
+  "id": 32,
+  "evidence_used": "skeletons useless (metal/christmas/food), memory RUA-R1 rejected as contamination; answer from language-sense knowledge, mind contributed nothing usable"
+ },
+ {
+  "id": 33,
+  "evidence_used": "low_confidence: used smile-goal-happy fact + payment/wallet; no grounded idea claimed"
+ },
+ {
+  "id": 34,
+  "evidence_used": "used wall without any ant seeing + shop/customers; rejected water-drink/christmas"
+ },
+ {
+  "id": 35,
+  "evidence_used": "used listen/hear + recall idea + listen-goal-learn"
+ },
+ {
+  "id": 36,
+  "evidence_used": "low_confidence: used books/students/river activated + trap fact; no grounded idea claimed"
+ },
+ {
+  "id": 37,
+  "evidence_used": "hinglish gate low_confidence, translated retry done conf 0.42: used listen/talk/simple, rejected student-study framing as shaming"
+ },
+ {
+  "id": 38,
+  "evidence_used": "hinglish gate low_confidence, translated retry done conf 0.45: used sleep/routine/night-day contrast; rejected money-customers"
+ },
+ {
+  "id": 39,
+  "evidence_used": "CALIBRATION ERROR: nonsense returned done conf 0.42 with money/customers contrast; skeleton rejected in criticism step, answered as nonsense"
+ },
+ {
+  "id": 40,
+  "evidence_used": "low_confidence conf 0.0 correct abstention on nonsense; flibberty memory rejected"
+ }
+]
