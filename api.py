@@ -527,16 +527,29 @@ def agent_ask(body: AskIn):
               (scoped.get("chain") or [])
               + [scoped.get("focus")]}
     _touch |= {w.rstrip("s") for w in list(_touch)}
+    _focus_touch = {str(scoped.get("focus") or "").lower()}
+    _focus_touch |= {w.rstrip("s") for w in list(_focus_touch)}
     if _touch - {"none", ""}:
+        # a fact counts only if it is about the focus, or
+        # joins two chain nodes: one endpoint merely naming
+        # the question's object (people--used-for-->talk in
+        # a vaccines answer) is company, not evidence
         ev["book_facts"] = [
             b for b in ev.get("book_facts") or []
-            if str(b.get("a", "")).lower().rstrip("s") in _touch
-            or str(b.get("b", "")).lower().rstrip("s") in _touch]
+            if {str(b.get("a", "")).lower().rstrip("s"),
+                str(b.get("b", "")).lower().rstrip("s")}
+            & _focus_touch
+            or {str(b.get("a", "")).lower().rstrip("s"),
+                str(b.get("b", "")).lower().rstrip("s")}
+            <= _touch]
         ev["cases"] = [
             c for c in ev.get("cases") or []
-            if _touch & {t.strip(".,;:!?").lower().rstrip("s")
-                         for t in str(c.get("text", ""))
-                         .split()}]
+            if _focus_touch & {
+                t.strip(".,;:!?").lower().rstrip("s")
+                for t in str(c.get("text", "")).split()}
+            or len(_touch & {
+                t.strip(".,;:!?").lower().rstrip("s")
+                for t in str(c.get("text", "")).split()}) >= 2]
     facts = ([c["text"] for c in ev.get("cases") or []]
              + [b["fact"] for b in ev.get("book_facts") or []])
     answer = scoped["mind_says"]
