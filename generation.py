@@ -374,6 +374,12 @@ def question_echo(text):
     were a remembered statement (the ask-echo defect)."""
     text = str(text or "")
     for m in _QUESTION_ECHO.finditer(text):
+        # ", do not include ..." is a negated declarative, not
+        # an embedded question; same for does/can/should/would
+        # followed by not/n't or a bare adverb.
+        _tail = text[m.end():m.end() + 24].lower()
+        if re.match(r"\s+(not|n't|never|still|also)\b", _tail):
+            continue
         if "memory" in m.group(1).lower():
             return True
         end = re.search(r"[.!?]", text[m.start():])
