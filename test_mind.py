@@ -4628,4 +4628,15 @@ _tm3 = Mind(Store(_tp)); _tm3.offline = True
 assert _tm3.tick_count >= 156, _tm3.tick_count
 print("tick continuity OK", _tm3.tick_count)
 
+# --- feelings naming: top_need deficit vs emotion noun ---
+from homeostasis import Homeostasis as _Homeo
+_h = _Homeo(); _h.v["rage"] = 0.1; _h.served["rage"] = 107
+_hs = _h.state()
+assert _hs["top_need"] == "rage", _hs
+assert _hs["top_need_emotion"] == "frustration", _hs
+_hexpr = _h.express()
+assert "servings" not in _hexpr and "107" not in _hexpr, _hexpr
+assert "frustration" in _hexpr, _hexpr
+print("feelings naming OK:", _hexpr)
+
 print("ALL OK")

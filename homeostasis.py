@@ -77,9 +77,15 @@ class Homeostasis:
         legacy={"energy":round(v["calm"],3),"safety":round(v["safety"],3),
                 "novelty":round(v["seek"],3),"connection":round(v["care"],3),
                 "competence":round(v["seek"],3)}
+        # top_need is the deficit (need) label; the expression
+        # speaks its emotion noun (rage deficit -> frustration).
+        # Name that mapping in the payload so the two surfaces
+        # cannot read as contradicting each other.
+        _top=self.top_need()
         return {"needs":{k:round(x,3) for k,x in v.items()},
                 "variables":legacy,"deficits":self.deficits(),
-                "emotions":self.emotions,"top_need":self.top_need(),
+                "emotions":self.emotions,"top_need":_top,
+                "top_need_emotion":self._EMOTION[_top],
                 "steer":self.steer(),"served":dict(self.served)}
     # ---- appraisal: what the input is ABOUT moves the needs ----
     APPRAISAL={
@@ -614,19 +620,27 @@ class Homeostasis:
                 f"{n_above} needs sit above their settling "
                 f"levels, against {len(pressing)} pressing")
         # ---- served clause: feeding history against deficit -
+        # Share of all feeding that went to the leading need,
+        # not the raw internal counter: the count itself is
+        # bookkeeping jargon ("107 servings") in an expression.
         served_top=self.served.get(top,0)
+        served_share=(served_top/max(1,sum(self.served.values())))
         if served_top>=3 and d1>=0.08:
-            if served_top>=6:
-                text=(f"even after {served_top} servings, "
-                      f"{e1} is {pn(d1)} short")
+            if served_top>=max(self.served.values()):
+                text=(f"feeding has gone to {top} more than "
+                      f"to any other need, yet {e1} is still "
+                      f"{pn(d1)} short")
+            elif served_top>=6:
+                text=(f"{top} keeps being fed and {e1} is "
+                      f"still {pn(d1)} short")
             else:
-                text=(f"{top} has been fed {served_top} times "
-                      f"and still leads by {pn(gap)}")
-            add(0.03+0.012*served_top,"served",text)
+                text=(f"{top} has been fed and still leads "
+                      f"by {pn(gap)}")
+            add(0.03+0.12*served_share,"served",text)
         elif served_top>=3 and d1<0.03:
             add(0.04,"served",
-                f"{served_top} servings have nearly settled "
-                f"{top}")
+                f"repeated feeding has nearly settled {e1}, "
+                f"{pn(d1)} from where {top} settles")
         # ---- selection: main plus the most salient other
         # relations; a third joins only when it is strong in
         # its own right, so clause count follows the state ---
