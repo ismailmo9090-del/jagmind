@@ -1476,7 +1476,11 @@ def think_task_fast(mind, agent, task, gateway=None):
             pass
     learned={"from_task": False, "new_words": []}
     try:
-        if not store.seen_episode("agent-task", task):
+        # pure questions are marked agent-ask at ingestion;
+        # dedupe must look under both marks or a retried ask
+        # inflates its own words' support
+        if not store.seen_episode("agent-task", task) \
+                and not store.seen_episode("agent-ask", task):
             obs=mind.observe(task, person=agent, source="agent-task")
             learned={"from_task": True,
                      "new_words": obs["learned_words"][:12],
