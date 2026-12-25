@@ -34,7 +34,8 @@ assert 3 <= len(inner["idea_skeletons"]) <= 5
 assert all(s["mechanism"] and s["why_it_works"] and s["first_step"]
            for s in inner["idea_skeletons"])
 assert inner["feelings_deep"]["needs"] and inner["warnings"]
-assert len(_json.dumps(r)) < 9000
+# bound raised for additive counterfactuals + curiosity_question
+assert len(_json.dumps(r)) < 9800, len(_json.dumps(r))
 # meaning regression: direct associates recalled, meta words never
 # neighbours, different tasks draw different associates (no fixed fill)
 assert b["semantic_recall_at_5"] >= 0.75, b["semantic_recall_at_5"]
@@ -4066,4 +4067,125 @@ _r_n = _bm.ask_question("why do planets orbit the sun")
 assert _r_n["focus"] == "planets" \
     and _r_n["status"] == "done", _r_n
 print("subject-anchor ask OK", _r_n["chain"])
+
+# --- computed counterfactuals + curiosity question ---
+# Unit: removal logic on a tiny graph where the lever is the
+# only road to the outcome (SPOF) vs one with a second road.
+from task_engine import _counterfactual as _cf_fn
+def _fake_spread_factory(with_alt):
+    def run(banned_edges=frozenset(), banned_nodes=frozenset(),
+            outcome=None, extra_sources=None, extra_edges=None):
+        act = {"seed": 1.0, "lever": 0.8}
+        paths = {"seed": ["seed"], "lever": ["lever"]}
+        edges = [("lever", "outcome", 0.5)]
+        if with_alt:
+            edges.append(("seed", "outcome", 0.2))
+        for src, dst, gain in edges:
+            if src in banned_nodes or dst in banned_nodes:
+                continue
+            if (src, dst) in banned_edges:
+                continue
+            if not extra_edges and src == "lever":
+                continue  # relation edge exists baseline only
+            act[dst] = act.get(dst, 0.0) + gain
+            if gain >= 0.2:
+                paths[dst] = [src, dst]
+        return {"act": act, "paths": paths,
+                "seed_links": {"outcome": {"seed"}}}
+    return run
+_cf_spof = _cf_fn(
+    _fake_spread_factory(False), lambda n, r: 1.0,
+    {"kind": "link", "a": "lever", "rel": "cause",
+     "b": "outcome", "source": "relation"},
+    "lever", "outcome",
+    banned_edges=frozenset({("lever", "outcome")}),
+    lever_activation=0.8,
+    relation_edge={"weight": 1.0, "lived": 1})
+assert _cf_spof["outcome_delta"] > 0, _cf_spof
+assert _cf_spof["alternative_path"] is None, _cf_spof
+assert _cf_spof["single_point_of_failure"], _cf_spof
+assert "single point of failure" in _cf_spof["warning"]
+assert "outcome" in _cf_spof["warning"]
+_cf_alt = _cf_fn(
+    _fake_spread_factory(True), lambda n, r: 1.0,
+    {"kind": "link", "a": "lever", "rel": "cause",
+     "b": "outcome", "source": "relation"},
+    "lever", "outcome",
+    banned_edges=frozenset({("lever", "outcome")}),
+    lever_activation=0.8,
+    relation_edge={"weight": 1.0, "lived": 1})
+assert _cf_alt["alternative_path"] == ["seed", "outcome"], _cf_alt
+assert not _cf_alt["single_point_of_failure"], _cf_alt
+assert 0 < _cf_alt["outcome_delta"] < _cf_spof["outcome_delta"] + 0.2
+# Integration: taught tea-shop headline lever is removed and
+# the outcome recomputed through the real spreading code.
+_cf_mind = Mind(Store(tempfile.mktemp(suffix=".db")))
+setattr(_cf_mind, "offline", True)
+for _s_cf in (
+        "customers return to the tea shop when welcome is "
+        "warm because trust grows",
+        "warm welcome brings customers back to the shop so "
+        "regulars return daily",
+        "trust grows when the shop keeps promises and "
+        "welcome stays warm",
+        "regulars bring friends to the tea shop because "
+        "welcome feels like home"):
+    _cf_mind.observe(_s_cf, source="test-counterfactual")
+_r_cf = think_task_fast(
+    _cf_mind, "test",
+    "how can a small tea shop get more customers")
+_cfs = _r_cf["inner_state"]["counterfactuals"]
+assert _cfs, _r_cf["inner_state"]
+_cf0 = _cfs[0]
+assert _cf0["removed"]["kind"] == "link", _cf0
+assert _cf0["lever"] == _cf0["removed"]["a"], _cf0
+assert _cf0["outcome"] == _cf0["removed"]["b"], _cf0
+assert abs(_cf0["outcome_delta"] - (
+    _cf0["baseline_activation"]
+    - _cf0["without_activation"])) < 0.002, _cf0
+assert _cf0["outcome_delta"] > 0, _cf0
+assert isinstance(_cf0["coherence_delta"], (int, float))
+_alt = _cf0["alternative_path"]
+assert _alt and _alt[-1] == _cf0["outcome"], _cf0
+assert list(zip(_alt, _alt[1:])) and (
+    _cf0["removed"]["a"], _cf0["removed"]["b"]) not in list(
+        zip(_alt, _alt[1:])), _cf0
+assert not _cf0["single_point_of_failure"], _cf0
+assert _r_cf["status"] == "done" \
+    and _r_cf["curiosity_question"] is None, _r_cf
+# Low confidence asks, naming the exact missing relationship.
+_low_mind = Mind(Store(tempfile.mktemp(suffix=".db")))
+setattr(_low_mind, "offline", True)
+_low_mind.observe("people talk and trust grows with care",
+                  source="test-counterfactual")
+_r_low = think_task_fast(
+    _low_mind, "test",
+    "how can quantum entanglement help submarine navigation")
+assert _r_low["status"] == "low_confidence", _r_low["status"]
+_q_low = _r_low["curiosity_question"] or ""
+assert _q_low.endswith("?"), _q_low
+assert "'quantum'" in _q_low and "'submarine'" in _q_low, _q_low
+assert isinstance(
+    _r_low["inner_state"]["counterfactuals"], list)
+_r_gate = think_task_fast(
+    _low_mind, "test", "मुझे सुबह जल्दी उठना है क्या करूँ")
+assert _r_gate["status"] == "low_confidence"
+assert (_r_gate["curiosity_question"] or "").endswith("?")
+assert _r_gate["inner_state"]["counterfactuals"] == []
+_r_nonsense = think_task_fast(
+    _low_mind, "test", "asdf qwer zxcv blorp glorp snizzle")
+assert _r_nonsense["status"] == "low_confidence"
+assert "'asdf'" in (_r_nonsense["curiosity_question"] or ""), \
+    _r_nonsense["curiosity_question"]
+# Bench reports the new metrics honestly.
+assert 0.0 <= b["counterfactual_coverage"] <= 1.0, b
+assert b["counterfactual_mean_outcome_delta"] >= 0, b
+assert 0.0 <= b["counterfactual_spof_rate"] <= 1.0, b
+assert b["curiosity_question_rate"] == 1.0, \
+    b["counterfactual_detail"]
+print("counterfactual + curiosity OK", _cf0["removed"],
+      "delta", _cf0["outcome_delta"], "alt", _alt,
+      "bench cf", b["counterfactual_coverage"],
+      b["counterfactual_mean_outcome_delta"],
+      b["counterfactual_detail"]["low_tasks"])
 print("ALL OK")
