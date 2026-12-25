@@ -2170,7 +2170,9 @@ class Generator:
             elif deg <= 2:
                 _hub.append((0.5 - 0.04 * deg, -1,
                              f"{w_} is nearly a leaf "
-                             f"({deg} neighbours)", "hub"))
+                             f"({deg} neighbour"
+                             f"{'' if deg == 1 else 's'})",
+                             "hub"))
         if _hub:
             atoms.append(max(_hub, key=lambda t: t[0]))
         # fatigue: the most-returned chain word, from two
