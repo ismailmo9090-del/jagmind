@@ -466,187 +466,25 @@ class Mind:
     def ask_question(self,question):
         """Answer FROM the question asked, never a stale stack.
 
-        Chain is scoped per question: focus = a question content
-        word, then its best 1-hop grounded neighbour, then other
-        question words that touch that neighbourhood. Evidence
-        cites exactly focus+neighbour (lived episode first, then
-        typed relation, then graph edge with book/lived label).
-        No grounded neighbour -> honest low_confidence naming the
-        focus. English only: non-English questions are refused
-        before any focus/chain is built; function words never
-        focus (STOP gate)."""
+        One ask implementation: task_engine.ask_question builds
+        the grounded multi-hop explanation (episode + typed
+        relation + mechanism clause, honest unknown, English
+        gate first). This wrapper only adds the emit gate and
+        preserves the refusal shape, so the API route and the
+        mind can never disagree about an answer."""
         refusal=self._language_refusal(question)
         if refusal: return refusal
-        from predict import STOP
-        raw=words_of(question or "")
-        # resolve plural/variant to a node the graph holds, but
-        # keep the question's own word as chain head when possible
-        content=[]
-        for w in raw:
-            if w in STOP or len(w)<3: continue
-            if w not in content: content.append(w)
-        if not content:
-            return {"mind_says":"I could not find a content word "
-                    "to focus on in that question; ask it with the "
-                    "thing itself named.",
-                    "status":"low_confidence","chain":[],
-                    "focus":None,"connection":[],"evidence":"",
-                    "coherence":0.0,"silent":True}
-        def node_of(w):
-            n=self.store.node(w)
-            if n: return w,n
-            for v in (w.rstrip("s"),w+"s",w[:-2] if w.endswith("es") else w):
-                n=self.store.node(v)
-                if n: return v,n
-            return w,None
-        # score each content word as focus: lived support, then
-        # grounded neighbours that are themselves question words,
-        # then neighbour quality; earlier words win ties
-        best=None
-        try:
-            from meaning import is_concept
-        except Exception:
-            is_concept=lambda w: True
-        _framing={"way","thing","stuff","make","find","get",
-                  "good","bad","best","help","grow","move",
-                  "use","using","work"}
-        _focus_pool=[w for w in content if w not in _framing] or content
-        for i,w in enumerate(content):
-            if w not in _focus_pool: continue
-            gw,node=node_of(w)
-            if not node or node.get("field") in ("junk","name","chunk"):
-                cand=(0.1-i*0.01,w,gw,node,[])
-            else:
-                nbs=[n for n in self.store.neighbours(gw,limit=24)
-                     if n["name"] not in STOP
-                     and n["name"] not in NON_ENGLISH_TOKENS
-                     and n.get("field") not in ("junk","name","chunk")]
-                # focus is a thing, not a verb/adjective frame:
-                # "good teacher" focuses teacher, "way home"
-                # focuses home/ants, never the framing word
-                score=(2.0*min(3,node.get("lived_support") or 0)
-                       +1.5*len([n for n in nbs
-                                 if n["name"] in content])
-                       +0.3*len([n for n in nbs if n.get("lived")])
-                       +0.05*min(10,len(nbs))-i*0.01
-                       +(1.2 if is_concept(w) else -1.2)
-                       -(4.0 if w in _framing else 0))
-                cand=(score,w,gw,node,nbs)
-            if best is None or cand[0]>best[0]: best=cand
-        _score,focus,gfocus,fnode,nbs=best
-        # neighbour: question word first, then lived, then a
-        # typed-relation partner, then strongest grounded edge;
-        # generic hubs with no relation to the question rank last
-        rels=[]
-        try: rels=self.store.relations_for(content+[gfocus],limit=24,core=content)
-        except Exception: rels=[]
-        rel_partners={}
-        for r in rels:
-            if r["a"]==gfocus: rel_partners[r["b"]]=r
-            elif r["b"]==gfocus: rel_partners[r["a"]]=r
-        def nb_rank(n):
-            return (3.0 if n["name"] in content else 0
-                    +2.0 if n["name"] in rel_partners else 0
-                    +1.5 if n.get("lived") else 0
-                    +min(1.0,(n.get("weight") or 0)/3))
-        nbs=sorted(nbs,key=lambda n:-nb_rank(n))
-        neighbour=nbs[0]["name"] if nbs else None
-        chain=[focus]
-        if neighbour and neighbour!=focus: chain.append(neighbour)
-        for w in content:
-            if w not in chain and len(chain)<5: chain.append(w)
-        # evidence: lived episode holding both ends first
-        evidence=""; status="done"; coherence=0.0
-        if neighbour:
-            eps=[]
-            try: eps=self.store.recall(focus,limit=6)
-            except Exception: eps=[]
-            # never cite the asker's own previous question as
-            # lived evidence for itself
-            hit=[e for e in eps
-                 if (neighbour in (e.get("words") or [])
-                     or neighbour in (e.get("text") or "").lower())
-                 and not str(e.get("source") or "").startswith(
-                     ("agent-task", "agent-ask"))
-                 and len(set(content) & set(
-                     words_of(e.get("text") or "")))
-                     < max(2, len(content) * 0.6)]
-            rel=rel_partners.get(neighbour)
-            if hit:
-                e=hit[0]
-                _eid=f" #{e['id']}" if e.get("id") is not None else ""
-                evidence=(f"[lived episode{_eid} via {e.get('source')}] "
-                          f"\"{_clip_words(e.get('text',''),140)}\" "
-                          f"holds {focus} and {neighbour}")
-                coherence=0.85
-            elif rel:
-                ev=str(rel.get("evidence") or "")
-                src=("book" if ev.startswith(("conceptnet:","wordnet:"))
-                     else "request" if ev.startswith("request:")
-                     else "lived")
-                evidence=(f"[{src} relation] {rel['a']} --{rel['rel']}"
-                          f"--> {rel['b']} joins {focus} and "
-                          f"{neighbour}")
-                coherence=0.7 if src=="lived" else 0.55
-                if src!="lived": status="low_confidence"
-            else:
-                lived=bool(nbs and nbs[0].get("lived"))
-                evidence=(f"[{'lived' if lived else 'book'} graph "
-                          f"path] {focus} -> {neighbour} "
-                          f"(edge {gfocus} -- {neighbour}, weight "
-                          f"{round(nbs[0].get('weight') or 0,2)})")
-                coherence=0.6 if lived else 0.5
-                if not lived: status="low_confidence"
-            # answer composed from the evidence type itself:
-            # episode wording, relation arrow, or edge facts
-            if hit:
-                _gist=_clip_words(hit[0].get("text",""),120)
-                says=(f"In memory, {_gist} -- that lived moment "
-                      f"is where {focus} and {neighbour} meet.")
-            elif rel:
-                _verb={"cause":"leads to","solves":"solves",
-                       "used-for":"is used for",
-                       "blocked-by":"is blocked by",
-                       "requires":"requires"}.get(
-                           rel["rel"],f"--{rel['rel']}-->")
-                says=(f"{rel['a']} {_verb} {rel['b']}"
-                      + (f", from lived evidence joining "
-                         f"{focus} and {neighbour}."
-                         if src=="lived" else
-                         f" -- {src} knowledge only, not lived "
-                         f"experience of {focus}; teach me or "
-                         f"answer from your own knowledge."))
-            elif status=="done":
-                says=(f"{focus} and {neighbour} are linked in "
-                      f"lived memory at weight "
-                      f"{round(nbs[0].get('weight') or 0,2)}; "
-                      f"that edge is the evidence.")
-            else:
-                says=(f"Only a book edge joins {focus} to "
-                      f"{neighbour} at weight "
-                      f"{round(nbs[0].get('weight') or 0,2)}; "
-                      f"I have not lived it, so teach me or "
-                      f"answer from your own knowledge.")
-        else:
-            status="low_confidence"; coherence=0.2
-            evidence=(f"[ungrounded] no grounded path yet for "
-                      f"{focus} and {focus}")
-            says=(f"I have no lived memory of {focus} yet, and no "
-                  f"grounded neighbour for it either. Teach me a "
-                  f"fact about {focus} or answer from your own "
-                  f"knowledge and report back so I learn it.")
-        _payload={"text":says,"chain":chain,
-                  "connection":chain[:2],"evidence":evidence,
-                  "coherence":coherence,
-                  "form":"question" if status=="low_confidence"
-                         else "cause"}
-        return {"mind_says":says,"status":status,"chain":chain,
-                "sentence_chain":chain,
-                "focus":focus,"connection":chain[:2],
-                "evidence":evidence,"coherence":coherence,
-                "gate":emit_gate(_payload),
-                "silent":status=="low_confidence",
-                "content_words":content}
+        from task_engine import ask_question as _scoped_ask
+        result=_scoped_ask(self,question)
+        _payload={"text":result["mind_says"],
+                  "chain":result.get("chain") or [],
+                  "connection":result.get("connection") or [],
+                  "evidence":result.get("evidence") or "",
+                  "coherence":result.get("coherence") or 0.0,
+                  "form":"question" if result.get("status")
+                         =="low_confidence" else "cause"}
+        result["gate"]=emit_gate(_payload)
+        return result
     def _save_homeo(self):
         try: self.store.set_state("homeostasis",self.homeo.snapshot())
         except Exception: pass

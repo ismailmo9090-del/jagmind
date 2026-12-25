@@ -2855,4 +2855,44 @@ for _name_a, _q_a in (
     for _mem_a in _rx["inner_state"]["activated_memories"]:
         assert _mem_a.get("why_lit"), _mem_a
 print("cross-task leakage matrix OK")
+# --- slice A3: ask explains multi-hop, unknown stays honest ---
+from task_engine import ask_question as _ask_a
+for _q_a in (
+        "why do tea shop customers return every morning",
+        "how can students learn python with daily practice",
+        "how do village farmers sell crops at the mandi",
+        "why do viewers leave a video channel early",
+        "how does irrigation help crops in dry weeks",
+        "what makes regular customers loyal to a tea shop",
+        "why does crop rotation help the soil",
+        "how does a phone app help village farmers"):
+    _ans_a = _ask_a(_xm, _q_a)
+    assert _ans_a["status"] == "done", (_q_a, _ans_a)
+    assert _ans_a["question_word"] in \
+        _ans_a["mind_says"].lower(), _ans_a["mind_says"]
+    assert _ans_a["relationship"], _ans_a
+    assert _ans_a["relationship"] in _ans_a["mind_says"] \
+        or _ans_a["mechanism"], _ans_a
+    assert _ans_a["hops"] and len(_ans_a["chain"]) >= 3, _ans_a
+    assert _ans_a["chain"][0] in _ans_a["content_words"], _ans_a
+    assert _ans_a["evidence_ranked"] and all(
+        _row_a["question_overlap"]
+        for _row_a in _ans_a["evidence_ranked"]), _ans_a
+    assert "..." not in _ans_a["mind_says"], _ans_a["mind_says"]
+_unk_a = _ask_a(_xm, "how do submarines navigate deep oceans")
+assert _unk_a["status"] == "low_confidence", _unk_a
+assert "how" in _unk_a["mind_says"].lower() \
+    and "unknown" in _unk_a["mind_says"].lower(), _unk_a
+assert _unk_a["evidence_ranked"] == [] \
+    and _unk_a["analogies"] == [], _unk_a
+assert not ({"tea", "python", "mandi", "channel"} & set(
+    __import__("re").findall(
+        r"[a-z]+", _unk_a["mind_says"].lower()))), _unk_a
+# mind.ask_question is the same scoped implementation
+assert _xm.ask_question(
+    "why do tea shop customers return every morning"
+)["mind_says"] == _ask_a(
+    _xm, "why do tea shop customers return every morning"
+)["mind_says"]
+print("ask multi-hop + honest unknown OK")
 print("ALL OK")

@@ -1746,32 +1746,46 @@ def think_task_fast(mind, agent, task, gateway=None):
                           "provenance_id":provenance_id})
     return result
 
-def ask_question(mind, question):
-    """Scoped ask: English gate first, evidence ranked by this
-    question (question words first, lived before book),
-    analogies sharing no question/neighbour word dropped,
-    honest low_confidence naming the missing focus, and the
-    old ask fields (sentence_chain/focus_word/depth/surprise)
-    populated from this question as a superset.
 
-    Lives here because the task/ask evidence path is this
-    module's; Mind.ask_question / the API route should delegate
-    to it so there is one ask implementation, not two."""
+def ask_question(mind, question):
+    """Scoped ask with a grounded multi-hop explanation.
+
+    The answer is composed from evidence ranked by THIS
+    question: lived episodes sharing at least two question
+    concepts (a single generic bridge word -- "read" lit a
+    python episode for a goalkeeper question -- is contact,
+    not an answer), typed relations joining question concepts,
+    and the mechanism clause inside the top episode. mind_says
+    names the question word, the relationship/mechanism, and
+    the evidence hops focus -> mechanism -> target. No such
+    evidence -> honest low_confidence naming what is missing,
+    with no random evidence rows. Book-only paths are labelled
+    book knowledge, never lived experience. English gate first;
+    old ask fields populated from this question as a superset.
+    """
+    import re as _re_q
+    from generation import whole_clause
     lang = detect_language(question)
+    _qwords = ("why", "how", "what", "when", "where", "who",
+               "which", "can", "could", "does", "do", "is", "are")
+    _raw = _re_q.findall(r"[a-z]+", (question or "").lower())
+    qword = next((w for w in _raw[:3] if w in _qwords), "what")
     if lang != "english":
         msg = unsupported_language_message(lang)
         return {"mind_says": msg, "status": "low_confidence",
                 "low_confidence_reason": msg, "language": lang,
+                "question_word": qword,
                 "chain": [], "sentence_chain": [], "focus": None,
                 "focus_word": None, "depth": 0, "surprise": 0.0,
                 "connection": [], "evidence": "",
                 "evidence_ranked": [], "analogies": [],
-                "coherence": 0.0, "silent": True,
-                "content_words": []}
+                "relationship": None, "mechanism": "",
+                "hops": [], "coherence": 0.0,
+                "silent": True, "content_words": []}
     from predict import STOP
     content = []
     for w in words_of(question or ""):
-        if w in STOP or len(w) < 3:
+        if w in STOP or len(w) < 3 or w in _qwords:
             continue
         if w not in content:
             content.append(w)
@@ -1780,17 +1794,27 @@ def ask_question(mind, question):
                "that question; ask it with the thing itself named")
         return {"mind_says": msg, "status": "low_confidence",
                 "low_confidence_reason": msg, "language": "english",
+                "question_word": qword,
                 "chain": [], "sentence_chain": [], "focus": None,
                 "focus_word": None, "depth": 0, "surprise": 0.0,
                 "connection": [], "evidence": "",
                 "evidence_ranked": [], "analogies": [],
-                "coherence": 0.0, "silent": True,
-                "content_words": []}
+                "relationship": None, "mechanism": "",
+                "hops": [], "coherence": 0.0,
+                "silent": True, "content_words": []}
     store = mind.store
-    # task fields from lexicon/known nodes, for sense selection
     from meaning import FIELD_LEXICON
     task_fields = {FIELD_LEXICON[w] for w in content
                    if w in FIELD_LEXICON}
+
+    def forms(w):
+        return {w, w + "s", w.rstrip("s"),
+                w[:-2] if w.endswith("es") else w}
+
+    def overlap_words(text):
+        toks = set(_re_q.findall(r"[a-z]+", (text or "").lower()))
+        return [w for w in content if forms(w) & toks]
+
     def node_of(w):
         n = store.node(w)
         if n:
@@ -1800,22 +1824,63 @@ def ask_question(mind, question):
             if n:
                 return v, n
         return w, None
-    # focus: question content word with lived support and
-    # grounded neighbours, question-word neighbours first
+
+    # focus is a thing the question is about, not its verb frame:
+    # "how do goalkeepers read..." focuses goalkeepers, and the
+    # evidence score below can then honestly find nothing held
     _framing = {"way", "thing", "stuff", "make", "find", "get",
-                "good", "bad", "best", "help", "grow", "move",
-                "use", "using", "work", "connected", "relate",
-                "relates"}
-    _pool_words = [w for w in content if w not in _framing] \
-        or content
+                "good", "bad", "best", "help", "helps", "grow",
+                "move", "use", "using", "work", "connected",
+                "relate", "relates", "read", "leave", "return",
+                "prefer", "remember", "learn", "improve", "lose",
+                "block", "cause", "causes", "meet", "keep",
+                "come", "coming", "back", "daily", "regular"}
+    _pool_words = [w for w in content
+                   if w not in _framing
+                   and w not in deep_mind.VERBS
+                   and w not in deep_mind.ADJ] or content
+
+    def episodes_for(query, limit=8):
+        try:
+            eps = store.recall(query, limit=limit)
+        except Exception:
+            eps = []
+        out = []
+        for e in eps:
+            if str(e.get("source") or "").startswith(
+                    ("agent-task", "agent-ask")):
+                continue  # the asker's own words are not evidence
+            if (e.get("text") or "").strip().lower() == \
+                    (question or "").strip().lower():
+                continue
+            out.append(e)
+        return out
+
+    # candidate episodes scored by question-concept overlap;
+    # >=2 shared concepts (or the only concept asked about)
+    _need_overlap = 1 if len(content) <= 2 else 2
+    cand_eps, _seen_ep = [], set()
+    for e in episodes_for(" ".join(content)) + \
+            episodes_for(content[0], limit=6):
+        txt = (e.get("text") or "").strip()
+        if not txt or txt in _seen_ep:
+            continue
+        _seen_ep.add(txt)
+        ov = overlap_words(txt)
+        if len(ov) >= _need_overlap:
+            cand_eps.append((len(ov), e, ov))
+    cand_eps.sort(key=lambda x: -x[0])
+
     best = None
     for i, w in enumerate(content):
         if w not in _pool_words:
             continue
         gw, node = node_of(w)
+        ep_hits = sum(1 for _n, _e, ov in cand_eps if w in ov)
         if not node or node.get("field") in ("junk", "name",
                                              "chunk"):
-            cand = (0.1 - i * 0.01, w, gw, node, [])
+            score = 2.0 * ep_hits + 0.1 - i * 0.01
+            nbs = []
         else:
             nbs = [n for n in store.neighbours(gw, limit=24)
                    if n["name"] not in STOP
@@ -1826,166 +1891,258 @@ def ask_question(mind, question):
                                          n.get("field",
                                                "general")),
                        task_fields)]
-            score = (2.0 * min(3, node.get("lived_support") or 0)
-                     + 1.5 * len([n for n in nbs
+            score = (2.0 * ep_hits
+                     + 1.5 * min(3, node.get("lived_support") or 0)
+                     + 1.0 * len([n for n in nbs
                                   if n["name"] in content])
                      + 0.3 * len([n for n in nbs
                                   if n.get("lived")])
                      + 0.05 * min(10, len(nbs)) - i * 0.01
                      + (1.2 if is_concept(w) else -1.2))
-            cand = (score, w, gw, node, nbs)
+        cand = (score, w, gw, node, nbs)
         if best is None or cand[0] > best[0]:
             best = cand
     _score, focus, gfocus, fnode, nbs = best
+
+    # episodes must touch the focus or the target they explain
+    eps = [(n, e, ov) for n, e, ov in cand_eps
+           if focus in ov or len(ov) >= 3]
+    # target: the other question concept best joined to focus
+    # by the evidence itself
+    target = None
+    for w in content:
+        if w == focus or w in _framing \
+                or w in _GENERIC_DOMAIN \
+                or w in deep_mind.VERBS or w in deep_mind.ADJ:
+            continue
+        joined = sum(1 for _n, _e, ov in eps
+                     if w in ov and focus in ov)
+        if joined and (target is None or joined > target[1]):
+            target = (w, joined)
+    target = target[0] if target else next(
+        (w for w in content if w != focus
+         and w not in _framing), focus)
+
     rels = []
     try:
         rels = store.relations_for(content + [gfocus], limit=24,
                                    core=content)
     except Exception:
         rels = []
-    rel_partners = {}
+    _MECH_REL = {"cause": 0, "blocked-by": 1, "requires": 2,
+                 "solves": 3, "intervention": 4, "used-for": 5,
+                 "capable": 6, "causes-desire": 7,
+                 "created-by": 8, "desires": 9, "goal": 10}
+    ep_toks = set()
+    if eps:
+        ep_toks = set(_re_q.findall(
+            r"[a-z]+", (eps[0][1].get("text") or "").lower()))
+    joined_rels = []
     for r in rels:
-        if r["a"] == gfocus:
-            rel_partners[r["b"]] = r
-        elif r["b"] == gfocus:
-            rel_partners[r["a"]] = r
-    def nb_rank(n):
-        return (3.0 if n["name"] in content else 0
-                + 2.0 if n["name"] in rel_partners else 0
-                + 1.5 if n.get("lived") else 0
-                + min(1.0, (n.get("weight") or 0) / 3))
-    nbs = sorted(nbs, key=lambda n: -nb_rank(n))
-    neighbour = nbs[0]["name"] if nbs else None
+        a_in = bool(forms(r["a"]) & set().union(
+            *(forms(w) for w in content))) if content else False
+        b_in = bool(forms(r["b"]) & set().union(
+            *(forms(w) for w in content))) if content else False
+        if same_variant(r["a"], r["b"]):
+            continue
+        if a_in and b_in:
+            joined_rels.append(r)
+        elif eps and ((a_in and r["b"] in ep_toks)
+                      or (b_in and r["a"] in ep_toks)) and \
+                r.get("rel") in _MECH_REL:
+            joined_rels.append(r)
+    joined_rels.sort(key=lambda r: (
+        0 if deep_mind.rel_source(r) != "book-relation" else 1,
+        _MECH_REL.get(r.get("rel"), 20),
+        -(r.get("weight") or 0)))
+    rel = joined_rels[0] if joined_rels else None
+    rel_src = deep_mind.rel_source(rel) if rel else None
+
+    # mechanism clause inside the top episode: the subordinate
+    # clause is where the working part lives
+    mech_clause, mech_kind, main_clause = "", None, ""
+    if eps:
+        txt = whole_clause(eps[0][1].get("text") or "", 320)
+        m = _re_q.search(
+            r"\b(because|when|while|so that|so|instead of|"
+            r"until|before|after)\b", txt.lower())
+        if m and m.start() > 12:
+            main_clause = txt[:m.start()].rstrip(" ,;")
+            mech_clause = whole_clause(txt[m.end():], 200)
+            mech_kind = {"because": "cause", "when": "condition",
+                         "while": "condition", "so": "result",
+                         "so that": "result",
+                         "instead of": "contrast",
+                         "until": "limit", "before": "sequence",
+                         "after": "sequence"}[m.group(1)]
+        else:
+            main_clause = txt
+    relationship = (rel["rel"] if rel else mech_kind
+                    or ("lived co-occurrence" if eps else None))
+
+    # grounded hops: focus -> mechanism concepts (from the
+    # episode/relation itself) -> target
+    mech_words = []
+    if rel:
+        for w in (rel["a"], rel["b"]):
+            if w not in content and w not in mech_words \
+                    and is_concept(w) \
+                    and w not in deep_mind.VERBS \
+                    and w not in {"run", "replays", "likes"}:
+                mech_words.append(w)
+    for w in _re_q.findall(r"[a-z]+", mech_clause.lower()):
+        if len(mech_words) >= 2:
+            break
+        if w not in STOP and w not in content \
+                and w not in mech_words and len(w) > 3 \
+                and is_concept(w) and w not in _framing \
+                and w not in _GENERIC_DOMAIN \
+                and w not in deep_mind.VERBS \
+                and w.rstrip("s") not in deep_mind.VERBS \
+                and w not in {"releases", "blocks", "skip",
+                              "remembers", "resting", "formed",
+                              "grows", "leaves", "returns", "replays",
+                              "likes", "shorter", "run"}:
+            mech_words.append(w)
     chain = [focus]
-    if neighbour and neighbour != focus:
-        chain.append(neighbour)
-    for w in content:
+    for w in mech_words + [target] + \
+            [w for w in content if eps and w in eps[0][2]
+             and w not in _framing]:
         if w not in chain and len(chain) < 5:
             chain.append(w)
-    # evidence ranked: question words first, lived before book
+    hops = [{"from": a, "to": b,
+             "via": relationship or "evidence"}
+            for a, b in zip(chain, chain[1:])]
+
     ranked = []
-    if neighbour:
-        try:
-            eps = store.recall(focus, limit=6)
-        except Exception:
-            eps = []
-        for e in eps:
-            ewords = set(e.get("words") or [])
-            if neighbour not in ewords and neighbour not in (
-                    e.get("text") or "").lower():
-                continue
-            if str(e.get("source") or "").startswith(
-                    ("agent-task", "agent-ask")):
-                continue
-            ranked.append({
-                "kind": "lived-episode",
-                "text": (e.get("text") or "")[:200],
-                "source": e.get("source"),
-                "question_overlap": sorted(
-                    set(content) & ewords)})
-        rel = rel_partners.get(neighbour)
-        if rel:
-            src = deep_mind.rel_source(rel)
-            ranked.append({
-                "kind": src,
-                "text": f"{rel['a']} --{rel['rel']}--> {rel['b']}",
-                "source": src,
-                "question_overlap": sorted(
-                    {rel["a"], rel["b"]} & set(content))})
+    for _n, e, ov in eps[:3]:
         ranked.append({
-            "kind": "lived-edge" if nbs[0].get("lived")
-                    else "book-edge",
-            "text": f"{gfocus} -- {neighbour}",
-            "source": "lived" if nbs[0].get("lived") else "book",
-            "question_overlap": [focus]})
+            "kind": "lived-episode",
+            "text": whole_clause(e.get("text") or "", 320),
+            "source": e.get("source"),
+            "question_overlap": sorted(ov)})
+    for r in joined_rels[:3]:
+        ranked.append({
+            "kind": deep_mind.rel_source(r),
+            "text": f"{r['a']} --{r['rel']}--> {r['b']}",
+            "source": deep_mind.rel_source(r),
+            "question_overlap": sorted(
+                set(overlap_words(f"{r['a']} {r['b']}")))})
     _tier = {"lived-episode": 0, "relation": 1, "lived-edge": 1,
-             "request-relation": 2, "book-relation": 3,
-             "book-edge": 3}
+             "request-relation": 2, "book-relation": 3}
     ranked.sort(key=lambda e: (
         -len(e["question_overlap"]),
         _tier.get(e["kind"], 2)))
-    # analogies only when they share a question/neighbour word
+
     analogies = []
-    _near = set(content) | {n["name"] for n in nbs} | {focus}
-    try:
-        for rel in ("cause", "blocked-by", "requires"):
-            for r in store.analogy_relations(
-                    rel, set(content), limit=4):
-                if r["a"] not in _near and r["b"] not in _near:
-                    continue
-                if same_variant(r["a"], r["b"]):
-                    continue
-                analogies.append(
-                    {"case": f"{r['a']} --{rel}--> {r['b']}",
-                     "source": "book"})
-            if analogies:
-                break
-    except Exception:
-        analogies = []
-    if not neighbour:
-        msg = (f"low_confidence: no grounded neighbour held "
-               f"for focus '{focus}'; teach me a fact about "
-               f"{focus} or answer from your own knowledge")
+    if eps or (rel and rel_src != "book-relation"):
+        _near = set(content) | {n["name"] for n in nbs} | {focus}
+        try:
+            for arel in ("cause", "blocked-by", "requires"):
+                for r in store.analogy_relations(
+                        arel, set(content), limit=4):
+                    if r["a"] not in _near and r["b"] not in _near:
+                        continue
+                    if same_variant(r["a"], r["b"]):
+                        continue
+                    analogies.append(
+                        {"case": f"{r['a']} --{arel}--> {r['b']}",
+                         "source": "book"})
+                if analogies:
+                    break
+        except Exception:
+            analogies = []
+
+    if not eps and not rel:
+        # honest unknown: name the question, the focus, and the
+        # missing relationship; no random rows dressed as rows
+        others = [w for w in content if w != focus]
+        msg = (f"low_confidence: I do not hold a grounded "
+               f"{qword} answer for '{focus}' yet -- no lived "
+               f"episode or relation joins {focus}"
+               + (f" to {', '.join(others)}" if others else "")
+               + f", so the {qword} relationship is unknown to "
+                 f"me. Teach me a fact about {focus} or answer "
+                 f"from your own knowledge and report back.")
         return {"mind_says": msg, "status": "low_confidence",
                 "low_confidence_reason": msg,
-                "language": "english", "chain": chain,
-                "sentence_chain": list(chain), "focus": focus,
-                "focus_word": focus, "depth": len(chain),
-                "surprise": 1.0, "connection": chain[:2],
-                "evidence": f"no grounded neighbour held for "
-                            f"{focus}",
-                "evidence_ranked": ranked,
-                "analogies": analogies, "coherence": 0.2,
+                "language": "english", "question_word": qword,
+                "chain": chain, "sentence_chain": list(chain),
+                "focus": focus, "focus_word": focus,
+                "depth": len(chain), "surprise": 1.0,
+                "connection": [focus, target],
+                "evidence": (f"no grounded episode or relation "
+                             f"joins {focus} and {target}"),
+                "evidence_ranked": [], "analogies": [],
+                "relationship": None, "mechanism": "",
+                "hops": [], "coherence": 0.2,
                 "silent": True, "content_words": content}
-    top = ranked[0] if ranked else {}
-    lived_top = top.get("kind") in ("lived-episode", "relation",
-                                    "lived-edge")
-    status = "done" if lived_top else "low_confidence"
-    evidence = (f"{top.get('kind')}: {top.get('text')} joins "
-                f"{focus} and {neighbour}") if top else ""
-    if status == "done":
-        # composed from the top evidence itself: an episode is
-        # narrated, an arrow is verbalised by its relation type
-        _txt = (top.get("text") or "").strip()
-        if top.get("kind") == "lived-episode":
-            says = (f"{_txt.capitalize()}. That is where "
-                    f"{focus} meets {neighbour} in memory.")
-        elif "--" in _txt and "-->" in _txt:
-            _a, _rest = _txt.split(" --", 1)
-            _rel, _b = _rest.split("--> ", 1)
-            says = (f"{_verbalise_arrow(_a.strip(), _rel.strip(), _b.strip()).capitalize()} "
-                    f"-- that link is what joins {focus} to "
-                    f"{neighbour}.")
+
+    # compose from the evidence: episode clause first, then the
+    # named relationship/mechanism, then the grounded hops.
+    # Connector wording follows the evidence type and the
+    # question word asked, never one frame for every answer.
+    path = " -> ".join(chain)
+    if eps:
+        e = eps[0][1]
+        says = whole_clause(e.get("text") or "", 320)
+        says = says[:1].upper() + says[1:]
+        if not says.endswith("."):
+            says += "."
+        if rel and rel_src != "book-relation":
+            says += (f" The relationship held is "
+                     f"{_verbalise_arrow(rel['a'], rel['rel'], rel['b'])}"
+                     f" ({rel['rel']}), and that is {qword} "
+                     f"{focus} reaches {target} through "
+                     f"{path} in lived memory.")
+        elif mech_clause:
+            says += (f" The {mech_kind} inside it -- "
+                     f"{mech_clause} -- is {qword} {focus} "
+                     f"reaches {target}: the grounded hops are "
+                     f"{path}.")
         else:
-            # a bare edge is contact, not explanation: say what
-            # the link is and what it does not prove, naming the
-            # chain the question actually lit
-            _rest = [w for w in chain
-                     if w not in (focus, neighbour)]
-            says = (f"Memory links {focus} to {neighbour}"
-                    + (f", with {', '.join(_rest)} also lit by "
-                       "the question" if _rest else "")
-                    + f"; that link is contact between "
-                      f"{focus} and {neighbour}, not yet a "
-                      "reason either behaves as it does.")
-        reason = None
+            says += (f" That lived episode is {qword} {focus} "
+                     f"and {target} are joined "
+                     f"({relationship}); hops: {path}.")
+        status, reason, coherence = "done", None, 0.85
+        evidence = (f"[lived episode via {e.get('source')}] "
+                    f"\"{whole_clause(e.get('text') or '', 240)}\" "
+                    f"joins {focus} and {target}; "
+                    f"relationship={relationship}; hops {path}")
+        if rel:
+            evidence += (f"; [{rel_src} relation] "
+                         f"{rel['a']} --{rel['rel']}--> "
+                         f"{rel['b']}")
     else:
+        # book/request relation only: name it, label it honestly
+        says = (f"{_verbalise_arrow(rel['a'], rel['rel'], rel['b'])[:1].upper()}"
+                f"{_verbalise_arrow(rel['a'], rel['rel'], rel['b'])[1:]}"
+                f" -- that {rel['rel']} relationship is {qword} "
+                f"{focus} connects to {target} in "
+                f"{'book knowledge' if rel_src == 'book-relation' else 'asker-stated knowledge'}, "
+                f"not lived experience; hops: {path}.")
+        status = "low_confidence"
         reason = (f"low_confidence: no lived memory of focus "
-                  f"'{focus}' yet; closest path is book "
-                  f"knowledge, not experience")
-        says = (f"I have no lived memory of {focus} yet; the "
-                f"closest grounded path is {focus} -> "
-                f"{neighbour} ({evidence}). Treat that as book "
-                f"knowledge, not experience.")
+                  f"'{focus}' yet; closest path is "
+                  f"{rel_src} knowledge, not experience")
+        coherence = 0.5
+        evidence = (f"[{rel_src} relation] {rel['a']} "
+                    f"--{rel['rel']}--> {rel['b']} joins "
+                    f"{focus} and {target}; hops {path}")
     return {"mind_says": says, "status": status,
             "low_confidence_reason": reason,
-            "language": "english", "chain": chain,
-            "sentence_chain": list(chain), "focus": focus,
-            "focus_word": focus, "depth": len(chain),
-            "surprise": round(1.0 - min(
-                1.0, (nbs[0].get("weight") or 0) / 3), 3),
-            "connection": chain[:2], "evidence": evidence,
-            "evidence_ranked": ranked, "analogies": analogies,
-            "coherence": 0.85 if lived_top else 0.5,
+            "language": "english", "question_word": qword,
+            "chain": chain, "sentence_chain": list(chain),
+            "focus": focus, "focus_word": focus,
+            "depth": len(chain),
+            "surprise": round(1.0 - coherence, 3),
+            "connection": [focus, target],
+            "evidence": evidence,
+            "evidence_ranked": ranked,
+            "analogies": analogies,
+            "relationship": relationship,
+            "mechanism": mech_clause,
+            "hops": hops,
+            "coherence": coherence,
             "silent": status == "low_confidence",
             "content_words": content}
