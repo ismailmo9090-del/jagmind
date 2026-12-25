@@ -941,6 +941,149 @@ def _verbalise_arrow(a, rel, b):
     frame = _REL_VERB.get(rel, "{a} connects to {b}")
     return frame.format(a=a, b=b)
 
+def _arrow_headline_tail(a, rel, b, src, extra, obj="",
+                         who="", domain_forms=(),
+                         relevant=()):
+    """Tail for an over-abstention arrow headline, composed
+    from the arrow's own geometry: relation type and its
+    direction, source tier (lived / asker-stated / book),
+    how many endpoints the ask itself anchors and which
+    side, whether the far end is a relevant associate, and
+    whether the unnamed extra is the object, the
+    beneficiary, or both. The old tail was one frame --
+    "; that {rel} step is where {extra} is moved first" --
+    for every cause arrow, so short headlines concentrated
+    on a single skeleton however different the evidence was.
+    Here a book cause anchored only at its outcome, a lived
+    cause anchored at both ends for a named beneficiary, a
+    prerequisite and a blocker are different constructions,
+    and the extra the anchor gate needs is always named."""
+    extra = [w for w in extra or [] if w]
+    extra_phrase = " and ".join(extra)
+    extra_kind = ("both" if len(extra) >= 2 else
+                  "beneficiary" if extra and extra[0] == who
+                  and who else
+                  "object" if extra else "none")
+    anchored = [e for e in (a, b) if e in set(domain_forms)]
+    anchor_n = len(anchored)
+    far = next((e for e in (a, b)
+                if e not in set(domain_forms)), None)
+    far_relevant = bool(far and far in set(relevant))
+    tier = ("lived" if src == "relation" else
+            "asker-stated" if src == "request-relation"
+            else "book" if src and "book" in str(src)
+            else "read")
+    if rel in ("requires",):
+        if extra:
+            return (f"; {extra_phrase} "
+                    f"{_agree(extra_phrase, 'waits', 'wait')} "
+                    f"on {b} first"
+                    + (f", the {tier} prerequisite beside "
+                       f"{anchored[0]}" if anchor_n == 1
+                       else f" before {a} is judged"))
+        return (f", with {b} secured before {a} "
+                f"is judged ({tier})")
+    if rel == "blocked-by":
+        if extra:
+            return (f"; clearing {b} off {a} is what "
+                    f"frees {extra_phrase}")
+        return f", so {b} is cleared before {a} moves"
+    if rel == "prevents":
+        if extra:
+            return (f"; {extra_phrase} "
+                    f"{_agree(extra_phrase, 'stays', 'stay')} "
+                    f"guarded only "
+                    f"while {a} holds against {b}")
+        return f", a guard read from {tier} evidence" \
+            if tier != "lived" else \
+            f", a guard lived beside {a}"
+    if rel in ("solves", "intervention"):
+        if extra:
+            return (f"; {extra_phrase} changing "
+                    f"{_agree(extra_phrase, 'is', 'are')} how "
+                    f"{b} moving shows"
+                    + (f", {far} being the unanchored end"
+                       if far and not far_relevant else ""))
+        return f", checked by whether {b} changes"
+    if rel in ("used-for", "capable"):
+        if extra:
+            return (f"; {extra_phrase} "
+                    f"{_agree(extra_phrase, 'is', 'are')} "
+                    f"where {a} "
+                    f"gets used, {tier} evidence beside "
+                    f"{anchored[0] if anchored else b}")
+        return f", {tier} evidence beside {a}"
+    # cause / causes: subdivide by tier, anchor count/side,
+    # extra kind and far-end relevance -- the geometry that
+    # decides how much of this arrow the ask itself holds
+    if extra_kind == "both":
+        return (f"; {extra_phrase} are read after {b} "
+                f"moves, {tier} arrow"
+                + (f" anchored at {anchored[0]} alone"
+                   if anchor_n == 1 else
+                   " with both ends in the ask"))
+    if extra_kind == "beneficiary":
+        if tier == "book" and anchor_n <= 1:
+            return (f" -- read for {extra_phrase}, not "
+                    f"lived: only "
+                    f"{anchored[0] if anchored else a} "
+                    f"is named in the ask")
+        if anchor_n >= 2:
+            return (f", so {extra_phrase} "
+                    f"{_agree(extra_phrase, 'sees', 'see')} "
+                    f"it at {b}, "
+                    f"both ends named in the ask")
+        return (f"; {extra_phrase} "
+                    f"{_agree(extra_phrase, 'is', 'are')} "
+                    f"where the {tier} "
+                f"step from {a} is checked")
+    if extra_kind == "object":
+        if far_relevant:
+            if extra_kind == "beneficiary":
+                return (f"; {extra_phrase} already "
+                        f"{_agree(extra_phrase, 'has', 'have')} "
+                        f"{far} lit beside them; {b} moving "
+                        f"is the sign")
+            if tier == "book":
+                return (f"; {far} lit beside {extra_phrase} "
+                        f"is read evidence, so {b} is "
+                        f"watched before {a}")
+            if anchor_n >= 2:
+                return (f"; with {a} and {b} in the ask "
+                        f"and {far} lit beside "
+                        f"{extra_phrase}, the check sits "
+                        f"at {b}")
+            if tier == "lived" and far == b:
+                return (f"; {far} lit beside {extra_phrase} "
+                        f"on a lived step, so {b} is "
+                        f"read first")
+            if tier == "lived":
+                return (f"; the lever {far} is lit beside "
+                        f"{extra_phrase} lived, so {a} is "
+                        f"moved before {b} is judged")
+            return (f"; {far} is already lit beside "
+                    f"{extra_phrase}, so {b} is watched "
+                    f"first")
+        if tier == "lived":
+            return (f", lived beside {a}: {extra_phrase} "
+                    f"{_agree(extra_phrase, 'is', 'are')} "
+                    f"read once {b} moves")
+        if anchor_n >= 2:
+            return (f"; with {a} and {b} both in the ask, "
+                    f"{extra_phrase} carries the check")
+        return (f" -- {tier} arrow anchored at "
+                f"{anchored[0] if anchored else a}; "
+                f"{extra_phrase} "
+                f"{_agree(extra_phrase, 'is', 'are')} "
+                f"where it would show")
+    if tier == "book" and anchor_n <= 1:
+        return (f" -- book arrow, anchored only at "
+                f"{anchored[0] if anchored else a}")
+    if anchor_n >= 2:
+        return f", checked at {b} with both ends in the ask"
+    return f", {tier} step beside {anchored[0] if anchored else a}"
+
+
 def _arrow_tail(a, style, obj="", who=""):
     """Supporting-arrow clause composed from the arrow's own
     endpoints, relation direction, and where the task
@@ -4467,20 +4610,567 @@ _PERSP_GENERIC = (
     "structural-prior", "payer clauses", "reaches people",
     "while ", "missing desire arrow")
 
+def _repair_core_seats(kept, persp, clauses, memories,
+                       evidence, negated, task, words, root,
+                       associations):
+    """Seat the three core perspectives from this task's own
+    material, even when that material is thin.
+
+    The filter above drops a seat whose wants/fears are frame
+    filler; dropping it entirely left bench tasks with no
+    beneficiary (book-arrow-only material) or no core seat at
+    all (a low-confidence ask whose walls are stated in the
+    task text itself). A seat is therefore composed here from
+    the geometry that actually exists for this task: its own
+    clauses, the stated walls and their kinds, payer/operator
+    and negative words the ask names, the lit clauses and
+    counter-evidence, and the associate slate. Which fact
+    leads wants/fears/objection follows that geometry -- a
+    wall stack, a single wall, a negative ask word, a quoted
+    clause and a bare domain are different constructions, and
+    an unlit side is named as unlit beside the specific words
+    that failed to light it, never as a generic frame.
+    Evidence words are drawn only from material the published
+    inner_state holds (task, root, associates, memories, the
+    emitted cases/book facts, counter-evidence), and the
+    sceptic's objection names at least one of them."""
+    import re as _re_r
+    root = root or {}
+    task = str(task or root.get("goal") or "")
+    words = [str(w).lower() for w in words or () if w]
+    neg_stems = {_neg_stem(str(t).lower()) for t in negated or ()}
+
+    def toks(text):
+        return _re_r.findall(r"[a-z]+", str(text or "").lower())
+
+    def clean_word(w):
+        return _neg_stem(w) not in neg_stems and len(w) > 2
+
+    domain = [w for w in deep_mind._domain_words(
+        words, root, limit=6) if clean_word(w)]
+    if not domain:
+        domain = [w for w in dict.fromkeys(toks(task))
+                  if clean_word(w)][:4]
+    who = str(root.get("beneficiary") or "").lower() \
+        or deep_mind._beneficiary(words)
+    obj = str(root.get("object") or "").lower()
+    if obj and not clean_word(obj):
+        obj = ""
+    action = str(root.get("action") or "").lower()
+    walls = [] if root.get("constraints_inferred") else [
+        str(c) for c in root.get("constraints") or []
+        if c and not str(c).startswith("none stated")]
+    wall_kinds = [deep_mind.constraint_kind(w) for w in walls]
+    assoc = [str(a.get("word") or "").lower()
+             for a in associations or []
+             if a.get("word") and clean_word(
+                 str(a.get("word")).lower())]
+    counter = [str(c.get("text") or "")
+               for c in persp.get("counter_evidence") or []
+               if c.get("text")
+               and not _positive_mention(c.get("text"), negated)]
+    hard_neg = {"lost", "failed", "fail", "fear", "scared",
+                "empty", "waiting", "debt", "broke", "pain",
+                "hurt", "damage", "refused", "rejected",
+                "ignored", "stale", "broken", "stuck",
+                "blocked", "quit", "stopped", "waste",
+                "wasted", "stress", "lonely", "boredom"}
+    neg_clauses = [c for c in clauses
+                   if hard_neg & set(toks(c))]
+    pos_clauses = [c for c in clauses if c not in neg_clauses]
+    payer_set = {"pay", "pays", "paid", "price", "prices",
+                 "cost", "costs", "rent", "budget", "fee",
+                 "fees", "salary", "wage", "wages", "money",
+                 "earn", "earning", "income", "spend",
+                 "spending", "cheap", "expensive", "afford",
+                 "effort"}
+    payer_words = []
+    for w in toks(task) + assoc + [t for c in clauses
+                                   for t in toks(c)]:
+        if w in payer_set and w not in payer_words \
+                and clean_word(w):
+            payer_words.append(w)
+    operator = next(
+        (w for w in toks(task) + assoc
+         + [t for c in clauses for t in toks(c)]
+         if w in deep_mind._OPERATOR_WORDS
+         and w.rstrip("s") != who.rstrip("s")), None)
+    neg_task = [w for w in dict.fromkeys(toks(task))
+                if w in hard_neg and clean_word(w)]
+    # the ask's own clause naming the object/beneficiary,
+    # quoted only when it carries no forbidden means
+    ask_parts = [p.strip() for p in
+                 _re_r.split(r"[,;]", task) if p.strip()]
+    ask = next((p for p in ask_parts
+                if (obj and obj in toks(p))
+                or who.rstrip("s") in
+                [t.rstrip("s") for t in toks(p)]),
+               ask_parts[0] if ask_parts else task)
+    if neg_stems & {_neg_stem(t) for t in toks(ask)}:
+        ask = ""
+    ask_short = ask[:70].rstrip()
+    dom = ", ".join(domain[:3]) or "the ask"
+    anchor = obj or (domain[0] if domain else "the work")
+    n_clauses = len(clauses)
+    clauses_phrase = (f"{n_clauses} clause"
+                      + ("" if n_clauses == 1 else "s")
+                      + " lit")
+    # lit pool: only material the published inner_state holds
+    lit = set(toks(task)) | set(assoc) | set(domain)
+    for text in [str(root.get(k) or "") for k in
+                 ("goal", "object", "beneficiary", "action",
+                  "hidden_assumption",
+                  "real_need_underneath")] \
+            + walls + counter \
+            + [str(m.get("gist") or "") for m in memories or []] \
+            + [str(c.get("text") or "")
+               for c in ((evidence or {}).get("cases")
+                         or [])[:3]] \
+            + [str(b.get("fact") or "")
+               for b in ((evidence or {}).get("book_facts")
+                         or [])[:5]]:
+        lit |= set(toks(text))
+    lit |= {who, who.rstrip("s"), anchor}
+    stop = {"the", "a", "an", "and", "or", "but", "when",
+            "with", "without", "for", "from", "into", "that",
+            "this", "then", "than", "more", "most", "very",
+            "how", "what", "why", "who", "can", "could",
+            "should", "would", "will", "are", "was", "were",
+            "has", "have", "had", "not", "its", "it", "is",
+            "are", "beside", "among", "inside", "before",
+            "after", "first", "none", "only", "already",
+            "still", "named", "names", "stated", "ask",
+            "clause", "clauses", "lit", "side", "gain",
+            "gains", "gaining", "reach", "reaches", "moving",
+            "moves", "binds", "binding", "wall", "walls",
+            "runner", "runs", "spent", "spend", "tested",
+            "asserted", "evidence", "result", "measured",
+            "cause", "causes", "relation", "arrow", "link",
+            "word", "words", "associate", "associates",
+            "payer", "opposite", "like", "low",
+            "claimed", "check", "one", "two", "no", "own"}
+
+    def evidence_for(*texts, prefer=()):
+        cands = []
+        for text in texts:
+            for w in toks(text):
+                if w in lit and w not in stop \
+                        and clean_word(w) and w not in cands:
+                    cands.append(w)
+        ranked = sorted(cands, key=lambda w: (
+            0 if w in prefer else 1 if w in domain
+            else 2 if w in payer_words or w in neg_task
+            else 3, cands.index(w)))
+        out = ranked[:4]
+        if not out:
+            out = [w for w in domain + [anchor, who]
+                   if w in lit][:2] or [anchor]
+        return out
+
+    def is_frame(text):
+        low = str(text or "").lower()
+        return (not low.strip()
+                or any(g in low for g in _PERSP_GENERIC)
+                or "no cost clause among" in low
+                or "cost side for" in low
+                or "pass over" in low
+                or "a check on" in low
+                or "is already in the lit material" in low
+                or "in that clause is what" in low
+                or "that clause, not the want clause" in low
+                or "-->" in low)
+
+    def wall_phrase():
+        named = " + ".join(f"'{w}'" for w in walls[:2])
+        if len(walls) > 2:
+            named += f" + {len(walls) - 2} more wall" \
+                + ("s" if len(walls) > 3 else "")
+        return named
+
+    def compose(kind, existing=None):
+        existing = existing or {}
+        keep_wants = existing.get("wants") \
+            if not is_frame(existing.get("wants")) \
+            and not _positive_mention(
+                existing.get("wants"), negated) else ""
+        keep_fears = existing.get("fears") \
+            if not is_frame(existing.get("fears")) \
+            and not _positive_mention(
+                existing.get("fears"), negated) else ""
+        if kind == "beneficiary":
+            role = f"beneficiary: {who}"
+            named = next((c for c in pos_clauses
+                          if "-->" not in c
+                          and (who.rstrip("s") in
+                          [t.rstrip("s") for t in toks(c)]
+                          or (obj and obj in toks(c)))), None)
+            if keep_wants:
+                wants = keep_wants
+            elif named:
+                wants = named[:95]
+            elif len(walls) >= 2:
+                wants = (f"{who} gain only inside "
+                         f"{wall_phrase()}"
+                         + (f"; ask: '{ask_short}'"
+                            if ask_short else
+                            f" beside {dom}"))
+            elif walls:
+                wants = (f"'{walls[0]}' ({wall_kinds[0]}) "
+                         f"bounds what {anchor} can do for "
+                         f"{who}"
+                         + (f"; ask: '{ask_short}'"
+                            if ask_short else ""))
+            elif neg_task:
+                wants = (f"'{neg_task[0]}' in the ask is "
+                         f"what {who} need moved beside "
+                         f"{dom}"
+                         + (f" ({clauses_phrase})"
+                            if n_clauses else
+                            "; no clause lit"))
+            elif n_clauses >= 2:
+                wants = (f"{n_clauses} clauses lit beside "
+                         f"{dom}, none naming {who} gaining"
+                         + (f"; ask: '{ask_short}'"
+                            if ask_short else ""))
+            elif n_clauses == 1:
+                wants = (f"one clause lit beside {dom} "
+                         f"('{clauses[0][:55]}'), and it "
+                         f"names no gain for {who}")
+            else:
+                wants = (f"no clause lit beside {dom}; the "
+                         f"ask alone names {who}"
+                         + (f": '{ask_short}'"
+                            if ask_short else ""))
+            if keep_fears:
+                fears = keep_fears
+            elif neg_clauses:
+                fears = neg_clauses[0][:95]
+            elif len(walls) >= 2:
+                fears = (f"{wall_phrase()} stack beside "
+                         f"{anchor}: {who} feel whichever "
+                         f"binds first")
+            elif walls:
+                fears = (f"'{walls[0]}' binds before "
+                         f"{anchor} reaches {who} "
+                         f"({wall_kinds[0]} wall, "
+                         f"{clauses_phrase})")
+            elif neg_task:
+                fears = (f"'{neg_task[0]}' stays unresolved "
+                         f"for {who} beside {dom}"
+                         + (f", {len(assoc)} associates lit"
+                            if assoc else ""))
+            elif n_clauses:
+                fears = (f"{n_clauses} clauses beside {dom} "
+                         f"name no cost to {who}, and the "
+                         f"ask states no wall")
+            else:
+                fears = (f"nothing lit beside {dom} names "
+                         f"what {who} lose, and the ask "
+                         f"states no wall")
+            if walls:
+                objection = (
+                    f"which gives first beside {anchor}, "
+                    f"{wall_phrase()} or {who} gaining?")
+            elif neg_task:
+                objection = (
+                    f"what moves '{neg_task[0]}' for {who} "
+                    f"beside {domain[0] if domain else anchor}?")
+            elif neg_clauses:
+                objection = (
+                    f"'{neg_clauses[0][:60]}' -- what stops "
+                    f"{who} meeting that beside {anchor} "
+                    f"again?")
+            else:
+                objection = (
+                    f"what would {who} refuse beside "
+                    f"{domain[0] if domain else anchor}, "
+                    f"with {clauses_phrase}?")
+        elif kind == "operator":
+            role = ("operator/payer: " + operator
+                    if operator else "operator/payer")
+            payer_clause = next(
+                (c for c in pos_clauses
+                 if "-->" not in c
+                 and payer_set & set(toks(c))), None)
+            if keep_wants:
+                wants = keep_wants
+            elif payer_clause:
+                wants = payer_clause[:95]
+            elif operator and payer_words:
+                wants = (f"{operator} carries "
+                         f"{', '.join(payer_words[:3])} "
+                         f"beside {dom} "
+                         f"({clauses_phrase})")
+            elif payer_words and walls:
+                wants = (f"{', '.join(payer_words[:3])} are "
+                         f"stated and the runner is not; "
+                         f"{wall_phrase()} bound {anchor}")
+            elif payer_words:
+                wants = (f"{', '.join(payer_words[:3])} "
+                         f"named in the ask beside {dom}, "
+                         f"the runner not named "
+                         f"({clauses_phrase})")
+            elif operator:
+                wants = (f"{operator} runs {anchor} beside "
+                         f"{dom}; no payer word in the ask, "
+                         f"{clauses_phrase}")
+            elif assoc:
+                wants = (f"no payer word beside "
+                         f"{', '.join(domain[:2])}; "
+                         f"associates {', '.join(assoc[:2])} "
+                         f"name no runner for {anchor}")
+            else:
+                wants = (f"no payer word and no associate "
+                         f"beside {dom} names who runs "
+                         f"{anchor}")
+            if keep_fears:
+                fears = keep_fears
+            elif len(walls) >= 2:
+                fears = (f"{wall_phrase()} together: the "
+                         f"runner pays whichever binds first "
+                         f"beside {anchor}")
+            elif walls:
+                fears = (f"'{walls[0]}' ({wall_kinds[0]}) "
+                         f"consumed by {anchor} before "
+                         f"{who} gain, {clauses_phrase}")
+            elif payer_words:
+                fears = (f"{', '.join(payer_words[:3])} "
+                         f"beside {dom} with no wall stated: "
+                         f"the bound is discovered, not set")
+            elif neg_clauses:
+                fears = neg_clauses[0][:95]
+            else:
+                fears = (f"{clauses_phrase} beside {dom}, "
+                         f"none naming a cost, and the ask "
+                         f"states no wall for the runner")
+            if walls:
+                objection = (
+                    f"{wall_phrase()} bound {anchor}: set "
+                    f"in advance beside "
+                    f"{domain[0] if domain else anchor}, "
+                    f"or found by spending?")
+            elif payer_words:
+                objection = (
+                    f"which of {', '.join(payer_words[:3])} "
+                    f"binds the runner first beside "
+                    f"{domain[0] if domain else anchor}?")
+            elif len(domain) >= 2:
+                _pair = []
+                for w in domain + [anchor] + assoc:
+                    if w not in _pair:
+                        _pair.append(w)
+                    if len(_pair) == 3:
+                        break
+                objection = (
+                    f"what is spent first beside "
+                    f"{_pair[0]}, on {_pair[1]} or on "
+                    f"{_pair[2]}?")
+            else:
+                objection = (
+                    f"what is spent first on {anchor}, "
+                    f"with {clauses_phrase}?")
+        else:  # sceptic
+            role = "sceptic"
+            book = next((c for c in clauses if "--" in c),
+                        None)
+            if counter:
+                src_kind, src = "counter", counter[0]
+            elif neg_clauses:
+                src_kind, src = "negative", neg_clauses[0]
+            elif walls and neg_task:
+                src_kind, src = "wall-neg", walls[0]
+            elif walls:
+                src_kind, src = "wall", walls[0]
+            elif neg_task:
+                src_kind, src = "negative-ask", neg_task[0]
+            elif book:
+                src_kind, src = "book", book
+            else:
+                src_kind, src = "thin", ""
+            if keep_wants:
+                wants = keep_wants
+            elif src_kind == "counter":
+                wants = (f"a result answering "
+                         f"'{src[:60]}' beside "
+                         f"{domain[0] if domain else anchor}")
+            elif src_kind in ("wall", "wall-neg"):
+                wants = (f"{anchor} moving inside "
+                         f"{wall_phrase()} on a measured "
+                         f"result beside {dom}")
+            elif src_kind in ("negative", "negative-ask"):
+                _negw = neg_task[0] if neg_task else next(
+                    (t for t in toks(src) if t in hard_neg),
+                    anchor)
+                wants = (f"'{_negw}' measured beside {dom} "
+                         f"before {anchor} is claimed")
+            elif src_kind == "book":
+                wants = (f"the arrow '{src[:55]}' lived "
+                         f"beside {dom}, not only read")
+            elif assoc:
+                wants = (f"one clause beside {dom} that "
+                         f"could fail; associates "
+                         f"{', '.join(assoc[:3])} assert, "
+                         f"not test")
+            else:
+                wants = (f"one clause beside {dom} that "
+                         f"could fail ({n_clauses} lit)")
+            if keep_fears and src_kind in ("counter",
+                                           "negative"):
+                fears = keep_fears
+            elif src_kind in ("counter", "negative", "book"):
+                fears = src[:95]
+            elif src_kind in ("wall", "wall-neg"):
+                fears = (f"{wall_phrase()} stated in the "
+                         f"ask beside {anchor}"
+                         + (f", with '{neg_task[0]}' named"
+                            if neg_task else "")
+                         + f" ({clauses_phrase})")
+            elif src_kind == "negative-ask":
+                fears = (f"'{src}' named in the ask beside "
+                         f"{dom}, {clauses_phrase}")
+            else:
+                fears = (f"{n_clauses} clauses beside {dom}, "
+                         f"no counter clause and no wall "
+                         f"stated")
+            ev_hint = evidence_for(
+                src, wall_phrase(), dom,
+                prefer=set(toks(wall_phrase()))
+                | set(payer_words) | set(neg_task))
+            ev0 = ev_hint[0] if ev_hint else anchor
+            if src_kind == "counter":
+                objection = (f"'{src[:70]}' -- {ev0} already "
+                             f"argues back beside "
+                             f"{domain[0] if domain else anchor}")
+            elif src_kind == "negative":
+                objection = (f"'{src[:70]}' -- {ev0} is in "
+                             f"the lit clause, not answered "
+                             f"beside {anchor}")
+            elif src_kind in ("wall", "wall-neg"):
+                objection = (f"{wall_phrase()} is stated; "
+                             f"what moves {anchor} inside "
+                             f"it without breaking {ev0}?")
+            elif src_kind == "negative-ask":
+                objection = (f"'{src}' is named in the ask; "
+                             f"what beside {ev0} shows it "
+                             f"moving?")
+            elif src_kind == "book":
+                objection = (f"'{src[:60]}' is read, not "
+                             f"lived; what beside {ev0} "
+                             f"tests it?")
+            else:
+                objection = (f"{n_clauses} clauses beside "
+                             f"{dom} and no counter clause: "
+                             f"{ev0} is asserted, not tested")
+        def _clip95(text):
+            text = str(text)
+            return text if len(text) <= 95 else \
+                text[:95].rsplit(" ", 1)[0].rstrip(" ,;")
+        seat = {"role": role,
+                "wants": _clip95(wants),
+                "fears": _clip95(fears),
+                "evidence_words": evidence_for(
+                    objection, wants, fears,
+                    prefer=set(domain) | set(payer_words)
+                    | set(neg_task)),
+                "objection": (str(objection)
+                              if len(str(objection)) <= 120
+                              else str(objection)[:120]
+                              .rsplit(" ", 1)[0]
+                              .rstrip(" ,;") + "?")}
+        if kind == "sceptic":
+            # objection must name an evidence word, and every
+            # evidence word must be lit material
+            named = [w for w in seat["evidence_words"]
+                     if _re_r.search(
+                         r"\b" + _re_r.escape(w) + r"s?\b",
+                         seat["objection"].lower())]
+            if not named:
+                word = next((w for w in toks(seat["objection"])
+                             if w in lit and w not in stop
+                             and clean_word(w)), anchor)
+                seat["evidence_words"] = [word] + [
+                    w for w in seat["evidence_words"]
+                    if w != word][:3]
+        return seat
+
+    core = {}
+    others = []
+    for seat in kept:
+        role = str(seat.get("role") or "")
+        if role.startswith("beneficiary"):
+            core.setdefault("beneficiary", seat)
+        elif role.startswith("operator/payer"):
+            core.setdefault("operator", seat)
+        elif role == "sceptic":
+            core.setdefault("sceptic", seat)
+        else:
+            others.append(seat)
+    repaired = []
+    for kind in ("beneficiary", "operator", "sceptic"):
+        existing = core.get(kind)
+        if existing is None:
+            repaired.append(compose(kind))
+            continue
+        seat = dict(existing)
+        needs = (
+            is_frame(seat.get("wants"))
+            or is_frame(seat.get("fears"))
+            or is_frame(seat.get("objection"))
+            or not seat.get("evidence_words")
+            or not set(seat.get("evidence_words") or [])
+            <= lit | {w + "s" for w in lit}
+            or _positive_mention(seat.get("wants"), negated)
+            or (kind == "sceptic" and not any(
+                _re_r.search(r"\b" + _re_r.escape(str(w))
+                             + r"s?\b",
+                             str(seat.get("objection") or "")
+                             .lower())
+                for w in seat.get("evidence_words") or [])))
+        if needs:
+            fresh = compose(kind, seat)
+            # a quoted clause wants/fears that already argues
+            # from lit material stays; only frame fields and
+            # unlit evidence are replaced
+            for field in ("wants", "fears", "objection",
+                          "evidence_words"):
+                if field == "evidence_words" or is_frame(
+                        seat.get(field)) or not seat.get(field):
+                    seat[field] = fresh[field]
+            if kind == "sceptic" and is_frame(
+                    existing.get("objection")):
+                seat["objection"] = fresh["objection"]
+            if kind == "sceptic":
+                # evidence and objection must agree after any
+                # field-wise replacement
+                named = [w for w in seat["evidence_words"]
+                         if _re_r.search(
+                             r"\b" + _re_r.escape(str(w))
+                             + r"s?\b",
+                             str(seat.get("objection") or "")
+                             .lower())]
+                if not named:
+                    seat["objection"] = fresh["objection"]
+                    seat["evidence_words"] = \
+                        fresh["evidence_words"]
+        repaired.append(seat)
+    return repaired + others
+
+
 def _grounded_perspectives(persp, memories, evidence, status,
-                           negated=()):
-    """Seats argue from this task's evidence or they do not
-    sit. deep_mind always seats beneficiary/operator/sceptic,
-    filling unlit seats with frames naming the domain words
-    ("operator unnamed... payer side unlit", "4 clauses, none
-    negative") -- the same seats on every task, contaminated
-    by whatever the slate padded. Keep a seat only when its
-    wants/fears quote a clause this task lit (memory/case/
-    book), a named operator under a stated wall, a failure
-    marker, or a known person's lit episode. A kept seat
-    whose fears are frame filler gets the strongest unused
-    lit clause instead; with no such clause the seat drops.
-    Under low_confidence only clause-quoted seats remain."""
+                           negated=(), task="", words=(),
+                           root=None, associations=()):
+    """Seats argue from this task's own material. deep_mind
+    always seats beneficiary/operator/sceptic, filling unlit
+    seats with frames naming the domain words ("operator
+    unnamed... payer side unlit", "4 clauses, none negative")
+    -- the same seats on every task. The filter below keeps
+    clause-quoted seats as they are; _repair_core_seats then
+    composes any missing or frame-filled core seat from the
+    task's own clauses, stated walls, payer/negative words
+    and lit evidence, so all three core seats sit even when
+    the material is thin or the task abstains, with the unlit
+    side named honestly beside the words that failed to
+    light it. A known person sits only on a lit episode."""
     import re as _re_g
     clauses = []
     for m in memories or []:
@@ -4651,10 +5341,29 @@ def _grounded_perspectives(persp, memories, evidence, status,
                     f"the lit material")
         _used_wants.append(seat.get("wants") or "")
         kept.append(seat)
+    # core seats the filter dropped, or kept with frame
+    # fields, are composed from the task's own material --
+    # thin evidence names its own thinness beside the exact
+    # walls/clauses/words involved instead of vanishing
+    _had_sceptic = any(s.get("role") == "sceptic"
+                       for s in kept)
+    kept = _repair_core_seats(
+        kept, persp, clauses, memories, evidence, negated,
+        task, words, root, associations)
     out = dict(persp)
     out["perspectives"] = kept
     if not any(s.get("role") == "sceptic" for s in kept):
         out["sceptic_warning"] = None
+    elif not _had_sceptic and not out.get("sceptic_warning"):
+        # a sceptic composed here from the task's own walls/
+        # counter material has not been answered by the plan
+        # material deep_mind judged; an existing sceptic with
+        # no warning was addressed or already surfaced
+        sceptic = next(s for s in kept
+                       if s.get("role") == "sceptic")
+        out["sceptic_warning"] = (
+            "sceptic objection unaddressed: "
+            + str(sceptic.get("objection") or "")[:125])
     return out
 
 def _idea_anchor_gate(text, task, words, root):
@@ -6385,10 +7094,10 @@ def think_task_fast(mind, agent, task, gateway=None):
                 _who=root.get("beneficiary") or ""
                 _extra=[w for w in (_obj,_who)
                         if w and w not in _txt.lower()]
-                if _extra:
-                    _txt+=("; that "+_rel+" step is where "
-                           +", ".join(_extra)
-                           +" is moved first")
+                _txt+=_arrow_headline_tail(
+                    _a,_rel,_b,_src,_extra,obj=_obj,
+                    who=_who,domain_forms=_domain_forms,
+                    relevant=_relevant)
                 _ok,_miss=_idea_anchor_gate(_txt,task,words,root)
                 if _ok:
                     _new_idea=_txt[:1].upper()+_txt[1:]
@@ -6501,7 +7210,9 @@ def think_task_fast(mind, agent, task, gateway=None):
         _persp,
         [m for m in memories
          if not _positive_mention(m.get("gist"),_negated)],
-        _persp_evidence,status,_negated)
+        _persp_evidence,status,_negated,
+        task=task,words=words,root=root,
+        associations=associations)
     if _persp.get("sceptic_warning") and not any(
             "sceptic objection" in w for w in warns):
         warns=warns+[_persp["sceptic_warning"]]

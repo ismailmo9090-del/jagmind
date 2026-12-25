@@ -2766,20 +2766,109 @@ class Generator:
                 _e = {}
             wgt = _e.get("weight") or 0
             lived = bool(_e.get("lived"))
+            # compose from the scene geometry, ranked by how
+            # far each dimension sits from neutral: degree
+            # asymmetry, field crossing, scan skew, shared
+            # neighbours, weight/lived band. The strongest
+            # dimension is the core clause, the next is the
+            # tail -- a firm lived crossing between a hub and
+            # a leaf after a wide scan shares no skeleton
+            # with a thin read step inside one field after a
+            # thin scan, though both are "a direct step".
+            da = degrees.get(a) or 0
+            db = degrees.get(b) or 0
+            hub, leaf = (a, b) if da >= db else (b, a)
+            d_hub, d_leaf = max(da, db), min(da, db)
+            scanned = (na or 0) + (nb or 0)
+            dims = []
+            if d_hub >= 8 and d_hub >= 2.5 * max(1, d_leaf):
+                dims.append((0.9, "degree"))
+            if fa != fb:
+                dims.append((0.72, "field"))
+            if na is not None and nb is not None \
+                    and abs(na - nb) >= 4:
+                dims.append((0.8, "scan"))
+            if len(common) >= 2:
+                dims.append((0.76, "common"))
+            elif len(common) == 1:
+                dims.append((0.6, "common"))
             if wgt < 0.2:
-                tail = "and even that step barely registers"
+                dims.append((0.85, "weight"))
             elif wgt >= 1.4:
-                tail = ("firm, yet nothing around it grounds "
-                        "the claim")
-            elif lived:
-                tail = "but nothing around it grounds the claim"
+                dims.append((0.68, "weight"))
+            elif not lived:
+                dims.append((0.58, "weight"))
+            dims.sort(key=lambda d: -d[0])
+            lead = dims[0][1] if dims else "balanced"
+            kind = "lived" if lived else "read-only"
+            if lead == "degree":
+                core = (f"{hub} {agree(hub, 'carries')} "
+                        f"{d_hub} neighbours, yet the step "
+                        f"to {leaf} registers {wgt:.2f} "
+                        f"({kind})")
+            elif lead == "field":
+                core = (f"{a} ({fa}) {agree(a, 'reaches')} "
+                        f"{b} ({fb}) in one {kind} step "
+                        f"at {wgt:.2f}")
+            elif lead == "scan":
+                core = (f"{na} neighbours around {a} "
+                        f"against {nb} around {b}, and one "
+                        f"direct step at {wgt:.2f} ({kind})")
+            elif lead == "common":
+                core = (f"one direct {a}--{b} step at "
+                        f"{wgt:.2f} ({kind}) stands beside "
+                        f"{count_noun(len(common), 'shared neighbour')}")
+            elif lead == "weight" and wgt < 0.2:
+                core = (f"a direct {a}--{b} step inside "
+                        f"{fa} barely registers at "
+                        f"{wgt:.2f} ({kind})")
+            elif lead == "weight" and wgt >= 1.4:
+                core = (f"{a}--{b} inside {fa} is firm at "
+                        f"{wgt:.2f} ({kind})")
+            elif lead == "weight":
+                core = (f"{a}--{b} inside {fa} is read at "
+                        f"{wgt:.2f}, never lived")
             else:
-                tail = "read-only, with nothing lived around it"
+                core = (f"a direct {a}--{b} step inside "
+                        f"{fa} exists at {wgt:.2f} ({kind})")
+            tails = {
+                "degree": (f"{hub} carrying {d_hub} "
+                           f"neighbours against "
+                           f"{possessive(leaf)} {d_leaf}"),
+                "field": f"{fa} into {fb} in that one step",
+                "scan": (f"{na} scanned around {a}, "
+                         f"{nb} around {b}"),
+                "common": (f"{count_noun(len(common), 'shared neighbour')} "
+                           f"beside it"),
+                "weight": ("barely registering"
+                           if wgt < 0.2 else
+                           "firm, with no shared neighbour "
+                           "beside it" if wgt >= 1.4
+                           and not common else
+                           "nothing lived beside it"
+                           if not lived else
+                           "lived, with no shared neighbour "
+                           "beside it" if not common else
+                           "lived beside shared ground"),
+            }
+            tail = next((tails[k] for _s, k in dims[1:]
+                         if k != lead), None)
+            if tail is None:
+                if common:
+                    tail = tails["common"]
+                elif scanned >= 8:
+                    tail = (f"{scanned} neighbours scanned "
+                            f"around both ends share no "
+                            f"word")
+                elif na is not None and scanned <= 2:
+                    tail = (f"only {scanned} neighbours "
+                            f"scanned around both ends")
+                elif fa != fb:
+                    tail = tails["field"]
+                else:
+                    tail = tails["weight"]
             atoms.append((0.78 + 0.18 * abs(wgt - 0.8), 0,
-                          f"a direct {a}--{b} step exists "
-                          f"at {wgt:.2f} "
-                          f"({'lived' if lived else 'read-only'}), "
-                          f"{tail}", "search"))
+                          f"{core}, {tail}", "search"))
         elif closest and len(closest) > 2:
             geo = self._route_geometry(closest)
             wi, wst = geo["weakest"]
@@ -3605,10 +3694,57 @@ class Generator:
                             f"{w:.2f}; which side gets lived "
                             f"first")
                 if lived and w >= 1.0:
-                    return (f"the {fa}--{fb} crossing "
-                            f"{a}--{b} is lived and firm at "
-                            f"{w:.2f}; what second crossing "
-                            f"tests it")
+                    # firm lived crossing, composed from
+                    # its geometry: degree asymmetry across
+                    # the crossing, weight band (past even /
+                    # firm / saturated), shared neighbours
+                    # and how much was scanned on each side
+                    _na = search.get("neighbours_a")
+                    _nb = search.get("neighbours_b")
+                    _dx, _dy = step["dx"], step["dy"]
+                    if max(_dx, _dy) >= 8 and \
+                            max(_dx, _dy) >= 2.5 * max(
+                                1, min(_dx, _dy)):
+                        hub, leaf = ((a, b) if _dx >= _dy
+                                     else (b, a))
+                        return (
+                            f"{hub} {agree(hub, 'carries')} "
+                            f"{max(_dx, _dy)} neighbours "
+                            f"across {fa}--{fb} at "
+                            f"{w:.2f} lived; is {leaf} "
+                            f"reached or only neighboured")
+                    if w >= 2.2:
+                        return (
+                            f"{a}--{b} is saturated at "
+                            f"{w:.2f} and lived, the only "
+                            f"{fa}--{fb} crossing; what "
+                            f"besides {a} crosses into {fb}")
+                    if common:
+                        return (
+                            f"the {fa}--{fb} crossing "
+                            f"{a}--{b} is lived at {w:.2f} "
+                            f"beside "
+                            f"{count_noun(len(common), 'shared neighbour')}; "
+                            f"which of them crosses too")
+                    if _na is not None and _nb is not None \
+                            and abs(_na - _nb) >= 4:
+                        return (
+                            f"{_na} neighbours scanned "
+                            f"around {a} in {fa} against "
+                            f"{_nb} around {b} in {fb}, "
+                            f"one lived crossing at "
+                            f"{w:.2f}; where is the second")
+                    if w >= 1.4:
+                        return (
+                            f"the {fa}--{fb} crossing "
+                            f"{a}--{b} is lived and firm "
+                            f"at {w:.2f}; what second "
+                            f"crossing tests it")
+                    return (
+                        f"{a} ({fa}) meets {b} ({fb}) "
+                        f"lived at {w:.2f}, just past "
+                        f"even; what would firm that "
+                        f"crossing")
                 if max(step["dx"], step["dy"]) >= 8:
                     hub, leaf = ((a, b) if step["dx"] >= step["dy"]
                                  else (b, a))
@@ -3627,6 +3763,26 @@ class Generator:
                         f"{w:.2f} inside {fa} -- what would "
                         f"make it more than a coincidence")
             if lived:
+                _dx, _dy = step["dx"], step["dy"]
+                if max(_dx, _dy) >= 8 and \
+                        max(_dx, _dy) >= 2.5 * max(
+                            1, min(_dx, _dy)):
+                    hub, leaf = ((a, b) if _dx >= _dy
+                                 else (b, a))
+                    return (f"{hub} {agree(hub, 'carries')} "
+                            f"{max(_dx, _dy)} neighbours "
+                            f"inside {fa} and meets {leaf} "
+                            f"lived at {w:.2f}; is {leaf} "
+                            f"reached or neighboured")
+                if w >= 1.4:
+                    return (f"{a}--{b} inside {fa} is firm "
+                            f"and lived at {w:.2f}; what "
+                            f"besides {a} reaches {b}")
+                if common:
+                    return (f"{a} and {b} meet lived at "
+                            f"{w:.2f} inside {fa} beside "
+                            f"{count_noun(len(common), 'shared neighbour')}; "
+                            f"which shared step tests it")
                 return (f"{a} and {b} already meet lived at "
                         f"{w:.2f} inside {fa}; what second "
                         f"step would test that meeting")
@@ -4418,8 +4574,26 @@ class Generator:
             lead = dims[0][1] if dims else "met"
             side = "at the start" if near == a else "at the end"
             if lead == "field":
-                core = (f"{x} ({fx}) beside {near} ({fnear}) "
-                        f"at {wgt:.2f}")
+                # the crossing core carries the material's
+                # degree geometry: a leaf crossing, a hub
+                # crossing and a mid-degree crossing are
+                # different scenes, not one frame
+                if 0 < deg_x <= 2:
+                    core = (f"{x} ({fx}, "
+                            f"{count_noun(deg_x, 'neighbour')}) "
+                            f"beside {near} ({fnear}) "
+                            f"at {wgt:.2f}")
+                elif deg_x >= 8:
+                    core = (f"{x} ({fx}) beside {near} "
+                            f"({fnear}) at {wgt:.2f}, "
+                            f"{deg_x} neighbours behind {x}")
+                elif support >= 2:
+                    core = (f"{x} ({fx}, support {support}) "
+                            f"beside {near} ({fnear}) "
+                            f"at {wgt:.2f}")
+                else:
+                    core = (f"{x} ({fx}) beside {near} "
+                            f"({fnear}) at {wgt:.2f}")
             elif lead == "nearzero":
                 core = (f"{x} barely touches {near} "
                         f"at only {wgt:.2f}")
@@ -4444,8 +4618,20 @@ class Generator:
                 core = (f"{x}, a hub of {deg_x}, beside {near} "
                         f"at {wgt:.2f}")
             elif lead == "leaf":
-                core = (f"{x} (nearly a leaf) beside {near} "
-                        f"at {wgt:.2f}")
+                if support >= 1:
+                    core = (f"{x}, "
+                            f"{count_noun(deg_x, 'neighbour')} "
+                            f"and support {support}, beside "
+                            f"{near} at {wgt:.2f}")
+                elif visits >= 1:
+                    core = (f"{x} beside {near} at "
+                            f"{wgt:.2f}, "
+                            f"{count_noun(visits, 'visit')} "
+                            f"behind a leaf of {deg_x}")
+                else:
+                    core = (f"{x} (nearly a leaf, "
+                            f"{count_noun(deg_x, 'neighbour')}) "
+                            f"beside {near} at {wgt:.2f}")
             elif lead == "fatigue":
                 core = (f"{x} returns beside {near} "
                         f"at {wgt:.2f}")
@@ -4477,7 +4663,20 @@ class Generator:
                 elif dim == "hub":
                     quals.append(f"{deg_x} neighbours")
                 elif dim == "leaf":
-                    quals.append("nearly a leaf")
+                    # exact degree, and whether visits or
+                    # support stand behind the leaf
+                    if support >= 1:
+                        quals.append(
+                            f"{count_noun(deg_x, 'neighbour')}, "
+                            f"support {support}")
+                    elif visits >= 1:
+                        quals.append(
+                            f"leaf of {deg_x}, "
+                            f"{count_noun(visits, 'visit')}")
+                    else:
+                        quals.append(
+                            f"{count_noun(deg_x, 'neighbour')} "
+                            f"only")
                 elif dim == "fatigue":
                     quals.append(f"returning {fat_x} times")
                 elif dim in ("firm", "saturated", "past-even"):
@@ -4491,7 +4690,24 @@ class Generator:
                 # free; a bare met-core always states it
                 if lead in ("met", "field", "novel", "unvisited") \
                         or len(quals) < 2:
-                    quals.append("lived")
+                    # lived mix in its own terms: support
+                    # count, visit count, or a single lived
+                    # step with neither behind it
+                    if support >= 2:
+                        quals.append(
+                            f"lived with support {support}")
+                    elif visits >= 3:
+                        quals.append(
+                            f"lived through "
+                            f"{count_noun(visits, 'visit')}")
+                    elif support == 1:
+                        quals.append("lived once")
+                    elif visits >= 1:
+                        quals.append(
+                            f"lived, "
+                            f"{count_noun(visits, 'visit')}")
+                    else:
+                        quals.append("lived")
             if near == b and len(chain) > 2:
                 quals.append(side)
             attach_core = core + (", " + ", ".join(quals[:2])
@@ -4511,19 +4727,92 @@ class Generator:
                 deg = deg_x or None
                 ffar = (self.store.node(far) or {}).get(
                     "field", "general")
-                if ffar != fx and deg and deg >= 8:
+                try:
+                    deg_far = (self.store.degrees([far])
+                               or {}).get(far) or 0
+                except Exception:
+                    deg_far = 0
+                # absence composed from its geometry: the
+                # material's degree band, the far end's
+                # degree, shared neighbours between the
+                # endpoints, and how firmly/lived the near
+                # step holds -- a leaf beside a firm lived
+                # step and a hub after a wide shared scan
+                # are different absences
+                if x == far:
+                    attach = (f"the chain returns to {x} "
+                              f"itself, "
+                              f"{count_noun(deg or 0, 'neighbour')} "
+                              f"and no second step to {near}")
+                    sal2 = 0.8
+                elif ffar != fx and deg and deg >= 8:
                     attach = (f"{x} ({fx}) {agree(x, 'has')} {deg} neighbours "
                               f"and {far} ({ffar}) is none "
-                              f"of them")
+                              f"of them"
+                              + (f", beside "
+                                 f"{count_noun(len(common), 'shared neighbour')}"
+                                 if common else ""))
                     sal2 = 0.86
+                elif ffar != fx and deg and deg <= 2:
+                    attach = (f"{x} ({fx}) is a leaf of "
+                              f"{deg} beside {near}; no step "
+                              f"crosses to {far} ({ffar})")
+                    sal2 = 0.8
+                elif ffar != fx and wgt >= 1.0:
+                    attach = (f"{x} holds {near} at "
+                              f"{wgt:.2f} in {fx}, yet no "
+                              f"step crosses to {far} "
+                              f"({ffar})")
+                    sal2 = 0.8
                 elif ffar != fx:
                     attach = (f"{far} ({ffar}) has no step "
-                              f"to {x} ({fx})")
+                              f"to {x} ({fx})"
+                              + (f", read beside {near} at "
+                                 f"{wgt:.2f}" if not lived
+                                 else f", lived beside {near} "
+                                      f"at {wgt:.2f}"))
                     sal2 = 0.8
                 elif deg and deg >= 8:
                     attach = (f"{x} {agree(x, 'has')} {deg} neighbours "
-                              f"and {far} {agree(far, 'is')} none of them")
+                              f"and {far} {agree(far, 'is')} none of them"
+                              + (f", though "
+                                 f"{count_noun(len(common), 'shared neighbour')} "
+                                 f"join {a} and {b}"
+                                 if common else ""))
                     sal2 = 0.82
+                elif deg == 1:
+                    attach = (f"{far} is outside the one "
+                              f"neighbour {x} has, beside "
+                              f"{near} at {wgt:.2f}")
+                    sal2 = 0.74
+                elif deg == 2 and lived:
+                    attach = (f"{possessive(x)} two "
+                              f"neighbours, lived beside "
+                              f"{near}, do not include {far}")
+                    sal2 = 0.76
+                elif deg and deg_far >= 8:
+                    attach = (f"{far} {agree(far, 'carries')} "
+                              f"{deg_far} neighbours and "
+                              f"none steps to {x} "
+                              f"({count_noun(deg, 'neighbour')})")
+                    sal2 = 0.78
+                elif deg and common:
+                    attach = (f"{count_noun(len(common), 'shared neighbour')} "
+                              f"join {a} and {b}, yet {far} "
+                              f"is not among "
+                              f"{possessive(x)} {deg}")
+                    sal2 = 0.77
+                elif deg and wgt >= 1.0:
+                    attach = (f"{x} holds {near} firmly at "
+                              f"{wgt:.2f} and still does "
+                              f"not reach {far} among its "
+                              f"{deg} neighbours")
+                    sal2 = 0.75
+                elif deg and not lived:
+                    attach = (f"{x} is read beside {near} "
+                              f"at {wgt:.2f}; {far} is not "
+                              f"among its {deg} neighbours")
+                    sal2 = 0.74
                 elif deg:
                     attach = (f"{far} {agree(far, 'is')} not among {possessive(x)} "
                               f"{deg} neighbours")

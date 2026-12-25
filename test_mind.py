@@ -5290,4 +5290,111 @@ _hs.save_thought("t", "customers do not trust samples", 0.9,
 assert _hs.contradicting_thoughts(["customers", "trust"])
 print("slice H versioning/feelings/citation/refusal OK")
 
+# --- final gate: thin-evidence seats + arrow/imagine geometry ---
+# A book-arrow-only task and a low-confidence ask with stated
+# walls still seat beneficiary/operator/sceptic, composed from
+# the task's own words/walls; the sceptic objection names an
+# evidence word and no seat uses a generic frame.
+_fg = Mind(Store(tempfile.mktemp(suffix=".db")))
+_fg.offline = True
+_fg.observe("customers like warm tea in a small shop near home",
+            source="test-final-gate")
+_fg.observe("farmers save water because careful irrigation "
+            "helps crops", source="test-final-gate")
+for _t_fg in ("how to stop water waste in farming",
+              "empty shop earning with little effort "
+              "budget 500 no rent"):
+    _r_fg = think_task_fast(_fg, "test", _t_fg)
+    _p_fg = _r_fg["inner_state"]["perspectives"]
+    _roles_fg = [p["role"] for p in _p_fg]
+    assert any(r.startswith("beneficiary") for r in _roles_fg), _p_fg
+    assert any(r.startswith("operator/payer")
+               for r in _roles_fg), _p_fg
+    assert "sceptic" in _roles_fg, _p_fg
+    for _seat_fg in _p_fg:
+        assert _seat_fg["wants"] and _seat_fg["fears"] \
+            and _seat_fg["objection"] \
+            and _seat_fg["evidence_words"], _seat_fg
+        for _frame_fg in ("payer side unlit", "operator unnamed",
+                          "voted need", "no cost clause among",
+                          "cost side for"):
+            assert _frame_fg not in _seat_fg["wants"], _seat_fg
+            assert _frame_fg not in _seat_fg["fears"], _seat_fg
+    _sceptic_fg = next(p for p in _p_fg
+                       if p["role"] == "sceptic")
+    assert any(w in _sceptic_fg["objection"].lower()
+               for w in _sceptic_fg["evidence_words"]), _sceptic_fg
+# arrow headline tail: relation/source/anchor geometry gives
+# distinct skeletons, always naming the extra anchor
+from task_engine import _arrow_headline_tail as _tail_fg
+from bench import skeleton_of as _skel_fg
+_tail_cases_fg = [
+    ("water", "cause", "crops", "book-relation", ["shop"],
+     "shop", "", ["water"], []),
+    ("rain", "cause", "crops", "relation", ["farmers"],
+     "", "farmers", ["rain", "crops"], []),
+    ("sleep", "cause", "memory", "book-relation", ["students"],
+     "", "students", ["sleep"], []),
+    ("practice", "requires", "feedback", "relation",
+     ["students"], "", "students", ["practice"], []),
+    ("fear", "blocked-by", "exam", "book-relation",
+     ["student"], "student", "", ["exam"], []),
+    ("water", "cause", "waste", "book-relation", ["farming"],
+     "farming", "", ["water"], ["waste"]),
+]
+_tails_fg = [_tail_fg(a, rel, b, src, extra, obj=obj, who=who,
+                      domain_forms=dom, relevant=relv)
+             for a, rel, b, src, extra, obj, who, dom, relv
+             in _tail_cases_fg]
+assert len({_skel_fg("x leads to y" + t)
+            for t in _tails_fg}) == len(_tails_fg), _tails_fg
+assert all("step is where" not in t for t in _tails_fg)
+assert all(extra[0] in t for t, (_a, _r, _b, _s, extra,
+                                 *_rest)
+           in zip(_tails_fg, _tail_cases_fg)), _tails_fg
+# imagine direct-step atom + crossing question: scene geometry
+# (degrees/fields/scan/common/lived mix) gives distinct frames
+from generation import Generator as _Gen_fg
+class _FakeStore_fg:
+    def __init__(self, weight, lived, degrees, fields):
+        self._w, self._lived = weight, lived
+        self._degrees, self._fields = degrees, fields
+    def edge_weight(self, a, b):
+        return {"weight": self._w, "lived": self._lived}
+    def degrees(self, names):
+        return {n: self._degrees.get(n, 0) for n in names}
+    def node(self, name):
+        return {"field": self._fields.get(name, "general")}
+def _direct_atom_fg(weight, lived, degrees, fields, na, nb,
+                    common):
+    _gen = _Gen_fg(_FakeStore_fg(weight, lived, degrees, fields))
+    _ctx = {"a": "rain", "b": "crops",
+            "facts": {"fields": fields, "degrees": degrees},
+            "search": {"neighbours_a": na, "neighbours_b": nb,
+                       "common": common,
+                       "closest_path": ["rain", "crops"]}}
+    _atoms = [t for _s, _p, t, _k in _gen._search_atoms(_ctx)
+              if "rain" in t and "crops" in t]
+    return _atoms[-1]
+_direct_fg = [
+    _direct_atom_fg(1.6, True, {"rain": 20, "crops": 2},
+                    {"rain": "nature", "crops": "life"},
+                    9, 2, []),
+    _direct_atom_fg(0.1, False, {"rain": 2, "crops": 3},
+                    {"rain": "nature", "crops": "nature"},
+                    1, 1, []),
+    _direct_atom_fg(0.6, True, {"rain": 5, "crops": 6},
+                    {"rain": "nature", "crops": "nature"},
+                    4, 4, ["water", "fields"]),
+    _direct_atom_fg(0.6, False, {"rain": 5, "crops": 6},
+                    {"rain": "nature", "crops": "life"},
+                    3, 3, []),
+]
+assert len({_skel_fg(t) for t in _direct_fg}) == \
+    len(_direct_fg), _direct_fg
+assert not all("nothing around it grounds" in t
+               for t in _direct_fg), _direct_fg
+print("final gate seats/arrow/imagine geometry OK",
+      _tails_fg[0], "|", _direct_fg[0])
+
 print("ALL OK")
