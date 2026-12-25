@@ -200,7 +200,9 @@ _COMPOSITION_WORDS = frozenset(
     "deciding watching testing finding putting asking "
     "listening strengthening weakening borrowed unjoined "
     "unrouted stranded rerouted unreachable proven unproven "
-    "remembered forgotten measured counted weighed".split())
+    "remembered forgotten measured counted weighed come "
+    "stand meet registers thought thoughts wrong far "
+    "survives survives earns earn decides decide".split())
 
 
 def content_nouns(text):
