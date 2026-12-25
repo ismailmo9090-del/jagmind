@@ -1,0 +1,191 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 2932 >>
+stream
+BT /F1 10 Tf 42 790 Td 13 TL
+() Tj T*
+(FINAL QUALITY PUSH ? MECHANISMS AND HONEST LIMITS) Tj T*
+() Tj T*
+() Tj T*
+(Date: 2026-12-25/26. Live build at writing: c032622.) Tj T*
+(Owner order: fix it and finish it, at least 99/100, and nothing) Tj T*
+(template-based. This document records what was built, how it was) Tj T*
+(measured, and where the evidence does not support 99.) Tj T*
+() Tj T*
+() Tj T*
+(Rule that governed every change) Tj T*
+() Tj T*
+() Tj T*
+(Nothing template-based: a fixed sentence frame with swapped nouns is a) Tj T*
+(failure, synonym rotation and phrase lists are failures. Wording must) Tj T*
+(compose from that moment's evidence, state, and content, or the mind) Tj T*
+(abstains honestly. The purge gate in test_mind.py enforces this:) Tj T*
+(per-surface skeleton max share at most 0.02, canned phrases zero,) Tj T*
+(same chain with different evidence must change structure, different) Tj T*
+(tasks must not share a headline skeleton.) Tj T*
+() Tj T*
+() Tj T*
+(Mechanisms built in this push) Tj T*
+() Tj T*
+() Tj T*
+(1. Chain/text faithfulness. Every content noun in an emitted) Tj T*
+(   thought must trace to the thought's own evidence \(chain, relation) Tj T*
+(   endpoints, quoted episode, searched material, feeling state\).) Tj T*
+(   Borrowed skeleton material naming another topic is dropped before) Tj T*
+(   composition; anything still untraceable is annotated and the emit) Tj T*
+(   gate refuses it. Number-aware grammar \(plural agreement,) Tj T*
+(   possessives, count nouns\) is applied at composition sites.) Tj T*
+(   Thought form is driven by evidence type: directed causal arrow to) Tj T*
+(   cause, opposition to warning, isa/field crossing to analogy, no) Tj T*
+(   route to question.) Tj T*
+() Tj T*
+(2. Task quality and constraint respect. Forbidden means) Tj T*
+(   \("without discounts", "avoid sugar", "discount-free", coordinated) Tj T*
+(   means\) are banned from synthesis, candidates, skeletons,) Tj T*
+(   perspectives, and critic output, and are satisfied by absence ?) Tj T*
+(   never required as anchors. Resource walls and gerund framing are) Tj T*
+(   not forbidden means. Calibration counts activated memories by) Tj T*
+(   shared domain anchors and source tier, so a well-grounded task no) Tj T*
+(   longer abstains at confidence zero. Need is inferred only from) Tj T*
+(   task words, else honestly uncertain. Perspectives compose from) Tj T*
+(   the task's own clauses, walls, and counter-evidence; thin-evidence) Tj T*
+(   core seats are repaired from ask geometry, never generic) Tj T*
+(   wants/fears. Counterfactual lever choice is a weighted search, so) Tj T*
+(   outcome delta is informative when a real lever exists. Headline) Tj T*
+(   clause structure composes from ask geometry \(negative target,) Tj T*
+(   purpose clause, beneficiary, quantity, condition, evidence tier\),) Tj T*
+(   so two asks lighting the same evidence do not share a skeleton.) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 3281 >>
+stream
+BT /F1 10 Tf 42 790 Td 13 TL
+() Tj T*
+(3. Memory relevance / leakage gate. An episode or case is task) Tj T*
+(   evidence only with shared strong domain anchors, a narrow-task) Tj T*
+(   head anchor, or a matched stated quantity beside a domain anchor.) Tj T*
+(   Internal/meta episodes never surface as task evidence. Foreign-) Tj T*
+(   outcome arrows are excluded from evidence and synthesis. A) Tj T*
+(   false-done gate requires the idea to name task anchors, defining) Tj T*
+(   traits, and stated quantities, else recompose or abstain naming) Tj T*
+(   what is missing.) Tj T*
+() Tj T*
+(4. Ask groundedness. Confidence is computed from typed-path) Tj T*
+(   continuity, relation specificity, direction, source tier \(lived) Tj T*
+(   above asker above book, book labelled\), and hop penalty, present) Tj T*
+(   on every path including Hindi refusal \(0.0\). A specific mechanism) Tj T*
+(   beside the target's company earns done capped below a chain that) Tj T*
+(   reaches the target; vague related-only chains abstain. Abstaining) Tj T*
+(   asks carry no dressed-up evidence rows. Corpus science asks went) Tj T*
+(   from 9/20 to 13/20 done with honest abstentions.) Tj T*
+() Tj T*
+(5. Feelings that steer. Emotions are one scale: each need's) Tj T*
+(   weighted deficit under its emotion noun, so the largest emotion) Tj T*
+(   is always the top need's emotion. Expression composes from the) Tj T*
+(   ranked deficit geometry, appraisal hit-words, and trajectory.) Tj T*
+(   Steering method bias now reaches method selection every tick,) Tj T*
+(   scaled by deficit \(care to social, play to imagine, and so on\),) Tj T*
+(   monotonic in deficit. Social simulation draws varied lived) Tj T*
+(   moments instead of one deterministic candidate.) Tj T*
+() Tj T*
+(6. Belief versioning. Revisions persist previous strength,) Tj T*
+(   evidence, tick, and reason on edges and relations \(additive) Tj T*
+(   migration, snapshot-safe\). Weakened beliefs rank below peers and) Tj T*
+(   surface their versions; history is never invented.) Tj T*
+() Tj T*
+(7. Persistence continuity. A journal row holds thoughts, episodes,) Tj T*
+(   and state lived since the last full snapshot; new life reaches the) Tj T*
+(   remote store within about 30-40 seconds and folds into a full) Tj T*
+(   snapshot periodically. Restore never rewinds a newer local life;) Tj T*
+(   a staler instance is held rather than overwriting newer memory.) Tj T*
+() Tj T*
+(8. API, dashboard, latency. Keyless job polling uses an) Tj T*
+(   unguessable per-job token; sequential ids stay gated; memory) Tj T*
+(   routes stay owner-locked. Cached JSON packs use ETag revalidation) Tj T*
+(   and single-flight builds. Dashboard counts read one source) Tj T*
+(   \(/status\), legend and task bar work at phone width, inspector) Tj T*
+(   scrolls into view. Tick budgets cap composition and dream work;) Tj T*
+(   corpus-scale own-thought median measured 0.20s locally.) Tj T*
+() Tj T*
+(9. Gate contract. Thought surfaces never return a non-silent) Tj T*
+(   gate-failed thought: they regenerate on different seed material) Tj T*
+(   up to four tries, else honest silent composed from evidence.) Tj T*
+(   Competition candidates bid by contradiction salience and are) Tj T*
+(   judged on their own wording.) Tj T*
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 1467 >>
+stream
+BT /F1 10 Tf 42 790 Td 13 TL
+() Tj T*
+() Tj T*
+(Measurement) Tj T*
+() Tj T*
+() Tj T*
+(- test_mind.py: ALL OK, purge acceptance failures empty.) Tj T*
+(- Bench surface frame shares \(n at least 100 per surface\): all at) Tj T*
+(  most 0.0198, canned phrases zero on every surface.) Tj T*
+(- Baseline strict rubric on the pre-push live build scored 60.5/100) Tj T*
+(  because it weights raw task/ask idea quality and leakage heavily.) Tj T*
+(  The same rubric is re-measured on the pushed build; the final) Tj T*
+(  grade is whatever that evidence supports.) Tj T*
+() Tj T*
+() Tj T*
+(Honest limits \(why 99 may not be claimed\)) Tj T*
+() Tj T*
+() Tj T*
+(- Raw new_idea quality without the calling agent as language sense) Tj T*
+(  is still the weakest surface; the mind is direction, memory,) Tj T*
+(  association, and feeling, and the agent verbalises. Scoring the) Tj T*
+(  raw headline as a finished answer understates the contract but is) Tj T*
+(  the strictest reading.) Tj T*
+(- Lived-experience depth is thin: book knowledge is labelled and) Tj T*
+(  discounted, and some domains \(vaccines, magnets\) honestly abstain) Tj T*
+(  because the corpus holds only vague arrows there.) Tj T*
+(- Render free tier cold start and shared-CPU latency spikes are) Tj T*
+(  infrastructure limits, bounded but not removable in code.) Tj T*
+(- Dashboard phone rendering is verified by code and JS harness, not) Tj T*
+(  by a live phone browser in this round.) Tj T*
+() Tj T*
+ET
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000197 00000 n 
+0000000323 00000 n 
+0000003307 00000 n 
+0000003433 00000 n 
+0000006766 00000 n 
+0000006892 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+8411
+%%EOF

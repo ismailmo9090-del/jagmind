@@ -27,6 +27,7 @@ folder with a PDF does not count as done.
   current JagMind mechanism → gap → planned/built mechanism, with metrics.
 - [sources.md](sources.md) — every cited source with URL.
 - `JagMind-Human-Mind-Research.pdf` — PDF edition of this research.
+- [final-quality-push.md](final-quality-push.md) — final quality push mechanisms, measurement, honest limits; PDF: `JagMind-Final-Quality-Push.pdf`.
 
 ## Honesty rules for this research
 
