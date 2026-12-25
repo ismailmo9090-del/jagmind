@@ -3092,19 +3092,41 @@ def ask_question(mind, question):
                         score -= 0.8
         return score
 
-    def _same_concept(x, y):
-        if same_variant(x, y):
+    def _shells(w):
+        """Irregular-plural shells of one concept: leaves/
+        leaf, men/man, studies/study are one concept however
+        the corpus shells them."""
+        out = {w}
+        if len(w) > 4 and w.endswith("ves"):
+            out.update((w[:-3] + "f", w[:-3] + "fe"))
+        if w.endswith("men"):
+            out.add(w[:-3] + "man")
+        if len(w) > 4 and w.endswith("ies"):
+            out.add(w[:-3] + "y")
+        return out
+
+    def _variant_pool(pool):
+        """Precomputed variant sets for a small pool, so the
+        frontier checks each hop endpoint with set lookups
+        instead of pairwise same_variant calls (the ask
+        latency profile's top cost)."""
+        shells, bases = set(), set()
+        for w in pool:
+            shells |= _shells(w)
+            bases |= set(base_forms(w))
+        return shells, bases, tuple(pool)
+
+    def _is_variant(other, pool_sets):
+        shells, bases, pool = pool_sets
+        if other in shells or base_forms(other) & bases:
             return True
-        def shells(w):
-            out = {w}
-            if len(w) > 4 and w.endswith("ves"):
-                out.update((w[:-3] + "f", w[:-3] + "fe"))
-            if w.endswith("men"):
-                out.add(w[:-3] + "man")
-            if len(w) > 4 and w.endswith("ies"):
-                out.add(w[:-3] + "y")
-            return out
-        return bool(shells(x) & shells(y))
+        if len(other) >= 5:
+            for w in pool:
+                if len(w) >= 5 and abs(len(w) - len(other)) <= 2 \
+                        and (w.startswith(other)
+                             or other.startswith(w)):
+                    return True
+        return False
 
     def book_chain():
         """Best typed chain out of the focus concept.
@@ -3124,12 +3146,18 @@ def ask_question(mind, question):
                          "causes-desire"},
                  "what": {"isa", "property", "has", "kind"}}
 
+        _q_pool = _variant_pool(list(_qcanon))
+        _focus_nb = _nb_sets.get(gfocus, set())
+
         def expand(node, rows, nodes, next_frontier):
-            if expansions[0] > 300:
+            # beam frontier caps in the caller keep expansions
+            # near 70; this is only a runaway guard
+            if expansions[0] > 120:
                 return
             expansions[0] += 1
+            node_pool = _variant_pool(nodes)
             hops = []
-            for r in store.typed_relations([node]):
+            for r in typed_of(node):
                 if r["rel"] not in _RELQ:
                     continue
                 other = r["b"] if r["a"] == node else r["a"]
@@ -3138,21 +3166,17 @@ def ask_question(mind, question):
                 # a spelling of a node already on the chain
                 # (leaf -> trees -> leaves) is a loop, and a
                 # spelling of a question concept is that
-                # concept, never an intermediate; irregular
-                # plurals (leaves/leaf, men/man) are the same
-                # concept too, however the corpus shells them
-                if any(_same_concept(other, n) for n in nodes):
+                # concept, never an intermediate
+                if _is_variant(other, node_pool):
                     continue
-                if other not in _qcanon and any(
-                        _same_concept(other, q)
-                        for q in _qcanon):
+                if other not in _qcanon \
+                        and _is_variant(other, _q_pool):
                     continue
                 if other in STOP or other in _framing \
                         or other in _GENERIC_DOMAIN:
                     continue
-                if other not in _qcanon and not is_concept(other):
-                    continue
-                if node_field(other) in ("junk", "name", "chunk"):
+                if other not in _qcanon \
+                        and not is_concept(other):
                     continue
                 # relevance-guided frontier: a hop landing on
                 # or beside another question concept, or on a
@@ -3176,43 +3200,78 @@ def ask_question(mind, question):
                     _q -= 0.7
                 if other in _qcanon:
                     _q += 2.0
-                elif any(other in s for s in _nb_sets.values()):
+                elif other in _other_edge or other in _focus_nb:
                     _q += 0.8
-                if len(rows) < 2 and other not in _qcanon:
-                    for r2 in store.typed_relations([other]):
-                        if r2["rel"] not in _RELQ:
-                            continue
-                        far = r2["b"] if r2["a"] == other \
-                            else r2["a"]
-                        if far in _qcanon and far != gfocus:
-                            _q += 1.2
-                            break
-                        if r2["a"] == other \
-                                and _RELQ[r2["rel"]] >= 2.0:
-                            _q += 1.0
-                            break
                 hops.append((_q, r, other))
+            # junk/name/chunk filter in one batch query for
+            # the whole frontier, not a node() call per hop
+            missing = [o for _q, _r, o in hops
+                       if o not in _node_cache]
+            if missing:
+                try:
+                    _node_cache.update(
+                        store.node_fields(missing))
+                except Exception:
+                    pass
+                for o in missing:
+                    _node_cache.setdefault(o, None)
+            hops = [h for h in hops if _node_cache.get(h[2])
+                    not in ("junk", "name", "chunk")]
             hops.sort(key=lambda h: -h[0])
+            # lookahead only for the strongest hops: scanning
+            # every neighbour's typed rows was a latency tail
+            # and a hop ranked below the top 36 on its own
+            # step does not become the mechanism by lookahead
+            if len(rows) < 2:
+                boosted = []
+                for i, (_q, r, other) in enumerate(hops):
+                    if i < 36 and other not in _qcanon:
+                        for r2 in typed_of(other):
+                            if r2["rel"] not in _RELQ:
+                                continue
+                            far = r2["b"] if r2["a"] == other \
+                                else r2["a"]
+                            if far in _qcanon \
+                                    and far != gfocus:
+                                _q += 1.2
+                                break
+                            if r2["a"] == other \
+                                    and _RELQ[r2["rel"]] >= 2.0:
+                                _q += 1.0
+                                break
+                    boosted.append((_q, r, other))
+                hops = boosted
+                hops.sort(key=lambda h: -h[0])
+            hop_cap = (18, 14, 12)[min(2, len(rows))]
             seen_other = set()
             for _q, r, other in hops:
                 if other in seen_other:
                     continue  # best typed row per neighbour
                 seen_other.add(other)
-                if len(seen_other) > 18:
+                if len(seen_other) > hop_cap:
                     break
                 nrows, nnodes = rows + [r], nodes + [other]
+                score = chain_score(nrows, nnodes)
                 if other in _qcanon and other != gfocus:
-                    between.append((chain_score(nrows, nnodes),
-                                    nrows, nnodes))
+                    between.append((score, nrows, nnodes))
                     continue
                 if len(nrows) == 2 or (
                         len(nrows) == 1
                         and (_RELQ[r["rel"]] >= 2.0
                              or (qword == "what" and r["rel"] in
                                  ("isa", "kind", "property")))):
-                    mechanism.append((chain_score(nrows, nnodes),
-                                      nrows, nnodes))
-                next_frontier.append((other, nrows, nnodes))
+                    mechanism.append((score, nrows, nnodes))
+                # beam score: chain quality plus company with
+                # either side of the question
+                beam = score
+                if other in _other_edge:
+                    beam += 0.6
+                if other in _other_typed:
+                    beam += 0.6
+                if other in _focus_nb:
+                    beam += 0.4
+                next_frontier.append(
+                    (beam, other, nrows, nnodes))
 
         _between_bar = {1: 1.15, 2: 1.5, 3: 2.2}
 
@@ -3298,11 +3357,31 @@ def ask_question(mind, question):
         # to another question concept cannot be beaten by a
         # mechanism or a longer detour, so deeper levels
         # only run when the short chains honestly fail
-        _frontier = [(gfocus, [], [gfocus])]
+        # Beam frontier: depth-2 used to expand all 324
+        # two-hop nodes and depth-3 hit the 300-expansion
+        # guard, which is where live ask latency lived.
+        # Keep the strongest 48 two-hop chains by beam score
+        # (chain quality + company with both question sides,
+        # at most two chains per intermediate node); a
+        # passing three-hop chain is among them or it was a
+        # detour that only technically arrived.
+        _frontier = [(0.0, gfocus, [], [gfocus])]
         for _depth in (1, 2, 3):
             _next = []
-            for _node, _rows, _nodes in _frontier:
+            for _beam, _node, _rows, _nodes in _frontier:
                 expand(_node, _rows, _nodes, _next)
+            if _depth == 2 and len(_next) > 48:
+                _next.sort(key=lambda c: -c[0])
+                kept, per_node = [], {}
+                for cand in _next:
+                    if per_node.get(cand[1], 0) >= 2:
+                        continue
+                    per_node[cand[1]] = \
+                        per_node.get(cand[1], 0) + 1
+                    kept.append(cand)
+                    if len(kept) >= 48:
+                        break
+                _next = kept
             _frontier = _next
             if _depth < 3:
                 _hit = passing_between(_depth)
