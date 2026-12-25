@@ -5051,4 +5051,72 @@ finally:
      _per._base_remote, _per._known_stamp,
      _per._remote_floor) = _saved_per
 
+# --- slice F: leakage gate, false-done gate, ask assessor ---
+import deep_mind as _dm_f
+assert not _dm_f.memory_relevance(
+    "Insurance agents pitch a term cover product to young "
+    "families when trust is low", "lived",
+    ["people", "build", "trust", "neighbourhood"])["ok"]
+assert _dm_f.memory_relevance(
+    "A queue of one hundred people moves faster when "
+    "tickets are numbered in batches", "lived",
+    ["move", "people", "minute", "narrow", "gate"],
+    task_text="move 100 people per minute through a "
+              "narrow gate")["ok"]
+assert _dm_f.is_internal_episode(
+    "The agent attempted a blind library task and its "
+    "internal instructions said to report every attempt",
+    "lived", ["blind", "library", "readers"])
+assert _dm_f.ask_confidence(recognised=False)["confidence"] == 0.0
+_mf2 = Mind(Store(tempfile.mktemp(suffix=".db")))
+for _s_f in (
+        "Insurance agents pitch a term cover product to "
+        "young families when trust is low because a monthly "
+        "premium feels safer than a lump sum",
+        "A hacker news headline about the moon landing drew "
+        "comments because nostalgia spreads fast online",
+        "The agent attempted a blind library task and its "
+        "internal instructions said to report every attempt",
+        "Shy students speak more when they can write a "
+        "question first instead of raising a hand in class",
+        "A queue of one hundred people moves faster when "
+        "tickets are numbered in batches",
+        "A tap drips because a worn washer lets water pass "
+        "under pressure"):
+    _mf2.observe(_s_f, source="lived")
+_r_f = think_task_fast(
+    _mf2, "test", "how can people build trust in a neighbourhood")
+assert "insurance" not in (_r_f["new_idea"] + " ".join(
+    _r_f["candidates"])).lower(), _r_f["new_idea"]
+assert not any("insurance" in _m["gist"].lower() for _m in
+               _r_f["inner_state"]["activated_memories"])
+_r_f = think_task_fast(
+    _mf2, "test",
+    "design a library for blind readers who cannot see signs")
+assert "attempted" not in (_r_f["new_idea"] + " ".join(
+    _r_f["candidates"])).lower()
+assert _r_f["status"] == "low_confidence" or \
+    "blind" in _r_f["new_idea"].lower(), _r_f["new_idea"]
+_r_f = think_task_fast(
+    _mf2, "test", "help shy quiet students ask questions in class")
+assert _r_f["status"] == "done" and "shy" in \
+    _r_f["new_idea"].lower(), _r_f
+_r_f = think_task_fast(
+    _mf2, "test", "move 100 people per minute through a narrow gate")
+assert _r_f["status"] == "done" and (
+    "hundred" in _r_f["new_idea"].lower()
+    or "100" in _r_f["new_idea"]), _r_f
+assert _r_f["confidence"] > 0.35
+_r_f = think_task_fast(
+    _mf2, "test", "why does a tap drip and how to stop water waste")
+assert _r_f["status"] == "done" and _r_f["confidence"] > 0.35
+from task_engine import ask_question as _ask_f
+_a_f = _ask_f(_mf2, "why does the moon change shape in the sky")
+assert _a_f["status"] == "low_confidence"
+assert "headline" not in _a_f["mind_says"].lower(), _a_f
+assert _a_f["confidence"] <= 0.35 and "groundedness" in _a_f
+_a_f = _ask_f(_mf2, "aaj mausam kaisa hai")
+assert _a_f["confidence"] == 0.0, _a_f
+print("slice F leakage/false-done/ask-assessor OK")
+
 print("ALL OK")

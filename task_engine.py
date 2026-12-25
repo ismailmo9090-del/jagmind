@@ -4701,19 +4701,36 @@ def _idea_anchor_gate(text, task, words, root):
     _size_age = {"small", "big", "large", "new", "old",
                  "young", "empty", "daily", "regular",
                  "more", "less", "good", "best", "first"}
-    _heads = {str((root or {}).get(k) or "").lower()
-              for k in ("object", "beneficiary")}
-    _heads |= {w for w in domain[1:]}
-    for i, t in enumerate(task_toks[:-1]):
-        nxt = task_toks[i + 1]
-        if (nxt in _heads or nxt.rstrip("s") in _heads) \
-                and t not in _size_age \
-                and t not in deep_mind.VERBS \
-                and t not in ("a", "an", "the", "for", "with",
-                              "without", "how", "can", "help",
-                              "more", "per") \
-                and is_concept(t) and t not in defining:
-            defining.append(t)
+    # trait sits before the beneficiary/object head itself
+    # (blind readers, shy students, narrow gate), not
+    # before any domain word ("cannot see signs" made
+    # see/cannot defining anchors)
+    _heads = set()
+    for _h in [str((root or {}).get(k) or "").lower()
+               for k in ("object", "beneficiary")] + \
+            [deep_mind._beneficiary(words)] + \
+            [w for w in words if w in deep_mind.PEOPLE] + \
+            [w for w in domain
+             if len(w) > 4 and w.endswith(("er", "or",
+                                           "ers", "ors"))]:
+        if _h:
+            _heads |= {_h, _h + "s", _h.rstrip("s")}
+    for i, t in enumerate(task_toks):
+        if t not in _heads and t.rstrip("s") not in _heads:
+            continue
+        # trait cluster before the head: "shy quiet
+        # students" -- both traits define the task, naming
+        # either answers the axis; walk back until a verb
+        # or frame word breaks the cluster
+        for t2 in reversed(task_toks[max(0, i - 3):i]):
+            if t2 in deep_mind.VERBS or t2 in (
+                    "a", "an", "the", "for", "with",
+                    "without", "how", "can", "help",
+                    "more", "per", "through", "in", "on"):
+                break
+            if t2 not in _size_age and is_concept(t2) \
+                    and t2 not in defining:
+                defining.append(t2)
     if not (root or {}).get("constraints_inferred"):
         for c in (root or {}).get("constraints") or []:
             for t in _re_g.findall(r"[a-z]+", str(c).lower()):
@@ -4722,12 +4739,13 @@ def _idea_anchor_gate(text, task, words, root):
                         and t not in defining:
                     defining.append(t)
     defining_hit = [w for w in defining if hit(w)]
-    missing = [w for w in domain if w not in hits]
+    missing = list(dict.fromkeys(
+        w for w in domain if w not in hits))
     if task_nums and not num_hit:
         missing = [str(n) for n in sorted(task_nums)] + missing
         return False, missing
     if defining and not defining_hit and not num_hit:
-        return False, defining + missing
+        return False, list(dict.fromkeys(defining + missing))
     if not coverage:
         return False, missing
     return True, []
