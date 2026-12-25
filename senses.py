@@ -169,18 +169,30 @@ def _digest(mind, name, items, results):
     dim = max((k for k in appraisal
                if k not in ("valence", "arousal")),
               key=lambda k: appraisal.get(k, 0), default="")
+    # a named count must match the words actually listed:
+    # any remainder is stated from the real numbers, never
+    # silently dropped behind a larger count
+    def _listed(words, cap):
+        shown = ", ".join(words[:cap])
+        rest = len(words) - cap
+        if rest > 0:
+            shown += f", and {rest} more"
+        return shown
     clauses = []
     if lead_words:
         clauses.append(
             f"sensed via {name}, the item that held me was "
-            f"about {', '.join(lead_words[:6])}")
+            f"about {_listed(lead_words, 6)}")
     else:
         clauses.append(f"sensed via {name}, nothing in it "
                        f"held a word I could keep")
-    if lead_fresh:
+    if len(lead_fresh) == 1:
+        clauses.append(
+            f"1 of its words was new to me: {lead_fresh[0]}")
+    elif lead_fresh:
         clauses.append(
             f"{len(lead_fresh)} of its words were new to me: "
-            + ", ".join(lead_fresh[:5]))
+            + _listed(lead_fresh, 5))
     elif lead_words:
         clauses.append("every word in it was already mine")
     if bridge:
@@ -199,10 +211,17 @@ def _digest(mind, name, items, results):
             f"{len(items) - 1} other "
             f"{'item' if len(items) == 2 else 'items'} came "
             f"with it and held me less")
+    # fit by dropping whole trailing clauses, never by cutting
+    # mid-clause: a severed list would again claim a count it
+    # does not show
+    while len(clauses) > 1 and len("; ".join(clauses)) > 419:
+        clauses.pop()
     text = "; ".join(clauses) + "."
+    if len(text) > 420:
+        text = text[:420].rsplit(";", 1)[0].rstrip(", ") + "."
     text = text[0].upper() + text[1:]
     chain = (known[:3] + lead_fresh[:3])[:6]
-    return text[:420], score, chain, {
+    return text, score, chain, {
         "mean_surprise": round(mean_surprise, 3),
         "novelty": round(novelty, 3),
         "relevance": round(relevance, 3)}

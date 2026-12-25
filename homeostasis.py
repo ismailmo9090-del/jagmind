@@ -66,14 +66,19 @@ class Homeostasis:
             self.served[need]+=1
     def state(self):
         v=self.v
-        self.emotions={
-          "curiosity":round(max(0,.75-v["seek"]),2),
-          "playfulness":round(max(0,.7-v["play"]),2),
-          "loneliness":round(max(0,.7-v["care"]),2),
-          "calm":round(v["calm"]*v["safety"],2),
-          "frustration":round(max(0,.6-v["rage"]),2),
-          "sadness":round(max(0,.6-v["grief"]),2),
-          "safety":round(v["safety"],2)}
+        # emotions is ONE scale: the pressure of each need's
+        # deficit under its emotion noun, in NEEDS order, so
+        # the largest emotion is always top_need_emotion.
+        # (It used to mix deficit pressures with satisfaction
+        # levels -- "safety" near .7 beat every real pressure,
+        # so max(emotions) tagged almost every episode
+        # "safety" whatever need actually led, and settled
+        # needs still showed .2 pressure.) Satisfaction lives
+        # under "settled", where high honestly means settled.
+        _d=self.deficits()
+        self.emotions={self._EMOTION[k]:_d[k] for k in NEEDS}
+        settled={"calm":round(v["calm"]*v["safety"],3),
+                 "safety":round(v["safety"],3)}
         legacy={"energy":round(v["calm"],3),"safety":round(v["safety"],3),
                 "novelty":round(v["seek"],3),"connection":round(v["care"],3),
                 "competence":round(v["seek"],3)}
@@ -83,9 +88,13 @@ class Homeostasis:
         # cannot read as contradicting each other.
         _top=self.top_need()
         return {"needs":{k:round(x,3) for k,x in v.items()},
-                "variables":legacy,"deficits":self.deficits(),
-                "emotions":self.emotions,"top_need":_top,
+                "variables":legacy,"deficits":_d,
+                "emotions":self.emotions,"settled":settled,
+                "top_need":_top,
                 "top_need_emotion":self._EMOTION[_top],
+                # at zero deficit top_need is only a tie-break;
+                # say so instead of implying a need presses
+                "top_deficit":_d[_top],"pressing":_d[_top]>=0.02,
                 "steer":self.steer(),"served":dict(self.served)}
     # ---- appraisal: what the input is ABOUT moves the needs ----
     APPRAISAL={
@@ -512,23 +521,25 @@ class Homeostasis:
                 text=(f"{dim} in the last input, at "
                       f"{pts(strength)}%, is feeding {e1}")
             elif arousal>=0.55 and valence>=0.3:
-                text=(f"arousal is up at {pts(arousal)}% "
-                      f"with {dim} in the last input")
+                text=(f"the last input stirred things up to "
+                      f"{pts(arousal)}%, mostly {dim}")
             elif arousal>=0.55:
-                text=(f"arousal stands at {pts(arousal)}% "
-                      f"after an input heavy with {dim}")
+                text=(f"things are stirred up to "
+                      f"{pts(arousal)}% after an input heavy "
+                      f"with {dim}")
             elif valence<=-0.3 and speaks_second:
                 text=(f"the cold in the last input speaks to "
                       f"{e2} rather than {e1}, {dim} at "
                       f"{pts(strength)}%")
             elif valence<=-0.55:
-                text=(f"the balance is cold by "
-                      f"{pn(abs(valence))} after "
+                text=(f"the balance leans cold by "
+                      f"{pts(abs(valence))}% after "
                       f"{dim} at {pts(strength)}% in the "
                       f"last input")
             elif valence<=-0.3:
-                text=(f"the last input left the balance cold "
-                      f"by {pn(abs(valence))}, mostly "
+                text=(f"the last input left the balance "
+                      f"leaning cold by {pts(abs(valence))}%, "
+                      f"mostly "
                       f"{dim} at {pts(strength)}%")
             elif valence>=0.3 and speaks_second:
                 text=(f"what arrived last was warm with "
@@ -543,8 +554,8 @@ class Homeostasis:
                       f"at {pts(strength)}%, yet {e1} still "
                       f"leads")
             elif valence>=0.3:
-                text=(f"the balance is warm by "
-                      f"{pn(valence)} from {dim} in "
+                text=(f"the balance leans warm by "
+                      f"{pts(valence)}% from {dim} in "
                       f"the last input")
             elif strength>=0.6:
                 text=(f"the last input carried {dim} strongly "
