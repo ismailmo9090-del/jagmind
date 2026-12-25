@@ -2896,6 +2896,136 @@ assert _xm.ask_question(
 )["mind_says"]
 print("ask multi-hop + honest unknown OK")
 
+# --- slice D: actionable ideas, no trivial/template headlines ---
+from task_engine import _arrow_actionability as _aa_d
+# trivial definitional arrows never headline, however grounded
+for _a_d, _rel_d, _b_d, _dom_d in (
+        ("channel", "used-for", "swim", ["channel", "video"]),
+        ("toilet", "used-for", "waste", ["hostel", "waste"]),
+        ("mineral", "used-for", "health", ["food", "health"]),
+        ("wheat", "used-for", "flour", ["bread", "flour"]),
+        ("people", "used-for", "talk", ["people", "talk"]),
+        ("person", "desires", "fair", ["village", "fair"]),
+        ("food", "used-for", "nourishment", ["hostel", "food"])):
+    assert _aa_d(_a_d, _rel_d, _b_d, _dom_d, [_b_d],
+                 {"action": "grow", "object": _dom_d[0]},
+                 source="book-relation") <= 0, (_a_d, _rel_d, _b_d)
+# uncorroborated book cause with one unanchored end is noise;
+# a lived lever->outcome arrow is actionable
+assert _aa_d("cooks", "cause", "hostel",
+             ["hostel", "food", "waste"], ["hunger"],
+             {"action": "reduce", "object": "waste"},
+             source="book-relation") <= 0
+assert _aa_d("owner", "cause", "customers",
+             ["tea", "shop", "customer"], ["owner"],
+             {"action": "keep", "object": "customer"},
+             source="relation") > 0
+_dm = Mind(Store(tempfile.mktemp(suffix=".db")))
+setattr(_dm, "offline", True)
+for _fact_d in (
+        "regular customers return to the tea shop every morning because the owner remembers how each person likes their tea and greets them by name",
+        "the tea shop sells more cups on rainy days because travellers stop for warmth near the market road",
+        "students learn python faster when they run small programs daily and read error messages carefully instead of copying long tutorials",
+        "python practice on a phone helps students remember syntax because short exercises fit into travel time",
+        "farmers in the village sell vegetables at the mandi every morning because there is no cold storage near their homes and prices fall by noon",
+        "a phone app can show mandi prices to village farmers so they sell crops to a buyer who pays a fair price instead of the first middleman",
+        "viewers leave a video channel when lectures skip steps because beginners cannot follow explanations that jump ahead",
+        "a video channel grows when each lecture solves one clear problem and viewers return for the next part",
+        "careful irrigation helps crops survive dry weeks because roots receive water slowly instead of losing it to runoff",
+        "farmers rotate crops each season because different plants return nutrients to the soil and break pest cycles",
+        "a family electricity bill rises in summer because fans and coolers run all night and old bulbs waste power",
+        "switching off idle appliances and using efficient lights cuts the monthly electricity bill for a home",
+        "the village clinic ran out of essential medicines because the supply truck came late and nobody tracked stock levels",
+        "a clinic nurse who counts medicine stock every week orders refills before shelves go empty",
+        "students borrow library books when the school library displays new stories near the entrance and teachers recommend titles in class",
+        "a school library stays quiet when borrowing rules are strict and students fear fines for late books",
+        "hostel mess food waste grows when cooks prepare one large batch without knowing how many students will eat",
+        "students in the hostel throw away food when the mess menu repeats the same dish every day",
+        "children understand fractions when a teacher cuts fruit into equal parts and lets them share pieces",
+        "fractions confuse children when lessons use only symbols and no daily examples from sharing food",
+        "city bus passengers wait long at stops because buses bunch together after traffic delays on the main road",
+        "a bus service that spaces departures evenly keeps waiting time low at crowded stops",
+        "a small bakery loses money when bread baked in the morning stays unsold and goes stale by evening",
+        "bakery customers buy fresh bread early when the smell reaches the street and prices drop near closing",
+        "a housing society water tank leaks through cracked joints and wastes water every night",
+        "plumbers find tank leaks faster when the society checks water levels after midnight usage stops",
+        "students forget earlier chapters before exams because revision happens only in the final week",
+        "short revision sessions spread over weeks help students remember chapters for exams",
+        "a tailor misses wedding order deadlines in busy season because measurements and stitching queue up together",
+        "tailors finish wedding clothes on time when they stitch in batches and confirm trial dates early",
+        "people swim in the channel during summer because the water stays cool",
+        "wheat flour makes soft bread when dough rests before baking"):
+    _dm.observe(_fact_d, source="test")
+_TASKS_D = (
+    ("tea", "how can a small tea shop keep regular customers coming back every morning", {"tea", "shop", "customers", "regular"}),
+    ("python", "how can students learn python programming on a phone with daily practice", {"students", "python", "phone", "practice"}),
+    ("village", "how can village farmers get a fair price at the mandi", {"village", "farmers", "mandi", "price"}),
+    ("channel", "how can a video channel grow lectures for beginners", {"video", "channel", "lectures", "beginners"}),
+    ("farming", "how can farmers protect crops during dry weeks with little water", {"farmers", "crops", "dry", "water"}),
+    ("electricity", "how can a family reduce the monthly electricity bill at home", {"family", "electricity", "bill", "monthly"}),
+    ("medicines", "how can a village clinic keep essential medicines in stock", {"clinic", "medicines", "stock", "essential"}),
+    ("library", "how can a school library get students to borrow books every week", {"school", "library", "students", "borrow", "books"}),
+    ("hostel", "how can a hostel reduce food waste in the mess", {"hostel", "food", "waste", "mess"}),
+    ("fractions", "how can a teacher help children understand fractions with daily examples", {"teacher", "children", "fractions", "examples"}),
+    ("bus", "how can a city bus service reduce waiting time at stops", {"city", "bus", "waiting", "stops"}),
+    ("bakery", "how can a small bakery sell bread before it goes stale", {"bakery", "bread", "sell", "stale"}),
+    ("tank", "how can a housing society stop water tank leaks wasting water", {"housing", "society", "water", "tank", "leaks"}),
+    ("revision", "how can students revise for exams without forgetting earlier chapters", {"students", "revise", "exams", "chapters"}),
+    ("tailor", "how can a tailor finish wedding orders on time during busy season", {"tailor", "wedding", "orders", "busy", "season"}))
+_ANCHOR_D = {"tea": {"tea", "cups"}, "python": {"python", "syntax"},
+             "village": {"mandi", "middleman"},
+             "channel": {"channel", "lectures", "viewers"},
+             "farming": {"irrigation", "soil", "runoff"},
+             "electricity": {"electricity", "bulbs"},
+             "medicines": {"clinic", "medicines"},
+             "library": {"library", "borrow"},
+             "hostel": {"hostel", "mess"},
+             "fractions": {"fractions"}, "bus": {"bus", "passengers"},
+             "bakery": {"bakery", "bread"},
+             "tank": {"tank", "leaks"},
+             "revision": {"revision", "chapters"},
+             "tailor": {"tailor", "stitching"}}
+import re as _re_d
+from collections import Counter as _Counter_d
+_grams_d = _Counter_d(); _done_d = 0
+for _name_d, _task_d, _dom_d in _TASKS_D:
+    _r_d = think_task_fast(_dm, "test", _task_d)
+    _idea_d = _r_d["new_idea"] or ""
+    _toks_d = set(_re_d.findall(r"[a-z]+", _idea_d.lower()))
+    if _r_d["status"] == "done" and len(_dom_d & _toks_d) >= 2:
+        _done_d += 1
+    # no raw arrows, no trivial definitional headline, no
+    # repeated frame, no foreign headline
+    for _txt_d in [_idea_d] + _r_d["candidates"]:
+        assert "-->" not in _txt_d, (_name_d, _txt_d)
+        assert not _re_d.match(r"\s*\w+ is for \w+",
+                               _txt_d.lower()), (_name_d, _txt_d)
+    for _frame_d in ("chained on", "low cost, reversible",
+                     "opening sits where", "inside 'low cost"):
+        assert _frame_d not in _idea_d.lower(), (_name_d, _idea_d)
+    for _other_d, _anchors_d in _ANCHOR_D.items():
+        if _other_d != _name_d:
+            assert not (_anchors_d & _toks_d
+                        - set(_task_d.split())), \
+                (_name_d, _other_d, _idea_d)
+    _seq_d = _re_d.findall(r"[a-z']+", _idea_d.lower())
+    for _g_d in {" ".join(_seq_d[i:i + 4])
+                 for i in range(len(_seq_d) - 3)}:
+        _grams_d[_g_d] += 1
+assert _done_d >= 13, _done_d
+# idea skeleton (most repeated word 4-gram) share < 0.2
+assert _grams_d.most_common(1)[0][1] / len(_TASKS_D) < 0.2, \
+    _grams_d.most_common(3)
+# tea/electricity style grounded tasks are done; truly
+# unknown/nonsense stays low_confidence with no idea
+for _q_d in ("how do submarines navigate deep oceans",
+             "flibberty gibbet snorple wuzzle"):
+    _u_d = think_task_fast(_dm, "test", _q_d)
+    assert _u_d["status"] == "low_confidence" \
+        and not _u_d["new_idea"], (_q_d, _u_d["status"])
+print("slice D actionable ideas OK", _done_d, "/15 frame",
+      _grams_d.most_common(1)[0])
+
 # ---- dashboard contract tests (folded from test_dashboard.py, <=25 .py)
 def _dashboard_tests():
     import re, shutil, subprocess, tempfile
