@@ -434,6 +434,19 @@ class Generator:
     # socially lived person: a name in the people table, or
     # the person an episode was actually lived with.
     _NAME_FIELDS = {"name", "junk", "chunk", "coined"}
+    _WORLD_OK = {"world", "people", "water", "food"}
+
+    @classmethod
+    def _junk_field(cls, word, field):
+        """Name-field, or world-field sensed label: a sentence-
+        initial proper name evades capitalisation evidence and
+        lands in the news 'world' field (Ledesma), which the
+        associate path already treats as junk (meaning.is_junk).
+        Own thoughts use the same line."""
+        if field in cls._NAME_FIELDS:
+            return True
+        return field == "world" \
+            and str(word or "").lower() not in cls._WORLD_OK
 
     def _social_names(self):
         age, names = self._people_cache
@@ -451,7 +464,7 @@ class Generator:
         if not w or w in allow or w in self._social_names():
             return False
         node = self.store.node(w) or {}
-        return node.get("field") in self._NAME_FIELDS
+        return self._junk_field(w, node.get("field"))
 
     def _clean_chain(self, chain, allow=()):
         allow = {str(a).lower() for a in allow if a}
@@ -544,7 +557,7 @@ class Generator:
             nbs = [n for n in self._neighbours(cur)
                    if n["name"] not in chain
                    and n["name"] not in _NON_ENGLISH_STRONG
-                   and n.get("field") not in self._NAME_FIELDS]
+                   and not self._junk_field(n["name"], n.get("field"))]
             if not nbs:
                 break
             nbs.sort(key=lambda n: -(n.get("weight", 0)
@@ -729,7 +742,7 @@ class Generator:
                 w = nb["name"]
                 if w in seen or w in seeds \
                         or w in _NON_ENGLISH_STRONG \
-                        or nb.get("field") in self._NAME_FIELDS:
+                        or self._junk_field(w, nb.get("field")):
                     continue
                 seen.add(w)
                 node = self.store.node(w) or {}
@@ -799,7 +812,7 @@ class Generator:
         if not seeds:
             seeds = [r["name"] for r in self.store.random_nodes(limit=6)
                      if r["name"] not in _NON_ENGLISH_STRONG
-                     and r.get("field") not in self._NAME_FIELDS]
+                     and not self._junk_field(r["name"], r.get("field"))]
         need = need or (contrib.get("goal") or {}).get("need")
         bias = method_bias or {}
 
@@ -833,7 +846,7 @@ class Generator:
         # candidate per method starved the emit gate into repeats
         fresh = [r["name"] for r in self.store.random_nodes(limit=10)
                  if r["name"] not in _NON_ENGLISH_STRONG
-                 and r.get("field") not in self._NAME_FIELDS]
+                 and not self._junk_field(r["name"], r.get("field"))]
         fresh.sort(key=lambda w: self._fatigue(w))
         if fresh:
             pool.append({"kind": "walk", "method": "walk",
@@ -841,7 +854,7 @@ class Generator:
                                              self.rng.randint(3, 5))})
         others = [r for r in self.store.random_nodes(limit=10)
                   if r["name"] not in _NON_ENGLISH_STRONG
-                  and r.get("field") not in self._NAME_FIELDS]
+                  and not self._junk_field(r["name"], r.get("field"))]
         other = (max(others, key=lambda r: -self._fatigue(r["name"])
                      + self.rng.uniform(0, 0.5))["name"]
                  if others else start)

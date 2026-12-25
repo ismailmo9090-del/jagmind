@@ -239,8 +239,8 @@ class Mind:
                               self.store.neighbours(w,limit=8)
                               if n["name"] not in chain
                               and n["name"] not in NON_ENGLISH_TOKENS
-                              and n.get("field") not in
-                                  self.generator._NAME_FIELDS]
+                              and not self.generator._junk_field(
+                                  n["name"], n.get("field"))]
             except Exception:
                 pass
         material=list(dict.fromkeys(ep_material+nb_material))
