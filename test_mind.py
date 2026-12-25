@@ -2608,6 +2608,65 @@ assert b["stopword_leak_rate"] == 0.0, b["stopword_leak_rate"]
 print("english gate + emit gate OK", _ask["status"],
       _ask2["chain"], "dup pairs30", _pairs30,
       "bench dup", b["duplicate_emit_rate"])
+# thought quality: proper-name headline chains and question-echo
+# thoughts are demoted at generation, not merely gate-rejected.
+# A sensed name episode + asks ingested through the task path
+# must never surface as own thoughts; a socially lived person
+# name stays legal; own question form stays legal.
+from generation import (statement_gist as _sgist,
+                        question_echo as _qecho, emit_gate as _egate)
+assert _sgist("how do magnets attract iron?",
+              "agent-ask") == ""
+assert _sgist("students fear exams, how to help them",
+              "agent-task") == "students fear exams"
+assert _sgist("Customers stopped coming because prices rose. "
+              "How do I win them back?",
+              "agent-task").startswith("Customers stopped")
+assert _qecho("In that memory, how do magnets attract iron, "
+              "because iron still arrives beside it.")
+assert not _qecho("If mid vanished, would rain find another "
+                  "road to crops, perhaps through water?")
+assert not _egate({"text": "Memory holds ledesma -> village.",
+                   "chain": ["ledesma", "village"],
+                   "name_chain": ["ledesma"],
+                   "connection": ["ledesma", "village"],
+                   "evidence": "[lived graph path] ledesma -> "
+                               "village",
+                   "coherence": 0.9})["ok"]
+_nq = _gap_mind()
+_nq.observe("Asha helped farmers repair the village pump and "
+            "neighbours trusted her care",
+            source="test", person="Asha")
+_nq.observe("rain helps crops grow because water reaches fields",
+            source="test")
+_nq.observe("sleep helps memory consolidate because rest "
+            "repairs the mind", source="test")
+for _q in ("how do magnets attract iron?",
+           "why does sleep help memory?",
+           "how can a student build confidence when exams "
+           "are near?"):
+    think_task_fast(_nq, "test", _q)
+assert any(e["source"] == "agent-ask"
+           for e in _nq.store.recent_episodes(10)), \
+    _nq.store.recent_episodes(10)
+_name_fields = {"name", "junk", "chunk", "coined"}
+for _i in range(60):
+    if _i % 10 == 5:
+        _nq.observe("Ledesma visited Cogolla village community "
+                    "in Rioja and met local farmers",
+                    source="news")
+        think_task_fast(_nq, "test",
+                        "how do magnets attract iron?")
+    _th = _nq.tick()["thought"] or {}
+    _bad = [w for w in _th.get("chain") or []
+            if w != "asha" and (_nq.store.node(w) or {}).get(
+                "field") in _name_fields]
+    assert not _bad, (_bad, _th)
+    assert not _qecho(_th.get("text")), _th
+    assert "how do magnets" not in _th.get("text", "").lower(), _th
+    assert not ({"ledesma", "cogolla", "rioja"}
+                & set(_th.get("chain") or [])), _th
+print("name-junk + question-echo demotion OK")
 # NO TEMPLATES (owner hard rule): wording is composed from the
 # evidence/state of the moment. Function-word skeleton (content
 # blanked) must spread: different evidence -> different
@@ -3024,7 +3083,6 @@ for _q_d in ("how do submarines navigate deep oceans",
         and not _u_d["new_idea"], (_q_d, _u_d["status"])
 print("slice D actionable ideas OK", _done_d, "/15 frame",
       _grams_d.most_common(1)[0])
-=======
 # --- slice E: book-knowledge ask calibration on the corpus ---
 # General-knowledge asks used to ALL return low_confidence
 # (book-only relation = not lived = refuse) even though typed

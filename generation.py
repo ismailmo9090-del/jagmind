@@ -99,6 +99,101 @@ def _norm_text(t):
                            str(t or "").lower()).split())
 
 
+# ---- question-form material: an ask is not a memory ----
+# A question episode (agent-ask/agent-task ingestion, or any
+# interrogative sentence) asserts nothing: quoting it back as
+# "in that memory, how do magnets attract iron, because..."
+# pollutes the own-thought stream with the asker's words. Only
+# a declarative sentence from an episode may become thought
+# material (sentence-first: the first statement sentence, with
+# any trailing interrogative clause cut); a pure question
+# yields no gist at all, however it was sourced. Old live
+# episodes are caught by form, new ones also by source mark.
+_QUESTION_START = set(
+    "how why what when where who whom whose which can could "
+    "does do did is are was were should would will shall "
+    "may might".split())
+_REQUEST_START = set(
+    "help build design create make give tell explain describe "
+    "list write find show suggest".split())
+_REQUEST_SOURCES = {"agent-task", "agent-ask", "request"}
+_EMBEDDED_Q = re.compile(
+    r"[,;]\s+(?:how|why|what|when|where|who|which)\b", re.I)
+# an interrogative clause embedded in a declarative sentence
+# (after a comma/colon/memory marker, sentence ending ".") is
+# an echoed ask; a clause in a sentence ending "?" is the
+# mind's own question form ("If mid vanished, would a find
+# another road to b?") and stays legal
+_QUESTION_ECHO = re.compile(
+    r"(in that memory|that memory|memory names|[,;:])\s*"
+    r"(?:how|why|what|when|where|who|which|can|could|does|"
+    r"do|should|would)\b",
+    re.I)
+
+
+def question_echo(text):
+    """True if text embeds an interrogative clause as if it
+    were a remembered statement (the ask-echo defect)."""
+    text = str(text or "")
+    for m in _QUESTION_ECHO.finditer(text):
+        if "memory" in m.group(1).lower():
+            return True
+        end = re.search(r"[.!?]", text[m.start():])
+        if end and text[m.start() + end.start()] == ".":
+            return True
+    return False
+
+
+def _is_question_sentence(sentence):
+    s = str(sentence or "").strip()
+    if not s:
+        return False
+    if s.endswith("?"):
+        return True
+    toks = re.findall(r"[a-z]+", s.lower())
+    return bool(toks) and toks[0] in _QUESTION_START
+
+
+def statement_gist(text, source=None):
+    """First declarative sentence of an episode, or "".
+
+    Interrogative sentences are skipped, an embedded trailing
+    question clause is cut from a statement that carries one
+    ("students fear exams, how to help" -> the fear clause),
+    and an imperative request sentence from a request source
+    is the asker's instruction, not a lived statement."""
+    for sentence in re.split(r"(?<=[.!?])\s+",
+                             str(text or "").strip()):
+        s = sentence.strip()
+        if not s or _is_question_sentence(s):
+            continue
+        cut = _EMBEDDED_Q.search(s)
+        if cut and len(s[:cut.start()].split()) >= 3:
+            s = s[:cut.start()]
+        toks = re.findall(r"[a-z]+", s.lower())
+        if not toks:
+            continue
+        if source in _REQUEST_SOURCES \
+                and toks[0] in _REQUEST_START:
+            continue
+        gist = whole_clause(s, 170)
+        if gist:
+            return gist
+    return ""
+
+
+def asked_episode(episode):
+    """Episode is a question, by source mark or by form."""
+    e = episode or {}
+    if str(e.get("source") or "") == "agent-ask":
+        return True
+    text = str(e.get("text") or "").strip()
+    return bool(text) and not statement_gist(
+        text, e.get("source")) and any(
+            _is_question_sentence(s)
+            for s in re.split(r"(?<=[.!?])\s+", text))
+
+
 def emit_gate(thought, recent_texts=(), recent_chains=()):
     """THE emit gate, one for tick/own-thought/imagine/think/
     ask/task. A thought may emit only if: coherence>=0.5,
@@ -143,6 +238,14 @@ def emit_gate(thought, recent_texts=(), recent_chains=()):
         reasons.append("stopword in chain")
     if set(chain) & _NON_ENGLISH_STRONG:
         reasons.append("non-english token in chain")
+    # proper-name/name-field chain words (annotated by the
+    # generator, which owns field/social knowledge) are junk
+    # material unless socially lived; an embedded interrogative
+    # clause is an echoed ask, never an own thought
+    if t.get("name_chain") or t.get("name_text"):
+        reasons.append("proper-name junk chain")
+    if question_echo(text):
+        reasons.append("question-echo thought")
     if t.get("sanity_flags"):
         reasons.append("sanity flags")
     nt = _norm_text(text)
@@ -300,6 +403,9 @@ class Generator:
         self._coh_cache = {}
         self._path_cache = {}
         self._nb_cache = {}
+        # socially-lived names (people table), refreshed by age:
+        # the one exception to proper-name demotion
+        self._people_cache = (-10 ** 9, set())
 
     def _neighbours(self, word, limit=30):
         hit = self._nb_cache.get(word)
@@ -317,6 +423,79 @@ class Generator:
     def _remember_material(self, keys):
         self._recent_material = (
             self._recent_material + [k for k in keys if k])[-90:]
+
+    # ---------- proper-name demotion ----------
+    # Name/junk/chunk/coined-field words are labels sensed in
+    # passing (a village headline's Ledesma/Cogolla/Rioja),
+    # not concepts the mind may think with. They are stripped
+    # from candidate material at generation time -- not merely
+    # rejected at the gate, which would starve the pool into
+    # silent fallbacks on the same chain. The exception is a
+    # socially lived person: a name in the people table, or
+    # the person an episode was actually lived with.
+    _NAME_FIELDS = {"name", "junk", "chunk", "coined"}
+    _WORLD_OK = {"world", "people", "water", "food"}
+
+    @classmethod
+    def _junk_field(cls, word, field):
+        """Name-field, or world-field sensed label: a sentence-
+        initial proper name evades capitalisation evidence and
+        lands in the news 'world' field (Ledesma), which the
+        associate path already treats as junk (meaning.is_junk).
+        Own thoughts use the same line."""
+        if field in cls._NAME_FIELDS:
+            return True
+        return field == "world" \
+            and str(word or "").lower() not in cls._WORLD_OK
+
+    def _social_names(self):
+        age, names = self._people_cache
+        if self._cache_age - age < 200:
+            return names
+        names = set()
+        for p in self._people():
+            names.update(re.findall(
+                r"[a-z]+", str(p.get("name") or "").lower()))
+        self._people_cache = (self._cache_age, names)
+        return names
+
+    def _is_name_word(self, word, allow=()):
+        w = str(word or "").lower()
+        if not w or w in allow or w in self._social_names():
+            return False
+        node = self.store.node(w) or {}
+        return self._junk_field(w, node.get("field"))
+
+    def _clean_chain(self, chain, allow=()):
+        allow = {str(a).lower() for a in allow if a}
+        return [w for w in chain or []
+                if not self._is_name_word(w, allow)]
+
+    @staticmethod
+    def _person_allow(cand):
+        allow = set()
+        person = (cand or {}).get("person") or {}
+        allow.update(re.findall(
+            r"[a-z]+", str(person.get("name") or "").lower()))
+        ep = (cand or {}).get("episode") or {}
+        allow.update(re.findall(
+            r"[a-z]+", str(ep.get("person") or "").lower()))
+        return allow
+
+    def _gist_name_words(self, gist, allow=()):
+        """Name-field words a quoted gist would smuggle into a
+        thought even with a clean chain (headline names)."""
+        return [w for w in dict.fromkeys(
+                    re.findall(r"[a-z]+", str(gist or "").lower()))
+                if self._is_name_word(w, allow)]
+
+    def _statement_episodes(self, episodes):
+        """Episodes carrying a declarative sentence: the only
+        episodes recall/scene/imagine may quote or borrow from
+        as lived material. Question episodes still teach words
+        and edges at ingestion; they never echo as thoughts."""
+        return [e for e in episodes
+                if statement_gist(e.get("text"), e.get("source"))]
 
     # ---------- provenanced evidence (FIX5) ----------
     def _path_evidence(self, a, b, path):
@@ -338,13 +517,27 @@ class Generator:
         return f"[{tag}] {' -> '.join(path)}"
 
     def _episode_evidence(self, e, a, b):
-        """One episode, id + source tag, citing both tokens."""
+        """One episode, id + source tag, citing both tokens.
+        Only its declarative sentence may be quoted: a question
+        episode is tagged asked (never lived) and its wording
+        withheld, and a gist carrying headline names is not
+        quoted either -- provenance without the junk."""
         src = str(e.get("source") or "lived")
-        kind = "book" if src in ("conceptnet", "wordnet") else "lived"
+        gist = statement_gist(e.get("text"), src)
+        if src in ("conceptnet", "wordnet"):
+            kind = "book"
+        elif not gist and asked_episode(e):
+            kind = "asked"
+        else:
+            kind = "lived"
         eid = e.get("id")
         id_part = f" #{eid}" if eid is not None else ""
+        allow = re.findall(r"[a-z]+",
+                           str(e.get("person") or "").lower())
+        if gist and not self._gist_name_words(gist, allow):
+            return (f"[{kind} episode{id_part} via {src}] "
+                    f"\"{_clip(gist, 130)}\" holds {a} and {b}")
         return (f"[{kind} episode{id_part} via {src}] "
-                f"\"{_clip(e.get('text', ''), 130)}\" "
                 f"holds {a} and {b}")
 
     def _evidence_for(self, cand, a, b, path):
@@ -363,7 +556,8 @@ class Generator:
         for _ in range(steps - 1):
             nbs = [n for n in self._neighbours(cur)
                    if n["name"] not in chain
-                   and n["name"] not in _NON_ENGLISH_STRONG]
+                   and n["name"] not in _NON_ENGLISH_STRONG
+                   and not self._junk_field(n["name"], n.get("field"))]
             if not nbs:
                 break
             nbs.sort(key=lambda n: -(n.get("weight", 0)
@@ -422,16 +616,39 @@ class Generator:
                     hit = []
             if hit:
                 eps = hit
+        # only statement episodes are recall material: a pure
+        # question episode has no gist to remember, quoting it
+        # is the ask-echo defect
+        eps = self._statement_episodes(eps)
+        if not eps:
+            return None
         # prefer an episode touching the current need words, but
         # fatigue episodes just recalled: same memory on loop is
-        # the duplicate source, fresh material must win
+        # the duplicate source, fresh material must win. An
+        # episode whose gist carries headline names (sensed
+        # news) is skipped for the next-best clean memory --
+        # cleaning only the chain would still quote the names.
         want = set(NEED_WORDS.get(need, []))
         def _ep_score(e):
             return (2.0 * len(want & set(e["words"]))
                     - 1.6 * self._fatigue("ep:" + str(e.get("text", ""))[:60])
                     + self.rng.uniform(0, 0.7))
-        e = max(eps, key=_ep_score)
-        words = [w for w in e["words"] if self.store.node(w)
+        e = None
+        for cand_e in sorted(eps, key=_ep_score, reverse=True):
+            allow = re.findall(
+                r"[a-z]+",
+                str(cand_e.get("person") or "").lower())
+            gist = statement_gist(cand_e.get("text"),
+                                  cand_e.get("source"))
+            if not self._gist_name_words(gist, allow):
+                e = cand_e
+                break
+        if e is None:
+            return None
+        allow = re.findall(r"[a-z]+",
+                           str(e.get("person") or "").lower())
+        words = [w for w in self._clean_chain(e["words"], allow)
+                 if self.store.node(w)
                  and w not in _NON_ENGLISH_STRONG]
         # window rotation: the same episode can honestly yield
         # different chains (different sub-moments), fatigued by
@@ -472,20 +689,31 @@ class Generator:
                       if self.store.node(w)]
         chain = list(dict.fromkeys(
             words[:3] + ["trust", "care"]))[:5]
-        chain = [w for w in chain if self.store.node(w)
+        # the person themselves may stay (socially lived);
+        # other headline names in their episodes may not
+        allow = re.findall(r"[a-z]+",
+                           str(p.get("name") or "").lower())
+        chain = [w for w in self._clean_chain(chain, allow)
+                 if self.store.node(w)
                  and w not in _NON_ENGLISH_STRONG] or ["people"]
         return {"kind": "social", "method": "social", "chain": chain,
                 "person": p, "episode": eps[0] if eps else None}
 
     def _imagine_cand(self, broadcast, need, seeds):
-        eps = self._episodes(broadcast)
+        # borrow only from statement episodes: a scene staged
+        # on an asker's question words is echo, not imagination
+        eps = self._statement_episodes(self._episodes(broadcast))
         base = []
         base_ep = None
         if eps:
             base_ep = max(eps, key=lambda e: (
                 -1.6 * self._fatigue("ep:" + str(e.get("text", ""))[:60])
                 + self.rng.uniform(0, 0.7)))
-            base = [w for w in base_ep["words"]
+            allow = re.findall(
+                r"[a-z]+",
+                str(base_ep.get("person") or "").lower())
+            base = [w for w in self._clean_chain(
+                        base_ep["words"], allow)
                     if self.store.node(w)
                     and w not in _NON_ENGLISH_STRONG][:3]
         need_words = sorted(
@@ -513,7 +741,8 @@ class Generator:
             for nb in self._neighbours(s, limit=12):
                 w = nb["name"]
                 if w in seen or w in seeds \
-                        or w in _NON_ENGLISH_STRONG:
+                        or w in _NON_ENGLISH_STRONG \
+                        or self._junk_field(w, nb.get("field")):
                     continue
                 seen.add(w)
                 node = self.store.node(w) or {}
@@ -528,9 +757,17 @@ class Generator:
         assoc = assoc[:8]
         if not assoc:
             return []
-        memories = [{"gist": e["text"][:160],
-                     "source": e.get("source", "lived")}
-                    for e in self._episodes(broadcast)[:6]]
+        memories = []
+        for e in self._statement_episodes(
+                self._episodes(broadcast))[:6]:
+            gist = statement_gist(e.get("text"),
+                                  e.get("source"))
+            allow = re.findall(
+                r"[a-z]+", str(e.get("person") or "").lower())
+            if gist and not self._gist_name_words(gist, allow):
+                memories.append(
+                    {"gist": gist[:160],
+                     "source": e.get("source", "lived")})
         rel_by_word = {}
         try:
             for r in self.store.relations_for(
@@ -570,10 +807,12 @@ class Generator:
         pred = (contrib.get("prediction") or {}).get("expected") or []
         seeds = [w for w in list(seed_words) + list(pred[:2])
                  if self.store.node(w)
-                 and w not in _NON_ENGLISH_STRONG]
+                 and w not in _NON_ENGLISH_STRONG
+                 and not self._is_name_word(w)]
         if not seeds:
             seeds = [r["name"] for r in self.store.random_nodes(limit=6)
-                     if r["name"] not in _NON_ENGLISH_STRONG]
+                     if r["name"] not in _NON_ENGLISH_STRONG
+                     and not self._junk_field(r["name"], r.get("field"))]
         need = need or (contrib.get("goal") or {}).get("need")
         bias = method_bias or {}
 
@@ -593,6 +832,8 @@ class Generator:
         anchor = anchor_words[0] if (anchored and anchor_words
                                      and anchor_words[0]
                                      not in _NON_ENGLISH_STRONG
+                                     and not self._is_name_word(
+                                         anchor_words[0])
                                      and self.store.node(anchor_words[0])) else None
         if not light:
             pool += self._skeleton_cands(
@@ -604,14 +845,16 @@ class Generator:
         # second walk/blend from fatigued-rotated material: one
         # candidate per method starved the emit gate into repeats
         fresh = [r["name"] for r in self.store.random_nodes(limit=10)
-                 if r["name"] not in _NON_ENGLISH_STRONG]
+                 if r["name"] not in _NON_ENGLISH_STRONG
+                 and not self._junk_field(r["name"], r.get("field"))]
         fresh.sort(key=lambda w: self._fatigue(w))
         if fresh:
             pool.append({"kind": "walk", "method": "walk",
                          "chain": self._walk(fresh[0],
                                              self.rng.randint(3, 5))})
         others = [r for r in self.store.random_nodes(limit=10)
-                  if r["name"] not in _NON_ENGLISH_STRONG]
+                  if r["name"] not in _NON_ENGLISH_STRONG
+                  and not self._junk_field(r["name"], r.get("field"))]
         other = (max(others, key=lambda r: -self._fatigue(r["name"])
                      + self.rng.uniform(0, 0.5))["name"]
                  if others else start)
@@ -622,12 +865,15 @@ class Generator:
             path2, _s2 = graph_path(self.store, fresh[-1], other)
             pool.append({"kind": "blend", "method": "blend",
                          "chain": path2 or [fresh[-1], other]})
-        eps = self._episodes(contrib)
+        eps = self._statement_episodes(self._episodes(contrib))
         if eps:
             ep = max(eps, key=lambda e: (
                 -1.6 * self._fatigue("ep:" + str(e.get("text", ""))[:60])
                 + self.rng.uniform(0, 0.7)))
-            _ws = [w for w in ep["words"] if self.store.node(w)
+            _allow = re.findall(
+                r"[a-z]+", str(ep.get("person") or "").lower())
+            _ws = [w for w in self._clean_chain(ep["words"], _allow)
+                   if self.store.node(w)
                    and w not in _NON_ENGLISH_STRONG]
             if len(_ws) > 3:
                 _st = min(range(len(_ws) - 2),
@@ -655,6 +901,13 @@ class Generator:
             if c["method"] in ("recall", "social", "imagine"):
                 r += 0.12  # real modes must not starve
             return r + self.rng.uniform(0, 0.18)
+        # final demotion sweep: blend paths and incubation
+        # chains can still route through name nodes; strip
+        # them here (socially-lived person excepted) so no
+        # candidate reaching evaluation carries junk material
+        for c in pool:
+            c["chain"] = self._clean_chain(
+                c.get("chain") or [], self._person_allow(c))
         pool = [c for c in pool if len(c.get("chain") or []) >= 2
                 and not (set(c["chain"]) & _NON_ENGLISH_STRONG)]
         if anchored and anchor_words:
@@ -747,10 +1000,18 @@ class Generator:
             lit |= set(e.get("words") or [])
         bmatch = len(set(chain) & lit) / max(1, len(chain)) if lit else 0
         bias = (method_bias or {}).get(cand.get("method"), 0.0)
+        # defence in depth: any name-field word that reached
+        # evaluation (direct candidate, stale incubation) sinks
+        # the candidate below clean material; socially lived
+        # person names are exempt
+        _allow = self._person_allow(cand)
+        name_penalty = 0.35 * sum(
+            1 for w in chain if self._is_name_word(w, _allow))
         score = round(max(0, min(1, .36 * coh + .22 * ground
                                  + .16 * novelty + .14 * value
                                  + .12 * bmatch + bias
-                                 - repeat_penalty - form_penalty)), 3)
+                                 - repeat_penalty - form_penalty
+                                 - name_penalty)), 3)
         return {**cand, "coherence": coh, "groundedness": ground,
                 "novelty": novelty, "value": value, "score": score,
                 "paths": paths, "broadcast_match": round(bmatch, 3),
@@ -818,9 +1079,18 @@ class Generator:
         return out
 
     def thought(self, cand, need=None):
-        chain = [w for w in cand["chain"]
+        _allow = self._person_allow(cand)
+        chain = [w for w in self._clean_chain(cand["chain"],
+                                              _allow)
                  if w not in _STOP
-                 and w not in _NON_ENGLISH_STRONG] or cand["chain"]
+                 and w not in _NON_ENGLISH_STRONG]
+        if len(chain) < 2:
+            # nothing clean left: keep the original so the
+            # gate can reject it by name, never emit it
+            chain = [w for w in cand["chain"]
+                     if w not in _STOP
+                     and w not in _NON_ENGLISH_STRONG] \
+                or cand["chain"]
         method = cand.get("method") or cand.get("kind") or "walk"
         a, b = chain[0], chain[-1]
         mid = chain[1] if len(chain) > 1 else a
@@ -833,6 +1103,16 @@ class Generator:
             if len(self._path_cache) > 600:
                 self._path_cache.clear()
             self._path_cache[_pk] = (self._cache_age, path, s)
+        if path and any(self._is_name_word(w, _allow)
+                        for w in path[1:-1]):
+            # a route through headline names is not evidence a
+            # thought may quote; only a direct edge survives
+            try:
+                direct = self.store.edge_weight(a, b) \
+                    or self.store.edge_weight(b, a)
+            except Exception:
+                direct = None
+            path = [a, b] if direct else None
         if not path and len(chain) > 2:
             ok = True
             for x, y in zip(chain, chain[1:]):
@@ -851,7 +1131,9 @@ class Generator:
         fields, weakest = facts["fields"], facts["weakest"]
         weak = weakest[1] if weakest else mid
         weak_w = weakest[2] if weakest else 0.0
-        directed = self._directed(chain)
+        directed = [d for d in self._directed(chain)
+                    if not self._is_name_word(d.get("a"), _allow)
+                    and not self._is_name_word(d.get("b"), _allow)]
         form = FORM_BY_METHOD.get(method, "question")
         if method in ("walk", "incubation"):
             form = {"seek": "question", "safety": "warning",
@@ -867,14 +1149,23 @@ class Generator:
         connection = [a, b]
         consequence = ""
         text = ""
+        _recall_gist = ""
         if method == "recall" and cand.get("episode"):
+            _recall_gist = statement_gist(
+                cand["episode"].get("text"),
+                cand["episode"].get("source"))
+            if self._gist_name_words(_recall_gist, _allow):
+                _recall_gist = ""
+        if method == "recall" and cand.get("episode") \
+                and _recall_gist:
             e = cand["episode"]
             tag = cand.get("feeling_tag") or ""
             evidence = self._episode_evidence(e, a, b) \
                 + (f" (feeling then: {tag})" if tag else "")
-            gist = self._sentence(e.get("text", ""), 110)
+            gist = self._sentence(_recall_gist, 110)
             gist = gist[0].lower() + gist[1:] if gist else ""
-            others = [w for w in e.get("words") or []
+            others = [w for w in self._clean_chain(
+                          e.get("words") or [], _allow)
                       if w not in (a, b)]
             other = others[0] if others else mid
             memory = ("fact", f"in that memory, {gist}")
@@ -905,8 +1196,9 @@ class Generator:
             trust = p.get("trust", 0.5)
             aff = p.get("affection", 0.5)
             inter = p.get("interactions", 0)
-            ep_words = [w for w in
-                        (cand.get("episode") or {}).get("words") or []
+            ep_words = [w for w in self._clean_chain(
+                            (cand.get("episode") or {}).get(
+                                "words") or [], _allow)
                         if w not in (a, b)]
             other = ep_words[0] if ep_words else mid
             form = "warning" if trust < 0.5 else "question"
@@ -940,7 +1232,8 @@ class Generator:
             need_name = cand.get("need") or need or "seek"
             stages = " then ".join(chain)
             ep = cand.get("episode") or {}
-            ep_other = [w for w in ep.get("words") or []
+            ep_other = [w for w in self._clean_chain(
+                            ep.get("words") or [], _allow)
                         if w not in chain]
             scene = ("fact", f"stage {stages}"
                      + (f", crossing from {fields.get(a)} "
@@ -1226,6 +1519,15 @@ class Generator:
                    for w in connection[:2]):
             evidence = self._evidence_for(cand, connection[0],
                                           connection[1], path)
+        # gate annotations: name material that survived every
+        # demotion above (chain words, or a capitalised proper
+        # name mid-sentence in composed text) must fail emit
+        _name_chain = [w for w in chain
+                       if self._is_name_word(w, _allow)]
+        _name_text = [w.lower() for w in re.findall(
+                          r"(?<=[a-z,;] )[A-Z][a-z]{2,}\b", text)
+                      if w.lower() not in _allow
+                      and w.lower() not in self._social_names()]
         return {"text": text, "form": form, "method": method,
                 "connection": connection, "evidence": evidence,
                 "consequence": consequence,
@@ -1235,4 +1537,6 @@ class Generator:
                 "chain": chain, "relational": True,
                 "causal": form == "cause",
                 "directed_edges": directed,
+                "name_chain": _name_chain,
+                "name_text": _name_text,
                 "sanity_flags": sanity(text)}

@@ -10,7 +10,8 @@ from workspace import Workspace
 from homeostasis import Homeostasis
 from generation import (Generator, detect_non_english,
                         unsupported_message, emit_gate,
-                        NON_ENGLISH_TOKENS)
+                        NON_ENGLISH_TOKENS, asked_episode,
+                        question_echo)
 from commonsense import sanity, feasibility
 from character import CHARACTERS, modulation
 
@@ -220,10 +221,16 @@ class Mind:
         opening and question both derive from this moment's
         material and gap type."""
         chain=list(thought.get("chain") or cand.get("chain") or [])
+        # name-field material never headlines even the fallback
+        # question (socially-lived person excepted via generator)
+        _allow=self.generator._person_allow(cand or {})
+        _clean=self.generator._clean_chain(chain,_allow)
+        if len(_clean)>=2: chain=_clean
         a,b=chain[0],chain[-1]
         mid=chain[1] if len(chain)>1 else a
         ep=(cand or {}).get("episode") or {}
-        ep_material=[w for w in ep.get("words") or []
+        ep_material=[w for w in self.generator._clean_chain(
+                         ep.get("words") or [],_allow)
                      if w not in chain]
         nb_material=[]
         for w in (a,b):
@@ -231,7 +238,9 @@ class Mind:
                 nb_material+=[n["name"] for n in
                               self.store.neighbours(w,limit=8)
                               if n["name"] not in chain
-                              and n["name"] not in NON_ENGLISH_TOKENS]
+                              and n["name"] not in NON_ENGLISH_TOKENS
+                              and not self.generator._junk_field(
+                                  n["name"], n.get("field"))]
             except Exception:
                 pass
         material=list(dict.fromkeys(ep_material+nb_material))
@@ -372,6 +381,12 @@ class Mind:
                                  infer_fields, REQUEST_SOURCES,
                                  REQUEST_WEIGHT, request_weight,
                                  pair_compatible)
+            # mark pure-question ingestion at the door: an ask
+            # observed as a task episode used to echo back as an
+            # own thought ("in that memory, how do magnets...")
+            if source == "agent-task" and asked_episode(
+                    {"text": text, "source": source}):
+                source = "agent-ask"
             is_request = source in REQUEST_SOURCES
             # coherent problem-task = full evidence; ingredient
             # list = weak (see meaning.request_weight)
@@ -903,7 +918,8 @@ class Mind:
         def _quote(text,n=110):
             text=" ".join(str(text or "").split())
             low=text.lower()
-            if any(x in low for x in ("committing before testing",
+            if question_echo(text) or any(
+                    x in low for x in ("committing before testing",
                                       "structural prior",
                                       "failure recipe")):
                 return ("an older warning about "

@@ -9,7 +9,7 @@ mind answering every task from the same seed vocabulary."""
 from predict import words_of
 from meaning import (field_weight, is_junk, is_grounded, is_concept,
                      is_context_word, sense_mismatch,
-                     same_variant, SEED_WORDS)
+                     same_variant, base_forms, SEED_WORDS)
 import deep_mind
 
 def _timed(fn, seconds, default=None):
@@ -39,36 +39,32 @@ def build_evidence(store, task, words, root, associations, rels,
     # overlap only a minor tie-break
     cases = []
     try:
+        # hoisted out of the per-fact loop: task fields and the
+        # lexicon do not change across facts, and the relevance
+        # gate runs before structure/sense scoring -- most of
+        # the 400 facts share no task word and used to pay a
+        # regex tokenisation + sense scan before being dropped
+        from meaning import (FIELD_LEXICON as _FLX,
+                             sense_mismatch as _smx)
+        import re as _re_ev
+        _tf = {_FLX[w] for w in words if w in _FLX}
+        _suppress = set(suppress)
+        _sig_kinds = set(sig["constraint_kinds"])
+        _sig_mech = set(sig["mechanisms"])
         for f in store.facts_all(400):
             if (f.get("text") or "").strip().lower() == \
                     task.strip().lower():
                 continue
-            score = 0.0
-            why = []
-            if f.get("goal") and f["goal"] == sig["goal"] \
-                    and sig["goal"] != "open":
-                score += 2.0; why.append("same goal shape")
-            fk = set((f.get("constraints") or "").split(","))
-            shared_k = fk & set(sig["constraint_kinds"])
-            if shared_k:
-                score += 1.5 * len(shared_k)
-                why.append("same walls: " + ",".join(
-                    sorted(shared_k)))
-            fm = set((f.get("mechanism") or "").split(","))
-            shared_m = fm & set(sig["mechanisms"])
-            if shared_m:
-                score += 1.0 * len(shared_m)
-                why.append("same mechanism: " + ",".join(
-                    sorted(shared_m)))
-            if set(f.get("words") or []) & set(suppress):
+            _fwords = set(f.get("words") or [])
+            if _fwords & _suppress:
                 continue  # wrong-sense material is not evidence
             # a fact whose own words belong to a mismatched
             # sense field (attacks in a channel-growth task)
             # must not headline just because it shares a task
             # word: sense selection applies to facts too
-            overlap = word_set & set(f.get("words") or [])
+            overlap = word_set & _fwords
             _fact_forms = set()
-            for _fw in f.get("words") or []:
+            for _fw in _fwords:
                 _fact_forms |= {_fw, _fw + "s", _fw.rstrip("s")}
             task_overlap = {
                 w for w in words
@@ -112,6 +108,34 @@ def build_evidence(store, task, words, root, associations, rels,
             # (analogies, book facts).
             if not task_overlap:
                 continue
+            # a fact whose own words belong to a mismatched
+            # sense field (attacks in a channel-growth task)
+            # must not headline just because it shares a task
+            # word: sense selection applies to facts too
+            if _tf:
+                _fact_toks = _fwords | set(_re_ev.findall(
+                    r"[a-z]+", str(f.get("text") or "").lower()))
+                if any(w not in words and w in _FLX
+                       and _smx(_FLX[w], _tf)
+                       for w in _fact_toks):
+                    continue
+            score = 0.0
+            why = []
+            if f.get("goal") and f["goal"] == sig["goal"] \
+                    and sig["goal"] != "open":
+                score += 2.0; why.append("same goal shape")
+            shared_k = set((f.get("constraints") or "")
+                           .split(",")) & _sig_kinds
+            if shared_k:
+                score += 1.5 * len(shared_k)
+                why.append("same walls: " + ",".join(
+                    sorted(shared_k)))
+            shared_m = set((f.get("mechanism") or "")
+                           .split(",")) & _sig_mech
+            if shared_m:
+                score += 1.0 * len(shared_m)
+                why.append("same mechanism: " + ",".join(
+                    sorted(shared_m)))
             score += 0.15 * len(overlap)
             # A lived fact sharing several of the task's own
             # domain words IS evidence for this task, whatever
@@ -1332,10 +1356,20 @@ def think_task_fast(mind, agent, task, gateway=None):
            for w in words_of(task) if len(w)>2]
     store=mind.store
     try:
-        stale = store.episode_count() - int(
-            store.get_state("embeddings_episodes", 0) or 0)
+        _built = int(store.get_state("embeddings_episodes", 0)
+                     or 0)
+        stale = store.episode_count() - _built
+        # Rebuild budget: PPMI over 600 episodes + 6k edges is
+        # ~0.2s, and every task/sensed episode moved the count,
+        # so stale>=3 rebuilt on roughly every third task. A
+        # first word with no vector also rebuilt forever (the
+        # rebuild need not create one). Embeddings are a
+        # similarity prior, not live memory: rebuild when
+        # never built, on version change, or after 25 new
+        # episodes -- semantic neighbours stay near-current
+        # without taxing the median task.
         if words and store.episode_count() > 0 and (
-                not store.embedding(words[0]) or stale >= 3
+                _built == 0 or stale >= 25
                 or int(store.get_state("embeddings_version", 0) or 0) < 5):
             _timed(store.rebuild_embeddings, 4, None)
     except Exception:
@@ -1732,7 +1766,7 @@ def think_task_fast(mind, agent, task, gateway=None):
                          g.get("connections",0)})
     except Exception:
         companion_from={}; companion_nodes=[]; companion_earned=set()
-    lit=[]
+    lit=[]; _lit_words=set(); _lit_bases=set(); _lit_prefixes=set()
     for a,w in sorted(((round(a,3),w) for w,a in act.items()
                 if w not in seeds and w.rstrip("s") not in words
                 and w.replace("-","").isalpha() and len(w)>3
@@ -1743,9 +1777,27 @@ def think_task_fast(mind, agent, task, gateway=None):
         # length>=5 prefix rule missed crop+crops entirely. Keep
         # the stronger form only; build_associations re-checks
         # against fill, which this list cannot see.
-        if any(same_variant(w,k) for _,k in lit):
+        # indexed same_variant: act can hold thousands of lit
+        # words, so scanning lit per candidate was quadratic
+        # (13k same_variant calls/task profiled). A variant
+        # shares a base form, or is a >=5-char prefix of the
+        # other within 2 chars -- both indexed exactly, so the
+        # kept slate is identical to the scan.
+        _wl = w.lower()
+        if _wl in _lit_words or base_forms(_wl) & _lit_bases \
+                or _wl in _lit_prefixes or (
+                    (len(_wl) - 1 >= 5
+                     and _wl[:-1] in _lit_words)
+                    or (len(_wl) - 2 >= 5
+                        and _wl[:-2] in _lit_words)):
             continue
         lit.append((a,w))
+        _lit_words.add(_wl)
+        _lit_bases |= base_forms(_wl)
+        if len(_wl) - 1 >= 5:
+            _lit_prefixes.add(_wl[:-1])
+        if len(_wl) - 2 >= 5:
+            _lit_prefixes.add(_wl[:-2])
     assoc_words=[w for a,w in lit[:16]]
     # 36, not 14: at 14 core-touching rows consumed the fetch and
     # associates had no structure to transfer (field-prior only).
@@ -2103,7 +2155,11 @@ def think_task_fast(mind, agent, task, gateway=None):
             pass
     learned={"from_task": False, "new_words": []}
     try:
-        if not store.seen_episode("agent-task", task):
+        # pure questions are marked agent-ask at ingestion;
+        # dedupe must look under both marks or a retried ask
+        # inflates its own words' support
+        if not store.seen_episode("agent-task", task) \
+                and not store.seen_episode("agent-ask", task):
             obs=mind.observe(task, person=agent, source="agent-task")
             learned={"from_task": True,
                      "new_words": obs["learned_words"][:12],

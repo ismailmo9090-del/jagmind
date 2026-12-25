@@ -792,16 +792,36 @@ class Store:
 
     def word_grounding(self, words):
         """Field/support/visits/connections for specific words, even
-        when they fall outside the graph window."""
+        when they fall outside the graph window. Per-word cache
+        keyed on the commit generation (same contract as
+        _cached_read): a task asks grounding for overlapping
+        word lists ~7 times, each paying a correlated edge
+        COUNT per word; within one generation repeats are free
+        and no read is ever served across a committed write."""
         words = [w.lower() for w in dict.fromkeys(words) if w]
         if not words:
             return {}
-        q = ",".join("?" * len(words))
-        return {r["name"]: dict(r) for r in self.db.execute(
-            "SELECT name, field, visits, support, lived_support, "
-            "source, novelty, "
-            "(SELECT COUNT(*) FROM edges WHERE a=nodes.name) "
-            f"AS connections FROM nodes WHERE name IN ({q})", words)}
+        gen = self._commit_gen
+        cache = getattr(self, "_ground_cache", None)
+        if cache is None or cache[0] != gen:
+            cache = (gen, {})
+            self._ground_cache = cache
+        out = {w: dict(cache[1][w]) for w in words
+               if w in cache[1]}
+        missing = [w for w in words if w not in out]
+        if missing:
+            q = ",".join("?" * len(missing))
+            for r in self.db.execute(
+                    "SELECT name, field, visits, support, "
+                    "lived_support, source, novelty, "
+                    "(SELECT COUNT(*) FROM edges "
+                    "WHERE a=nodes.name) AS connections "
+                    f"FROM nodes WHERE name IN ({q})", missing):
+                row = dict(r)
+                if self._commit_gen == gen:
+                    cache[1][row["name"]] = row
+                out[row["name"]] = dict(row)
+        return out
 
     def word_detail(self, name):
         node = self.node(name)
@@ -1345,6 +1365,17 @@ class Store:
         vectors, inverted, ep_words, ep_count = \
             self._embedding_cache()
         w0 = word.lower()
+        # result cache on the embedding-cache key: the same
+        # seed words (farmer/shop/exam) recur across tasks and
+        # each call rescanned 600 episodes + candidate vectors;
+        # the key rolls with embeddings/episode bucket, so a
+        # cached slate is never older than the vectors it
+        # was computed from
+        _emb_key = (getattr(self, "_emb_cache", (None,))[0],
+                    w0, k)
+        _sem = getattr(self, "_sem_cache", None)
+        if _sem is not None and _emb_key in _sem:
+            return [dict(r) for r in _sem[_emb_key]]
         base = vectors.get(w0) or {}
         if not base:
             return []
@@ -1389,7 +1420,13 @@ class Store:
             if score > 0.05:
                 scored.append((round(score, 3), cand))
         scored.sort(reverse=True)
-        return [{"name": w, "similarity": s} for s, w in scored[:k]]
+        result = [{"name": w, "similarity": s}
+                  for s, w in scored[:k]]
+        if _sem is None or len(_sem) > 512:
+            _sem = {}
+            self._sem_cache = _sem
+        _sem[_emb_key] = [dict(r) for r in result]
+        return result
 
     @_locked
     def add_relations(self, rels):
@@ -1816,6 +1853,7 @@ class Store:
                 "UPDATE facts SET strength=strength+0.2, ts=? "
                 "WHERE id=?", (time.time(), row["id"]))
             self.db.commit()
+            self._facts_cache = None
             return row["id"]
         cur = self.db.execute(
             "INSERT INTO facts(ts,source,text,subject,rel,object,"
@@ -1825,6 +1863,7 @@ class Store:
              constraints, mechanism, emotion,
              json.dumps(words or []), strength))
         self.db.commit()
+        self._facts_cache = None
         return cur.lastrowid
 
     @_locked
@@ -1865,11 +1904,21 @@ class Store:
         return deleted
 
     def facts_all(self, limit=400):
+        """Top facts, cached until a fact write: build_evidence
+        loaded and JSON-parsed 400 facts on every task while
+        facts change only on observe/feedback, which invalidate
+        via save_fact/adjust_fact. Copies out, cache stays clean."""
+        cache = getattr(self, "_facts_cache", None)
+        if cache and cache[0] >= limit:
+            return [{**r, "words": list(r["words"])}
+                    for r in cache[1][:limit]]
         rows = self.db.execute(
             "SELECT * FROM facts ORDER BY strength DESC, ts DESC "
             "LIMIT ?", (limit,)).fetchall()
-        return [{**dict(r), "words": json.loads(r["words"] or "[]")}
-                for r in rows]
+        out = [{**dict(r), "words": json.loads(r["words"] or "[]")}
+               for r in rows]
+        self._facts_cache = (limit, out)
+        return [{**r, "words": list(r["words"])} for r in out]
 
     @_locked
     def adjust_fact(self, fact_id, delta):
@@ -1877,6 +1926,7 @@ class Store:
             "UPDATE facts SET strength=MAX(0.05,strength+?) "
             "WHERE id=?", (delta, fact_id))
         self.db.commit()
+        self._facts_cache = None
 
     def analogy_relations(self, rel, exclude, limit=8):
         """Same relation shape, other subjects: cross-domain cases.
@@ -1884,11 +1934,24 @@ class Store:
         Deterministic spread (hash of subject) instead of pure
         weight order, which returned the same hub rows for every
         task. Book rows only here; lived facts come from facts."""
-        rows = self.db.execute(
-            "SELECT a,rel,b,weight,evidence FROM relations "
-            "WHERE rel=? AND (evidence LIKE 'conceptnet:%' OR "
-            "evidence LIKE 'wordnet:%') ORDER BY weight DESC "
-            "LIMIT 400", (rel,)).fetchall()
+        # book rows are static between corpus ingests, but the
+        # rel scan over ~159k relations ran up to 3x per task
+        # (no rel index); cache the 400-row pool per relation
+        # for 10 minutes, exclude/spread still per call
+        cache = getattr(self, "_analogy_cache", None)
+        if cache is None:
+            cache = {}
+            self._analogy_cache = cache
+        hit = cache.get(rel)
+        if hit and time.time() - hit[0] < 600:
+            rows = hit[1]
+        else:
+            rows = [dict(r) for r in self.db.execute(
+                "SELECT a,rel,b,weight,evidence FROM relations "
+                "WHERE rel=? AND (evidence LIKE 'conceptnet:%' OR "
+                "evidence LIKE 'wordnet:%') ORDER BY weight DESC "
+                "LIMIT 400", (rel,)).fetchall()]
+            cache[rel] = (time.time(), rows)
         ex = set(exclude or [])
         out = [dict(r) for r in rows
                if r["a"] not in ex and r["b"] not in ex
