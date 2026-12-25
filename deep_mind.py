@@ -4179,9 +4179,12 @@ def idea_skeletons(task, words, root, associations, memories,
     for sk in out:
         fit = round((method_bias or {}).get(sk["method"], 0), 3)
         sk["feeling_fit"] = fit
+        # confidence demotes the skeleton's own score;
+        # feeling fit is added after, undiluted, so a
+        # safety-hungry mind still favours inversion
         sk["score"] = round(max(0.0, min(1.0,
-            (sk["score"] + fit)
-            * (0.55 + 0.45 * sk["confidence"]))), 3)
+            sk["score"] * (0.55 + 0.45 * sk["confidence"])
+            + fit)), 3)
     out.sort(key=lambda s: -s["score"])
     # Method diversity is the point of skeletons: an honest
     # structural-prior inversion now scores below two bisociations
