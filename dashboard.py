@@ -68,7 +68,7 @@ padding:16px 28px 30px;max-width:1460px;margin:0 auto;align-items:start}
 @media(max-width:1050px){.layout{grid-template-columns:1fr;padding:14px 14px 24px}
 .stats{padding:16px 14px 0}header{padding:13px 16px}}
 .panel{background:var(--glass-grad);border:1px solid var(--glass-line);border-radius:18px;
-padding:20px 22px;margin-bottom:16px;scroll-margin-top:86px;min-width:0}
+padding:20px 22px;margin-bottom:16px;scroll-margin-top:86px;min-width:0;
 box-shadow:0 12px 32px rgba(28,43,51,.09),inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(255,255,255,.35);
 backdrop-filter:blur(18px) saturate(1.45);-webkit-backdrop-filter:blur(18px) saturate(1.45)}
 .panel h2{font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;
@@ -110,8 +110,11 @@ padding:7px}
 #taskbar input{flex:1;min-width:0;width:auto;background:rgba(255,255,255,.92);border:0}
 #taskbar button{margin:0;background:var(--marigold);color:#241703;white-space:nowrap}
 #taskbar button:hover{background:#c07f08}
-@media(max-width:900px){#taskbar{bottom:10px}
-#legendbar{top:86px;left:10px;max-width:calc(100% - 20px);font-size:11.5px;padding:6px 9px;gap:6px}
+@media(max-width:900px){#taskbar{bottom:10px;left:8px;right:8px;
+transform:none;width:auto}
+#taskbar input{font-size:16px}
+#legendbar{top:86px;left:10px;max-width:calc(100% - 20px);font-size:11.5px;padding:6px 9px;gap:6px;
+max-height:76px;overflow-y:auto}
 #scenecount{max-width:46%;font-size:11.5px}
 #scenecontrols button{padding:5px 8px;font-size:11.5px}}
 #tooltip{position:absolute;pointer-events:none;z-index:6;display:none;
@@ -160,7 +163,6 @@ footer{max-width:1460px;margin:0 auto;padding:0 28px 28px;color:var(--muted);fon
   scrollbar-width:none}.stats::-webkit-scrollbar{display:none}
  .stat{flex:0 0 146px;padding:11px 14px}.stat b{font-size:22px}
  footer{padding:0 14px 22px}
- #legendbar span:nth-child(n+7){display:none}
  input{width:100%}}
 </style></head><body>
 <header>
@@ -261,9 +263,10 @@ const OWNER_KEY=(()=>{try{const q=new URLSearchParams(location.search).get('key'
 const ofetch=(u,opts={})=>fetch(u,{...opts,headers:{...(opts.headers||{}),...(OWNER_KEY?{'x-owner-key':OWNER_KEY}:{})}});
 /* No-key contract: public panels render from public routes only
    (/status /graph/full /processes /activation /own-thought
-   /imagine); memory routes (/episodes /recall /word/*
-   /agent/result, POST /sense /dream) are never even fetched
-   without an owner key, so the network log stays 401-free. */
+   /imagine); memory routes (/episodes /recall /word/*,
+   POST /sense /dream) are never even fetched without an owner
+   key, so the network log stays 401-free. The one exception is
+   polling our own task via its per-job token URL. */
 const LOCKED='<div class="locked-note"><span aria-hidden="true">\u{1F512}</span>'+
  '<span>Owner-locked — memories stay private. Open this page once '+
  'with ?key=OWNER_KEY to view them.</span></div>';
@@ -356,17 +359,11 @@ function layout(g){
 }
 
 let hiLines=null,waveLines=null,shell=null;
-/* One source for every displayed total: the graph on screen.
-   Caption, growth line and the Words/Links stat cards all read
-   graphCounts, so they cannot disagree. */
+/* Counts contract: the Words/Links stat cards read /status only
+   (single source, refreshed every poll). graphCounts is just
+   what is drawn on screen -- spheres/links after the filler
+   filter -- and is labelled as drawn, never as the totals. */
 let graphCounts=null;
-function syncCountCards(){
- if(!graphCounts)return;
- for(const[k,v]of[['nodes',graphCounts.nodes],['edges',graphCounts.edges]]){
-  const el=document.querySelector(`[data-stat="${k}"] b`);
-  if(el)el.textContent=v.toLocaleString();
- }
-}
 const HI_MAX=700,WAVE_MAX=40000;
 function dynLines(max,color,opacity){
  const geo=new THREE.BufferGeometry();
@@ -412,12 +409,13 @@ function buildScene(){
  buildLabels();
  graphCounts={nodes:totalNodes,edges:totalEdges};
  document.getElementById('scenecount').innerHTML=
-  `<b>${graphCounts.nodes.toLocaleString()}</b> spheres · `+
-  `<b>${graphCounts.edges.toLocaleString()}</b> links · one sphere per word`;
+  `<b>${graphCounts.nodes.toLocaleString()}</b> spheres drawn · `+
+  `<b>${graphCounts.edges.toLocaleString()}</b> links drawn`;
  document.getElementById('growth').textContent=
-  ` Showing all ${graphCounts.nodes.toLocaleString()} words and `+
-  `${graphCounts.edges.toLocaleString()} links — nothing sampled.`;
- syncCountCards();
+  ` Drawing ${graphCounts.nodes.toLocaleString()} word spheres and `+
+  `${graphCounts.edges.toLocaleString()} links — every word that `+
+  `passes the filler filter, nothing sampled; the totals above `+
+  `come from /status and count all of memory.`;
  const counts={};fieldIdx.forEach(f=>counts[fields[f]]=(counts[fields[f]]||0)+1);
  document.getElementById('legendbar').innerHTML=
   Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,9)
@@ -515,14 +513,18 @@ function pick(e){
  _inv.copy(group.matrixWorld).invert();
  const o=_ray.ray.origin.clone().applyMatrix4(_inv);
  const d=_ray.ray.direction.clone().transformDirection(_inv);
+ /* hoisted locals + division only for points already inside
+    the current best cone: this scans every sphere on hover */
+ const ox=o.x,oy=o.y,oz=o.z,dx=d.x,dy=d.y,dz=d.z,P=pos,S=baseScale;
  let best=-1,bestScore=1;
- for(let i=0;i<N;i++){
-  const px=pos[i*3]-o.x,py=pos[i*3+1]-o.y,pz=pos[i*3+2]-o.z;
-  const t=px*d.x+py*d.y+pz*d.z;if(t<0)continue;
-  const cx=px-d.x*t,cy=py-d.y*t,cz=pz-d.z*t;
-  const thresh=baseScale[i]*1.5+t*0.014;
-  const score=(cx*cx+cy*cy+cz*cz)/(thresh*thresh);
-  if(score<bestScore){bestScore=score;best=i;}
+ for(let i=0,j=0;i<N;i++,j+=3){
+  const px=P[j]-ox,py=P[j+1]-oy,pz=P[j+2]-oz;
+  const t=px*dx+py*dy+pz*dz;if(t<0)continue;
+  const cx=px-dx*t,cy=py-dy*t,cz=pz-dz*t;
+  const dist2=cx*cx+cy*cy+cz*cz;
+  const thresh=S[i]*1.5+t*0.014;
+  if(dist2<bestScore*thresh*thresh){
+   bestScore=dist2/(thresh*thresh);best=i;}
  }
  return best;
 }
@@ -746,7 +748,9 @@ async function giveTask(){
  try{
   let d=await (await ofetch('/agent/task?agent=dashboard&wait=50&task='+
    encodeURIComponent(task))).json();
-  while(d.status==='thinking'&&d.poll&&OWNER_KEY){
+  /* the poll URL carries its own per-job token, so polling works
+     keyless; bounded so a stuck job cannot loop forever */
+  for(let tries=0;d.status==='thinking'&&d.poll&&tries<40;tries++){
    await new Promise(r=>setTimeout(r,1500));
    d=await (await ofetch(d.poll)).json();
   }
@@ -920,7 +924,11 @@ async function inspect(name){
  const el=document.getElementById('detail');
  const panel=document.getElementById('inspector-panel');
  if(panel){panel.classList.remove('flash');void panel.offsetWidth;
-  panel.classList.add('flash');}
+  panel.classList.add('flash');
+  /* stacked layout: the inspector sits below the globe, so a
+     tap must bring it into view or the click looks dead */
+  if(window.innerWidth<1050)
+   panel.scrollIntoView({behavior:'smooth',block:'nearest'});}
  const seq=++inspectSeq;
  const idx=inspectLocal(name);
  if(idx<0)return;
@@ -978,8 +986,8 @@ async function refresh(){
  const s=await (await ofetch('/status')).json();
  const sc=s.counts||s.graph||{};
  document.getElementById('stats').innerHTML=
-  [['nodes','Words known',graphCounts?graphCounts.nodes:sc.nodes],
-   ['edges','Memory links',graphCounts?graphCounts.edges:sc.edges],
+  [['nodes','Words known',sc.nodes],
+   ['edges','Memory links',sc.edges],
    ['thoughts','Thoughts thought',sc.thoughts],
    ['character','Character',s.character],
    ['mood','Mood',typeof s.feelings==='string'?s.feelings:(s.mood_words||'')]]
@@ -1057,6 +1065,18 @@ setInterval(()=>{if(!document.hidden)maybeReload();},60000);
 """
 
 
+_html_cache = {}
+
+
 def dashboard_html(app_name, tagline):
-    return (_TEMPLATE.replace("__APP_NAME__", app_name)
-            .replace("__TAGLINE__", tagline))
+    # The template is static per (name, tagline): render once,
+    # serve the same string on every poll instead of re-scanning
+    # ~49KB of HTML per request.
+    key = (app_name, tagline)
+    hit = _html_cache.get(key)
+    if hit is None:
+        hit = (_TEMPLATE.replace("__APP_NAME__", app_name)
+               .replace("__TAGLINE__", tagline))
+        _html_cache.clear()
+        _html_cache[key] = hit
+    return hit
