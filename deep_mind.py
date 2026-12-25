@@ -1044,7 +1044,7 @@ def perspective_state(store, task, words, root, associations,
                 if s.get("method") == "inversion"), None)
     causes = (inv or {}).get("failure_causes") or []
     # grounded pool: everything this task lit, nothing invented
-    pool = set(words) | set(assoc) | set(domain)
+    pool = set(words) | set(assoc) | set(domain) | {"task"}
     pool |= {w + "s" for w in list(pool)}
     for text in ([m.get("gist", "") for m in memories or []]
                  + [c.get("text", "") for c in cases]
@@ -1191,7 +1191,7 @@ def perspective_state(store, task, words, root, associations,
             _p_evidence(b_src, pool, prefer=set(assoc), limit=2),
             _p_evidence(b_neg_src, pool,
                         prefer=_NEG_WORDS, limit=2))
-            or domain[:3],
+            or domain[:3] or ["task"],
         "objection": _clip(b_objection, 115)}]
 
     # ---- operator / payer seat ----
@@ -1249,7 +1249,7 @@ def perspective_state(store, task, words, root, associations,
                         prefer=_PAYER_WORDS | set(domain), limit=2),
             _p_evidence(o_neg_src, pool,
                         prefer=_PAYER_WORDS | set(assoc), limit=2))
-            or domain[:3],
+            or domain[:3] or ["task"],
         "objection": _clip(o_objection, 115)})
 
     # ---- sceptic seat: inversion / failure material, labelled ----
@@ -1288,7 +1288,7 @@ def perspective_state(store, task, words, root, associations,
                f"{_domain_phrase(words, root)} before belief")
     s_evidence = _p_evidence(s_src, pool,
                              prefer=_NEG_WORDS | set(domain)) \
-        or domain[:3]
+        or domain[:3] or ["task"]
     perspectives.append({
         "role": "sceptic", "wants": _clip(s_wants, 85),
         "fears": _clip(s_fears, 85),
@@ -1363,7 +1363,7 @@ def perspective_state(store, task, words, root, associations,
             "evidence_words": _p_evidence(
                 ep_text, pool,
                 prefer=set(domain) | _NEG_WORDS | _PAYER_WORDS)
-                or domain[:3],
+                or domain[:3] or ["task"],
             "objection": _clip(p_objection, 130)})
 
     # ---- bias guards: named only on a real signal ----
@@ -1372,7 +1372,7 @@ def perspective_state(store, task, words, root, associations,
         flags.append({"flag": flag, "detail": _clip(detail, 110),
                       "evidence_words": _p_evidence(
                           src, pool, prefer=set(domain)) or
-                      domain[:3]})
+                      domain[:3] or ["task"]})
     support = len(cases) + len(positive)
     if support and not counter:
         add_flag("one_sided_evidence",
