@@ -36,7 +36,9 @@ NEED_OF = {w: n for n, ws in NEED_WORDS.items() for w in ws.split()}
 VERBS = set("get make stop start increase reduce improve earn grow "
             "prevent avoid build create find keep bring attract help reach "
             "prepare plan handle deal fix solve protect save pass score "
-            "calm relax cope recover survive want need only".split())
+            "calm relax cope recover survive want need only sell buy "
+            "show send pay teach write use check compare deliver "
+            "order share upload download visit join post".split())
 ADJ = set("small empty little big new more less daily free low high "
           "regular warm cold first last same other".split())
 
@@ -882,7 +884,7 @@ def feelings_deep(mind, root, words, appraisal=None, steering=None):
         "tone_for_agent": tone,
     }
 
-def _domain_words(words, root=None, limit=3):
+def _domain_words(words, root=None, limit=4):
     """Task material a skeleton may name: concept words from the
     task itself, in task order. Verbs/adjectives/framing describe
     the ask, not the domain; naming them grounded nothing (a
@@ -1288,8 +1290,7 @@ def _lived_structure(w, field, rels, mem, task_words=()):
                      key=lambda x: _REL_TIER[x])
         return "; ".join(parts), source
     if mem:
-        return (f"lived episode pattern: \"{_clip(mem['gist'],80)}\"; "
-                f"repeat that pattern, not just the word"), "memory"
+        return (f"lived: \"{_clip(mem['gist'],80)}\""), "memory"
     return (f"no lived structure for '{w}' yet; weak {field} prior "
             f"only: {FIELD_FRAME.get(field, FIELD_FRAME['general'])}"), \
         "field-prior"
@@ -1648,7 +1649,7 @@ def _failure_causes(words, root, associations, rel_by_word,
             "structural-prior")
     return out
 
-def _bisociation_core(w, f, rels, source, root, who, task_words=()):
+def _bisociation_core(w, f, rels, source, root, who, task_words=(), gist=""):
     """Core concept named by the transferred structure itself,
     not 'Make X the engine' for every associate. Priors keep the
     plain form; their mechanism already labels them weak."""
@@ -1657,7 +1658,9 @@ def _bisociation_core(w, f, rels, source, root, who, task_words=()):
         if usable:
             return _rel_operator(w, usable[0])[0] + f" for {who}"
     if source == "memory":
-        return f"Repeat the lived '{w}' pattern for {who}"
+        # headline is the lived moment itself, not a frame
+        return _clip(gist, 90) if gist else \
+            f"lived '{w}' moment, carried to {who}"
     return (f"'{w}' ({f}) as raw material for {who} "
             "(weak prior: no structure held)")
 
@@ -1774,8 +1777,19 @@ def idea_skeletons(task, words, root, associations, memories,
     # echo is filtered once here (constraint-relax borrowed
     # the twin as "idle capacity" when only bisociation and
     # recombination were guarded).
+    # Generic stand-ins (town for village, people for farmers)
+    # never drive a skeleton when the task names its own grounded
+    # nouns: the task's words are the material, not their
+    # hypernyms. Only filtered when domain nouns exist and the
+    # generic word is not itself a task word.
+    _generic = {"people", "person", "town", "place", "thing",
+                "world", "home", "life", "someone", "others"}
+    _domain = _domain_words(words, root)
     material = [a for a in associations
-                if a["word"] not in echo] or associations
+                if a["word"] not in echo
+                and not (_domain and a["word"] in _generic
+                         and a["word"] not in words)] \
+        or associations
     who = _beneficiary(words)
     # Structure must bring an endpoint outside task+slate for
     # definitional links (see DEFINITIONAL_RELS); causal arrows
@@ -1786,7 +1800,7 @@ def idea_skeletons(task, words, root, associations, memories,
     out = []
     # 1) bisociation: transfer remote structure onto the task
     used_fields = set()
-    for a in sorted(associations,
+    for a in sorted(material,
                     key=lambda x: (-_structure_rank(
                         x["word"], rel_by_word, memories, context),
                         -x["strength"])):
@@ -1830,10 +1844,14 @@ def idea_skeletons(task, words, root, associations, memories,
                    f"reason {who} will act.")
         else:
             mechanism = _clip(
-                f"Transfer: {structure}. Here: build around '{w}' "
-                f"in {_domain_phrase(words, root)} so {who} get "
-                f"{need} every cycle, inside constraint "
-                f"'{constraint}'; '{w}' is why they act.", 210)
+                f"{structure} "
+                + (f"Carried into {_domain_phrase(words, root)}, "
+                   f"that lived pattern is the opening for {who} "
+                   f"inside '{constraint}'."
+                   if source == "memory" else
+                   f"On {_domain_phrase(words, root)} the same "
+                   f"arrow runs through '{w}' for {who}, inside "
+                   f"'{constraint}'."), 210)
             why = _clip(
                 f"Causal chain: {evidence}; that feeds {need}; "
                 f"people repeat what feeds {need}, so "
@@ -1841,18 +1859,23 @@ def idea_skeletons(task, words, root, associations, memories,
                 f"not by pushing.", 150)
         out.append({
             "method": "bisociation",
-            "core_concept": _bisociation_core(w, f, rels, source,
-                                              root, who, context),
+            "core_concept": _bisociation_core(
+                w, f, rels, source, root, who, context,
+                gist=(mem["gist"] if mem else "")),
             "mechanism": mechanism,
             "structure_source": source,
             "structure_rank": _structure_rank(
                 w, rel_by_word, memories, context),
             "who_it_serves": who,
             "why_it_works": why,
-            "first_step": (f"Try '{w}' once on "
-                           f"{_domain_phrase(words, root)} with "
-                           f"a few {who} inside '{constraint}'; "
-                           f"count who returns or says yes."),
+            "first_step": (
+                f"Re-run that lived '{w}' moment on "
+                f"{_domain_phrase(words, root)} with a few {who}; "
+                f"watch whether it repeats inside '{constraint}'."
+                if source == "memory" else
+                f"Stage '{w}' on {_domain_phrase(words, root)} "
+                f"for a few {who} inside '{constraint}'; count "
+                f"who returns or says yes."),
             "risk": "Second cycle drops = novelty, not mechanism; strengthen loop.",
             **_scores(a["strength"], f,
                       min(1.0, _structure_rank(
@@ -1898,9 +1921,12 @@ def idea_skeletons(task, words, root, associations, memories,
                if len(causes) > 1 else "")
             + f". First check: {worst['removal']}.", 300)
     else:
-        inv_core = f"Remove '{worst['label']}' first for {who}"
+        inv_core = _clip(
+            f"{worst['label']} blocks {who}"
+            + (f": {worst['evidence']}" if worst.get("evidence")
+               else f" -- {worst['cause']}"), 110)
         inv_mech = _clip(
-            "Failure recipe: " +
+            f"{worst['label']} first: " +
             "; ".join(c["cause"] for c in causes) +
             ". Removal order: " +
             "; ".join(c["removal"] for c in causes) + ".", 420)
@@ -2012,25 +2038,26 @@ def idea_skeletons(task, words, root, associations, memories,
             f"down; do the smallest one first, timed.",
             "Splitting forever avoids the core; cap pieces, then start."),
         "inferred": (
-            (f"One small '{gn[0]}' check on "
-             f"{_domain_phrase(words, root)} first"
+            (f"'{gn[0]}' beside {_domain_phrase(words, root)}: "
+             f"{_clip(ground['evidence'], 60)}"
              if gn else
-             f"One small check on {_domain_phrase(words, root)} "
-             f"first"),
-            (f"No wall was stated, so invent none: try '{gn[0]}' "
-             f"once on {_domain_phrase(words, root)}, in a way "
-             f"that serves " if gn else
-             f"No wall was stated, so invent none: try "
-             f"{_domain_phrase(words, root)} once at the smallest "
-             f"scale, in a way that serves ") +
-            f"{need} for {who}, measure who repeats or accepts, "
-            f"and only then spend more on it.",
+             f"{_domain_phrase(words, root)} at the smallest "
+             f"scale first"),
+            ((f"{ground['evidence'].capitalize()}. "
+              f"With no wall stated, {_domain_phrase(words, root)} "
+              f"gets one measured pass through '{gn[0]}' serving "
+              if gn else
+              f"Nothing in memory names a wall here, so "
+              f"{_domain_phrase(words, root)} starts at the "
+              f"smallest scale serving ") +
+             f"{need} for {who}; who repeats or accepts decides "
+             f"whether more is spent."),
             f"A cheap check on {_domain_phrase(words, root)} buys "
             f"real evidence; evidence, not hope, justifies the "
             f"expensive version.",
-            f"Run that small check on "
-            f"{_domain_phrase(words, root)} once; measure the "
-            f"response before scaling.",
+            f"Put {_domain_phrase(words, root)} in front of a "
+            f"few {who} once; measure the response before "
+            f"scaling.",
             "Testing too small to read; make the signal measurable."),
     }.get(kind, (
         f"Relax '{constraint}' by borrowing idle capacity"
@@ -2082,8 +2109,7 @@ def idea_skeletons(task, words, root, associations, memories,
     # 4) recombination of two distant associates
     if len(associations) >= 2:
         ranked = sorted(
-            [a for a in associations if a["word"] not in echo]
-            or associations,
+            material or associations,
             key=lambda x: (-_structure_rank(
                 x["word"], rel_by_word, memories, context),
                 -x["strength"]))
@@ -2118,10 +2144,10 @@ def idea_skeletons(task, words, root, associations, memories,
                        f"the join is a question, not a loop.")
         else:
             rec_mech = _clip(
-                f"Combine [{sa}] with [{sb}] in "
-                f"{_domain_phrase(words, root)}: '{a['word']}' "
-                f"brings {who} in, '{b['word']}' gives them a "
-                f"reason to return, inside '{constraint}'.", 230)
+                f"{sa} {sb} "
+                f"On {_domain_phrase(words, root)}, '{a['word']}' "
+                f"is where {who} enter and '{b['word']}' is what "
+                f"they come back for, inside '{constraint}'.", 230)
             rec_why = _clip(
                 f"{la.capitalize()} brings {who} in through "
                 f"'{a['word']}' ({a['field']}); {lb} gives them "
@@ -2131,7 +2157,8 @@ def idea_skeletons(task, words, root, associations, memories,
         out.append({
             "method": "recombination",
             "core_concept": _clip(
-                f"Join {la} with {lb} for {who}", 110),
+                f"{la} beside {lb} on "
+                f"{_domain_phrase(words, root)}", 110),
             "mechanism": rec_mech,
             "structure_source": (src_a if src_a == src_b else
                                  f"{src_a}+{src_b}"),
@@ -2142,7 +2169,7 @@ def idea_skeletons(task, words, root, associations, memories,
                                 context)) / 2, 3),
             "who_it_serves": who,
             "why_it_works": rec_why,
-            "first_step": (f"Sketch both prompts on "
+            "first_step": (f"Lay both prompts on "
                            f"{_domain_phrase(words, root)}; test "
                            f"the '{b['word']}' return prompt "
                            f"first with a few {who}."),
