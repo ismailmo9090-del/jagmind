@@ -1818,7 +1818,7 @@ def idea_skeletons(task, words, root, associations, memories,
         # task's domain words rather than the object alone.
         if source == "field-prior":
             mechanism = _clip(
-                f"Weak {f} prior only for '{w}' beside "
+                f"weak {f} prior only for '{w}' beside "
                 f"{_domain_phrase(words, root)} (no lived "
                 f"structure held): "
                 f"{FIELD_FRAME.get(f, FIELD_FRAME['general'])}. "
