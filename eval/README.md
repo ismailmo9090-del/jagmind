@@ -32,3 +32,12 @@ means across stages.
 
 Raw tasks, mind outputs, answers, pairs, ratings and scores are
 the `*.json` files beside this README, per stage label.
+
+## Stage5 (sealed, not run)
+
+40 new unseen tasks in `tasks-stage5.json`, sealed by SHA-256
+in `stage5-manifest.json`; protocol, blind rubric and
+unsealing checklist in `stage5-protocol.md`. Verify with
+`python3 eval/seal_stage5.py`. Prepared in night cycle 1C
+(measurement only); no system change was tuned to these tasks,
+and they have not been run.

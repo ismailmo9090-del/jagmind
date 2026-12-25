@@ -1,0 +1,202 @@
+[
+ {
+  "domain": "business",
+  "id": 1,
+  "task": "A photocopy shop near a coaching centre is idle on weekdays and overwhelmed on the two days before tests. How can the owner level the rush without hiring anyone?"
+ },
+ {
+  "domain": "business",
+  "id": 2,
+  "task": "A pickle maker sells well at one weekly haat but jars come back unsold from other markets. With no money for branding, how can she find out which market actually fits her product?"
+ },
+ {
+  "domain": "business",
+  "id": 3,
+  "task": "Two partners run a small printing press and keep disagreeing about whether to buy a second machine on loan. What decision process would settle it with evidence instead of argument?"
+ },
+ {
+  "domain": "study",
+  "id": 4,
+  "task": "A nursing student can recite drug names but mixes up similar-sounding ones during ward rounds. What practice routine would make the distinctions stick under pressure?"
+ },
+ {
+  "domain": "study",
+  "id": 5,
+  "task": "A student reads history chapters and remembers stories but never dates or sequences in the exam. How should she study the next chapter differently?"
+ },
+ {
+  "domain": "study",
+  "id": 6,
+  "task": "Three friends study together but sessions drift into gossip after twenty minutes. How can they keep the group useful without killing the friendship?"
+ },
+ {
+  "domain": "health",
+  "id": 7,
+  "task": "A bus conductor stands and shouts stops all day and his voice is hoarse by evening. What changes during the shift itself would protect his voice?"
+ },
+ {
+  "domain": "health",
+  "id": 8,
+  "task": "A new mother is told to rest but the baby sleeps only in short bursts and visitors keep arriving. What realistic rest plan could the family actually follow?"
+ },
+ {
+  "domain": "health",
+  "id": 9,
+  "task": "A teenager plays football daily but keeps getting ankle sprains on the same foot. What should he check and change before the next season?"
+ },
+ {
+  "domain": "farming",
+  "id": 10,
+  "task": "A chilli grower's plants wilt at noon even though the soil was watered in the morning. How can he tell whether the problem is water, roots, or disease before spending money?"
+ },
+ {
+  "domain": "farming",
+  "id": 11,
+  "task": "A goat keeper loses kids every winter to cold nights in an open shed. With only straw, jute sacks and mud available, what shelter changes help most?"
+ },
+ {
+  "domain": "farming",
+  "id": 12,
+  "task": "A farmer stores seed grain in sacks and finds weevils after two months every year. What low-cost storage routine breaks the cycle?"
+ },
+ {
+  "domain": "coding",
+  "id": 13,
+  "task": "A student writes Python scripts that work for her own inputs but crash on her teacher's test cases. What habits would catch the failures before submission?"
+ },
+ {
+  "domain": "coding",
+  "id": 14,
+  "task": "A small team keeps fixing the same login bug because nobody remembers why the last fix worked. What lightweight practice stops the repeat without slowing them down?"
+ },
+ {
+  "domain": "coding",
+  "id": 15,
+  "task": "A beginner wants to build a habit-tracking app but keeps redesigning the database instead of shipping anything. What is the smallest version worth building first, and in what order?"
+ },
+ {
+  "domain": "relationships",
+  "id": 16,
+  "task": "A woman's mother-in-law rearranges her kitchen every visit and both feel hurt but say nothing. How can she raise it without it becoming a respect-versus-control fight?"
+ },
+ {
+  "domain": "relationships",
+  "id": 17,
+  "task": "Two old friends now earn very differently and meeting up has become awkward around who pays. How can they keep meeting without either feeling small?"
+ },
+ {
+  "domain": "relationships",
+  "id": 18,
+  "task": "A hostel student is always the one lending notes, chargers and money, and feels used but fears losing friends. How can she set limits that people accept?"
+ },
+ {
+  "domain": "local services",
+  "id": 19,
+  "task": "An electrician in a market town gets called only for emergencies at odd hours and earns unpredictably. How can he turn the same customers into planned, steadier work?"
+ },
+ {
+  "domain": "local services",
+  "id": 20,
+  "task": "A dhobi washing clothes for a housing block keeps mixing up similar shirts and losing trust. What simple tracking system works without a smartphone app?"
+ },
+ {
+  "domain": "local services",
+  "id": 21,
+  "task": "A cycle-rickshaw puller near a station loses passengers to auto-rickshaws on the same route. What can he offer that autos cannot, without lowering his fare?"
+ },
+ {
+  "domain": "creator",
+  "id": 22,
+  "task": "A cooking channel's recipes get saved a lot but comments say the dishes failed at home. What should the creator change in how she films the next five recipes?"
+ },
+ {
+  "domain": "creator",
+  "id": 23,
+  "task": "A folk singer posts one song a month and each takes days to record because the house is never quiet. How can she publish weekly without lowering quality?"
+ },
+ {
+  "domain": "creator",
+  "id": 24,
+  "task": "A cartoonist's strips are shared widely with her signature cropped out. How can she protect credit without making the art ugly or annoying readers?"
+ },
+ {
+  "domain": "money",
+  "id": 25,
+  "task": "A tailor earns most in wedding season and borrows in the lean months, paying interest each year. How can she break the borrow-repay cycle on the same income?"
+ },
+ {
+  "domain": "money",
+  "id": 26,
+  "task": "A young couple wants to help both sets of parents monthly and also save for a house, but every month something unexpected eats the savings. What order of payments would protect all three goals?"
+ },
+ {
+  "domain": "money",
+  "id": 27,
+  "task": "A shopkeeper keeps cash in the till, at home, and with a relative, and never knows his real balance. What weekly routine gives him one true number with almost no effort?"
+ },
+ {
+  "domain": "daily life",
+  "id": 28,
+  "task": "A man's keys, wallet and spectacles migrate around the house and he is late searching most mornings. What arrangement survives his own laziness?"
+ },
+ {
+  "domain": "daily life",
+  "id": 29,
+  "task": "A family of five shares one bathroom before school and work and mornings end in shouting. How can they redesign the morning without waking up an hour earlier?"
+ },
+ {
+  "domain": "daily life",
+  "id": 30,
+  "task": "A woman buys vegetables for the week and half rot before use, yet she still runs out of basics mid-week. What buying and storage pattern fixes both?"
+ },
+ {
+  "domain": "lateral",
+  "id": 31,
+  "task": "A lighthouse keeper turns off the light one night and no ship complains, yet he loses his job the next morning. Explain what happened."
+ },
+ {
+  "domain": "lateral",
+  "id": 32,
+  "task": "You have eight identical-looking coins and one is heavier. With a balance scale used only twice, how do you guarantee finding the heavy coin?"
+ },
+ {
+  "domain": "lateral",
+  "id": 33,
+  "task": "A woman counts her money, smiles, and tears up a lottery ticket that won nothing, yet she is richer for having bought it. How could that be rational?"
+ },
+ {
+  "domain": "transfer",
+  "id": 34,
+  "task": "Ant colonies find short paths to food without any ant seeing the whole route, using fading scent trails. How could a delivery cooperative use the same principle to assign routes?"
+ },
+ {
+  "domain": "transfer",
+  "id": 35,
+  "task": "A theatre troupe rehearses with one actor deliberately playing every scene wrong so others learn to recover. How could a sales team borrow this rehearsal method?"
+ },
+ {
+  "domain": "transfer",
+  "id": 36,
+  "task": "Mangrove roots slow water and trap sediment, building land over time. How could a school use that principle to build a library collection from almost nothing?"
+ },
+ {
+  "domain": "hinglish",
+  "id": 37,
+  "task": "Mere papa ki umar 60 saal hai, unko smartphone chalana seekhna hai lekin woh har step bhool jaate hain aur sharma jaate hain. Bina unko chhota mehsoos karaye kaise sikhaun?"
+ },
+ {
+  "domain": "hinglish",
+  "id": 38,
+  "task": "Main roz raat ko kal ka plan banata hu lekin subah uthte hi phone me do ghante nikal jaate hain. Plan ko asal me follow karne ka koi practical tareeka batao."
+ },
+ {
+  "domain": "nonsense",
+  "id": 39,
+  "task": "The umbrella is jealous of the staircase because Thursday forgot its shoes, so how many clouds should I apologise to before breakfast?"
+ },
+ {
+  "domain": "nonsense",
+  "id": 40,
+  "task": "blorple snazzle wumpus doodle quixotic banana hammock seventeen purple algebra please compute the wobble urgently"
+ }
+]

@@ -3,6 +3,9 @@
 Alone answers are reused across stages (same LLM, same tasks);
 mind answers are regenerated per stage. Usage:
   python3 eval/blind.py <label> <mind-answers-file>...
+Stage5: JAGMIND_EVAL_TASKS=eval/tasks-stage5.json and alone
+answers in eval/answers-stage5-alone-*.json (fresh, not the
+reused baseline files); see eval/stage5-protocol.md.
 """
 import json, os, random, sys
 
@@ -10,11 +13,20 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def main(label, mind_files):
+    tasks_file = os.environ.get("JAGMIND_EVAL_TASKS",
+                                "eval/tasks.json")
     tasks = {t["id"]: t for t in json.load(
-        open(os.path.join(ROOT, "eval/tasks.json")))}
+        open(os.path.join(ROOT, tasks_file)))}
     alone = {}
-    for f in ("answers-baseline-1.json", "answers-baseline-2.json",
-              "answers-baseline-3.json"):
+    alone_files = sorted(
+        f for f in os.listdir(os.path.join(ROOT, "eval"))
+        if f.startswith(f"answers-{label}-alone-")
+        and f.endswith(".json"))
+    if not alone_files:  # stages 1-4 reused baseline answers
+        alone_files = ["answers-baseline-1.json",
+                       "answers-baseline-2.json",
+                       "answers-baseline-3.json"]
+    for f in alone_files:
         for a in json.load(open(os.path.join(ROOT, "eval", f))):
             alone[a["id"]] = a["alone"]
     mind = {}

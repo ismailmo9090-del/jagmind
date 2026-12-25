@@ -4,9 +4,12 @@ A fresh base DB (seed + book corpus, zero lived episodes) is built
 once and copied per task, so no task contaminates the next and the
 reported fresh-memory problems are what gets measured.
 
-Usage: python3 eval/run_mind.py <label>
+Usage: python3 eval/run_mind.py <label> [tasks-file]
 Writes eval/mind-<label>.json: per task, the full task response
-trimmed to what a calling LLM would build on.
+trimmed to what a calling LLM would build on. The tasks file
+defaults to eval/tasks.json (stages 1-4); stage5 passes
+eval/tasks-stage5.json -- only at unsealing time, per
+eval/stage5-protocol.md.
 """
 import json, os, shutil, sys, tempfile, time
 
@@ -25,11 +28,11 @@ def fresh_base(path):
     store.db.close()
 
 
-def main(label):
+def main(label, tasks_file="eval/tasks.json"):
     from store import Store
     from mind import Mind
     from task_engine import think_task_fast
-    tasks = json.load(open(os.path.join(ROOT, "eval/tasks.json")))
+    tasks = json.load(open(os.path.join(ROOT, tasks_file)))
     tmp = tempfile.mkdtemp(prefix="jagmind-eval-",
                            dir=os.path.join(ROOT, "eval"))
     base = os.path.join(tmp, "base.db")
@@ -63,6 +66,12 @@ def main(label):
             "idea_skeletons": inner.get("idea_skeletons"),
             "feelings_deep": inner.get("feelings_deep"),
             "warnings": inner.get("warnings"),
+            "perspectives": inner.get("perspectives"),
+            "counter_evidence": inner.get("counter_evidence"),
+            "bias_flags": inner.get("bias_flags"),
+            "counterfactuals": inner.get("counterfactuals"),
+            "new_idea_provenance": r.get("new_idea_provenance"),
+            "provenance_id": r.get("provenance_id"),
             "language_sense_task": r.get("language_sense_task"),
         })
         store.db.close()
@@ -81,4 +90,5 @@ def main(label):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "baseline")
+    main(sys.argv[1] if len(sys.argv) > 1 else "baseline",
+         sys.argv[2] if len(sys.argv) > 2 else "eval/tasks.json")

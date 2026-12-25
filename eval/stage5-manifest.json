@@ -1,0 +1,26 @@
+{
+ "stage": "stage5",
+ "status": "sealed-not-run",
+ "tasks_file": "eval/tasks-stage5.json",
+ "tasks_sha256": "c77e9b170a60abfb8762955dcbf7de63841b4f6fa9d529166b7d18e619f530f1",
+ "task_count": 40,
+ "domains": {
+  "business": 3,
+  "coding": 3,
+  "creator": 3,
+  "daily life": 3,
+  "farming": 3,
+  "health": 3,
+  "hinglish": 2,
+  "lateral": 3,
+  "local services": 3,
+  "money": 3,
+  "nonsense": 2,
+  "relationships": 3,
+  "study": 3,
+  "transfer": 3
+ },
+ "protocol": "eval/stage5-protocol.md",
+ "prepared_on_build": "55fe537",
+ "note": "Tasks written for stage5, not shown to the mind or any generator/rater; no system change tuned to them. Verify with eval/seal_stage5.py before unsealing."
+}
