@@ -151,6 +151,100 @@ def article(word):
     return "an" if w[:1] in "aeiou" else "a"
 
 
+# ---- chain/text faithfulness ----
+# Every content noun a thought mentions must trace to its own
+# evidence: the chain/path, the episode it quotes, a typed
+# relation's endpoints, a directed edge, the person, the
+# material/alternative neighbour it searched, or measured
+# state (fields, weights, visits). Material borrowed from
+# elsewhere -- a skeleton core naming lightning over a
+# bill/money chain -- is dropped at composition, and any
+# foreign noun that still reaches the text is annotated so
+# the emit gate stays honestly silent instead of emitting it.
+# The words below are the composer's own grammar/state
+# vocabulary (route, step, hub, its verbs), not content: they
+# describe the evidence structure, they import no topic.
+_COMPOSITION_WORDS = frozenset(
+    "route routes step steps chain chains neighbour neighbours "
+    "neighbourhood neighbourhoods hub hubs leaf leaves field "
+    "fields crossing crossings visit visits support supports "
+    "lived read reading ground grounds moment moments memory "
+    "memories claim claims coherence groundedness weight "
+    "weights opening closing middle start end arrival "
+    "familiarity fatigue novelty trust affection exchange "
+    "exchanges interaction interactions failure failures cause "
+    "causes candidate candidates structure structures prior "
+    "priors evidence relation relations arrow arrows side "
+    "sides scan scanned mirror mirrors hinge hinges pull "
+    "pattern patterns thing things way ways place places "
+    "grounded ungrounded unvisited well-trodden read-only "
+    "causes requires entails resembles opposes carries keeps "
+    "sits stands reaches breaks fails hangs answers mirrors "
+    "thins stops joins separates rests stays arrives lends "
+    "shows scans meets follows crosses gives sends means "
+    "comes corroborate deliver hand change mean keep answer "
+    "fail break join reach carry get set settle decide watch "
+    "test find put ask listen strengthen separate weaken "
+    "weakens earned deliberate deliberately doing followed "
+    "following present unreachable thin firm saturated "
+    "settled novel fresh nearest missing shared direct "
+    "deliberate test tests warning plan analogy splits came "
+    "borrowed carrying attached coloured colored standing "
+    "returning scanned joining meeting crossing giving "
+    "sending taking making keeping holding sitting reaching "
+    "breaking failing answering mirroring thinning stopping "
+    "separating resting staying arriving lending showing "
+    "following handing changing meaning getting settling "
+    "deciding watching testing finding putting asking "
+    "listening strengthening weakening borrowed unjoined "
+    "unrouted stranded rerouted unreachable proven unproven "
+    "remembered forgotten measured counted weighed".split())
+
+
+def content_nouns(text):
+    """Topic-bearing nouns in text: concept words that are
+    neither stopwords nor the composer's state/grammar
+    vocabulary. Quoted episode wording is judged against the
+    episode's own tokens by the caller, not exempted here."""
+    out = []
+    for w in re.findall(r"[a-z]+", str(text or "").lower()):
+        if w in _STOP or w in _COMPOSITION_WORDS:
+            continue
+        if is_concept(w) and w not in out:
+            out.append(w)
+    return out
+
+
+def trace_words(*sources):
+    """Allowed vocabulary from evidence sources: each source
+    is a word, a phrase/text, or an iterable of them; every
+    token enters with its morphological variants so crops in
+    the chain licenses crop in the text and vice versa."""
+    allowed = set()
+    for src in sources:
+        if not src:
+            continue
+        if isinstance(src, str):
+            toks = re.findall(r"[a-z]+", src.lower())
+        else:
+            toks = []
+            for item in src:
+                toks += re.findall(r"[a-z]+",
+                                   str(item or "").lower())
+        for w in toks:
+            allowed.add(w)
+            allowed.update(base_forms(w))
+            allowed.add(w + "s")
+    return allowed
+
+
+def unfaithful_words(text, allowed):
+    """Content nouns in text with no trace in allowed."""
+    return [w for w in content_nouns(text)
+            if w not in allowed
+            and not (set(base_forms(w)) & allowed)]
+
+
 # ---- English-only gate (shared by every surface) ----
 # The mind thinks in English only. Non-English input is refused
 # BEFORE ingestion with the exact unsupported-language message;
@@ -386,6 +480,9 @@ def emit_gate(thought, recent_texts=(), recent_chains=()):
         reasons.append("question-echo thought")
     if t.get("sanity_flags"):
         reasons.append("sanity flags")
+    if t.get("unfaithful"):
+        reasons.append("unfaithful content: "
+                       + ", ".join(t["unfaithful"][:4]))
     nt = _norm_text(text)
     ntoks = set(nt.split())
     from collections import Counter as _Counter
@@ -3114,7 +3211,11 @@ class Generator:
         weakest = ctx["facts"]["weakest"]
         weak_w = weakest[2] if weakest else 0.0
         sk = ctx.get("skeleton") or {}
-        if sk.get("first_step"):
+        _allowed = ctx.get("allowed")
+        if sk.get("first_step") and not (
+                _allowed and unfaithful_words(
+                    str(sk.get("first_step")) + " "
+                    + str(sk.get("risk") or ""), _allowed)):
             first = self._sentence(sk["first_step"], 150)
             risk = self._sentence(sk.get("risk"), 130)
             if first and risk and risk.lower() not in first.lower():
@@ -3821,7 +3922,24 @@ class Generator:
                "avoid": set(avoid or ())}
         if silent:
             ctx["path"] = None
+        # faithfulness, same trace rule as thought(): chain,
+        # route, fields, the material/common neighbours the
+        # search actually found and the quoted episode are
+        # the only topics this text may name
+        _allowed = trace_words(
+            chain, path or [], closest or [],
+            list(facts["fields"].values()), material, common,
+            ep_words, gist, x, y)
+        ctx["allowed"] = _allowed
         text = self._compose(ctx)
+        _foreign = unfaithful_words(text, _allowed)
+        if _foreign:
+            ctx["avoid"] = set(ctx.get("avoid") or ()) \
+                | set(_foreign)
+            _retry = self._compose(ctx)
+            if len(unfaithful_words(_retry, _allowed)) \
+                    < len(_foreign):
+                text = _retry
         return text, self._consequence(ctx)
 
     def compose_competition(self, thought, rival, cand_score,
@@ -4194,8 +4312,56 @@ class Generator:
             else:
                 form = "question"
                 ctx["form"] = form
+        # faithfulness: the allowed vocabulary is this
+        # thought's own evidence -- chain/path and their
+        # fields, relation/directed endpoints, the quoted
+        # episode's words, the person, the searched
+        # alternative/material neighbour, the feeling tag,
+        # grounded failure evidence. Borrowed atoms (a
+        # skeleton core/why naming another topic) whose
+        # content nouns do not trace there are dropped
+        # before composition, not quoted and excused after.
+        _ep = cand.get("episode") or {}
+        _allowed = trace_words(
+            chain, path or [], list(facts["fields"].values()),
+            [r.get("a") for r in facts.get("relations") or []],
+            [r.get("b") for r in facts.get("relations") or []],
+            [d.get("a") for d in directed],
+            [d.get("b") for d in directed],
+            _ep.get("words") or [],
+            statement_gist(_ep.get("text"), _ep.get("source")),
+            (cand.get("person") or {}).get("name"),
+            ctx.get("alternative"), ctx.get("material_word"),
+            ctx.get("episode_other"), ctx.get("feeling_tag"),
+            ctx.get("need_word"), ctx.get("failure_label"),
+            ctx.get("failure_removal"),
+            (ctx.get("parallel_relation") or [None, None,
+                                              None])[2],
+            evidence)
+        ctx["allowed"] = _allowed
+        ctx["extra_atoms"] = [
+            atom for atom in ctx.get("extra_atoms") or []
+            if not unfaithful_words(atom[2], _allowed)]
         text = self._compose(ctx)
+        _foreign = unfaithful_words(text, _allowed)
+        if _foreign:
+            # recompose steering away from the foreign
+            # material; whatever still cannot trace is
+            # annotated below and the emit gate refuses it
+            ctx["avoid"] = set(ctx.get("avoid") or ()) \
+                | set(_foreign)
+            _retry = self._compose(ctx)
+            if len(unfaithful_words(_retry, _allowed)) \
+                    < len(_foreign):
+                text = _retry
+                _foreign = unfaithful_words(text, _allowed)
         consequence = self._consequence(ctx)
+        if unfaithful_words(consequence, _allowed):
+            consequence = (
+                f"Watch {b} the next time {a} "
+                f"{agree(a, 'is')} present; {weak} at "
+                f"{(facts['weakest'][2] if facts['weakest'] else 0.0):.2f} "
+                f"is where the claim will show itself.")
         if not all(w.lower() in evidence.lower()
                    for w in connection[:2]):
             evidence = self._evidence_for(cand, connection[0],
@@ -4228,4 +4394,5 @@ class Generator:
                 "name_chain": _name_chain,
                 "name_text": _name_text,
                 "field_coherence": self.field_coherence(chain),
+                "unfaithful": _foreign,
                 "sanity_flags": sanity(text)}
