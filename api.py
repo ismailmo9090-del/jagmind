@@ -370,7 +370,7 @@ def sentence_chain(request: Request, key: str = ""):
 
 @app.get("/imagine")
 def imagine(request: Request, seed: str = "", key: str = ""):
-    return mind.imagine()
+    return mind.imagine(seed=seed or None)
 
 @app.post("/character")
 def character(body: CharacterIn):
