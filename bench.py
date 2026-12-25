@@ -172,8 +172,97 @@ def run(ticks=500, db=None):
       **_meaning_metrics(mind),
       **_quality_metrics(mind, m),
       **_feelings_metrics(),
+      **_calibration_metrics(mind),
       "phase_sample": mind.phase_log[-1] if mind.phase_log else None}
     return out
+
+
+# Labelled calibration set: label 1 = this bench mind holds
+# grounded material for the task (lived samples above), so a
+# done answer at honest confidence is correct; label 0 = the
+# material is not held (unknown domain, nonsense, or a known
+# word in an unheld sense), so abstention at low confidence
+# is correct and a confident done is a calibration error.
+_CALIBRATION_TASKS = [
+    ("known", 1, "how can a small tea shop keep regular "
+                 "customers coming back every morning"),
+    ("known", 1, "how can farmers save water so crops grow "
+                 "in dry fields"),
+    ("known", 1, "student is scared of exams, how to help "
+                 "with calm practice"),
+    ("known", 1, "how does sleep help memory and learning "
+                 "for students"),
+    ("known", 1, "how can friends build trust by keeping "
+                 "promises to people"),
+    ("unknown", 0, "how do submarines navigate deep oceans"),
+    ("unknown", 0, "how can a city bus service reduce "
+                   "waiting time at stops"),
+    ("unknown", 0, "how does a refrigerator keep food cold "
+                   "in summer"),
+    ("nonsense", 0, "flibberty gibbet snorple wuzzle"),
+    ("nonsense", 0, "how can zorblax quibbles frobnicate "
+                    "the wuzzle"),
+    ("wrong_sense", 0, "how can a video channel grow "
+                       "lectures for beginners"),
+    ("wrong_sense", 0, "how can a bank lend money to small "
+                       "shops near the river"),
+]
+
+
+def _calibration_scores(rows):
+    """ECE / Brier / coverage-risk from (confidence, label,
+    status) rows. Confidence reads as P(grounded answer is
+    correct); covered = done at or above the threshold, risk
+    = label-0 share among covered (None when nothing covers).
+    """
+    n = max(1, len(rows))
+    brier = sum((c - y) ** 2 for c, y, _s in rows) / n
+    ece = 0.0
+    for lo in (0.0, 0.2, 0.4, 0.6, 0.8):
+        hi = lo + 0.2
+        bucket = [(c, y) for c, y, _s in rows
+                  if lo <= c < hi or (hi >= 1.0 and c == 1.0)]
+        if bucket:
+            ece += len(bucket) / n * abs(
+                sum(c for c, _y in bucket) / len(bucket)
+                - sum(y for _c, y in bucket) / len(bucket))
+    curve = {}
+    for tau in (0.3, 0.5, 0.7):
+        covered = [y for c, y, s in rows
+                   if s == "done" and c >= tau]
+        curve[str(tau)] = {
+            "coverage": round(len(covered) / n, 3),
+            "risk": (round(1.0 - sum(covered) / len(covered), 3)
+                     if covered else None)}
+    return {"ece": round(ece, 4), "brier": round(brier, 4),
+            "coverage_risk": curve}
+
+
+def _calibration_metrics(mind):
+    from task_engine import think_task_fast
+    rows, detail = [], []
+    for cls, label, task in _CALIBRATION_TASKS:
+        r = think_task_fast(mind, "bench-calibration", task)
+        conf = float(r.get("confidence") or 0.0)
+        rows.append((conf, label, r.get("status")))
+        detail.append({"class": cls, "label": label,
+                       "task": task, "status": r.get("status"),
+                       "confidence": round(conf, 3)})
+    by_class = {}
+    for d in detail:
+        by_class.setdefault(d["class"], []).append(d)
+    return {"calibration": {
+        **_calibration_scores(rows),
+        "n": len(rows),
+        "mean_confidence_by_class": {
+            k: round(sum(d["confidence"] for d in v)
+                     / len(v), 3)
+            for k, v in sorted(by_class.items())},
+        "abstention_by_class": {
+            k: round(sum(d["status"] != "done" for d in v)
+                     / len(v), 3)
+            for k, v in sorted(by_class.items())},
+        "detail": detail}}
 
 
 def _meaning_metrics(mind):
