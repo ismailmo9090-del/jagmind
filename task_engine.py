@@ -1128,6 +1128,9 @@ def think_task_fast(mind, agent, task, gateway=None):
             if _e and resolve_field(
                     _e,field_of.get(_e,"general")) in task_fields:
                 _grounded_neighbours.add(_e)
+    # a task word is not its own grounded neighbour
+    _grounded_neighbours-={w for w in words} | {
+        w+"s" for w in words} | {w.rstrip("s") for w in words}
     _prov_allowed=_grounded_task | {a["word"]
                                     for a in associations}
     for _sk in skeletons:
@@ -1263,7 +1266,7 @@ def think_task_fast(mind, agent, task, gateway=None):
             _tier=max((_src_rank.get(p,0.5)
                        for p in _src.split("+")),default=0.5)
             if _th and (_gh or _tier>=2):
-                _pool.append((_txt,2*len(_th)+len(_gh)+_tier
+                _pool.append((_txt,2*len(_th)+len(_gh)+2*_tier
                               +_sk.get("score",0),
                               f"skeleton:{_sk['method']}:{_src}",
                               _th,_gh))
