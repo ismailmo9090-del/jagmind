@@ -1962,8 +1962,17 @@ class Store:
         are real material. Idempotent: a decayed node no
         longer meets the pollution line. Returns nodes demoted
         or decayed."""
-        from meaning import (FIELD_LEXICON, SEED_WORDS,
-                             is_lexicon_word)
+        from meaning import (FIELD_LEXICON, NON_CONCEPT,
+                             SEED_WORDS, base_forms,
+                             book_lexicon)
+        from pos_lexicon import NON_NOUN, PROPER_ONLY
+        # lexicon union built once (is_lexicon_word rebuilds
+        # it per call; candidates here can number thousands)
+        known = (set(FIELD_LEXICON) | SEED_WORDS | NON_CONCEPT
+                 | NON_NOUN | PROPER_ONLY | book_lexicon())
+        def _known(w):
+            variants = {w, w + "s"} | set(base_forms(w))
+            return bool(variants & known)
         protected = set(FIELD_LEXICON) | set(SEED_WORDS) \
             | set(seed_fields or {})
         try:
@@ -1989,8 +1998,17 @@ class Store:
             lived = r["lived_support"] or 0
             visits = r["visits"] or 0
             support = r["support"] or 0
-            unknown = not is_lexicon_word(w)
-            polluted = (visits >= 3 or support >= lived + 4
+            unknown = not _known(w)
+            # name evidence beyond mere rarity, mirroring
+            # generation: unknown word, rare book leaf, or
+            # support inflated past lived+book allowance; a
+            # known concept lived once (kelp) is not demoted
+            # for being thought about a few times, but heavy
+            # circular visiting (>=10) demotes any rare label
+            polluted = (support >= lived + 4 or visits >= 10
+                        or (visits >= 3 and (
+                            unknown or r["source"] in
+                            ("conceptnet", "wordnet")))
                         or (unknown and visits >= 2))
             if not polluted:
                 continue
