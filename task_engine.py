@@ -28,6 +28,93 @@ def _timed(fn, seconds, default=None):
     except Exception:
         return default
 
+_NEG_RESOURCE = set(
+    "budget time money effort cost rent capital investment "
+    "idea ideas way ways help support".split())
+_NEG_SKIP = {"a", "an", "the", "any", "more", "further",
+             "additional", "extra", "using", "offering",
+             "giving", "adding", "running", "doing"}
+
+def _neg_stem(w):
+    return w[:-1] if w.endswith("s") and len(w) > 4 else w
+
+def _negated_terms(task):
+    """Means the task forbids: "without discounts", "no ads",
+    "avoid sugar", "not use plastic", "discount-free".
+    Constraint phrases alone did not stop synthesis: the
+    forbidden word still counted as domain evidence, so a
+    discount episode headlined a task that said without
+    discounts -- the constraint inverted. Resource walls
+    ("no budget/time") and gerund framing ("without
+    forgetting") are not forbidden means and stay out.
+    (Ported from fix/competition-negation-token 3b79c22,
+    which is not merged into main; kept in this module.)"""
+    import re as _re_n
+    low = str(task or "").lower()
+    out = []
+    for m in _re_n.finditer(r"([a-z]+)-free\b", low):
+        if m.group(1) not in _NEG_RESOURCE:
+            out.append(_neg_stem(m.group(1)))
+    toks = _re_n.findall(r"[a-z']+", low)
+    for i, t in enumerate(toks):
+        start = None
+        if t in ("without", "avoid", "avoiding", "no",
+                 "never"):
+            start = i + 1
+        elif t in ("not", "don't", "dont", "stop", "quit") \
+                and i + 1 < len(toks) and toks[i + 1] in (
+                    "use", "using", "offer", "offering",
+                    "give", "giving", "add", "adding"):
+            start = i + 2
+        elif t == "free" and i + 1 < len(toks) \
+                and toks[i + 1] == "of":
+            start = i + 2
+        if start is None:
+            continue
+        # scan past determiners/quantifiers and one gerund
+        # verb ("without offering discounts") to the means
+        # noun; a resource wall or plain verb ends the scan
+        for nxt in toks[start:start + 3]:
+            if nxt in _NEG_SKIP:
+                continue
+            if nxt.endswith("ing"):
+                # gerund framing ("without forgetting ...")
+                # is not a forbidden means; only means verbs
+                # in _NEG_SKIP ("without offering discounts")
+                # scan through to the noun
+                break
+            if nxt in _NEG_RESOURCE or nxt in deep_mind.VERBS \
+                    or nxt in deep_mind.ADJ or len(nxt) <= 2:
+                break
+            stem = _neg_stem(nxt)
+            if stem not in out:
+                out.append(stem)
+            break
+    return out
+
+def _positive_mention(text, terms):
+    """True when text uses a forbidden term as material, not
+    when it names it under negation ("without discounts")."""
+    if not terms:
+        return False
+    import re as _re_p
+    toks = _re_p.findall(r"[a-z']+", str(text or "").lower())
+    stems = [_neg_stem(t) for t in toks]
+    for i, s in enumerate(stems):
+        if s not in terms:
+            continue
+        before = toks[max(0, i - 3):i]
+        after = toks[i + 1:i + 4]
+        if any(w in ("without", "no", "not", "never",
+                     "avoid", "avoiding", "free", "stop")
+               for w in before):
+            continue
+        if any(w in ("banned", "forbidden", "free")
+               for w in after):
+            continue
+        return True
+    return False
+
 def _evidence_why(clauses, fact, task_overlap, overlap):
     """Case why from its scored signals, strongest first,
     plus source/strength/endpoint facts that are true of
@@ -3176,23 +3263,33 @@ def _headline_counterfactual(run_spread, coherence_factor,
                              headline_rels, associations, act,
                              paths, seed_roots, domain_words,
                              domain_forms, grounded, seed_tail,
-                             root, words, field_of=None):
-    """The one counterfactual worth computing for this task:
-    the strongest headline lever link (actionability for this
-    domain plus endpoint activation), else the strongest
-    grounded associate. Generic seed fill is never a lever --
-    removing padding proves nothing. [] when neither exists."""
+                             root, words, field_of=None,
+                             negated=(), memory_words=()):
+    """The counterfactual worth computing for this task.
+
+    The old choice -- strongest headline link, else strongest
+    associate against the root object -- reported delta 0 in
+    dense graphs even when a real lever existed: the outcome
+    was a seed whose activation other seeds carried, or a
+    node spread never reached. Lever choice is now a small
+    weighted search (min-cut in spirit): candidate removals
+    from headline links, from actual spread paths (the
+    penultimate node on a path to a grounded outcome is a
+    lever by construction), and from grounded associates
+    against domain outcomes, each rerun through spreading
+    and scored by measured delta. The headline link wins
+    when it is informative; otherwise the most informative
+    removal is reported. When no candidate moves anything,
+    the first candidate returns with its honest 0. Generic
+    seed fill and forbidden means are never levers."""
     try:
-        if headline_rels:
-            def rank(r):
-                return (_arrow_actionability(
-                            r["a"], r["rel"], r["b"], domain_words,
-                            grounded, root=root,
-                            source=deep_mind.rel_source(r),
-                            corroborated=r.get("corroborated"))
-                        + 0.5 * (act.get(r["a"], 0.0)
-                                 + act.get(r["b"], 0.0)))
-            r = max(headline_rels, key=rank)
+        assoc = {a["word"]: a for a in associations}
+        neg_forms = {f for t in negated or ()
+                     for f in (t, t + "s")}
+        candidates = []  # (priority, evaluate) higher first
+        seen_pairs = set()
+
+        def link_candidate(r, priority):
             lever, outcome = _lever_and_outcome(
                 r["a"], r["rel"], r["b"], domain_forms)
             banned = frozenset(
@@ -3200,7 +3297,6 @@ def _headline_counterfactual(run_spread, coherence_factor,
                  for y in _forms(r["b"])}
                 | {(y, x) for x in _forms(r["a"])
                    for y in _forms(r["b"])})
-            assoc = {a["word"]: a for a in associations}
             lever_act = act.get(lever) or (
                 assoc.get(lever, {}).get("strength"))
             rel_edge = {
@@ -3210,61 +3306,196 @@ def _headline_counterfactual(run_spread, coherence_factor,
                 "field": (field_of or {}).get(
                     outcome, assoc.get(outcome, {}).get(
                         "field", "general"))}
-            entries = [_counterfactual(
-                run_spread, coherence_factor,
-                {"kind": "link", "a": r["a"], "rel": r["rel"],
-                 "b": r["b"],
-                 "source": deep_mind.rel_source(r)},
-                lever, outcome, banned_edges=banned,
-                lever_activation=lever_act,
-                relation_edge=rel_edge)]
-            # Link removal in a dense co-occurrence graph often
-            # costs nothing (another adjacency carries the same
-            # activation); removing the lever associate itself
-            # is the sharper question -- is the outcome's
-            # support routed through that one concept?
+            def evaluate():
+                return _counterfactual(
+                    run_spread, coherence_factor,
+                    {"kind": "link", "a": r["a"],
+                     "rel": r["rel"], "b": r["b"],
+                     "source": deep_mind.rel_source(r)},
+                    lever, outcome, banned_edges=banned,
+                    lever_activation=lever_act,
+                    relation_edge=rel_edge)
+            candidates.append((priority, evaluate))
             if lever in assoc and lever not in domain_forms:
-                entries.append(_counterfactual(
+                def evaluate_assoc():
+                    return _counterfactual(
+                        run_spread, coherence_factor,
+                        {"kind": "associate", "word": lever,
+                         "strength": assoc[lever].get(
+                             "strength")},
+                        lever, outcome,
+                        banned_nodes=_forms(lever),
+                        lever_activation=lever_act,
+                        relation_edge=rel_edge)
+                candidates.append((priority - 0.5,
+                                   evaluate_assoc))
+            return lever, outcome
+
+        def assoc_candidate(lever, outcome, priority):
+            if not lever or not outcome or lever == outcome \
+                    or lever in neg_forms \
+                    or outcome in neg_forms \
+                    or lever in seed_tail:
+                return
+            key = (lever, outcome)
+            if key in seen_pairs:
+                return
+            seen_pairs.add(key)
+            lever_act = act.get(lever) or (
+                assoc.get(lever, {}).get("strength"))
+            def evaluate():
+                return _counterfactual(
                     run_spread, coherence_factor,
                     {"kind": "associate", "word": lever,
-                     "strength": assoc[lever].get("strength")},
-                    lever, outcome, banned_nodes=_forms(lever),
-                    lever_activation=lever_act,
-                    relation_edge=rel_edge))
-            return entries
-        cands = [a for a in associations
-                 if a["word"] not in seed_tail
-                 and (a["word"] in grounded
-                      or a.get("relation") != "co-activation")]
-        if not cands:
+                     "strength": assoc.get(lever, {}).get(
+                         "strength")},
+                    lever, outcome,
+                    banned_nodes=_forms(lever),
+                    lever_activation=lever_act)
+            candidates.append((priority, evaluate))
+
+        if headline_rels:
+            def rank(r):
+                return (_arrow_actionability(
+                            r["a"], r["rel"], r["b"],
+                            domain_words, grounded, root=root,
+                            source=deep_mind.rel_source(r),
+                            corroborated=r.get("corroborated"))
+                        + 0.5 * (act.get(r["a"], 0.0)
+                                 + act.get(r["b"], 0.0)))
+            for i, r in enumerate(sorted(
+                    headline_rels, key=rank, reverse=True)[:3]):
+                if r["a"] in neg_forms or r["b"] in neg_forms:
+                    continue
+                seen_pairs.add(
+                    link_candidate(r, 100.0 - 10 * i))
+        # path-through pairs: lever sits on the actual spread
+        # path to a grounded/domain outcome, so removing it
+        # measures a routed contribution, not a guess
+        outcome_pool = ((set(domain_words) | set(grounded)
+                        | set(memory_words)
+                        | {a["word"] for a in associations
+                           if a["word"] not in seed_tail})
+                        - (SEED_WORDS - set(domain_words)))
+        path_pairs = []
+        for outcome, path in (paths or {}).items():
+            if outcome not in outcome_pool or len(path) < 3:
+                continue
+            lever = path[-2]
+            if lever in domain_forms or lever in seed_tail \
+                    or lever in neg_forms \
+                    or not is_concept(lever) \
+                    or not is_concept(outcome):
+                continue
+            path_pairs.append((act.get(outcome, 0.0),
+                               lever, outcome))
+        for weight, lever, outcome in sorted(
+                path_pairs, reverse=True)[:5]:
+            assoc_candidate(lever, outcome, 50.0 + weight)
+        # grounded levers against domain outcomes, strongest
+        # activation first; root object is the preferred
+        # outcome when it is a task word
+        lever_pool = [a["word"] for a in associations
+                      if a["word"] not in seed_tail
+                      and (a["word"] in grounded
+                           or a.get("relation")
+                           != "co-activation")]
+        lever_pool += [w for w in grounded
+                       if w in act and w not in domain_forms
+                       and w not in lever_pool]
+        # words the lit memories carry (index, rainwater)
+        # are levers even when the slate padded past them
+        lever_pool += [w for w in memory_words
+                       if w in act and w not in domain_forms
+                       and w not in lever_pool
+                       and w not in SEED_WORDS]
+        lever_pool.sort(key=lambda w: -act.get(w, 0.0))
+        obj = next((tok for tok in str(
+            (root or {}).get("object") or "").split()
+            if tok in words), None)
+        for lever in lever_pool[:5]:
+            outcomes = []
+            if obj and obj not in _forms(lever):
+                outcomes.append(obj)
+            outcomes += [w for w in domain_words
+                         if w not in _forms(lever)
+                         and w not in outcomes]
+            for j, outcome in enumerate(outcomes[:3]):
+                assoc_candidate(
+                    lever, outcome,
+                    (45.0 if lever in memory_words else 10.0)
+                    + act.get(lever, 0.0) - j)
+        # seed-edge removals: in a dense graph the informative
+        # cut is often one adjacency into the outcome (limit
+        # -> server), not a whole associate whose contribution
+        # other seeds replace. Removing that edge measures
+        # exactly what that link carries.
+        edge_pairs = []
+        for outcome in domain_words[:4]:
+            for lever in domain_words[:6]:
+                if lever != outcome and lever not in neg_forms \
+                        and outcome not in neg_forms:
+                    edge_pairs.append(
+                        (act.get(lever, 0.0), lever, outcome))
+        for weight, lever, outcome in sorted(
+                edge_pairs, reverse=True)[:6]:
+            if (lever, outcome) in seen_pairs:
+                continue
+            seen_pairs.add((lever, outcome))
+            banned = frozenset(
+                {(x, y) for x in _forms(lever)
+                 for y in _forms(outcome)}
+                | {(y, x) for x in _forms(lever)
+                   for y in _forms(outcome)})
+            def evaluate_edge(lever=lever, outcome=outcome,
+                              banned=banned):
+                return _counterfactual(
+                    run_spread, coherence_factor,
+                    {"kind": "link", "a": lever,
+                     "rel": "co-activation", "b": outcome,
+                     "source": "spread"},
+                    lever, outcome, banned_edges=banned)
+            candidates.append((40.0 + weight, evaluate_edge))
+        if not candidates:
             return []
-        top = max(cands, key=lambda a: a.get("strength", 0.0))
-        lever = top["word"]
-        # outcome: the root object when it is a task word the
-        # lever could move, else the seed that lit the lever
-        # (its activation path's origin), else first domain word
-        outcome = None
-        obj = str((root or {}).get("object") or "")
-        for tok in obj.split():
-            if tok in words and tok not in _forms(lever):
-                outcome = tok
-                break
-        if outcome is None:
-            path = paths.get(lever) or []
-            if path and path[0] not in _forms(lever):
-                outcome = seed_roots.get(path[0], path[0])
-        if outcome is None:
-            outcome = next((w for w in domain_words
-                            if w not in _forms(lever)), None)
-        if not outcome:
-            return []
-        return [_counterfactual(
-            run_spread, coherence_factor,
-            {"kind": "associate", "word": lever,
-             "strength": top.get("strength")},
-            lever, outcome, banned_nodes=_forms(lever),
-            lever_activation=act.get(lever)
-            or top.get("strength"))]
+        candidates.sort(key=lambda c: -c[0])
+        evaluated = []
+        for priority, evaluate in candidates[:8]:
+            entry = evaluate()
+            evaluated.append((priority, entry))
+            delta = entry.get("outcome_delta") or 0.0
+            base = entry.get("baseline_activation") or 0.0
+            if priority >= 100.0 and delta > 0.005:
+                # headline link is informative: keep the
+                # associate-removal companion when it exists
+                out = [entry]
+                for p2, ev2 in candidates:
+                    if p2 == priority - 0.5:
+                        out.append(ev2())
+                        break
+                return out
+        def _outcome_weight(e):
+            outcome = e.get("outcome") or ""
+            if outcome in domain_words \
+                    or outcome in domain_forms:
+                return 1.0
+            if outcome in assoc or outcome in grounded:
+                return 0.7
+            return 0.45  # memory-only outcome: real, peripheral
+        informative = [((e.get("outcome_delta") or 0.0)
+                         * _outcome_weight(e), p, e)
+                       for p, e in evaluated
+                       if (e.get("outcome_delta") or 0) > 0.005
+                       and (e.get("baseline_activation")
+                            or 0) > 0]
+        if informative:
+            informative.sort(key=lambda x: (x[0], x[1]),
+                             reverse=True)
+            return [informative[0][2]]
+        if not any((e.get("baseline_activation") or 0) > 0
+                   for _, e in evaluated):
+            return []  # spread reached no outcome at all
+        return [evaluated[0][1]]  # honest 0, named as such
     except Exception:
         return []
 
@@ -4078,6 +4309,276 @@ def _ask_low_message(p):
     return f"low_confidence: {lead}; {core}. {teach}"
 
 
+def _task_evidence_root(root, words, negated=()):
+    """Need from task evidence only. problem_root also votes
+    associates, and the slate is padded with seed fill
+    (trust/love/calm), so engineering and sleep tasks came
+    back need=belonging from padding nobody lived. Only
+    need words the task itself contains vote; a tie or no
+    such word is uncertain, honestly. The hidden assumption
+    is recomposed from the same task facts so it cannot
+    quote the associate vote it no longer rests on."""
+    from collections import Counter
+    votes, named = Counter(), {}
+    for w in words or []:
+        need = deep_mind.NEED_OF.get(w) or deep_mind.NEED_OF.get(
+            _neg_stem(w))
+        if need:
+            votes[need] += 1
+            named.setdefault(need, []).append(w)
+    ranked = votes.most_common()
+    if ranked and (len(ranked) == 1
+                   or ranked[0][1] > ranked[1][1]):
+        real_need = ranked[0][0]
+    else:
+        real_need = "uncertain"
+    root = dict(root or {})
+    root["real_need_underneath"] = real_need
+    root["also_touches"] = [n for n, _ in ranked
+                            if n != real_need][:2]
+    if root.get("object") in set(negated or ()):
+        root["object"] = next(
+            (w for w in words if w not in deep_mind.PEOPLE),
+            root.get("object"))
+    domain = deep_mind._domain_words(words, root, limit=4)
+    dom = ", ".join(f"'{w}'" for w in domain) or "the task"
+    wall = "" if root.get("constraints_inferred") else (
+        (root.get("constraints") or [""])[0])
+    parts = []
+    if real_need != "uncertain":
+        parts.append(
+            f"{', '.join(repr(w) for w in named[real_need])} "
+            f"in the task name {real_need}"
+            + (f", ahead of {ranked[1][0]} from "
+               f"{', '.join(repr(w) for w in named[ranked[1][0]])}"
+               if len(ranked) > 1 else ""))
+    elif ranked:
+        parts.append(
+            "task need words split "
+            + "/".join(f"{n} ({', '.join(named[n])})"
+                       for n, _ in ranked[:3])
+            + f" beside {dom}")
+    else:
+        parts.append(f"no need word in {dom}")
+    if wall:
+        parts.append(f"stated wall '{wall}' "
+                     f"({deep_mind.constraint_kind(wall)})")
+    # order by which evidence is stronger: a stated wall
+    # outranks a single need word, several need words
+    # outrank the wall; the object/action closes only when
+    # it adds a fact the parts above have not named
+    if wall and ranked and ranked[0][1] < 2:
+        parts.reverse()
+    obj, act = root.get("object") or "", root.get("action") or ""
+    if obj and obj not in dom and act:
+        parts.append(f"{act} '{obj}' is the move asked for")
+    elif not wall and real_need == "uncertain" and not ranked:
+        parts.append("no wall stated either, so the binding "
+                     "part is unnamed")
+    root["hidden_assumption"] = "; ".join(parts)
+    return root
+
+_PERSP_GENERIC = (
+    "voted need", "lit clauses name no want", "clauses, none "
+    "negative", "have not been tested", "need=", "wall=unstated",
+    "payer side unlit", "operator unnamed", "wall unstated",
+    "0 failure markers", "failure mode unnamed", "0 earned",
+    "is spent on", "arrives before", "resolves against",
+    "who absorbs", "what stops at", "spending past",
+    "buying past", "owning past", "no idle capacity",
+    "structural-prior", "payer clauses", "reaches people",
+    "while ", "missing desire arrow")
+
+def _grounded_perspectives(persp, memories, evidence, status,
+                           negated=()):
+    """Seats argue from this task's evidence or they do not
+    sit. deep_mind always seats beneficiary/operator/sceptic,
+    filling unlit seats with frames naming the domain words
+    ("operator unnamed... payer side unlit", "4 clauses, none
+    negative") -- the same seats on every task, contaminated
+    by whatever the slate padded. Keep a seat only when its
+    wants/fears quote a clause this task lit (memory/case/
+    book), a named operator under a stated wall, a failure
+    marker, or a known person's lit episode. A kept seat
+    whose fears are frame filler gets the strongest unused
+    lit clause instead; with no such clause the seat drops.
+    Under low_confidence only clause-quoted seats remain."""
+    import re as _re_g
+    clauses = []
+    for m in memories or []:
+        if m.get("gist"):
+            clauses.append(m["gist"])
+    for c in (evidence or {}).get("cases") or []:
+        text = c.get("text") or ""
+        if "(from:" in text:
+            text = text.split("(from:", 1)[1].rstrip(") ")
+        if text and text not in clauses:
+            clauses.append(text)
+    for b in (evidence or {}).get("book_facts") or []:
+        if b.get("fact") and b["fact"] not in clauses:
+            clauses.append(b["fact"])
+    clauses = [c for c in clauses
+               if not _positive_mention(c, negated)]
+
+    def toks(text):
+        return set(_re_g.findall(r"[a-z]+",
+                                 str(text or "").lower()))
+
+    def quoted(text):
+        """Clause this text is quoting, by token coverage."""
+        tt = toks(text) - {"the", "a", "an", "and", "or",
+                           "when", "with", "for", "to", "of"}
+        if len(tt) < 3:
+            return None
+        best, cover = None, 0.0
+        for c in clauses:
+            ct = toks(c)
+            if ct:
+                cov = len(tt & ct) / len(tt)
+                if cov > cover:
+                    best, cover = c, cov
+        return best if cover >= 0.6 else None
+
+    def generic(text):
+        low = str(text or "").lower()
+        return any(g in low for g in _PERSP_GENERIC)
+
+    hard_neg = {"lost", "failed", "fail", "fear", "scared",
+                "empty", "waiting", "debt", "broke", "pain",
+                "hurt", "damage", "refused", "rejected",
+                "ignored", "stale", "broken", "stuck",
+                "blocked", "quit", "stopped", "exceeds",
+                "rejects", "delay", "slow", "cracks", "wilt"}
+    kept = []
+    _used_wants = []
+    for seat in persp.get("perspectives") or []:
+        role = seat.get("role") or ""
+        wants, fears = seat.get("wants") or "", \
+            seat.get("fears") or ""
+        if _positive_mention(wants, negated):
+            continue
+        want_clause = quoted(wants)
+        fear_clause = quoted(fears)
+        if role.startswith("known person"):
+            pass  # seated only on a lit episode
+        elif role == "sceptic":
+            if status == "low_confidence" and (
+                    generic(seat.get("objection"))
+                    or generic(fears)
+                    or "pass over" in wants.lower()
+                    or "scaled" in fears.lower()):
+                continue
+            if status != "low_confidence" and not clauses \
+                    and not persp.get("counter_evidence"):
+                continue
+        elif role.startswith("operator/payer"):
+            if status == "low_confidence" and (
+                    ":" not in role
+                    or not (want_clause or fear_clause)):
+                continue
+            if status != "low_confidence" and not clauses:
+                continue
+        else:  # beneficiary
+            if not want_clause and generic(wants):
+                continue
+            if status == "low_confidence" and not want_clause:
+                continue
+        seat = dict(seat)
+        if status != "low_confidence" and (
+                generic(wants) or "pass over" in wants.lower()
+                or "a check on" in wants.lower()):
+            counter = [c.get("text") for c in
+                       persp.get("counter_evidence") or []
+                       if c.get("text")
+                       and not _positive_mention(
+                           c.get("text"), negated)]
+            payer = {"pay", "pays", "rent", "budget", "cost",
+                     "price", "owner", "shopkeeper", "farmer",
+                     "teacher", "keeper", "seller", "worker"}
+            pool = counter if role == "sceptic" else []
+            pool += [c for c in clauses
+                     if payer & toks(c)] if role.startswith(
+                         "operator") else []
+            pool += [c for c in clauses
+                     if c.lower() not in wants.lower()
+                     and not any(c[:60].lower() in u.lower()
+                                 or u[:60].lower()
+                                 in c.lower()
+                                 for u in _used_wants if u)]
+            if pool:
+                seat["wants"] = pool[0][:95]
+                wants = seat["wants"]
+        if generic(fears) or "scaled" in fears.lower() or (not fear_clause
+                              and generic(seat.get("objection"))):
+            spare = [c for c in clauses
+                     if c is not want_clause
+                     and c.lower() not in wants.lower()]
+            spare=[c for c in spare if hard_neg & toks(c)]
+            spare.sort(key=lambda c: -len(
+                hard_neg & toks(c)))
+            if spare:
+                seat["fears"] = spare[0][:95]
+                neg = sorted(hard_neg & toks(spare[0]))
+                seat["objection"] = (
+                    f"{'/'.join(neg[:2])} in that clause is "
+                    f"what {role.split(':')[-1].strip()} "
+                    f"meet again"
+                    if neg else
+                    f"that clause, not the want clause, is "
+                    f"the cost side for "
+                    f"{role.split(':')[-1].strip()}")
+                ev = list(seat.get("evidence_words") or [])
+                for w in sorted(toks(spare[0]) & hard_neg):
+                    if w not in ev:
+                        ev.append(w)
+                seat["evidence_words"] = ev[:5]
+            elif role.startswith("known person"):
+                pass
+            elif status == "low_confidence":
+                continue
+            else:
+                # honest minimal: name exactly what is unlit,
+                # from this seat's own evidence words and the
+                # clauses that did light
+                _ev=", ".join(f"'{w}'" for w in
+                              (seat.get("evidence_words")
+                               or [])[:3])
+                seat["fears"]=(
+                    f"no cost clause among the {len(clauses)} "
+                    f"lit beside {_ev}")
+                seat["objection"]=(
+                    f"cost side for "
+                    f"{role.split(':')[-1].strip()} rests on "
+                    f"those {len(clauses)} clauses; none "
+                    f"names what breaks beside {_ev}")
+        if role == "sceptic" and status != "low_confidence":
+            ev = list(seat.get("evidence_words") or [])
+            objection = seat.get("objection") or ""
+            if generic(objection) or "pass over" in \
+                    objection.lower() or not any(
+                        w in objection.lower() for w in ev):
+                src = seat.get("fears") or seat.get("wants") \
+                    or ""
+                word = next((w for w in ev
+                             if w in src.lower()), None)
+                if word is None:
+                    word = next((t for t in sorted(
+                        toks(src), key=len, reverse=True)
+                        if len(t) > 4), "material")
+                    ev = [word] + [w for w in ev
+                                   if w != word][:3]
+                    seat["evidence_words"] = ev
+                seat["objection"] = (
+                    f'"{src[:80]}" -- {word} is already in '
+                    f"the lit material")
+        _used_wants.append(seat.get("wants") or "")
+        kept.append(seat)
+    out = dict(persp)
+    out["perspectives"] = kept
+    if not any(s.get("role") == "sceptic" for s in kept):
+        out["sceptic_warning"] = None
+    return out
+
 def _calibrated_confidence(calibration, status, hypothesis):
     """Confidence as P(grounded answer correct), from the
     relevance-weighted features only. A hypothesis from
@@ -4098,6 +4599,10 @@ def _calibrated_confidence(calibration, status, hypothesis):
     conf = 1.0 - _math_c.exp(
         -f.get("evidence", 0.0) / 2.6)
     conf *= 0.55 + 0.45 * f.get("known_ratio", 1.0)
+    if status == "done":
+        # done asserts grounded material composed an idea;
+        # reporting ~0 beside it is incoherent calibration
+        conf = max(conf, 0.28)
     if status != "done":
         conf = min(conf, 0.35)
     if f.get("known_ratio", 1.0) < 0.35:
@@ -4150,6 +4655,18 @@ def think_task_fast(mind, agent, task, gateway=None):
     if _blocked:
         words=[w for w in words if w not in _blocked
                and w+"s" not in _blocked]
+    # forbidden means ("without discounts"): banned from
+    # synthesis/candidates/critic/skeletons/perspectives, or
+    # the constraint inverts and headlines its own opposite
+    _negated=_negated_terms(task)
+    _neg_forms={f for t in _negated for f in (t,t+"s")}
+    if _negated:
+        # the forbidden means is not domain material: leaving
+        # it in `words` put 'discount' in every domain phrase,
+        # skeleton and need vote. The constraint itself is
+        # still parsed from the task text by problem_root.
+        words=[w for w in words if w not in _neg_forms
+               and _neg_stem(w) not in _negated]
     try:
         _built = int(store.get_state("embeddings_episodes", 0)
                      or 0)
@@ -4902,8 +5419,11 @@ def think_task_fast(mind, agent, task, gateway=None):
         multi_seed={w for w, roots in seed_links.items()
                     if len(roots) >= 2},
         exclude=framing | modifiers | set(words)
-        | {w+"s" for w in words}, suppress=suppress)
-    root=deep_mind.problem_root(task,words,associations)
+        | {w+"s" for w in words} | _neg_forms,
+        suppress=suppress)
+    root=_task_evidence_root(
+        deep_mind.problem_root(task,words,associations),
+        words,_negated)
     memories=deep_mind.activated_memories(store,task,words,act,framing=framing)
     evidence=build_evidence(
         store,task,words,root,associations,rels,
@@ -4921,16 +5441,69 @@ def think_task_fast(mind, agent, task, gateway=None):
         failures=[]
     # skeletons/headline: uncorroborated book arrows are
     # evidence to label, never structure to emit as thought
+    # tokens that only the forbidden-means episodes carry
+    # ("offers" beside discount) are contaminated material:
+    # a skeleton built on offers->back inverts the wall
+    # without naming it
+    _neg_contaminated=set()
+    if _negated:
+        import re as _re_nc
+        _clean_toks=set(words)
+        for _m in memories:
+            if not _positive_mention(_m.get("gist"),_negated):
+                _clean_toks|=set(_re_nc.findall(
+                    r"[a-z]+",(_m.get("gist") or "").lower()))
+        for _m in memories:
+            if _positive_mention(_m.get("gist"),_negated):
+                _neg_contaminated|=(
+                    set(_re_nc.findall(
+                        r"[a-z]+",(_m.get("gist") or "").lower()))
+                    -_clean_toks-_neg_forms)
+        _neg_contaminated={t for t in _neg_contaminated
+                           if len(t)>3
+                           and t not in deep_mind.VERBS}
     skel_rel_by_word={}
     for r in rels:
+        if r["a"] in _neg_contaminated \
+                or r["b"] in _neg_contaminated:
+            continue
         if r.get("source")=="book" and not r.get("corroborated"):
             continue
         skel_rel_by_word.setdefault(r["a"],[]).append(r)
         skel_rel_by_word.setdefault(r["b"],[]).append(r)
-    skeletons=deep_mind.idea_skeletons(task,words,root,associations,
-                                       memories,skel_rel_by_word,
+    skeletons=deep_mind.idea_skeletons(
+                                       task,words,root,associations,
+                                       [m for m in memories
+                                        if not _positive_mention(
+                                            m.get("gist"),_negated)],
+                                       {k:v for k,v in
+                                        skel_rel_by_word.items()
+                                        if k not in _neg_forms
+                                        and k not in
+                                        _neg_contaminated},
                                        method_bias=steering["method_bias"],
                                        failures=failures,echo=echo)
+    if _negated:
+        skeletons=[s for s in skeletons
+                   if not _positive_mention(
+                       (s.get("core_concept") or "")+" "
+                       +(s.get("mechanism") or "")+" "
+                       +(s.get("first_step") or ""),_negated)
+                   and not any(t in ((s.get("core_concept") or "")
+                                     +" "+(s.get("mechanism")
+                                           or "")).lower().split()
+                               or f"'{t}'" in ((s.get(
+                                   "core_concept") or "")+" "
+                                   +(s.get("mechanism") or "")
+                                   ).lower()
+                               for t in _neg_contaminated)
+                   and not (s.get("method")=="constraint-relax"
+                            and _positive_mention(
+                                s.get("core_concept") or "",
+                                _negated) is False
+                            and any(t in (s.get("core_concept")
+                                          or "").lower()
+                                    for t in _negated))]
     feelings_deep=deep_mind.feelings_deep(mind,root,words,
                                           appraisal,steering)
     warns=deep_mind.warnings(store,task,words,skeletons,root=root)
@@ -4987,7 +5560,9 @@ def think_task_fast(mind, agent, task, gateway=None):
                        r, _focus)
                    and r["a"] in _focus and r["b"] in _focus
                    and (r["a"] in _domain_forms
-                        or r["b"] in _domain_forms)]
+                        or r["b"] in _domain_forms)
+                   and r["a"] not in _neg_forms
+                   and r["b"] not in _neg_forms]
     # Provenance may only name grounded task words and the
     # neighbours actually slated: unknown task tokens and
     # unslated associates in provenance taught feedback to
@@ -5031,7 +5606,13 @@ def think_task_fast(mind, agent, task, gateway=None):
         act,paths,seed_roots,
         deep_mind._domain_words(words,root,limit=8),
         _domain_forms,_grounded_neighbours,_seed_tail,root,words,
-        field_of=field_of)
+        field_of=field_of,negated=_negated,
+        memory_words={t for m in memories
+                      if not _positive_mention(
+                          m.get("gist"),_negated)
+                      for t in __import__("re").findall(
+                          r"[a-z]+",(m.get("gist") or "")
+                          .lower())})
     for _cf in counterfactuals:
         if _cf.get("warning"):
             warns=warns+[_cf["warning"]]
@@ -5122,15 +5703,67 @@ def think_task_fast(mind, agent, task, gateway=None):
     _case_strength=min(3.0,sum(
         min(2.0,0.7*len(c.get("task_overlap") or []))
         *_tier_w.get(str(c.get("source") or ""),0.6)
-        for c in evidence["cases"]))
+        for c in evidence["cases"]
+        if not _positive_mention(c.get("text"),_negated)))
     _book_strength=min(1.5,sum(
         min(1.0,(b.get("actionability") or 0)/3.0)
         *(1.0 if (b.get("corroborated")
                   or b.get("source")!="book-relation") else 0.5)
         for b in evidence["book_facts"]
-        if (b.get("actionability") or 0)>0))
+        if (b.get("actionability") or 0)>0
+        and not _positive_mention(b.get("fact"),_negated)))
+    # Activated memories are evidence too. Calibration counted
+    # only cases/book/associates, so a task whose exact
+    # memories lit and headlined (rate limiter, database
+    # index) reported evidence 0 / confidence ~0 whenever
+    # those episodes did not also surface as structural cases
+    # and the slate was seed fill. Count each lit memory by
+    # domain anchors it shares with the task, tiered by
+    # source (a past request is not a fact; book is labelled
+    # weaker), skipping episodes a counted case already
+    # quotes so nothing double-counts.
+    import re as _re_m
+    _anchors=[w for w in deep_mind._domain_words(
+        words,root,limit=8) if w not in _GENERIC_DOMAIN]
+    _case_texts=[str(c.get("text") or "").lower()
+                 for c in evidence["cases"]]
+    _mem_scores=[]; _max_anchors=0
+    for _m in memories or []:
+        _gist=str(_m.get("gist") or "")
+        _src=str(_m.get("source") or "")
+        if not _gist or _src.startswith(
+                ("agent-task","agent-ask","request")):
+            continue
+        if _positive_mention(_gist,_negated):
+            continue
+        if any(_gist.lower() in _ct or _ct in _gist.lower()
+               for _ct in _case_texts if _ct):
+            continue
+        _toks=set(_re_m.findall(r"[a-z]+",_gist.lower()))
+        _hit=[w for w in _anchors
+              if w in _toks or w+"s" in _toks
+              or _neg_stem(w) in {_neg_stem(t) for t in _toks}]
+        _max_anchors=max(_max_anchors,len(_hit))
+        if len(_hit)>=2:
+            _tier=(0.5 if _src in ("book","conceptnet",
+                                   "wordnet")
+                   else _tier_w.get(_src,0.85))
+            _mem_scores.append(
+                min(1.7,0.6*len(_hit))*_tier
+                *(0.7+0.3*min(1.0,float(
+                    _m.get("strength") or 0))))
+        elif len(_hit)==1 and float(
+                _m.get("strength") or 0)>=0.5:
+            _mem_scores.append(0.25*_tier_w.get(_src,0.85))
+    _mem_scores.sort(reverse=True)
+    _memory_strength=min(3.0,sum(
+        sc*w for sc,w in zip(_mem_scores,(1.0,0.6,0.35))))
+    _max_anchors=max(_max_anchors,max(
+        (len(c.get("task_overlap") or [])
+         for c in evidence["cases"]),default=0))
     evidence_strength=round(
-        _case_strength+_book_strength+_assoc_strength,3)
+        _case_strength+_book_strength+_assoc_strength
+        +_memory_strength,3)
     # known ratio BEFORE the task is observed into memory:
     # ingesting the task first made its own words "known"
     try:
@@ -5146,6 +5779,7 @@ def think_task_fast(mind, agent, task, gateway=None):
     calibration={
         "evidence":evidence_strength,
         "cases":round(_case_strength,3),
+        "memories":round(_memory_strength,3),
         "book":round(_book_strength,3),
         "associates":round(_assoc_strength,3),
         "raw_peak":round(raw_peak,3),
@@ -5240,7 +5874,14 @@ def think_task_fast(mind, agent, task, gateway=None):
     low_reason=None
     if lang!="english":
         low_reason=unsupported_language_message(lang)
-    elif words and known_ratio<0.35:
+    elif words and known_ratio<0.35 and not (
+            _max_anchors>=2 and (_memory_strength>=0.9
+                                 or _case_strength>=1.2)):
+        # unknown task words alone do not abstain when exact
+        # memories/cases lit on >=2 domain anchors: the mind
+        # demonstrably holds this domain, whatever the
+        # lexicon ratio says. Nonsense lights nothing and
+        # still hard-fails here.
         low_reason=("input does not match known concepts "
                     f"(known-word ratio {known_ratio:.2f}, "
                     f"words: {', '.join(words[:5])}); "
@@ -5248,6 +5889,7 @@ def think_task_fast(mind, agent, task, gateway=None):
     elif evidence_strength<1.2:
         low_reason=(f"weak retrieval: evidence "
                     f"{evidence_strength:.2f}, "
+                    f"{len(memories or [])} memories, "
                     f"{len(evidence.get('cases') or [])} cases, "
                     f"known-word ratio {known_ratio:.2f} beside "
                     f"{', '.join(deep_mind._domain_words(words, root, limit=4))}")
@@ -5364,6 +6006,9 @@ def think_task_fast(mind, agent, task, gateway=None):
                 _txt=f"{_core}: {_mech}" if _core else _mech
             _th=_hits(_substantive(_txt),_content)
             _gh=_hits(_substantive(_txt),_grounded_neighbours)
+            if "distant fill" in _mech or (
+                    "weak " in _mech and "prior" in _mech):
+                continue  # padding is not headline material
             _src=str(_sk.get("structure_source") or "")
             _tier=max((_src_rank.get(p,0.5)
                        for p in _src.split("+")),default=0.5)
@@ -5387,6 +6032,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         _seen_c=set()
         for _txt,_score,_kind,_th,_gh in _pool:
             if _txt in _seen_c: continue
+            if _positive_mention(_txt,_negated): continue
             _seen_c.add(_txt)
             candidates.append(whole_clause(_txt,200))
             candidate_ranking.append({
@@ -5400,6 +6046,8 @@ def think_task_fast(mind, agent, task, gateway=None):
     _hypothesis=False
     if not _hard_low:
         _new_idea=(loop.get("critic") if loop else None) or ""
+        if _positive_mention(_new_idea,_negated):
+            _new_idea=""  # critic inverted a stated constraint
         if not _new_idea:
             # proper/coined names are junk, never headline
             # material, however often an episode mentions them
@@ -5426,7 +6074,8 @@ def think_task_fast(mind, agent, task, gateway=None):
             _synth_grounded=_assoc_words | set(_domain_forms)
             _new_idea,_idea_prov=_synthesise_idea(
                 words,root,memories,evidence,headline_rels,
-                skeletons,_synth_grounded,banned=_banned)
+                skeletons,_synth_grounded,
+                banned=_banned|set(_negated))
             # No actionable fact (empty synthesis, or only an
             # uncorroborated book arrow headlining) is not no
             # material: strong grounded associates + task
@@ -5448,6 +6097,8 @@ def think_task_fast(mind, agent, task, gateway=None):
                 _hyp,_hyp_prov=_hypothesis_idea(
                     words,root,associations,
                     _grounded_neighbours,_seed_tail)
+                if _hyp and _positive_mention(_hyp,_negated):
+                    _hyp=""  # hypothesis used a forbidden means
                 if _hyp:
                     _new_idea,_idea_prov=_hyp,_hyp_prov
                     _hypothesis=True
@@ -5522,14 +6173,36 @@ def think_task_fast(mind, agent, task, gateway=None):
            +" "+s.get("first_step","") for s in skeletons
            if s.get("method")!="inversion"])
     try:
+        _persp_evidence={**evidence,
+            "cases":[c for c in evidence.get("cases") or []
+                     if not _positive_mention(
+                         c.get("text"),_negated)],
+            "book_facts":[b for b in
+                          evidence.get("book_facts") or []
+                          if not _positive_mention(
+                              b.get("fact"),_negated)]}
         _persp=deep_mind.perspective_state(
-            store,task,words,root,associations,memories,
-            evidence,skeletons,failures,rels,
+            store,task,words,root,associations,
+            [m for m in memories
+             if not _positive_mention(m.get("gist"),_negated)],
+            _persp_evidence,
+            [s for s in skeletons
+             if not _positive_mention(
+                 (s.get("core_concept") or "")+" "
+                 +(s.get("mechanism") or ""),_negated)],
+            failures,
+            [r for r in rels if r["a"] not in _neg_forms
+             and r["b"] not in _neg_forms],
             addressed_text=_addressed,exclude_person=agent,
             warnings=warns)
     except Exception:
         _persp={"perspectives":[],"counter_evidence":[],
                 "bias_flags":[],"sceptic_warning":None}
+    _persp=_grounded_perspectives(
+        _persp,
+        [m for m in memories
+         if not _positive_mention(m.get("gist"),_negated)],
+        _persp_evidence,status,_negated)
     if _persp.get("sceptic_warning") and not any(
             "sceptic objection" in w for w in warns):
         warns=warns+[_persp["sceptic_warning"]]
@@ -5537,6 +6210,80 @@ def think_task_fast(mind, agent, task, gateway=None):
     # naming the exact missing relationship (unknown tie,
     # uncorroborated/single-point headline, unlinked
     # associate). Done tasks carry null -- no filler question.
+    # Emitted skeletons: dedupe exact mechanisms, drop weak-
+    # prior/distant padding when grounded structure exists,
+    # and under low_confidence emit only grounded skeletons
+    # (or none) -- generic skeletons under an abstention read
+    # as an answer the mind just refused to give.
+    _emit_skeletons=[]; _seen_mech=set()
+    _grounded_src=("memory","relation","failure","request")
+    _has_grounded_skel=any(
+        any(g in str(s.get("structure_source") or "")
+            for g in _grounded_src)
+        and "distant fill" not in (s.get("mechanism") or "")
+        for s in skeletons)
+    for _idx,(_sk,_pub) in enumerate(
+            zip(skeletons,public_skeletons)):
+        _mech=_sk.get("mechanism") or ""
+        if _mech in _seen_mech:
+            continue
+        _seen_mech.add(_mech)
+        _weak=("distant fill" in _mech
+               or ("weak " in _mech and "prior" in _mech)
+               or "no idle capacity" in _mech)
+        # honestly minimal under an abstention: one labelled
+        # constraint-relax skeleton naming the stated wall is
+        # task evidence, not generic padding; every other
+        # structural/weak skeleton drops under low_confidence
+        _wall=(root.get("constraints") or [""])[0] \
+            if not root.get("constraints_inferred") else ""
+        _minimal_relax=(
+            _sk.get("method")=="constraint-relax" and _wall
+            and _wall.split()[0] in (
+                (_sk.get("core_concept") or "")+" "+_mech
+                ).lower()
+            and "distant fill" not in _mech
+            and not any(e.get("method")=="constraint-relax"
+                        for _,e,_ in _emit_skeletons))
+        if _weak and not _minimal_relax:
+            continue
+        if str(_sk.get("structure_source") or "") \
+                =="structural-prior" and len(skeletons)>1 \
+                and not _minimal_relax \
+                and ("0 earned" in _mech
+                     or not any(c.get("source") not in
+                                (None,"structural-prior")
+                                for c in _sk.get(
+                                    "failure_causes") or [])):
+            continue
+        if status=="low_confidence" and not _minimal_relax:
+            _src=str(_sk.get("structure_source") or "")
+            if not any(g in _src for g in _grounded_src) \
+                    or _src=="structural-prior":
+                continue
+            _hits=[w for w in _domain
+                   if w in ((_sk.get("core_concept") or "")
+                            +" "+_mech).lower()]
+            if len(_hits)<2:
+                continue
+        _emit_skeletons.append((_idx,_sk,_pub))
+    if status=="done" and len(_emit_skeletons)<3:
+        # done tasks carry 3-5 skeletons for the agent to
+        # build on; weak/structural ones fill only to that
+        # floor, grounded first, duplicates never
+        for _idx,(_sk,_pub) in enumerate(
+                zip(skeletons,public_skeletons)):
+            if len(_emit_skeletons)>=3:
+                break
+            if any(_sk is e for _,e,_ in _emit_skeletons):
+                continue
+            if (_sk.get("mechanism") or "")[:80] in {
+                    (e.get("mechanism") or "")[:80]
+                    for _,e,_ in _emit_skeletons}:
+                continue
+            _emit_skeletons.append((_idx,_sk,_pub))
+    _emit_skeletons.sort(key=lambda x: x[0])
+    public_skeletons=[p for _,_,p in _emit_skeletons]
     curiosity_question=(
         _missing_relationship_question(
             words,_grounded_task,_domain,associations,
@@ -5603,7 +6350,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         "candidate_ranking":(candidate_ranking
                              if not low_reason else []),
         "candidate_scores":[{"method":s["method"],"score":s["score"]}
-                            for s in skeletons],
+                            for _,s,_ in _emit_skeletons],
         # old ask fields from this question (superset; the
         # full ask shape lives in ask_question above)
         "sentence_chain":list(_chain),
