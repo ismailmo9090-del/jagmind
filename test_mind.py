@@ -1587,6 +1587,11 @@ _api_src = open("api.py").read()
 for _route in ('"/recall"', '"/tasks"', '"/agent/log"', '"/agent/result"'):
     _seg = _api_src.split(_route, 1)[1][:600]
     assert "_owner_ok" in _seg or "_owner_presented" in _seg, _route
+# keyless GET agent can poll its own job via the unguessable
+# per-job token in the poll URL; sequential ids alone stay gated
+assert "token={_job_tokens[job_id]}" in _api_src
+assert "_job_token_ok(job, token)" in _api_src
+assert "secrets.token_urlsafe(24)" in _api_src
 print("owner-gate OK recall/tasks/log/result + dashboard key")
 # Book cap: a corpus clique lighting six in-field words must not
 # fill the slate before lived fill (welcome/regular/trust) slots;
@@ -3933,12 +3938,18 @@ def _dashboard_tests():
     assert "Math.min(6000,Math.max(3,d))" in JS  # zoom range kept
     assert "THREE.Points" not in HTML
 
-    # ---- single source of counts
+    # ---- single source of counts: cards read /status only;
+    # graphCounts is labelled drawn spheres/links, not totals
     assert "graphCounts={nodes:totalNodes,edges:totalEdges}" in JS
-    assert "syncCountCards()" in JS
+    assert "syncCountCards" not in JS
     assert 'data-stat="${id}"' in JS
-    assert "graphCounts?graphCounts.nodes:sc.nodes" in JS
-    assert "graphCounts?graphCounts.edges:sc.edges" in JS
+    assert "['nodes','Words known',sc.nodes]" in JS
+    assert "['edges','Memory links',sc.edges]" in JS
+    assert "spheres drawn" in JS
+    # legend never hides entries; task poll is keyless + bounded
+    assert "legendbar span:nth-child" not in HTML
+    assert "d.poll&&OWNER_KEY" not in JS
+    assert "tries<40" in JS
     # status-vs-graph comparison rebuilt the scene every minute
     assert "Math.abs(n-totalNodes)" not in JS
     assert "lastStatusNodes" in JS
