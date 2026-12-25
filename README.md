@@ -82,7 +82,8 @@ ONE integrated cognitive loop, ~8 deep systems, 21 source files:
 - `character.py` — modulation layer only (tone/risk/salience weights).
 - `mind.py` — the loop itself. `bench.py` — 6 metrics incl. need
   diversity, plus semantic_recall@5, relation_coverage,
-  junk_associate_rate.
+  junk_associate_rate, perspective_coverage and
+  objection_grounded_rate.
 - `meaning.py` — local PPMI co-occurrence embeddings (no LLM, no
   external calls) + typed relations (cause/similar/opposite/part/
   property) extracted from lived text. Activation = graph spreading
@@ -102,8 +103,15 @@ ONE integrated cognitive loop, ~8 deep systems, 21 source files:
   relation type + evidence path, the mind's own idea_skeletons
   (bisociation / inversion / constraint-relax / recombination, each
   with mechanism, causal why, first step, risk, scores),
-  feelings_deep (7 needs, wants/fears, tone for the agent) and
-  warnings (sanity flags + past-failure somatic markers). The agent
+  feelings_deep (7 needs, wants/fears, tone for the agent),
+  perspectives (beneficiary / operator-payer / sceptic seats,
+  plus a known person when their lived episodes lit, each with
+  wants/fears/evidence_words/objection grounded in task material),
+  counter_evidence (failure markers, opposite/blocked arrows,
+  contradicting memories) and bias_flags (one-sided evidence,
+  single-failure availability, unstated constraint, book-only
+  evidence), and warnings (sanity flags + past-failure somatic
+  markers + any unaddressed sceptic objection). The agent
   may improve ONE skeleton, never ignore the mind. English-only:
   agent translates task in and answer out.
 - `senses.py` / `explore.py` — eyes, ears, curiosity research.

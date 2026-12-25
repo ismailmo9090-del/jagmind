@@ -193,11 +193,54 @@ def _meaning_metrics(mind):
              "empty shop earning with little effort budget 500 no rent",
              "student is scared of exams, how to help"]
     junk = 0; total = 0; examples = {}; assoc_counts = []; substance = []
+    # perspective coverage + sceptic-objection grounding, judged
+    # from the published output alone: the three core seats must
+    # be present with wants/fears/objection, and the sceptic's
+    # evidence words must be words the task actually lit
+    # (task/associates/counter-evidence) and named in its
+    # objection -- a seat arguing from invented words fails
+    persp_covered = 0; objection_grounded = 0
     for t in tasks:
         r = think_task_fast(mind, "bench", t)
         inner = r["inner_state"]
         examples[t] = [a["word"] for a in inner["associations"]]
         assoc_counts.append(len(inner["associations"]))
+        persp = inner.get("perspectives") or []
+        roles = [str(p.get("role", "")) for p in persp]
+        if all(any(role.startswith(seat) for role in roles)
+               for seat in ("beneficiary", "operator/payer",
+                            "sceptic")) and all(
+                p.get("wants") and p.get("fears")
+                and p.get("objection")
+                and p.get("evidence_words") for p in persp):
+            persp_covered += 1
+        sceptic = next((p for p in persp
+                        if str(p.get("role", "")) == "sceptic"),
+                       None)
+        if sceptic:
+            # lit = every word the published inner_state itself
+            # holds (task, associates, memories, evidence,
+            # skeletons, counter-evidence), perspectives aside
+            def _strings(x):
+                if isinstance(x, str):
+                    yield x
+                elif isinstance(x, dict):
+                    for k, v in x.items():
+                        if k not in ("perspectives", "bias_flags"):
+                            yield from _strings(v)
+                elif isinstance(x, (list, tuple)):
+                    for v in x:
+                        yield from _strings(v)
+            lit = set(re.findall(r"[a-z]+", t.lower()))
+            for text in _strings(inner):
+                lit |= set(re.findall(r"[a-z]+", text.lower()))
+            ev = set(sceptic.get("evidence_words") or [])
+            objection = str(sceptic.get("objection", "")).lower()
+            if ev and ev <= lit | {w + "s" for w in lit} \
+                    and any(re.search(r"\b" + re.escape(w)
+                                      + r"s?\b", objection)
+                            for w in ev):
+                objection_grounded += 1
         for s in inner["idea_skeletons"]:
             substance.append(1 if all(s.get(k) for k in
                 ("mechanism", "why_it_works", "first_step", "risk",
@@ -218,6 +261,10 @@ def _meaning_metrics(mind):
       "skeleton_substance": round(sum(substance) / max(1, len(substance)), 3),
       "association_count_mean": round(
           sum(assoc_counts) / max(1, len(assoc_counts)), 2),
+      "perspective_coverage": round(
+          persp_covered / max(1, len(tasks)), 3),
+      "objection_grounded_rate": round(
+          objection_grounded / max(1, len(tasks)), 3),
       "example_associates": examples}
 
 

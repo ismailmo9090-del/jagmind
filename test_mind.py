@@ -34,7 +34,14 @@ assert 3 <= len(inner["idea_skeletons"]) <= 5
 assert all(s["mechanism"] and s["why_it_works"] and s["first_step"]
            for s in inner["idea_skeletons"])
 assert inner["feelings_deep"]["needs"] and inner["warnings"]
-assert len(_json.dumps(r)) < 9000
+# payload guard: cap raised from 9000 when perspectives /
+# counter_evidence / bias_flags joined inner_state (measured
+# ~10050 on this task); the guard still catches bloat, and the
+# perspective payload itself is bounded in its own test below
+assert len(_json.dumps(r)) < 10500, len(_json.dumps(r))
+assert b["perspective_coverage"] == 1.0, b["perspective_coverage"]
+assert b["objection_grounded_rate"] == 1.0, \
+    b["objection_grounded_rate"]
 # meaning regression: direct associates recalled, meta words never
 # neighbours, different tasks draw different associates (no fixed fill)
 assert b["semantic_recall_at_5"] >= 0.75, b["semantic_recall_at_5"]
@@ -4066,4 +4073,141 @@ _r_n = _bm.ask_question("why do planets orbit the sun")
 assert _r_n["focus"] == "planets" \
     and _r_n["status"] == "done", _r_n
 print("subject-anchor ask OK", _r_n["chain"])
+
+# --- multi-perspective simulation + counter-evidence/bias guards ---
+# Seats must argue from material this task lit: beneficiary and
+# operator/payer named by the task/memory, sceptic from the
+# failure marker, known person only when their episodes lit.
+# An unaddressed sceptic objection surfaces in warnings.
+_pm = Mind(Store(tempfile.mktemp(suffix=".db")))
+setattr(_pm, "offline", True)
+_seeded_p = [
+    "customers return to tea shop when welcome and trust grow",
+    "tea shop lost customers when prices rose and waiting grew",
+    "shopkeeper pays rent and fears empty shop with low budget"]
+for _s_p in _seeded_p:
+    _pm.observe(_s_p, source="test-perspectives")
+_pm.observe("Asha pays for tea and wants warm welcome near home",
+            source="test-perspectives", person="Asha")
+_pm.store.add_marker(
+    "discount tea failed customers did not return",
+    ["tea", "shop", "customer", "discount"], "care", -0.8)
+_r_p = think_task_fast(
+    _pm, "test",
+    "how can a small tea shop get more customers with low budget")
+_in_p = _r_p["inner_state"]
+_persp_p = _in_p["perspectives"]
+_roles_p = [p["role"] for p in _persp_p]
+assert _roles_p == ["beneficiary: customers",
+                    "operator/payer: shopkeeper", "sceptic",
+                    "known person: Asha"], _roles_p
+_pool_p = set()
+for _t_p in _seeded_p + [
+        "Asha pays for tea and wants warm welcome near home",
+        "discount tea failed customers did not return",
+        "how can a small tea shop get more customers with "
+        "low budget"]:
+    _pool_p |= set(_t_p.lower().split())
+_pool_p |= {a["word"] for a in _in_p["associations"]}
+_pool_p |= {w + "s" for w in list(_pool_p)}
+for _p_p in _persp_p:
+    assert set(_p_p) == {"role", "wants", "fears",
+                         "evidence_words", "objection"}, _p_p
+    assert _p_p["wants"] and _p_p["fears"] and _p_p["objection"]
+    assert _p_p["evidence_words"] and \
+        set(_p_p["evidence_words"]) <= _pool_p, _p_p
+_sceptic_p = _persp_p[2]
+assert "discount" in _sceptic_p["objection"], _sceptic_p
+assert "discount" in _sceptic_p["evidence_words"], _sceptic_p
+_kinds_p = [c["kind"] for c in _in_p["counter_evidence"]]
+assert "failure-memory" in _kinds_p, _kinds_p
+assert "contradicting-memory" in _kinds_p, _kinds_p
+for _c_p in _in_p["counter_evidence"]:
+    assert _c_p["text"] and _c_p["source"] \
+        and set(_c_p["evidence_words"]) <= _pool_p, _c_p
+assert any("sceptic objection unaddressed" in _w_p
+           and "discount" in _w_p
+           for _w_p in _in_p["warnings"]), _in_p["warnings"]
+assert "sceptic objection" in _r_p["language_sense_task"]
+assert len(_json.dumps({
+    k: _in_p[k] for k in ("perspectives", "counter_evidence",
+                          "bias_flags")})) < 2600
+# addressed objection: plan material naming the distinctive
+# failure word answers the sceptic; silence does not
+import deep_mind as _dm_p
+_state_p = _dm_p.perspective_state(
+    _pm.store, _r_p["task"],
+    ["tea", "shop", "customer", "budget"],
+    _in_p["problem_root"], _in_p["associations"],
+    _in_p["activated_memories"], _in_p["evidence"],
+    _in_p["idea_skeletons"],
+    [{"thought": "discount tea failed customers did not return"}],
+    [], addressed_text="replace the discount with a welcome "
+                       "ritual for returning customers",
+    exclude_person="test")
+assert _state_p["sceptic_warning"] is None, _state_p
+_state_p2 = _dm_p.perspective_state(
+    _pm.store, _r_p["task"],
+    ["tea", "shop", "customer", "budget"],
+    _in_p["problem_root"], _in_p["associations"],
+    _in_p["activated_memories"], _in_p["evidence"],
+    _in_p["idea_skeletons"],
+    [{"thought": "discount tea failed customers did not return"}],
+    [], addressed_text="stage welcome for customers",
+    exclude_person="test")
+assert _state_p2["sceptic_warning"] and \
+    "discount" in _state_p2["sceptic_warning"], _state_p2
+# opposite arrow is counter-evidence; a protective clause
+# ("practice prevents boredom") is not a contradiction
+_qm_p = Mind(Store(tempfile.mktemp(suffix=".db")))
+setattr(_qm_p, "offline", True)
+_qm_p.observe("practice prevents boredom for students learning "
+              "python", source="test-perspectives")
+_qm_p.observe("students return to python practice when progress "
+              "is visible", source="test-perspectives")
+_r_q = think_task_fast(
+    _qm_p, "test",
+    "how can students keep learning python with daily practice")
+_kinds_q = [c["kind"]
+            for c in _r_q["inner_state"]["counter_evidence"]]
+assert "opposite-relation" in _kinds_q, _kinds_q
+assert not any("prevents boredom" in c["text"]
+               for c in _r_q["inner_state"]["counter_evidence"]
+               if c["kind"] == "contradicting-memory"), _kinds_q
+# bias guards fire on real signals only: one-sided support and
+# an unstated wall; neither is invented when material argues back
+_root_b = _dm_p.problem_root(
+    "how can a tea shop get more customers",
+    ["tea", "shop", "customer"], [])
+_state_b = _dm_p.perspective_state(
+    None, "how can a tea shop get more customers",
+    ["tea", "shop", "customer"], _root_b, [],
+    [{"gist": "customers return to tea shop when welcome grows",
+      "source": "test"}],
+    {"cases": [{"text": "customers return to tea shop when "
+                         "welcome grows"}], "book_facts": []},
+    [], [], [])
+_flags_b = [f["flag"] for f in _state_b["bias_flags"]]
+assert "one_sided_evidence" in _flags_b, _flags_b
+assert "unstated_constraint" in _flags_b, _flags_b
+assert not _state_b["counter_evidence"], _state_b
+# known person whose episodes never lit gets no seat; gated
+# input carries the additive fields empty, never invented seats
+_gm_p = Mind(Store(tempfile.mktemp(suffix=".db")))
+setattr(_gm_p, "offline", True)
+_gm_p.observe("Asha grows tomatoes and herbs in her garden",
+              source="test-perspectives", person="Asha")
+_r_g2 = think_task_fast(
+    _gm_p, "test", "how can a small tea shop get more customers")
+assert not any(p["role"].startswith("known person")
+               for p in _r_g2["inner_state"]["perspectives"]), \
+    _r_g2["inner_state"]["perspectives"]
+_r_h = think_task_fast(_gm_p, "test",
+                       "chai ki dukaan par graahak kaise badhein")
+assert _r_h["status"] == "low_confidence" \
+    and _r_h["inner_state"]["perspectives"] == [] \
+    and _r_h["inner_state"]["counter_evidence"] == [] \
+    and _r_h["inner_state"]["bias_flags"] == [], _r_h
+print("perspectives/counter-evidence/bias guards OK", _roles_p,
+      _kinds_p, _flags_b)
 print("ALL OK")
