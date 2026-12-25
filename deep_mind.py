@@ -58,21 +58,64 @@ def constraint_phrases(task):
     # an amount needs a digit: "small budget, what..." matched
     # "budget," as a stated amount live; amount outranks the
     # qualifier phrase it overlaps ("small budget 500")
+    # Access/audience walls define the task as surely as money:
+    # "blind students, offline only" and "shy quiet child" were
+    # extracted as no wall at all, so skeletons answered a
+    # sighted, online, confident audience that was never asked
+    # for. Coordinated negations are one wall stated whole:
+    # the two-word cap truncated "without buying new books" to
+    # "without buying new" and "without discounts and paid ads"
+    # lost its second means. Number-word durations ("thirty
+    # minutes a week", "in two weeks") bind like digit ones.
+    _num = (r"(?:\d+|one|two|three|four|five|six|seven|eight|"
+            r"nine|ten|fifteen|twenty|thirty|forty|fifty|sixty|"
+            r"ninety|hundred)")
     for pat in (r"budget\s*(?:of\s*)?\d[\d,]*",
                 r"(?:almost\s+no|no|low|small|tight|limited|little|"
                 r"minimal|less|zero)\s+(?:daily\s+)?(?:budget|cost|"
                 r"money|effort|time|rent|capital|investment)",
                 r"\d[\d,]*\s*(?:rupees|rs|inr|\$)",
                 r"\b(?:tomorrow|tonight|today|this week|this month)\b",
-                r"\b(?:within|in)\s+\d+\s+(?:hours?|days?|weeks?|months?)\b",
+                r"\b(?:within|in)\s+" + _num +
+                r"\s+(?:minutes?|hours?)\s+(?:a|per|each)\s+"
+                r"(?:day|week|month)\b",
+                r"\b(?:within|in)\s+" + _num +
+                r"\s+(?:minutes?|hours?|days?|weeks?|months?)\b",
+                r"\b" + _num +
+                r"\s+(?:minutes?|hours?)\s+(?:a|per|each)\s+"
+                r"(?:day|week|month)\b",
                 r"\bdeadline\b",
-                r"\b(?:costly|expensive|pricey|unaffordable)\b",
+                r"\b(?:costly|expensive|pricey|unaffordable|cheaply)\b",
                 r"\b(?:uncertain|unreliable|unpredictable)\b",
                 r"\b(?:difficult|too hard|very hard)\b",
-                r"without\s+\w+(?:\s+\w+)?", r"no\s+\w+(?:\s+\w+)?",
+                r"\boffline(?:\s+only)?\b",
+                r"\b(?:blind|deaf|wheelchair|visually impaired|"
+                r"hearing impaired)\b(?:\s+\w+)?",
+                r"\b(?:shy|quiet|introverted|introvert|anxious|"
+                r"nervous|elderly)"
+                r"(?:\s+(?:shy|quiet|introverted|anxious|"
+                r"nervous))?(?:\s+\w+)?",
+                r"without\s+(?!(?:and|without)\b)\w+"
+                r"(?:\s+(?!(?:and|without)\b)\w+){0,2}"
+                r"(?:\s+and\s+(?:without\s+)?\w+"
+                r"(?:\s+\w+){0,1})?",
+                r"no\s+\w+(?:\s+\w+)?",
                 r"\bsmall\b", r"\bempty\b", r"\bdaily\b", r"\bfree\b"):
         for m in re.finditer(pat, low):
             c = m.group(0).strip()
+            # a wall phrase ends where the ask resumes: trim
+            # trailing connectives/verbs the noun-phrase
+            # patterns swallowed ("without discounts grow",
+            # "blind and") -- the wall is what was stated,
+            # not the clause after it
+            _parts = c.split()
+            while len(_parts) > 1 and (
+                    _parts[-1] in ("and", "without", "in", "on",
+                                   "for", "with", "the", "a")
+                    or (_parts[0] in ("without", "no")
+                        and _parts[-1] in VERBS)):
+                _parts.pop()
+            c = " ".join(_parts)
             # skip matches overlapping a more specific one
             # ("no budget" inside "almost no budget", "budget
             # 500" inside "small budget 500"): one wall, once
@@ -94,8 +137,17 @@ def constraint_kind(c):
     if c.startswith("none stated"):
         return "inferred"
     if re.search(r"tomorrow|tonight|today|week|month|deadline|"
-                 r"\b\d+\s+(?:hours?|days?)\b|no time|little time", c):
+                 r"\b(?:\d+|one|two|three|four|five|six|seven|"
+                 r"eight|nine|ten|fifteen|twenty|thirty|forty|"
+                 r"fifty|sixty|ninety|hundred)\s+"
+                 r"(?:minutes?|hours?|days?)\b|no time|little time", c):
         return "time"
+    if re.search(r"offline|blind|deaf|wheelchair|impaired|"
+                 r"without internet|no internet", c):
+        return "access"
+    if re.search(r"\b(?:shy|quiet|introvert|anxious|nervous|"
+                 r"elderly)\b", c):
+        return "audience"
     if re.search(r"uncertain|unreliable|unpredictable|risk", c):
         return "uncertainty"
     if re.search(r"difficult|hard", c):
@@ -193,8 +245,13 @@ def problem_root(task, words, associations):
     # ("difficult exam tomorrow" is a time problem), uncertainty
     # outranks cost ("rain uncertain, irrigation costly" wants a
     # hedge before it wants borrowing).
-    _prio = {"time": 0, "uncertainty": 1, "resource": 2,
-             "difficulty": 3, "inferred": 4}
+    # access/audience walls bind first: a plan the named
+    # people cannot use at all fails before cost or time
+    # is even reached ("blind students, offline" answered
+    # with a screen app is not a cheaper answer, it is none)
+    _prio = {"access": 0, "audience": 0, "time": 1,
+             "uncertainty": 2, "resource": 3,
+             "difficulty": 4, "inferred": 5}
     constraints = sorted(constraint_phrases(task),
                          key=lambda c: _prio[constraint_kind(c)])
     inferred = not constraints
@@ -298,7 +355,7 @@ def problem_root(task, words, associations):
     return {
         "goal": _clip(task, 80),
         "action": verb, "object": lever,
-        "constraints": constraints[:4],
+        "constraints": constraints[:6],
         "constraints_inferred": inferred,
         "hidden_assumption": hidden,
         "real_need_underneath": real_need,
@@ -4209,6 +4266,30 @@ def idea_skeletons(task, words, root, associations, memories,
             f"{who} start the smallest, timed",
             f"splitting {named if gn else _domp} forever "
             f"avoids the core of {constraint} ({_gsrc})")
+    elif kind in ("access", "audience"):
+        # The wall is who must be able to use it, not what it
+        # costs: borrowing idle capacity answers nothing here.
+        # The move is composed from the named trait/wall, the
+        # grounding material actually held, and the domain --
+        # channel first, content second, judged by whether
+        # the named people can take part at all.
+        relax = (
+            f"Design '{constraint}' first"
+            + (f": {named} carries {_domp}" if gn
+               else f" on {_domp}"),
+            f"{constraint} decides the channel for {_domp} "
+            f"before content ({_gsrc}"
+            + (f", {_gev}" if _gev else "")
+            + f"); {named if gn else _domp} is the material "
+              f"{who} meet first, {need} read from whether "
+              f"they can take part",
+            f"{need} for {who} is only reachable through a "
+            f"channel '{constraint}' permits ({_gsrc})",
+            f"put {named if gn else _domp} in front of {who} "
+            f"once, inside '{constraint}'; their taking part "
+            f"decides the next step",
+            f"a channel '{constraint}' forbids reads as no "
+            f"offer at all to {who} ({_gsrc} grounding)")
     elif kind == "inferred":
         relax = (
             (f"'{gn[0]}' beside {_domp}: {_clip(_gev, 60)}"

@@ -75,8 +75,23 @@ def _negated_terms(task):
     _means_verbs = ("use", "using", "offer", "offering",
                     "give", "giving", "add", "adding",
                     "run", "running")
+    # "no-shows" is one hyphenated noun naming the problem,
+    # not a ban on shows; tokenising split it into a negation
+    # and the forbidden-means filter then banned the subject
+    _hyphen_no = {m.group(1) for m in
+                  _re_n.finditer(r"\bno-([a-z]+)", low)}
+    # transactional gerunds name a means by its object:
+    # "without buying new books" forbids books as the means,
+    # unlike framing gerunds ("without forgetting") which
+    # forbid nothing material
+    _txn_gerunds = {"buying", "spending", "hiring", "charging",
+                    "selling", "paying", "renting", "ordering",
+                    "printing", "installing", "building"}
     for i, t in enumerate(toks):
         start = None
+        if t == "no" and i + 1 < len(toks) \
+                and toks[i + 1] in _hyphen_no:
+            continue
         if t in ("without", "avoid", "avoiding", "no"):
             start = i + 1
         elif t in ("not", "don't", "dont", "stop", "quit",
@@ -104,6 +119,24 @@ def _negated_terms(task):
                 j += 1
                 continue
             if nxt.endswith("ing"):
+                if nxt in _txn_gerunds:
+                    # scan past modifiers to the object noun
+                    # ("without buying new books" -> books);
+                    # a quantity/resource object ("spending
+                    # much/money") bans no material noun
+                    k = j + 1
+                    while k < min(len(toks), j + 4) and (
+                            toks[k] in deep_mind.ADJ
+                            or toks[k] in _NEG_SKIP):
+                        k += 1
+                    if k < len(toks) and is_concept(toks[k]) \
+                            and toks[k] not in _NEG_RESOURCE \
+                            and toks[k] not in deep_mind.VERBS \
+                            and toks[k] not in deep_mind.PEOPLE:
+                        stem = _neg_stem(toks[k])
+                        if stem not in out:
+                            out.append(stem)
+                    break
                 # gerund framing ("without forgetting ...")
                 # is not a forbidden means; only means verbs
                 # in _NEG_SKIP ("without offering discounts")
@@ -120,17 +153,31 @@ def _negated_terms(task):
                 continue
             if nxt in deep_mind.ADJ:
                 break
+            if t == "no" and nxt in deep_mind.PEOPLE:
+                # "no repeat customers" names a lack the task
+                # wants filled, not a means it forbids --
+                # banning customers inverted the ask
+                break
             stem = _neg_stem(nxt)
             if stem not in out:
                 out.append(stem)
             # coordinated means share the negation:
-            # "without discounts or coupons" bans both
+            # "without discounts or coupons" bans both, and
+            # a modifier rides along ("discounts and paid
+            # ads" bans ads, not paid)
             while j + 2 < len(toks) and toks[j + 1] in (
-                    "or", "and", "nor") \
-                    and is_concept(toks[j + 2]) \
-                    and toks[j + 2] not in _NEG_RESOURCE \
-                    and toks[j + 2] not in deep_mind.VERBS:
-                j += 2
+                    "or", "and", "nor"):
+                _k = j + 2
+                if not is_concept(toks[_k]) \
+                        and _k + 1 < len(toks) \
+                        and is_concept(toks[_k + 1]):
+                    _k += 1  # modifier; means noun follows
+                if not is_concept(toks[_k]) \
+                        or toks[_k] in _NEG_RESOURCE \
+                        or toks[_k] in deep_mind.VERBS \
+                        or toks[_k] in deep_mind.PEOPLE:
+                    break
+                j = _k
                 stem = _neg_stem(toks[j])
                 if stem not in out:
                     out.append(stem)
