@@ -2157,7 +2157,7 @@ def idea_skeletons(task, words, root, associations, memories,
         out.append({
             "method": "recombination",
             "core_concept": _clip(
-                f"{la} beside {lb} on "
+                f"Join {la} beside {lb} on "
                 f"{_domain_phrase(words, root)}", 110),
             "mechanism": rec_mech,
             "structure_source": (src_a if src_a == src_b else
