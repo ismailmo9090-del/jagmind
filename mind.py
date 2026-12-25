@@ -244,15 +244,16 @@ class Mind:
         return min(options,key=lambda f:counts30.get(f,0))
     def _question_from_evidence(self,cand,thought,silent=False,
                                 avoid=(),form="question"):
-        """A grounded-but-repeated (or ungrounded) thought becomes
-        a question composed from the actual gap: what material
-        sits near the chain (episode words vs neighbours, their
-        fields), what is missing (a path, a failure, a test),
-        and which construction has not been used recently.
-        Chain/connection/evidence are preserved, so provenance
-        stays honest. No fixed angle frame with swapped nouns:
-        opening and question both derive from this moment's
-        material and gap type."""
+        """A grounded-but-repeated (or ungrounded) thought is
+        re-composed from the gap's own specifics by the
+        generator's evidence-atom composer: the fresh material
+        near the chain and how it is actually attached
+        (episode companion with its gist, or graph neighbour
+        with weight/lived/field), what is missing between the
+        endpoints, and the chain's shape. No opening/question
+        frame list is rotated here; material selection is the
+        only choice this method makes, and it is driven by
+        recent use. Returns (text, consequence)."""
         chain=list(thought.get("chain") or cand.get("chain") or [])
         # name-field material never headlines even the fallback
         # question (socially-lived person excepted via generator)
@@ -260,20 +261,21 @@ class Mind:
         _clean=self.generator._clean_chain(chain,_allow)
         if len(_clean)>=2: chain=_clean
         a,b=chain[0],chain[-1]
-        mid=chain[1] if len(chain)>1 else a
         ep=(cand or {}).get("episode") or {}
         ep_material=[w for w in self.generator._clean_chain(
                          ep.get("words") or [],_allow)
                      if w not in chain]
-        nb_material=[]
+        nb_rows=[]; nb_material=[]
         for w in (a,b):
             try:
-                nb_material+=[n["name"] for n in
-                              self.store.neighbours(w,limit=8)
-                              if n["name"] not in chain
-                              and n["name"] not in NON_ENGLISH_TOKENS
-                              and not self.generator._is_name_word(
-                                  n["name"], _allow)]
+                for n in self.store.neighbours(w,limit=12):
+                    if n["name"] in chain \
+                            or n["name"] in NON_ENGLISH_TOKENS \
+                            or self.generator._is_name_word(
+                                n["name"], _allow):
+                        continue
+                    nb_rows.append({**n,"near":w})
+                    nb_material.append(n["name"])
             except Exception:
                 pass
         material=list(dict.fromkeys(ep_material+nb_material))
@@ -282,167 +284,15 @@ class Mind:
             if fresh: material=fresh
         _used=[w for c in self.recent_chains[-12:] for w in c]
         material.sort(key=lambda w:_used.count(w))
-        x=material[0] if material else mid
-        y=material[1] if len(material)>1 else x
-        fx=(self.store.node(x) or {}).get("field","general")
-        fa=(self.store.node(a) or {}).get("field","general")
-        fb=(self.store.node(b) or {}).get("field","general")
-        # opening constructions from where the fresh material
-        # came from; chosen jointly with the question by
-        # similarity/skeleton fatigue below
-        openings = []
-        if ep_material:
-            openings.append(
-                f"that episode beside {a} left {x} untested "
-                f"on the way to {b}")
-            openings.append(
-                f"{x} was in that episode with {a}, yet "
-                f"{b} was never tested through it")
-        if nb_material:
-            openings.append(
-                f"{x} neighbours {a} in the {fx} field, yet "
-                f"{b} remains untested through it")
-            openings.append(
-                f"memory links {a} to {x}, but the road "
-                f"onward to {b} is unwalked")
-            openings.append(
-                f"beside {a} sits {x}; beyond it, {b} is "
-                f"still only a guess")
-        if silent:
-            openings.append(
-                f"nothing in memory honestly joins {a} "
-                f"to {b} yet")
-        if not openings:
-            openings.append(
-                f"I have circled {a} and {b} before; "
-                f"the untested part is {x}")
-        # question constructions, each tied to a gap type that
-        # this material actually presents
-        options=[]
-        if fx!=fa:
-            options.append(("boundary",
-                f"does the link survive crossing from {fa} "
-                f"into {fx} at {x}"))
-        if ep_material:
-            options.append(("time",
-                f"has {x} changed what {b} means since that "
-                f"episode, or is the old meaning still steering"))
-        if nb_material:
-            options.append(("mechanism",
-                f"how would {x} carry {a} toward {b} in "
-                f"practice, step by step"))
-            options.append(("cause",
-                f"could {y} be causing both {a} and {b}, "
-                f"making {mid} look like a bridge"))
-        options.append(("counterfactual",
-            f"if {mid} vanished, would {a} find another road "
-            f"to {b}, perhaps through {x}"))
-        options.append(("evidence",
-            f"what lived fact near {x} would prove {a} leads "
-            f"to {b} rather than merely sitting beside it"))
-        options.append(("cost",
-            f"who pays if {a} is pushed toward {b} through "
-            f"{x}, and is that price ever named"))
-        options.append(("person",
-            f"who would notice first if {a} stopped leading "
-            f"to {b} through {mid}"))
-        if len(chain)>=4:
-            options.append(("mechanism",
-                f"which step in {' then '.join(chain)} does "
-                f"the real work, and which only follows"))
-        if fx!=fa:
-            options.append(("boundary",
-                f"what changes when {a} leaves {fa} for "
-                f"{fx} on the way to {b}"))
-        if form!="question":
-            # Same gap material, honest non-question angle:
-            # constructions tied to what is actually missing
-            # (untested neighbour x, field crossing, episode),
-            # chosen by the same repeat/skeleton fatigue score.
-            if form=="plan":
-                options=[("test-first",
-                    f"test {x} first, in the smallest way that "
-                    f"could fail, before trusting {mid} to "
-                    f"carry {a} toward {b}"),
-                    ("stage-stop",
-                    f"stage it as {' then '.join(chain)}, and "
-                    f"stop at {x} if {b} does not move"),
-                    ("one-change",
-                    f"put {x} beside {a} once, watch whether "
-                    f"{b} answers, and only then widen the claim")]
-                if ep_material:
-                    options.append(("replay",
-                        f"replay that episode with {x} changed "
-                        f"and nothing else, so {b} has to show "
-                        f"whether it follows"))
-            elif form=="warning":
-                options=[("unproven-bridge",
-                    f"leaning on {b} before {x} is tested risks "
-                    f"mistaking {mid} for a bridge it may not be"),
-                    ("cost",
-                    f"pushing {a} toward {b} through {x} could "
-                    f"cost more than the link is worth if {mid} "
-                    f"is only co-occurrence"),
-                    ("deliberate-check",
-                    f"treat {mid} as unproven until {x} survives "
-                    f"a deliberate check beside {a}")]
-                if fx!=fa:
-                    options.append(("boundary",
-                        f"the crossing from {fa} into {fx} at "
-                        f"{x} is where this claim is likeliest "
-                        f"to break"))
-            elif form=="cause":
-                options=[("lever",
-                    f"{x} beside {a} is what lets {mid} carry "
-                    f"the effect toward {b}, not {a} alone"),
-                    ("episode-cause",
-                    f"that episode holds {a} and {b} together "
-                    f"through {x}, so {b} still arrives with "
-                    f"{x} beside it in my mind")]
-            else:  # analogy
-                options=[("borrow-move",
-                    f"borrowing how {a} reaches {x} could move "
-                    f"{b} the same way, if {mid} plays the "
-                    f"same part"),
-                    ("turn-again",
-                    f"the move from {a} to {mid}, turned once "
-                    f"more through {x}, may reach {b}")]
-                if fa!=fb:
-                    options.append(("field-join",
-                        f"{a} lives in {fa}, {b} in {fb}, and "
-                        f"{mid} joins them the way {x} joins "
-                        f"{a} in memory"))
-        def score(item):
-            # Construction choice by token overlap with recent
-            # headlines + angle fatigue + skeleton repeats. The
-            # old exact-difflib sim over every recent thought
-            # cost ~0.37s per question in a small-vocabulary
-            # mind; token jaccard ranks constructions the same
-            # way for repeat avoidance, and the final
-            # _text_repeat guard still exact-checks the chosen
-            # wording before it can emit.
-            name,q,opening=item
-            full=opening+". "+q+("?" if form=="question" else ".")
-            qtoks=set(_norm_of(full).split())
-            sim=0.0
-            for m in self._recent_meta[-120:]:
-                if qtoks and m["tokens"]:
-                    jac=len(qtoks&m["tokens"]) \
-                        /len(qtoks|m["tokens"])
-                    if jac>sim: sim=jac
-            fatigue=self._recent_angles[-20:].count(name)
-            _mine=_skeleton_of(full)
-            skel_hit=sum(1 for m in self._recent_meta[-40:]
-                         if (m.get("skel")
-                             or _skeleton_of(m["text"]))==_mine)
-            return sim+0.25*fatigue+0.6*skel_hit
-        combos=[(name,q,op) for name,q in options
-                for op in openings]
-        name,q,opening=min(combos,key=score)
-        self._recent_angles=(self._recent_angles+[name])[-60:]
-        return (opening[0].upper()+opening[1:]+". "
-                +q[0].upper()+q[1:]
-                +("?" if form=="question" else "."))
+        return self.generator.compose_gap(
+            chain,form=form,silent=silent,
+            episode=ep or None,material=material,
+            neighbour_rows=nb_rows,
+            coherence=(thought or {}).get(
+                "coherence",(cand or {}).get("coherence")),
+            groundedness=(thought or {}).get(
+                "groundedness",(cand or {}).get("groundedness")),
+            allow=_allow,avoid=avoid)
     # ---- method-level metacognition ----
     def method_stats(self):
         out={}
@@ -664,12 +514,21 @@ class Mind:
         except TypeError:
             hits=self.store.recall(query)
         if not hits:
+            _qwords=[w for w in words_of(query)
+                     if w not in NON_ENGLISH_TOKENS][:4]
             return {"found":False,"remembered":None,
-                    "answer":"I have not seen that yet."}
+                    "answer":("No episode in memory carries "
+                              + (", ".join(_qwords)
+                                 if _qwords else "that")
+                              + "; nothing to recall from.")}
         h=hits[0]
+        _others=len(hits)-1
         return {"found":True,"remembered":h["text"],"source":h["source"],
                 "ts":h["ts"],"memories":hits,
-                "answer":f'I saw this via {h["source"]}: {h["text"][:200]}'}
+                "answer":(f'Via {h["source"]}'
+                          + (f", one of {len(hits)} matching "
+                             f"episodes" if _others else "")
+                          + f': {h["text"][:200]}')}
     def ask_question(self,question):
         """Answer FROM the question asked, never a stale stack.
 
@@ -898,9 +757,10 @@ class Mind:
                 # not already dominating recent ticks
                 best,_t=dup_best
                 _form=self._fallback_form(best,_t)
-                thought={**_t,
-                         "text":self._question_from_evidence(
-                             best,_t,form=_form),
+                _txt,_cons=self._question_from_evidence(
+                    best,_t,form=_form)
+                thought={**_t,"text":_txt,
+                         "consequence":_cons,
                          "form":_form,"silent":False}
             if thought is None and cands:
                 # honest silent question on the least-repeated
@@ -919,14 +779,23 @@ class Mind:
                      if w not in _STOP
                      and w not in NON_ENGLISH_TOKENS] or best["chain"]
                 _a,_b=_ch[0],_ch[-1]
-                _base={"chain":_ch,"connection":[_a,_b]}
-                thought={"text":self._question_from_evidence(
-                             best,_base,silent=True),
+                _base={"chain":_ch,"connection":[_a,_b],
+                       "coherence":best.get("coherence",0),
+                       "groundedness":best.get("groundedness",0)}
+                _txt,_cons=self._question_from_evidence(
+                    best,_base,silent=True)
+                _fa=(self.store.node(_a) or {}).get(
+                    "field","general")
+                _fb=(self.store.node(_b) or {}).get(
+                    "field","general")
+                thought={"text":_txt,
                     "form":"question",
                     "method":best.get("method"),"connection":[_a,_b],
                     "evidence":(f"[ungrounded] no grounded path yet "
-                                f"for {_a} and {_b}"),
-                    "consequence":"Observe or test before claiming.",
+                                f"for {_a} ({_fa}, coherence "
+                                f"{best.get('coherence',0):.2f}) and "
+                                f"{_b} ({_fb})"),
+                    "consequence":_cons,
                     "coherence":best.get("coherence",0),
                     "groundedness":best.get("groundedness",0),
                     "novelty":best.get("novelty",0),
@@ -947,9 +816,11 @@ class Mind:
                     if not _gate["ok"] or self._repeat_of_recent(_rev):
                         if thought.pop("_rival_repeat",False):
                             _form=self._fallback_form(best,thought)
+                            _txt,_cons=self._question_from_evidence(
+                                best,thought,form=_form)
                             _rev={**thought,"form":_form,
-                                  "text":self._question_from_evidence(
-                                      best,thought,form=_form),
+                                  "text":_txt,
+                                  "consequence":_cons,
                                   "contradictions":
                                   _rev.get("contradictions",[])}
                         else:
@@ -968,12 +839,13 @@ class Mind:
                        if thought.get("form") not in
                        (None,"question","competition")
                        else self._fallback_form(best,thought))
-                _alt=self._question_from_evidence(
+                _alt,_alt_cons=self._question_from_evidence(
                     best,thought,
                     silent=bool(thought.get("silent")),
                     avoid=_avoid,form=_form)
                 if _alt and not self._text_repeat(_alt):
                     thought={**thought,"text":_alt,
+                             "consequence":_alt_cons,
                              "form":_form}
                 else:
                     # The regenerated question still repeats
@@ -1088,10 +960,13 @@ class Mind:
                                w,_allow,tier="text")
                            for w in set(re.findall(
                                r"[a-z]+",str(c.get("text") or "").lower())))
+        # a rival on the identical chain is the purest
+        # contradiction there is (same concepts, negated
+        # claim); the difflib check below is what keeps the
+        # mind from competing with its own wording
         contra=[c for c in contra if float(c.get("score",0) or 0)>=0.55
                 and difflib.SequenceMatcher(None,_norm(c.get("text")),
                     _norm(thought.get("text"))).ratio()<0.85
-                and list(c.get("chain") or [])!=list(thought.get("chain") or [])
                 and _rival_clean(c)]
         if not contra:
             thought["contradictions"]=[]; return thought
@@ -1099,67 +974,32 @@ class Mind:
         rival=max(contra,key=lambda c:c.get("score",0))
         cand_score=thought.get("score",0)
         rival_score=float(rival.get("score",0) or 0)
-        def _quote(text,n=110):
-            text=" ".join(str(text or "").split())
-            low=text.lower()
-            if question_echo(text) or any(
-                    x in low for x in ("committing before testing",
-                                      "structural prior",
-                                      "failure recipe")):
-                return ("an older warning about "
-                        + " and ".join(thought["connection"][:2]))
-            if len(text)<=n: return text
-            cut=text[:n]
-            for sep in (". ","; ",", "):
-                if sep in cut: return cut.rsplit(sep,1)[0]
-            return cut.rsplit(" ",1)[0]
         if rival_score>=cand_score:
-            # candidate loses: weaken its chain links, emit competition
+            # candidate loses: weaken its chain links, emit
+            # competition composed from the two claims' overlap,
+            # score gap and quoted content
             for a,b in zip(thought["chain"],thought["chain"][1:]):
                 try: self.store.adjust_link(a,b,-.08)
                 except Exception: pass
-            _gap=rival_score-cand_score
-            _gap_word=("far stronger" if _gap>=0.2 else
-                       "stronger" if _gap>=0.08 else
-                       "barely stronger")
-            _chain_words=" and ".join(thought["connection"][:2])
-            if _gap>=0.08:
-                _text=(f"Memory already holds "
-                       f"'{_quote(rival.get('text',''))}', "
-                       f"{_gap_word} at {rival_score:.2f} than "
-                       f"the new claim about {_chain_words} at "
-                       f"{cand_score:.2f}; I weaken the new "
-                       f"claim until a deliberate test decides.")
-            else:
-                _text=(f"'{_quote(thought['text'])}' But "
-                       f"'{_quote(rival.get('text',''))}' sits "
-                       f"at {rival_score:.2f} against "
-                       f"{cand_score:.2f} on {_chain_words}; "
-                       f"holding both until a test separates them.")
+            _text,_cons=self.generator.compose_competition(
+                thought,rival,cand_score,rival_score,"rival")
             return {**thought,"form":"competition",
                 "text":_text,
                 "evidence":(f"[lived contradiction] "
                     f"{thought['connection'][0]} and "
                     f"{thought['connection'][-1]} contested: "
                     + str(rival.get("why","contradicting thought"))),
-                "consequence":"Test the contested link deliberately; "
-                              "the outcome becomes a directed edge.",
+                "consequence":_cons,
                 "contradictions":contra,"causal":False}
         # candidate wins: weaken the losing (old) side's links
         for a,b in zip(rival.get("chain") or [],(rival.get("chain") or [])[1:]):
             try: self.store.adjust_link(a,b,-.05)
             except Exception: pass
         thought["contradictions"]=contra
-        _gap=cand_score-rival_score
-        thought["text"]+=(
-            f" Memory once said '{_quote(rival.get('text',''),80)}' "
-            f"at {rival_score:.2f}; this claim at "
-            f"{cand_score:.2f} is "
-            + ("far stronger, so the old links weaken."
-               if _gap>=0.2 else
-               "stronger, so the old links weaken."
-               if _gap>=0.08 else
-               "barely stronger, so both stay under watch."))
+        _tail,_cons=self.generator.compose_competition(
+            thought,rival,cand_score,rival_score,"candidate")
+        thought["text"]=(thought["text"].rstrip(".")
+                         + "; " + _tail + ".")
         return thought
     def _open_question(self,thought,expected):
         q={"question":thought["text"][:200],"chain":thought["chain"],
@@ -1250,6 +1090,7 @@ class Mind:
                 "connection":t.get("connection"),
                 "form":t.get("form"),"method":t.get("method"),
                 "gate":t.get("gate"),
+                "consequence":t.get("consequence"),
                 "silent":bool(t.get("silent"))}
     def build_new_link(self):
         r=self.tick(); t=r["thought"] or {}
@@ -1259,6 +1100,7 @@ class Mind:
                 "evidence":t.get("evidence"),
                 "form":t.get("form"),"method":t.get("method"),
                 "gate":t.get("gate"),
+                "consequence":t.get("consequence"),
                 "silent":bool(t.get("silent")),
                 "coherence":t.get("coherence",0)}
     def sentence_dive_step(self,drive_words=None,curiosity_words=None):
@@ -1270,6 +1112,7 @@ class Mind:
                 "connection":t.get("connection"),
                 "form":t.get("form"),"method":t.get("method"),
                 "gate":t.get("gate"),
+                "consequence":t.get("consequence"),
                 "silent":bool(t.get("silent")),
                 "focus_word":(t.get("chain") or [None])[-1],"depth":len(t.get("chain",[]))}
     # ---- sleep: replay + prune + recombine ----
