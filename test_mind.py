@@ -3177,6 +3177,102 @@ assert _r_e["status"] == "done" \
     and _r_e["source"] == "lived", _r_e
 print("book-knowledge ask calibration OK", _done_e, "/20 done")
 
+# --- slice H: mechanism chain quality gate + ask latency ---
+# Live defects: done answers whose mechanism was nonsense
+# (vaccines -> body has leg, sleep aims at rest for memory,
+# food is for energy / sunlight is a energy grammar) and
+# 5-13s asks. A done mechanism must plausibly join both
+# question concepts (relation type + semantic overlap with
+# the target, or composition of the focus); otherwise the
+# answer is honest low_confidence. Zero nonsense mechanism
+# in the sample list below, on the same 20 general asks.
+from task_engine import _verbalise_arrow as _verb_h
+assert _verb_h("sunlight", "isa", "energy") == \
+    "sunlight is a kind of energy"
+assert _verb_h("embryo", "isa", "plant") == \
+    "embryo is a plant"
+assert _verb_h("body", "has", "leg") == "body has a leg"
+assert _verb_h("bread", "has", "yeast") == "bread has yeast"
+assert _verb_h("food", "used-for", "energy") == \
+    "food is used for energy"
+assert _verb_h("muscle", "used-for", "walk") == \
+    "muscle is used for walking"
+assert _verb_h("cake", "used-for", "cooking") == \
+    "cake is used for cooking"
+assert _verb_h("bee", "desires", "flower") == \
+    "bee wants a flower"
+assert _verb_h("trees", "has", "leaves") == \
+    "trees have leaves"
+assert _verb_h("exercise", "requires", "run") == \
+    "exercise needs run first"
+_NONSENSE_H = (
+    "has leg", "has a leg", "aims at rest", "is a energy",
+    "is for energy", "found in the universe",
+    "sky is blue", "food is found in a refrigerator",
+    "trees have leaves", "sun is used for heat",
+    "earth has an atmosphere", "leads to an injury",
+    "walk aims at exercise", "sky is used for rain",
+    "needs exercise first", "used for shading",
+    "cookinging", "a thunder")
+_EXPECT_H = {
+    "why do planets move in ellipses around the sun":
+        "gravity",
+    "why do bees visit flowers": "flower",
+    "how does sleep help memory": "dream",
+    "why do plants need sunlight": "photosynthesis",
+    "how does exercise improve mood": "fitness",
+    "why does bread rise when baked": "yeast",
+    "how do birds fly": "flying",
+    "why does ice melt in warm water": "melting",
+    "how does rain form in clouds": "cloud",
+    "why do we see lightning before thunder": "thunder",
+    "how do fish breathe underwater": "gills",
+    "how does the moon cause tides": "gravity",
+    "how do seeds grow into plants": "embryo"}
+import statistics as _stats_h
+import time as _time_h
+_times_h, _done_h = [], 0
+for _q_h in _GENERAL_E:
+    _t_h = _time_h.perf_counter()
+    _r_h = _bm.ask_question(_q_h)
+    _times_h.append(_time_h.perf_counter() - _t_h)
+    _mech_h = (_r_h.get("mechanism") or "").lower()
+    _says_h = (_r_h.get("mind_says") or "").lower()
+    for _bad_h in _NONSENSE_H:
+        assert _bad_h not in _mech_h, (_q_h, _mech_h)
+        if _r_h["status"] == "done":
+            assert _bad_h not in _says_h, (_q_h, _says_h)
+    if _q_h in _EXPECT_H:
+        assert _r_h["status"] == "done", (_q_h, _r_h)
+        assert _EXPECT_H[_q_h] in _mech_h, (_q_h, _mech_h)
+    if _r_h["status"] == "done":
+        _done_h += 1
+        assert _mech_h, (_q_h, _r_h)
+    else:
+        # honest low: no mechanism dressed up as an answer
+        assert _r_h["status"] == "low_confidence", _r_h
+        assert not _mech_h, (_q_h, _mech_h)
+        assert _r_h["evidence_ranked"] == [], _r_h
+assert _done_h >= 12, _done_h
+_times_h.sort()
+_median_h = _stats_h.median(_times_h)
+_p95_h = _times_h[int(0.95 * len(_times_h)) - 1]
+assert _median_h < 0.5, _median_h
+assert _p95_h < 1.5, _p95_h
+# synthetic detour: vaccine related body, body has-part leg
+# must never headline as the vaccine mechanism
+_bm.store.add_relations([
+    ("vaccine", "related", "body", "lived:test"),
+    ("body", "has-part", "leg", "lived:test")])
+_r_h = _bm.ask_question("how do vaccines protect the body")
+assert "leg" not in (_r_h.get("mechanism") or ""), _r_h
+assert _r_h["status"] == "low_confidence", _r_h
+# goal-rest is not the sleep-memory mechanism
+_r_h = _bm.ask_question("how does sleep help memory")
+assert "rest" not in (_r_h.get("mechanism") or ""), _r_h
+print("mechanism gate + ask latency OK", _done_h, "/20 done",
+      "median", round(_median_h, 3), "p95", round(_p95_h, 3))
+
 
 # ---- dashboard contract tests (folded from test_dashboard.py, <=25 .py)
 def _dashboard_tests():
