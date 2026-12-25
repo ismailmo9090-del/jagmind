@@ -348,12 +348,13 @@ def unsupported_language_message(lang):
             "the answer back")
 
 
-def _language_gate_result(agent, task, lang):
-    """low_confidence superset shape for non-English input,
-    returned before any ingestion: nothing observed, visited,
-    provenanced or associated, and no non-English token in
-    chain/focus/associations/skeletons/candidates."""
-    msg = unsupported_language_message(lang)
+def _language_gate_result(agent, task, lang, msg=None):
+    """low_confidence superset shape for gated input (non-
+    English, or mostly-nonsense), returned before any
+    ingestion: nothing observed, visited, provenanced or
+    associated, and no gated token in chain/focus/
+    associations/skeletons/candidates."""
+    msg = msg or unsupported_language_message(lang)
     return {
         "agent": agent, "task": task,
         "status": "low_confidence", "confidence": 0.0,
@@ -2583,6 +2584,30 @@ def think_task_fast(mind, agent, task, gateway=None):
     words=[w[:-1] if w.endswith("s") and len(w)>4 else w
            for w in words_of(task) if len(w)>2]
     store=mind.store
+    # Ingestion gate, before activation/ingestion: unknown/
+    # non-lexicon words a task merely names are not domain
+    # material (they headlined ideas as fnord/blorp) and must
+    # not be learned from the task; a declarative taught fact
+    # in the task is the exception. Mostly-nonsense tasks
+    # teach nothing and answer honest low_confidence.
+    from meaning import (ingestion_gate, grounded_existing,
+                         proper_nouns)
+    _raw_words=words_of(task)
+    _blocked, _teach_nothing, _known_ratio = ingestion_gate(
+        task, _raw_words,
+        grounded_existing(store, _raw_words),
+        proper_nouns(task), request=True)
+    if _teach_nothing:
+        return _language_gate_result(
+            agent, task, "english",
+            msg=("input does not match known concepts "
+                 f"(known-word ratio {_known_ratio:.2f}); "
+                 "possible nonsense or missing context - ask "
+                 "one clarifying question, do not invent "
+                 "advice"))
+    if _blocked:
+        words=[w for w in words if w not in _blocked
+               and w+"s" not in _blocked]
     try:
         _built = int(store.get_state("embeddings_episodes", 0)
                      or 0)
@@ -3820,7 +3845,14 @@ def ask_question(mind, question):
                 "hops": [], "coherence": 0.0, "source": None,
                 "silent": True, "content_words": []}
     store = mind.store
-    from meaning import FIELD_LEXICON
+    from meaning import (FIELD_LEXICON, is_lexicon_word,
+                         grounded_existing)
+    # unknown/non-lexicon content is not a focus concept,
+    # even if an earlier probe left a lived node for it:
+    # only lexicon words and provenance-grounded words count
+    _unknown_ask = {w for w in content
+                    if not is_lexicon_word(w)} - \
+        grounded_existing(store, content)
     task_fields = {FIELD_LEXICON[w] for w in content
                    if w in FIELD_LEXICON}
 
@@ -3870,9 +3902,34 @@ def ask_question(mind, question):
                 "visit", "protect", "attract", "change"}
     _pool_words = [w for w in content
                    if w not in _framing
+                   and w not in _unknown_ask
                    and w not in deep_mind.VERBS
                    and w not in deep_mind.ADJ
                    and is_concept(w)] or content
+    # Predicate position: "why do planets orbit the sun" --
+    # orbit wears a noun sense but sits as the verb between
+    # subject and object; focus is the subject noun (planets),
+    # never the predicate, however lived the predicate word is
+    _predicate = None
+    _aux = {"do", "does", "did", "can", "could", "will",
+            "would"}
+    for _ai, _aw in enumerate(_raw[:4]):
+        if _aw in _aux:
+            _subj = next((w for w in _raw[_ai + 1:]
+                          if w in _pool_words), None)
+            if _subj:
+                _si = _raw.index(_subj, _ai + 1)
+                if _si + 1 < len(_raw) and \
+                        _raw[_si + 1] in content and \
+                        _raw[_si + 1] not in _pool_words:
+                    _predicate = _raw[_si + 1]
+                elif _si + 1 < len(_raw) and \
+                        _raw[_si + 1] in content:
+                    # noun-sense predicate (planets orbit sun):
+                    # subject and predicate are adjacent pool
+                    # words, object follows
+                    _predicate = _raw[_si + 1]
+            break
     _grounded_pool = [w for w in _pool_words
                       if canon(w)[1]
                       and canon(w)[1].get("field") not in
@@ -3889,10 +3946,11 @@ def ask_question(mind, question):
     except Exception:
         _NON_NOUN = set()
     _recognised = [w for w in content
-                   if canon(w)[1] or w in _framing
+                   if w not in _unknown_ask
+                   and (canon(w)[1] or w in _framing
                    or w in deep_mind.VERBS or w in deep_mind.ADJ
                    or w in _NON_NOUN
-                   or base_forms(w) & _NON_NOUN]
+                   or base_forms(w) & _NON_NOUN)]
     recognised_ratio = len(_recognised) / max(1, len(content))
 
     def episodes_for(query, limit=8):
@@ -3941,7 +3999,8 @@ def ask_question(mind, question):
         hub = 0.02 * min(40, _hub_degrees.get(gw, 0))
         if not node or node.get("field") in ("junk", "name",
                                              "chunk"):
-            score = 2.0 * ep_hits + place - 1.5
+            score = 2.0 * ep_hits + place - 1.5 \
+                - (3.0 if w == _predicate else 0.0)
             nbs = []
         else:
             nbs = [n for n in store.neighbours(gw, limit=24)
@@ -3953,8 +4012,12 @@ def ask_question(mind, question):
                                          n.get("field",
                                                "general")),
                        task_fields)]
+            # lived support is a tiebreak, not a coronation:
+            # at 1.5/episode a probed predicate (orbit) with
+            # inflated lived_support outranked its subject
             score = (2.0 * ep_hits + place - hub
-                     + 1.5 * min(3, node.get("lived_support") or 0)
+                     - (3.0 if w == _predicate else 0.0)
+                     + 0.4 * min(3, node.get("lived_support") or 0)
                      + 1.0 * len([n for n in nbs
                                   if n["name"] in content])
                      + 0.3 * len([n for n in nbs
@@ -4119,6 +4182,59 @@ def ask_question(mind, question):
             n = store.node(name)
             _node_cache[name] = (n or {}).get("field")
         return _node_cache[name]
+
+
+    def has_part_ok(rows, nodes):
+        """A has/has-part step names a mechanism only when
+        the part is mechanism-relevant to the question, not
+        anatomy inventory. Relevant: the part was asked
+        about, it links directly to (or shares specific
+        company with) a question concept other than its own
+        whole -- body has torso shares company with body
+        trivially, that is not relevance to vaccines -- or
+        it is a specific working constituent of the focus
+        (bread has yeast, fish has gills: low typed degree,
+        not itself a sub-whole with many parts of its own).
+        Torso/leg/trunk are sub-wholes (many incoming part
+        rows) and a target's anatomy (whole is another
+        question concept) explains nothing about the focus."""
+        for r in rows:
+            if r["rel"] not in ("has", "has-part"):
+                continue
+            whole, part = r["a"], r["b"]
+            if part in _qcanon:
+                continue
+            if qword == "what" and whole == gfocus:
+                continue  # definition by composition
+            others = [c for c in _other_canons if c != whole]
+            if others:
+                en, tn = edge_nb(part), typed_nb(part)
+                if (en | tn) & set(others):
+                    continue
+                excl = {gfocus, whole, part} | set(_qcanon)
+                oe = set().union(
+                    *(edge_nb(c) for c in others))
+                ot = set().union(
+                    *(typed_nb(c) for c in others))
+                shared = (en & oe) | (tn & ot)
+                shared -= excl
+                if shared:
+                    degs = degrees_of(sorted(shared))
+                    if any(degs.get(w, 0) <= 150
+                           for w in shared):
+                        continue
+            if whole in _other_canons:
+                return False
+            incoming = sum(
+                1 for x in typed_of(part)
+                if x["rel"] in ("part", "part-of")
+                and x["b"] == part)
+            if incoming >= 5:
+                return False
+            if whole == gfocus and _other_canons and \
+                    degrees_of([part]).get(part, 0) > 20:
+                return False
+        return True
 
     def chain_score(rows, nodes):
         """Whole-chain quality from this moment's evidence:
@@ -4416,6 +4532,8 @@ def ask_question(mind, question):
             is a plant) and a what-question's definition do
             carry the answer."""
             rows, nodes = c[1], c[2]
+            if not has_part_ok(rows, nodes):
+                return False
             # a want/aim into the focus (walk aims at
             # exercise, muscle is used for walking) only
             # classifies the intermediate as a form of the
@@ -4537,6 +4655,8 @@ def ask_question(mind, question):
             # named is the target's anatomy, not a mechanism
             # joining focus to target
             if any(n in _other_canons for n in nodes[1:]):
+                return False
+            if not has_part_ok(rows, nodes):
                 return False
             # capable of a plural noun (fish can pets) is a
             # corpus row with the wrong object type, not an

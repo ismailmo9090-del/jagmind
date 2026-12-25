@@ -880,12 +880,26 @@ class Store:
 
     def seen_episode(self, source, text):
         """True if this exact (normalised) episode was already lived,
-        so a retried task cannot inflate its own words' support."""
-        norm = " ".join((text or "").lower().split())
+        so a retried task cannot inflate its own words' support.
+        Unknown/non-lexicon tokens are ignored on both sides:
+        ingestion scrubs them from stored episode text, and a
+        retry naming the same unknown word is the same ask."""
+        import re as _re
+        from meaning import is_lexicon_word
+        from predict import STOP
+
+        def norm(t):
+            return " ".join(
+                w for w in _re.findall(r"[a-z][a-z-]*",
+                                       (t or "").lower())
+                if w in STOP or is_lexicon_word(w))
+        target = norm(text)
+        if not target:
+            return False
         for r in self.db.execute(
                 "SELECT text FROM episodes WHERE source=? "
                 "ORDER BY id DESC LIMIT 300", (source,)):
-            if " ".join(r["text"].lower().split()) == norm:
+            if norm(r["text"]) == target:
                 return True
         return False
 
