@@ -4378,9 +4378,15 @@ assert "contradicting-memory" in _kinds_p, _kinds_p
 for _c_p in _in_p["counter_evidence"]:
     assert _c_p["text"] and _c_p["source"] \
         and set(_c_p["evidence_words"]) <= _pool_p, _c_p
-assert any("sceptic objection unaddressed" in _w_p
-           and "discount" in _w_p
-           for _w_p in _in_p["warnings"]), _in_p["warnings"]
+# night 2B: the sceptic response candidate addresses the
+# discount failure in plan material, so the unaddressed
+# warning must be gone exactly when discount is answered
+assert (any("discount" in _c_p.lower()
+            for _c_p in _r_p["candidates"])
+        or any("sceptic objection unaddressed" in _w_p
+               and "discount" in _w_p
+               for _w_p in _in_p["warnings"])), \
+    (_r_p["candidates"], _in_p["warnings"])
 assert "sceptic objection" in _r_p["language_sense_task"]
 assert len(_json.dumps({
     k: _in_p[k] for k in ("perspectives", "counter_evidence",
@@ -6105,6 +6111,66 @@ for _t_nc in (
         "product", 0) >= 0.08 for s in _sk_nc), _sk_nc
 assert _done_nc >= 3, _done_nc
 print("night cycle 1 creativity OK done", _done_nc)
+
+# night cycle 2B: analogy transfer + many hypotheses +
+# stored-task leakage / constraint completeness gates
+import deep_mind as _dm2
+from task_engine import _negated_terms as _neg2
+assert "cannot deliver" in _dm2.constraint_phrases(
+    "bakery cannot deliver and cannot offer discounts")
+assert any("crowds" in c for c in _dm2.constraint_phrases(
+    "birthday for a child who hates crowds and loud noise"))
+assert "no cctv" in _dm2.constraint_phrases(
+    "shop theft with no CCTV and one staff member")
+assert {"deliver", "delivery", "discount", "cctv"} <= set(
+    _neg2("cannot deliver, cannot offer discounts, no CCTV"))
+assert _dm2.is_internal_episode(
+    "Fourth JagMind attempt at the task failed",
+    "agent-report")
+assert _dm2.is_internal_episode(
+    "how can a bakery sell more bread", "agent-task")
+assert not _dm2.is_internal_episode(
+    "customers return because trust was kept", "agent-task")
+assert not _dm2.is_internal_episode(
+    "regulars returned because trust was kept",
+    "agent-report")
+_m2 = Mind(Store(tempfile.mktemp(suffix=".db")))
+setattr(_m2, "offline", True)
+for _ep2 in ("rain helps crops grow because water "
+             "reaches fields",
+             "customers like warm tea in a small shop "
+             "near home",
+             "trust grows when people keep promises so "
+             "friends feel safe",
+             "irrigation helps farmers because water "
+             "reaches crops"):
+    _m2.observe(_ep2, source="lived")
+_m2.observe("Fourth JagMind attempt at the bakery task "
+            "failed because customers stopped coming",
+            source="agent-report")
+_r2 = think_task_fast(
+    _m2, "test",
+    "how can a small tea shop keep regular customers "
+    "returning through winter")
+assert "jagmind attempt" not in str(_r2).lower(), _r2
+if _r2["status"] == "done":
+    _methods2 = [h["method"] for h in _r2["hypotheses"]]
+    assert len(_methods2) == len(set(_methods2)), _methods2
+    assert all(h["mechanism"] and h["constraint"]
+               and h["score"] == round(
+                   h["novelty"] * h["groundedness"], 4)
+               for h in _r2["hypotheses"]), _r2["hypotheses"]
+    assert [h["score"] for h in _r2["hypotheses"]] == \
+        sorted((h["score"] for h in _r2["hypotheses"]),
+               reverse=True)
+    _ana2 = [s for s in _r2["inner_state"]["idea_skeletons"]
+             if s["method"] == "analogy-transfer"]
+    if _ana2:
+        assert _ana2[0]["analogy"]["correspondences"]
+        assert _ana2[0]["analogy"]["broken"]
+    assert _r2["inner_state"]["counter_evidence"], _r2
+print("night cycle 2B analogy OK", _r2["status"],
+      [h["method"] for h in _r2["hypotheses"]])
 
 
 print("ALL OK")

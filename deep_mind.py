@@ -11,7 +11,8 @@ episode) so the agent can see WHY, not just four words.
 import re, time
 from meaning import (is_junk, is_grounded, is_concept, same_variant,
                      is_name_only, SEED_FIELDS, SEED_WORDS, SEED_ACTS,
-                     REQUEST_SOURCES, REL_SPECIFICITY, VAGUE_RELS)
+                     REQUEST_SOURCES, REL_SPECIFICITY, VAGUE_RELS,
+                     FIELD_LEXICON)
 
 # generic human-need lexicon: abstract need words only. Domain
 # nouns (shop/farm/customers/exam) were removed: they made every
@@ -99,6 +100,27 @@ def constraint_phrases(task):
                 r"(?:\s+(?!(?:and|without)\b)\w+){0,2}"
                 r"(?:\s+and\s+(?:without\s+)?\w+"
                 r"(?:\s+\w+){0,1})?",
+                # inability / prohibition walls: "cannot
+                # deliver", "can't offer discounts", "must
+                # not use CCTV" stated no wall at all before,
+                # so plans cheerfully delivered/discounted
+                r"(?:cannot|can't|cant|can\s+not|unable\s+to|"
+                r"must\s+not|not\s+allowed\s+to|never)"
+                r"\s+\w+(?:\s+(?!(?:and|but|when|cannot|"
+                r"can't|without)\b)\w+){0,2}",
+                # audience aversion walls: "hates crowds and
+                # loud noise", "sensitive to noise" define
+                # the plan as surely as a budget
+                r"(?:hates?|sensitive\s+to|allergic\s+to|"
+                r"cannot\s+stand|can't\s+stand|"
+                r"afraid\s+of\s+(?:crowds?|noise|dark|"
+                r"loud\s+\w+))"
+                r"\s+\w+(?:\s+(?:and\s+)?\w+){0,3}",
+                r"\b(?:only|just)\s+(?:" + _num + r"|one|single)"
+                r"\s+\w+(?:\s+\w+)?",
+                r"\b(?:single|alone|solo|one)\s+"
+                r"(?:staff|worker|mechanic|teacher|driver|"
+                r"person|operator|hand)(?:\s+member)?\b",
                 r"no\s+\w+(?:\s+\w+)?",
                 r"\bsmall\b", r"\bempty\b", r"\bdaily\b", r"\bfree\b"):
         for m in re.finditer(pat, low):
@@ -111,9 +133,13 @@ def constraint_phrases(task):
             _parts = c.split()
             while len(_parts) > 1 and (
                     _parts[-1] in ("and", "without", "in", "on",
-                                   "for", "with", "the", "a")
-                    or (_parts[0] in ("without", "no")
-                        and _parts[-1] in VERBS)):
+                                   "for", "with", "the", "a",
+                                   "when", "but", "so")
+                    or (_parts[0] in ("without", "no",
+                                       "cannot", "can't",
+                                       "never")
+                        and _parts[-1] in VERBS
+                        and len(_parts) > 2)):
                 _parts.pop()
             c = " ".join(_parts)
             # skip matches overlapping a more specific one
@@ -146,7 +172,8 @@ def constraint_kind(c):
                  r"without internet|no internet", c):
         return "access"
     if re.search(r"\b(?:shy|quiet|introvert|anxious|nervous|"
-                 r"elderly)\b", c):
+                 r"elderly|crowds?|noise|loud|sensitive|"
+                 r"hates?|fears?|afraid|scared|allergic)\b", c):
         return "audience"
     if re.search(r"uncertain|unreliable|unpredictable|risk", c):
         return "uncertainty"
@@ -280,8 +307,16 @@ def problem_root(task, words, associations):
     else:
         real_need = "uncertain"
         needs = []
-    nouns = [w for w in words if w not in VERBS and w not in ADJ
-             and not any(w.startswith(v) for v in VERBS)]
+    _obj_verbs = VERBS | {"remember", "consolidate", "ask",
+                          "persuade", "rebuild", "stay",
+                          "return", "borrow", "lend",
+                          "watch", "stage", "clear",
+                          "secure"}
+    nouns = [w for w in words if w not in _obj_verbs
+             and w not in ADJ
+             and not any(w.startswith(v) for v in VERBS)
+             and not (w.endswith("ing")
+                      and w[:-3] in _obj_verbs)]
     cwords = set(" ".join(constraints).split())
     verb = next((v for w in words for v in VERBS
                  if w.startswith(v)), "change")
@@ -478,14 +513,34 @@ def is_internal_episode(text, source="", task_anchors=()):
     anchors = {str(a).lower() for a in task_anchors or ()}
     if anchors & _META_SUBJECTS:
         return False
+    # Stored tasks/asks are the asker's own prior wording,
+    # never evidence for a later task: audit tasks reappeared
+    # minutes later as memories/cases/counter-evidence and
+    # headlined unrelated answers (self-contamination).
+    # A declarative claim inside a task still teaches its
+    # request-relation arrows; the episode text itself does
+    # not surface. agent-report stays lived material unless
+    # its text is meta (below).
     if src.startswith(("internal", "system", "meta",
-                       "agent-report")):
+                       "agent-ask")):
         return True
+    if src.startswith(("agent-task", "request")):
+        # ask-shaped stored tasks are contamination; a
+        # declarative asker statement ("customers return
+        # when welcome feels warm") is labelled request
+        # material the learning loop legitimately recalls
+        _low = str(text or "").strip().lower()
+        if "?" in _low or re.match(
+                r"(how|what|why|when|where|who|can|could|"
+                r"should|plan|design|give|write|find|"
+                r"help|improve|build|create|make|get|"
+                r"stop|reduce|increase|teach|explain)\b",
+                _low):
+            return True
     toks = re.findall(r"[a-z]+", str(text or "").lower())
     if not toks:
         return False
-    head = toks[:7]
-    if any(t in _META_SUBJECTS for t in head) and \
+    if any(t in _META_SUBJECTS for t in toks) and \
             any(t in _META_ACTS for t in toks):
         return True
     return "internal" in toks and any(
@@ -2030,13 +2085,20 @@ def perspective_state(store, task, words, root, associations,
     # clauses the seats argue from, split by valence
     clauses = []
     for m in memories or []:
-        if m.get("source") not in REQUEST_SOURCES:
+        if m.get("source") not in REQUEST_SOURCES and \
+                not is_internal_episode(
+                    m.get("gist", ""), m.get("source", ""),
+                    words):
             clauses.append(m.get("gist", ""))
     for c in cases:
+        if c.get("source") in REQUEST_SOURCES:
+            continue
         text = c.get("text", "")
         if "(from:" in text:  # quote the episode, not the arrow
             text = text.split("(from:", 1)[1].rstrip(") ")
-        if text and text not in clauses:
+        if text and text not in clauses and \
+                not is_internal_episode(
+                    text, c.get("source", ""), words):
             clauses.append(text)
     _protective = {"prevents", "prevent", "reduces", "reduce",
                    "protects", "protect", "stops", "avoid",
@@ -2105,7 +2167,12 @@ def perspective_state(store, task, words, root, associations,
     # Inversion evidence counts only when the arrow itself argues
     # against: a tail cause citing "welcome --cause--> customers"
     # is supporting structure, and labelling it counter-evidence
-    # would teach the agent to distrust its best arrow.
+    # would teach the agent to distrust its best arrow. An earned
+    # cause whose own text names a failure word argues against
+    # the easy plan however its arrow is shaped, so that counts
+    # too -- the cause text is held material, quoted, not a
+    # generated worry. Structural priors never count: a guess
+    # labelled counter-evidence would fake the guard.
     for c in causes:
         ev = c.get("evidence") or ""
         m = re.match(r"(.+?) --(.+?)--> (.+)", ev)
@@ -2115,6 +2182,56 @@ def perspective_state(store, task, words, root, associations,
                     m.group(2) == "cause"
                     and m.group(3) in BAD_OUTCOMES)):
             add_counter("inversion-cause", ev, c["source"])
+        elif c.get("source") not in (None, "structural-prior") \
+                and _hard_neg & set(_p_toks(
+                    (c.get("cause") or "") + " "
+                    + (c.get("label") or ""))):
+            add_counter("inversion-cause",
+                        c.get("cause") or ev, c["source"])
+    # Book/evidence arrows arguing against, held in evidence but
+    # not in the rel slate the loop above walked.
+    for b in book:
+        if b.get("rel") in ("opposite", "blocked-by") or (
+                b.get("rel") == "cause"
+                and b.get("b") in BAD_OUTCOMES):
+            add_counter(f"{b['rel']}-relation",
+                        b.get("fact") or
+                        f"{b.get('a')} --{b.get('rel')}--> "
+                        f"{b.get('b')}",
+                        b.get("source") or "book-relation")
+    # A broken analogy mapping is counter-evidence against its
+    # own transfer: the disanalogy is held structure (field,
+    # wall, counterpart), quoted beside the source arrow.
+    for ana in (evidence or {}).get("analogies") or []:
+        broken = ana.get("broken") or []
+        if broken and ana.get("case"):
+            add_counter("analogy-disanalogy",
+                        f"{ana['case']}: {broken[0]}",
+                        ana.get("source") or "analogy")
+    # Skeleton-held counter material: an analogy-transfer
+    # skeleton's broken mapping and an earned inversion
+    # cause are held structure arguing against the easy
+    # plan, whether or not evidence analogies surfaced.
+    for sk in skeletons or []:
+        ana = sk.get("analogy") or {}
+        if ana.get("broken") and ana.get("source"):
+            _a, _rel, _b = (list(ana["source"]) + ["", "", ""])[:3]
+            add_counter("analogy-disanalogy",
+                        f"{_a} --{_rel}--> {_b}: "
+                        f"{ana['broken'][0]}",
+                        sk.get("structure_source")
+                        or "analogy")
+        if sk.get("method") == "inversion":
+            for c in sk.get("failure_causes") or []:
+                if c.get("source") not in (
+                        None, "structural-prior") and \
+                        _hard_neg & set(_p_toks(
+                            (c.get("cause") or "") + " "
+                            + (c.get("label") or ""))):
+                    add_counter("inversion-cause",
+                                c.get("cause")
+                                or c.get("evidence") or "",
+                                c["source"])
 
     # ---- beneficiary seat ----
     # Wording follows which evidence exists: a desire arrow
@@ -4897,6 +5014,241 @@ def idea_skeletons(task, words, root, associations, memories,
             "provenance_links": [[t, a["word"]] for t in words[:2]] +
                                 [[a["word"], b["word"]]],
         })
+    # 5) analogy-transfer: structure mapping, not surface
+    # resemblance (Gentner: relations map, attributes drop;
+    # systematicity prefers relations inside a connected
+    # system). The source is a held mechanism arrow the
+    # bisociation slots did not already spend, ranked by
+    # novelty x groundedness plus how connected its endpoints
+    # are in held structure. Correspondences name what plays
+    # each source role in THIS task; broken mappings name
+    # where the transfer fails (field mismatch, a wall the
+    # source never held, an unnamed counterpart) -- a mapping
+    # with no stated break is a metaphor, not a hypothesis.
+    # No grounded unused arrow -> no analogy skeleton; the
+    # method is earned by structure or absent.
+    _used_arrows = {(s.get("arrow_a"), s.get("arrow_rel"),
+                     s.get("arrow_b")) for s in out
+                    if s.get("arrow_a")}
+    _ana_rels = {"cause", "requires", "blocked-by", "opposite",
+                 "capable", "used-for", "entails", "subevent",
+                 "part", "has-part", "causes-desire", "goal"}
+    _neg_set = {str(n).lower() for n in negated or ()}
+    _endpoint_degree = {}
+    for _ws in rel_by_word.values():
+        for _r in _ws or []:
+            for _e in (_r.get("a"), _r.get("b")):
+                if _e:
+                    _endpoint_degree[_e] = \
+                        _endpoint_degree.get(_e, 0) + 1
+    _ana_best = None
+    for a in _ranked_cand:
+        w = a["word"]
+        if w in echo or w in ADJ or w in _neg_set:
+            continue
+        for r in _usable_rels(w, rel_by_word.get(w) or [],
+                              context):
+            key = (r["a"], r["rel"], r["b"])
+            if r["rel"] not in _ana_rels or key in _used_arrows:
+                continue
+            if r["a"] in _neg_set or r["b"] in _neg_set:
+                continue
+            if same_variant(r["a"], r["b"]):
+                continue
+            if not (is_concept(r["a"]) and is_concept(r["b"])):
+                continue
+            src = rel_source(r)
+            creat = _creat.get(w) or {}
+            systematic = min(3, _endpoint_degree.get(r["a"], 0)
+                             + _endpoint_degree.get(r["b"], 0))
+            score = (creat.get("product", 0)
+                     + 0.05 * systematic
+                     + {"relation": 0.12,
+                        "request-relation": 0.07,
+                        "book-relation": 0.0}.get(src, 0))
+            if _ana_best is None or score > _ana_best[0]:
+                _ana_best = (score, a, r, src, systematic)
+    if _ana_best is not None:
+        _ascore, _aa, _ar, _asrc, _asys = _ana_best
+        _aw = _aa["word"]
+        _sa, _srel, _sb = _ar["a"], _ar["rel"], _ar["b"]
+        _obj = str(root.get("object") or
+                   (_domain[0] if _domain else "the work"))
+        _dom0 = _domain[0] if _domain else _obj
+        _role_a, _role_b = {
+            "cause": (f"{_obj} lever",
+                      f"outcome {who} read"),
+            "entails": (f"{_obj} first step",
+                        f"step that must follow for {who}"),
+            "requires": (_obj,
+                         f"prerequisite secured for {_obj}"),
+            "blocked-by": (_obj,
+                           f"blocker cleared from {_obj}"),
+            "opposite": (f"one pole around {_dom0}",
+                         f"opposite pole {who} compare"),
+            "used-for": (f"tool beside {_dom0}",
+                         f"{need} for {who}"),
+            "capable": (f"actor beside {_dom0}",
+                        f"act {who} can witness"),
+            "part": (f"part inside {_obj} routine",
+                     f"{_obj} whole"),
+            "has-part": (f"{_obj} whole",
+                         f"part inside {_obj} routine"),
+            "subevent": (_obj,
+                         f"named step inside {_obj}"),
+            "causes-desire": (f"trigger beside {_dom0}",
+                              f"want woken in {who}"),
+            "goal": (f"actor beside {_dom0}",
+                     f"aim {who} judge"),
+        }.get(_srel, (f"lever beside {_dom0}",
+                      f"outcome for {who}"))
+        # an endpoint already task-side maps to itself; the
+        # correspondence is identity there and the relation
+        # step is the part still to test
+        _corr = [[_sa, _sa if _sa in _domain else _role_a],
+                 [_sb, _sb if _sb in _domain else _role_b]]
+        _broken = []
+        _tf = set(task_fields or ())
+        for _e, _role in ((_sa, _corr[0][1]),
+                          (_sb, _corr[1][1])):
+            _ef = FIELD_LEXICON.get(_e)
+            if _e not in _domain and _ef and _tf \
+                    and _ef not in _tf:
+                _broken.append(
+                    f"'{_e}' is {_ef}, task is "
+                    f"{'/'.join(sorted(_tf)[:2])}: its "
+                    f"attributes stay behind, only the "
+                    f"{_srel} relation maps to {_role}")
+            elif _e not in _domain and not _ef:
+                _broken.append(
+                    f"'{_e}' has no field held here; what "
+                    f"plays {_role} is unnamed in memory")
+        if not root.get("constraints_inferred"):
+            _wall_words = set(re.findall(
+                r"[a-z]+", constraint.lower()))
+            if not _wall_words & {_sa, _sb}:
+                _broken.append(
+                    f"source arrow holds no '{constraint}' "
+                    f"({constraint_kind(constraint)}); the "
+                    f"mapping is silent on that wall")
+        if _corr[0][1] == _corr[1][1]:
+            _broken.append(
+                f"both ends map onto {_corr[0][1]}; "
+                f"one-to-one correspondence collapses")
+        if _srel in ("cause", "requires", "blocked-by",
+                     "entails") and _sa not in _domain \
+                and _sb not in _domain:
+            _broken.append(
+                f"neither end is task-side; reversing "
+                f"{_sa}/{_sb} would invert the {_srel} "
+                f"direction the transfer depends on")
+        _broken = _broken[:2] or [
+            f"only the {_srel} relation is held in common; "
+            f"every other property of {_sa}/{_sb} is "
+            f"untested beside {_dom0}"]
+        _domp = _domain_phrase(words, root)
+        _wall = _walls_phrase(root, need)
+        _op, _label = _rel_operator(
+            _aw, _ar, source=_asrc, domain=_domain, who=who)
+        _amech = _clip(
+            f"{_sa} --{_srel}--> {_sb} ({_asrc}); "
+            f"'{_sa}' plays {_corr[0][1]}, '{_sb}' plays "
+            f"{_corr[1][1]} beside {_domp}; broken: "
+            f"{_broken[0]}; {_wall}", 250)
+        _aground = round(min(1.0, 0.35 + 0.15 * _asys
+                             + {"relation": 0.3,
+                                "request-relation": 0.18,
+                                "book-relation": 0.08}.get(
+                                    _asrc, 0)), 3)
+        _anovel = round(0.9 if _aa.get("field") not in _tf
+                        and _aa.get("field") not in _GLUE_FIELDS
+                        else 0.45 if _aa.get("field") in _tf
+                        else 0.65, 3)
+        _arespect = round(1.0 if _srel in _WALL_ANSWERING.get(
+            constraint_kind(constraint)
+            if not root.get("constraints_inferred")
+            else "inferred", set()) else 0.7, 3)
+        out.append({
+            "method": "analogy-transfer",
+            "creativity": {
+                "novelty": _anovel,
+                "groundedness": _aground,
+                "constraint_respect": _arespect,
+                "product": round(
+                    _anovel * _aground * _arespect, 4),
+                "source_field": _aa.get("field", "general"),
+                "relation": _srel,
+                "arrow": [_sa, _srel, _sb],
+                "mapping": {"from": [_sa, _srel, _sb],
+                            "to": [_corr[0][1],
+                                   _corr[1][1]]}},
+            "analogy": {
+                "source": [_sa, _srel, _sb],
+                "correspondences": _corr,
+                "broken": _broken,
+                "systematicity": _asys},
+            "core_concept": _clip(
+                f"Map {_label} onto {_domp}: "
+                f"{_corr[0][1]} / {_corr[1][1]}", 110),
+            "mechanism": _amech,
+            "structure_source": _asrc,
+            "structure_rank": _structure_rank(
+                _aw, rel_by_word, memories, context),
+            "who_it_serves": who,
+            "why_it_works": _clip(
+                f"{_asys} held arrows touch {_sa}/{_sb}; "
+                f"the {_srel} relation, not their "
+                f"attributes, is what transfers to "
+                f"{_domp} for {who} ({need})", 150),
+            "first_step": _clip(
+                f"{_op} once beside {_domp} with {who}; "
+                f"check first where it breaks: "
+                f"{_broken[0]}", 190),
+            "risk": _clip(
+                f"disanalogy: {_broken[0]}", 130),
+            **_scores(_aa.get("strength", 0.4),
+                      _aa.get("field", "general"),
+                      _aground,
+                      1.0 if NEED_OF.get(_aw) == need
+                      else 0.5),
+            "provenance_words": words + [_aw],
+            "provenance_links": [[t, _aw]
+                                 for t in words[:2]],
+            "arrow_a": _sa, "arrow_rel": _srel,
+            "arrow_b": _sb,
+        })
+    # Novelty x groundedness for the methods that did not
+    # carry a creativity reading yet, from their own earned
+    # material -- hypotheses rank on this product, so every
+    # method must state both axes honestly.
+    for sk in out:
+        if sk.get("creativity"):
+            continue
+        if sk["method"] == "inversion":
+            _causes = sk.get("failure_causes") or []
+            _earned = sum(1 for c in _causes
+                          if c.get("source")
+                          != "structural-prior")
+            _g = round(_earned / max(1, len(_causes)), 3)
+            _n = round(0.35 + 0.4 * _g, 3)
+            _resp = 0.9 if _earned else 0.5
+        elif sk["method"] == "constraint-relax":
+            _g = {"relation": 0.85, "memory": 0.8,
+                  "request-relation": 0.65,
+                  "book-relation": 0.6,
+                  "association": 0.4}.get(
+                      sk.get("structure_source"), 0.15)
+            _n = round(0.4 + 0.3 * _g, 3)
+            _resp = 1.0 if not root.get(
+                "constraints_inferred") else 0.6
+        else:
+            continue
+        sk["creativity"] = {
+            "novelty": _n, "groundedness": _g,
+            "constraint_respect": _resp,
+            "product": round(_n * _g * _resp, 4),
+            "source_field": "general", "relation": "",
+            "arrow": []}
     # Confidence on every skeleton, from its own evidence:
     # a lived arrow reaching the domain earns most, book
     # structure less and labelled, a field/structural prior
@@ -4909,7 +5261,8 @@ def idea_skeletons(task, words, root, associations, memories,
     for sk in out:
         src = sk.get("structure_source", "")
         versions = []
-        if sk["method"] == "bisociation" and sk.get("arrow_a"):
+        if sk["method"] in ("bisociation", "analogy-transfer") \
+                and sk.get("arrow_a"):
             _row = next((r for r in rel_by_word.get(
                 sk["provenance_words"][-1]) or []
                 if r.get("a") == sk["arrow_a"]
@@ -5037,7 +5390,14 @@ def idea_skeletons(task, words, root, associations, memories,
     # failure causes, a play/seek-hungry mind favours strange
     # transfers. Bias is reported per skeleton, never hidden.
     for sk in out:
-        fit = round((method_bias or {}).get(sk["method"], 0), 3)
+        # analogy-transfer steers like bisociation (remote
+        # structure): a safety-hungry mind demotes it, a
+        # play/seek mind promotes it, never neutral by
+        # missing key
+        _bias_key = ("bisociation"
+                     if sk["method"] == "analogy-transfer"
+                     else sk["method"])
+        fit = round((method_bias or {}).get(_bias_key, 0), 3)
         sk["feeling_fit"] = fit
         # confidence demotes the skeleton's own score;
         # feeling fit is added after, undiluted, so a
@@ -5066,9 +5426,14 @@ def idea_skeletons(task, words, root, associations, memories,
         if sk["method"] not in methods:
             picked.append(sk); methods.add(sk["method"])
     for sk in out:
-        if len(picked) >= 4:
+        if len(picked) >= 5:
             break
-        if sk not in picked:
+        # duplicate-method fill only when grounded: a weak
+        # field-prior second bisociation is padding wearing
+        # a fifth slot, not a rival hypothesis
+        if sk not in picked and sk.get(
+                "structure_source") not in (
+                "field-prior", "structural-prior"):
             picked.append(sk)
     picked.sort(key=lambda s: -s["score"])
     # Domain coverage by construction above; if a mechanism
@@ -5090,6 +5455,8 @@ def idea_skeletons(task, words, root, associations, memories,
                 "constraint-relax": f"; {join} under the "
                                     f"same wall",
                 "recombination": f"; joined material: {join}",
+                "analogy-transfer":
+                    f"; target side still unnamed: {join}",
             }.get(sk.get("method"), f"; material: {join}") + "."
         sk["mechanism"] = _clip(mech, 300)
         fs = sk.get("first_step", "")
@@ -5097,4 +5464,9 @@ def idea_skeletons(task, words, root, associations, memories,
             fs = fs.rstrip(".") + (
                 f" on {_domain_phrase(words, root)}.")
         sk["first_step"] = fs
-    return picked[:4]
+    # Five distinct methods when structure earns them: a
+    # mind that can hold more rival hypotheses than the
+    # ~4-chunk focus of attention should publish them
+    # ranked, not truncate to the human limit it is meant
+    # to exceed. Duplicate-method fill still caps at five.
+    return picked[:5]
