@@ -4041,4 +4041,29 @@ def _dashboard_tests():
     print("dashboard tests OK")
 _dashboard_tests()
 print("dashboard contract OK")
+
+# --- subject anchor: lived memory about the object must not
+# steal the focus from the grammatical subject. Live defect:
+# "how do vaccines protect people from disease" focused
+# people (lived episodes) and answered done with the chain
+# people->sex->herpes->disease. Subject anchors focus,
+# episode hits are capped, honest low names the subject.
+for _s_n in (
+        "people talk about disease and health in the town",
+        "people fear disease when illness spreads among people",
+        "sick people rest at home until the disease passes",
+        "people visit the hospital when disease makes them weak",
+        "healthy people eat well and disease stays away"):
+    _bm.observe(_s_n, source="test-subject-anchor")
+_r_n = _bm.ask_question(
+    "How do vaccines protect people from disease?")
+assert _r_n["focus"] == "vaccines", _r_n
+assert "herpes" not in (_r_n.get("chain") or []), _r_n
+assert _r_n["status"] == "low_confidence" or (
+    "vaccine" in (_r_n.get("mechanism") or "")), _r_n
+# subject anchor does not break known-good asks
+_r_n = _bm.ask_question("why do planets orbit the sun")
+assert _r_n["focus"] == "planets" \
+    and _r_n["status"] == "done", _r_n
+print("subject-anchor ask OK", _r_n["chain"])
 print("ALL OK")

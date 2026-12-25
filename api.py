@@ -519,7 +519,24 @@ def agent_ask(body: AskIn):
     result = think_task_fast(mind, body.agent, body.question,
                              gateway)
     inner = result.get("inner_state") or {}
-    ev = inner.get("evidence") or {}
+    ev = dict(inner.get("evidence") or {})
+    # ask evidence must touch THIS question's chain/focus:
+    # think_task's general evidence once appended
+    # "people --used-for--> talk" to a vaccines answer
+    _touch = {str(w).lower() for w in
+              (scoped.get("chain") or [])
+              + [scoped.get("focus")]}
+    _touch |= {w.rstrip("s") for w in list(_touch)}
+    if _touch - {"none", ""}:
+        ev["book_facts"] = [
+            b for b in ev.get("book_facts") or []
+            if str(b.get("a", "")).lower().rstrip("s") in _touch
+            or str(b.get("b", "")).lower().rstrip("s") in _touch]
+        ev["cases"] = [
+            c for c in ev.get("cases") or []
+            if _touch & {t.strip(".,;:!?").lower().rstrip("s")
+                         for t in str(c.get("text", ""))
+                         .split()}]
     facts = ([c["text"] for c in ev.get("cases") or []]
              + [b["fact"] for b in ev.get("book_facts") or []])
     answer = scoped["mind_says"]

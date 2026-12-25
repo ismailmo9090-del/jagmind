@@ -4004,12 +4004,14 @@ def ask_question(mind, question):
     # subject and object; focus is the subject noun (planets),
     # never the predicate, however lived the predicate word is
     _predicate = None
+    _aux_subject = None
     _aux = {"do", "does", "did", "can", "could", "will",
             "would"}
     for _ai, _aw in enumerate(_raw[:4]):
         if _aw in _aux:
             _subj = next((w for w in _raw[_ai + 1:]
                           if w in _pool_words), None)
+            _aux_subject = _subj
             if _subj:
                 _si = _raw.index(_subj, _ai + 1)
                 if _si + 1 < len(_raw) and \
@@ -4079,12 +4081,27 @@ def ask_question(mind, question):
 
     _hub_degrees = store.degrees(
         [canon(w)[0] for w in _pool_words])
+    # The grammatical subject is what the question is about:
+    # "how do vaccines protect people from disease" asks
+    # about vaccines, however much lived memory mentions
+    # people/disease. A specific subject anchors the focus;
+    # episode hits are capped so accumulated memory about
+    # the object can never crown it instead (live defect:
+    # focus flipped to people, chain people->sex->herpes->
+    # disease answered a vaccines question as done).
+    _subject = _aux_subject if (
+        _aux_subject and _aux_subject in _pool_words
+        and _aux_subject not in _GENERIC_DOMAIN
+        and is_concept(_aux_subject)) else None
     best = None
+    _cands = {}
     for i, w in enumerate(content):
         if w not in _pool_words:
             continue
         gw, node = canon(w)
-        ep_hits = sum(1 for _n, _e, ov in cand_eps if w in ov)
+        ep_hits = min(2, sum(1 for _n, _e, ov in cand_eps
+                             if w in ov))
+        _subj_bonus = 3.0 if w == _subject else 0.0
         # subject position and hub penalty: the central noun
         # is usually named first and is specific; body/food/
         # sun keep company with everything and explain nothing
@@ -4092,7 +4109,7 @@ def ask_question(mind, question):
         hub = 0.02 * min(40, _hub_degrees.get(gw, 0))
         if not node or node.get("field") in ("junk", "name",
                                              "chunk"):
-            score = 2.0 * ep_hits + place - 1.5 \
+            score = 2.0 * ep_hits + place - 1.5 + _subj_bonus \
                 - (3.0 if w == _predicate else 0.0)
             nbs = []
         else:
@@ -4108,7 +4125,7 @@ def ask_question(mind, question):
             # lived support is a tiebreak, not a coronation:
             # at 1.5/episode a probed predicate (orbit) with
             # inflated lived_support outranked its subject
-            score = (2.0 * ep_hits + place - hub
+            score = (2.0 * ep_hits + place - hub + _subj_bonus
                      - (3.0 if w == _predicate else 0.0)
                      + 0.4 * min(3, node.get("lived_support") or 0)
                      + 1.0 * len([n for n in nbs
@@ -4119,8 +4136,16 @@ def ask_question(mind, question):
                      + (1.2 if is_concept(w) else -1.2)
                      - (0.8 if w in _GENERIC_DOMAIN else 0.0))
         cand = (score, w, gw, node, nbs)
+        _cands[w] = cand
         if best is None or cand[0] > best[0]:
             best = cand
+    # backstop: a specific grammatical subject is the focus
+    # even if lived support for another concept scored past
+    # the bonus -- evidence about the object is not an
+    # answer about the subject
+    if _subject and best[1] != _subject \
+            and _subject in _cands:
+        best = _cands[_subject]
     _score, focus, gfocus, fnode, nbs = best
 
     # episodes must touch the focus or the target they explain
