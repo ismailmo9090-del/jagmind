@@ -2527,37 +2527,84 @@ _fb = _e1.feedback("used ant trails", True, "worked",
 assert _fb["facts_adjusted"] == 1, _fb
 print("eval loop facts/evidence/low_confidence OK",
       _r["status"], _ev["abstract_structure"])
-# quality sprint: function-word gate, ask scope, emit gate
+# English-only gate BEFORE ingestion + one emit gate on all
+# surfaces: non-English observe/ask refuse low_confidence with
+# the exact message, learn/chain/focus nothing; English ask
+# still focuses; own/imagine payloads pass the shared gate.
 from predict import STOP as _STOPQ
+from generation import emit_gate as _emit_gate, NON_ENGLISH_TOKENS as _NET
 _q1 = _gap_mind()
+_q1.observe("rain helps crops grow because water reaches fields",
+            source="test")
+_q1.observe("students learn by asking questions like curious children",
+            source="test")
+_before_nodes = {n["name"] for n in _q1.store.graph()["nodes"]}
 _obs = _q1.observe("aaj mausam bahut thanda hai aur baarish ho "
                    "rahi hai chai acchi lagegi", source="test")
-assert not [w for w in (_obs.get("words") or []) if w in _STOPQ], _obs
-assert not [w for w in (_obs.get("learned") or []) if w in _STOPQ]
+assert _obs["status"] == "low_confidence", _obs
+assert _obs["message"].startswith(
+    "unsupported language (hinglish): mind thinks "
+    "in English only"), _obs
+assert not _obs["words"] and not _obs["learned_words"], _obs
 _names = {n["name"] for n in _q1.store.graph()["nodes"]}
-assert not (_names & {"hai", "aaj", "bahut", "rahi", "lag", "than"})
+assert not (_names - _before_nodes) & {
+    "mausam", "thanda", "baarish", "chai", "acchi", "lag"}, _names
 _ask = _q1.ask_question("aaj mausam kaisa hai chai peene ka mann "
                         "kar raha hai")
-assert _ask["focus"] in {"mausam", "thanda", "baarish", "chai",
-                         "weather", "tea"}, _ask
-assert not (set(_ask["chain"]) & _STOPQ)
+assert _ask["status"] == "low_confidence", _ask
+assert _ask["mind_says"] == _obs["message"], _ask
+assert not _ask["chain"] and not _ask["focus"], _ask
+assert not _ask["sentence_chain"], _ask
+_ask_h = _q1.ask_question("batao thanda paani peeyun kya")
+assert _ask_h["status"] == "low_confidence" and not _ask_h["chain"]
 _ask2 = _q1.ask_question("why do planets move in ellipses around "
                          "the sun")
 assert _ask2["chain"] and _ask2["chain"][0] in {
     "planets", "move", "ellipses", "sun"}, _ask2
 assert "than" not in _ask2["chain"]
-# emit gate: 30 own/imagine, no STOP chain, evidence cites
-# connection, coherence floor on non-silent
+assert not (set(_ask2["chain"]) & _NET), _ask2
+# emit gate: 30 own/imagine, no STOP/non-English chain, evidence
+# cites both connection tokens from one tagged source, coherence
+# floor + gate ok on non-silent, no boilerplate headline
+_texts30 = []
 for _i in range(30):
     _t = (_q1.own_thought() if _i % 2 else _q1.imagine())
+    assert _t.get("form") and _t.get("method"), _t
     assert not (set(_t.get("chain") or []) & _STOPQ), _t
+    assert not (set(_t.get("chain") or []) & _NET), _t
     _conn = [str(c).lower() for c in _t.get("connection") or []]
     if len(_conn) >= 2 and not _t.get("silent"):
         assert all(c in str(_t.get("evidence", "")).lower()
                    for c in _conn[:2]), _t
         assert _t.get("coherence", 0) >= 0.5, _t
-print("quality gate hinglish/ask/emit OK", _ask["focus"],
-      _ask2["chain"])
+        assert (_t.get("gate") or {}).get("ok"), _t
+        assert "[" in str(_t.get("evidence", "")), _t
+    _low = str(_t.get("thought", "")).lower()
+    assert "committing before testing" not in _low, _t
+    assert "structural prior" not in _low, _t
+    _texts30.append(_t.get("thought", ""))
+import difflib as _dl
+_pairs30 = sum(
+    1 for _i in range(len(_texts30)) for _j in range(_i + 1, len(_texts30))
+    if _dl.SequenceMatcher(
+        None, " ".join(_texts30[_i].lower().split()),
+        " ".join(_texts30[_j].lower().split())).ratio() >= 0.85)
+assert _pairs30 == 0, (_pairs30, _texts30)
+# boilerplate: 160-tick gap mind headlines are clean, template 0
+assert not any(
+    phrase in x["text"].lower()
+    for x in _gm for phrase in (
+        "committing before testing", "structural prior",
+        "worst cause is still")), [x["text"] for x in _gm
+                                   if "structural" in x["text"].lower()]
+assert b["boilerplate_instances"] == 0, b["boilerplate_instances"]
+assert b["language_gate_ok"], b["quality_detail"]
+assert b["duplicate_emit_rate"] < 0.02, b["duplicate_emit_rate"]
+assert b["ask_relevance_rate"] == 1.0, b["ask_relevance_rate"]
+assert b["stopword_leak_rate"] == 0.0, b["stopword_leak_rate"]
+print("english gate + emit gate OK", _ask["status"],
+      _ask2["chain"], "dup pairs30", _pairs30,
+      "bench dup", b["duplicate_emit_rate"])
 # feelings expression: state-derived diversity, stability, steering
 from bench import _feelings_metrics as _fm
 _f = _fm()

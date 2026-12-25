@@ -224,10 +224,15 @@ def _meaning_metrics(mind):
 
 
 def _quality_metrics(mind, m):
-    """Quality-sprint metrics, reported every run.
-    ask_relevance_rate: top chain word inside question content.
-    stopword_leak_rate: STOP words in emitted chains + learned
-    from a Hinglish observe sentence (target 0 -- 0 is success).
+    """Quality metrics, reported every run.
+    ask_relevance_rate: top chain word inside question content
+    (English questions only; the mind is English-only).
+    stopword_leak_rate: STOP/non-English words in emitted chains
+    + anything learned from a refused Hinglish observe (target
+    0 -- 0 is success). language_gate: the Hinglish observe and
+    ask must both refuse low_confidence with the exact message
+    and ingest nothing. boilerplate_instances: warning/inversion
+    boilerplate in headline texts (target 0).
     duplicate_emit_rate: emitted texts within difflib 0.85 of an
     earlier emit, as a fraction (target 0)."""
     import difflib
@@ -235,7 +240,7 @@ def _quality_metrics(mind, m):
     questions = [
         "why do planets move in ellipses around the sun",
         "how do bees help flowers grow in gardens",
-        "aaj mausam kaisa hai chai peene ka mann kar raha hai",
+        "how does cold weather make people want warm tea",
         "how can a student learn python with only a phone",
         "why does rain help farmers and crops",
         "what makes customers trust a small tea shop",
@@ -252,15 +257,31 @@ def _quality_metrics(mind, m):
         chain = r.get("chain") or []
         if chain and chain[0] in content:
             rel += 1
-    # Hinglish observe must learn content, never function words
+    # English-only gate BEFORE ingestion: Hinglish observe/ask
+    # refuse low_confidence, learn nothing, chain nothing
+    from generation import NON_ENGLISH_TOKENS
     before = {n["name"] for n in mind.store.graph()["nodes"]}
     obs = mind.observe("aaj mausam bahut thanda hai aur baarish "
                        "ho rahi hai chai acchi lagegi",
                        source="bench-hinglish")
+    ask_h = mind.ask_question(
+        "aaj mausam kaisa hai chai peene ka mann kar raha hai")
+    after = {n["name"] for n in mind.store.graph()["nodes"]}
+    hinglish_tokens = {"mausam", "thanda", "baarish", "chai",
+                       "acchi", "batao", "peeyun", "lag"}
+    gate_ok = (
+        obs.get("status") == "low_confidence"
+        and "unsupported language" in str(obs.get("message", ""))
+        and not (obs.get("learned_words") or obs.get("words"))
+        and not (hinglish_tokens & (after - before))
+        and ask_h.get("status") == "low_confidence"
+        and not (ask_h.get("chain") or ask_h.get("focus")))
     leaked = [w for w in (obs.get("learned") or []) if w in STOP]
     leaked += [w for w in (obs.get("words") or []) if w in STOP]
+    leaked += [w for w in (after - before)
+               if w in hinglish_tokens]
     chain_stop = sum(1 for x in m for w in (x.get("chain") or [])
-                     if w in STOP)
+                     if w in STOP or w in NON_ENGLISH_TOKENS)
     chain_words = max(1, sum(len(x.get("chain") or []) for x in m))
     texts = [x.get("text") or "" for x in m if x.get("text")]
     dup = 0
@@ -270,14 +291,22 @@ def _quality_metrics(mind, m):
                 None, nt, " ".join(u.lower().split())).ratio() >= 0.85
                 for u in texts[max(0, i - 40):i]):
             dup += 1
+    boiler = sum(1 for t in texts if any(
+        phrase in t.lower() for phrase in (
+            "committing before testing",
+            "worst cause is still a structural prior",
+            "structural prior")))
     return {"ask_relevance_rate": round(rel / len(questions), 3),
+            "language_gate_ok": bool(gate_ok),
+            "boilerplate_instances": boiler,
             "stopword_leak_rate": round(
                 (len(leaked) + chain_stop) / chain_words, 4),
             "duplicate_emit_rate": round(
                 dup / max(1, len(texts)), 4),
             "quality_detail": {"ask_relevant": rel,
                                "ask_total": len(questions),
-                               "hinglish_learned": obs.get("learned"),
+                               "hinglish_status": obs.get("status"),
+                               "hinglish_learned": obs.get("learned_words"),
                                "stopword_leaks": len(leaked) + chain_stop,
                                "duplicate_emits": dup,
                                "emitted": len(texts)}}
