@@ -216,6 +216,12 @@ const OWNER_KEY=(()=>{try{const q=new URLSearchParams(location.search).get('key'
   history.replaceState(null,'',location.pathname);}
  return sessionStorage.getItem('jagmind_owner_key')||'';}catch(e){return '';}})();
 const ofetch=(u,opts={})=>fetch(u,{...opts,headers:{...(opts.headers||{}),...(OWNER_KEY?{'x-owner-key':OWNER_KEY}:{})}});
+/* No-key contract: public panels render from public routes only
+   (/status /graph/full /processes /activation /own-thought
+   /imagine); memory routes (/episodes /recall /word/*
+   /agent/result, POST /sense /dream) are never even fetched
+   without an owner key, so the network log stays 401-free. */
+const LOCKED='<div class="meta">Owner-locked — open this page once with ?key=OWNER_KEY to see memories.</div>';
 
 /* ================= the living mind =================
    One real shaded sphere per word (InstancedMesh, count ==
@@ -672,11 +678,16 @@ async function giveTask(){
  const task=inp.value.trim();if(!task)return;
  inp.value='';showTaskResult('dashboard',task,'thinking…','');
  try{
-  let d=await (await fetch('/agent/task?agent=dashboard&wait=20&task='+
+  let d=await (await ofetch('/agent/task?agent=dashboard&wait=50&task='+
    encodeURIComponent(task))).json();
-  while(d.status==='thinking'&&d.poll){
+  while(d.status==='thinking'&&d.poll&&OWNER_KEY){
    await new Promise(r=>setTimeout(r,1500));
-   d=await (await fetch(d.poll)).json();
+   d=await (await ofetch(d.poll)).json();
+  }
+  if(d.status==='thinking'){
+   showTaskResult('dashboard',task,
+    'still thinking — watch the wave; the direction lands here when it is done','');
+   return;
   }
   const inner=d.inner_state||{};
   startWave([...(d.activated||[]),
@@ -754,8 +765,23 @@ async function maybeReload(){
 
 /* ================= panels ================= */
 async function inspect(name){
- const d=await (await ofetch('/word/'+encodeURIComponent(name))).json();
  const el=document.getElementById('detail');
+ if(!OWNER_KEY){
+  const idx=idxByName.get(String(name).toLowerCase());
+  if(idx===undefined){el.innerHTML=`<b>${esc(name)}</b> — not learned yet.`;return;}
+  const nb=[];const a=adj[idx];
+  for(let k=0;k<a.length;k+=2)nb.push([a[k],a[k+1]]);
+  nb.sort((x,y)=>y[1]-x[1]);
+  el.innerHTML=`<div style="font-size:21px;font-weight:720;color:var(--ink)">${esc(names[idx])}
+    <span class="meta">· ${esc(fields[fieldIdx[idx]])}</span></div>
+   <div class="item"><b>${degree[idx]}</b> connections ·
+    lived <b>${lived[idx]}</b>× · used <b>${visits[idx]}</b>×</div>
+   <div><b>Linked to</b><br>`+
+   nb.slice(0,24).map(([j,w])=>`<span class="tag" data-w="${esc(names[j])}">${esc(names[j])} · ${num(w,1)}</span>`).join('')+
+   `</div>`+LOCKED;
+  return;
+ }
+ const d=await (await ofetch('/word/'+encodeURIComponent(name))).json();
  if(!d.word){el.innerHTML=`<b>${esc(name)}</b> — not learned yet.`;return;}
  const w=d.word;
  el.innerHTML=`<div style="font-size:21px;font-weight:720;color:var(--ink)">${esc(w.name)}
@@ -781,9 +807,10 @@ function searchWord(){
 }
 async function askRecall(){
  const q=document.getElementById('recallq').value.trim();if(!q)return;
- const r=await (await ofetch('/recall?q='+encodeURIComponent(q))).json();
  const el=document.getElementById('recallout');el.style.display='block';
- if(!r.memories){el.innerHTML='<div class="meta">Memories are owner-locked — open this page once with ?key=OWNER_KEY.</div>';return;}
+ if(!OWNER_KEY){el.innerHTML=LOCKED;return;}
+ const r=await (await ofetch('/recall?q='+encodeURIComponent(q))).json();
+ if(!r.memories){el.innerHTML=LOCKED;return;}
  el.innerHTML='<b>'+esc(r.answer)+'</b>'+r.memories.slice(1).map(m=>
   `<div class="item"><span class="src">${esc(m.source)}</span>${esc(m.text)}
    <div class="meta">${fmt(m.ts)}</div></div>`).join('');
@@ -798,9 +825,9 @@ async function refresh(){
    ['Mood',typeof s.feelings==='string'?s.feelings:(s.mood_words||'')]]
   .map(([k,v])=>`<div class="stat"><b>${esc(
    typeof v==='number'?v.toLocaleString():v)}</b><span>${esc(k)}</span></div>`).join('');
- const latest=s.recent_thoughts[0];
+ const recent=s.recent_thoughts||[];const latest=recent[0];
  document.getElementById('now').innerHTML=latest?
-  `<div class="chain">${esc(latest.chain.length?latest.chain.join(' → '):latest.text)}</div>
+  `<div class="chain">${esc((latest.chain||[]).length?latest.chain.join(' → '):latest.text)}</div>
    <div class="meta">${esc(latest.kind)} · judge score ${num(latest.score)} · ${fmt(latest.ts)}</div>`
   :'waking up…';
  document.getElementById('livetext').textContent=
@@ -813,7 +840,7 @@ async function refresh(){
    `<div class="meta" style="margin-top:8px">${esc(k)} · ${Math.round(v*100)}%</div>
     <div class="bar"><i style="width:${Math.round(v*100)}%"></i></div>`).join('')+
   `<div class="meta">Top need: ${esc((s.homeostasis||{}).top_need||'')}</div>`;
- document.getElementById('recent').innerHTML=s.recent_thoughts.map(t=>
+ document.getElementById('recent').innerHTML=recent.map(t=>
   `<div class="item"><span class="src">${esc(t.kind)}</span>${esc(t.text)}
    <div class="meta">score ${num(t.score)} · ${fmt(t.ts)}</div></div>`).join('');
  const dv=s.sentence_dive;const ws=s.workspace||{};
@@ -824,19 +851,21 @@ async function refresh(){
   :(ws.slots&&ws.slots.length?ws.slots.map(x=>`<div class="item"><span class="src">${esc(x.name)}</span>need ${esc(x.need)} · salience ${pct(x.salience)}<div class="meta">prediction error ${pct(x.prediction_error)} · novelty ${pct(x.novelty)}</div></div>`).join(''):'<div class="meta">Waking up…</div>');
  const pr=await (await ofetch('/processes')).json();
  document.getElementById('processes').innerHTML=
-  Object.entries(pr.processes).map(([k,v])=>
+  Object.entries(pr.processes||{}).map(([k,v])=>
    `<div class="item"><span class="src">${esc(k)}</span>
     ${esc(v.doing)}<div class="meta">${v.beats} beats · since ${fmt(v.since)}</div></div>`
   ).join('');
+ if(!OWNER_KEY){document.getElementById('episodes').innerHTML=LOCKED;return;}
  const ep=await (await ofetch('/episodes?limit=14')).json();
- document.getElementById('episodes').innerHTML=!ep.episodes?
-  '<div class="meta">Memories are owner-locked — open this page once with ?key=OWNER_KEY.</div>'
+ document.getElementById('episodes').innerHTML=!ep.episodes?LOCKED
   :ep.episodes.length?ep.episodes.map(m=>
    `<div class="item"><span class="src">${esc(m.source)}</span>${esc(m.text)}
     <div class="meta">seen ${fmt(m.ts)}${m.person?' · with '+esc(m.person):''}</div></div>`).join('')
   :'<div class="meta">Nothing seen yet — press “Look at the world”.</div>';
 }
 async function act(url,method='GET'){
+ if(method!=='GET'&&!OWNER_KEY){
+  document.getElementById('out').innerHTML=LOCKED;return;}
  const r=await (await ofetch(url,{method})).json();
  document.getElementById('out').innerHTML=
   '<div class="chain" style="margin-top:8px">'+
