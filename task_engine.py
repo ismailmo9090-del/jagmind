@@ -28,6 +28,87 @@ def _timed(fn, seconds, default=None):
     except Exception:
         return default
 
+_NEG_RESOURCE = set(
+    "budget time money effort cost rent capital investment "
+    "idea ideas way ways help support".split())
+_NEG_SKIP = {"a", "an", "the", "any", "more", "further",
+             "additional", "extra", "using", "offering",
+             "giving", "adding", "running", "doing"}
+
+def _neg_stem(w):
+    return w[:-1] if w.endswith("s") and len(w) > 4 else w
+
+def _negated_terms(task):
+    """Means the task forbids: "without discounts", "no ads",
+    "avoid sugar", "not use plastic", "discount-free".
+    Constraint phrases alone did not stop synthesis: the
+    forbidden word still counted as domain evidence, so a
+    discount episode headlined a task that said without
+    discounts -- the constraint inverted. Resource walls
+    ("no budget/time") and gerund framing ("without
+    forgetting") are not forbidden means and stay out.
+    (Ported from fix/competition-negation-token 3b79c22,
+    which is not merged into main; kept in this module.)"""
+    import re as _re_n
+    low = str(task or "").lower()
+    out = []
+    for m in _re_n.finditer(r"([a-z]+)-free\b", low):
+        if m.group(1) not in _NEG_RESOURCE:
+            out.append(_neg_stem(m.group(1)))
+    toks = _re_n.findall(r"[a-z']+", low)
+    for i, t in enumerate(toks):
+        start = None
+        if t in ("without", "avoid", "avoiding", "no",
+                 "never"):
+            start = i + 1
+        elif t in ("not", "don't", "dont", "stop", "quit") \
+                and i + 1 < len(toks) and toks[i + 1] in (
+                    "use", "using", "offer", "offering",
+                    "give", "giving", "add", "adding"):
+            start = i + 2
+        elif t == "free" and i + 1 < len(toks) \
+                and toks[i + 1] == "of":
+            start = i + 2
+        if start is None:
+            continue
+        # scan past determiners/quantifiers and one gerund
+        # verb ("without offering discounts") to the means
+        # noun; a resource wall or plain verb ends the scan
+        for nxt in toks[start:start + 3]:
+            if nxt in _NEG_SKIP or nxt.endswith("ing"):
+                continue
+            if nxt in _NEG_RESOURCE or nxt in deep_mind.VERBS \
+                    or nxt in deep_mind.ADJ or len(nxt) <= 2:
+                break
+            stem = _neg_stem(nxt)
+            if stem not in out:
+                out.append(stem)
+            break
+    return out
+
+def _positive_mention(text, terms):
+    """True when text uses a forbidden term as material, not
+    when it names it under negation ("without discounts")."""
+    if not terms:
+        return False
+    import re as _re_p
+    toks = _re_p.findall(r"[a-z']+", str(text or "").lower())
+    stems = [_neg_stem(t) for t in toks]
+    for i, s in enumerate(stems):
+        if s not in terms:
+            continue
+        before = toks[max(0, i - 3):i]
+        after = toks[i + 1:i + 4]
+        if any(w in ("without", "no", "not", "never",
+                     "avoid", "avoiding", "free", "stop")
+               for w in before):
+            continue
+        if any(w in ("banned", "forbidden", "free")
+               for w in after):
+            continue
+        return True
+    return False
+
 def _evidence_why(clauses, fact, task_overlap, overlap):
     """Case why from its scored signals, strongest first,
     plus source/strength/endpoint facts that are true of
@@ -4150,6 +4231,18 @@ def think_task_fast(mind, agent, task, gateway=None):
     if _blocked:
         words=[w for w in words if w not in _blocked
                and w+"s" not in _blocked]
+    # forbidden means ("without discounts"): banned from
+    # synthesis/candidates/critic/skeletons/perspectives, or
+    # the constraint inverts and headlines its own opposite
+    _negated=_negated_terms(task)
+    _neg_forms={f for t in _negated for f in (t,t+"s")}
+    if _negated:
+        # the forbidden means is not domain material: leaving
+        # it in `words` put 'discount' in every domain phrase,
+        # skeleton and need vote. The constraint itself is
+        # still parsed from the task text by problem_root.
+        words=[w for w in words if w not in _neg_forms
+               and _neg_stem(w) not in _negated]
     try:
         _built = int(store.get_state("embeddings_episodes", 0)
                      or 0)
@@ -4902,7 +4995,8 @@ def think_task_fast(mind, agent, task, gateway=None):
         multi_seed={w for w, roots in seed_links.items()
                     if len(roots) >= 2},
         exclude=framing | modifiers | set(words)
-        | {w+"s" for w in words}, suppress=suppress)
+        | {w+"s" for w in words} | _neg_forms,
+        suppress=suppress)
     root=deep_mind.problem_root(task,words,associations)
     memories=deep_mind.activated_memories(store,task,words,act,framing=framing)
     evidence=build_evidence(
@@ -4921,16 +5015,69 @@ def think_task_fast(mind, agent, task, gateway=None):
         failures=[]
     # skeletons/headline: uncorroborated book arrows are
     # evidence to label, never structure to emit as thought
+    # tokens that only the forbidden-means episodes carry
+    # ("offers" beside discount) are contaminated material:
+    # a skeleton built on offers->back inverts the wall
+    # without naming it
+    _neg_contaminated=set()
+    if _negated:
+        import re as _re_nc
+        _clean_toks=set(words)
+        for _m in memories:
+            if not _positive_mention(_m.get("gist"),_negated):
+                _clean_toks|=set(_re_nc.findall(
+                    r"[a-z]+",(_m.get("gist") or "").lower()))
+        for _m in memories:
+            if _positive_mention(_m.get("gist"),_negated):
+                _neg_contaminated|=(
+                    set(_re_nc.findall(
+                        r"[a-z]+",(_m.get("gist") or "").lower()))
+                    -_clean_toks-_neg_forms)
+        _neg_contaminated={t for t in _neg_contaminated
+                           if len(t)>3
+                           and t not in deep_mind.VERBS}
     skel_rel_by_word={}
     for r in rels:
+        if r["a"] in _neg_contaminated \
+                or r["b"] in _neg_contaminated:
+            continue
         if r.get("source")=="book" and not r.get("corroborated"):
             continue
         skel_rel_by_word.setdefault(r["a"],[]).append(r)
         skel_rel_by_word.setdefault(r["b"],[]).append(r)
-    skeletons=deep_mind.idea_skeletons(task,words,root,associations,
-                                       memories,skel_rel_by_word,
+    skeletons=deep_mind.idea_skeletons(
+                                       task,words,root,associations,
+                                       [m for m in memories
+                                        if not _positive_mention(
+                                            m.get("gist"),_negated)],
+                                       {k:v for k,v in
+                                        skel_rel_by_word.items()
+                                        if k not in _neg_forms
+                                        and k not in
+                                        _neg_contaminated},
                                        method_bias=steering["method_bias"],
                                        failures=failures,echo=echo)
+    if _negated:
+        skeletons=[s for s in skeletons
+                   if not _positive_mention(
+                       (s.get("core_concept") or "")+" "
+                       +(s.get("mechanism") or "")+" "
+                       +(s.get("first_step") or ""),_negated)
+                   and not any(t in ((s.get("core_concept") or "")
+                                     +" "+(s.get("mechanism")
+                                           or "")).lower().split()
+                               or f"'{t}'" in ((s.get(
+                                   "core_concept") or "")+" "
+                                   +(s.get("mechanism") or "")
+                                   ).lower()
+                               for t in _neg_contaminated)
+                   and not (s.get("method")=="constraint-relax"
+                            and _positive_mention(
+                                s.get("core_concept") or "",
+                                _negated) is False
+                            and any(t in (s.get("core_concept")
+                                          or "").lower()
+                                    for t in _negated))]
     feelings_deep=deep_mind.feelings_deep(mind,root,words,
                                           appraisal,steering)
     warns=deep_mind.warnings(store,task,words,skeletons,root=root)
@@ -4987,7 +5134,9 @@ def think_task_fast(mind, agent, task, gateway=None):
                        r, _focus)
                    and r["a"] in _focus and r["b"] in _focus
                    and (r["a"] in _domain_forms
-                        or r["b"] in _domain_forms)]
+                        or r["b"] in _domain_forms)
+                   and r["a"] not in _neg_forms
+                   and r["b"] not in _neg_forms]
     # Provenance may only name grounded task words and the
     # neighbours actually slated: unknown task tokens and
     # unslated associates in provenance taught feedback to
@@ -5387,6 +5536,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         _seen_c=set()
         for _txt,_score,_kind,_th,_gh in _pool:
             if _txt in _seen_c: continue
+            if _positive_mention(_txt,_negated): continue
             _seen_c.add(_txt)
             candidates.append(whole_clause(_txt,200))
             candidate_ranking.append({
@@ -5400,6 +5550,8 @@ def think_task_fast(mind, agent, task, gateway=None):
     _hypothesis=False
     if not _hard_low:
         _new_idea=(loop.get("critic") if loop else None) or ""
+        if _positive_mention(_new_idea,_negated):
+            _new_idea=""  # critic inverted a stated constraint
         if not _new_idea:
             # proper/coined names are junk, never headline
             # material, however often an episode mentions them
@@ -5426,7 +5578,8 @@ def think_task_fast(mind, agent, task, gateway=None):
             _synth_grounded=_assoc_words | set(_domain_forms)
             _new_idea,_idea_prov=_synthesise_idea(
                 words,root,memories,evidence,headline_rels,
-                skeletons,_synth_grounded,banned=_banned)
+                skeletons,_synth_grounded,
+                banned=_banned|set(_negated))
             # No actionable fact (empty synthesis, or only an
             # uncorroborated book arrow headlining) is not no
             # material: strong grounded associates + task
@@ -5448,6 +5601,8 @@ def think_task_fast(mind, agent, task, gateway=None):
                 _hyp,_hyp_prov=_hypothesis_idea(
                     words,root,associations,
                     _grounded_neighbours,_seed_tail)
+                if _hyp and _positive_mention(_hyp,_negated):
+                    _hyp=""  # hypothesis used a forbidden means
                 if _hyp:
                     _new_idea,_idea_prov=_hyp,_hyp_prov
                     _hypothesis=True
@@ -5522,9 +5677,26 @@ def think_task_fast(mind, agent, task, gateway=None):
            +" "+s.get("first_step","") for s in skeletons
            if s.get("method")!="inversion"])
     try:
+        _persp_evidence={**evidence,
+            "cases":[c for c in evidence.get("cases") or []
+                     if not _positive_mention(
+                         c.get("text"),_negated)],
+            "book_facts":[b for b in
+                          evidence.get("book_facts") or []
+                          if not _positive_mention(
+                              b.get("fact"),_negated)]}
         _persp=deep_mind.perspective_state(
-            store,task,words,root,associations,memories,
-            evidence,skeletons,failures,rels,
+            store,task,words,root,associations,
+            [m for m in memories
+             if not _positive_mention(m.get("gist"),_negated)],
+            _persp_evidence,
+            [s for s in skeletons
+             if not _positive_mention(
+                 (s.get("core_concept") or "")+" "
+                 +(s.get("mechanism") or ""),_negated)],
+            failures,
+            [r for r in rels if r["a"] not in _neg_forms
+             and r["b"] not in _neg_forms],
             addressed_text=_addressed,exclude_person=agent,
             warnings=warns)
     except Exception:
