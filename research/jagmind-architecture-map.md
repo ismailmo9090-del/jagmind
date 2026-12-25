@@ -79,3 +79,11 @@ sense and translates. No LLM calls in the thinking loop.
   (planets → earth → gravity live; inferred planet-has-gravity when taught).
 - Still open: belief versioning table, question-form/causal share, novelty
   decay, ask confidence field on all paths, steering effect size.
+
+## Template purge (2026-12-25)
+
+All emitted wording now composes from evidence/state atoms; fixed frames,
+canned tails and phrase lists were removed across thought, task, feelings,
+ask, story and sense surfaces. Per-surface frame share <= 0.0198, canned
+phrases zero, same-chain different-evidence 10/10 distinct skeletons,
+different tasks 24/24. Detail: template-purge.md.

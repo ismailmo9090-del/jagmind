@@ -38,3 +38,6 @@ folder with a PDF does not count as done.
   tirelessness), not imitation of human limits or claims of sentience.
 - No template-based thinking: fixed sentence frames with swapped nouns are a
   failure mode, in research conclusions and in the mind itself.
+- [template-purge.md](template-purge.md) — strict no-template rule, frames
+  found and removed per surface, evidence-atom composition, acceptance gate
+  numbers, honest residue. PDF: `JagMind-Template-Purge.pdf`.
