@@ -2108,7 +2108,7 @@ def idea_skeletons(task, words, root, associations, memories,
         # not narrate a return loop nobody has evidence for.
         if src_a == src_b == "field-prior":
             rec_mech = _clip(
-                f"Weak priors only for '{a['word']}' and "
+                f"weak priors only for '{a['word']}' and "
                 f"'{b['word']}' (no lived structure held): try "
                 f"{la} beside {lb} as prompts on "
                 f"{_domain_phrase(words, root)} for {who}, "
