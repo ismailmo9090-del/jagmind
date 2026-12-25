@@ -63,10 +63,14 @@ def build_evidence(store, task, words, root, associations, rels,
                 from meaning import (FIELD_LEXICON as _FLX,
                                      sense_mismatch as _smx)
                 _tf = {_FLX[w] for w in words if w in _FLX}
+                _fact_toks = set(f.get("words") or []) | set(
+                    __import__("re").findall(
+                        r"[a-z]+",
+                        str(f.get("text") or "").lower()))
                 if _tf and any(
                         w not in words and w in _FLX
                         and _smx(_FLX[w], _tf)
-                        for w in (f.get("words") or [])):
+                        for w in _fact_toks):
                     continue
             except Exception:
                 pass
