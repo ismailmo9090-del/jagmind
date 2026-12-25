@@ -85,8 +85,16 @@ def build_evidence(store, task, words, root, associations, rels):
              "created-by", "desires", "goal"}
     book = []
     seen = set()
+    task_words = set(words) | {w + "s" for w in words} \
+        | {w.rstrip("s") for w in words}
     for r in rels or []:
         if r.get("rel") not in _MECH:
+            continue
+        # evidence must touch the task itself: associate-to-
+        # associate book arrows (ring --cause--> sound on a
+        # planets question, via circle->ring) are noise dressed
+        # as evidence and made weak retrieval look "done"
+        if r["a"] not in task_words and r["b"] not in task_words:
             continue
         key = (r["a"], r["rel"], r["b"])
         if key in seen:

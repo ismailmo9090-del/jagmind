@@ -384,30 +384,30 @@ def agent_ask(body: AskIn):
     """Answer FROM the question: seeded by its words, evidence
     cited, honest low_confidence when the mind lacks knowledge.
     Never a recent sentence-stack unrelated to the question."""
+    # scoped to THIS question first, before think_task observes
+    # it as an episode (else the question becomes its own evidence)
+    scoped = mind.ask_question(body.question)
     result = think_task_fast(mind, body.agent, body.question,
                              gateway)
     inner = result.get("inner_state") or {}
     ev = inner.get("evidence") or {}
     facts = ([c["text"] for c in ev.get("cases") or []]
              + [b["fact"] for b in ev.get("book_facts") or []])
-    if result.get("status") == "low_confidence" or not facts:
-        answer = ("I do not hold enough grounded knowledge to "
-                  "answer that yet. "
-                  + (result.get("low_confidence_reason")
-                     or "Teach me the relevant facts, or answer "
-                        "from your own knowledge and report back "
-                        "so I learn it."))
-        status = "low_confidence"
-    else:
-        answer = ("What my memory holds: "
-                  + "; ".join(facts[:4])
-                  + ". Build the answer on this evidence with "
-                    "the loop in language_sense_task.")
-        status = "done"
+    answer = scoped["mind_says"]
+    status = scoped["status"]
+    if status == "done" and facts:
+        answer += (" What my memory holds: "
+                   + "; ".join(facts[:3])
+                   + ". Build the answer on this evidence with "
+                     "the loop in language_sense_task.")
     gateway.log(body.agent, "ask", "agent->mind->agent",
                 question=body.question, answer=answer,
                 meta={"status": status})
     return {"mind_says": answer, "status": status,
+            "chain": scoped["chain"], "focus": scoped["focus"],
+            "connection": scoped["connection"],
+            "coherence": scoped["coherence"],
+            "evidence_text": scoped["evidence"],
             "evidence": ev,
             "associations": result.get("activated"),
             "problem_root": inner.get("problem_root"),
