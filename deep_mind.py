@@ -960,6 +960,452 @@ def warnings(store, task, words, skeletons):
                        "before scaling")
     return out[:4]
 
+# ---- multi-perspective simulation + counter-evidence/bias guards ----
+# One viewpoint (the asker's) is how a plan reads convincing while
+# the payer cannot afford it, the beneficiary refuses it, or a
+# remembered failure already killed it. Simulate the seats this
+# task's own material names -- beneficiary, operator/payer, a
+# sceptic built from inversion/failure material, and a known
+# person only when their lived episodes actually lit -- each
+# grounded in evidence words from the task/memories/arrows, never
+# in a fixed frame with nouns swapped: the wording follows the
+# evidence type that exists (quoted clause, desire arrow, stated
+# wall, or an honest "nothing lit"). Counter-evidence and bias
+# flags sit beside the perspectives so the calling agent must
+# weigh what argues against its idea, not only what supports it.
+_NEG_WORDS = set(
+    "lost lose loses failed failure fail fear feared scared afraid "
+    "waste wasted empty waiting wait debt broke pain hurt harm "
+    "damage delay dropout boredom lonely loneliness stress "
+    "confusion refused refuse rejected ignored stale spoiled "
+    "leak leaks broken stuck blocked difficult expensive costly "
+    "rose rising fewer less never stopped quit".split())
+_PAYER_WORDS = set(
+    "pay pays paid price prices cost costs rent budget fee fees "
+    "salary wage wages money earn income spend spending cheap "
+    "expensive afford time effort daily".split())
+_OPERATOR_WORDS = (
+    "shopkeeper owner teacher parent parents manager seller vendor "
+    "doctor nurse driver librarian baker cashier worker workers "
+    "staff team farmer farmers").split()
+_PERSPECTIVE_STOP = set(
+    "the a an and or but when with without for from into that this "
+    "then than more most very much many few how what why who can "
+    "could should would will are was were has have had not "
+    "want wants opposite blocked-by desires causes-desire".split())
+
+def _p_toks(text):
+    return [t for t in re.findall(r"[a-z]+(?:-[a-z]+)*",
+                                  str(text or "").lower())
+            if len(t) > 2 and t not in _PERSPECTIVE_STOP]
+
+def _p_evidence(text, pool, prefer=(), limit=4):
+    """Evidence words for one claim: tokens of its own evidence
+    text that are in the grounded pool, preferred (domain /
+    negative / payer) words first, appearance order kept."""
+    toks = []
+    for t in _p_toks(text):
+        if t in pool and t not in toks:
+            toks.append(t)
+    ranked = sorted(toks, key=lambda t: (
+        0 if t in prefer else 1, toks.index(t)))
+    return ranked[:limit]
+
+def _p_merge(*word_lists, limit=4):
+    out = []
+    for lst in word_lists:
+        for w in lst:
+            if w not in out:
+                out.append(w)
+    return out[:limit]
+
+def perspective_state(store, task, words, root, associations,
+                      memories, evidence, skeletons, failures,
+                      rels, addressed_text="", exclude_person="",
+                      warnings=()):
+    """Perspectives + counter-evidence + bias flags for one task.
+
+    Returns {"perspectives", "counter_evidence", "bias_flags",
+    "sceptic_warning"}; sceptic_warning is internal -- the caller
+    surfaces it in warnings and does not publish the key. Every
+    evidence_words entry comes from the pool this task actually
+    lit (task words, associates, memory/case/arrow/failure
+    tokens), so a perspective can be audited back to material."""
+    words = list(words or [])
+    domain = _domain_words(words, root, limit=6)
+    assoc = [a["word"] for a in associations or []]
+    who = _beneficiary(words)
+    need = (root or {}).get("real_need_underneath") or "uncertain"
+    constraint = constraint_label(root or {})
+    stated = not (root or {}).get("constraints_inferred")
+    cases = (evidence or {}).get("cases") or []
+    book = (evidence or {}).get("book_facts") or []
+    inv = next((s for s in skeletons or []
+                if s.get("method") == "inversion"), None)
+    causes = (inv or {}).get("failure_causes") or []
+    # grounded pool: everything this task lit, nothing invented
+    pool = set(words) | set(assoc) | set(domain)
+    pool |= {w + "s" for w in list(pool)}
+    for text in ([m.get("gist", "") for m in memories or []]
+                 + [c.get("text", "") for c in cases]
+                 + [b.get("fact", "") for b in book]
+                 + [f.get("thought", "") for f in failures or []]
+                 + [c.get("label", "") + " " + c.get("evidence", "")
+                    for c in causes]
+                 + [constraint, who]):
+        pool |= set(_p_toks(text))
+    for r in rels or []:  # arrow endpoints touching lit material
+        if r.get("a") in pool or r.get("b") in pool:
+            pool |= {r.get("a"), r.get("b")} - {None}
+    # clauses the seats argue from, split by valence
+    clauses = []
+    for m in memories or []:
+        if m.get("source") not in REQUEST_SOURCES:
+            clauses.append(m.get("gist", ""))
+    for c in cases:
+        text = c.get("text", "")
+        if "(from:" in text:  # quote the episode, not the arrow
+            text = text.split("(from:", 1)[1].rstrip(") ")
+        if text and text not in clauses:
+            clauses.append(text)
+    _protective = {"prevents", "prevent", "reduces", "reduce",
+                   "protects", "protect", "stops", "avoid",
+                   "avoids"}
+    _hard_neg = {"lost", "failed", "fail", "fear", "scared",
+                 "empty", "waiting", "debt", "broke", "pain",
+                 "hurt", "damage", "refused", "rejected",
+                 "ignored", "stale", "broken", "stuck",
+                 "blocked", "quit", "stopped"}
+    # "practice prevents boredom" is protective evidence, not a
+    # contradiction: a negated bad outcome argues FOR the plan
+    negative = [c for c in clauses
+                if _hard_neg & set(_p_toks(c))
+                or (_NEG_WORDS & set(_p_toks(c))
+                    and not _protective & set(_p_toks(c)))]
+    positive = [c for c in clauses if c not in negative]
+    # the want clause is the one naming return/progress/welcome,
+    # not merely the first non-negative memory that lit
+    _want_words = {"return", "returns", "progress", "welcome",
+                   "trust", "grow", "grows", "visible", "like",
+                   "love", "care", "safe", "calm", "success",
+                   "repeat", "regulars"}
+    positive.sort(key=lambda c: -len(
+        _want_words & set(_p_toks(c))))
+    # a payer clause about prices rising is a fear, not a want:
+    # only positive payer material names what the seat wants
+    payer_clauses = [c for c in positive
+                     if _PAYER_WORDS & set(_p_toks(c))]
+    desire = next((r for r in rels or []
+                   if r.get("rel") in ("desires", "goal",
+                                       "causes-desire")
+                   and (r.get("a") in pool or r.get("b") in pool)
+                   and is_concept(r.get("a", ""))
+                   and is_concept(r.get("b", ""))), None)
+
+    # ---- counter-evidence: what argues against the easy idea ----
+    counter, seen_counter = [], set()
+    def add_counter(kind, text, source):
+        text = _clip(str(text or ""), 85)
+        key = text.lower()
+        if not text or key in seen_counter or len(counter) >= 3:
+            return
+        seen_counter.add(key)
+        counter.append({
+            "kind": kind, "text": text, "source": source,
+            "evidence_words": _p_evidence(
+                text, pool, prefer=set(domain) | _NEG_WORDS)})
+    for f in failures or []:
+        add_counter("failure-memory", f.get("thought", ""),
+                    "failure-memory")
+    focus = set(words) | set(assoc) | set(domain)
+    focus |= {w + "s" for w in list(focus)}
+    for r in rels or []:
+        a, rel, b = r.get("a"), r.get("rel"), r.get("b")
+        if not (is_concept(a or "") and is_concept(b or "")):
+            continue
+        if a not in focus and b not in focus:
+            continue
+        if rel in ("opposite", "blocked-by") or (
+                rel == "cause" and b in BAD_OUTCOMES):
+            add_counter(f"{rel}-relation",
+                        f"{a} --{rel}--> {b}", rel_source(r))
+    for clause in negative:
+        if set(_p_toks(clause)) & focus:
+            add_counter("contradicting-memory", clause, "memory")
+    # Inversion evidence counts only when the arrow itself argues
+    # against: a tail cause citing "welcome --cause--> customers"
+    # is supporting structure, and labelling it counter-evidence
+    # would teach the agent to distrust its best arrow.
+    for c in causes:
+        ev = c.get("evidence") or ""
+        m = re.match(r"(.+?) --(.+?)--> (.+)", ev)
+        if c.get("source") in ("relation", "request-relation",
+                               "book-relation") and m and (
+                m.group(2) in ("opposite", "blocked-by") or (
+                    m.group(2) == "cause"
+                    and m.group(3) in BAD_OUTCOMES)):
+            add_counter("inversion-cause", ev, c["source"])
+
+    # ---- beneficiary seat ----
+    if desire:
+        b_wants = (f"'{desire['a']}' --{desire['rel']}--> "
+                   f"'{desire['b']}': '{desire['b']}' is the pull "
+                   f"to design for")
+        b_src = f"{desire['a']} {desire['b']}"
+    elif positive:
+        b_wants = _clip(positive[0], 95)
+        b_src = positive[0]
+    elif need != "uncertain":
+        b_wants = (f"{need} underneath "
+                   f"{_domain_phrase(words, root)}; no lived "
+                   f"want named beside it yet")
+        b_src = " ".join(domain)
+    else:
+        b_wants = (f"nothing lived says what {who} want from "
+                   f"{_domain_phrase(words, root)} yet; ask "
+                   f"before assuming")
+        b_src = " ".join(domain)
+    if negative:
+        b_fears = _clip(negative[0], 95)
+        b_objection = (f"that pattern again -- "
+                       f"{_clip(negative[0], 55)} -- and {who} "
+                       f"walk away")
+        b_neg_src = negative[0]
+    elif stated:
+        b_fears = (f"'{constraint}' turning into price or "
+                   f"waiting for {who}")
+        b_objection = (f"if '{constraint}' is paid by {who} in "
+                       f"price or waiting, the gain is theirs "
+                       f"to refuse")
+        b_neg_src = constraint + " " + " ".join(domain)
+    else:
+        b_fears = (f"no fear material lit for {who}; the "
+                   f"refusal reason is still unknown")
+        b_objection = (f"untested with {who}: first refusal "
+                       f"teaches more than another guess")
+        b_neg_src = " ".join(domain)
+    perspectives = [{
+        "role": f"beneficiary: {who}",
+        "wants": _clip(b_wants, 85), "fears": _clip(b_fears, 85),
+        "evidence_words": _p_merge(
+            _p_evidence(b_src, pool, prefer=set(assoc), limit=2),
+            _p_evidence(b_neg_src, pool,
+                        prefer=_NEG_WORDS, limit=2))
+            or domain[:3],
+        "objection": _clip(b_objection, 115)}]
+
+    # ---- operator / payer seat ----
+    operator = next((w for w in words + assoc
+                     if w in _OPERATOR_WORDS
+                     and w.rstrip("s") != who.rstrip("s")), None)
+    if operator is None:
+        mem_toks = [t for c in clauses for t in _p_toks(c)]
+        operator = next((w for w in mem_toks
+                         if w in _OPERATOR_WORDS
+                         and w.rstrip("s") != who.rstrip("s")),
+                        None)
+    wall = next((c for c in causes
+                 if constraint.split()[0] in c.get("label", "")
+                 or "owning past" in c.get("label", "")
+                 or "one bet" in c.get("label", "")), None)
+    if payer_clauses:
+        o_wants = _clip(payer_clauses[0], 95)
+        o_src = payer_clauses[0]
+    elif stated:
+        o_wants = (f"'{constraint}' held while "
+                   + ", ".join(f"'{w}'" for w in domain[:2])
+                   + f" still reaches {who}")
+        o_src = constraint + " " + " ".join(domain)
+    else:
+        o_wants = (f"no wall stated; whoever runs "
+                   f"{_domain_phrase(words, root)} pays in "
+                   f"time before money")
+        o_src = " ".join(domain)
+    if wall:
+        o_fears = _clip(wall.get("cause", ""), 95)
+        o_objection = (f'who carries "{wall["label"]}"? ' 
+                       f"{_clip(wall.get('removal', ''), 45)} "
+                       f"-- or it is not paid for")
+        o_neg_src = wall.get("label", "") + " " + constraint
+    elif stated:
+        o_fears = (f"cost creeping past '{constraint}' after "
+                   f"the first version works")
+        o_objection = (f"name what stops at '{constraint}': "
+                       f"an uncapped version is a different "
+                       f"plan")
+        o_neg_src = constraint + " " + " ".join(domain)
+    else:
+        o_fears = ("an unstated wall surfacing after "
+                   "commitment, priced in effort")
+        o_objection = ("state the wall first: budget, time or "
+                       "effort -- silence is not free")
+        o_neg_src = " ".join(domain)
+    perspectives.append({
+        "role": ("operator/payer: " + operator if operator
+                 else "operator/payer"),
+        "wants": _clip(o_wants, 85), "fears": _clip(o_fears, 85),
+        "evidence_words": _p_merge(
+            _p_evidence(o_src, pool,
+                        prefer=_PAYER_WORDS | set(domain), limit=2),
+            _p_evidence(o_neg_src, pool,
+                        prefer=_PAYER_WORDS | set(assoc), limit=2))
+            or domain[:3],
+        "objection": _clip(o_objection, 115)})
+
+    # ---- sceptic seat: inversion / failure material, labelled ----
+    earned = [c for c in causes
+              if c.get("source") != "structural-prior"]
+    worst = (earned or causes or [None])[0]
+    if failures:
+        thought = _clip(failures[0].get("thought", ""), 85)
+        s_objection = (f"already failed once: \"{thought}\" "
+                       f"-- name what is different this time")
+        s_fears = thought
+        s_src = failures[0].get("thought", "")
+    elif worst and earned:
+        s_objection = (f"'{worst['label']}'"
+                       + (f" ({worst['evidence']})"
+                          if worst.get("evidence") else "")
+                       + f": {_clip(worst.get('cause', ''), 70)}")
+        s_fears = _clip(worst.get("cause", ""), 95)
+        s_src = worst.get("label", "") + " " + \
+            worst.get("evidence", "")
+    elif worst:
+        s_objection = (f"no failure memory yet; "
+                       f"'{worst['label']}' is a weak guess -- "
+                       f"check it before scaling")
+        s_fears = _clip(worst.get("cause", ""), 95)
+        s_src = worst.get("label", "")
+    else:
+        s_objection = (f"no failure material lit beside "
+                       f"{_domain_phrase(words, root)}; the "
+                       f"first check is still owed")
+        s_fears = "an unnamed failure mode, found late"
+        s_src = " ".join(domain)
+    s_wants = (_clip(worst.get("removal", ""), 95) if worst
+               and worst.get("removal") else
+               f"one small check on "
+               f"{_domain_phrase(words, root)} before belief")
+    s_evidence = _p_evidence(s_src, pool,
+                             prefer=_NEG_WORDS | set(domain)) \
+        or domain[:3]
+    perspectives.append({
+        "role": "sceptic", "wants": _clip(s_wants, 85),
+        "fears": _clip(s_fears, 85),
+        "evidence_words": s_evidence,
+        "objection": _clip(s_objection, 130)})
+    # Addressed only if the plan material (headline/candidates/
+    # non-inversion skeletons, passed in) names a distinctive
+    # objection word -- domain words appear in every plan and
+    # would mark every objection answered by mere topic contact.
+    distinctive = [w for w in s_evidence
+                   if w not in focus and w not in who.split()]
+    if not distinctive:
+        distinctive = [t for t in _p_toks(s_src)
+                       if t in pool and t not in focus][:3]
+    addressed = any(re.search(r"\b" + re.escape(w) + r"s?\b",
+                              str(addressed_text or "").lower())
+                    for w in distinctive)
+    # Already surfaced counts: the no-failure-memory warning
+    # quotes the same weak-guess label, and repeating it as a
+    # second warning is payload, not a stronger guard. A lived
+    # failure quoted as past memory is not the objection itself
+    # ("name what is different"), so that one still surfaces.
+    surfaced = bool(worst) and not earned and any(
+        worst.get("label", "") in str(w) for w in warnings or ())
+    sceptic_warning = (None if addressed or surfaced else
+                       "sceptic objection unaddressed: "
+                       + _clip(s_objection, 125))
+
+    # ---- known person seat, only when their episodes lit ----
+    try:
+        people = store.people_list(limit=8) \
+            if store is not None else []
+    except Exception:
+        people = []
+    task_toks = set(_p_toks(task))
+    best_person = None
+    for person in people:
+        name = str(person.get("name") or "").strip()
+        if not name or name.lower() in ("agent", "bench"):
+            continue
+        named = name.lower() in task_toks
+        if exclude_person and name.lower() == \
+                str(exclude_person).lower() and not named:
+            continue  # the calling agent is not a simulated seat
+        try:
+            episodes = store.person_episodes(name, limit=5)
+        except Exception:
+            episodes = []
+        for ep in episodes:
+            ep_words = set(ep.get("words") or []) | \
+                set(_p_toks(ep.get("text", "")))
+            overlap = ep_words & focus
+            if named or len(overlap) >= 2:
+                score = len(overlap) + (3 if named else 0)
+                if best_person is None or score > best_person[0]:
+                    best_person = (score, name, ep.get("text", ""))
+    if best_person:
+        _, name, ep_text = best_person
+        pool |= set(_p_toks(ep_text)) | {name.lower()}
+        ep_neg = _NEG_WORDS & set(_p_toks(ep_text))
+        p_fears = (_clip(ep_text, 95) if ep_neg else
+                   f"nothing feared in {name}'s episode; "
+                   f"'{constraint}' is the wall {name} would "
+                   f"feel first")
+        p_objection = (
+            f"{name} lived \"{_clip(ep_text, 50)}\" -- a plan "
+            f"that breaks that pattern loses {name} first")
+        perspectives.append({
+            "role": f"known person: {name}",
+            "wants": _clip(ep_text, 85),
+            "fears": _clip(p_fears, 85),
+            "evidence_words": _p_evidence(
+                ep_text, pool,
+                prefer=set(domain) | _NEG_WORDS | _PAYER_WORDS)
+                or domain[:3],
+            "objection": _clip(p_objection, 130)})
+
+    # ---- bias guards: named only on a real signal ----
+    flags = []
+    def add_flag(flag, detail, src):
+        flags.append({"flag": flag, "detail": _clip(detail, 110),
+                      "evidence_words": _p_evidence(
+                          src, pool, prefer=set(domain)) or
+                      domain[:3]})
+    support = len(cases) + len(positive)
+    if support and not counter:
+        add_flag("one_sided_evidence",
+                 f"{support} supporting case(s)/memories and no "
+                 f"counter-evidence lit beside "
+                 f"{_domain_phrase(words, root)}; seek a "
+                 f"disconfirming case before scaling",
+                 " ".join(domain))
+    if failures and support >= 2 and len(counter) == 1:
+        add_flag("single_failure_availability",
+                 f"one failure memory (\"{_clip(failures[0].get('thought', ''), 55)}\") "
+                 f"against {support} supporting items; check "
+                 f"the base rate, not only the vivid case",
+                 failures[0].get("thought", ""))
+    if not stated:
+        add_flag("unstated_constraint",
+                 f"no wall stated for "
+                 f"{_domain_phrase(words, root)}; the plan may "
+                 f"price in optimism about budget, time or "
+                 f"effort", " ".join(domain))
+    lived_mem = [m for m in memories or []
+                 if m.get("source") not in REQUEST_SOURCES]
+    if len(book) >= 2 and not cases and not lived_mem:
+        add_flag("book_only_evidence",
+                 f"{len(book)} book arrows and no lived case "
+                 f"beside {_domain_phrase(words, root)}; "
+                 f"treat the mechanism as untested here",
+                 " ".join(b.get("fact", "") for b in book[:2]))
+    return {"perspectives": perspectives,
+            "counter_evidence": counter,
+            "bias_flags": flags,
+            "sceptic_warning": sceptic_warning}
+
 # Weak prior only: used, and labelled as a prior, when an associate
 # has no lived relation/memory structure of its own to transfer.
 # Presenting this hand-written sentence as "the borrowed structure"
