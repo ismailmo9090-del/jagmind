@@ -55,6 +55,21 @@ def build_evidence(store, task, words, root, associations, rels,
                     sorted(shared_m)))
             if set(f.get("words") or []) & set(suppress):
                 continue  # wrong-sense material is not evidence
+            # a fact whose own words belong to a mismatched
+            # sense field (attacks in a channel-growth task)
+            # must not headline just because it shares a task
+            # word: sense selection applies to facts too
+            try:
+                from meaning import (FIELD_LEXICON as _FLX,
+                                     sense_mismatch as _smx)
+                _tf = {_FLX[w] for w in words if w in _FLX}
+                if _tf and any(
+                        w not in words and w in _FLX
+                        and _smx(_FLX[w], _tf)
+                        for w in (f.get("words") or [])):
+                    continue
+            except Exception:
+                pass
             overlap = word_set & set(f.get("words") or [])
             task_overlap = set(words) & set(f.get("words") or [])
             score += 0.15 * len(overlap)
@@ -1791,8 +1806,17 @@ def ask_question(mind, question):
                     f"-- that link is what joins {focus} to "
                     f"{neighbour}.")
         else:
-            says = (f"{_txt.capitalize()} -- {focus} and "
-                    f"{neighbour} meet there.")
+            # a bare edge is contact, not explanation: say what
+            # the link is and what it does not prove, naming the
+            # chain the question actually lit
+            _rest = [w for w in chain
+                     if w not in (focus, neighbour)]
+            says = (f"Memory links {focus} to {neighbour}"
+                    + (f", with {', '.join(_rest)} also lit by "
+                       "the question" if _rest else "")
+                    + f"; that link is contact between "
+                      f"{focus} and {neighbour}, not yet a "
+                      "reason either behaves as it does.")
         reason = None
     else:
         reason = (f"low_confidence: no lived memory of focus "
