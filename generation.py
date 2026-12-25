@@ -850,7 +850,7 @@ class Generator:
                 nbs = coherent
             nbs.sort(key=lambda n: -(
                 n.get("weight", 0)
-                + 0.8 * self._lived_common(n["name"])
+                + 0.55 * self._lived_common(n["name"])
                 - 0.35 * self._fatigue(n["name"])))
             cur = self.rng.choice(nbs[:4])["name"]
             chain.append(cur)
@@ -888,8 +888,8 @@ class Generator:
                 and not self._is_name_word(r["name"])]
         rows = list(dict.fromkeys(rows))
         rows.sort(key=lambda w: -(
-            self._lived_common(w) - 1.1 * self._fatigue(w)
-            + self.rng.uniform(0, 0.6)))
+            self._lived_common(w) - 1.6 * self._fatigue(w)
+            + self.rng.uniform(0, 1.0)))
         return rows[:limit]
 
     def _episodes(self, broadcast):
@@ -1373,7 +1373,7 @@ class Generator:
         score = round(max(0, min(1, .36 * coh + .22 * ground
                                  + .16 * novelty + .14 * value
                                  + .12 * bmatch + bias
-                                 + .06 * material
+                                 + .04 * material
                                  - .25 * max(0.0, 0.5 - fcoh)
                                  - repeat_penalty - form_penalty
                                  - name_penalty)), 3)

@@ -351,7 +351,7 @@ class Mind:
             skel_hit=sum(1 for m in self._recent_meta[-40:]
                          if (m.get("skel")
                              or _skeleton_of(m["text"]))==_mine)
-            return sim+0.16*fatigue+0.25*skel_hit
+            return sim+0.25*fatigue+0.6*skel_hit
         combos=[(name,q,op) for name,q in options
                 for op in openings]
         name,q,opening=min(combos,key=score)
