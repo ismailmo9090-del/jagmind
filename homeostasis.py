@@ -64,6 +64,37 @@ class Homeostasis:
             gain=amount*max(0.0,1-self.v[need])
             self.v[need]=max(0,min(1,self.v[need]+gain))
             self.served[need]+=1
+    def play_pressure(self):
+        """How strongly play/seek deficits jointly press for
+        low-stakes exploration (not for an emitted thought)."""
+        d=self.deficits()
+        return round(min(1.0,d.get("play",0)*2.2
+                         +d.get("seek",0)*1.1),4)
+    def exploration_reward(self,novel_share,uncertainty=0.5):
+        """Intrinsic reward for play: novelty actually met,
+        scaled by how unresolved the material was. No external
+        payoff and no emit is required -- the reward is the
+        information met (Loewenstein's gap closing, Ryan &
+        Deci's intrinsic motivation). A walk over already-known
+        nodes earns ~nothing, so reward cannot be farmed by
+        revisiting the familiar. Returns before/after so the
+        effect is auditable, never a bare claim."""
+        novel=max(0.0,min(1.0,float(novel_share or 0)))
+        unc=max(0.0,min(1.0,float(uncertainty or 0)))
+        intrinsic=round(novel*(0.45+0.55*unc),4)
+        before={k:round(self.v[k],4)
+                for k in ("play","seek","calm")}
+        self.adjust(play=0.16*intrinsic,calm=0.03*intrinsic)
+        # seek is deliberately NOT paid here: a discovery
+        # opens a gap (mind._open_question lowers seek), and
+        # closing that gap is what later restores it.
+        after={k:round(self.v[k],4)
+               for k in ("play","seek","calm")}
+        return {"intrinsic_reward":intrinsic,
+                "novel_share":round(novel,4),
+                "uncertainty":round(unc,4),
+                "before":before,"after":after,
+                "play_pressure":self.play_pressure()}
     def state(self):
         v=self.v
         # emotions is ONE scale: the pressure of each need's

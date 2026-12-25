@@ -776,6 +776,265 @@ def predicted_form(cand, need=None):
     return FORM_BY_METHOD.get(method, "question")
 
 
+
+# ---- narrative identity: life story from lived episodes ----
+# McAdams & McLean (2013): narrative identity is the internalised,
+# evolving life story integrating reconstructed past and imagined
+# future. Habermas & Bluck (2000): global coherence is temporal,
+# biographical, causal and thematic. Here nothing is narrated
+# that was not lived: chapters are sequential clusters of stored
+# episodes, turning points are scored from measured change
+# (lexical surprise against prior episodes + recorded need-
+# emotion change + source/person change), identity claims exist
+# only where episode provenance supports them, and every story
+# line is a verbatim episode text. No chapter heading, claim or
+# line is a fixed frame with nouns swapped in: headings are the
+# cluster's own recurring words, claims are counts over named
+# episode ids, contradictions name both sides' episodes.
+_LIFE_NEG={"not","never","no","cannot","cant","wont","without",
+           "fails","failed","stopped","refused"}
+_LIFE_OPPOSED=[("curiosity","caution"),("playfulness","caution"),
+               ("playfulness","sadness"),
+               ("playfulness","frustration"),
+               ("curiosity","sadness"),("loneliness","playfulness")]
+
+def _life_words(ep):
+    ws=ep.get("words") or re.findall(
+        r"[a-z][a-z-]*",str(ep.get("text") or "").lower())
+    return [w for w in dict.fromkeys(
+        str(w).lower() for w in ws)
+        if len(w)>2 and w not in _STOP]
+
+def compose_life_story(episodes,max_chapters=8):
+    """Compose chapters/claims/contradictions ONLY from the
+    episodes given (chronological or not; sorted here by
+    ts/id). Request/ask episodes are the asker's words, not
+    this mind's life, and are excluded with the count named."""
+    eps=[]; excluded=0
+    for e in episodes or []:
+        if not isinstance(e,dict) or not str(
+                e.get("text") or "").strip():
+            continue
+        if e.get("source") in ("agent-task","agent-ask"):
+            excluded+=1; continue
+        eps.append(e)
+    eps.sort(key=lambda e:(float(e.get("ts") or 0),
+                           int(e.get("id") or 0)))
+    if not eps:
+        return {"status":"low_confidence","episodes":0,
+                "excluded_request_episodes":excluded,
+                "chapters":[],"identity_claims":[],
+                "contradictions":[],"turning_points":[],
+                "story_lines":[],
+                "reason":"no lived episodes to narrate from"}
+    wordsets=[set(_life_words(e)) for e in eps]
+    # turning-point score per episode, from measured change
+    turns=[]
+    for i,e in enumerate(eps):
+        if i==0:
+            turns.append({"episode_id":e.get("id"),"score":0.0,
+                          "components":{}}); continue
+        prior=wordsets[max(0,i-12):i]
+        jac=max((len(wordsets[i]&p)/max(1,len(wordsets[i]|p))
+                 for p in prior),default=0.0)
+        surprise=1.0-jac
+        emo=1.0 if (e.get("emotion") and eps[i-1].get("emotion")
+                    and e["emotion"]!=eps[i-1]["emotion"]) else 0.0
+        src=1.0 if e.get("source")!=eps[i-1].get("source") else 0.0
+        per=1.0 if (e.get("person") or None)!=(
+            eps[i-1].get("person") or None) else 0.0
+        score=round(.55*surprise+.25*emo+.10*src+.10*per,4)
+        turns.append({"episode_id":e.get("id"),"score":score,
+                      "components":{
+                          "lexical_surprise":round(surprise,4),
+                          "need_emotion_change":emo,
+                          "from_emotion":eps[i-1].get("emotion"),
+                          "to_emotion":e.get("emotion"),
+                          "source_change":src,
+                          "person_change":per}})
+    # sequential clustering: a chapter breaks where measured
+    # change is high, or where the episode shares almost no
+    # vocabulary with the running chapter and change is real.
+    clusters=[[0]]
+    for i in range(1,len(eps)):
+        cur=clusters[-1]
+        theme=set()
+        for j in cur: theme|=wordsets[j]
+        overlap=(len(wordsets[i]&theme)
+                 /max(1,len(wordsets[i]))) if wordsets[i] else 0
+        if len(cur)>=2 and (turns[i]["score"]>=0.62 or
+                            (len(cur)>=3 and overlap<0.08
+                             and turns[i]["score"]>=0.45)):
+            clusters.append([i])
+        else:
+            cur.append(i)
+    while len(clusters)>max(1,int(max_chapters)):
+        k=min(range(len(clusters)-1),
+              key=lambda x:len(clusters[x])+len(clusters[x+1]))
+        clusters[k:k+2]=[clusters[k]+clusters[k+1]]
+    chapters=[]; chapter_of={}
+    for ci,idxs in enumerate(clusters):
+        for j in idxs: chapter_of[j]=ci
+        counts={}
+        for j in idxs:
+            for w in wordsets[j]: counts[w]=counts.get(w,0)+1
+        theme=[w for w,_ in sorted(
+            counts.items(),key=lambda kv:(-kv[1],kv[0]))
+            if counts[w]>=2][:5] or [w for w,_ in sorted(
+            counts.items(),key=lambda kv:(-kv[1],kv[0]))][:3]
+        best=max(idxs,key=lambda j:turns[j]["score"])
+        chapters.append({
+            "index":ci,
+            "heading":" · ".join(theme),
+            "theme_words":theme,
+            "episode_ids":[eps[j].get("id") for j in idxs],
+            "episodes":[{"id":eps[j].get("id"),
+                         "text":eps[j].get("text"),
+                         "source":eps[j].get("source"),
+                         "person":eps[j].get("person"),
+                         "emotion":eps[j].get("emotion"),
+                         "ts":eps[j].get("ts")} for j in idxs],
+            "sources":sorted({str(eps[j].get("source"))
+                              for j in idxs
+                              if eps[j].get("source")}),
+            "people":sorted({str(eps[j].get("person"))
+                             for j in idxs
+                             if eps[j].get("person")}),
+            "emotions":{e:sum(1 for j in idxs
+                              if eps[j].get("emotion")==e)
+                        for e in sorted({eps[j].get("emotion")
+                                         for j in idxs
+                                         if eps[j].get("emotion")})},
+            "turning_point":(turns[best]
+                             if turns[best]["score"]>=0.62
+                             else None)})
+    # identity claims: recurrence with provenance, or nothing.
+    # A word/person/emotion must recur across episodes (and, for
+    # a theme word, across chapters or sources) before it may
+    # be called part of who this mind has been.
+    claims=[]
+    word_eps={}
+    for j,ws in enumerate(wordsets):
+        for w in ws: word_eps.setdefault(w,[]).append(j)
+    for w,js in sorted(word_eps.items(),
+                       key=lambda kv:(-len(kv[1]),kv[0])):
+        chs={chapter_of[j] for j in js}
+        srcs={eps[j].get("source") for j in js}
+        if len(js)>=3 and (len(chs)>=2 or len(srcs)>=2):
+            ids=[eps[j].get("id") for j in js]
+            claims.append({
+                "kind":"recurring_theme","subject":w,
+                "episode_ids":ids,"episodes":len(js),
+                "chapters":sorted(chs),
+                "sources":sorted(str(s) for s in srcs if s),
+                "claim":(f"{w} recurs in {len(js)} lived "
+                         f"episodes {ids} across "
+                         f"{len(chs)} chapter(s)")})
+        if len(claims)>=8: break
+    for field,kind in (("person","recurring_person"),
+                       ("emotion","recurring_need_emotion")):
+        groups={}
+        for j,e in enumerate(eps):
+            if e.get(field): groups.setdefault(
+                e[field],[]).append(j)
+        for val,js in sorted(groups.items(),
+                             key=lambda kv:-len(kv[1])):
+            if len(js)>=3 and not (
+                    kind=="recurring_need_emotion"
+                    and len(js)>0.8*len(eps)):
+                ids=[eps[j].get("id") for j in js]
+                claims.append({
+                    "kind":kind,"subject":val,
+                    "episode_ids":ids,"episodes":len(js),
+                    "chapters":sorted({chapter_of[j]
+                                       for j in js}),
+                    "claim":(f"{val} is recorded in "
+                             f"{len(js)} lived episodes {ids}")})
+    # contradictions, named with both sides' provenance:
+    # (a) shared vocabulary affirmed in one episode, negated
+    # in another; (b) one theme word lived under opposed
+    # need-emotions. Neither side is smoothed away.
+    contradictions=[]
+    for a in range(len(eps)):
+        for b in range(a+1,len(eps)):
+            shared=wordsets[a]&wordsets[b]
+            if len(shared)<2: continue
+            na=bool(set(re.findall(r"[a-z']+",
+                    str(eps[a].get("text") or "").lower()))
+                    &_LIFE_NEG)
+            nb=bool(set(re.findall(r"[a-z']+",
+                    str(eps[b].get("text") or "").lower()))
+                    &_LIFE_NEG)
+            if na!=nb:
+                contradictions.append({
+                    "kind":"negation",
+                    "shared_words":sorted(shared),
+                    "episode_ids":[eps[a].get("id"),
+                                   eps[b].get("id")],
+                    "texts":[eps[a].get("text"),
+                             eps[b].get("text")]})
+            if len(contradictions)>=6: break
+        if len(contradictions)>=6: break
+    for e1,e2 in _LIFE_OPPOSED:
+        for w,js in word_eps.items():
+            j1=[j for j in js if eps[j].get("emotion")==e1]
+            j2=[j for j in js if eps[j].get("emotion")==e2]
+            if j1 and j2:
+                contradictions.append({
+                    "kind":"opposed_need_emotions",
+                    "subject":w,"emotions":[e1,e2],
+                    "episode_ids":[eps[j].get("id")
+                                   for j in j1+j2],
+                    "texts":[eps[j].get("text")
+                             for j in j1+j2]})
+                break
+    # coherence, measured (Habermas & Bluck's dimensions that
+    # this store can honestly score): thematic = mean
+    # within-chapter vocabulary overlap; causal linkage =
+    # share of episodes sharing a word with the previous one;
+    # temporal = chapters/episodes in recorded order.
+    within=[]
+    for idxs in clusters:
+        for x in range(len(idxs)):
+            for y in range(x+1,len(idxs)):
+                u=wordsets[idxs[x]]|wordsets[idxs[y]]
+                within.append(len(wordsets[idxs[x]]
+                                  &wordsets[idxs[y]])
+                              /max(1,len(u)))
+    linked=sum(1 for i in range(1,len(eps))
+               if wordsets[i]&wordsets[i-1])
+    coherence={
+        "thematic":round(sum(within)/len(within),4)
+                   if within else 0.0,
+        "causal_linkage":round(linked/max(1,len(eps)-1),4)
+                         if len(eps)>1 else 0.0,
+        "temporal_order":"recorded ts/id order",
+        "episodes_covered":len(eps)}
+    story_lines=[]
+    for ch in chapters:
+        story_lines.append({"chapter":ch["index"],
+                            "heading":ch["heading"],
+                            "episode_ids":ch["episode_ids"]})
+        for ep in ch["episodes"]:
+            story_lines.append({"chapter":ch["index"],
+                                "episode_id":ep["id"],
+                                "line":ep["text"]})
+    return {"status":"ok" if len(eps)>=3 else "low_confidence",
+            "episodes":len(eps),
+            "excluded_request_episodes":excluded,
+            "chapters":chapters,
+            "identity_claims":claims,
+            "contradictions":contradictions,
+            "turning_points":[t for t in turns
+                              if t["score"]>=0.62],
+            "coherence":coherence,
+            "story_lines":story_lines,
+            "grounding":("every line is a verbatim stored "
+                         "episode; every claim lists its "
+                         "episode ids; nothing narrated was "
+                         "not lived")}
+
+
 class Generator:
     def __init__(self, store, rng=None):
         self.store = store
