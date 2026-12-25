@@ -398,7 +398,8 @@ def _verbalise_arrow(a, rel, b):
     return frame.format(a=a, b=b)
 
 def _synthesise_idea(words, root, memories, evidence,
-                     headline_rels, skeletons, grounded_neighbours):
+                     headline_rels, skeletons, grounded_neighbours,
+                     banned=()):
     """Highest grounded idea, composed from this moment's facts.
 
     Fact units (lived episodes, evidence cases, arrows) are
@@ -461,9 +462,11 @@ def _synthesise_idea(words, root, memories, evidence,
                       _verbalise_arrow(b["a"], b["rel"], b["b"]),
                       str(b.get("source", "book"))))
     # only units touching the task domain or a grounded neighbour
+    banned = set(banned or ())
     units = [u for u in units
-             if hits(u[2], domain) or hits(u[2],
-                                           grounded_neighbours)]
+             if not hits(u[2], banned)
+             and (hits(u[2], domain) or hits(u[2],
+                                              grounded_neighbours))]
     picked, covered = [], set()
     while units and len(picked) < 3:
         def gain(u):
@@ -1460,9 +1463,25 @@ def think_task_fast(mind, agent, task, gateway=None):
     if status=="done":
         _new_idea=(loop.get("critic") if loop else None) or ""
         if not _new_idea:
+            # proper/coined names are junk, never headline
+            # material, however often an episode mentions them
+            _banned=set()
+            try:
+                _toks=set()
+                for _m in memories:
+                    _toks|=set((_m.get("gist") or "").lower()
+                               .replace("'"," ").split())
+                for _t in _toks:
+                    _t=_t.strip(".,;:!?()\"")
+                    if _t and _t not in words:
+                        _n=store.node(_t)
+                        if _n and _n.get("field")=="name":
+                            _banned.add(_t)
+            except Exception:
+                _banned=set()
             _new_idea,_idea_prov=_synthesise_idea(
                 words,root,memories,evidence,headline_rels,
-                skeletons,_grounded_neighbours)
+                skeletons,_grounded_neighbours,banned=_banned)
         if _new_idea and _idea_prov.get("facts"):
             # synthesis of >=1 facts headlines; fact echoes stay
             # below it as evidence candidates
