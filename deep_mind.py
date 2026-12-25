@@ -4241,6 +4241,243 @@ def incubated_skeleton(deferred, words, root, tick,
             "abstain": creat["product"] < 0.15},
     }
 
+def _stated_quantity(task, root):
+    """Quantity phrase the ask itself states ('twenty
+    children', '500 rupees'), or ''. A number inside a
+    stated wall is the wall's bound, not the trial's scale,
+    and a time unit is a deadline, so neither returns here;
+    the wall clause carries those."""
+    toks = re.findall(r"[a-z]+|\d+(?:,\d+)?",
+                      str(task or "").lower())
+    walls = " ".join(str(c).lower() for c in
+                     (root.get("constraints") or []))
+    if root.get("constraints_inferred"):
+        walls = ""
+    for i, tok in enumerate(toks):
+        if not (tok[0].isdigit() or tok in _NUM_WORDS):
+            continue
+        j = i
+        while j < len(toks) and (toks[j][0].isdigit()
+                                 or toks[j] in _NUM_WORDS):
+            j += 1
+        noun = toks[j] if j < len(toks) else ""
+        if noun in ("minute", "minutes", "hour", "hours",
+                    "day", "days", "week", "weeks",
+                    "month", "months", "year", "years",
+                    "budget", "cost", "price", "money") \
+                or noun in VERBS:
+            continue
+        phrase = " ".join(toks[i:j] + ([noun] if noun else []))
+        if phrase in walls or tok in walls.split():
+            continue
+        return phrase
+    return ""
+
+def _cause_first_step(op, watch, who, need, root, domain,
+                      uncovered, domp, wall, stated, source,
+                      task, a_end, b_end, assoc):
+    """First step for a cause arrow with uncovered domain
+    anchors, composed from the ask/evidence geometry.
+
+    The old composer had one sentence frame per action
+    bucket, so every residual ask -- generic beneficiary,
+    uncertain need, object among the uncovered anchors --
+    headlined on a single skeleton however its evidence
+    differed. Here clause set, order and anchor allocation
+    follow the geometry that actually differs:
+
+    - anchor count/position: uncovered anchors are split
+      between the placement clause and the check clause
+      (object first = entry point with its context beside
+      it; object second = nested inside its context; a
+      third uncovered anchor is the ground still held in
+      view; no uncovered object = the whole domain places
+      the trial and the uncovered pair carries the check);
+    - beneficiary: a named beneficiary acts and judges, a
+      generic one counts, and when the beneficiary IS the
+      arrow's outcome end the check is their return or
+      unaided repeat, not an external count of themselves;
+    - wall kind: an access/audience wall leads as the
+      condition, a resource/time wall bounds the trial at
+      the end, an uncertainty wall makes the check repeat,
+      a difficulty wall shrinks the first trial;
+    - quantity: a stated quantity is the scale the check
+      is counted across, inside the check clause;
+    - tier/direction: an asker-stated arrow leads with
+      its check (the ask already named the criterion),
+      and an outcome-side associate must build its
+      trigger before the outcome can be read; an endpoint
+      already anchored in the ask is named as the junction
+      the transfer runs through.
+
+    Every clause names material from this ask or this
+    arrow; nothing is rotated for variety's sake."""
+    action = root.get("action")
+    obj = root.get("object") or ""
+    unc = list(uncovered[:2])
+    rest = list(uncovered[2:])
+    unc_txt = ", ".join(unc)
+    obj_pos = unc.index(obj) if obj in unc else -1
+    who_watch = bool(who) and (who == watch
+                               or same_variant(who, watch))
+    qty = _stated_quantity(task, root)
+    wall_kind = (constraint_kind(constraint_label(root))
+                 if stated else "")
+    # anchors the check clause still has to carry: those
+    # the placement clause does not already seat
+    if need != "uncertain" and obj_pos == 0 and rest:
+        # placement already seats object and its context;
+        # the remaining uncovered anchor is the check ground
+        check_anchors = rest[:1]
+    elif obj_pos == 0 and len(unc) > 1:
+        check_anchors = unc[1:] + rest[:1]
+    elif obj_pos == 1:
+        check_anchors = rest[:1] or unc[:1]
+    else:
+        check_anchors = unc + rest[:1]
+    check_txt = ", ".join(check_anchors) or unc_txt
+    # quantity whose noun is already seated in the check
+    # (twenty children beside birthday, children) reads as
+    # a counted-across suffix, not an infix that breaks
+    # the check clause around the repeated noun
+    _qty_noun = qty.split()[-1] if qty else ""
+    _qty_seated = bool(qty) and (
+        same_variant(_qty_noun, who)
+        or any(same_variant(_qty_noun, a)
+               for a in check_anchors + unc))
+    scale = f" across {qty}" if qty and not _qty_seated else ""
+    scale_suffix = (f", counted across {qty}"
+                    if _qty_seated else "")
+    if need != "uncertain":
+        if obj_pos == 0 and len(unc) > 1:
+            place = (f"{op} for {need} around {obj}, "
+                     f"with {unc[1]} beside it")
+        elif obj_pos == 1:
+            place = (f"{op} for {need} inside {unc[0]}, "
+                     f"around {obj}")
+        else:
+            place = f"{op} for {need} inside {domp}"
+        check = (f"{who} answering beside {check_txt} "
+                 f"is the read" if who_watch else
+                 f"{watch} answering{scale} beside "
+                 f"{check_txt} is the read for {who}")
+    elif action in ("protect", "keep", "save", "maintain",
+                    "stop", "prevent"):
+        if obj_pos == 1:
+            place = f"{op} guarding {obj} inside {unc[0]}"
+        elif obj_pos == 0:
+            place = f"{op} guarding {obj}"
+        else:
+            place = f"{op} guarding {unc_txt}"
+        check = (f"{who} staying clear beside {check_txt} "
+                 f"is the hold" if who_watch else
+                 f"{unc_txt} staying clear{scale} while "
+                 f"{watch} moves is the hold for {who}")
+    elif action in ("learn", "teach", "prepare", "revise",
+                    "improve"):
+        low_op = op[:1].lower() + op[1:]
+        if obj_pos == 1:
+            place = (f"Practice inside {unc[0]} on {obj} "
+                     f"first: {low_op}")
+        elif obj_pos == 0:
+            place = f"Practice it on {obj} first: {low_op}"
+        else:
+            place = f"Practice it inside {domp} first: {low_op}"
+        check = (f"{who} answering unaided beside "
+                 f"{check_txt}" if who_watch else
+                 f"{watch} answering{scale} beside "
+                 f"{check_txt} for {who}")
+    elif action in ("create", "plan", "design", "build",
+                    "write", "find"):
+        low_op = op[:1].lower() + op[1:]
+        if obj_pos == 1:
+            place = f"Draft {obj} inside {unc[0]}: {low_op}"
+        elif obj_pos == 0:
+            place = f"Draft it around {obj}: {low_op}"
+        else:
+            place = f"Draft it inside {domp}: {low_op}"
+        check = (f"{check_txt} marking where {who} land"
+                 if who_watch else
+                 f"{check_txt} marking where {watch} "
+                 f"lands{scale} for {who}")
+    elif who != "people" and obj_pos >= 0:
+        low_op = op[:1].lower() + op[1:]
+        place = (f"{who} pull it first: {low_op} "
+                 + (f"inside {unc[0]}, around {obj}"
+                    if obj_pos == 1 else f"around {obj}"))
+        check = (f"{who} coming back beside {check_txt} "
+                 f"is the sign" if who_watch else
+                 f"{watch} answering{scale} beside "
+                 f"{check_txt}")
+    elif obj_pos >= 0:
+        place = (f"{op} inside {unc[0]}, around {obj}"
+                 if obj_pos == 1 else f"{op} around {obj}")
+        if who_watch:
+            check = (f"{who} coming back beside "
+                     f"{check_txt} is the count")
+        elif obj_pos == 0:
+            check = (f"{watch} moving beside {check_txt} "
+                     f"is what {who} count{scale}")
+        else:
+            check = (f"{watch} moving is what {who} "
+                     f"count{scale}, {check_txt} "
+                     f"held in view")
+    else:
+        place = f"{op} inside {domp}"
+        check = (f"{who} moving while {check_txt} holds "
+                 f"steady is the signal" if who_watch else
+                 f"{watch} moving{scale} while {check_txt} "
+                 f"holds steady is the signal for {who}")
+    check += scale_suffix
+    # ask modifiers change what the check must prove: a
+    # comparative target is counted against its before
+    # level, a recurring ask is read again at the next
+    # cycle, a through-duration ask must hold the stretch
+    _toks = set(re.findall(r"[a-z]+", str(task or "").lower()))
+    if _toks & {"more", "less", "fewer", "faster", "slower",
+                "better", "longer", "shorter", "earlier",
+                "later", "higher", "lower"}:
+        check += ", counted against the before level"
+    if _toks & {"daily", "weekly", "monthly", "every",
+                "each", "regularly"}:
+        check += ", read again at the next cycle"
+    if re.search(r"\bthrough\s+(the\s+)?\w+",
+                 str(task or "").lower()):
+        check += ", held for the whole stretch"
+    # an endpoint already in the ask is the junction the
+    # transfer runs through; name it when neither clause
+    # has seated it yet
+    anchored = next((e for e in (a_end, b_end)
+                     if e in domain), "")
+    if anchored and anchored not in place \
+            and anchored not in check:
+        check += (f", through {anchored} where the arrow "
+                  f"already touches the ask")
+    # outcome-side associate: the trigger does not exist
+    # until it is built, so the read waits on that
+    if assoc == b_end and assoc != a_end:
+        check = f"only once that trigger exists, {check}"
+    if wall_kind == "uncertainty":
+        check += ", read twice before it is believed"
+    # asker-stated arrow: the criterion leads, the move
+    # follows; lived arrow: the move leads, its answer
+    # is read after
+    if source == "request-relation":
+        text = (f"{check[:1].upper()}{check[1:]}; "
+                f"{place[:1].lower()}{place[1:]}")
+    else:
+        text = f"{place}; {check}"
+    if stated and wall:
+        if wall_kind in ("access", "audience"):
+            text = (f"{wall[:1].upper()}{wall[1:]}: "
+                    f"{text[:1].lower()}{text[1:]}")
+        elif wall_kind == "difficulty":
+            text = (f"Smallest first, {wall}: "
+                    f"{text[:1].lower()}{text[1:]}")
+        else:
+            text = f"{text}; {wall}"
+    return text
+
 def idea_skeletons(task, words, root, associations, memories,
                    rel_by_word, method_bias=None, failures=None,
                    echo=(), task_fields=(), negated=(),
@@ -4501,57 +4738,11 @@ def idea_skeletons(task, words, root, associations, memories,
                                  f"{_unc} is where {who} "
                                  f"feel the contrast first")
                 elif _rel0 == "cause" and _uncovered:
-                    if need != "uncertain":
-                        first = (f"{_op} for {need} "
-                                 f"inside {_domp}; "
-                                 f"{_watch} answering "
-                                 f"beside {_unc} is the "
-                                 f"read for {who}")
-                    elif root.get('object') in _uncovered \
-                            and root.get('action') in (
-                            'protect', 'keep', 'save',
-                            'maintain', 'stop', 'prevent'):
-                        first = (f"{_op} guarding "
-                                 f"{root['object']}; "
-                                 f"{_unc} staying clear "
-                                 f"while {_watch} moves "
-                                 f"is the hold for {who}")
-                    elif root.get('object') in _uncovered \
-                            and root.get('action') in (
-                            'learn', 'teach', 'prepare',
-                            'revise', 'improve'):
-                        first = (f"Practice it on "
-                                 f"{root['object']} first: "
-                                 f"{_op[0].lower()}{_op[1:]}, "
-                                 f"{_watch} answering beside "
-                                 f"{_unc} for {who}")
-                    elif root.get('object') in _uncovered \
-                            and root.get('action') in (
-                            'create', 'plan', 'design',
-                            'build', 'write', 'find'):
-                        first = (f"Draft it around "
-                                 f"{root['object']}: "
-                                 f"{_op[0].lower()}{_op[1:]}, "
-                                 f"{_unc} marking where "
-                                 f"{_watch} lands for {who}")
-                    elif root.get('object') in _uncovered \
-                            and who != "people":
-                        first = (f"{who} pull it first: "
-                                 f"{_op[0].lower()}{_op[1:]} "
-                                 f"around {root['object']}, "
-                                 f"{_watch} answering beside "
-                                 f"{_unc}")
-                    elif root.get('object') in _uncovered:
-                        first = (f"{_op} around "
-                                 f"{root['object']}; "
-                                 f"{_watch} moving is "
-                                 f"what {who} count, "
-                                 f"{_unc} held in view")
-                    else:
-                        first = (f"{_op} inside {_domp}; "
-                                 f"{_watch} moving while "
-                                 f"{_unc} holds steady is "
-                                 f"the signal for {who}")
+                    first = _cause_first_step(
+                        _op, _watch, who, need, root,
+                        _domain, _uncovered, _domp, _wall,
+                        _stated, source, task,
+                        _r0.get('a', ''), _r0.get('b', ''), w)
                 elif _rel0 in ("requires", "blocked-by") \
                         and _uncovered:
                     first = (f"{_op} before {_domp} is "

@@ -1690,11 +1690,13 @@ def _geometry_headline(text, task, root, domain, who, obj,
             close.append(f"{cap(purpose)} is the outcome "
                          f"that counts{beside}{rel_bit}.")
     # quantity interleaves as the scale clause, unless the
-    # ask's other geometry already restructured the headline
-    # and the quantity is named in the evidence
+    # headline already answers it in its own terms -- the
+    # stated value named in the evidence/check clause is
+    # the scale, and restating it as a second scale
+    # sentence duplicated the quantity on quantity asks
     qty_clause = ""
-    if qty and (not (neg or purpose)
-                or not deep_mind.number_values(text)):
+    if qty and not (deep_mind.number_values(text)
+                    & deep_mind.number_values(qty)):
         if who_exp:
             qty_clause = (f"At {qty}, for {who}, is the "
                           f"scale it has to hold{beside}.")
