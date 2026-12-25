@@ -52,8 +52,15 @@ def ingest(store, path=ARTIFACT):
                 "support,source) VALUES(?,?,0.25,0,0,2,?) "
                 "ON CONFLICT(name) DO UPDATE SET "
                 "support=MAX(support,2), "
-                "field=CASE WHEN field IN ('general','education') "
-                "AND excluded.field NOT IN ('general','education') "
+                # a corpus-guessed field yields to a newer corpus
+                # version while the word is barely lived (v2
+                # relabels cyber/business neighbourhoods); a
+                # lived field is never overwritten
+                "field=CASE WHEN excluded.field NOT IN "
+                "('general','education') AND "
+                "(field IN ('general','education') OR "
+                "(source IN ('conceptnet','wordnet') "
+                "AND lived_support<2)) "
                 "THEN excluded.field ELSE field END",
                 [(n[0], n[1], n[2]) for n in nodes])
             rows = []
@@ -76,8 +83,10 @@ def ingest(store, path=ARTIFACT):
             raise
     store.set_state("corpus_version", version)
     store.set_state("corpus_ingested_at", time.time())
+    from collections import Counter
     counts = {"version": version, "nodes": len(nodes),
               "edges": len(edges), "relations": len(rels),
+              "field_counts": dict(Counter(n[1] for n in nodes)),
               "sources": art.get("sources", [])}
     store.set_state("corpus_counts", json.dumps(counts))
     print(f"[corpus] book knowledge ingested: {counts['nodes']} "
