@@ -9,7 +9,7 @@ from config import APP_NAME, HOME_LAT, HOME_LON
 
 UA = {"User-Agent": f"{APP_NAME}/0.1 (personal mind server; contact: owner)"}
 
-def _get(url, timeout=8):
+def _get(url, timeout=6):
     req = urllib.request.Request(url, headers=UA)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
@@ -34,12 +34,19 @@ def sense_cinema():
         "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml"))
 
 def sense_tech():
+    # six item fetches were sequential round trips (the slowest
+    # sense by far); fetch them concurrently, order preserved
+    from concurrent.futures import ThreadPoolExecutor
     ids = json.loads(_get("https://hacker-news.firebaseio.com/v0/topstories.json"))[:6]
-    titles = []
-    for i in ids:
-        item = json.loads(_get(f"https://hacker-news.firebaseio.com/v0/item/{i}.json"))
-        if item and item.get("title"):
-            titles.append(item["title"])
+    def _title(i):
+        try:
+            item = json.loads(_get(
+                f"https://hacker-news.firebaseio.com/v0/item/{i}.json"))
+        except Exception:
+            return None
+        return item.get("title") if item else None
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        titles = [t for t in pool.map(_title, ids) if t]
     return ("tech", titles)
 
 def sense_knowledge():
@@ -235,13 +242,24 @@ def run_sense(mind, index=0):
         return {"sense": fn.__name__, "ok": False, "error": str(e)[:120]}
     learned = []
     results = []
-    for item in items:
+    for item in items[:6]:
         result = mind.observe(item, source=name)
         results.append(result)
         learned += result["learned_words"]
     text, score, chain, signals = _digest(
-        mind, name, items, results)
+        mind, name, items[:6], results)
     mind.store.save_thought("sense", text, score, chain)
-    return {"sense": name, "ok": True, "items": items,
-            "learned_words": learned[:15],
+    # word lists must match the counts a reader can check:
+    # dedupe (a word learned from two items was listed twice)
+    # and state the cap instead of silently truncating at 15
+    learned_unique = list(dict.fromkeys(learned))
+    sensed_words = list(dict.fromkeys(
+        w for r in results for w in (r.get("words") or []) if w))
+    return {"sense": name, "ok": True, "items": items[:6],
+            "items_total": len(items),
+            "words": sensed_words,
+            "learned_words": learned_unique[:15],
+            "learned_words_total": len(learned_unique),
+            "learned_words_truncated": len(learned_unique) > 15,
+            "chain": chain,
             "thought": text, "score": score, "signals": signals}

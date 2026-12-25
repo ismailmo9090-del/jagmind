@@ -1,6 +1,6 @@
 """FastAPI door: any agent connects here and gets a mind.
 Routes backward compatible; payloads may gain fields."""
-import gzip as _gzip, hashlib, hmac, json, os, secrets, threading, time
+import gzip as _gzip, hashlib, hmac, json, os, re, secrets, threading, time
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
@@ -45,9 +45,13 @@ async def lifespan(app):
             time.sleep(0.2)
         # status first: it is the dashboard's first paint and
         # builds in milliseconds; the graph pack follows.
+        try:
+            canonical_counts()
+        except Exception:
+            pass
         for key, ttl, builder in (
-                ("status", 5, mind.status),
-                ("graph:full", 300, store.graph_full)):
+                ("status", 5, _status_payload),
+                ("graph:full", 300, _graph_full_payload)):
             try:
                 _cached_json(key, ttl, builder)
             except Exception:
@@ -266,6 +270,219 @@ def _feelings_text(result):
             result["feelings_raw"] = raw
     return result
 
+
+# --- canonical counts: ONE source for every total --------------
+# Audit defect: /status counted every node row and edges//2,
+# /graph counted unfiltered a<b edges, /graph/full counted only
+# filler-filtered vocabulary -- three different "totals" for one
+# mind (71887/220751 vs 71855/220686 vs 71855/220668 locally).
+# Canonical = the filtered vocabulary the dashboard actually
+# draws (STOP/junk excluded, edges with both ends in it), from
+# one SQL snapshot, cached 60s stale-while-revalidate (the edge
+# join costs ~1.6s at corpus scale; no poll may pay it). Raw row
+# counts ride along labelled raw_*, never as the headline.
+_counts_snap = {"ts": 0.0, "data": None, "refreshing": False}
+_counts_lock = threading.Lock()
+def _build_counts():
+    from predict import STOP as _STOP
+    stop = tuple(_STOP)
+    ph = ",".join("?" * len(stop))
+    db = store.db
+    nodes = db.execute(
+        "SELECT COUNT(*) FROM nodes WHERE field!='junk' "
+        f"AND name NOT IN ({ph})", stop).fetchone()[0]
+    edges = db.execute(
+        "SELECT COUNT(*) FROM edges e "
+        "JOIN nodes a ON a.name=e.a JOIN nodes b ON b.name=e.b "
+        "WHERE e.a<e.b AND a.field!='junk' AND b.field!='junk' "
+        f"AND e.a NOT IN ({ph}) AND e.b NOT IN ({ph})",
+        stop * 2).fetchone()[0]
+    raw = store.counts()
+    return {"nodes": nodes, "edges": edges,
+            "thoughts": raw["thoughts"],
+            "raw_nodes": raw["nodes"], "raw_edges": raw["edges"],
+            "filtered_out_nodes": raw["nodes"] - nodes,
+            "source": "filtered_vocabulary_single_snapshot",
+            "as_of": round(time.time(), 3)}
+def canonical_counts():
+    now = time.time()
+    with _counts_lock:
+        data, ts = _counts_snap["data"], _counts_snap["ts"]
+        stale = data is not None and now - ts >= 60
+        if stale and not _counts_snap["refreshing"]:
+            _counts_snap["refreshing"] = True
+            def _refresh():
+                try:
+                    fresh = _build_counts()
+                    with _counts_lock:
+                        _counts_snap.update(
+                            ts=time.time(), data=fresh)
+                except Exception:
+                    pass
+                finally:
+                    with _counts_lock:
+                        _counts_snap["refreshing"] = False
+            threading.Thread(target=_refresh,
+                             daemon=True).start()
+    if data is not None:
+        return dict(data)
+    with _counts_lock:  # first build only, single-flight
+        if _counts_snap["data"] is None:
+            _counts_snap["data"] = _build_counts()
+            _counts_snap["ts"] = time.time()
+        return dict(_counts_snap["data"])
+def _with_canonical_totals(payload, drawn_nodes, drawn_edges):
+    counts = canonical_counts()
+    return {**payload,
+            "total_nodes": counts["nodes"],
+            "total_edges": counts["edges"],
+            "drawn_nodes": drawn_nodes,
+            "drawn_edges": drawn_edges,
+            "counts": counts}
+def _status_payload():
+    payload = mind.status()
+    counts = canonical_counts()
+    return {**payload, "counts": counts,
+            "words": counts["nodes"]}
+
+# --- thought-surface contract (own/imagine/think) --------------
+# Audit defect: silent + gate-failed telemetry was emitted as the
+# thought, silent_reason null, idea byte-identical to thought,
+# simulation/person_model null. The door now enforces, whatever
+# the tick produced: emitted only when non-silent and gate-ok;
+# a silent payload always carries its measured reason; telemetry
+# text (neighbour/weight/support bookkeeping) is withheld from
+# keyless callers instead of shipped as thought; idea is a
+# distinct consequence or explicitly empty; simulation and
+# person_model are always present records, labelled by origin
+# (source monitoring: simulated vs person-model vs recalled
+# lived vs book-only vs ungrounded), and every chain word
+# carries its grounding (lived episodes vs book support) so a
+# symbol is never presented as grounded in other symbols alone.
+_TELEMETRY = re.compile(
+    r"\b\d+ neighbours?\b|neighbours? (?:scanned|around|behind)"
+    r"|\bsupport \d|\b\d+ visits\b|coherence [\d.]+"
+    r"|groundedness [\d.]+|registers [\d.]+|at [\d.]+, support",
+    re.I)
+def _grounding(chain):
+    words = [str(w).lower() for w in (chain or [])][:12]
+    try:
+        rows = store.word_grounding(words)
+    except Exception:
+        rows = {}
+    per_word, lived, book_only, unknown = [], 0, 0, 0
+    for w in words:
+        r = rows.get(w)
+        if not r:
+            unknown += 1
+            per_word.append({"word": w, "grounded_in": "none"})
+            continue
+        ls = int(r.get("lived_support") or 0)
+        sup = int(r.get("support") or 0)
+        # a node born in a lived episode is lived-grounded even
+        # before lived_support accrues; book nodes (conceptnet/
+        # wordnet) with support are book-grounded only
+        is_lived = ls > 0 or r.get("source") == "lived"
+        kind = ("lived" if is_lived else
+                "book" if sup else "none")
+        if is_lived: lived += 1
+        elif sup: book_only += 1
+        else: unknown += 1
+        per_word.append({
+            "word": w, "field": r.get("field"),
+            "source": r.get("source"), "lived_support": ls,
+            "support": sup, "visits": int(r.get("visits") or 0),
+            "connections": int(r.get("connections") or 0),
+            "grounded_in": kind})
+    total = max(1, len(words))
+    return {"words": per_word, "lived_words": lived,
+            "book_only_words": book_only,
+            "unknown_words": unknown,
+            "grounded_share": round((lived + book_only) / total, 3),
+            "lived_share": round(lived / total, 3)}
+def _surface(result, request, key=""):
+    r = dict(result or {})
+    gate = r.get("gate") or {"ok": False,
+                              "reasons": ["gate verdict missing"]}
+    r["gate"] = gate
+    silent = bool(r.get("silent"))
+    text = str(r.get("thought") or "")
+    emitted = bool(text) and not silent and bool(gate.get("ok"))
+    reasons = [str(x) for x in gate.get("reasons") or []]
+    if silent and not r.get("silent_reason"):
+        chain = " -> ".join(map(str, r.get("chain") or []))
+        r["silent_reason"] = (
+            "emit gate failed ("
+            + ("; ".join(reasons) or "no reason recorded")
+            + ")"
+            + (f" on {chain}" if chain else "")
+            + "; nothing emitted")
+    telemetry = len(_TELEMETRY.findall(text)) >= 2
+    r["emitted"] = emitted
+    r["status"] = ("emitted" if emitted else
+                   "silent" if silent else "withheld")
+    if not emitted and telemetry and text:
+        r["withheld"] = {"chars": len(text), "telemetry": True,
+                         "reasons": reasons}
+        if _owner_presented(request, key):
+            r["withheld_thought"] = text
+        r["thought"] = ""
+        text = ""
+    # idea must differ from thought or say why it is empty
+    if "idea" in r:
+        idea = str(r.get("idea") or "")
+        if not emitted:
+            r["idea"] = ""
+            r["idea_status"] = ("withheld: " + str(
+                r.get("silent_reason") or
+                "; ".join(reasons) or "gate failed"))
+        elif idea and idea != text:
+            r["idea_status"] = "distinct_from_thought"
+        else:
+            cons = str(r.get("consequence") or "")
+            if cons and cons != text:
+                r["idea"] = cons
+                r["idea_status"] = "consequence_of_thought"
+            else:
+                r["idea"] = ""
+                r["idea_status"] = ("no distinct consequence "
+                                    "composed for this thought")
+    grounding = _grounding(r.get("chain"))
+    r["grounding"] = grounding
+    sim, pm = r.get("simulation"), r.get("person_model")
+    if not isinstance(sim, dict) or not sim:
+        sim = {"label": "none", "lived": False, "fragments": [],
+               "reason": (f"method {r.get('method') or 'unknown'} "
+                          f"attached no simulated fragments to "
+                          f"this chain")}
+        r["simulation"] = sim
+    if not isinstance(pm, dict) or not pm:
+        pm = {"person": None, "wants": [], "beliefs": [],
+              "provenance_episodes": [],
+              "reason": ("no person model attached to this "
+                         "chain")}
+        r["person_model"] = pm
+    evidence = str(r.get("evidence") or "")
+    if sim.get("label") == "simulated" or \
+            evidence.startswith("[simulated"):
+        origin, lived = "simulated", False
+    elif pm.get("person") or evidence.startswith("[person model"):
+        origin, lived = "person_model", False
+    elif grounding["lived_words"] and \
+            grounding["lived_words"] >= grounding["book_only_words"]:
+        origin, lived = "recalled_lived", True
+    elif grounding["book_only_words"]:
+        origin, lived = "book_only", False
+    else:
+        origin, lived = "ungrounded", False
+    r["source_monitoring"] = {
+        "origin": origin, "lived": lived,
+        "evidence_tag": (evidence.split("]", 1)[0] + "]"
+                         if evidence.startswith("[") else None),
+        "method": r.get("method"), "form": r.get("form"),
+        "emitted": emitted}
+    return r
+
 _S = lambda n=200: Field(default="", max_length=n)
 class ConnectIn(BaseModel):
     name: str = Field(max_length=200); role: str = Field("assistant", max_length=100)
@@ -352,12 +569,18 @@ def observe(body: ObserveIn):
 
 @app.get("/think")
 def think(request: Request, seed: str = "", steps: int = 5, key: str = ""):
-    return mind.wander(seed=seed[:200] or None,
-                       steps=max(1, min(steps, 50)))
+    # cap: a wander tick is seconds at corpus scale; steps past
+    # 12 bought no deeper chain, only latency
+    capped = max(1, min(steps, 12))
+    r = _surface(mind.wander(seed=seed[:200] or None,
+                             steps=capped), request, key)
+    r["steps_requested"] = steps
+    r["steps_capped"] = capped
+    return r
 
 @app.get("/own-thought")
 def own_thought(request: Request, key: str = ""):
-    return mind.own_thought()
+    return _surface(mind.own_thought(), request, key)
 
 @app.get("/sentence-dive")
 def sentence_dive(request: Request, key: str = ""):
@@ -365,12 +588,15 @@ def sentence_dive(request: Request, key: str = ""):
 
 @app.get("/sentence-chain")
 def sentence_chain(request: Request, key: str = ""):
-    t = mind.own_thought()
-    return {"chain": t["chain"], "thought": t["thought"]}
+    t = _surface(mind.own_thought(), request, key)
+    return {"chain": t["chain"], "thought": t["thought"],
+            "emitted": t["emitted"], "status": t["status"],
+            "silent_reason": t.get("silent_reason")}
 
 @app.get("/imagine")
 def imagine(request: Request, seed: str = "", key: str = ""):
-    return mind.imagine(seed=seed or None)
+    return _surface(mind.imagine(seed=seed[:200] or None),
+                    request, key)
 
 @app.post("/character")
 def character(body: CharacterIn):
@@ -404,9 +630,9 @@ def feelings(request: Request, key: str = ""):
 
 @app.get("/status")
 def status(request: Request, key: str = ""):
-    # 5s time budget: dashboard polls reuse one build (counts
-    # themselves are 10s-cached in store.counts).
-    return _cached_json("status", 5, mind.status, request)
+    # 5s time budget: dashboard polls reuse one build; counts
+    # come from the canonical snapshot every total shares.
+    return _cached_json("status", 5, _status_payload, request)
 
 @app.get("/life-story")
 def life_story(request: Request, key: str = ""):
@@ -484,16 +710,40 @@ def processes_route(request: Request, key: str = ""):
     from parallel import processes
     return {"processes": processes()}
 
+def _graph_payload(limit, owner):
+    g = store.graph(limit=limit)
+    nodes = g.get("nodes") or []
+    if not owner:
+        # keyless: vocabulary + shape only; per-node learning
+        # internals (created/last_used/support/source) are the
+        # owner's. The dashboard draws from /graph/full and
+        # never reads these fields.
+        nodes = [{k: n.get(k) for k in
+                  ("name", "field", "visits", "connections")}
+                 for n in nodes]
+    return _with_canonical_totals(
+        {**g, "nodes": nodes}, len(nodes),
+        len(g.get("edges") or []))
+def _graph_full_payload():
+    g = store.graph_full()
+    return _with_canonical_totals(
+        g, len(g.get("names") or []),
+        len(g.get("edges") or []) // 3)
+
 @app.get("/graph")
 def graph(request: Request, limit: int = 220, key: str = ""):
-    limit = max(1, min(limit, 3000))
-    return _cached_json(f"graph:{limit}", 60,
-                        lambda: store.graph(limit=limit),
-                        request)
+    limit = max(1, min(limit, 1000))
+    owner = _owner_presented(request, key)
+    return _cached_json(
+        f"graph:{limit}:{'owner' if owner else 'public'}", 60,
+        lambda: _graph_payload(limit, owner), request)
 
 @app.get("/graph/full")
 def graph_full(request: Request, key: str = ""):
-    return _cached_json("graph:full", 300, store.graph_full, request)
+    # names/visits/lived/degree stay public: the dashboard globe
+    # is built from them and they are vocabulary, not memory.
+    return _cached_json("graph:full", 300,
+                        _graph_full_payload, request)
 
 # Last task activation, for the dashboard wave: when any agent
 # gives the mind a task, the words it lit up are recorded here
@@ -512,7 +762,11 @@ def _record_activation(agent, task, result):
             activated=[str(w)[:80] for w in
                        (result.get("activated") or [])][:24],
             associates=assoc[:24],
-            idea=str((skel[0] or {}).get("core_concept") or
+            # skel[0] on an empty slate raised and the whole
+            # activation record was silently dropped (audit:
+            # task/idea empty right after a completed task)
+            idea=str(((skel[0] if skel else {}) or {})
+                     .get("core_concept") or
                      result.get("new_idea") or "")[:300])
     except Exception:
         pass
@@ -523,8 +777,11 @@ def activation(request: Request, key: str = ""):
     # keyless callers get seq/ts/agent + activated vocabulary only.
     # The owner (presented key) still sees the full record.
     if _owner_presented(request, key):
-        return _activation
-    return {**_activation, "task": "", "idea": ""}
+        return {**_activation, "redacted": []}
+    # agent name is activity internals; the wave needs only
+    # seq/ts and the activated vocabulary
+    return {**_activation, "task": "", "idea": "", "agent": "",
+            "redacted": ["task", "idea", "agent"]}
 
 @app.get("/word/{name}")
 def word(request: Request, name: str, key: str = ""):
@@ -571,7 +828,7 @@ def claim_done(task_id: int, body: ClaimIn):
 @app.get("/inner-speech")
 def inner_speech(request: Request, goal: str = "", key: str = ""):
     _gate(request, key)
-    t = mind.own_thought()
+    t = _surface(mind.own_thought(), request, key)
     chain = t.get("chain") or []
     goal_words = {w.strip(".,;:!?").lower()
                   for w in (goal or "").split() if len(w) > 2}

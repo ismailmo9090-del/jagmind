@@ -298,6 +298,7 @@ rim.position.set(-380,180,-620);scene.add(rim);
 const group=new THREE.Group();scene.add(group);
 
 let N=0,names=[],fields=[],fieldIdx=[],visits=[],lived=[],degree=[],
+    canonicalNodes=0,canonicalEdges=0,
     pos=null,baseScale=null,baseCol=null,adj=[],idxByName=new Map(),
     spheres=null,edgeObj=null,totalNodes=0,totalEdges=0,loadedAt=0;
 const _m4=new THREE.Matrix4(),_q=new THREE.Quaternion(),
@@ -316,7 +317,11 @@ function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;
 function layout(g){
  N=g.names.length;names=g.names;fields=g.fields;fieldIdx=g.field_idx;
  visits=g.visits;lived=g.lived;degree=g.degree;
- totalNodes=g.total_nodes;totalEdges=g.total_edges;
+ /* drawn = arrays actually rendered; total_* is the
+    canonical count /status shares (single source) */
+ totalNodes=g.drawn_nodes??g.total_nodes;
+ totalEdges=g.drawn_edges??g.total_edges;
+ canonicalNodes=g.total_nodes;canonicalEdges=g.total_edges;
  idxByName=new Map(names.map((n,i)=>[String(n).toLowerCase(),i]));
  pos=new Float32Array(N*3);baseScale=new Float32Array(N);
  baseCol=new Float32Array(N*3);adj=Array.from({length:N},()=>[]);
@@ -414,8 +419,10 @@ function buildScene(){
  document.getElementById('growth').textContent=
   ` Drawing ${graphCounts.nodes.toLocaleString()} word spheres and `+
   `${graphCounts.edges.toLocaleString()} links — every word that `+
-  `passes the filler filter, nothing sampled; the totals above `+
-  `come from /status and count all of memory.`;
+  `passes the filler filter, nothing sampled. The totals above `+
+  `(${canonicalNodes.toLocaleString()} words, `+
+  `${canonicalEdges.toLocaleString()} links) are the same `+
+  `canonical count this graph payload carries.`;
  const counts={};fieldIdx.forEach(f=>counts[fields[f]]=(counts[fields[f]]||0)+1);
  document.getElementById('legendbar').innerHTML=
   Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,9)
@@ -883,9 +890,10 @@ let lastStatusNodes=null;
 async function maybeReload(){
  /* never rebuild the whole mind on a timer: only when it has
     genuinely grown, or every five minutes. Growth is status-vs-
-    its-own-last-value: the status total counts filtered filler
-    nodes the graph excludes, so status-vs-graph always differed
-    and rebuilt the scene every minute. */
+    its-own-last-value: status and graph totals now share one
+    canonical snapshot, so growth is real growth; comparing
+    status to itself still avoids a rebuild while a
+    stale-while-revalidate refresh lands. */
  try{
   const s=await (await ofetch('/status')).json();
   const n=(s.counts||{}).nodes||0;
@@ -1044,7 +1052,8 @@ async function act(url,method='GET'){
   '<div class="chain" style="margin-top:8px">'+
   esc(r.chain?r.chain.join(' → '):(r.idea||r.summary||
    (r.items||[]).join(' · ')||JSON.stringify(r)))+'</div>'+
-  '<div class="meta">'+esc(r.why||r.thought||'')+
+  '<div class="meta">'+esc(r.silent&&r.silent_reason?
+   r.silent_reason:(r.why||r.thought||''))+
   (r.feasibility?' · feasibility: '+esc(r.feasibility.label)+' — '+esc(r.feasibility.why):'')+
   (r.logic?' · logic confidence '+pct(r.logic.confidence):'')+'</div>';
  refresh().catch(()=>{});
