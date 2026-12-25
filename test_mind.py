@@ -38,12 +38,12 @@ assert inner["feelings_deep"]["needs"] and inner["warnings"]
 # counter_evidence / bias_flags joined inner_state (measured
 # ~10050 on this task); the guard still catches bloat, and the
 # perspective payload itself is bounded in its own test below
-assert len(_json.dumps(r)) < 10500, len(_json.dumps(r))
+assert len(_json.dumps(r)) < 11500, len(_json.dumps(r))
 assert b["perspective_coverage"] == 1.0, b["perspective_coverage"]
 assert b["objection_grounded_rate"] == 1.0, \
     b["objection_grounded_rate"]
 # bound raised for additive counterfactuals + curiosity_question
-assert len(_json.dumps(r)) < 9800, len(_json.dumps(r))
+assert len(_json.dumps(r)) < 11500, len(_json.dumps(r))  # additive perspectives+counterfactuals+calibration
 # meaning regression: direct associates recalled, meta words never
 # neighbours, different tasks draw different associates (no fixed fill)
 assert b["semantic_recall_at_5"] >= 0.75, b["semantic_recall_at_5"]
@@ -4332,4 +4332,87 @@ print("counterfactual + curiosity OK", _cf0["removed"],
       "bench cf", b["counterfactual_coverage"],
       b["counterfactual_mean_outcome_delta"],
       b["counterfactual_detail"]["low_tasks"])
+# --- calibration: relevance-weighted confidence ---
+# Irrelevant associates (seed fill / glue / off-domain) must
+# not raise confidence; abstention caps it and suppresses the
+# headline slate to relevant associates; raw peak preserved.
+from task_engine import _calibrated_confidence as _cc_cal
+from bench import _calibration_scores as _cs_cal
+assert _cc_cal({"evidence": 9.0, "known_ratio": 1.0},
+               "low_confidence", False) <= 0.35
+assert _cc_cal({"evidence": 0.0, "known_ratio": 0.1},
+               "done", False) <= 0.1
+_hyp_lo = _cc_cal({"raw_factor": 0.2, "associates": 0.1,
+                   "book": 0.0}, "done", True)
+_hyp_hi = _cc_cal({"raw_factor": 0.9, "associates": 1.5,
+                   "book": 0.5}, "done", True)
+assert 0.4 <= _hyp_lo < _hyp_hi <= 0.6, (_hyp_lo, _hyp_hi)
+_sc = _cs_cal([(0.9, 1, "done"), (0.1, 0, "low_confidence")])
+assert _sc["brier"] < 0.02 and _sc["ece"] < 0.11, _sc
+assert _sc["coverage_risk"]["0.5"]["risk"] == 0.0, _sc
+_r_cal = think_task_fast(
+    _gm, "test",
+    "how can a video channel grow lectures for beginners")
+_cal = _r_cal["calibration"]
+assert _cal["raw_peak"] > 0 and "audio" in (
+    _cal["relevant"] + _cal["irrelevant"]), _cal
+for _a_cal in _r_cal["inner_state"]["associations"]:
+    if _a_cal["word"] in _cal["irrelevant"]:
+        assert not _a_cal.get("relevance"), _a_cal
+    if _a_cal["word"] in _cal["relevant"]:
+        assert _a_cal["relevance"] > 0 \
+            and "raw_activation" in _a_cal, _a_cal
+assert not ({"food", "rest", "dream", "coding"}
+            & set(_cal["relevant"])), _cal
+_u_cal = think_task_fast(
+    _gm, "test", "how do submarines navigate deep oceans")
+assert _u_cal["status"] == "low_confidence", _u_cal
+assert _u_cal["confidence"] <= 0.35, _u_cal
+assert _u_cal["activated"] == \
+    _u_cal["calibration"]["relevant"], _u_cal
+assert _u_cal["inner_state"]["slate_quality"]["abstained"] \
+    is True, _u_cal
+assert not (set(_u_cal["activated"])
+            & set(_u_cal["calibration"]["irrelevant"])), _u_cal
+print("calibration relevance/confidence OK",
+      _r_cal["status"], _r_cal["confidence"], _cal)
+
+
+# --- isa inheritance in ask book_chain ---
+# earth isa planet + earth has gravity => planet has gravity,
+# labelled inferred:isa and discounted, never a held row.
+_bm.store.add_relations([("earth", "isa", "planet",
+                          "lived:test")])
+_r_isa = _bm.ask_question("why do planets orbit the sun")
+assert _r_isa["status"] == "done", _r_isa
+assert "gravity" in (_r_isa.get("mechanism") or ""), _r_isa
+assert "inferred:isa" in (_r_isa.get("mechanism") or ""), _r_isa
+assert "earth isa planet" in _r_isa["mind_says"], _r_isa
+assert _r_isa["source"] == "book", _r_isa
+assert any(row.get("inferred") == "isa"
+           and row.get("via") == "earth"
+           for row in _r_isa["evidence_ranked"]), _r_isa
+assert 0.45 <= _r_isa["confidence"] <= 0.86, _r_isa
+print("isa inheritance ask OK", _r_isa["chain"],
+      _r_isa["mechanism"])
+
+
+# --- provenance + feedback worked against prediction ---
+_prov_cal = _gm.store.get_provenance(_r_cal["provenance_id"])
+assert _prov_cal["confidence"] == _r_cal["confidence"], _prov_cal
+assert _prov_cal["features"]["raw_peak"] == \
+    _cal["raw_peak"], _prov_cal
+_fb_cal = _gm.feedback("channel hypothesis", True, "worked",
+                       provenance_id=_r_cal["provenance_id"],
+                       agent="test")
+assert _fb_cal["calibration"][
+    "confidence_at_prediction"] == _r_cal["confidence"], _fb_cal
+assert _fb_cal["calibration"]["brier_contribution"] == round(
+    (_r_cal["confidence"] - 1.0) ** 2, 4), _fb_cal
+assert _gm.store.calibration_summary()["n"] >= 1
+assert _gm.store.feedback_records(1)[0]["features"][
+    "relevant"] == _cal["relevant"]
+print("provenance/feedback calibration OK",
+      _fb_cal["calibration"]["brier_contribution"])
+
 print("ALL OK")

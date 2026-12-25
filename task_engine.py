@@ -359,6 +359,15 @@ def _language_gate_result(agent, task, lang, msg=None,
     return {
         "agent": agent, "task": task,
         "status": "low_confidence", "confidence": 0.0,
+        "calibration": {"evidence": 0.0,
+                        "cases": 0.0,
+                        "book": 0.0,
+                        "associates": 0.0,
+                        "raw_peak": 0.0, "raw_factor": 0.0,
+                        "known_ratio": 0.0,
+                        "relevant": [],
+                        "irrelevant": [],
+                        "hypothesis": False},
         "low_confidence_reason": msg, "language": lang,
         "curiosity_question": curiosity
         or _curiosity_question("language", lang, ""),
@@ -3031,6 +3040,32 @@ def _missing_relationship_question(words, grounded_task,
     return _curiosity_question("unknown", "this task", "")
 
 
+def _calibrated_confidence(calibration, status, hypothesis):
+    """Confidence as P(grounded answer correct), from the
+    relevance-weighted features only. A hypothesis from
+    associates stays medium (0.4-0.6) and moves with relevant
+    associate strength and the raw activation peak, never
+    with slate size. Abstention caps confidence: a mind that
+    will not answer does not get to report 0.64 while doing
+    so (the refrigerator task did, on irrelevant associates).
+    """
+    import math as _math_c
+    f = calibration or {}
+    if hypothesis and status == "done":
+        conf = (0.38
+                + 0.22 * f.get("raw_factor", 0.0)
+                * min(1.0, f.get("associates", 0.0) / 1.2)
+                + 0.08 * min(1.0, f.get("book", 0.0)))
+        return round(min(0.6, max(0.4, conf)), 3)
+    conf = 1.0 - _math_c.exp(
+        -f.get("evidence", 0.0) / 2.6)
+    conf *= 0.55 + 0.45 * f.get("known_ratio", 1.0)
+    if status != "done":
+        conf = min(conf, 0.35)
+    if f.get("known_ratio", 1.0) < 0.35:
+        conf = min(conf, 0.1)
+    return round(min(0.97, max(0.0, conf)), 3)
+
 def think_task_fast(mind, agent, task, gateway=None):
     # English gate BEFORE ingestion: no embeddings rebuild, no
     # observation, visit, provenance or association may learn
@@ -3313,6 +3348,11 @@ def think_task_fast(mind, agent, task, gateway=None):
                     d=deg.get(name,0)
                     if d<=2: rarity=0.4
                     elif d<=4: rarity=0.7
+                # specificity(name) is the target-side fan: a
+                # hub target (people/food/rest) is lit by
+                # everything, so each arrival there says less
+                # about this task -- damped by the target's own
+                # degree, alongside the source fan above
                 gain=(a*min(wt,1.6)*0.35*field_weight(f)
                       *specificity(name)*fan*hop_factor*coherence
                       *rarity*(1.35 if lived else 0.65))
@@ -3445,6 +3485,9 @@ def think_task_fast(mind, agent, task, gateway=None):
                 and name not in SEED_WORDS \
                 and len(seed_links.get(name,()))<2:
             coherence=0.4
+        # target-side fan in the semantic channel too, sqrt-softened:
+        # full specificity starved grounded associates in a small
+        # lived graph (bench slate went all seed-fill)
         act[name]=act.get(name,0)+sim*1.4*field_weight(f) \
             *_math.sqrt(specificity(name))*coherence
     try:
@@ -3466,8 +3509,17 @@ def think_task_fast(mind, agent, task, gateway=None):
     # unchanged; a truly faint task (max <0.05) stays faint.
     peak=max([a for w,a in act.items() if w not in seed_set]
              +[0.0])
+    # Preserve the raw peak and per-word raw activation before
+    # rescaling: the rescale erases how faint retrieval really
+    # was, and confidence must still see it (a task whose best
+    # associate lit at raw 0.06 is not as grounded as one at
+    # raw 0.6, however identical their rescaled slates look).
+    raw_peak=peak
+    raw_act={w:a for w,a in act.items() if w not in seed_set}
+    act_scale=1.0
     if 0.05<=peak<0.9:
         scale=min(0.9/peak,6.0)
+        act_scale=scale
         for w in act:
             if w not in seed_set: act[w]*=scale
     # Episode-companion recall: domain words that repeatedly
@@ -3942,6 +3994,122 @@ def think_task_fast(mind, agent, task, gateway=None):
     for _cf in counterfactuals:
         if _cf.get("warning"):
             warns=warns+[_cf["warning"]]
+    # ---- relevance-weighted calibration --------------------
+    # Confidence may only be raised by evidence about THIS
+    # task: cases overlapping task words, actionable book
+    # arrows touching the domain, and associates that are
+    # grounded AND tied to the task (in-field with shared
+    # domain company, multi-seed convergence, companion
+    # repetition, or a typed arrow to a domain word). Seed
+    # fill, distant padding and glue-field associates (food/
+    # rest/dream beside a channel task) and in-field words
+    # sharing no company with the domain (coding beside a
+    # lecture-channel task: tech field, zero shared neighbours
+    # with video/channel/lecture/beginner) count exactly 0,
+    # however strongly the rescaled slate lit them. The raw
+    # pre-rescale peak scales associate evidence, so faint
+    # retrieval stays faint in confidence.
+    _glue_fields={"life","feelings","mind","people","general"}
+    _domain_nb=set()
+    for _dw in deep_mind._domain_words(words,root,limit=8):
+        try:
+            _domain_nb|={n["name"] for n in
+                         store.neighbours_light(_dw,24)}
+        except Exception:
+            pass
+    _relevant=[]; _irrelevant=[]; _assoc_strength=0.0
+    for _a in associations:
+        _w=_a["word"]; _f=_a.get("field","general")
+        _why=_a.get("why","")
+        _raw_a=round(
+            raw_act.get(_w, act.get(_w,0.0)/act_scale),3)
+        _lit=_why.startswith(("activation path","meaning close",
+                              "lived beside","lit by this task"))
+        _fill=(_w in _seed_tail or _w in suppress
+               or "distant on purpose" in _why
+               or _why.startswith("grounded "))
+        _rel=0.0
+        if _lit and not _fill and not sense_mismatch(
+                _f,task_fields) and not (
+                _f in _glue_fields and _f not in task_fields):
+            _grounded=(_w in _grounded_neighbours
+                       or bool(grounded_of.get(_w)))
+            _multi=len(seed_links.get(_w,()))>=2
+            _comp=_w in companion_earned
+            _typed=any(
+                (r["b"] if r["a"]==_w else r["a"])
+                in _domain_forms
+                for r in rel_by_word.get(_w) or [])
+            try:
+                _shared=len(({n["name"] for n in
+                              store.neighbours_light(_w,24)}
+                             & (_domain_nb|_domain_forms))
+                            -{_w})
+            except Exception:
+                _shared=0
+            if not _grounded:
+                _rel=0.2 if (_f in task_fields and _shared) else 0.0
+            elif _f in task_fields and (
+                    _multi or _comp or _typed or _shared>=2
+                    or _lived_of.get(_w,0)>=2):
+                _rel=1.0
+            elif _f in task_fields and _shared>=1:
+                _rel=0.6
+            elif (_multi or _comp) and _shared>=1:
+                _rel=0.7
+            elif _typed:
+                _rel=0.5
+        if _rel>0:
+            _a["relevance"]=_rel
+            _a["raw_activation"]=_raw_a
+            _relevant.append(_w)
+            _assoc_strength+=_rel*float(_a.get("strength") or 0)
+        else:
+            _irrelevant.append(_w)
+    _raw_factor=raw_peak/(raw_peak+0.12) if raw_peak>0 else 0.0
+    _assoc_strength=min(2.5,_assoc_strength) \
+        *(0.35+0.65*_raw_factor)
+    _tier_w={"lived":1.0,"sensed":1.0,"observed":1.0,
+             "test":1.0,"bench":1.0,"agent-report":0.7,
+             "request":0.55,"agent-task":0.55,"agent-ask":0.55}
+    _case_strength=min(3.0,sum(
+        min(2.0,0.7*len(c.get("task_overlap") or []))
+        *_tier_w.get(str(c.get("source") or ""),0.6)
+        for c in evidence["cases"]))
+    _book_strength=min(1.5,sum(
+        min(1.0,(b.get("actionability") or 0)/3.0)
+        *(1.0 if (b.get("corroborated")
+                  or b.get("source")!="book-relation") else 0.5)
+        for b in evidence["book_facts"]
+        if (b.get("actionability") or 0)>0))
+    evidence_strength=round(
+        _case_strength+_book_strength+_assoc_strength,3)
+    # known ratio BEFORE the task is observed into memory:
+    # ingesting the task first made its own words "known"
+    try:
+        _word_forms=[{w,w+"s",w.rstrip("s")} for w in words]
+        _grounding=store.word_grounding(
+            [f for fs in _word_forms for f in fs])
+        known_ratio=(len([fs for fs in _word_forms
+                           if fs & set(_grounding)
+                           or fs & SEED_WORDS or fs & set(_FL0)])
+                     /len(words)) if words else 0.0
+    except Exception:
+        known_ratio=1.0
+    calibration={
+        "evidence":evidence_strength,
+        "cases":round(_case_strength,3),
+        "book":round(_book_strength,3),
+        "associates":round(_assoc_strength,3),
+        "raw_peak":round(raw_peak,3),
+        "raw_factor":round(_raw_factor,3),
+        "known_ratio":round(known_ratio,3),
+        "relevant":_relevant,
+        "irrelevant":_irrelevant}
+    calibration={k:v for k,v in calibration.items()
+                 if v or k in ("evidence","known_ratio",
+                               "relevant","irrelevant")}
+    # slate relevance lives in calibration.relevant/irrelevant
     _prov_allowed=_grounded_task | {a["word"]
                                     for a in associations}
     for _sk in skeletons:
@@ -3951,15 +4119,26 @@ def think_task_fast(mind, agent, task, gateway=None):
             _sk.get("provenance_links",[])
             if a in _prov_allowed and b in _prov_allowed]
     provenance_id=None
-    if best:
-        try:
-            provenance_id=store.save_provenance(
-                agent,task,best["core_concept"],
-                best["provenance_words"],best["provenance_links"],
-                [{k:r[k] for k in ("a","rel","b")}
-                 for r in headline_rels[:4]])
-        except Exception:
-            pass
+    try:
+        # Persist confidence + calibration features with the
+        # provenance (provisional confidence now, final number
+        # updated once status/hypothesis is decided below), so
+        # feedback is worked against the prediction made.
+        # Saved even without a skeleton candidate: an
+        # abstention is a prediction too.
+        provenance_id=store.save_provenance(
+            agent,task,
+            best["core_concept"] if best else "",
+            best["provenance_words"] if best else
+            sorted(_grounded_task)+list(_relevant),
+            best["provenance_links"] if best else [],
+            [{k:r[k] for k in ("a","rel","b")}
+             for r in headline_rels[:4]],
+            confidence=_calibrated_confidence(
+                calibration,"done",False),
+            features=dict(calibration))
+    except Exception:
+        provenance_id=None
     learned={"from_task": False, "new_words": []}
     try:
         # pure questions are marked agent-ask at ingestion;
@@ -4008,31 +4187,9 @@ def think_task_fast(mind, agent, task, gateway=None):
     # Confidence: language, nonsense, weak retrieval. Never fill
     # the gap with generic advice dressed as done.
     lang=detect_language(task)
-    known=0
-    try:
-        grounding=store.word_grounding(words)
-        from meaning import FIELD_LEXICON as _FL
-        known=len([w for w in words if w in grounding
-                   or w in SEED_WORDS or w in _FL
-                   or w.rstrip("s") in _FL])
-    except Exception:
-        known=len(words)
-    known_ratio=(known/len(words)) if words else 0
-    evidence_strength=(len(evidence["cases"])*2
-                       # trivial definitional book rows are not
-                       # retrieval strength: ocean-is-for-fish
-                       # made an unknown task look grounded
-                       + len([b for b in evidence["book_facts"]
-                              if b.get("actionability", 0) > 0])
-                       + len(associations)-len(_seed_tail)
-                       # in-field grounded neighbours are real
-                       # retrieval (market/banks beside a tea
-                       # shop), not seed padding: counting only
-                       # non-seed associates left that task
-                       # low_confidence with a grounded slate
-                       + len([a for a in associations
-                              if a["word"] in _grounded_neighbours
-                              and a["field"] in task_fields]))
+    # known_ratio + relevance-weighted evidence_strength were
+    # computed with the calibration block above, before the
+    # task was observed into memory
     low_reason=None
     if lang!="english":
         low_reason=unsupported_language_message(lang)
@@ -4041,7 +4198,7 @@ def think_task_fast(mind, agent, task, gateway=None):
                     f"(known-word ratio {known_ratio:.2f}); "
                     "possible nonsense or missing context - ask "
                     "one clarifying question, do not invent advice")
-    elif evidence_strength<3:
+    elif evidence_strength<1.2:
         low_reason=("weak retrieval: few facts/associations lit; "
                     "teach the mind relevant facts or ask one "
                     "question before answering")
@@ -4298,12 +4455,23 @@ def think_task_fast(mind, agent, task, gateway=None):
             _grounded_neighbours,_seed_tail,counterfactuals,
             root)
         if status=="low_confidence" else None)
+    _final_confidence=_calibrated_confidence(
+        calibration,status,_hypothesis)
+    if provenance_id:
+        try:
+            store.update_provenance_confidence(
+                provenance_id,_final_confidence,
+                {**calibration,"hypothesis":bool(_hypothesis),
+                 "status":status})
+        except Exception:
+            pass
+    slate_quality["abstained"]=status!="done"
     result={
         "agent":agent,"task":task,"status":status,
         # hypothesis from associates: medium confidence,
         # honestly below a lived-fact answer, above a guess
-        "confidence":(0.5 if _hypothesis else
-                      round(min(1.0,evidence_strength/14),3)),
+        "confidence":_final_confidence,
+        "calibration":calibration,
         "low_confidence_reason":low_reason,
         "curiosity_question":curiosity_question,
         "language":lang,
@@ -4318,9 +4486,18 @@ def think_task_fast(mind, agent, task, gateway=None):
         # through the same gate as associates: raw lit headed a
         # live tea-shop answer with effort/commissary/bookshop/
         # boutique -- framing + book leaves the slate rejected.
-        "activated":[a["word"] for a in associations],
-        "remote_associates":[f"{a['field']}: {a['word']}"
-                             for a in associations],
+        # On abstention the headline slate is suppressed to
+        # the relevant associates only (often none): padding
+        # presented as activation is what the agent builds on.
+        # The full slate stays in inner_state, each associate
+        # annotated with relevance + raw_activation.
+        "activated":([a["word"] for a in associations]
+                     if status=="done" else list(_relevant)),
+        "remote_associates":(
+            [f"{a['field']}: {a['word']}" for a in associations]
+            if status=="done" else
+            [f"{a['field']}: {a['word']}" for a in associations
+             if a["word"] in _relevant]),
         "relations":[{**{k:r[k] for k in ("a","rel","b")},
                       "source":deep_mind.rel_source(r)}
                      for r in headline_rels[:3]],
@@ -4411,6 +4588,7 @@ def ask_question(mind, question):
     if lang != "english":
         msg = unsupported_language_message(lang)
         return {"mind_says": msg, "status": "low_confidence",
+                "confidence": 0.0,
                 "low_confidence_reason": msg, "language": lang,
                 "question_word": qword,
                 "chain": [], "sentence_chain": [], "focus": None,
@@ -4431,6 +4609,7 @@ def ask_question(mind, question):
         msg = ("low_confidence: no content word to focus on in "
                "that question; ask it with the thing itself named")
         return {"mind_says": msg, "status": "low_confidence",
+                "confidence": 0.0,
                 "low_confidence_reason": msg, "language": "english",
                 "question_word": qword,
                 "chain": [], "sentence_chain": [], "focus": None,
@@ -4727,6 +4906,105 @@ def ask_question(mind, question):
                 _edge_nb_cache[name] = set()
         return _edge_nb_cache[name]
 
+    # ---- isa inheritance ----------------------------------
+    # A class inherits its instances' inheritable rows, and an
+    # instance inherits its class's, discounted and labelled
+    # inferred:isa -- never dressed as a held row. Earth isa
+    # planet + earth has gravity => planet has gravity
+    # (inferred, weight x0.55 from one instance, more when
+    # several instances agree), so a planets/orbit ask can
+    # reach the gravity mechanism directly instead of only
+    # through a related-company detour. Downward: jupiter isa
+    # planet inherits planet's rows at x0.7. Only composition/
+    # capability rows inherit (has/has-part/capable/property/
+    # requires); wants, locations and vague company do not
+    # transfer across a class boundary. Hub classes with many
+    # instances are not generalised from (a sample of 12
+    # children of "thing" proves nothing about thing).
+    _INHERIT = {"has", "has-part", "capable", "property",
+                "requires"}
+    _inferred_cache = {}
+
+    def typed_inferred(name, _depth=0):
+        _key = (name, _depth)
+        if _key in _inferred_cache:
+            return _inferred_cache[_key]
+        rows = list(typed_of(name))
+        have = {(r["a"], r["rel"], r["b"]) for r in rows}
+        children = [r["a"] for r in rows
+                    if r["rel"] in ("isa", "kind")
+                    and r["b"] == name]
+        parents = [r["b"] for r in rows
+                   if r["rel"] in ("isa", "kind")
+                   and r["a"] == name]
+        added = []
+        if 1 <= len(children) <= 12:
+            cand = {}
+            for child in children:
+                for r in typed_of(child):
+                    if r["a"] == child \
+                            and r["rel"] in _INHERIT \
+                            and r["b"] != name \
+                            and not str(r.get("evidence")
+                                        or "").startswith(
+                                            "inferred:"):
+                        cand.setdefault(
+                            (r["rel"], r["b"]), []).append(
+                                (child, r))
+            for (rel, y), srcs in cand.items():
+                if (name, rel, y) in have:
+                    continue
+                support = len({c for c, _r in srcs})
+                child, r0 = max(
+                    srcs, key=lambda cr: cr[1].get("weight")
+                    or 0.0)
+                discount = (0.55 if support == 1 else
+                            min(0.85, 0.55 + 0.15 * (support - 1)))
+                added.append({
+                    "a": name, "rel": rel, "b": y,
+                    "weight": round(
+                        (r0.get("weight") or 0.5) * discount, 3),
+                    "evidence": "inferred:isa:"
+                                + str(r0.get("evidence") or ""),
+                    "inferred": "isa", "via": child,
+                    "support": support,
+                    "inferred_from": (
+                        f"{child} isa {name}; "
+                        f"{child} {rel} {y}")})
+        # downward one level only, and never from a hub class:
+        # "thing has ..." rows are definitional, and recursing
+        # up every isa chain was the ask latency tail
+        for parent in parents[:4] if _depth == 0 else ():
+            _prows = typed_inferred(parent, 1)
+            if sum(1 for r in _prows
+                   if r["rel"] in ("isa", "kind")
+                   and r["b"] == parent) > 40:
+                continue
+            for r in _prows:
+                if r["a"] != parent \
+                        or r["rel"] not in _INHERIT \
+                        or r["b"] == name \
+                        or (name, r["rel"], r["b"]) in have:
+                    continue
+                have.add((name, r["rel"], r["b"]))
+                ev = str(r.get("evidence") or "")
+                added.append({
+                    "a": name, "rel": r["rel"], "b": r["b"],
+                    "weight": round(
+                        (r.get("weight") or 0.5) * 0.7, 3),
+                    "evidence": (ev if ev.startswith(
+                        "inferred:isa:")
+                        else "inferred:isa:" + ev),
+                    "inferred": "isa", "via": parent,
+                    "support": r.get("support", 1),
+                    "inferred_from": (
+                        f"{name} isa {parent}; "
+                        f"{parent} {r['rel']} {r['b']}")})
+        added.sort(key=lambda r: -(r.get("weight") or 0.0))
+        out = rows + added[:24]
+        _inferred_cache[_key] = out
+        return out
+
     for _gw in _qcanon:
         _edge_nb_cache[_gw] = _nb_sets.get(_gw, set())
     _other_canons = [gw for gw in _qcanon if gw != gfocus]
@@ -4854,6 +5132,19 @@ def ask_question(mind, question):
                 return False
             if whole == gfocus and _other_canons and \
                     degrees_of([part]).get(part, 0) > 20:
+                # an inferred class row naming a force/process
+                # part (planet has gravity, inferred from earth)
+                # is the mechanism, not anatomy inventory: the
+                # degree gate exists for torso/leg sub-wholes
+                if r.get("inferred") and any(
+                        x["rel"] in ("isa", "kind")
+                        and x["a"] == part
+                        and x["b"] in (
+                            "force", "energy", "process",
+                            "attraction", "power", "mechanism",
+                            "function")
+                        for x in typed_of(part)):
+                    continue
                 return False
         return True
 
@@ -4871,6 +5162,10 @@ def ask_question(mind, question):
         is weaker than one running with the chain."""
         score = sum(_RELQ[r["rel"]] * (0.55 + 0.45 * min(
             1.0, r.get("weight") or 0.0)) for r in rows)
+        # an inferred step is weaker than the held row it came
+        # from, beyond its discounted weight
+        score -= 0.35 * sum(1 for r in rows
+                            if r.get("inferred"))
         score -= 0.85 * (len(rows) - 1)
         if any(_RELQ[r["rel"]] >= 2.0 for r in rows):
             score += 0.5
@@ -5025,7 +5320,11 @@ def ask_question(mind, question):
             expansions[0] += 1
             node_pool = _variant_pool(nodes)
             hops = []
-            for r in typed_of(node):
+            # inferred rows at the focus and first-hop level
+            # only: deeper frontier nodes walk held rows, or
+            # every class node pays child scans per expansion
+            for r in (typed_inferred(node) if len(rows) <= 1
+                      else typed_of(node)):
                 if r["rel"] not in _RELQ:
                     continue
                 other = r["b"] if r["a"] == node else r["a"]
@@ -5501,6 +5800,19 @@ def ask_question(mind, question):
             if any(m in s for m in mids
                    for s in _nb_sets.values()):
                 return True
+            # an inferred composition row is corroborated by
+            # its instance: planet has gravity (inferred from
+            # earth) -- earth keeps company with the question
+            # concepts even when gravity itself is in no
+            # neighbour set
+            if any(r.get("inferred") and (
+                    r.get("via") in _nb_sets.get(gfocus, ())
+                    or any(r.get("via") in s
+                           for s in _nb_sets.values())
+                    or node_field(r.get("via") or "")
+                    in task_fields)
+                   for r in rows):
+                return True
             return any(node_field(m) in task_fields
                        for m in mids)
 
@@ -5554,6 +5866,17 @@ def ask_question(mind, question):
             # question's mechanism; garden has flowers and
             # sun is for light share nothing with sunlight
             # or tides and earn nothing here
+            # a force/process end (gravity isa force) is a
+            # working mechanism; an anatomy end (atmosphere
+            # isa gas) is inventory, however much company it
+            # keeps with the target
+            if any(r["rel"] in ("isa", "kind")
+                   and r["a"] == end
+                   and r["b"] in ("force", "energy", "process",
+                                  "attraction", "power",
+                                  "mechanism", "function")
+                   for r in typed_of(end)):
+                bonus += 1.2
             bonus += 0.35 * min(3, se) + 0.35 * min(2, st)
             # the named mechanism end overlapping the target
             # (photosynthesis/sunlight, gravity/tide) counts
@@ -5561,6 +5884,12 @@ def ask_question(mind, question):
             bonus += 0.5 * min(2, end_se + end_st)
             bonus -= 0.01 * min(
                 40, degrees_of([end]).get(end, 0))
+            # inferred mechanism steps are discounted against
+            # held ones: moon has pressure (inferred via
+            # satellite) must not outrank the held earth has
+            # gravity chain for tides
+            bonus -= 0.9 * sum(1 for r in rows
+                               if r.get("inferred"))
             return bonus
 
         _mech_bar = {1: 2.6 if qword == "what" else 3.0,
@@ -5580,8 +5909,17 @@ def ask_question(mind, question):
             cands = [c for c in cands
                      if c[0] >= _mech_bar[length]]
             if cands:
-                best_mechanism = max(cands, key=lambda c: c[0])
-                break
+                cand = max(cands, key=lambda c: c[0])
+                if best_mechanism is None or \
+                        cand[0] > best_mechanism[0]:
+                    best_mechanism = cand
+                # a held one-hop mechanism settles it; an
+                # inferred-only one must still beat the held
+                # two-hop mechanisms on score
+                if length == 2 or not all(
+                        r.get("inferred")
+                        for r in best_mechanism[1]):
+                    break
         if best_between and best_mechanism:
             # a chain reaching the other concept normally
             # wins; a much stronger short mechanism beats a
@@ -5610,22 +5948,29 @@ def ask_question(mind, question):
         chain = [focus] + nodes[1:-1] + [end_word] \
             if len(nodes) > 1 else [focus]
         chain = list(dict.fromkeys(chain))
-        hops = [{"from": a, "to": b, "via": r["rel"]}
+        hops = [{**{"from": a, "to": b, "via": r["rel"]},
+                 **({"inferred": "isa", "via_instance":
+                     r.get("via")} if r.get("inferred")
+                    else {})}
                 for a, b, r in zip(chain, chain[1:], rows)]
         primary = max(rows, key=lambda r: _RELQ[r["rel"]])
         relationship = primary["rel"]
         mech_nodes = nodes[1:-1] if kind == "between" \
             else nodes[1:]
+        def _arrow_label(r):
+            txt = _verbalise_arrow(r["a"], r["rel"], r["b"])
+            if r.get("inferred"):
+                txt += (f" (inferred:isa from "
+                        f"{r.get('inferred_from')}, discounted)")
+            return txt
         mechanism = "; ".join(
-            _verbalise_arrow(r["a"], r["rel"], r["b"])
+            _arrow_label(r)
             for r in rows if _RELQ[r["rel"]] >= 2.0) or \
-            _verbalise_arrow(primary["a"], primary["rel"],
-                             primary["b"])
+            _arrow_label(primary)
         if mech_nodes:
             mechanism = (", ".join(mech_nodes) + ": "
                          + mechanism)
-        clauses = [_verbalise_arrow(r["a"], r["rel"], r["b"])
-                   for r in rows]
+        clauses = [_arrow_label(r) for r in rows]
         _joiner = {"cause": "so", "causes": "so",
                    "requires": "and before that",
                    "desires": "and that wanting runs through",
@@ -5671,21 +6016,34 @@ def ask_question(mind, question):
             neighbours = [n for n in (r["a"], r["b"])
                           if n in nodes]
             ranked.append({
-                "kind": deep_mind.rel_source(r),
+                "kind": ("inferred:isa" if r.get("inferred")
+                         else deep_mind.rel_source(r)),
                 "text": f"{r['a']} --{r['rel']}--> {r['b']}",
                 "source": source,
                 "a": r["a"], "rel": r["rel"], "b": r["b"],
+                **({"inferred": "isa", "via": r.get("via"),
+                    "support": r.get("support"),
+                    "inferred_from": r.get("inferred_from")}
+                   if r.get("inferred") else {}),
                 # every row shares a question concept, or the
                 # chain neighbour it was walked through
                 "question_overlap": touched or neighbours})
         evidence = ("; ".join(
-            f"[{source} relation] {r['a']} --{r['rel']}--> "
-            f"{r['b']}" for r in rows)
+            (f"[inferred:isa via {r.get('via')}] "
+             if r.get("inferred")
+             else f"[{source} relation] ")
+            + f"{r['a']} --{r['rel']}--> {r['b']}"
+            for r in rows)
             + f" joins {focus} and {end_word}; "
               f"relationship={relationship}; "
               f"mechanism={mechanism}; hops {path}")
         coherence = 0.72 if kind == "between" else 0.66
+        _ask_conf = round(min(0.86, max(0.45,
+            0.48 + 0.055 * cscore
+            - 0.07 * sum(1 for r in rows
+                         if r.get("inferred")))), 3)
         return {"mind_says": says, "status": "done",
+                "confidence": _ask_conf,
                 "low_confidence_reason": None,
                 "language": "english", "question_word": qword,
                 "chain": chain, "sentence_chain": list(chain),
@@ -5719,6 +6077,7 @@ def ask_question(mind, question):
                  f"from your own knowledge and report back.")
         chain = [focus] + ([target] if target != focus else [])
         return {"mind_says": msg, "status": "low_confidence",
+                "confidence": 0.1,
                 "low_confidence_reason": msg,
                 "language": "english", "question_word": qword,
                 "chain": chain, "sentence_chain": list(chain),
@@ -5890,6 +6249,7 @@ def ask_question(mind, question):
                      f"{rel['b']}")
     coherence = 0.85
     return {"mind_says": says, "status": "done",
+            "confidence": 0.85,
             "low_confidence_reason": None,
             "language": "english", "question_word": qword,
             "chain": chain, "sentence_chain": list(chain),

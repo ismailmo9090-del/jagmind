@@ -1290,7 +1290,7 @@ class Mind:
                     "message":refusal["message"],
                     "links_adjusted":0,"relations_adjusted":0,
                     "provenance_id":None,"intervention_edges":[],
-                    "facts_adjusted":0,
+                    "facts_adjusted":0,"calibration":None,
                     "method_stats":self.method_stats()}
         words=words_of(thought or "")
         delta=.25 if worked else -.15
@@ -1344,12 +1344,32 @@ class Mind:
                                 if ":" in str(prov["candidate"]) else "",
                                 1.0 if worked else 0.0)
         self.store.add_marker(thought or "",words,self.homeo.top_need(),1.0 if worked else -1.0)
+        # Work the outcome against the persisted prediction:
+        # confidence + features from provenance, scored in the
+        # feedback record (Brier contribution), never guessed.
+        _calibration=None
+        if prov and prov.get("confidence") is not None:
+            _conf=float(prov["confidence"])
+            _calibration={
+                "confidence_at_prediction":_conf,
+                "worked":bool(worked),
+                "brier_contribution":round(
+                    (_conf-(1.0 if worked else 0.0))**2,4),
+                "features":prov.get("features")}
+            try:
+                _calibration["feedback_record_id"]=(
+                    self.store.save_feedback_record(
+                        agent,thought,worked,prov["id"],_conf,
+                        prov.get("features"),result or ""))
+            except Exception:
+                pass
         self.store.save_thought("feedback",f"{thought} -> {worked}",1 if worked else 0,words)
         self.metrics.append({"tick":self.tick_count,"activity":"feedback",
             "coherence":.5,"groundedness":.5,"novelty":.5,"relational":1,"causal":1,"need":self.homeo.top_need(),
             "surprise":self.last_surprise,"emitted":bool(worked)})
         return {"ok":True,"worked":worked,"links_adjusted":links_adjusted,"relations_adjusted":rels_adjusted,"provenance_id":prov["id"] if prov else None,
                 "intervention_edges":intervention,"facts_adjusted":facts_adjusted,
+                "calibration":_calibration,
                 "method_stats":self.method_stats()}
     def set_character(self,name):
         if name in CHARACTERS: self.character=name
