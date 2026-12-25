@@ -1717,7 +1717,7 @@ class Mind:
         return _thought
     def _gated_surface_tick(self,initial_seeds=(),anchor=(),
                             rotate=None,tries=4):
-        _failures=[]; _prev=None; r=None; t={}
+        _failures=[]; _prev=set(); r=None; t={}
         for _attempt in range(max(1,tries)):
             if _attempt==0:
                 _seeds=list(initial_seeds or [])
@@ -1732,19 +1732,22 @@ class Mind:
                                       for w in anchor or []},
                         allow=anchor,
                         limit=max(1,3-len(anchor or []))))
-            if _attempt and _seeds==_prev:
-                # a retry on identical seeds is not a
+            if _attempt and tuple(_seeds) in _prev:
+                # a retry on any earlier seed set is not a
                 # regeneration: swap in fresh graph material
+                # avoiding every seed word already tried
                 _avoid={w for f in _failures
                         for w in f.get("chain") or []}
+                _tried={str(w).lower() for s in _prev
+                        for w in s}
                 _fresh=self._fresh_seed_material(
-                    avoid=_avoid|{str(w).lower()
+                    avoid=_avoid|_tried|{str(w).lower()
                                   for w in _seeds},
                     allow=anchor,limit=1)
                 if _fresh:
                     _seeds=(_seeds[:-1]+_fresh
                             if _seeds else _fresh)
-            _prev=list(_seeds)
+            _prev.add(tuple(_seeds))
             r=self.tick(seed_words=_seeds)
             t=r.get("thought") or {}
             _gate=t.get("gate") or {}
