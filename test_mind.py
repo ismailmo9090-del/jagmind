@@ -2003,9 +2003,9 @@ _slate_f = _dm.build_associations(
     {"practice": "education"},
     {"practice": [
         {"a": "fiddle", "rel": "requires", "b": "practice",
-         "weight": 1.0, "source": "conceptnet"},
+         "weight": 1.0, "evidence": "conceptnet:requires"},
         {"a": "practice", "rel": "requires", "b": "patience",
-         "weight": 1.0, "source": "conceptnet"}]},
+         "weight": 1.0, "evidence": "conceptnet:requires"}]},
     {}, {}, target=8,
     grounded_of={"practice": True},
     task_fields={"education"},
