@@ -58,6 +58,16 @@ def build_evidence(store, task, words, root, associations, rels,
             overlap = word_set & set(f.get("words") or [])
             task_overlap = set(words) & set(f.get("words") or [])
             score += 0.15 * len(overlap)
+            # A lived fact sharing several of the task's own
+            # domain words IS evidence for this task, whatever
+            # its goal/constraint signature says: structure
+            # scoring alone left taught village/mandi facts
+            # below threshold and the task low_confidence with
+            # the answer sitting in memory.
+            if len(task_overlap) >= 3:
+                score += 2.0
+                why.append("lived fact on task words: "
+                           + ",".join(sorted(task_overlap)[:5]))
             # a lived causal fact whose words lit up is a case
             # even when goal/constraint signatures differ: the
             # mechanism (cause) is the shared structure
