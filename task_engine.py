@@ -113,7 +113,13 @@ def build_evidence(store, task, words, root, associations, rels):
             if r.get("rel") in _MECH \
                     and r["rel"] not in task_rels:
                 task_rels.append(r["rel"])
-        for rel in (task_rels + sig["mechanisms"])[:3]:
+        # analogy shape must be a mechanism, not a generic
+        # desire/use: dogs--desires-->play and stairs--used-for-->
+        # climbing headed live answers as "evidence"
+        _ANA = {"cause", "blocked-by", "requires", "intervention",
+                "solves", "causes-desire"}
+        for rel in [r for r in (task_rels + sig["mechanisms"])
+                    if r in _ANA][:3]:
             for r in store.analogy_relations(
                     rel, word_set, limit=4):
                 analogies.append({
