@@ -358,14 +358,14 @@ def _language_gate_result(agent, task, lang, msg=None):
     return {
         "agent": agent, "task": task,
         "status": "low_confidence", "confidence": 0.0,
-        "calibration": {"evidence_strength": 0.0,
-                        "case_strength": 0.0,
-                        "book_strength": 0.0,
-                        "associate_strength": 0.0,
+        "calibration": {"evidence": 0.0,
+                        "cases": 0.0,
+                        "book": 0.0,
+                        "associates": 0.0,
                         "raw_peak": 0.0, "raw_factor": 0.0,
                         "known_ratio": 0.0,
-                        "relevant_associates": [],
-                        "irrelevant_associates": [],
+                        "relevant": [],
+                        "irrelevant": [],
                         "hypothesis": False},
         "low_confidence_reason": msg, "language": lang,
         "loop": {"mode": "agent_language_sense",
@@ -2691,11 +2691,11 @@ def _calibrated_confidence(calibration, status, hypothesis):
     if hypothesis and status == "done":
         conf = (0.38
                 + 0.22 * f.get("raw_factor", 0.0)
-                * min(1.0, f.get("associate_strength", 0.0) / 1.2)
-                + 0.08 * min(1.0, f.get("book_strength", 0.0)))
+                * min(1.0, f.get("associates", 0.0) / 1.2)
+                + 0.08 * min(1.0, f.get("book", 0.0)))
         return round(min(0.6, max(0.4, conf)), 3)
     conf = 1.0 - _math_c.exp(
-        -f.get("evidence_strength", 0.0) / 2.6)
+        -f.get("evidence", 0.0) / 2.6)
     conf *= 0.55 + 0.45 * f.get("known_ratio", 1.0)
     if status != "done":
         conf = min(conf, 0.35)
@@ -3561,7 +3561,7 @@ def think_task_fast(mind, agent, task, gateway=None):
     for _a in associations:
         _w=_a["word"]; _f=_a.get("field","general")
         _why=_a.get("why","")
-        _a["raw_activation"]=round(
+        _raw_a=round(
             raw_act.get(_w, act.get(_w,0.0)/act_scale),3)
         _lit=_why.startswith(("activation path","meaning close",
                               "lived beside","lit by this task"))
@@ -3599,8 +3599,9 @@ def think_task_fast(mind, agent, task, gateway=None):
                 _rel=0.7
             elif _typed:
                 _rel=0.5
-        _a["relevance"]=_rel
         if _rel>0:
+            _a["relevance"]=_rel
+            _a["raw_activation"]=_raw_a
             _relevant.append(_w)
             _assoc_strength+=_rel*float(_a.get("strength") or 0)
         else:
@@ -3636,19 +3637,19 @@ def think_task_fast(mind, agent, task, gateway=None):
     except Exception:
         known_ratio=1.0
     calibration={
-        "evidence_strength":evidence_strength,
-        "case_strength":round(_case_strength,3),
-        "book_strength":round(_book_strength,3),
-        "associate_strength":round(_assoc_strength,3),
+        "evidence":evidence_strength,
+        "cases":round(_case_strength,3),
+        "book":round(_book_strength,3),
+        "associates":round(_assoc_strength,3),
         "raw_peak":round(raw_peak,3),
         "raw_factor":round(_raw_factor,3),
         "known_ratio":round(known_ratio,3),
-        "relevant_associates":_relevant,
-        "irrelevant_associates":_irrelevant}
-    slate_quality.update({
-        "relevant":len(_relevant),
-        "irrelevant":_irrelevant,
-        "raw_peak":round(raw_peak,3)})
+        "relevant":_relevant,
+        "irrelevant":_irrelevant}
+    calibration={k:v for k,v in calibration.items()
+                 if v or k in ("evidence","known_ratio",
+                               "relevant","irrelevant")}
+    # slate relevance lives in calibration.relevant/irrelevant
     _prov_allowed=_grounded_task | {a["word"]
                                     for a in associations}
     for _sk in skeletons:
@@ -3970,15 +3971,12 @@ def think_task_fast(mind, agent, task, gateway=None):
         except Exception:
             pass
     slate_quality["abstained"]=status!="done"
-    if status!="done":
-        slate_quality["suppressed"]=list(_irrelevant)
     result={
         "agent":agent,"task":task,"status":status,
         # hypothesis from associates: medium confidence,
         # honestly below a lived-fact answer, above a guess
         "confidence":_final_confidence,
-        "calibration":{**calibration,
-                       "hypothesis":bool(_hypothesis)},
+        "calibration":calibration,
         "low_confidence_reason":low_reason,
         "language":lang,
         "loop":loop or {

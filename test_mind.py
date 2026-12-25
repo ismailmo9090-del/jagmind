@@ -4073,14 +4073,14 @@ print("subject-anchor ask OK", _r_n["chain"])
 # headline slate to relevant associates; raw peak preserved.
 from task_engine import _calibrated_confidence as _cc_cal
 from bench import _calibration_scores as _cs_cal
-assert _cc_cal({"evidence_strength": 9.0, "known_ratio": 1.0},
+assert _cc_cal({"evidence": 9.0, "known_ratio": 1.0},
                "low_confidence", False) <= 0.35
-assert _cc_cal({"evidence_strength": 0.0, "known_ratio": 0.1},
+assert _cc_cal({"evidence": 0.0, "known_ratio": 0.1},
                "done", False) <= 0.1
-_hyp_lo = _cc_cal({"raw_factor": 0.2, "associate_strength": 0.1,
-                   "book_strength": 0.0}, "done", True)
-_hyp_hi = _cc_cal({"raw_factor": 0.9, "associate_strength": 1.5,
-                   "book_strength": 0.5}, "done", True)
+_hyp_lo = _cc_cal({"raw_factor": 0.2, "associates": 0.1,
+                   "book": 0.0}, "done", True)
+_hyp_hi = _cc_cal({"raw_factor": 0.9, "associates": 1.5,
+                   "book": 0.5}, "done", True)
 assert 0.4 <= _hyp_lo < _hyp_hi <= 0.6, (_hyp_lo, _hyp_hi)
 _sc = _cs_cal([(0.9, 1, "done"), (0.1, 0, "low_confidence")])
 assert _sc["brier"] < 0.02 and _sc["ece"] < 0.11, _sc
@@ -4090,25 +4090,25 @@ _r_cal = think_task_fast(
     "how can a video channel grow lectures for beginners")
 _cal = _r_cal["calibration"]
 assert _cal["raw_peak"] > 0 and "audio" in (
-    _cal["relevant_associates"]
-    + _cal["irrelevant_associates"]), _cal
+    _cal["relevant"] + _cal["irrelevant"]), _cal
 for _a_cal in _r_cal["inner_state"]["associations"]:
-    assert "relevance" in _a_cal \
-        and "raw_activation" in _a_cal, _a_cal
-    if _a_cal["word"] in _cal["irrelevant_associates"]:
-        assert _a_cal["relevance"] == 0.0, _a_cal
+    if _a_cal["word"] in _cal["irrelevant"]:
+        assert not _a_cal.get("relevance"), _a_cal
+    if _a_cal["word"] in _cal["relevant"]:
+        assert _a_cal["relevance"] > 0 \
+            and "raw_activation" in _a_cal, _a_cal
 assert not ({"food", "rest", "dream", "coding"}
-            & set(_cal["relevant_associates"])), _cal
+            & set(_cal["relevant"])), _cal
 _u_cal = think_task_fast(
     _gm, "test", "how do submarines navigate deep oceans")
 assert _u_cal["status"] == "low_confidence", _u_cal
 assert _u_cal["confidence"] <= 0.35, _u_cal
 assert _u_cal["activated"] == \
-    _u_cal["calibration"]["relevant_associates"], _u_cal
+    _u_cal["calibration"]["relevant"], _u_cal
 assert _u_cal["inner_state"]["slate_quality"]["abstained"] \
     is True, _u_cal
-assert _u_cal["inner_state"]["slate_quality"]["suppressed"] == \
-    _u_cal["calibration"]["irrelevant_associates"], _u_cal
+assert not (set(_u_cal["activated"])
+            & set(_u_cal["calibration"]["irrelevant"])), _u_cal
 print("calibration relevance/confidence OK",
       _r_cal["status"], _r_cal["confidence"], _cal)
 
@@ -4146,7 +4146,7 @@ assert _fb_cal["calibration"]["brier_contribution"] == round(
     (_r_cal["confidence"] - 1.0) ** 2, 4), _fb_cal
 assert _gm.store.calibration_summary()["n"] >= 1
 assert _gm.store.feedback_records(1)[0]["features"][
-    "relevant_associates"] == _cal["relevant_associates"]
+    "relevant"] == _cal["relevant"]
 print("provenance/feedback calibration OK",
       _fb_cal["calibration"]["brier_contribution"])
 
