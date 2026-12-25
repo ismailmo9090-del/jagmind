@@ -722,6 +722,8 @@ class Mind:
                 self.store.repair_names(
                     {w:f for w,(f,_l) in SEED.items()}, words[:25])
             if person: self.store.touch_person(person,.02,.01)
+            _curiosity_resolved=self._resolve_curiosity(
+                words,evidence=text[:160])
             self._save_homeo()
             return {"surprise":surprise,"expected":expected[:6],
                     "learned_words":learned,"words":words,
@@ -731,6 +733,7 @@ class Mind:
                                  if fields[w]!=book[w]},
                               **{w:fields[w] for w in learned}},
                     "appraisal":appraisal,
+                    "curiosity_resolved":_curiosity_resolved,
                     "feelings":self.feelings.express({"focus":words[0] if words else None})}
     def recall(self,query):
         refusal=self._language_refusal(query)
@@ -831,7 +834,7 @@ class Mind:
                 b["goal_relevance"]=max(b["goal_relevance"],min(1,d.get("safety",0)*3))
             bids.append(b)
         return bids
-    def tick(self,seed_words=(),goal_words=()):
+    def tick(self,seed_words=(),goal_words=(),prefer_method=None):
         with self.lock:
             _t0=time.monotonic()
             _budget=float(getattr(self,"tick_budget_s",5.0))
@@ -905,6 +908,13 @@ class Mind:
             _actm={"social":"social","imagine":"imagine","reflect":"recall",
                    "explore":"blend","wander":"walk","blend":"blend"}.get(activity)
             if _actm: bias[_actm]=bias.get(_actm,0)+.08
+            # a surface that asks for a mode (imagine) bids
+            # for that mode's candidates: an imagine call
+            # returning a walk is the seed/mode ignored
+            _prefer=prefer_method or getattr(
+                self,"_surface_prefer",None)
+            if _prefer:
+                bias[_prefer]=bias.get(_prefer,0)+.35
             for _m in ("bisociation","inversion","constraint-relax","recombination"):
                 if self.method_stats().get(_m,{}).get("tried",0)<5:
                     bias[_m]=bias.get(_m,0)+.05
@@ -1424,6 +1434,43 @@ class Mind:
                 and _rival_clean(c)]
         if not contra:
             thought["contradictions"]=[]; return thought
+        # a rival whose conflict was already surfaced in a
+        # recent competition saying does not compete again
+        # through a different chain: the conflict is known,
+        # re-saying it is a repeat whatever wording the new
+        # chain's geometry gives it
+        _said={str(t) for m in self._recent_meta[-120:]
+               if m.get("form")=="competition"
+               for t in m.get("rival_texts") or []}
+        _comp_texts={str(m.get("text") or "")
+                     for m in self._recent_meta[-120:]
+                     if m.get("form")=="competition"}
+        _said_norms=[_norm(t) for t in _said if len(t)>20]
+        def _already_said(c):
+            _t=str(c.get("text") or "")
+            if _t in _said or _t in _comp_texts:
+                return True
+            # the stored rival may be the previous
+            # competition saying itself, quoting the original
+            # rival inside it
+            _n=_norm(_t)
+            return any(sn and sn in _n for sn in _said_norms)
+        contra=[c for c in contra if not _already_said(c)]
+        if not contra:
+            thought["contradictions"]=[]; return thought
+        # refractory window: a contradiction that just
+        # surfaced does not compete again through a new
+        # chain touching the same contested concepts; the
+        # conflict is already in front of the mind
+        _recent_comp=[m for m in self._recent_meta[-10:]
+                      if m.get("form")=="competition"]
+        if _recent_comp:
+            _contested=set()
+            for _m in _recent_comp:
+                _contested.update(_m.get("chain") or [])
+                _contested.update(_m.get("connection") or [])
+            if _contested & set(thought.get("chain") or []):
+                thought["contradictions"]=[]; return thought
         # competition: candidate score vs strongest contradiction
         rival=max(contra,key=lambda c:c.get("score",0))
         cand_score=thought.get("score",0)
@@ -1478,7 +1525,8 @@ class Mind:
                          and self.generator._is_name_word(
                              w,_allow,tier="text")]
             return {**thought,"form":"competition",
-                "text":_text,
+                "text":self.generator.ensure_chain_named(
+                    _text,thought.get("chain") or []),
                 "evidence":_evidence,
                 "consequence":_cons,
                 "unfaithful":unfaithful_words(
@@ -1500,8 +1548,10 @@ class Mind:
         thought["contradictions"]=contra
         _tail,_cons=self.generator.compose_competition(
             thought,rival,cand_score,rival_score,"candidate")
-        thought["text"]=(thought["text"].rstrip(".")
-                         + "; " + _tail + ".")
+        thought["text"]=self.generator.ensure_chain_named(
+            thought["text"].rstrip(".")
+            + "; " + _tail + ".",
+            thought.get("chain") or [])
         # the appended tail is judged on its own trace (the
         # rival it quotes); the base claim's verdicts stand
         _allowed=trace_words(
@@ -1514,26 +1564,149 @@ class Mind:
             + unfaithful_words(_tail,_allowed)))
         thought["sanity_flags"]=sanity(thought["text"])
         return thought
+    def _information_gain(self,thought):
+        """Expected information gain of an open question:
+        predictor uncertainty over its chain, novelty against
+        recent chains, and the coherence gap it names. A
+        question about settled, repeated, coherent material
+        gains little; one at an uncertain, novel gap gains
+        most -- Loewenstein's gap, measured."""
+        chain=list(thought.get("chain") or [])
+        if not chain:
+            return 0.0
+        try:
+            unc=sum(self.predictor.uncertainty(w)
+                    for w in chain)/len(chain)
+        except Exception:
+            unc=0.5
+        cset=set(chain); jac=0.0
+        for rc in self.recent_chains[-20:]:
+            rset=set(rc)
+            if rset:
+                jac=max(jac,len(cset&rset)
+                        /max(1,len(cset|rset)))
+        novelty=1.0-jac
+        gap=1.0-float(thought.get("coherence") or 0.0)
+        return round(max(0.0,min(1.0,
+                     0.45*unc+0.30*novelty+0.25*gap)),4)
+    def _rank_open_questions(self):
+        pending=[q for q in self.open_questions
+                 if not q.get("verified")]
+        done=[q for q in self.open_questions
+              if q.get("verified")]
+        pending.sort(key=lambda q:(
+            -float(q.get("info_gain") or 0.0),
+            int(q.get("opened_tick") or 0)))
+        self.open_questions=(pending+done)[-20:]
+        return pending
     def _open_question(self,thought,expected):
-        q={"question":thought["text"][:200],"chain":thought["chain"],
+        gain=self._information_gain(thought)
+        chain=list(thought.get("chain") or [])
+        for q in self.open_questions:
+            if not q.get("verified") and \
+                    list(q.get("chain") or [])==chain:
+                q["info_gain"]=max(
+                    float(q.get("info_gain") or 0.0),gain)
+                self._rank_open_questions()
+                self._save_json_state(
+                    "open_questions",self.open_questions)
+                return q
+        q={"question":thought["text"][:200],"chain":chain,
            "prediction":list(dict.fromkeys(
-               list(expected[:3])+thought["chain"][-2:])),
-           "opened_tick":self.tick_count,"verified":False}
+               list(expected[:3])+chain[-2:])),
+           "opened_tick":self.tick_count,"verified":False,
+           "info_gain":gain,
+           "uncertainty":round(sum(
+               self.predictor.uncertainty(w)
+               for w in chain)/max(1,len(chain)),4)
+               if chain else 0.0,
+           "coherence_gap":round(
+               1.0-float(thought.get("coherence") or 0.0),4)}
         self.open_questions=(self.open_questions+[q])[-20:]
-        self._save_json_state("open_questions",self.open_questions)
+        self._rank_open_questions()
+        self._save_json_state("open_questions",
+                              self.open_questions)
+        # an open gap is a deprivation: seek satisfaction
+        # falls in proportion to the gain at stake, and
+        # closing the gap (below) is what restores it
+        self.homeo.adjust(seek=-0.04*gain)
+        return q
+    def _resolve_curiosity(self,sensed_words,evidence="",
+                           force=False):
+        """Verify the highest-gain open question the sensed
+        evidence actually touches: prediction overlap scores
+        the hit, chain links move by the signed error, seek
+        is restored in proportion to the gain closed.
+        Returns the resolution record or None."""
+        pending=self._rank_open_questions()
+        if not pending:
+            return None
+        sensed={str(w).lower() for w in sensed_words or []}
+        best=None
+        for q in pending:
+            pred={str(w).lower()
+                  for w in q.get("prediction") or []}
+            chain={str(w).lower()
+                   for w in q.get("chain") or []}
+            if not pred:
+                continue
+            hit=len(pred&sensed)/len(pred)
+            touch=len(chain&sensed)
+            score=(hit,float(q.get("info_gain") or 0.0))
+            if best is None or score>best[0]:
+                best=(score,q,hit,touch)
+        if best is None:
+            return None
+        _score,q,hit,touch=best
+        if not force and (hit<0.34 or touch<1):
+            return None
+        error=round(1-hit,3)
+        delta=round(0.12*(2*hit-1),4)
+        for a,b in zip(q.get("chain") or [],
+                       (q.get("chain") or [])[1:]):
+            try: self.store.adjust_link(
+                a,b,delta,
+                evidence=(f"curiosity resolution: hit "
+                          f"{hit:.2f}, error {error:.2f}, "
+                          f"info_gain "
+                          f"{q.get('info_gain')}, sensed: "
+                          f"{str(evidence)[:120]}"),
+                tick=self.tick_count,
+                reason="curiosity verification")
+            except Exception: pass
+        q["verified"]=True; q["error"]=error
+        q["resolution"]={"hit":round(hit,3),"error":error,
+                         "link_delta":delta,
+                         "evidence":str(evidence)[:160],
+                         "tick":self.tick_count}
+        gain=float(q.get("info_gain") or 0.0)
+        self.homeo.adjust(seek=0.02+0.04*gain,play=0.01*gain)
+        self._rank_open_questions()
+        self._save_json_state("open_questions",
+                              self.open_questions)
+        record={"question":q["question"][:80],
+                "verified":True,"error":error,
+                "hit":round(hit,3),"link_delta":delta,
+                "info_gain":gain}
+        self.curiosity_log.append(record)
+        return record
     def _curiosity_verify(self,activity):
-        # every 25th explore tick, verify one open prediction by
-        # sensing; offline (bench/tests) counts honestly, no network
+        # every 25th explore tick, sense for the highest
+        # information-gain open question; offline counts
+        # honestly, no network
         if activity!="explore" or self.tick_count%25!=0:
             return
-        pending=[q for q in self.open_questions if not q.get("verified")]
+        pending=self._rank_open_questions()
         if not pending:
             return
         q=pending[0]
         if getattr(self,"offline",False):
             self.curiosity_log.append(
-                {"question":q["question"][:80],"verified":False,
-                 "reason":"offline: sense skipped, prediction stays open"})
+                {"question":q["question"][:80],
+                 "verified":False,
+                 "info_gain":q.get("info_gain"),
+                 "reason":"offline: sense skipped, "
+                          "prediction stays open"})
             return
         try:
             r=self.sense_once()
@@ -1542,26 +1715,12 @@ class Mind:
         sensed=set()
         for item in r.get("items") or []:
             sensed|=set(words_of(item))
-        pred=set(q.get("prediction") or [])
-        hit=len(pred & sensed)/max(1,len(pred))
-        error=round(1-hit,3)
-        # belief edge updates with the error: confirmed links firm,
-        # refuted links weaken in proportion to error
-        delta=.12 if hit>0 else -.12*error
-        for a,b in zip(q["chain"],q["chain"][1:]):
-            try: self.store.adjust_link(
-                a,b,delta,
-                evidence=(f"sensed prediction check: hit "
-                          f"{hit:.2f}, error {error:.2f}, "
-                          f"predicted {sorted(pred)[:4]}"),
-                tick=self.tick_count,
-                reason="curiosity verification")
-            except Exception: pass
-        q["verified"]=True; q["error"]=error; q["sense_ok"]=bool(r.get("ok"))
-        self._save_json_state("open_questions",self.open_questions)
-        self.curiosity_log.append(
-            {"question":q["question"][:80],"verified":True,
-             "error":error,"sense_ok":bool(r.get("ok"))})
+        if r.get("ok") and sensed:
+            self._resolve_curiosity(
+                sensed,evidence="; ".join(
+                    str(i)[:60]
+                    for i in (r.get("items") or [])[:3]),
+                force=True)
     # ---- thought surfaces: the emit gate is a surface
     # contract, not only an emit decision. tick() already
     # refuses to EMIT a gate-failed thought, but its fallback
@@ -1608,7 +1767,7 @@ class Mind:
              "coherence":1.0,"form":"question"},
             recent_texts=[m["text"] for m in _meta])
         return "duplicate of recent thought" in _gate["reasons"]
-    def _honest_silent(self,last,failures,need=None):
+    def _honest_silent(self,last,failures,need=None,anchor=()):
         # Regeneration exhausted: stay silent on material the
         # failed attempts did not already say. The wording is
         # composed by the generator from the gap's own
@@ -1627,6 +1786,7 @@ class Mind:
             _avoid|=set(re.findall(
                 r"[a-z0-9]+",str(f.get("text") or "").lower()))
         _chains=[]
+        _anchor=[str(w).lower() for w in anchor or [] if w]
         _last_chain=[str(w).lower() for w in
                      (last or {}).get("chain") or []]
         if len(_last_chain)>=2:
@@ -1648,6 +1808,8 @@ class Mind:
                          self.generator._clean_chain(_cand_chain)
                          if w not in _STOP
                          and w not in NON_ENGLISH_TOKENS]
+            if _anchor and _anchor[0] not in _cand_chain:
+                _cand_chain=[_anchor[0]]+_cand_chain[:3]
             if len(_cand_chain)<2:
                 continue
             if not _chain:
@@ -1684,6 +1846,8 @@ class Mind:
                  f"staying silent on "
                  f"{' -> '.join(_chain) or 'unseeded material'} "
                  f"rather than emitting a failed thought")
+        if not _txt:
+            _chain=[]; _a=_b=None
         _thought={"text":_txt,"form":"question",
                   "method":_method,
                   "connection":[_a,_b] if _a else [],
@@ -1716,7 +1880,8 @@ class Mind:
                 self.recent_chains+[_chain])[-40:]
         return _thought
     def _gated_surface_tick(self,initial_seeds=(),anchor=(),
-                            rotate=None,tries=4):
+                            rotate=None,tries=4,
+                            prefer_method=None):
         _failures=[]; _prev=set(); r=None; t={}
         for _attempt in range(max(1,tries)):
             if _attempt==0:
@@ -1748,11 +1913,18 @@ class Mind:
                     _seeds=(_seeds[:-1]+_fresh
                             if _seeds else _fresh)
             _prev.add(tuple(_seeds))
-            r=self.tick(seed_words=_seeds)
+            _prev_prefer=getattr(self,"_surface_prefer",None)
+            self._surface_prefer=prefer_method
+            try:
+                r=self.tick(seed_words=_seeds)
+            finally:
+                self._surface_prefer=_prev_prefer
             t=r.get("thought") or {}
             _gate=t.get("gate") or {}
             _dup=self._duplicate_of_recent(t.get("text"))
-            if t.get("text") and not _dup and (
+            _anchored_ok=(not anchor or anchor[0] in
+                          (t.get("chain") or []))
+            if t.get("text") and not _dup and _anchored_ok and (
                     t.get("silent") or _gate.get("ok")):
                 if _failures:
                     t["gate_retries"]=_attempt
@@ -1761,6 +1933,9 @@ class Mind:
             if _dup and "duplicate of recent thought" \
                     not in _reasons:
                 _reasons.append("duplicate of recent thought")
+            if not _anchored_ok:
+                _reasons.append(
+                    f"anchor {anchor[0]} absent from chain")
             if not t.get("text"):
                 _reasons.append("no thought composed")
             elif not _reasons:
@@ -1770,7 +1945,7 @@ class Mind:
                  "text":t.get("text",""),
                  "reasons":_reasons})
         r["thought"]=self._honest_silent(
-            t,_failures,need=r.get("need"))
+            t,_failures,need=r.get("need"),anchor=anchor)
         r["thought"]["gate_retries"]=len(_failures)
         r["emitted"]=False
         return r
@@ -1785,17 +1960,33 @@ class Mind:
                 "silent":bool(t.get("silent")),"gate":t.get("gate"),
                 "silent_reason":t.get("silent_reason"),
                 "consequence":t.get("consequence"),
+                "simulation":t.get("simulation"),
+                "person_model":t.get("person_model"),
                 "wake_body":r["emitted"] and t.get("score",0)>=.62,
                 "feelings":self.feelings.express(
                     {"activity":r["activity"],
                      "focus":(t.get("chain") or [None])[0]})}
-    def imagine(self):
-        # rotate imagination seeds by recent use: anchoring every
-        # call to imagine/dream/wonder rebuilt the same chain.
-        # A gate-failed attempt is remembered before the retry,
-        # so re-rotating here seeds the regeneration away from
-        # the chain that just failed.
+    def imagine(self,seed=None):
+        # An explicit seed anchors the simulation: it heads
+        # the candidate pool's anchored filter, the imagine
+        # candidate's fragment choice, and every gate retry;
+        # a thought whose chain drops it is a failed attempt,
+        # never a returned scene. Without a seed, imagination
+        # seeds rotate by recent use so anchoring every call
+        # to imagine/dream/wonder does not rebuild one chain.
+        _seed=None
+        if seed:
+            _toks=re.findall(r"[a-z]+",str(seed).lower())
+            _seed=_toks[0] if _toks else None
+            if _seed in NON_ENGLISH_TOKENS:
+                _seed=None
         def _rotate(_attempt=0,_failures=()):
+            if _seed:
+                _avoid={w for f in _failures
+                        for w in f.get("chain") or []}
+                _fresh=self._fresh_seed_material(
+                    avoid=_avoid|{_seed},allow=[_seed],limit=2)
+                return [_seed]+_fresh
             _seeds=["imagine","dream","wonder","play","curiosity",
                     "question","learn","remember"]
             _used=[w for c in self.recent_chains[-8:] for w in c]
@@ -1809,7 +2000,9 @@ class Mind:
                     return _seeds[:2]+_fresh
             return _seeds[:3]
         r=self._gated_surface_tick(
-            initial_seeds=_rotate(),rotate=_rotate)
+            initial_seeds=_rotate(),
+            anchor=[_seed] if _seed else [],rotate=_rotate,
+            prefer_method="imagine")
         t=r["thought"] or {}
         chain=t.get("chain",[])
         fields=sorted({(self.store.node(w) or {}).get("field","general") for w in chain})
@@ -1822,6 +2015,9 @@ class Mind:
                 "activity":r["activity"],"gate":t.get("gate"),
                 "silent_reason":t.get("silent_reason"),
                 "consequence":t.get("consequence"),
+                "seed":_seed,
+                "simulation":t.get("simulation"),
+                "person_model":t.get("person_model"),
                 "feelings":self.feelings.express(
                     {"activity":"imagine",
                      "focus":chain[0] if chain else None}),
@@ -1846,6 +2042,8 @@ class Mind:
                 "gate":t.get("gate"),
                 "silent_reason":t.get("silent_reason"),
                 "consequence":t.get("consequence"),
+                "simulation":t.get("simulation"),
+                "person_model":t.get("person_model"),
                 "activity":r["activity"],
                 "feelings":r.get("feelings") or
                     self.feelings.express(
@@ -2038,6 +2236,6 @@ class Mind:
                 "recent_thoughts":self.store.recent_thoughts(10),
                 "predictor":self.predictor.stats(),
                 "method_stats":self.method_stats(),
-                "open_questions":[q for q in self.open_questions
-                                  if not q.get("verified")][-5:],
+                "open_questions":self._rank_open_questions()[:5],
+                "curiosity_log":self.curiosity_log[-5:],
                 "rules":RULES,"ticks":self.tick_count}

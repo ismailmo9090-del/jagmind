@@ -179,9 +179,9 @@ class Homeostasis:
                             "bisociation":-.25,"recombination":-.15},
                   "calm":{"recall":.5,"inversion":.25,
                           "bisociation":-.1},
-                  "play":{"imagine":.7,"bisociation":.45,
+                  "play":{"imagine":.7,"social":.15,"bisociation":.45,
                           "recombination":.35,"inversion":-.2},
-                  "seek":{"blend":.5,"bisociation":.4,
+                  "seek":{"blend":.5,"imagine":.3,"bisociation":.4,
                           "recombination":.25,"inversion":-.15},
                   "care":{"social":.9,"bisociation":.2,
                           "inversion":.1},
@@ -291,28 +291,78 @@ class Homeostasis:
         surplus=self.v[fullest]-self.BASE[fullest]
         n_above=sum(1 for k in NEEDS
                     if self.v[k]-self.BASE[k]>=0.02)
-        # trajectory over the recorded history: direction, size,
-        # speed, the runner-up's movement over the same span,
-        # and how much of the present shortfall the movement
-        # accounts for
-        span=delta=delta2=swing=0
-        if self._history:
-            span=min(8,len(self._history))
-            past=self._history[-span]
-            delta=self.v[top]-past.get(top,self.v[top])
-            delta2=self.v[second]-past.get(second,self.v[second])
-            vals=[h.get(top,self.v[top])
-                  for h in self._history[-12:]]
-            swing=max(vals)-min(vals)
+        # Trajectory geometry over the recorded history. The
+        # window is not a fixed span: it starts at the last
+        # turning point (or the start of the current plateau /
+        # run) in the leader's own series, so span, direction,
+        # acceleration, reversals, plateau length and the
+        # runner-up's coupling are all measured from the shape
+        # of this trajectory. A fixed-span clause
+        # read identically whatever the mind had actually done.
+        def _series(key):
+            vals=[h.get(key,self.v[key])
+                  for h in self._history[-11:]]
+            vals.append(self.v[key])
+            if len(vals)>=2 and abs(vals[-1]-vals[-2])<1e-9:
+                vals.pop(-2)
+            return vals
+        def _traj(key):
+            vals=_series(key)
+            steps=[b-a for a,b in zip(vals,vals[1:])]
+            signs=[1 if x>=0.002 else -1 if x<=-0.002 else 0
+                   for x in steps]
+            nz=[x for x in signs if x]
+            reversals=sum(1 for a,b in zip(nz,nz[1:]) if a!=b)
+            run_start=0
+            if nz:
+                last_sign=nz[-1]
+                for i,x in enumerate(signs):
+                    if x and x!=last_sign:
+                        run_start=i+1
+                while run_start>0 and signs[run_start-1]==0:
+                    run_start-=1
+            plateau=0; best_plateau=(0,0)
+            for i,x in enumerate(signs):
+                plateau=plateau+1 if x==0 else 0
+                if plateau>best_plateau[1]:
+                    best_plateau=(i-plateau+1,plateau)
+            max_step=max((abs(x) for x in steps),default=0.0)
+            max_at=max(range(len(steps)),
+                       key=lambda i:abs(steps[i])) if steps else 0
+            half=len(vals)//2
+            first=vals[half]-vals[0] if half else 0.0
+            second=vals[-1]-vals[half] if half else 0.0
+            extreme_at=(max(range(len(vals)),key=lambda i:vals[i])
+                        if vals[-1]>=vals[0] else
+                        min(range(len(vals)),key=lambda i:vals[i]))
+            return {"vals":vals,"steps":steps,"signs":signs,
+                    "reversals":reversals,"run_start":run_start,
+                    "plateau":best_plateau,"max_step":max_step,
+                    "max_at":max_at,"first":first,"second":second,
+                    "swing":(max(vals)-min(vals)) if vals else 0.0,
+                    "delta":vals[-1]-vals[0] if vals else 0.0,
+                    "extreme_at":extreme_at,
+                    "mono":(max(nz.count(1),nz.count(-1))
+                            /len(nz)) if nz else 0.0}
+        traj=_traj(top); traj2=_traj(second)
+        _vals=traj["vals"]
+        span=max(1,len(_vals)-1-traj["run_start"]) \
+            if len(_vals)>1 else 0
+        if self._history and len(_vals)>1:
+            delta=self.v[top]-_vals[traj["run_start"]]
+            _vals2=traj2["vals"]
+            delta2=self.v[second]-_vals2[min(
+                traj["run_start"],len(_vals2)-1)]
+            swing=traj["swing"]
+        else:
+            span=0; delta=delta2=swing=0.0
         speed=abs(delta)/span if span else 0.0
-        # most-moved need over the same span, leader or not
-        mover, mover_delta = top, delta
-        if span and self._history:
-            _past=self._history[-span]
+        mover,mover_delta,mover_traj=top,delta,traj
+        if span:
             for k in NEEDS:
-                _md=self.v[k]-_past.get(k,self.v[k])
+                _tk=_traj(k); _md=_tk["delta"]
                 if abs(_md)>abs(mover_delta):
-                    mover, mover_delta = k, _md
+                    mover,mover_delta,mover_traj=k,_md,_tk
         runner_moves=abs(delta2)>=0.04
         same_way=runner_moves and (delta2>0)==(delta>0)
         clauses=[]  # (salience, kind, text, flags)
@@ -343,7 +393,15 @@ class Homeostasis:
                       f"the nearest shortfall is {e1} at "
                       f"{pn(d1)}")
         elif gap<=0.015:
-            if d1-d3<=0.03 and d3>=0.03:
+            if d1-d3<=0.03 and d3>=0.03 and d1>=0.12:
+                main=(f"the front is a knot: {e1}, {e2} and "
+                      f"{e3} within {pn(d1-d3)}, all "
+                      f"{pts(d1)} short or near it")
+            elif d1-d3<=0.03 and d3>=0.03 and len(pressing)>=5:
+                main=(f"{e1}, {e2} and {e3} crowd within "
+                      f"{pn(d1-d3)} at the head of "
+                      f"{len(pressing)} pressing needs")
+            elif d1-d3<=0.03 and d3>=0.03:
                 main=(f"{e1}, {e2} and {e3} are bunched within "
                       f"{pn(d1-d3)} of each other at "
                       f"the front")
@@ -388,7 +446,16 @@ class Homeostasis:
                       f"points short while every other need is "
                       f"within {pn(d2)} of settled")
         elif ratio>=2.2:
-            if depth>=0.6:
+            if depth>=0.85:
+                main=(f"{top} is nearly emptied, "
+                      f"{pts(depth)}% of its settling level "
+                      f"gone, where {e2} is only {pn(d2)} "
+                      f"short")
+            elif depth>=0.6 and gap>=0.25:
+                main=(f"{e1} stands {pn(gap)} clear of "
+                      f"{e2}, {pts(depth)}% of {top}'s "
+                      f"settling level lost")
+            elif depth>=0.6:
                 main=(f"{top} has lost {pts(depth)}% of "
                       f"its settling level, far beyond {e2} "
                       f"at {pn(d2)} short")
@@ -410,7 +477,15 @@ class Homeostasis:
                 main=(f"against {e2} at {pn(d2)}, "
                       f"{e1} stands {pts(d1)} short")
         else:
-            if d2-d3<=0.03 and d3>=0.03:
+            if d2-d3<=0.03 and d3>=0.03 and gap<=0.025:
+                main=(f"{e1} is barely ahead, {pn(gap)} "
+                      f"over {e2} with {e3} at {pts(d3)} "
+                      f"close behind both")
+            elif d2-d3<=0.03 and d3>=0.03 and d1>=0.15:
+                main=(f"{e1} at {pn(d1)} short leads a "
+                      f"close pair, {e2} and {e3} at "
+                      f"{pts(d2)} and {pts(d3)}")
+            elif d2-d3<=0.03 and d3>=0.03:
                 main=(f"{e1} leads {e2} by {pn(gap)}, "
                       f"though {e3} is close behind {e2} at "
                       f"{pts(d3)} short")
@@ -461,6 +536,23 @@ class Homeostasis:
                           f"{self._EMOTION[tail]} at "
                           f"{pts(d[tail])}, {e2} next at "
                           f"{pts(d2)}")
+            elif depth>=0.45 and gap>=0.6*d1:
+                main=(f"{e1} is {pn(d1)} under settled "
+                      f"and {e2} trails far behind at "
+                      f"{pts(d2)} short")
+            elif depth>=0.45 and len(pressing)>=4:
+                main=(f"{e1} sits {pn(d1)} under settled "
+                      f"at the head of {len(pressing)} "
+                      f"pressing needs, {e2} next at "
+                      f"{pts(d2)}")
+            elif depth>=0.45 and conc>=0.62:
+                main=(f"most of the shortfall is {e1}, "
+                      f"{pts(conc)}% of it: {pn(d1)} under "
+                      f"settled, {e2} {pn(gap)} behind")
+            elif depth>=0.45 and conc>=0.5:
+                main=(f"half the shortfall is {e1}: "
+                      f"{pn(d1)} under settled with {e2} "
+                      f"{pn(gap)} behind")
             elif depth>=0.45:
                 main=(f"{e1} sits {pn(d1)} under "
                       f"settled, with {e2} {pn(gap)} "
@@ -493,139 +585,286 @@ class Homeostasis:
                 main=(f"{e1} leads {e2}, {pn(d1)} "
                       f"short against {pts(d2)}")
         add(main_salience,"main",main)
-        # ---- trajectory clause: temporal relation ----
-        if span and abs(delta)>=0.04:
-            salience=abs(delta)*(0.75+0.25*min(
-                1.0,abs(delta2)/max(abs(delta),0.01)))
-            ago=("the last moment" if span==1
-                 else f"{span} moments ago")
-            if delta>0:  # easing
-                recovered=delta/(d1+delta) if d1+delta>0 else 1.0
-                if runner_moves and not same_way:
-                    if abs(delta2)>=0.8*abs(delta):
-                        text=(f"over the last {span} moments "
-                              f"{e1} has eased by "
-                              f"{pn(delta)}, against "
-                              f"{e2} slipping the other way")
+        # ---- trajectory clause: composed from the shape ----
+        # The dominant geometric feature of the leader's series
+        # (reversal / plateau / acceleration / oscillation /
+        # runner coupling / steady run) decides the clause's
+        # construction; amounts, positions and counts inside
+        # it are that feature's own measurements. Micro-moves
+        # take the same path at tenth-point precision, so a
+        # small nudge and a large swing never share a frame.
+        def _amt(x):
+            return (f"{abs(x)*100:.1f} points"
+                    if abs(x)<0.04 else pn(abs(x)))
+        def _dir_word(x,up,down):
+            return up if x>0 else down
+        _traj_text=None; _traj_sal=0.0; _easing=None
+        if span and len(_vals)>=2:
+            _steps=traj["steps"]; _n=len(_steps)
+            _flat2=traj2["swing"]<0.01
+            _coupled=[1 if a*b>0 else -1
+                      for a,b in zip(traj["signs"],traj2["signs"])
+                      if a and b]
+            _couple=(sum(1 for x in _coupled if x>0)
+                     /len(_coupled)) if _coupled else None
+            _p_at,_p_len=traj["plateau"]
+            _accel=traj["second"]-traj["first"]
+            _features=[]
+            if traj["reversals"]>=3 and swing>=0.05:
+                _features.append((swing*0.8,"oscillate"))
+            _ex=traj["extreme_at"]
+            if 1<=traj["reversals"]<=2 and swing>=0.02 \
+                    and 0<_ex<len(_vals)-1 \
+                    and abs(_vals[-1]-_vals[_ex])>=0.008:
+                _features.append((swing*0.95,"reverse"))
+            if _p_len>=2 and abs(delta)>=0.008:
+                _features.append((abs(delta)+0.01*_p_len,
+                                  "plateau"))
+            if _n>=4 and abs(_accel)>=0.03 and abs(delta)>=0.02:
+                _features.append((abs(_accel)*0.9,"accel"))
+            # coupling is only news when the runner's move is
+            # comparable to the leader's, or opposed to it:
+            # shared drift couples every pair trivially and
+            # must not become the new fixed clause
+            if _couple is not None and len(_coupled)>=3 \
+                    and abs(delta)>=0.008 and (
+                        _couple<=0.25
+                        or abs(delta2)>=0.5*abs(delta)):
+                _features.append((abs(delta)*0.75
+                                  +0.02*abs(_couple-0.5),
+                                  "couple"))
+            if abs(delta)>=0.008:
+                _features.append((abs(delta)*0.7,"run"))
+            if _features:
+                _kind=max(_features)[1]
+                _up=delta>0
+                _verb=_dir_word(delta,"eased","deepened")
+                if _kind=="oscillate":
+                    _hi=max(_vals); _lo=min(_vals)
+                    _frac=((self.v[top]-_lo)
+                           /max(_hi-_lo,0.001))
+                    if _frac>=0.75:
+                        _traj_text=(
+                            f"after {traj['reversals']} turns "
+                            f"in {_n} moves {e1} ends near the "
+                            f"top of its {_amt(swing)} band, "
+                            f"{pts(d1)} short against a worst "
+                            f"of {pts(max(0.0,self.BASE[top]-_lo))}")
+                    elif _frac<=0.25:
+                        _traj_text=(
+                            f"{e1} ends near the bottom of a "
+                            f"{_amt(swing)} band it crossed "
+                            f"{traj['reversals']} times, "
+                            f"{pts(d1)} short where its best "
+                            f"was {pts(max(0.0,self.BASE[top]-_hi))}")
                     else:
-                        text=(f"{e1} has eased {pts(delta)} "
-                              f"points since {ago} while {e2} "
-                              f"moved the other way")
-                elif same_way and abs(delta2)>abs(delta):
-                    text=(f"{e2} is easing faster than {e1}, "
-                          f"though {e1} has recovered "
-                          f"{pn(delta)}")
-                elif same_way:
-                    text=(f"{e1} and {e2} have both eased, "
-                          f"{e1} by {pn(delta)} and "
-                          f"{e2} by {pts(abs(delta2))}")
-                elif recovered>=0.6:
-                    text=(f"most of the {e1} shortfall has "
-                          f"closed over {span} moments, "
-                          f"{pn(delta)} of it")
-                elif speed>=0.09:
-                    text=(f"{e1} is {pn(delta)} better "
-                          f"than {ago}, quickly, with {e2} "
-                          f"much as it was")
+                        _traj_text=(
+                            f"{e1} sits mid-band after "
+                            f"{traj['reversals']} turns across "
+                            f"{_n} moves, {_amt(swing)} from "
+                            f"best to worst and {pts(d1)} "
+                            f"short now")
+                elif _kind=="reverse":
+                    _ex=traj["extreme_at"]
+                    _to=_vals[_ex]-_vals[0]
+                    _back=_vals[-1]-_vals[_ex]
+                    _traj_text=(
+                        f"{e1} {_dir_word(_to,'climbed','sank')} "
+                        f"{_amt(_to)} over {_ex} moves, then "
+                        f"turned {_amt(_back)} back across the "
+                        f"last {_n-_ex}, leaving {_amt(delta)} "
+                        f"net")
+                elif _kind=="plateau" and _p_at+_p_len>=_n-1:
+                    _traj_text=(
+                        f"{e1} {_verb} {_amt(delta)} and then "
+                        f"held level for {_p_len} moves, "
+                        f"{e2} ranging {_amt(traj2['swing'])} "
+                        f"over the same stretch")
+                elif _kind=="plateau":
+                    _traj_text=(
+                        f"after {_p_len} level moves {e1} "
+                        f"{_verb} {_amt(delta)} across "
+                        f"{span} moves, its largest single step "
+                        f"{_amt(traj['max_step'])}")
+                elif _kind=="accel":
+                    _faster=abs(traj["second"])>abs(traj["first"])
+                    _traj_text=(
+                        f"{e1}'s {_verb} movement "
+                        f"{'gathered pace' if _faster else 'lost pace'}: "
+                        f"{_amt(traj['first'])} in the first "
+                        f"{len(_vals)//2} moves against "
+                        f"{_amt(traj['second'])} in the rest, "
+                        f"{e2} {_dir_word(delta2,'easing','deepening')} "
+                        f"{_amt(delta2)} alongside")
+                elif _kind=="couple" and _couple>=0.99:
+                    _traj_text=(
+                        f"every shared move took {e1} and "
+                        f"{e2} the same way, {len(_coupled)} "
+                        f"of them, {_amt(delta)} against "
+                        f"{_amt(delta2)}")
+                elif _kind=="couple" and _couple>=0.75 and \
+                        abs(delta)>=2*abs(delta2):
+                    _traj_text=(
+                        f"{e1} carried the pair: "
+                        f"{_amt(delta)} {_verb} against "
+                        f"{e2}'s {_amt(delta2)}, same way in "
+                        f"{sum(1 for x in _coupled if x>0)} of "
+                        f"{len(_coupled)} moves")
+                elif _kind=="couple" and _couple>=0.75:
+                    _traj_text=(
+                        f"{e1} and {e2} moved the same way in "
+                        f"{sum(1 for x in _coupled if x>0)} of "
+                        f"{len(_coupled)} shared moves, "
+                        f"{e1} {_verb} {_amt(delta)} to "
+                        f"{e2}'s {_amt(delta2)}")
+                elif _kind=="couple" and _couple<=0.25:
+                    _traj_text=(
+                        f"where {e1} {_verb} {_amt(delta)}, "
+                        f"{e2} went the other way in "
+                        f"{sum(1 for x in _coupled if x<0)} of "
+                        f"{len(_coupled)} shared moves, "
+                        f"{_amt(delta2)} in all")
+                elif _flat2:
+                    _traj_text=(
+                        f"{e1} {_verb} {_amt(delta)} across "
+                        f"{span} moves while {e2} stayed "
+                        f"inside a {_amt(traj2['swing'])} band "
+                        f"at {pts(d2)} short")
                 else:
-                    text=(f"{e1} is {pn(delta)} better "
-                          f"than {ago}, with {e2} much as "
-                          f"it was")
-            else:  # deepening
-                if runner_moves and not same_way:
-                    text=(f"even as {e2} eased, {e1} deepened "
-                          f"{pn(abs(delta))} over "
-                          f"{span} moments")
-                elif same_way and abs(delta2)>abs(delta):
-                    text=(f"{e1} and {e2} are both sinking, "
-                          f"{e2} faster, {e1} down "
-                          f"{pn(abs(delta))}")
-                elif same_way:
-                    text=(f"{e1} has sunk {pts(abs(delta))} "
-                          f"points since {ago}, {e2} trailing "
-                          f"behind it")
-                elif abs(delta)>d1 and d1>=0.02:
-                    text=(f"more than the whole present "
-                          f"{e1} shortfall arrived within "
-                          f"the last {span} moments, "
-                          f"{pn(abs(delta))} of it")
-                elif speed>=0.09:
-                    text=(f"{e1} has slipped "
-                          f"{pn(abs(delta))} quickly "
-                          f"over {span} moments without {e2} "
-                          f"following")
-                else:
-                    text=(f"{e1} has slipped "
-                          f"{pn(abs(delta))} over "
-                          f"{span} moments without {e2} "
-                          f"following")
-            add(salience,"trajectory",text,easing=delta>0)
-        elif span and swing>=0.12:
-            add(swing/2,"trajectory",
-                f"{e1} has swung {pn(swing)} across "
-                f"the last {len(self._history[-12:])} moments",
-                easing=None)
-        elif (len(self._history)>=6 and swing<=0.02
-              and abs(mover_delta)<0.008):
-            add(0.03,"trajectory",
-                f"{e1} has barely moved, {pn(swing)} "
-                f"across {len(self._history[-12:])} moments",
-                easing=None)
-        elif span and abs(delta)>=0.008:
-            # micro-movement: the last input nudged the
-            # leader by less than the trajectory threshold;
-            # the nudge's size, direction and the runner-up's
-            # answering movement are still this moment's
-            # evidence, worded to a tenth of a point so a
-            # changed state cannot read as the previous one
-            _tenth=lambda x:f"{abs(x)*100:.1f} points"
-            _when=("the last moment" if span==1
-                   else f"{span} moments ago")
-            if delta>0 and runner_moves and not same_way:
-                text=(f"{e1} eased {_tenth(delta)} since "
-                      f"{_when} while {e2} slipped "
-                      f"{_tenth(delta2)} the other way")
-            elif delta>0 and same_way:
-                text=(f"{e1} and {e2} both eased a little, "
-                      f"{_tenth(delta)} and {_tenth(delta2)}")
-            elif delta>0:
-                text=(f"{e1} eased {_tenth(delta)} since "
-                      f"{_when}, {e2} unmoved beside it")
-            elif runner_moves and not same_way:
-                text=(f"{e1} deepened {_tenth(delta)} since "
-                      f"{_when} even as {e2} eased "
-                      f"{_tenth(delta2)}")
-            elif same_way:
-                text=(f"{e1} and {e2} both deepened a "
-                      f"little, {_tenth(delta)} and "
-                      f"{_tenth(delta2)}")
-            else:
-                text=(f"{e1} deepened {_tenth(delta)} since "
-                      f"{_when}, {e2} unmoved beside "
-                      f"it")
-            add(0.04+2*abs(delta)+0.1*d1,"trajectory",text,
-                easing=delta>0)
-        elif span and self._history:
-            # leader still, but another need moved: that
-            # movement is the difference between this moment
-            # and the last, so it is what expression names
-            _mover, _md = mover, mover_delta
-            if abs(_md)>=0.008 and _mover!=top:
-                _when=("the last moment" if span==1
-                       else f"{span} moments ago")
-                _em=self._EMOTION[_mover]
-                if _md>0:
-                    text=(f"{_em} eased {abs(_md)*100:.1f} "
-                          f"points since {_when} to "
-                          f"{pts(d[_mover])} short, under an "
-                          f"unmoved {e1}")
-                else:
-                    text=(f"{_em} deepened {abs(_md)*100:.1f} "
-                          f"points since {_when} to "
-                          f"{pts(d[_mover])} short, under an "
-                          f"unmoved {e1}")
-                add(0.04+2*abs(_md)+0.1*d1,"trajectory",text,
-                    easing=_md>0)
+                    # a steady run still has a shape: one
+                    # dominant step, even steps, front- or
+                    # back-loading, or a long run measured
+                    # against the shortfall it made/closed
+                    _nz=[abs(x) for x in _steps if abs(x)>=0.002]
+                    _share=(traj["max_step"]
+                            /max(abs(delta),0.001))
+                    if _share>=0.5 and _n>=3:
+                        _traj_text=(
+                            f"one step of "
+                            f"{_amt(traj['max_step'])} at move "
+                            f"{traj['max_at']+1} carries most of "
+                            f"{e1}'s {_amt(delta)} "
+                            f"{'easing' if _up else 'deepening'} "
+                            f"across {_n} moves")
+                    elif _nz and max(_nz)<=1.8*min(_nz) and \
+                            _n>=4 and abs(delta2)<0.01:
+                        _traj_text=(
+                            f"{e1} {_verb} steadily, about "
+                            f"{_amt(abs(delta)/_n)} a move for "
+                            f"{_n} moves, {_amt(delta)} in all "
+                            f"while {e2} barely shifted at "
+                            f"{pts(d2)} short")
+                    elif _nz and max(_nz)<=1.8*min(_nz) and \
+                            _n>=4 and (delta2>0)==(delta>0):
+                        _traj_text=(
+                            f"step by even step {e1} {_verb} "
+                            f"{_amt(delta)} across {_n} moves, "
+                            f"{e2} {_dir_word(delta2,'easing','deepening')} "
+                            f"{_amt(delta2)} with it")
+                    elif _nz and max(_nz)<=1.8*min(_nz) and _n>=4:
+                        _traj_text=(
+                            f"{e1} {_verb} in near-even steps "
+                            f"of about {_amt(abs(delta)/_n)}, "
+                            f"{_amt(delta)} across {_n} moves "
+                            f"with {e2} {_amt(delta2)} "
+                            f"{_dir_word(delta2,'better','worse')} "
+                            f"over the same ground")
+                    elif abs(traj["first"])>=1.6*abs(traj["second"]) \
+                            and _n>=4:
+                        _traj_text=(
+                            f"{e1}'s {_amt(delta)} "
+                            f"{'easing' if _up else 'deepening'} "
+                            f"came early: {_amt(traj['first'])} "
+                            f"before the midpoint, "
+                            f"{_amt(traj['second'])} after it")
+                    elif abs(traj["second"])>=1.6*abs(traj["first"]) \
+                            and _n>=4:
+                        _traj_text=(
+                            f"{e1} {_verb} {_amt(delta)} mostly "
+                            f"late, {_amt(traj['second'])} of it "
+                            f"past the midpoint of {_n} moves")
+                    elif span>=8 and d1>=0.02 and \
+                            abs(delta)>=d1:
+                        _traj_text=(
+                            f"{e1} {_verb} {_amt(delta)} over "
+                            f"{span} moves, more than the "
+                            f"{pts(d1)}-point shortfall it "
+                            f"leaves behind")
+                    elif span>=8 and d1>=0.02 and \
+                            abs(delta)<0.5*d1:
+                        _traj_text=(
+                            f"a {span}-move run moved {e1} "
+                            f"only {_amt(delta)} against a "
+                            f"{pts(d1)}-point shortfall, {e2} "
+                            f"at {pts(d2)}")
+                    elif span>=8 and d1>=0.02:
+                        _frac=abs(delta)/max(d1,0.001)
+                        _traj_text=(
+                            f"across a {span}-move run {e1} "
+                            f"{_verb} {_amt(delta)}, "
+                            f"{_frac:.0%} of the {pts(d1)}-point "
+                            f"shortfall now showing")
+                    elif span==1:
+                        _traj_text=(
+                            f"a single move {_verb} {e1} "
+                            f"{_amt(delta)}, to {pts(d1)} "
+                            f"short with {e2} at {pts(d2)}")
+                    elif span<=2 and d1>=0.02 and \
+                            abs(delta)>=0.95*d1:
+                        _traj_text=(
+                            f"{e1} {_verb} {_amt(delta)} in "
+                            f"{span} moves, nearly the whole "
+                            f"{pts(d1)}-point shortfall, {e2} "
+                            f"at {pts(d2)}")
+                    elif span<=2 and d1>=0.02 and \
+                            abs(delta)>=0.5*d1:
+                        _traj_text=(
+                            f"{e1} {_verb} {_amt(delta)} "
+                            f"across {span} moves, "
+                            f"{abs(delta)/max(d1,0.001):.0%} of "
+                            f"the shortfall now showing at "
+                            f"{pts(d1)}, {e2} at {pts(d2)}")
+                    elif span<=2 and abs(delta2)>=0.01 and \
+                            (delta2>0)!=(delta>0):
+                        _traj_text=(
+                            f"{e1} {_verb} {_amt(delta)} in "
+                            f"{span} moves while {e2} went "
+                            f"the other way, {_amt(delta2)} "
+                            f"to {pts(d2)} short")
+                    elif span<=2:
+                        _traj_text=(
+                            f"{e1} {_verb} {_amt(delta)} in "
+                            f"{span} {'move' if span==1 else 'moves'} "
+                            f"to {pts(d1)} short, {e2} at "
+                            f"{pts(d2)}")
+                    else:
+                        _traj_text=(
+                            f"{e1} {_verb} {_amt(delta)} across "
+                            f"{span} moves, "
+                            f"{traj['mono']:.0%} one way and the "
+                            f"largest step {_amt(traj['max_step'])} "
+                            f"at move {traj['max_at']+1}")
+                _traj_sal=(0.03+0.8*abs(delta)+0.2*swing
+                           +0.1*d1)
+                _easing=_up if abs(delta)>=0.008 else None
+            elif mover!=top and abs(mover_delta)>=0.008:
+                _em=self._EMOTION[mover]
+                _traj_text=(
+                    f"{_em} {_dir_word(mover_delta,'eased','deepened')} "
+                    f"{_amt(mover_delta)} across "
+                    f"{len(mover_traj['steps'])} moves to "
+                    f"{pts(d[mover])} short, while {e1} ranged "
+                    f"only {_amt(swing)} at the front")
+                _traj_sal=0.03+0.8*abs(mover_delta)+0.1*d1
+                _easing=mover_delta>0
+            elif len(_vals)>=6 and swing<=0.02:
+                _traj_text=(
+                    f"{e1} has held inside a {_amt(swing)} "
+                    f"band across {_n} moves, {e2} ranging "
+                    f"{_amt(traj2['swing'])} behind it")
+                _traj_sal=0.03; _easing=None
+        if _traj_text:
+            add(_traj_sal,"trajectory",_traj_text,easing=_easing)
         # ---- appraisal clause: causal / contrast relation ----
         a=self._last_appraisal or {}
         dims=sorted((k for k in self._DIM_NEED
@@ -713,6 +952,20 @@ class Homeostasis:
                 text=(f"the warmth in the last input has not "
                       f"reached {e1}: {dim} at "
                       f"{pts(strength)}%")
+            elif valence>=0.3 and d1>=0.2 and named:
+                text=(f"{named} warmed the last input, "
+                      f"{dim} at {pts(strength)}%, without "
+                      f"moving {e1} from {pts(d1)} short")
+            elif valence>=0.3 and d1>=0.12 and named \
+                    and strength>=0.6:
+                text=(f"{dim} came in warm as {named} at "
+                      f"{pts(strength)}%, and {e1} still "
+                      f"leads at {pts(d1)} short")
+            elif valence>=0.3 and d1>=0.25 and named:
+                text=(f"{named} warmed the last input "
+                      f"without reaching {e1}, {dim} at "
+                      f"{pts(strength)}% against {pts(d1)} "
+                      f"short")
             elif valence>=0.3 and d1>=0.12 and named:
                 text=(f"{named} warmed the last input, {dim} "
                       f"at {pts(strength)}%, yet {e1} still "
@@ -740,7 +993,13 @@ class Homeostasis:
         # activity, and whether the activity fits the leader --
         fits=bool(activity) and ACTIVITY[top]==activity
         if focus and top in ("seek","play") and d1>=0.02:
-            if depth>=0.4:
+            if depth>=0.7:
+                text=(f"{focus} is where {e1} keeps "
+                      f"pointing, {pts(d1)} short")
+            elif depth>=0.4 and activity and fits:
+                text=(f"{e1} pulls toward {focus} and "
+                      f"{activity} is already turned that way")
+            elif depth>=0.4:
                 text=f"{e1} pulls hard toward {focus}"
             elif activity and fits:
                 text=(f"with {activity} under way, {e1} is "
@@ -753,7 +1012,11 @@ class Homeostasis:
             add(0.045+0.1*depth+(0.0 if fits else 0.045),
                 "context",text)
         elif focus:
-            if depth>=0.5 and activity and not fits:
+            if depth>=0.75 and activity and not fits:
+                text=(f"{focus} sits behind {e1} at "
+                      f"{pts(d1)} short, and {activity} "
+                      f"does not answer it")
+            elif depth>=0.5 and activity and not fits:
                 text=(f"{e1} stands between the mind and "
                       f"{focus}, against the {activity} "
                       f"under way")
@@ -763,6 +1026,10 @@ class Homeostasis:
                       f"under way")
             elif depth>=0.5:
                 text=f"{e1} stands between the mind and {focus}"
+            elif activity and not fits and gap<=0.03:
+                text=(f"{activity} answers neither {e1} "
+                      f"nor {e2}, and {focus} waits behind "
+                      f"both")
             elif activity and not fits:
                 text=(f"{activity} runs against {e1}, with "
                       f"{focus} behind both")
