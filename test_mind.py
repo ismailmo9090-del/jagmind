@@ -6243,4 +6243,62 @@ assert _mc2.status()["cognitive_load"]["capacity_chunks"] \
 print("night cycle 2A metacognition OK", _strats,
       _h_home, _info_u["held"], _info_r["held"])
 
+# --- echo gate: a past request is never evidence ---
+# Live defect: the village-shop task returned its own earlier
+# agent-task fact ("shop --property--> customers (from: <the
+# whole task>)") as the strongest case, headlined the task
+# text as new_idea, and confidence rose on every repeat.
+# Cases/synthesis/candidates/calibration/perspectives must all
+# skip request sources, and a fact restating the task is
+# givens, not a solution. Lived material still headlines and
+# repeat confidence stays flat.
+_echo_task = ("A village shop has few customers in the "
+              "evening. How can the owner bring people in "
+              "without spending much money?")
+_me = Mind(Store(tempfile.mktemp(suffix=".db")))
+_me.offline = True
+_re1 = think_task_fast(_me, "test", _echo_task)
+_re2 = think_task_fast(_me, "test", _echo_task)
+for _re in (_re1, _re2):
+    assert not any(str(c.get("source") or "").startswith(
+        ("agent-task", "agent-ask"))
+        for c in _re["inner_state"]["evidence"]["cases"]), _re
+    assert "few customers in the evening" not in \
+        (_re["new_idea"] or ""), _re["new_idea"]
+    assert all("few customers in the evening" not in c
+               for c in _re["candidates"]), _re["candidates"]
+    assert "agent-task" not in \
+        _re["new_idea_provenance"]["sources"], _re
+assert _re2["confidence"] <= _re1["confidence"] + 0.01, \
+    (_re1["confidence"], _re2["confidence"])
+_me.observe("regular customers return to the village shop "
+            "every evening because the owner remembers "
+            "their names and keeps a bench outside for "
+            "people to sit and talk", source="lived")
+_re3 = think_task_fast(_me, "test", _echo_task)
+_re4 = think_task_fast(_me, "test", _echo_task)
+assert _re3["status"] == "done" and _re3["new_idea"], _re3
+assert "bench" in _re3["new_idea"], _re3["new_idea"]
+assert abs(_re4["confidence"] - _re3["confidence"]) < 0.01, \
+    (_re3["confidence"], _re4["confidence"])
+# open questions are whole clauses, never severed mid-word,
+# and pre-fix 200-char rows are repaired on rank
+_me.open_questions = [{
+    "question": ("whether the village shop business "
+                 "keeps growing through the evening "
+                 "market hours beside the main road "
+                 "while customers drift toward the "
+                 "brighter stalls where the evening "
+                 "crowd gathers after work and school "
+                 "hours end near the busine"),
+    "chain": ["shop"], "prediction": ["customers"],
+    "opened_tick": 1, "verified": False, "info_gain": 0.5}]
+assert len(_me.open_questions[0]["question"]) >= 200
+_me._rank_open_questions()
+assert not _me.open_questions[0]["question"].endswith(
+    "busine"), _me.open_questions
+print("echo gate + open-question clause OK",
+      _re1["confidence"], _re2["confidence"],
+      _re3["confidence"])
+
 print("ALL OK")

@@ -2033,6 +2033,8 @@ def perspective_state(store, task, words, root, associations,
         if m.get("source") not in REQUEST_SOURCES:
             clauses.append(m.get("gist", ""))
     for c in cases:
+        if c.get("source") in REQUEST_SOURCES:
+            continue  # echo gate: a request is not a want
         text = c.get("text", "")
         if "(from:" in text:  # quote the episode, not the arrow
             text = text.split("(from:", 1)[1].rstrip(") ")

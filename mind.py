@@ -12,7 +12,7 @@ from generation import (Generator, detect_non_english,
                         unsupported_message, emit_gate,
                         NON_ENGLISH_TOKENS, asked_episode,
                         question_echo, trace_words,
-                        unfaithful_words)
+                        unfaithful_words, whole_clause)
 from commonsense import sanity, feasibility
 from character import CHARACTERS, modulation
 
@@ -2002,6 +2002,14 @@ class Mind:
         return round(max(0.0,min(1.0,
                      0.45*unc+0.30*novelty+0.25*gap)),4)
     def _rank_open_questions(self):
+        # repair pre-fix rows severed at exactly 200 chars:
+        # drop the partial last word, keep whole clauses
+        for q in self.open_questions:
+            _qt=str(q.get("question") or "")
+            if len(_qt)>=200 and not _qt.rstrip().endswith(
+                    (".","?","!")):
+                q["question"]=whole_clause(
+                    _qt.rsplit(" ",1)[0],200)
         pending=[q for q in self.open_questions
                  if not q.get("verified")]
         done=[q for q in self.open_questions
@@ -2023,7 +2031,10 @@ class Mind:
                 self._save_json_state(
                     "open_questions",self.open_questions)
                 return q
-        q={"question":thought["text"][:200],"chain":chain,
+        # whole clause, never [:200]: the hard slice severed
+        # questions mid-word ("busine", "beside h") on /status
+        q={"question":whole_clause(thought["text"],200),
+           "chain":chain,
            "prediction":list(dict.fromkeys(
                list(expected[:3])+chain[-2:])),
            "opened_tick":self.tick_count,"verified":False,

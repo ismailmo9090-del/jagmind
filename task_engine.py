@@ -277,9 +277,45 @@ def build_evidence(store, task, words, root, associations, rels,
         _suppress = set(suppress)
         _sig_kinds = set(sig["constraint_kinds"])
         _sig_mech = set(sig["mechanisms"])
+        _echo_stop = {"the", "a", "an", "and", "or", "but",
+                      "with", "without", "for", "from", "into",
+                      "that", "this", "then", "than", "more",
+                      "most", "very", "how", "what", "why",
+                      "when", "where", "who", "can", "could",
+                      "should", "would", "will", "are", "was",
+                      "were", "has", "have", "had", "not",
+                      "its", "it", "is", "in", "on", "at",
+                      "to", "of", "by", "do", "does", "did"}
+        _task_toks = {t for t in _re_ev.findall(
+            r"[a-z]+", task.lower()) if t not in _echo_stop}
         for f in store.facts_all(400):
             if (f.get("text") or "").strip().lower() == \
                     task.strip().lower():
+                continue
+            # Echo gate: a past request is not evidence. Facts
+            # saved from agent-task/agent-ask ingestion quote
+            # the ask itself ("shop --property--> customers
+            # (from: <the whole task>)"), so a repeated task
+            # scored its own echo as the strongest case and
+            # headlined it as the new idea at rising
+            # confidence. Every other surface already skips
+            # request sources; cases must too. The same holds
+            # for any fact that merely restates this task
+            # (near-total token containment), whatever its
+            # source: givens are not a solution.
+            if str(f.get("source") or "").startswith(
+                    ("agent-task", "agent-ask")):
+                continue
+            _ftext = str(f.get("text") or "")
+            if "(from:" in _ftext:
+                _ftext = _ftext.split("(from:", 1)[1]
+            _ftoks = {t for t in _re_ev.findall(
+                r"[a-z]+", _ftext.lower())
+                if t not in _echo_stop}
+            if _ftoks and _task_toks and \
+                    min(len(_ftoks), len(_task_toks)) >= 6 and \
+                    len(_ftoks & _task_toks) / min(
+                        len(_ftoks), len(_task_toks)) >= 0.8:
                 continue
             if exclude and _positive_mention(
                     f.get("text"), list(exclude)):
@@ -1987,6 +2023,9 @@ def _synthesise_idea(words, root, memories, evidence,
         txt = (c.get("text") or "").strip()
         if not txt or txt in seen:
             continue
+        if str(c.get("source") or "").startswith(
+                ("agent-task", "agent-ask")):
+            continue  # echo gate: a past request is not a fact
         seen.add(txt)
         tier = 1 if c.get("source") in (
             "book", "book-relation") else 3
@@ -5800,9 +5839,15 @@ def _grounded_perspectives(persp, memories, evidence, status,
     import re as _re_g
     clauses = []
     for m in memories or []:
-        if m.get("gist"):
+        # echo gate: a past request is not a seat's want/fear
+        if m.get("gist") and not str(
+                m.get("source") or "").startswith(
+                ("agent-task", "agent-ask")):
             clauses.append(m["gist"])
     for c in (evidence or {}).get("cases") or []:
+        if str(c.get("source") or "").startswith(
+                ("agent-task", "agent-ask")):
+            continue
         text = c.get("text") or ""
         if "(from:" in text:
             text = text.split("(from:", 1)[1].rstrip(") ")
@@ -7539,7 +7584,9 @@ def think_task_fast(mind, agent, task, gateway=None):
         min(2.0,0.7*len(c.get("task_overlap") or []))
         *_tier_w.get(str(c.get("source") or ""),0.6)
         for c in evidence["cases"]
-        if not _positive_mention(c.get("text"),_negated)))
+        if not str(c.get("source") or "").startswith(
+            ("agent-task","agent-ask"))
+        and not _positive_mention(c.get("text"),_negated)))
     _book_strength=min(1.5,sum(
         min(1.0,(b.get("actionability") or 0)/3.0)
         *(1.0 if (b.get("corroborated")
@@ -7804,6 +7851,9 @@ def think_task_fast(mind, agent, task, gateway=None):
                 r"(?:\s+and\s+'[a-z][a-z\-]*')?", " ", text or "")
         _pool=[]
         for c in evidence["cases"]:
+            if str(c.get("source") or "").startswith(
+                    ("agent-task","agent-ask")):
+                continue  # echo gate: never headline a request
             _txt=c["text"]
             _rel=c.get("relation") or ""
             _m=_re_c.match(r"(.+?) --(.+?)--> (.+)",_rel)
