@@ -33,6 +33,23 @@ store.set_state("awake_since", time.time())
 async def lifespan(app):
     from parallel import start_parallel
     start_parallel(mind)
+    # Precompute the expensive serialised responses in the
+    # background so the first dashboard poll does not pay the
+    # graph build + JSON + gzip cold; yield to any request that
+    # arrives first.
+    def _warm():
+        for _ in range(50):
+            if not mind.requests_inflight():
+                break
+            time.sleep(0.2)
+        for key, ttl, builder in (
+                ("graph:full", 300, store.graph_full),
+                ("status", 5, mind.status)):
+            try:
+                _cached_json(key, ttl, builder)
+            except Exception:
+                pass
+    threading.Thread(target=_warm, daemon=True).start()
     yield
 
 app = FastAPI(title=APP_NAME, description=APP_TAGLINE, version=VERSION,
@@ -176,7 +193,11 @@ async def _security(request, call_next):
         return JSONResponse(
             {"error": "api key required: POST /connect, then send "
                       "X-API-Key"}, 401)
-    resp = await call_next(request)
+    mind.request_started()
+    try:
+        resp = await call_next(request)
+    finally:
+        mind.request_finished()
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["Referrer-Policy"] = "no-referrer"

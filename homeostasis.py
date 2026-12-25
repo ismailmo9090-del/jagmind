@@ -192,36 +192,43 @@ class Homeostasis:
         "I am not curious right now",
         "I want to know a little more",
         "Curiosity is tugging at me",
+        "I keep reaching for what I do not know",
         "Not knowing itches badly"),
       "safety":("caution",
         "I feel steady and safe",
         "I am a little on guard",
         "I do not feel safe enough",
+        "I feel unsafe",
         "I feel exposed and unsafe"),
       "play":("playfulness",
         "Play can wait for now",
         "I would enjoy playing a little",
         "I want to play with ideas",
+        "Play keeps pulling at my attention",
         "I am restless to play freely"),
       "care":("loneliness",
         "I feel accompanied",
         "Company would warm this",
         "It feels empty around me",
-        "I feel alone; I need connection"),
+        "I feel alone without connection",
+        "I feel alone and need connection"),
       "calm":("unrest",
         "I feel settled",
         "I am slightly unsettled",
         "I feel restless inside",
-        "I am wrung out; I need rest"),
+        "Rest will not come easily",
+        "I am wrung out and need rest"),
       "rage":("frustration",
         "Nothing feels blocked",
         "Something small blocks me",
-        "Something is blocked; push through",
+        "Something is blocked and I want to push through",
+        "A blockage frustrates me",
         "This wall frustrates me deeply"),
       "grief":("sadness",
         "No loss presses on me",
         "A faint sadness lingers",
         "I miss what was here",
+        "The missing thing keeps returning",
         "Grief is close to the surface")}
     _SECOND={"seek":"curiosity","safety":"caution",
              "play":"playfulness","care":"loneliness",
@@ -256,35 +263,40 @@ class Homeostasis:
         if not (focus.isalpha() and len(focus)>=3):
             focus=""
         activity=self._ACTIVITY.get(str(ctx.get("activity") or ""))
-        intensity=("barely" if deficit<0.02 else
-                   "a little" if deficit<0.08 else
-                   "clearly" if deficit<0.18 else "sharply")
-        # main clause: need verb + intensity + focus object
-        obj=f" {focus}" if focus else ""
-        main={
-          "seek":(f"I want to understand{obj or ' something new'}"
-                  if deficit>=0.02 else "my curiosity is quiet"),
-          "safety":(f"I feel {intensity} unsafe" if deficit>=0.08
-                    else "I feel steady and safe"
-                    if deficit<0.02 else "I am a little on guard"),
-          "play":(f"I want to play with{obj or ' ideas'}"
-                  if deficit>=0.02 else "play can wait"),
-          "care":(f"I feel {intensity} alone and need connection"
-                  if deficit>=0.08 else
-                  "company would warm this" if deficit>=0.02
-                  else "I feel accompanied"),
-          "calm":(f"I feel {intensity} restless"
-                  if deficit>=0.02 else "I feel settled"),
-          "rage":(f"a blockage frustrates me {intensity}"
-                  if deficit>=0.02 else "nothing feels blocked"),
-          "grief":(f"I miss what was here, {intensity}"
-                   if deficit>=0.08 else
-                   "a faint sadness lingers" if deficit>=0.02
-                   else "no loss presses on me")}[top]
+        # main clause: the voice phrase for this exact deficit
+        # band. Magnitude used to ride on an intensity adverb
+        # that was stripped whenever a modifier clause was
+        # present, so deficit 0.62 and 0.32 read identically;
+        # the band phrase itself now carries the magnitude.
+        band=(0 if deficit<0.02 else 1 if deficit<0.08 else
+              2 if deficit<0.18 else 3 if deficit<0.35 else 4)
+        phrase=self._VOICE[top][1+band]
+        if focus and top in ("seek","play") and deficit>=0.02:
+            main=(f"I want to understand {focus}"
+                  if top=="seek" else
+                  f"I want to play with {focus}")
+        else:
+            main=(phrase if phrase.startswith("I ")
+                  else phrase[0].lower()+phrase[1:])
         signals=[(deficit+0.06,"main",main)]
         if d[second]>=0.03:
             signals.append((d[second],"second",
                             f"{self._SECOND[second]} beneath"))
+            if deficit-d[second]<=0.04:
+                signals.append((d[second]+0.02,"mixed",
+                                f"{name} and "
+                                f"{self._SECOND[second]} "
+                                f"pull together"))
+        if len(self._history)>=6:
+            vals=[h.get(top,self.v[top])
+                  for h in self._history[-12:]]
+            swing=max(vals)-min(vals)
+            if swing>=0.12:
+                signals.append((swing/2,"volatility",
+                                f"{name} has been swinging"))
+            elif swing<=0.02:
+                signals.append((0.03,"volatility",
+                                f"{name} has held steady"))
         if self._history:
             past=self._history[-min(8,len(self._history))]
             delta=self.v[top]-past.get(top,self.v[top])
@@ -315,9 +327,13 @@ class Homeostasis:
                        "blockage":"a blockage",
                        "connection":"connection",
                        "success":"success","play":"play"}[dim]
+            valence=a.get("valence",0)
+            left=(" and it left me warmer" if valence>=0.3 else
+                  " and it left me colder" if valence<=-0.3
+                  else "")
             signals.append((0.14*a[dim],"appraisal",
                             f"last input felt {strength} "
-                            f"like {_dim_noun}"))
+                            f"like {_dim_noun}{left}"))
         if activity and not focus:
             signals.append((0.04,"context",f"while {activity}"))
         elif focus and top not in ("seek","play"):
@@ -325,14 +341,6 @@ class Homeostasis:
                             f"my attention is on {focus}"))
         signals.sort(key=lambda x:-x[0])
         chosen=signals[:2]
-        if len(chosen)>1:
-            # payload budget: intensity adverb yields when a
-            # modifier clause already carries state detail
-            chosen=[(sc,kind,clause.replace(
-                f" {intensity} "," ").replace(
-                f", {intensity}","")) if kind=="main"
-                else (sc,kind,clause)
-                for sc,kind,clause in chosen]
         # main clause keeps its verb; a leading modifier clause
         # is capitalised and the main follows after a comma
         first=chosen[0][2]

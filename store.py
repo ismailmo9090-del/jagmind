@@ -32,12 +32,83 @@ def _locked(fn):
             return fn(self,*a,**k)
     return wrap
 
+class _Rows:
+    """Materialised cursor: rows fetched under the store lock, so
+    no thread ever iterates a live cursor while another writes
+    on the one shared connection."""
+    def __init__(self, rows, lastrowid=None, rowcount=-1):
+        self._rows = list(rows); self._i = 0
+        self.lastrowid = lastrowid; self.rowcount = rowcount
+    def fetchone(self):
+        if self._i >= len(self._rows): return None
+        row = self._rows[self._i]; self._i += 1; return row
+    def fetchall(self):
+        rows = self._rows[self._i:]; self._i = len(self._rows)
+        return rows
+    def __iter__(self):
+        while self._i < len(self._rows):
+            yield self.fetchone()
+
+class _LockedConn:
+    """The ONE Store connection, serialised statement by statement.
+
+    Parallel streams (thinking/feeling/consolidating) plus request
+    threads all share this connection. Unserialised, an unlocked
+    writer's commit() committed another thread's half-finished
+    transaction and the owner then died with "cannot commit - no
+    transaction is active"; live cursors interleaved with writes
+    returned torn rows (weight=None in graph_path). Every
+    statement now runs under the store RLock and SELECT rows are
+    materialised before the lock is released. Multi-statement
+    mutators additionally hold the lock via @_locked, so their
+    transaction is atomic against other threads. Commit bumps a
+    generation counter that read caches key on: a cached read is
+    never served across a committed write."""
+    def __init__(self, raw, lock, store):
+        self._raw = raw; self._lock = lock; self._store = store
+    @property
+    def row_factory(self): return self._raw.row_factory
+    @row_factory.setter
+    def row_factory(self, value): self._raw.row_factory = value
+    @property
+    def in_transaction(self): return self._raw.in_transaction
+    def execute(self, sql, params=()):
+        with self._lock:
+            cur = self._raw.execute(sql, params)
+            return _Rows(cur.fetchall(), cur.lastrowid, cur.rowcount)
+    def executemany(self, sql, seq):
+        with self._lock:
+            cur = self._raw.executemany(sql, seq)
+            return _Rows([], cur.lastrowid, cur.rowcount)
+    def executescript(self, script):
+        with self._lock:
+            self._raw.executescript(script)
+            self._store._commit_gen += 1
+            return _Rows([])
+    def commit(self):
+        with self._lock:
+            self._raw.commit()
+            self._store._commit_gen += 1
+    def rollback(self):
+        with self._lock:
+            self._raw.rollback()
+            self._store._commit_gen += 1
+    def close(self):
+        with self._lock:
+            self._raw.close()
+
+
 class Store:
     def __init__(self, path=DB_PATH):
         self.lock = threading.RLock()
         self.db_path = path
-        self.db = sqlite3.connect(path, check_same_thread=False,
-                                  timeout=30)
+        self._commit_gen = 0
+        self._read_cache = {}
+        self._rebuild_guard = threading.Lock()
+        self._emb_guard = threading.Lock()
+        self.db = _LockedConn(
+            sqlite3.connect(path, check_same_thread=False,
+                            timeout=30), self.lock, self)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA busy_timeout=5000")
         self.db.execute("PRAGMA synchronous=OFF")
@@ -348,20 +419,60 @@ class Store:
                 (x, y, w))
         self.db.commit()
 
+
+    def _cached_read(self, key, builder):
+        """Read cache keyed on the commit generation: graph_path
+        BFS asked neighbours() ~1,400x per tick and coherence
+        re-asked edge_weight/episode_pair per candidate pair, each
+        a SQL round trip on the shared connection. Entries die on
+        the next committed write (generation bump in _LockedConn)
+        and after 2s regardless, so a read is never served across
+        a write; within one tick/task the repeats are free."""
+        gen = self._commit_gen
+        hit = self._read_cache.get(key)
+        if hit and hit[0] == gen and time.time() - hit[1] < 2.0:
+            return hit[2]
+        value = builder()
+        if len(self._read_cache) > 4096:
+            self._read_cache.clear()
+        # a write may have committed while building: only cache
+        # when the generation is still the one we read under
+        if self._commit_gen == gen:
+            self._read_cache[key] = (gen, time.time(), value)
+        return value
+
     def neighbours(self, name, limit=30):
         # Lived links first: corpus edge weights saturate near the
         # cap (22 of water's 28 links at ~1.57), so weight-only
         # ordering truncated the mind's own lived neighbours out
         # of the pool and book cliques answered every task.
-        rows = self.db.execute(
-            "SELECT e.b AS name, e.weight, e.lived, n.field, "
-            "n.novelty, n.visits, n.support "
-            "FROM edges e JOIN nodes n ON n.name=e.b WHERE e.a=? "
-            "ORDER BY e.lived DESC, e.weight DESC LIMIT ?",
-            (name.lower(), limit * 2)).fetchall()
-        from predict import STOP
-        return [dict(r) for r in rows
-                if r["name"] not in STOP][:limit]
+        def build():
+            rows = self.db.execute(
+                "SELECT e.b AS name, e.weight, e.lived, n.field, "
+                "n.novelty, n.visits, n.support "
+                "FROM edges e JOIN nodes n ON n.name=e.b WHERE e.a=? "
+                "ORDER BY e.lived DESC, e.weight DESC LIMIT ?",
+                (name.lower(), limit * 2)).fetchall()
+            from predict import STOP
+            return [dict(r) for r in rows
+                    if r["name"] not in STOP][:limit]
+        return [dict(r) for r in self._cached_read(
+            ("neighbours", name.lower(), limit), build)]
+
+    def neighbours_light(self, name, limit=30):
+        """Name+weight only, no nodes JOIN: graph_path BFS asked
+        neighbours() ~850x/tick and used nothing else. Same
+        ordering, STOP filter and commit-generation cache."""
+        def build():
+            rows = self.db.execute(
+                "SELECT b AS name, weight FROM edges WHERE a=? "
+                "ORDER BY lived DESC, weight DESC LIMIT ?",
+                (name.lower(), limit * 2)).fetchall()
+            from predict import STOP
+            return [dict(r) for r in rows
+                    if r["name"] not in STOP][:limit]
+        return [dict(r) for r in self._cached_read(
+            ("neighbours_light", name.lower(), limit), build)]
 
     def degrees(self, names):
         """Real graph degree per word (fan effect). The 300-node
@@ -376,10 +487,15 @@ class Store:
             "GROUP BY a", names)}
 
     def node(self, name):
-        r = self.db.execute("SELECT * FROM nodes WHERE name=?",
-                            (name.lower(),)).fetchone()
-        return dict(r) if r else None
+        def build():
+            r = self.db.execute(
+                "SELECT * FROM nodes WHERE name=?",
+                (name.lower(),)).fetchone()
+            return dict(r) if r else None
+        hit = self._cached_read(("node", name.lower()), build)
+        return dict(hit) if hit else None
 
+    @_locked
     def visit(self, name):
         self.db.execute("UPDATE nodes SET visits=visits+1, last_used=?, "
                         "novelty=MAX(0.05, novelty*0.92) WHERE name=?",
@@ -435,6 +551,7 @@ class Store:
         return dict(out)
 
     # ---- thoughts ----
+    @_locked
     def save_thought(self, kind, text, score, chain):
         cur = self.db.execute(
             "INSERT INTO thoughts(ts,kind,text,score,chain) VALUES(?,?,?,?,?)",
@@ -443,8 +560,13 @@ class Store:
         return cur.lastrowid
 
     def recent_thoughts(self, limit=15):
+        # Whitelisted columns only: /status is public, and a
+        # future thoughts column must not leak by SELECT *.
+        # Thought text/chain is the mind's own output; raw
+        # episode/memory text never rides along here.
         rows = self.db.execute(
-            "SELECT * FROM thoughts ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+            "SELECT id, ts, kind, text, score, chain FROM thoughts "
+            "ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         out = []
         for r in rows:
             d = dict(r)
@@ -457,6 +579,7 @@ class Store:
         r = self.db.execute("SELECT value FROM state WHERE key=?", (key,)).fetchone()
         return json.loads(r["value"]) if r else default
 
+    @_locked
     def set_state(self, key, value):
         self.db.execute("INSERT INTO state(key,value) VALUES(?,?) "
                         "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -469,6 +592,7 @@ class Store:
         return "sha256:" + hashlib.sha256(
             str(api_key).encode()).hexdigest()
 
+    @_locked
     def add_agent(self, name, role, field, character, api_key):
         # only the hash is stored: a leaked snapshot/DB must not
         # hand out working keys. Plaintext is returned once by
@@ -483,6 +607,7 @@ class Store:
         r = self.db.execute("SELECT * FROM agents WHERE id=?", (agent_id,)).fetchone()
         return dict(r) if r else None
 
+    @_locked
     def verify_agent_key(self, api_key):
         """True iff api_key belongs to a connected agent.
         Legacy plaintext rows (pre-hashing) are upgraded in place
@@ -505,11 +630,13 @@ class Store:
                 return True
         return False
 
+    @_locked
     def set_character(self, agent_id, character):
         self.db.execute("UPDATE agents SET character=? WHERE id=?",
                         (character, agent_id))
         self.db.commit()
 
+    @_locked
     def touch_person(self, name, d_affection=0.0, d_trust=0.0):
         self.db.execute(
             "INSERT INTO people(name,affection,trust,interactions,last_seen) "
@@ -623,12 +750,21 @@ class Store:
         cache = getattr(self, "_graph_full_cache", None)
         if cache and time.time() - cache[0] < 60:
             return cache[1]
+        # Snapshot rows under the lock (one consistent read),
+        # build the arrays outside it: holding the store lock for
+        # the whole 71k-node/220k-edge build stalled every writer
+        # and stream behind a dashboard poll.
         with self.lock:
             from predict import STOP
-            rows = [r for r in self.db.execute(
+            rows = [tuple(r) for r in self.db.execute(
                 "SELECT name, field, visits, lived_support "
                 "FROM nodes ORDER BY name").fetchall()
                 if r["name"] not in STOP and r["field"] != "junk"]
+            edge_rows = [tuple(r) for r in self.db.execute(
+                "SELECT a, b, weight FROM edges WHERE a<b")]
+        if True:
+            rows = [{"name": r[0], "field": r[1], "visits": r[2],
+                     "lived_support": r[3]} for r in rows]
             names = [r["name"] for r in rows]
             index = {n: i for i, n in enumerate(names)}
             fields = sorted({(r["field"] or "general") for r in rows})
@@ -638,13 +774,13 @@ class Store:
             lived = [int(r["lived_support"] or 0) for r in rows]
             degree = [0] * len(names)
             edges = []
-            for r in self.db.execute(
-                    "SELECT a, b, weight FROM edges WHERE a<b"):
-                i, j = index.get(r["a"]), index.get(r["b"])
+            for a_name, b_name, weight in edge_rows:
+                i, j = index.get(a_name), index.get(b_name)
                 if i is None or j is None:
                     continue
                 degree[i] += 1; degree[j] += 1
-                edges += [i, j, max(1, min(99, round(r["weight"] * 10)))]
+                edges += [i, j, max(1, min(99,
+                                           round((weight or 0) * 10)))]
             result = {"names": names, "fields": fields,
                       "field_idx": field_idx, "visits": visits,
                       "lived": lived, "degree": degree,
@@ -792,20 +928,27 @@ class Store:
         """True when a lived episode holds both words: direct
         episodic support for a connection, stronger than a weak
         adjacency edge weight alone suggests."""
-        try:
+        def build():
             row = self.db.execute(
                 "SELECT 1 FROM episodes WHERE words LIKE ? "
                 "AND words LIKE ? LIMIT 1",
                 (f'%"{a}"%', f'%"{b}"%')).fetchone()
             return bool(row)
+        try:
+            return self._cached_read(
+                ("episode_pair", a, b), build)
         except Exception:
             return False
 
     def edge_weight(self, a, b):
-        row = self.db.execute(
-            "SELECT weight, lived FROM edges WHERE a=? AND b=?",
-            (a.lower(), b.lower())).fetchone()
-        return dict(row) if row else None
+        def build():
+            row = self.db.execute(
+                "SELECT weight, lived FROM edges WHERE a=? AND b=?",
+                (a.lower(), b.lower())).fetchone()
+            return dict(row) if row else None
+        hit = self._cached_read(
+            ("edge", a.lower(), b.lower()), build)
+        return dict(hit) if hit else None
 
     def recall(self, query, limit=8, context_words=None,
                emotion=None):
@@ -983,6 +1126,7 @@ class Store:
         return {"replayed_episodes":len(eps),"replayed_links":replayed,
                 "downscale":0.97,"pruned":pruned,"rem_recombinations":rem,
                 "junk_demoted":junk_demoted}
+    @_locked
     def add_marker(self,thought,chain,need,outcome):
         self.db.execute("INSERT INTO somatic_markers(ts,thought,chain,need,outcome) VALUES(?,?,?,?,?)",
                         (time.time(),thought,json.dumps(chain),need,outcome)); self.db.commit()
@@ -1073,12 +1217,14 @@ class Store:
 
 
     # ---- background work queue ----
+    @_locked
     def add_task(self, text):
         cur = self.db.execute(
             "INSERT INTO tasks(ts,text) VALUES(?,?)", (time.time(), text))
         self.db.commit()
         return cur.lastrowid
 
+    @_locked
     def next_task(self):
         row = self.db.execute(
             "SELECT * FROM tasks WHERE status='pending' ORDER BY id "
@@ -1090,6 +1236,7 @@ class Store:
         self.db.commit()
         return dict(row)
 
+    @_locked
     def finish_task(self, task_id, result):
         self.db.execute(
             "UPDATE tasks SET status='done', result=?, done_ts=? WHERE id=?",
@@ -1103,27 +1250,47 @@ class Store:
 
 
     # ---- meaning: embeddings, relations, provenance ----
-    @_locked
     def rebuild_embeddings(self, limit=600):
-        from meaning import build_ppmi, REQUEST_SOURCES, request_weight
-        eps = [((e.get("words") or []),
-                request_weight(e.get("words") or [])
-                if e.get("source") in REQUEST_SOURCES else 1.0)
-               for e in self.recent_episodes(limit)]
-        edges = [(r["a"], r["b"], min(r["weight"], 3.0))
-                 for r in self.db.execute(
-                     "SELECT a,b,weight FROM edges WHERE a<b ORDER BY weight DESC LIMIT 6000")]
-        vectors = build_ppmi(eps, edges)
-        now = time.time()
-        self.db.executemany(
-            "INSERT INTO embeddings(word,vector,updated) VALUES(?,?,?) "
-            "ON CONFLICT(word) DO UPDATE SET vector=excluded.vector,"
-            "updated=excluded.updated",
-            [(w, json.dumps(v), now) for w, v in vectors.items()])
-        self.db.commit()
-        self.set_state("embeddings_episodes", self.episode_count())
-        self.set_state("embeddings_version", 5)
-        return len(vectors)
+        """PPMI rebuild: snapshot inputs under the lock, compute
+        outside it, write back under it. The old @_locked build
+        held the store lock for the whole computation (task path
+        triggers this whenever episodes move), stalling streams
+        and requests behind it; concurrent rebuilds now coalesce
+        instead of piling up."""
+        if not self._rebuild_guard.acquire(blocking=False):
+            return getattr(self, "_last_embedding_count", 0)
+        try:
+            from meaning import (build_ppmi, REQUEST_SOURCES,
+                                 request_weight)
+            with self.lock:
+                eps = [((e.get("words") or []),
+                        request_weight(e.get("words") or [])
+                        if e.get("source") in REQUEST_SOURCES
+                        else 1.0)
+                       for e in self.recent_episodes(limit)]
+                edges = [(r["a"], r["b"], min(r["weight"] or 0, 3.0))
+                         for r in self.db.execute(
+                             "SELECT a,b,weight FROM edges "
+                             "WHERE a<b ORDER BY weight DESC "
+                             "LIMIT 6000")]
+                ep_count = self.episode_count()
+            vectors = build_ppmi(eps, edges)
+            now = time.time()
+            with self.lock:
+                self.db.executemany(
+                    "INSERT INTO embeddings(word,vector,updated) "
+                    "VALUES(?,?,?) ON CONFLICT(word) DO UPDATE SET "
+                    "vector=excluded.vector,"
+                    "updated=excluded.updated",
+                    [(w, json.dumps(v), now)
+                     for w, v in vectors.items()])
+                self.db.commit()
+                self.set_state("embeddings_episodes", ep_count)
+                self.set_state("embeddings_version", 5)
+            self._last_embedding_count = len(vectors)
+            return len(vectors)
+        finally:
+            self._rebuild_guard.release()
 
     def embedding(self, word):
         r = self.db.execute("SELECT vector FROM embeddings WHERE word=?",
@@ -1137,6 +1304,15 @@ class Store:
         cached = getattr(self, "_emb_cache", None)
         if cached and cached[0] == key:
             return cached[1]
+        # one builder at a time: concurrent tasks used to each
+        # reload every embedding vector when the key rolled
+        with self._emb_guard:
+            cached = getattr(self, "_emb_cache", None)
+            if cached and cached[0] == key:
+                return cached[1]
+            return self._build_embedding_cache(key)
+
+    def _build_embedding_cache(self, key):
         vectors, inverted = {}, {}
         for r in self.db.execute("SELECT word,vector FROM embeddings"):
             vec = json.loads(r["vector"])
@@ -1654,6 +1830,7 @@ class Store:
         return [{**dict(r), "words": json.loads(r["words"] or "[]")}
                 for r in rows]
 
+    @_locked
     def adjust_fact(self, fact_id, delta):
         self.db.execute(
             "UPDATE facts SET strength=MAX(0.05,strength+?) "
@@ -1687,6 +1864,7 @@ class Store:
                 break
         return spread
 
+    @_locked
     def save_provenance(self, agent, task, candidate, words, links, rels):
         cur = self.db.execute(
             "INSERT INTO provenance(ts,agent,task,candidate,words,links,"

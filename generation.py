@@ -17,6 +17,7 @@ Cause-form thoughts cite directed intervention edges when they
 exist; without one the form honestly downgrades to question.
 """
 import difflib, random, re
+from functools import lru_cache
 from commonsense import coherence, groundedness, graph_path, sanity
 from predict import STOP as _STOP
 
@@ -92,6 +93,7 @@ _OLD_TEMPLATE = re.compile(
     r"connects to .* through .* That path is the evidence")
 
 
+@lru_cache(maxsize=1024)
 def _norm_text(t):
     return " ".join(re.sub(r"[^a-z0-9 ]", "",
                            str(t or "").lower()).split())
@@ -145,13 +147,23 @@ def emit_gate(thought, recent_texts=(), recent_chains=()):
         reasons.append("sanity flags")
     nt = _norm_text(text)
     ntoks = set(nt.split())
+    from collections import Counter as _Counter
+    nchars = _Counter(nt)
     def _is_dup(r):
         rn = _norm_text(r)
         rtoks = set(rn.split())
         if ntoks and rtoks and len(ntoks & rtoks) \
-                / len(ntoks | rtoks) < 0.35:
+                / len(ntoks | rtoks) < 0.2:
             return False
-        return difflib.SequenceMatcher(None, nt, rn).ratio() >= 0.85
+        # char-multiset bound (= difflib quick_ratio) computed
+        # directly: SequenceMatcher construction per recent
+        # thought dominated emit-gate cost. Exact ratio only
+        # when the bound can pass 0.85; no decision changes.
+        rchars = _Counter(rn)
+        bound = (2 * sum((nchars & rchars).values())
+                 / max(1, len(nt) + len(rn)))
+        return bound >= 0.85 and difflib.SequenceMatcher(
+            None, nt, rn).ratio() >= 0.85
     if nt and any(_is_dup(r) for r in recent_texts if r):
         reasons.append("duplicate of recent thought")
     if chain and [list(c) for c in recent_chains].count(chain):
@@ -1058,6 +1070,49 @@ class Generator:
                                     why[0].lower() + why[1:]))
                 clauses.append(("fact",
                     f"it serves {sk.get('who_it_serves', 'people')}"))
+                # One clause from the strongest path fact of this
+                # moment (weakest link, lived/book mix, route
+                # length, familiarity of the anchor), placed by
+                # its salience: skeleton wording now varies with
+                # the evidence state, not only with the core text.
+                _node_a = self.store.node(a) or {}
+                _visits = _node_a.get("visits") or 0
+                _fact_cands = []
+                if weakest and weak_w < 0.35:
+                    _fact_cands.append((0.5 - weak_w, (
+                        "contrast",
+                        f"the {weak} step carries the least "
+                        f"weight on that path, {weak_w:.2f}")))
+                if facts["edges"] and facts["lived_frac"] >= 0.75:
+                    _fact_cands.append((
+                        facts["lived_frac"] - 0.4, (
+                            "fact",
+                            "most steps on that path are lived, "
+                            "not read")))
+                elif facts["edges"] and facts["lived_frac"] <= 0.25:
+                    _fact_cands.append((0.35, (
+                        "contrast",
+                        "that path is mostly book knowledge, so "
+                        "the transfer is unproven")))
+                if path and len(path) >= 5:
+                    _fact_cands.append((0.3, (
+                        "fact",
+                        f"the route passes through {mid} before "
+                        f"it reaches {b}")))
+                if _visits == 0:
+                    _fact_cands.append((0.28, (
+                        "fact", f"{a} is still new to me")))
+                elif _visits >= 20:
+                    _fact_cands.append((0.28, (
+                        "fact",
+                        f"{a} is familiar ground by now")))
+                if _fact_cands:
+                    _sal, _clause = max(_fact_cands,
+                                        key=lambda c: c[0])
+                    if _sal >= 0.45:
+                        clauses.insert(0, _clause)
+                    else:
+                        clauses.insert(len(clauses) - 1, _clause)
                 text = self._assemble(clauses)
                 if src:
                     evidence = (self._evidence_for(cand, a, b, path)

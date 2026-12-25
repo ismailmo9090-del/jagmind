@@ -6,7 +6,6 @@ Provenance stored so feedback adjusts the exact links used.
 After thinking, the task itself is observed as an episode (deduped),
 so domain words ground over distinct related tasks instead of the
 mind answering every task from the same seed vocabulary."""
-import threading
 from predict import words_of
 from meaning import (field_weight, is_junk, is_grounded, is_concept,
                      is_context_word, sense_mismatch,
@@ -14,12 +13,20 @@ from meaning import (field_weight, is_junk, is_grounded, is_concept,
 import deep_mind
 
 def _timed(fn, seconds, default=None):
-    box={}
-    def run():
-        try: box["v"]=fn()
-        except Exception: box["v"]=default
-    th=threading.Thread(target=run,daemon=True); th.start(); th.join(seconds)
-    return box.get("v",default)
+    """Run inline, never abandon a thread.
+
+    The old version spawned a thread and stopped waiting after
+    `seconds`, but the thread kept running: under load, zombie
+    rebuild/graph/semantic threads piled up mutating the shared
+    store connection behind live requests. The wrapped calls are
+    bounded by their own caches/guards now (graph cache,
+    coalesced embedding rebuild, double-checked embedding cache),
+    so inline is both faster (no thread spawn per call) and
+    stable. `seconds` stays as the documented budget."""
+    try:
+        return fn()
+    except Exception:
+        return default
 
 def build_evidence(store, task, words, root, associations, rels,
                    suppress=(), neighbour_words=()):

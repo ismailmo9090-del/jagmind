@@ -14,6 +14,23 @@ from generation import (Generator, detect_non_english,
 from commonsense import sanity, feasibility
 from character import CHARACTERS, modulation
 
+_FUNC_WORDS={"the","a","an","and","or","but","if","then","so",
+             "because","before","after","through","into","from",
+             "with","without","beside","near","at","in","on",
+             "of","to","for","is","are","was","were","be","been",
+             "it","its","this","that","i","my","me","we","you",
+             "they","what","who","how","why","does","do","would",
+             "could","should","can","will","not","no","only",
+             "still","yet","already","once","more","most","least",
+             "very"}
+def _norm_of(text):
+    return " ".join(re.sub(r"[^a-z0-9 ]","",
+                           str(text or "").lower()).split())
+def _skeleton_of(text):
+    return " ".join(w if w in _FUNC_WORDS else "_"
+                    for w in re.findall(r"[a-z]+",
+                                        str(text or "").lower()))
+
 def _clip_words(text, n):
     """Clip at a word boundary, never mid-word."""
     text = " ".join(str(text or "").split())
@@ -33,6 +50,10 @@ class Feelings:
 class Mind:
     def __init__(self,store):
         self.store=store; self.lock=threading.RLock()
+        # request pressure: parallel streams yield to live
+        # requests instead of competing for the GIL/store lock
+        self._req_lock=threading.Lock(); self._inflight=0
+        self._last_request=0.0
         if store.counts()["nodes"]==0: seed_graph(store)
         # repair pre-inference memory (general-stuck seed/domain
         # words) on every start; idempotent and cheap
@@ -67,7 +88,7 @@ class Mind:
         self._recent_meta=[]
         self._recent_angles=[]
         try:
-            for t in reversed(store.recent_thoughts(40)):
+            for t in reversed(store.recent_thoughts(120)):
                 self._remember_thought(
                     {"text":t.get("text",""),"chain":t.get("chain") or [],
                      "form":None,"connection":(t.get("chain") or [])[:1]
@@ -78,6 +99,16 @@ class Mind:
         self._method_stats=self._load_json_state("method_stats",{})
         self.open_questions=self._load_json_state("open_questions",[])
         self.curiosity_log=[]
+    def request_started(self):
+        with self._req_lock:
+            self._inflight+=1; self._last_request=time.time()
+    def request_finished(self):
+        with self._req_lock:
+            self._inflight=max(0,self._inflight-1)
+            self._last_request=time.time()
+    def requests_inflight(self):
+        with self._req_lock:
+            return self._inflight
     def _load_json_state(self,key,default):
         try:
             import json as _j
@@ -109,6 +140,8 @@ class Mind:
     def _remember_thought(self,thought):
         if not thought or not thought.get("text"): return
         meta={"text":thought["text"],
+              "norm":_norm_of(thought["text"]),
+              "skel":_skeleton_of(thought["text"]),
               "tokens":set(re.findall(r"[a-z0-9]+",
                                       thought["text"].lower())),
               "chain":list(thought.get("chain") or []),
@@ -132,15 +165,18 @@ class Mind:
         cset=set(chain)
         conn={str(c).lower() for c in thought.get("connection") or []}
         worst=0.0
-        for i,m in enumerate(reversed(self._recent_meta[-80:])):
+        for i,m in enumerate(reversed(self._recent_meta[-120:])):
             jac=0.0
             if tokens and m["tokens"]:
                 jac=len(tokens&m["tokens"])/len(tokens|m["tokens"])
                 if jac>=0.62: return jac
             if jac>=0.35:
-                mnorm=" ".join(re.sub(r"[^a-z0-9 ]","",
-                                      m["text"].lower()).split())
-                ratio=difflib.SequenceMatcher(None,norm,mnorm).ratio()
+                mnorm=m.get("norm") or _norm_of(m["text"])
+                # quick_ratio is an upper bound on ratio: below
+                # the threshold the exact ratio cannot pass, so
+                # skipping it changes no decision
+                _sm=difflib.SequenceMatcher(None,norm,mnorm)
+                ratio=_sm.ratio() if _sm.quick_ratio()>=0.78 else 0.0
                 if ratio>=0.78: return ratio
                 worst=max(worst,ratio)
             if cset and m["chain"]:
@@ -151,7 +187,29 @@ class Mind:
                         and thought.get("form")==m.get("form"):
                     return 0.9
         return 0.0
-    def _question_from_evidence(self,cand,thought,silent=False):
+    def _text_repeat(self,text):
+        """Near-duplicate wording vs the last 120 thoughts:
+        token jaccard>=0.62, or jaccard>=0.2 with difflib
+        ratio>=0.78 (stricter and wider than the 0.85/40 bench
+        line, so duplicate emits are structurally suppressed,
+        not luck-dependent)."""
+        import difflib
+        norm=" ".join(re.sub(r"[^a-z0-9 ]","",
+                             str(text or "").lower()).split())
+        tokens=set(norm.split())
+        if not tokens: return 0.0
+        for m in self._recent_meta[-120:]:
+            if not m["tokens"]: continue
+            jac=len(tokens&m["tokens"])/len(tokens|m["tokens"])
+            if jac>=0.62: return jac
+            if jac>=0.2:
+                mnorm=m.get("norm") or _norm_of(m["text"])
+                _sm=difflib.SequenceMatcher(None,norm,mnorm)
+                if _sm.quick_ratio()>=0.78 and _sm.ratio()>=0.78:
+                    return _sm.ratio()
+        return 0.0
+    def _question_from_evidence(self,cand,thought,silent=False,
+                                avoid=()):
         """A grounded-but-repeated (or ungrounded) thought becomes
         a question composed from the actual gap: what material
         sits near the chain (episode words vs neighbours, their
@@ -177,6 +235,9 @@ class Mind:
             except Exception:
                 pass
         material=list(dict.fromkeys(ep_material+nb_material))
+        if avoid:
+            fresh=[w for w in material if w not in set(avoid)]
+            if fresh: material=fresh
         _used=[w for c in self.recent_chains[-12:] for w in c]
         material.sort(key=lambda w:_used.count(w))
         x=material[0] if material else mid
@@ -250,37 +311,29 @@ class Mind:
             options.append(("boundary",
                 f"what changes when {a} leaves {fa} for "
                 f"{fx} on the way to {b}"))
-        import difflib
         def score(item):
+            # Construction choice by token overlap with recent
+            # headlines + angle fatigue + skeleton repeats. The
+            # old exact-difflib sim over every recent thought
+            # cost ~0.37s per question in a small-vocabulary
+            # mind; token jaccard ranks constructions the same
+            # way for repeat avoidance, and the final
+            # _text_repeat guard still exact-checks the chosen
+            # wording before it can emit.
             name,q,opening=item
             full=opening+". "+q+"?"
-            norm=" ".join(re.sub(r"[^a-z0-9 ]","",full.lower()).split())
-            qtoks=set(norm.split())
-            sim=max([difflib.SequenceMatcher(
-                None,norm," ".join(re.sub(
-                    r"[^a-z0-9 ]","",m["text"].lower()).split())).ratio()
-                if qtoks and m["tokens"] and len(qtoks&m["tokens"])
-                /max(1,len(qtoks|m["tokens"]))>=0.3 else 0
-                for m in self._recent_meta[-60:]] or [0])
+            qtoks=set(_norm_of(full).split())
+            sim=0.0
+            for m in self._recent_meta[-120:]:
+                if qtoks and m["tokens"]:
+                    jac=len(qtoks&m["tokens"]) \
+                        /len(qtoks|m["tokens"])
+                    if jac>sim: sim=jac
             fatigue=self._recent_angles[-20:].count(name)
-            # skeleton penalty: same construction as a recent
-            # headline is a template repeat even with new nouns
-            _FUNC={"the","a","an","and","or","but","if","then",
-                   "so","because","before","after","through",
-                   "into","from","with","without","beside",
-                   "near","at","in","on","of","to","for","is",
-                   "are","was","were","be","been","it","its",
-                   "this","that","i","my","me","we","you",
-                   "they","what","who","how","why","does","do",
-                   "would","could","should","can","will","not",
-                   "no","only","still","yet","already","once",
-                   "more","most","least","very"}
-            _skel=lambda t:" ".join(
-                w if w in _FUNC else "_"
-                for w in re.findall(r"[a-z]+",t.lower()))
-            _mine=_skel(full)
+            _mine=_skeleton_of(full)
             skel_hit=sum(1 for m in self._recent_meta[-40:]
-                         if _skel(m["text"])==_mine)
+                         if (m.get("skel")
+                             or _skeleton_of(m["text"]))==_mine)
             return sim+0.16*fatigue+0.25*skel_hit
         combos=[(name,q,op) for name,q in options
                 for op in openings]
@@ -596,7 +649,7 @@ class Mind:
                 return out
             cands=_evaluate(raw)
             _recent_text_list=[m["text"]
-                               for m in self._recent_meta[-80:]]
+                               for m in self._recent_meta[-120:]]
             def _has_rival(t):
                 try:
                     fn=getattr(self.store,"contradicting_thoughts",None)
@@ -724,6 +777,44 @@ class Mind:
                             _rev={**thought,"contradictions":
                                   _rev.get("contradictions",[])}
                 thought=_rev
+            if thought and best is not None \
+                    and self._text_repeat(thought.get("text")):
+                # Fallback question / silent / belief paths did
+                # not pass _try's repeat check: regenerate the
+                # question from material the repeated wording
+                # did not use, instead of emitting a near-copy.
+                _avoid=set(re.findall(r"[a-z0-9]+",
+                                      thought["text"].lower()))
+                _alt=self._question_from_evidence(
+                    best,thought,
+                    silent=bool(thought.get("silent")),
+                    avoid=_avoid)
+                if _alt and not self._text_repeat(_alt):
+                    thought={**thought,"text":_alt,
+                             "form":"question"}
+                else:
+                    # The regenerated question still repeats
+                    # (same chain material): swap in another
+                    # evaluated candidate that passes the gate
+                    # and is not a near-copy, rather than
+                    # emitting the duplicate. Belief-revision
+                    # suffixes made otherwise-fresh thoughts
+                    # near-copies of earlier revised ones.
+                    for _cand in cands:
+                        if _cand is best or \
+                                _cand.get("coherence",0)<0.5:
+                            continue
+                        _t=self.generator.thought(_cand,need=need)
+                        if self._text_repeat(_t.get("text")) or \
+                                self._repeat_of_recent(_t):
+                            continue
+                        if not emit_gate(
+                                _t,recent_texts=_recent_text_list,
+                                recent_chains=self.recent_chains[-40:]
+                                )["ok"]:
+                            continue
+                        best,thought=_cand,{**_t,"silent":False}
+                        break
             if thought:
                 thought.pop("_rival_repeat",None)
                 thought["gate"]=emit_gate(
@@ -1066,6 +1157,25 @@ class Mind:
     def sense_once(self):
         from senses import run_sense
         r=run_sense(self,self._sense_idx); self._sense_idx+=1; return r
+    def _public_workspace(self):
+        """Workspace view safe for public /status: winner/slots
+        and non-memory contributions, but the memory contribution
+        is reduced to a count. It used to embed recent episode
+        texts and full episode rows (person/source/text) in the
+        public payload -- raw memory leaking past the owner gate
+        that /episodes enforces."""
+        ws=self.workspace.broadcast()
+        if not ws: return ws
+        contrib={}
+        for name,content in (ws.get("contributions") or {}).items():
+            if name=="memory" and isinstance(content,dict):
+                contrib[name]={
+                    "episodes":len(content.get("episodes_full")
+                                   or content.get("episodes")
+                                   or [])}
+            else:
+                contrib[name]=content
+        return {**ws,"contributions":contrib}
     def status(self):
         from config import BUILD as _BUILD
         return {"name":APP_NAME,"build":_BUILD,"character":self.character,
@@ -1075,7 +1185,7 @@ class Mind:
                 "homeostasis":self.homeo.state(),
                 "surprise":self.last_surprise,
                 "surprise_level":round(self.surprise_level,3),
-                "workspace":self.workspace.broadcast(),
+                "workspace":self._public_workspace(),
                 "recent_thoughts":self.store.recent_thoughts(10),
                 "predictor":self.predictor.stats(),
                 "method_stats":self.method_stats(),
