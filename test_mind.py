@@ -2527,4 +2527,35 @@ _fb = _e1.feedback("used ant trails", True, "worked",
 assert _fb["facts_adjusted"] == 1, _fb
 print("eval loop facts/evidence/low_confidence OK",
       _r["status"], _ev["abstract_structure"])
+# quality sprint: function-word gate, ask scope, emit gate
+from predict import STOP as _STOPQ
+_q1 = _gap_mind()
+_obs = _q1.observe("aaj mausam bahut thanda hai aur baarish ho "
+                   "rahi hai chai acchi lagegi", source="test")
+assert not [w for w in (_obs.get("words") or []) if w in _STOPQ], _obs
+assert not [w for w in (_obs.get("learned") or []) if w in _STOPQ]
+_names = {n["name"] for n in _q1.store.graph()["nodes"]}
+assert not (_names & {"hai", "aaj", "bahut", "rahi", "lag", "than"})
+_ask = _q1.ask_question("aaj mausam kaisa hai chai peene ka mann "
+                        "kar raha hai")
+assert _ask["focus"] in {"mausam", "thanda", "baarish", "chai",
+                         "weather", "tea"}, _ask
+assert not (set(_ask["chain"]) & _STOPQ)
+_ask2 = _q1.ask_question("why do planets move in ellipses around "
+                         "the sun")
+assert _ask2["chain"] and _ask2["chain"][0] in {
+    "planets", "move", "ellipses", "sun"}, _ask2
+assert "than" not in _ask2["chain"]
+# emit gate: 30 own/imagine, no STOP chain, evidence cites
+# connection, coherence floor on non-silent
+for _i in range(30):
+    _t = (_q1.own_thought() if _i % 2 else _q1.imagine())
+    assert not (set(_t.get("chain") or []) & _STOPQ), _t
+    _conn = [str(c).lower() for c in _t.get("connection") or []]
+    if len(_conn) >= 2 and not _t.get("silent"):
+        assert all(c in str(_t.get("evidence", "")).lower()
+                   for c in _conn[:2]), _t
+        assert _t.get("coherence", 0) >= 0.5, _t
+print("quality gate hinglish/ask/emit OK", _ask["focus"],
+      _ask2["chain"])
 print("ALL OK")

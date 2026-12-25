@@ -24,11 +24,29 @@ def graph_path(store,a,b,max_depth=3):
         if not frontier: break
     return None,0.0
 def coherence(store,chain):
+    """Pair support, honestly scaled: a lived episode holding
+    both words is strong support (0.72), a direct edge scores
+    w/(w+0.4) (lived edges start ~0.5, not near 1), a 2-3 hop
+    path scores its geometric strength. The old product-of-
+    halves scored real episode chains at 0.39-0.49, so the
+    emit gate could not tell grounded from invented."""
     if len(chain)<2: return 0.0,[]
     scores,paths=[],[]
     for a,b in zip(chain,chain[1:]):
         p,s=graph_path(store,a,b)
-        scores.append(s); paths.append(p)
+        pair=s
+        try:
+            e=store.edge_weight(a,b)
+        except Exception:
+            e=None
+        if e:
+            pair=max(pair,(e["weight"] or 0)/((e["weight"] or 0)+0.4))
+            if e.get("lived"): pair=max(pair,0.55)
+        try:
+            if store.episode_pair(a,b): pair=max(pair,0.72)
+        except Exception:
+            pass
+        scores.append(min(1.0,pair)); paths.append(p)
     return round(sum(scores)/len(scores),3),paths
 def groundedness(store,words):
     hits=0

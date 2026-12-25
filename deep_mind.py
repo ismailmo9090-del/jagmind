@@ -36,13 +36,16 @@ NEED_OF = {w: n for n, ws in NEED_WORDS.items() for w in ws.split()}
 VERBS = set("get make stop start increase reduce improve earn grow "
             "prevent avoid build create find keep bring attract help reach "
             "prepare plan handle deal fix solve protect save pass score "
-            "calm relax cope recover survive".split())
+            "calm relax cope recover survive want need only".split())
 ADJ = set("small empty little big new more less daily free low high "
           "regular warm cold first last same other".split())
 
 def _clip(s, n):
+    """Word-boundary clip: never cut mid-word."""
     s = " ".join(str(s or "").split())
-    return s if len(s) <= n else s[:n - 1].rstrip() + "…"
+    if len(s) <= n:
+        return s
+    return s[:n].rsplit(" ", 1)[0] + "..."
 
 def constraint_phrases(task):
     """Stated constraints, specific patterns first. "low budget"
@@ -1224,7 +1227,7 @@ def _lived_structure(w, field, rels, mem, task_words=()):
                      key=lambda x: _REL_TIER[x])
         return "; ".join(parts), source
     if mem:
-        return (f"lived episode pattern: \"{mem['gist'][:80]}\"; "
+        return (f"lived episode pattern: \"{_clip(mem['gist'],80)}\"; "
                 f"repeat that pattern, not just the word"), "memory"
     return (f"no lived structure for '{w}' yet; weak {field} prior "
             f"only: {FIELD_FRAME.get(field, FIELD_FRAME['general'])}"), \
@@ -1363,7 +1366,7 @@ def _failure_causes(words, root, associations, rel_by_word,
     def evidence_of(w):
         mem = _lived_mem(memories, w)
         if mem:
-            return "memory", f"memory: {mem['gist'][:70]}"
+            return "memory", f"memory: {_clip(mem['gist'],70)}"
         usable = _usable_rels(w, rel_by_word.get(w) or [], context)
         if usable:
             r = usable[0]
@@ -1553,7 +1556,7 @@ def _failure_causes(words, root, associations, rel_by_word,
             f"through '{lived_w}', which lived memory holds",
             f"build the second-cycle reason around '{lived_w}' "
             f"before the first launch",
-            "memory", f"memory: {mem['gist'][:70]}")
+            "memory", f"memory: {_clip(mem['gist'],70)}")
     else:
         add("one-time novelty",
             "rely on one-time novelty with no repeat loop",
@@ -1668,7 +1671,7 @@ def _relax_grounding(kind, associations, rel_by_word, memories,
                     if _lived_mem(memories, n)), None)
         return {"names": names[:3],
                 "source": "memory" if mem else "association",
-                "evidence": (f"memory: {mem['gist'][:70]}" if mem
+                "evidence": (f"memory: {_clip(mem['gist'],70)}" if mem
                              else "strongest associates: " +
                              ", ".join(names[:3]))}
     return {"names": [], "source": "structural-prior",
@@ -1721,7 +1724,7 @@ def idea_skeletons(task, words, root, associations, memories,
         _u = _usable_rels(w, rels, context)
         evidence = (f"{_u[0]['a']} --{_u[0]['rel']}--> {_u[0]['b']}"
                     if source in STRUCTURE_SOURCES and _u else
-                    (f"memory: {mem['gist'][:70]}"
+                    (f"memory: {_clip(mem['gist'],70)}"
                      if source == "memory" else a["why"]))
         out.append({
             "method": "bisociation",
@@ -2002,4 +2005,27 @@ def idea_skeletons(task, words, root, associations, memories,
         if sk not in picked:
             picked.append(sk)
     picked.sort(key=lambda s: -s["score"])
+    # Ground every skeleton in THIS task: mechanism must name
+    # the task object + constraint/domain words, first_step
+    # must reference a real task word. Boilerplate first steps
+    # ("One-cycle test, 5 people") are replaced, not decorated.
+    domain = [w for w in words if w not in VERBS and w not in ADJ]
+    obj = str(root.get("object") or (domain[0] if domain else "task"))
+    for sk in picked:
+        mech = sk.get("mechanism", "")
+        hits = [w for w in domain if w in mech.lower()]
+        if len(hits) < 2:
+            second = next((w for w in domain if w != obj), obj)
+            sk["mechanism"] = _clip(
+                f"For {obj} and {second} inside '{constraint}': "
+                + mech, 200)
+        fs = sk.get("first_step", "")
+        if any(p in fs for p in ("5 people", "Prototype both loops",
+                                 "Run the reversible version",
+                                 "List 3 nearby", "One-cycle")):
+            fs = (f"Try it once on {obj} with {who} inside "
+                  f"'{constraint}'; count who returns.")
+        if not any(w in fs.lower() for w in domain):
+            fs = fs.rstrip(".") + f" Start with {obj}."
+        sk["first_step"] = fs
     return picked[:4]

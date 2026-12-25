@@ -31,6 +31,14 @@ NEED_WORDS = {"seek": ["curiosity", "question", "learn"],
 ROOT_NEED = {"seek": "competence", "safety": "security",
              "play": "play", "care": "care", "calm": "calm",
              "rage": "autonomy", "grief": "care"}
+def _clip(text, n):
+    """Word-boundary clip: never cut mid-word."""
+    text = " ".join(str(text or "").split())
+    if len(text) <= n:
+        return text
+    return text[:n].rsplit(" ", 1)[0] + "..."
+
+
 FORM_BY_METHOD = {"recall": "cause", "social": "warning",
                   "imagine": "plan", "bisociation": "analogy",
                   "inversion": "warning",
@@ -113,7 +121,7 @@ class Generator:
         # prefer an episode touching the current need words
         want = set(NEED_WORDS.get(need, []))
         eps = sorted(eps, key=lambda e: -len(want & set(e["words"])))
-        e = self.rng.choice(eps[:3])
+        e = self.rng.choice(eps[:6])
         chain = [w for w in e["words"] if self.store.node(w)][:5]
         if len(chain) < 2:
             return None
@@ -192,6 +200,9 @@ class Generator:
         try:
             for r in self.store.relations_for(
                     [a["word"] for a in assoc] + seeds, limit=40):
+                # uncorroborated book arrows never drive a thought
+                if r.get("source") == "book" and not r.get("corroborated"):
+                    continue
                 rel_by_word.setdefault(r["a"], []).append(r)
                 rel_by_word.setdefault(r["b"], []).append(r)
         except Exception:
@@ -351,7 +362,7 @@ class Generator:
             e = cand["episode"]
             tag = cand.get("feeling_tag") or "no feeling tag stored"
             evidence = (f"episode via {e.get('source')}: "
-                        f"\"{e['text'][:130]}\" (feeling then: {tag})")
+                        f"\"{_clip(e['text'],130)}\" (feeling then: {tag})")
             if form == "question":
                 text = (f"That memory of {a} still asks something: "
                         f"what has changed since {b} mattered that way?")
@@ -384,7 +395,7 @@ class Generator:
                         f"interactions")
             if cand.get("episode"):
                 evidence += (f"; last shared moment: "
-                             f"\"{cand['episode']['text'][:100]}\"")
+                             f"\"{_clip(cand['episode']['text'],100)}\"")
             form = "warning" if trust < 0.5 else "question"
             if form == "warning":
                 text = (f"{p['name']} may feel {mood} with me, "
@@ -421,8 +432,9 @@ class Generator:
                            f"wishful; the missing piece is the lesson.")
         elif cand.get("skeleton"):
             sk = cand["skeleton"]
-            evidence = (f"{sk.get('structure_source')}: "
-                        f"{sk.get('mechanism', '')[:160]}")
+            evidence = (f"{a} -> {b} via "
+                        f"{sk.get('structure_source')}: "
+                        f"{_clip(sk.get('mechanism', ''),160)}")
             consequence = (f"First step: {sk.get('first_step', '')} "
                            f"Risk: {sk.get('risk', '')}")
             cores = {"analogy": f"Like a borrowed engine: {sk['core_concept']}.",
@@ -430,7 +442,7 @@ class Generator:
                      "plan": f"Plan worth testing: {sk['core_concept']}."}
             text = cores.get(form, sk["core_concept"] + ".")
             text += f" It serves {sk.get('who_it_serves', 'people')} " \
-                    f"because {sk.get('why_it_works', '')[:140]}"
+                    f"because {_clip(sk.get('why_it_works', ''),140)}"
         elif form == "cause" or directed:
             if directed:
                 d = directed[0]
@@ -472,12 +484,21 @@ class Generator:
                 consequence = (f"A deliberate test around {a} would "
                                f"separate cause from coincidence.")
             evidence = evidence or ev_path
-        # evidence must cite the actual connection: if it names
-        # neither end nor any chain word, it is mismatched
-        # evidence from another thought -- replace with the path
-        if evidence and not any(
-                w in evidence.lower() for w in chain):
-            evidence = ev_path
+        # evidence must cite BOTH connection words exactly: a
+        # mismatch (connection home/joy, evidence work/play) is
+        # another thought's evidence -- recompute from the path
+        # or episode, never emit the mismatch
+        if not evidence or not all(
+                w.lower() in evidence.lower() for w in (a, b)):
+            if cand.get("episode"):
+                e = cand["episode"]
+                evidence = (f"episode via {e.get('source')}: "
+                            f"\"{_clip(e.get('text',''),130)}\" "
+                            f"holds {a} and {b}")
+            elif path:
+                evidence = ev_path
+            else:
+                evidence = f"no grounded path yet for {a} and {b}"
         return {"text": text, "form": form, "method": method,
                 "connection": [a, b], "evidence": evidence,
                 "consequence": consequence,

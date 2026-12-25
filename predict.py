@@ -54,7 +54,12 @@ STOP = set(
     "hai hain aaj bahut rahi raha rahe aur ka ki ke me mein se "
     "ko par nahi bhi tha thi kya ye wo jo kar karke karna "
     "mera meri mujhe tum aap hum woh yeh is us ek do bhi toh "
-    "mat kab kahan kaun kaisa kaisi kyun wala wali wale".split())
+    "mat kab kahan kaun kaisa kaisi kyun wala wali wale "
+    # owner audit list: remaining Hinglish grammar words
+    "ho hua hui na kaise gaya gayi abhi tera teri main batao "
+    "karo lag accha acchi bohot thoda "
+    # remaining English function words
+    "said says new first last".split())
 
 def words_of(text):
     return [w for w in re.findall(r"[a-z][a-z\-]{2,}", (text or "").lower())

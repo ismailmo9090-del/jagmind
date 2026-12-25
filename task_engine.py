@@ -85,8 +85,16 @@ def build_evidence(store, task, words, root, associations, rels):
              "created-by", "desires", "goal"}
     book = []
     seen = set()
+    task_words = set(words) | {w + "s" for w in words} \
+        | {w.rstrip("s") for w in words}
     for r in rels or []:
         if r.get("rel") not in _MECH:
+            continue
+        # evidence must touch the task itself: associate-to-
+        # associate book arrows (ring --cause--> sound on a
+        # planets question, via circle->ring) are noise dressed
+        # as evidence and made weak retrieval look "done"
+        if r["a"] not in task_words and r["b"] not in task_words:
             continue
         key = (r["a"], r["rel"], r["b"])
         if key in seen:
@@ -105,7 +113,13 @@ def build_evidence(store, task, words, root, associations, rels):
             if r.get("rel") in _MECH \
                     and r["rel"] not in task_rels:
                 task_rels.append(r["rel"])
-        for rel in (task_rels + sig["mechanisms"])[:3]:
+        # analogy shape must be a mechanism, not a generic
+        # desire/use: dogs--desires-->play and stairs--used-for-->
+        # climbing headed live answers as "evidence"
+        _ANA = {"cause", "blocked-by", "requires", "intervention",
+                "solves", "causes-desire"}
+        for rel in [r for r in (task_rels + sig["mechanisms"])
+                    if r in _ANA][:3]:
             for r in store.analogy_relations(
                     rel, word_set, limit=4):
                 analogies.append({
@@ -802,8 +816,16 @@ def think_task_fast(mind, agent, task, gateway=None):
             anchor_words=words)
     except Exception:
         failures=[]
+    # skeletons/headline: uncorroborated book arrows are
+    # evidence to label, never structure to emit as thought
+    skel_rel_by_word={}
+    for r in rels:
+        if r.get("source")=="book" and not r.get("corroborated"):
+            continue
+        skel_rel_by_word.setdefault(r["a"],[]).append(r)
+        skel_rel_by_word.setdefault(r["b"],[]).append(r)
     skeletons=deep_mind.idea_skeletons(task,words,root,associations,
-                                       memories,rel_by_word,
+                                       memories,skel_rel_by_word,
                                        method_bias=steering["method_bias"],
                                        failures=failures,echo=echo)
     feelings_deep=deep_mind.feelings_deep(mind,root,words,
@@ -848,7 +870,9 @@ def think_task_fast(mind, agent, task, gateway=None):
     # land used for farming) explain activation; headline rows
     # are the mechanism arrows an agent should build on.
     headline_rels=[r for r in rels
-                   if deep_mind.is_structure_rel(r)
+                   if not (r.get("source")=="book"
+                           and not r.get("corroborated"))
+                   and deep_mind.is_structure_rel(r)
                    and not deep_mind.is_definitional_echo(
                        r, _focus)
                    and r["a"] in _focus and r["b"] in _focus]
@@ -879,11 +903,15 @@ def think_task_fast(mind, agent, task, gateway=None):
                 store.visit(w)
     except Exception:
         pass
-    public_skeletons=[{k:(v[:120] if k in ("mechanism",
+    from generation import _clip as _clip_words
+    public_skeletons=[{k:(_clip_words(v,180) if k in ("mechanism",
                         "why_it_works") and isinstance(v,str)
                         else v)
                        for k,v in s.items()
-                       if not k.startswith("provenance")}
+                       if not k.startswith("provenance")
+                       and k not in ("structure_rank",
+                                     "novelty","groundedness",
+                                     "value")}
                       for s in skeletons]
     # Evidence, not templated idea sentences: headline candidates
     # are the strongest facts/cases/analogies found. Skeletons
@@ -960,7 +988,7 @@ def think_task_fast(mind, agent, task, gateway=None):
             "problem_root":root,
             "evidence":evidence,
             "activated_memories":memories,
-            "associations":[{**a,"why":a.get("why","")[:80]} for a in associations],
+            "associations":[{**a,"why":_clip_words(a.get("why",""),70)} for a in associations],
             "slate_quality":slate_quality,
             "idea_skeletons":public_skeletons,
             "feelings_deep":feelings_deep,
