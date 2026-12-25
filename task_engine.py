@@ -1234,6 +1234,394 @@ def _arrow_tail(a, style, obj="", who=""):
     return f" {verb}{for_who}."
 
 
+# Headline geometry: two different asks can light the same
+# evidence (stop water waste / farmers save water so crops
+# grow both quote the irrigation episode and the water->crops
+# arrow), and composing only from the evidence gave both asks
+# one sentence skeleton. The ask's own geometry is part of
+# the headline's structure: a stated negative target leads
+# (the fall to measure is named before the means), a purpose
+# clause closes as the outcome check (or leads as the trial
+# criterion when the evidence is only read, not lived), a
+# stated quantity sits between the evidence clauses as the
+# scale the move must hold at, and an explicitly named
+# beneficiary is seated as actor/check where an inferred one
+# is not. Anchor count decides whether uncovered domain
+# material must be named inside the geometry clause, the
+# evidence tier decides hedging and clause order, and a
+# prerequisite/blocker/guard arrow contributes its endpoint
+# to the clause that carries the check. Clause set, order
+# and wording therefore follow this ask's shape; the phrases
+# themselves are quoted from the ask, never swapped nouns in
+# a fixed frame.
+_GEOM_DECREASE = ("stop", "prevent", "avoid", "reduce",
+                  "remov", "lower", "control", "cut", "fix")
+_GEOM_STOP = {"in", "on", "for", "from", "with", "without",
+              "by", "at", "before", "after", "when", "so",
+              "and", "or", "but", "to", "into", "during"}
+_GEOM_NUM = {"one", "two", "three", "four", "five", "six",
+             "seven", "eight", "nine", "ten", "eleven",
+             "twelve", "twenty", "thirty", "forty", "fifty",
+             "sixty", "seventy", "eighty", "ninety",
+             "hundred", "thousand", "lakh", "million"}
+
+def _task_geometry(task, root, who, banned=()):
+    """Ask-shape features a headline must compose from:
+    negative target phrase, purpose clause, quantity phrase,
+    and whether the beneficiary is named in the ask itself
+    (farmers) or only inferred from its domain (farming)."""
+    import re as _re_gm
+    low = str(task or "").lower()
+    toks = _re_gm.findall(r"[a-z]+(?:-[a-z]+)?|\d[\d,]*", low)
+    banned_forms = set()
+    for b in banned or ():
+        banned_forms |= _forms(b)
+    def clean(phrase_toks):
+        out = [t for t in phrase_toks
+               if t not in banned_forms]
+        while out and out[0] in ("a", "an", "the", "more",
+                                 "any", "all"):
+            out.pop(0)
+        while out and out[-1] in _GEOM_STOP:
+            out.pop()
+        return " ".join(out)
+    # negative target: what a decrease verb aims at, up to
+    # the preposition that locates it ("stop water waste in
+    # farming" -> "water waste"). A forbidden means after
+    # no/without is not a target and is never named here.
+    neg = ""
+    for i, t in enumerate(toks):
+        if any(t.startswith(v) for v in _GEOM_DECREASE):
+            phrase = []
+            for t2 in toks[i + 1:i + 5]:
+                if t2 in _GEOM_STOP or len(phrase) >= 3:
+                    break
+                phrase.append(t2)
+            # a target naming a banned/forbidden means is
+            # not a target to headline ("stop using
+            # discounts"): drop the clause, never strip
+            # the banned word and name the husk
+            if any(t in banned_forms for t in phrase):
+                continue
+            neg = clean(phrase)
+            if neg:
+                break
+    # purpose clause: explicit so/so-that/in-order-to, else a
+    # to-infinitive hanging off a named beneficiary/object
+    # whose verb is not the ask's own action ("teach a
+    # beginner to juggle..." vs "how to stop...", where the
+    # infinitive IS the action).
+    purpose = ""
+    m = _re_gm.search(
+        r"\b(?:so that|in order to|so)\s+([^,.;]+)", low)
+    if m:
+        purpose = clean(_re_gm.findall(
+            r"[a-z]+(?:-[a-z]+)?|\d[\d,]*",
+            m.group(1))[:6])
+    if not purpose:
+        action = str((root or {}).get("action") or "")
+        people = set(deep_mind.PEOPLE)
+        for i, t in enumerate(toks[:-1]):
+            if t != "to" or i == 0:
+                continue
+            verb = toks[i + 1]
+            prev = toks[i - 1]
+            if verb == action or prev in (
+                    "how", "way", "need", "want", "able"):
+                continue
+            if prev in people or prev.rstrip("s") in people \
+                    or prev in ("them", "it", "beginner",
+                                "beginners"):
+                phrase = []
+                for t2 in toks[i + 1:i + 7]:
+                    if t2 in ("without", "before", "when",
+                              "so") or len(phrase) >= 5:
+                        break
+                    phrase.append(t2)
+                purpose = clean(phrase)
+                if purpose:
+                    break
+    if purpose and neg and purpose == neg:
+        purpose = ""
+    # quantity phrase: the stated number with the noun it
+    # counts, when the ask names one.
+    qty = ""
+    if deep_mind.number_values(task):
+        for i, t in enumerate(toks):
+            if t[0].isdigit() or t in _GEOM_NUM:
+                phrase = [t]
+                j = i + 1
+                while j < len(toks) and toks[j] in _GEOM_NUM:
+                    phrase.append(toks[j]); j += 1
+                if j < len(toks) and toks[j] not in _GEOM_STOP \
+                        and toks[j] not in banned_forms:
+                    phrase.append(toks[j])
+                qty = " ".join(phrase)
+                break
+    who_forms = _forms(who) if who else set()
+    who_explicit = any(
+        t in who_forms or t in deep_mind.PEOPLE
+        or t.rstrip("s") in deep_mind.PEOPLE for t in toks)
+    # beneficiary phrase after "for" when the beneficiary is
+    # not a known people word ("shelter for street vendors",
+    # "meals for a hostel kitchen"): the ask seats somebody
+    # the people lexicon does not name. A gerund after for
+    # is purpose, not a beneficiary.
+    beneficiary = ""
+    m = _re_gm.search(
+        r"\bfor\s+(?:a\s+|an\s+|the\s+)?"
+        r"([a-z][a-z\-]+(?:\s+[a-z][a-z\-]+){0,2})", low)
+    if m and not who_explicit:
+        phrase = []
+        for t in m.group(1).split():
+            if t in _GEOM_STOP or t.endswith("ing") \
+                    or t in _GEOM_NUM or t[0].isdigit():
+                break
+            phrase.append(t)
+        beneficiary = clean(phrase)
+    # trailing condition the move must hold under ("ride
+    # safely in heavy rain", "pond stay clean through
+    # summer") and a manner adverb naming how it must land
+    condition = ""
+    m = _re_gm.search(
+        r"\b(?:in|during|through|under)\s+"
+        r"(?:a\s+|an\s+|the\s+)?"
+        r"([a-z][a-z\-]+(?:\s+[a-z][a-z\-]+){0,2})\s*$",
+        low)
+    if m:
+        _ctoks = [t for t in m.group(1).split()
+                  if t not in _GEOM_STOP]
+        # a location/activity is not a condition ("in
+        # farming", "in class"): a condition phrase carries
+        # a modifier or names weather/season/pressure
+        _cond_nouns = {"rain", "summer", "winter", "night",
+                       "flood", "floods", "traffic", "rush",
+                       "holiday", "monsoon", "frost", "heat",
+                       "cold", "dark", "crowd", "queue",
+                       "deadline", "exam", "exams", "budget",
+                       "wind", "storm", "drought"}
+        _cond_mods = {"heavy", "tight", "dry", "wet",
+                      "crowded", "shared", "low", "high",
+                      "early", "late", "hot", "warm",
+                      "freezing", "busy", "quiet"}
+        if _ctoks and not _ctoks[0].endswith("ing") and (
+                _ctoks[0] in _cond_mods
+                or any(t in _cond_nouns for t in _ctoks)):
+            condition = clean(_ctoks)
+    manner = next((t for t in toks
+                   if t.endswith("ly") and len(t) > 4
+                   and t not in ("only", "family", "really",
+                                 "early", "daily")), "")
+    return {"neg": neg, "purpose": purpose, "qty": qty,
+            "who_explicit": who_explicit,
+            "beneficiary": beneficiary,
+            "condition": condition, "manner": manner}
+
+def _geometry_headline(text, task, root, domain, who, obj,
+                       act_class, anchors, tier, rel="",
+                       rel_ends=(), banned=()):
+    """Restructure a composed headline by ask geometry (see
+    block comment above). Plain asks -- no negative target,
+    purpose, quantity or named beneficiary -- keep the
+    evidence-led structure untouched."""
+    import re as _re_gh
+    if not text or not task:
+        return text
+    g = _task_geometry(task, root, who, banned)
+    neg, purpose, qty = g["neg"], g["purpose"], g["qty"]
+    beneficiary = g.get("beneficiary") or ""
+    condition = g.get("condition") or ""
+    manner = g.get("manner") or ""
+    who_exp = g["who_explicit"] and who and who != "people" \
+        or (g["who_explicit"] and "people" in
+            str(task).lower())
+    if not (neg or purpose or qty or who_exp
+            or beneficiary or condition):
+        return text
+    if act_class == "change":
+        # root action misses verbs the ask carries later
+        # ("students learn by asking", "shop get more
+        # customers"); the beneficiary check follows the
+        # ask's own verb class
+        _toks = set(_re_gh.findall(r"[a-z]+",
+                                   str(task).lower()))
+        if _toks & {"learn", "teach", "study", "practice",
+                    "revise", "prepare"}:
+            act_class = "learn"
+        elif _toks & {"get", "grow", "attract", "earn",
+                      "more", "increase", "build", "sell"}:
+            act_class = "grow"
+        elif _toks & {"keep", "save", "protect", "maintain"}:
+            act_class = "maintain"
+    low = text.lower()
+    def cap(s):
+        s = (s or "").strip()
+        return s[:1].upper() + s[1:] if s else s
+    def decap(s):
+        s = (s or "").strip()
+        return s[:1].lower() + s[1:] \
+            if s and not s[1:2].isupper() else s
+    uncovered = [d for d in domain or ()
+                 if d not in _GENERIC_DOMAIN
+                 and not _text_hits(text, [d])
+                 and d not in neg and d not in purpose]
+    beside = (f" beside {uncovered[0]}"
+              if anchors <= 2 and uncovered else "")
+    # relation endpoint rides in the check clause only when
+    # the evidence clauses do not already name it: a
+    # prerequisite is secured, a blocker cleared, a guard held
+    rel_bit = ""
+    a_end = rel_ends[0] if len(rel_ends) > 0 else ""
+    b_end = rel_ends[1] if len(rel_ends) > 1 else ""
+    if rel == "requires" and b_end \
+            and not _text_hits(text, [b_end]):
+        rel_bit = f", with {b_end} secured first"
+    elif rel == "blocked-by" and b_end \
+            and not _text_hits(text, [b_end]):
+        rel_bit = f", once {b_end} is cleared"
+    elif rel == "prevents" and a_end \
+            and not _text_hits(text, [a_end]):
+        rel_bit = f", while {a_end} holds"
+    sentences = [s.strip() for s in _re_gh.split(
+        r"(?<=[.!?])\s+", text.strip()) if s.strip()]
+    if not sentences:
+        return text
+    lead, close = [], []
+    # negative target leads: the fall to measure before the
+    # means, worded by tier/anchors/beneficiary; already
+    # named in the evidence, it closes as the read instead
+    if neg:
+        if _text_hits(text, neg.split()[:1]) \
+                and neg in low:
+            close.append(
+                f"{cap(neg)} falling"
+                + (f" for {who}" if who_exp else "")
+                + f" is the read{rel_bit}.")
+        else:
+            if tier <= 1:
+                head = (f"Against {neg}, on read "
+                        f"evidence{beside}: ")
+            elif anchors >= 4:
+                head = f"{cap(neg)} first: "
+            elif who_exp:
+                head = (f"{cap(neg)} falling for {who} "
+                        f"is the point{beside}: ")
+            elif tier == 2:
+                head = (f"{cap(neg)}, the asker's own "
+                        f"target, is what has to fall"
+                        f"{beside}: ")
+            else:
+                head = (f"{cap(neg)} is what has to "
+                        f"fall{beside}: ")
+            sentences[0] = head + decap(sentences[0])
+    # purpose closes as the outcome check on lived evidence;
+    # on read-only evidence it leads, as the criterion the
+    # trial has to meet before the structure is believed
+    if purpose:
+        if tier <= 1 and not neg:
+            lead.append(f"Until {purpose} shows, this "
+                        f"stays read evidence{beside}.")
+        elif who_exp and who not in purpose:
+            close.append(f"Whether {purpose} is what "
+                         f"{who} get from it{rel_bit}.")
+        elif anchors >= 4:
+            close.append(f"Count it by whether "
+                         f"{purpose}{rel_bit}.")
+        elif tier == 2:
+            close.append(f"{cap(purpose)}, the asker's "
+                         f"own outcome, is what counts"
+                         f"{beside}.")
+        else:
+            close.append(f"{cap(purpose)} is the outcome "
+                         f"that counts{beside}{rel_bit}.")
+    # quantity interleaves as the scale clause, unless the
+    # ask's other geometry already restructured the headline
+    # and the quantity is named in the evidence
+    qty_clause = ""
+    if qty and (not (neg or purpose)
+                or not deep_mind.number_values(text)):
+        if who_exp:
+            qty_clause = (f"At {qty}, for {who}, is the "
+                          f"scale it has to hold{beside}.")
+        elif anchors <= 2 and uncovered:
+            qty_clause = (f"{cap(qty)} beside "
+                          f"{uncovered[0]} is the scale "
+                          f"it has to work at.")
+        else:
+            qty_clause = (f"{cap(qty)} is the scale it "
+                          f"has to work at{rel_bit}.")
+    # a named beneficiary with no other geometry is seated
+    # explicitly; an inferred one never gets this clause
+    if who_exp and not (neg or purpose or qty):
+        if not _text_hits(text, [who]):
+            lead.append(f"{cap(who)} are the ones it has "
+                        f"to work for{beside}.")
+        elif any(m in low for m in (
+                "separates this from noise", "is the sign",
+                "is the signal", "is the check",
+                "shows it", "outcome to watch")):
+            # evidence already carries a check clause; the
+            # named beneficiary leads as its judge instead
+            # of repeating a second check at the end
+            sentences[0] = (f"{cap(who)} judge it on "
+                            f"{obj}{beside}: "
+                            + decap(sentences[0]))
+        elif tier <= 1:
+            close.append(f"On read evidence, {who} seeing "
+                         f"{obj} move{beside} decides it.")
+        elif act_class == "grow":
+            close.append(f"{cap(who)} returning for more "
+                         f"{obj}{beside} is the sign.")
+        elif act_class == "learn":
+            close.append(f"{cap(who)} doing the next "
+                         f"{obj} step unaided{beside} "
+                         f"is the sign.")
+        elif act_class == "maintain":
+            close.append(f"{cap(who)} still holding "
+                         f"{obj} on an ordinary day"
+                         f"{beside} is the check.")
+        else:
+            close.append(f"{cap(who)} seeing {obj} move"
+                         f"{beside} is the sign{rel_bit}.")
+    # beneficiary phrase the people lexicon does not name
+    # leads as the seat the move serves; a trailing
+    # condition closes as what it must hold under, manner
+    # folded in when the ask names one
+    if beneficiary and beneficiary not in low:
+        _plural = beneficiary.split()[-1].endswith("s")
+        lead.append(
+            f"{cap(beneficiary)} "
+            f"{'are the ones' if _plural else 'is the seat'}"
+            f" it has to serve{beside}.")
+    if condition and condition not in low:
+        close.append(
+            f"{cap(condition)} is the condition it has "
+            f"to hold under"
+            + (f", {manner}" if manner else "")
+            + f"{rel_bit}.")
+    elif manner and not (neg or purpose or qty or who_exp
+                         or beneficiary):
+        close.append(f"{cap(manner)} is how {obj} has "
+                     f"to land{beside}.")
+    if lead:
+        sentences[0] = cap(sentences[0])
+    # every assembled clause is its own sentence: evidence
+    # fragments without terminal punctuation (arrow tails,
+    # skeleton cores) gain it before a geometry clause joins
+    sentences = [s if s.endswith((".", "?", "!", ":"))
+                 else s + "." for s in sentences]
+    parts = lead + sentences[:1]
+    if qty_clause and len(sentences) > 1:
+        parts.append(qty_clause)
+        parts += sentences[1:]
+    else:
+        parts += sentences[1:]
+        if qty_clause:
+            parts.append(qty_clause)
+    parts += close
+    return " ".join(parts)
+
+
 # Relations that name a lever, a blocker or a prerequisite:
 # acting on one endpoint moves the other. Definitional
 # relations (used-for/part/isa/location/has) only say what a
@@ -2130,6 +2518,20 @@ def _synthesise_idea(words, root, memories, evidence,
                                  "intervention") else obj
             text += check_clause(_subj, extra=extra_dom)
     if text:
+        # ask geometry restructures the evidence clauses:
+        # same evidence under a negative-target ask, a
+        # purpose ask, a quantity ask or a named-beneficiary
+        # ask is a different headline structure, not one
+        # frame with the nouns swapped
+        _arr0 = arrows[0] if arrows else {}
+        text = _geometry_headline(
+            text, task, root, domain, who, obj, act_class,
+            anchors=len(domain_hits(text)),
+            tier=max((u.get("tier") or 1 for u in picked),
+                     default=1),
+            rel=_arr0.get("rel", ""),
+            rel_ends=(_arr0.get("a", ""), _arr0.get("b", "")),
+            banned=banned)
         text += constraint_tail()
         # evidence not already quoted rides after the
         # intervention, whole clauses only; drop it rather
@@ -2229,6 +2631,20 @@ def _synthesise_idea(words, root, memories, evidence,
         cands.append(mech)
         for cand in cands:
             if cand and _skeleton_headline_ok(cand, domain):
+                # skeleton headlines compose from the same
+                # ask geometry: tier from the structure
+                # source, relation from its arrow
+                cand = _geometry_headline(
+                    cand, task, root, domain, who, obj,
+                    act_class,
+                    anchors=len(domain_hits(cand)),
+                    tier={"relation": 3, "memory": 3,
+                          "request-relation": 2,
+                          "book-relation": 1}.get(source, 0),
+                    rel=sk.get("arrow_rel", ""),
+                    rel_ends=(sk.get("arrow_a", ""),
+                              sk.get("arrow_b", "")),
+                    banned=banned)
                 return cand, {"sources": ["skeleton"],
                               "facts": [cand],
                               "words": domain_hits(cand)}
@@ -7227,6 +7643,34 @@ def think_task_fast(mind, agent, task, gateway=None):
                     _a,_rel,_b,_src,_extra,obj=_obj,
                     who=_who,domain_forms=_domain_forms,
                     relevant=_relevant)
+                # arrow headlines compose from ask geometry
+                # too: same arrow under a beneficiary ask
+                # and a condition ask is two structures
+                _dom_g=deep_mind._domain_words(
+                    words,root,limit=8)
+                _act_g=str(root.get("action") or "")
+                _txt=_geometry_headline(
+                    _txt,task,root,_dom_g,
+                    _who or deep_mind._beneficiary(words),
+                    _obj,
+                    "decrease" if _act_g in (
+                        "reduce","stop","prevent","avoid",
+                        "cut","fix") else
+                    "maintain" if _act_g in (
+                        "protect","save","keep","maintain")
+                    else "learn" if _act_g in (
+                        "learn","teach","prepare","revise",
+                        "improve") else
+                    "grow" if _act_g in (
+                        "grow","increase","attract","earn",
+                        "build","get","bring","help","sell")
+                    else "change",
+                    anchors=len(_text_hits(_txt,_dom_g)),
+                    tier={"relation":3,
+                          "request-relation":2,
+                          "book-relation":1}.get(_src,2),
+                    rel=_rel,rel_ends=(_a,_b),
+                    banned=set(_negated))
                 _ok,_miss=_idea_anchor_gate(_txt,task,words,root)
                 if _ok:
                     _new_idea=_txt[:1].upper()+_txt[1:]

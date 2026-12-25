@@ -4820,6 +4820,43 @@ for _task, _headline in zip(_tasks_purge, _headlines_purge):
     _seen_task_purge.setdefault(_skel, _task)
 print("purge different-task headlines distinct",
       len(_seen_task_purge), "/", len(_tasks_purge))
+# headline geometry: the same evidence under different ask
+# shapes composes different clause structure -- a stated
+# negative target leads, a purpose clause with a named
+# beneficiary closes as the outcome check, a quantity
+# interleaves as the scale, a beneficiary phrase seats its
+# people, a trailing condition closes as what must hold.
+# Same evidence text, five geometries, five skeletons, and
+# each headline names its own geometry phrase.
+from task_engine import _geometry_headline as _geom_purge
+_ev_purge = ("Careful irrigation helps crops: farmers "
+             "save water. Water leads to crops, so crops "
+             "is the outcome to watch.")
+_geom_cases_purge = [
+    ("how to stop water waste in farming", "water waste"),
+    ("how can farmers save water so crops grow",
+     "crops grow"),
+    ("how can farmers save water for twenty fields",
+     "twenty fields"),
+    ("design a rain shelter for street vendors",
+     "street vendors"),
+    ("how should a cyclist ride safely in heavy rain",
+     "heavy rain"),
+]
+_geom_texts_purge = [
+    _geom_purge(_ev_purge, _t, {"action": "change"},
+                ["water", "crops", "farming"], "farmers",
+                "water", "change", anchors=2, tier=3,
+                rel="cause", rel_ends=("water", "crops"))
+    for _t, _phrase in _geom_cases_purge]
+assert len({_skel_purge(_x)
+            for _x in _geom_texts_purge}) == \
+    len(_geom_texts_purge), _geom_texts_purge
+for (_t, _phrase), _x in zip(_geom_cases_purge,
+                             _geom_texts_purge):
+    assert _phrase in _x.lower(), (_t, _x)
+print("purge headline geometry OK", _geom_texts_purge[0],
+      "|", _geom_texts_purge[1])
 _emitted_purge = (_tick_texts_purge + _headlines_purge
                   + list(_variant_texts_purge.values()))
 for _phrase, _count in _canned_purge(_emitted_purge).items():
