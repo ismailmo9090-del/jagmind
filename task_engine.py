@@ -296,13 +296,30 @@ def build_evidence(store, task, words, root, associations, rels,
             _strong_overlap = {
                 w for w in task_overlap
                 if w not in _GENERIC_DOMAIN}
-            _endpoint = {
-                str(f.get("subject") or ""),
-                str(f.get("object") or "")}
-            _relevant_case = (
-                len(_strong_overlap) >= 2
-                or bool(_strong_overlap & _endpoint)
-                or score >= 4.5)
+            # Relevance gate, same verdict as memories: >=2
+            # strong anchors, the task subject heading the
+            # fact, or a matched stated quantity. Structure
+            # score alone (score>=4.5) and one endpoint word
+            # (trust inside an insurance pitch) no longer
+            # admit a foreign case, and internal/meta facts
+            # never surface as evidence.
+            _verdict = deep_mind.memory_relevance(
+                f.get("text") or "", f.get("source"), words,
+                subject=[(root or {}).get("object"),
+                         (root or {}).get("beneficiary")],
+                task_text=task)
+            if _verdict["numbers"]:
+                task_overlap = set(task_overlap) | {
+                    str(n) for n in _verdict["numbers"]}
+                _strong_overlap |= {
+                    str(n) for n in _verdict["numbers"]}
+                score += 1.5 * len(_verdict["numbers"])
+                why.append((1.5, "stated quantity "
+                            + ", ".join(str(n) for n in
+                                        _verdict["numbers"])
+                            + " named in both"))
+            score += 0.6 * len(_verdict["shared"])
+            _relevant_case = _verdict["ok"]
             if score >= 2.0 and _relevant_case:
                 from generation import whole_clause as _wc
                 cases.append({
@@ -343,11 +360,33 @@ def build_evidence(store, task, words, root, associations, rels,
     seen = set()
     task_words = set(words) | {w + "s" for w in words} \
         | {w.rstrip("s") for w in words}
+    from meaning import (FIELD_LEXICON as _FLB,
+                         sense_mismatch as _smb)
+    _dom_b = set(deep_mind._domain_words(words, root, limit=8))
+    # fields from domain subject matter only: a resource
+    # named as a wall (money in "without spending money")
+    # does not make business this task's sense
+    _tf_b = {_FLB[w] for w in _dom_b if w in _FLB
+             and w not in deep_mind.FRAMING_WORDS
+             and w not in ("money", "spending", "price")}
     for r in rels or []:
         if r.get("rel") not in _MECH:
             continue
         if r["a"] in suppress or r["b"] in suppress:
             continue  # wrong-sense endpoint: not evidence here
+        # Foreign-outcome gate: a cause/desire arrow whose
+        # outcome end sits in a mismatched field and is not
+        # itself a task domain word is leakage, not evidence
+        # (trust --cause--> insurance beside a neighbourhood
+        # task). Mechanism arrows (requires/blocked-by/
+        # used-for/capable) may cross fields: a part or tool
+        # from another field is how mechanisms work.
+        if r.get("rel") in ("cause", "causes", "desires",
+                            "goal", "causes-desire"):
+            _far = r["b"] if r["a"] in task_words else r["a"]
+            if _far not in _dom_b and _smb(
+                    _FLB.get(_far, "general"), _tf_b):
+                continue
         # evidence must touch the task itself: associate-to-
         # associate book arrows (ring --cause--> sound on a
         # planets question, via circle->ring) are noise dressed
@@ -1155,7 +1194,7 @@ def _skeleton_headline_ok(text, domain):
 
 def _synthesise_idea(words, root, memories, evidence,
                      headline_rels, skeletons, grounded_neighbours,
-                     banned=()):
+                     banned=(), task=""):
     """Highest grounded idea: an actual intervention composed
     from this moment's evidence, not two facts narrated inside
     a frame.
@@ -1295,17 +1334,51 @@ def _synthesise_idea(words, root, memories, evidence,
                     > len(domain_hits(u["clause"])))
 
     _weak_domain = _GENERIC_DOMAIN | {"water", "food"}
+    _task_nums = deep_mind.number_values(task)
+    _dom_fields = {_FLS[w] for w in domain if w in _FLS
+                   and w not in deep_mind.FRAMING_WORDS
+                   and w not in ("money", "spending", "price")}
     def relevant(u):
         dh = domain_hits(u["clause"])
         if u["kind"] == "episode":
             # >=2 domain words with at least one strong one:
             # "water" alone carried an irrigation episode into
             # a water-tank idea; one bridge word is contact,
-            # not relevance, however good the episode is
+            # not relevance, however good the episode is. A
+            # matched stated quantity beside a domain word
+            # is relevance of the same kind (the queue that
+            # moves the stated hundred).
             strong = [w for w in dh if w not in _weak_domain]
-            return len(dh) >= min(2, max(1, len(domain))) \
-                and bool(strong)
-        return bool(dh)  # arrow actionability already gated
+            if len(dh) >= min(2, max(1, len(domain))) \
+                    and bool(strong):
+                return True
+            return bool(_task_nums
+                        & deep_mind.number_values(u["clause"])
+                        and (dh or hits(u["clause"],
+                                        _GENERIC_DOMAIN)))
+        if not dh:
+            return False
+        # Arrow: the far end must be anchored independently
+        # -- a domain word or a relevant grounded neighbour
+        # -- or be a mechanism step (requires/blocked-by/
+        # solves/prevents/intervention) whose far end is
+        # not a foreign-field outcome. An outcome arrow to
+        # an unanchored foreign product (trust -> insurance
+        # beside a neighbourhood) is leakage with a verb.
+        _ends = {u.get("a"), u.get("b")}
+        _anchored = {e for e in _ends
+                     if e in domain or e in grounded
+                     or (e + "s") in grounded
+                     or str(e).rstrip("s") in grounded}
+        if len(_anchored) >= 2:
+            return True
+        if u.get("rel") in ("requires", "blocked-by",
+                            "solves", "prevents",
+                            "intervention"):
+            _far = next(iter(_ends - _anchored), "")
+            return not _SMS(_FLS.get(_far, "general"),
+                            _dom_fields)
+        return False
 
     def unit_score(u, covered, picked_roles):
         dh = [w for w in domain_hits(u["clause"])
@@ -4579,6 +4652,81 @@ def _grounded_perspectives(persp, memories, evidence, status,
         out["sceptic_warning"] = None
     return out
 
+def _idea_anchor_gate(text, task, words, root):
+    """False-done gate: an idea may headline as done only
+    when it names this task's own anchors. Three axes, all
+    from the task itself: (1) domain coverage -- at least
+    two strong domain words, or one beside a matched stated
+    quantity, or half the strong domain on a wide task;
+    (2) defining anchors -- a trait sitting before the
+    beneficiary/object (blind readers, shy students), the
+    stated wall's content words, or the stated quantity
+    must be named, so a generic calendar/queue/contrast
+    move that ignores the constraint that defines the task
+    cannot pass by naming the object alone; (3) a stated
+    quantity must be answered in its own terms (digit or
+    number word). Returns (ok, missing_anchor_names)."""
+    import re as _re_g
+    if not (text or "").strip():
+        return False, []
+    low = text.lower()
+    toks = set(_re_g.findall(r"[a-z]+", low))
+    # resource/wall words are defining anchors, not domain
+    # coverage: naming money beside love does not name the
+    # marriage/trust subject the task is about
+    domain = [w for w in deep_mind._domain_words(words, root,
+                                                 limit=8)
+              if w not in _GENERIC_DOMAIN
+              and w not in deep_mind.FRAMING_WORDS
+              and w not in ("money", "spending", "price",
+                            "budget", "cost")]
+    def hit(w):
+        return bool({w, w + "s", w.rstrip("s")} & toks)
+    hits = [w for w in domain if hit(w)]
+    task_nums = deep_mind.number_values(task)
+    num_hit = bool(task_nums & deep_mind.number_values(text))
+    coverage = (len(hits) >= 2
+                or (len(hits) >= 1 and num_hit)
+                or (len(domain) <= 1 and len(hits) >= 1)
+                or (len(domain) >= 4
+                    and len(hits) * 2 >= len(domain)))
+    # defining anchors
+    defining = []
+    task_toks = _re_g.findall(r"[a-z]+", (task or "").lower())
+    _size_age = {"small", "big", "large", "new", "old",
+                 "young", "empty", "daily", "regular",
+                 "more", "less", "good", "best", "first"}
+    _heads = {str((root or {}).get(k) or "").lower()
+              for k in ("object", "beneficiary")}
+    _heads |= {w for w in domain[1:]}
+    for i, t in enumerate(task_toks[:-1]):
+        nxt = task_toks[i + 1]
+        if (nxt in _heads or nxt.rstrip("s") in _heads) \
+                and t not in _size_age \
+                and t not in deep_mind.VERBS \
+                and t not in ("a", "an", "the", "for", "with",
+                              "without", "how", "can", "help",
+                              "more", "per") \
+                and is_concept(t) and t not in defining:
+            defining.append(t)
+    if not (root or {}).get("constraints_inferred"):
+        for c in (root or {}).get("constraints") or []:
+            for t in _re_g.findall(r"[a-z]+", str(c).lower()):
+                if t not in ("without", "with", "low", "no",
+                             "small", "daily", "free", "empty") \
+                        and t not in defining:
+                    defining.append(t)
+    defining_hit = [w for w in defining if hit(w)]
+    missing = [w for w in domain if w not in hits]
+    if task_nums and not num_hit:
+        missing = [str(n) for n in sorted(task_nums)] + missing
+        return False, missing
+    if defining and not defining_hit and not num_hit:
+        return False, defining + missing
+    if not coverage:
+        return False, missing
+    return True, []
+
 def _calibrated_confidence(calibration, status, hypothesis):
     """Confidence as P(grounded answer correct), from the
     relevance-weighted features only. A hypothesis from
@@ -4591,18 +4739,24 @@ def _calibrated_confidence(calibration, status, hypothesis):
     import math as _math_c
     f = calibration or {}
     if hypothesis and status == "done":
-        conf = (0.38
-                + 0.22 * f.get("raw_factor", 0.0)
+        # a hypothesis that passed the anchor gate is
+        # anchored material, labelled: medium, above the
+        # abstention cap, below a lived-fact answer
+        conf = (0.42
+                + 0.13 * f.get("raw_factor", 0.0)
                 * min(1.0, f.get("associates", 0.0) / 1.2)
-                + 0.08 * min(1.0, f.get("book", 0.0)))
-        return round(min(0.6, max(0.4, conf)), 3)
+                + 0.05 * min(1.0, f.get("book", 0.0)))
+        return round(min(0.58, max(0.42, conf)), 3)
     conf = 1.0 - _math_c.exp(
         -f.get("evidence", 0.0) / 2.6)
     conf *= 0.55 + 0.45 * f.get("known_ratio", 1.0)
     if status == "done":
-        # done asserts grounded material composed an idea;
-        # reporting ~0 beside it is incoherent calibration
-        conf = max(conf, 0.28)
+        # done asserts grounded, anchor-gated material
+        # composed an idea; it must sit above the
+        # abstention cap (0.35) or a garbage done reads as
+        # less certain than an honest refusal -- and a
+        # refusal more certain than an answer
+        conf = max(conf, 0.42)
     if status != "done":
         conf = min(conf, 0.35)
     if f.get("known_ratio", 1.0) < 0.35:
@@ -5424,7 +5578,7 @@ def think_task_fast(mind, agent, task, gateway=None):
     root=_task_evidence_root(
         deep_mind.problem_root(task,words,associations),
         words,_negated)
-    memories=deep_mind.activated_memories(store,task,words,act,framing=framing)
+    memories=deep_mind.activated_memories(store,task,words,act,framing=framing,subject=[root.get('object'),root.get('beneficiary')])
     evidence=build_evidence(
         store,task,words,root,associations,rels,
         suppress=suppress,
@@ -5463,10 +5617,25 @@ def think_task_fast(mind, agent, task, gateway=None):
                            if len(t)>3
                            and t not in deep_mind.VERBS}
     skel_rel_by_word={}
+    from meaning import FIELD_LEXICON as _FLSK
+    _dom_sk = set(deep_mind._domain_words(words, root, limit=8))
+    _tf_sk = {_FLSK[w] for w in _dom_sk if w in _FLSK
+              and w not in deep_mind.FRAMING_WORDS
+              and w not in ("money", "spending", "price")}
     for r in rels:
         if r["a"] in _neg_contaminated \
                 or r["b"] in _neg_contaminated:
             continue
+        # foreign-outcome arrows do not build skeletons
+        # either: the skeleton would quote the leakage as
+        # structure (trust -> insurance as a neighbourhood
+        # mechanism). Mechanism steps may cross fields.
+        if r.get("rel") in ("cause", "causes", "desires",
+                            "goal", "causes-desire"):
+            _far_sk = r["b"] if r["a"] in _dom_sk else r["a"]
+            if _far_sk not in _dom_sk and sense_mismatch(
+                    _FLSK.get(_far_sk, "general"), _tf_sk):
+                continue
         if r.get("source")=="book" and not r.get("corroborated"):
             continue
         skel_rel_by_word.setdefault(r["a"],[]).append(r)
@@ -5581,8 +5750,10 @@ def think_task_fast(mind, agent, task, gateway=None):
         and (not deep_mind._is_distant(a)
              or _lived_of.get(a["word"],0)>=2
              or a["field"] in task_fields)}
-    _grounded_neighbours |= {r[k] for r in headline_rels
-                             for k in ("a","b")}
+    # headline arrow endpoints do NOT ground each other:
+    # trust -> insurance made insurance a grounded neighbour
+    # by quoting itself. Grounding comes from the slate,
+    # lived support, or in-field book evidence below.
     # In-field book endpoints are grounded neighbours too
     # (programmer beside a code task): the edge is book, but
     # its sense matches the task field, unlike a suppressed
@@ -5683,9 +5854,12 @@ def think_task_fast(mind, agent, task, gateway=None):
                 _rel=1.0
             elif _f in task_fields and _shared>=1:
                 _rel=0.6
-            elif (_multi or _comp) and _shared>=1:
+            elif (_multi or _comp) and _shared>=1 and not sense_mismatch(_f,task_fields):
                 _rel=0.7
-            elif _typed:
+            elif _typed and not sense_mismatch(_f,task_fields):
+                # a typed arrow into a foreign field is the
+                # leakage path itself (insurance typed to
+                # trust), not relevance
                 _rel=0.5
         if _rel>0:
             _a["relevance"]=_rel
@@ -6068,14 +6242,14 @@ def think_task_fast(mind, agent, task, gateway=None):
             # headline endpoints are not their own grounding:
             # buying/computer/baker anchored only by the book
             # arrow quoting them made trivial arrows headline
-            _assoc_words={a["word"] for a in associations}
-            _headline_ends={r[k] for r in headline_rels
-                            for k in ("a","b")}
-            _synth_grounded=_assoc_words | set(_domain_forms)
+            # grounded for synthesis is relevant associates
+            # only: the whole slate let a foreign associate
+            # anchor its own arrow into the headline
+            _synth_grounded=set(_relevant) | set(_domain_forms)
             _new_idea,_idea_prov=_synthesise_idea(
                 words,root,memories,evidence,headline_rels,
                 skeletons,_synth_grounded,
-                banned=_banned|set(_negated))
+                banned=_banned|set(_negated),task=task)
             # No actionable fact (empty synthesis, or only an
             # uncorroborated book arrow headlining) is not no
             # material: strong grounded associates + task
@@ -6127,6 +6301,101 @@ def think_task_fast(mind, agent, task, gateway=None):
                 +candidate_ranking)[:3]
         if not _new_idea and candidates:
             _new_idea=candidates[0]
+        # False-done gate: headline and candidates must name
+        # this task's anchors (domain coverage + defining
+        # trait/wall/quantity). A vague move ignoring the
+        # stated constraint recomposes from a passing
+        # candidate, else from the best anchored typed
+        # arrow, else abstains naming the missing anchors --
+        # never done on a generic skeleton.
+        _gate_missing=[]
+        if _new_idea:
+            _ok,_gate_missing=_idea_anchor_gate(
+                _new_idea,task,words,root)
+            if not _ok:
+                _passing=[(c,r) for c,r in zip(
+                    candidates,candidate_ranking)
+                    if c!=_new_idea and _idea_anchor_gate(
+                        c,task,words,root)[0]]
+                if _passing:
+                    _new_idea=_passing[0][0]
+                    candidates=[c for c,_ in _passing]
+                    candidate_ranking=[r for _,r in _passing]
+                    _hypothesis=False
+                    _idea_prov={"sources":["candidate"],
+                                "facts":[],"words":[]}
+                else:
+                    _new_idea=""
+                    candidates=[]; candidate_ranking=[]
+                    _hypothesis=False
+        if not _new_idea and not _hard_low:
+            # Over-abstention guard: typed relations plus
+            # anchors exist (physics/tap/UPI shape) -- compose
+            # from the best anchored mechanism arrow instead
+            # of abstaining beside held structure.
+            _arrow_pool=[]
+            for _r in headline_rels or []:
+                _arrow_pool.append((_r.get("a"),_r.get("rel"),
+                                    _r.get("b"),
+                                    deep_mind.rel_source(_r)))
+            for _b in evidence.get("book_facts") or []:
+                if (_b.get("actionability") or 0)>0:
+                    _arrow_pool.append((_b.get("a"),_b.get("rel"),
+                                        _b.get("b"),
+                                        _b.get("source")))
+            for _a,_rel,_b,_src in _arrow_pool:
+                if not _a or not _b or _rel not in (
+                        "cause","causes","requires",
+                        "blocked-by","solves","prevents",
+                        "intervention","used-for","capable"):
+                    continue
+                _ends={_a,_b}
+                if not (_ends & set(_domain_forms)):
+                    continue
+                _far=next((e for e in _ends
+                           if e not in _domain_forms),None)
+                if _far and _far not in _relevant \
+                        and _rel in ("cause","causes"):
+                    continue  # unanchored foreign outcome
+                _txt=_verbalise_arrow(_a,_rel,_b)
+                _obj=root.get("object") or ""
+                _who=root.get("beneficiary") or ""
+                _extra=[w for w in (_obj,_who)
+                        if w and w not in _txt.lower()]
+                if _extra:
+                    _txt+=("; that "+_rel+" step is where "
+                           +", ".join(_extra)
+                           +" is moved first")
+                _ok,_miss=_idea_anchor_gate(_txt,task,words,root)
+                if _ok:
+                    _new_idea=_txt[:1].upper()+_txt[1:]
+                    if not _new_idea.endswith("."):
+                        _new_idea+="."
+                    _idea_prov={"sources":[_src or "arrow"],
+                                "facts":[f"{_a} --{_rel}--> {_b}"],
+                                "words":sorted(
+                                    _ends & set(_domain_forms))}
+                    candidates=[_new_idea]
+                    candidate_ranking=[{
+                        "kind":"typed-arrow:"+str(_src),
+                        "score":40.0,
+                        "task_words":_idea_prov["words"][:3],
+                        "grounded_neighbours":[
+                            e for e in _ends
+                            if e in _relevant][:2]}]
+                    _gate_missing=[]
+                    break
+        if _new_idea:
+            # candidates beside a done headline pass the
+            # same gate; a foreign candidate under a good
+            # headline is still leakage
+            _kept=[(c,r) for c,r in zip(candidates,
+                                        candidate_ranking)
+                   if c==_new_idea or _idea_anchor_gate(
+                       c,task,words,root)[0]]
+            if _kept:
+                candidates=[c for c,_ in _kept]
+                candidate_ranking=[r for _,r in _kept]
         if _new_idea:
             # grounded actionable material composed an idea:
             # that is done, whatever the slate score said
@@ -6135,7 +6404,14 @@ def think_task_fast(mind, agent, task, gateway=None):
             # done+empty is a lie: no grounded actionable
             # material means low_confidence, honestly
             status="low_confidence"
-            if not (low_reason or "").startswith(
+            if _gate_missing:
+                low_reason=(
+                    "no grounded idea named the task anchors "
+                    + ", ".join(_gate_missing[:4])
+                    + "; abstaining rather than headline a "
+                      "generic move beside "
+                    + ", ".join(_content[:4]))
+            elif not (low_reason or "").startswith(
                     "weak retrieval"):
                 low_reason=(
                     f"no grounded actionable fact or skeleton "

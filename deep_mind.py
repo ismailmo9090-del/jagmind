@@ -468,9 +468,15 @@ def memory_relevance(text, source="", anchors=(), framing=(),
     # subject sits; a shared word buried in a subordinate
     # clause (trust low, inside an insurance pitch) is not
     # what the episode is about
+    # head = subject phrase: concept tokens before the
+    # first verb ("insurance agents pitch...", "quiet
+    # library readers return..."); a shared word after the
+    # verb is object/complement, not what it is about
     head = []
     for t in toks:
-        if is_concept(t) and t not in VERBS and t not in ADJ:
+        if t in VERBS:
+            break
+        if is_concept(t):
             head.append(t)
         if len(head) >= 3:
             break
@@ -483,9 +489,8 @@ def memory_relevance(text, source="", anchors=(), framing=(),
     single_ok = bool(head_shared) and (
         bool(subj_forms & set().union(
             *(_anchor_forms(w) for w in head_shared)))
-        if subj else
-        len(strong_anchors) <= 2
-        and head_shared[0] == strong_anchors[0])
+        or (len(strong_anchors) <= 3
+            and head_shared[0] == strong_anchors[0]))
     ok = (not internal) and (
         len(shared) >= 2
         or (len(shared) == 1 and single_ok)
