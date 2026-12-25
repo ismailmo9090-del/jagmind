@@ -49,7 +49,7 @@ box-shadow:0 0 0 4px rgba(47,158,95,.16);animation:pulse 2.6s ease-in-out infini
 @keyframes pulse{0%,100%{box-shadow:0 0 0 3px rgba(47,158,95,.18)}
 50%{box-shadow:0 0 0 7px rgba(47,158,95,.05)}}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));
-gap:14px;padding:18px 28px 0;max-width:1460px;margin:0 auto;min-height:104px}
+gap:14px;padding:18px 28px 0;max-width:1460px;margin:0 auto;min-height:92px}
 .stat{background:var(--glass-grad);border:1px solid var(--glass-line);border-radius:18px;
 padding:13px 18px;min-width:0;box-shadow:0 10px 28px rgba(28,43,51,.09),inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(255,255,255,.35);
 backdrop-filter:blur(18px) saturate(1.45);-webkit-backdrop-filter:blur(18px) saturate(1.45)}
@@ -156,7 +156,7 @@ footer{max-width:1460px;margin:0 auto;padding:0 28px 28px;color:var(--muted);fon
  header h1{font-size:17px}header .sub{font-size:12px}
  .live{padding:6px 10px;font-size:12px;max-width:42%}
  .live #livetext{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- .stats{display:flex;overflow-x:auto;padding:14px 14px 2px;min-height:92px;
+ .stats{display:flex;overflow-x:auto;padding:14px 14px 2px;min-height:80px;
   scrollbar-width:none}.stats::-webkit-scrollbar{display:none}
  .stat{flex:0 0 146px;padding:11px 14px}.stat b{font-size:22px}
  footer{padding:0 14px 22px}
@@ -382,7 +382,7 @@ function buildScene(){
   group.remove(o);if(o.geometry)o.geometry.dispose();
   if(o.material)o.material.dispose();}
  spheres=new THREE.InstancedMesh(
-  new THREE.SphereGeometry(1,9,7),
+  new THREE.SphereGeometry(1,degradeStep>=3?7:9,degradeStep>=3?5:7),
   new THREE.MeshStandardMaterial({roughness:0.5,metalness:0.0}),
   N);
  spheres.frustumCulled=false;
