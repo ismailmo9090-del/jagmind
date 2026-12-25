@@ -27,6 +27,19 @@ states, never one state repeated (same state must stay
 stable). Python RNGs are seeded; store SQL RANDOM() is not
 seedable from here, so the margin above is the anti-flake
 measure, not exact replay.
+
+Beyond-human measurement (night cycle 1C): counts what the
+published task surface actually holds at once (hypotheses,
+seats, counterfactuals, associates) and how diverse those
+hypotheses are; provenance completeness as the share of
+citable output units that name a classifiable source tier;
+bias-guard coverage per guard, not as one blended score;
+and the calibration feedback loop closed on the labelled
+set (report worked/failed for done predictions, re-run,
+re-score). Every number is measured from emitted fields;
+an absent field counts against completeness, never as a
+pass. See research/night-cycle-1-beyond.md for what these
+numbers can and cannot claim against human limits.
 """
 import os, random, re, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -590,6 +603,10 @@ def run(ticks=500, db=None):
     # the metrics it is compared against
     out.update(_surface_metrics(
         mind, [x.get("text") or "" for x in m]))
+    # beyond-human probes last: the feedback-loop probe
+    # deliberately teaches from outcomes, so it must not
+    # pollute any metric above it
+    out["beyond"] = _beyond_metrics(mind)
     return out
 
 
@@ -650,7 +667,40 @@ def _calibration_scores(rows):
             "coverage": round(len(covered) / n, 3),
             "risk": (round(1.0 - sum(covered) / len(covered), 3)
                      if covered else None)}
+    import math
+    log_loss = -sum(
+        y * math.log(min(0.999, max(0.001, c)))
+        + (1 - y) * math.log(min(0.999, max(0.001, 1 - c)))
+        for c, y, _s in rows) / n
+    pos = [c for c, y, _s in rows if y]
+    neg = [c for c, y, _s in rows if not y]
+    auc = (round(sum(1.0 if a > b else 0.5 if a == b else 0.0
+                     for a in pos for b in neg)
+                 / (len(pos) * len(neg)), 4)
+           if pos and neg else None)
+    bins = []
+    for lo in (0.0, 0.2, 0.4, 0.6, 0.8):
+        hi = lo + 0.2
+        bucket = [(c, y) for c, y, _s in rows
+                  if lo <= c < hi or (hi >= 1.0 and c == 1.0)]
+        bins.append({
+            "bin": [lo, round(hi, 1)], "n": len(bucket),
+            "mean_confidence": (round(
+                sum(c for c, _y in bucket) / len(bucket), 4)
+                if bucket else None),
+            "outcome_rate": (round(
+                sum(y for _c, y in bucket) / len(bucket), 4)
+                if bucket else None)})
     return {"ece": round(ece, 4), "brier": round(brier, 4),
+            "log_loss": round(log_loss, 4), "auc": auc,
+            # sharpness: spread away from 0.5; a calibrated
+            # constant base-rate forecast scores 0 here and
+            # must not read as forecasting skill
+            "sharpness": round(sum(abs(c - 0.5)
+                                   for c, _y, _s in rows) / n, 4),
+            "distinct_confidences": len({round(c, 3)
+                                         for c, _y, _s in rows}),
+            "reliability_bins": bins,
             "coverage_risk": curve}
 
 
@@ -963,6 +1013,385 @@ def _feelings_metrics():
                                 "stable_same_state": stable,
                                 "changes_with_state": changed,
                                 "examples": samples[:3]}}
+
+
+
+# ---- beyond-human measurement (night cycle 1C) ----
+# Human reference points are documented in
+# research/night-cycle-1-beyond.md: ~4-chunk focus of
+# attention (Cowan), a serial central bottleneck for
+# response selection, source attributions reconstructed at
+# retrieval rather than stored (Johnson et al.), and
+# consider-the-opposite / multiple-explanation debiasing.
+# The functions below only count emitted fields; they do
+# not generate wording and they never upgrade an absent
+# field into a pass.
+
+_SOURCE_TIER_PREFIXES = (
+    ("lived", ("lived", "relation", "memory", "failure",
+               "sensed", "episode")),
+    ("book", ("book",)),
+    ("request", ("request",)),
+    ("prior", ("structural-prior", "field-prior",
+               "hypothesis", "skeleton", "candidate",
+               "association", "co-activation", "prior")),
+)
+
+
+def source_tier(source):
+    """Classifiable evidence tier of one published source
+    string, or None when the string names no tier this
+    measurement can verify. Observer labels (a person's or
+    a bench run's name) are not tiers and return None;
+    callers that know the field semantics (an activated
+    memory is a lived episode) say so explicitly instead
+    of letting this function guess from a name."""
+    src = str(source or "").strip().lower()
+    if not src:
+        return None
+    if src.startswith("inferred:isa:"):
+        src = src[len("inferred:isa:"):]
+    if "+" in src:  # joined structures cite both origins
+        parts = [source_tier(part) for part in src.split("+")]
+        if all(parts):
+            return "+".join(sorted(set(parts)))
+        return None
+    for tier, prefixes in _SOURCE_TIER_PREFIXES:
+        if any(src == p or src.startswith(p + ":")
+               or src.startswith(p + "-")
+               or src.startswith(p + " ")
+               for p in prefixes):
+            return tier
+    return None
+
+
+def _content_set(text):
+    return {w for w in re.findall(r"[a-z]+", str(text or "").lower())
+            if w not in FUNCTION_WORDS and len(w) >= 3}
+
+
+def hypothesis_diversity(skeletons):
+    """Count + diversity of one task's emitted hypotheses.
+
+    Diversity is three separate readings, never blended:
+    distinct methods, Shannon entropy of the method mix
+    (normalized by log count, 0 when fewer than 2), and
+    mean pairwise Jaccard distance of content-word sets
+    over core_concept+mechanism -- two hypotheses that
+    share every content word are one hypothesis wearing
+    two labels, whatever their methods claim."""
+    import math
+    skels = [s for s in (skeletons or []) if isinstance(s, dict)]
+    methods = [str(s.get("method") or "") for s in skels]
+    counts = {}
+    for m in methods:
+        if m:
+            counts[m] = counts.get(m, 0) + 1
+    entropy = 0.0
+    if len(skels) >= 2 and counts:
+        total = sum(counts.values())
+        entropy = -sum((c / total) * math.log(c / total)
+                       for c in counts.values())
+        entropy /= math.log(len(skels))
+    sets = [_content_set(str(s.get("core_concept") or "") + " "
+                         + str(s.get("mechanism") or ""))
+            for s in skels]
+    dists = []
+    for i in range(len(sets)):
+        for j in range(i + 1, len(sets)):
+            union = sets[i] | sets[j]
+            dists.append(1.0 - len(sets[i] & sets[j])
+                         / len(union) if union else 0.0)
+    return {
+        "count": len(skels),
+        "distinct_methods": len(counts),
+        "distinct_structure_sources": len({
+            str(s.get("structure_source") or "")
+            for s in skels if s.get("structure_source")}),
+        "method_entropy": round(entropy, 4),
+        "pairwise_jaccard_distance": (
+            round(sum(dists) / len(dists), 4) if dists else None)}
+
+
+def provenance_units(result, prov_row=None):
+    """Citable units of one task output as (kind, tier).
+
+    tier None = the unit cites no classifiable source.
+    Field semantics supply the tier only where the field
+    itself is the provenance claim: an activated memory
+    with a named source is a lived episode, an evidence
+    case with a named source is a lived case. Everything
+    else must name its tier in its source string --
+    including book_facts, whose source may honestly read
+    "relation" (lived) rather than book."""
+    inner = result.get("inner_state") or {}
+    units = []
+    if result.get("status") == "done" and result.get("new_idea"):
+        prov = result.get("new_idea_provenance") or {}
+        tiers = [source_tier(s) for s in prov.get("sources") or []]
+        tier = next((t for t in tiers if t), None)
+        if tier and not prov.get("words"):
+            tier = None  # a tier with no cited words cites nothing
+        units.append(("headline", tier))
+    for skel in inner.get("idea_skeletons") or []:
+        units.append(("skeleton",
+                      source_tier(skel.get("structure_source"))))
+    for rel in result.get("relations") or []:
+        units.append(("relation", source_tier(rel.get("source"))))
+    for mem in inner.get("activated_memories") or []:
+        units.append(("memory",
+                      "lived" if mem.get("source") else None))
+    evidence = inner.get("evidence") or {}
+    for case in evidence.get("cases") or []:
+        units.append(("case",
+                      "lived" if case.get("source") else None))
+    for fact in evidence.get("book_facts") or []:
+        units.append(("book_fact", source_tier(fact.get("source"))))
+    if prov_row is not None:
+        units.append(("provenance_row",
+                      "lived" if (prov_row.get("words")
+                                  or prov_row.get("links")
+                                  or prov_row.get("relations"))
+                      else None))
+    return units
+
+
+def bias_guards(result):
+    """Which bias guards actually fired on one task output.
+
+    Each guard is judged from emitted fields alone:
+    sceptic seat present with objection + evidence words;
+    counter-evidence present, or its absence explicitly
+    flagged (one_sided_evidence) -- the two are reported
+    separately because naming an absence is weaker than
+    holding the opposing evidence; any grounded bias
+    flag; a computed counterfactual; an inversion
+    hypothesis (consider-the-opposite as a generated
+    alternative, not a slogan); and whether the sceptic
+    objection is left unaddressed in warnings."""
+    inner = result.get("inner_state") or {}
+    persp = inner.get("perspectives") or []
+    sceptic = next((p for p in persp
+                    if str(p.get("role", "")).startswith("sceptic")),
+                   None)
+    flags = inner.get("bias_flags") or []
+    warnings = " ".join(str(w) for w in inner.get("warnings") or [])
+    return {
+        "sceptic_seat": bool(sceptic and sceptic.get("objection")
+                             and sceptic.get("evidence_words")),
+        "counter_evidence_present": bool(
+            inner.get("counter_evidence")),
+        "absence_of_counter_flagged": any(
+            f.get("flag") == "one_sided_evidence" for f in flags),
+        "grounded_bias_flag": any(
+            f.get("flag") and f.get("evidence_words")
+            for f in flags),
+        "counterfactual_computed": bool(
+            inner.get("counterfactuals")),
+        "inversion_hypothesis": any(
+            s.get("method") == "inversion"
+            for s in inner.get("idea_skeletons") or []),
+        "counter_guard_any": bool(
+            inner.get("counter_evidence")) or any(
+            f.get("flag") == "one_sided_evidence" for f in flags),
+        "sceptic_unaddressed": (
+            "sceptic objection unaddressed" in warnings),
+        "sceptic_addressed": bool(sceptic) and (
+            "sceptic objection unaddressed" not in warnings)}
+
+
+
+def feedback_loop_scores(records):
+    """Calibration of scored feedback records, in the order
+    they were recorded (oldest first as passed in).
+
+    Extends store.calibration_summary (n/Brier/means) with
+    ECE, log loss, AUC, sharpness, reliability bins, and a
+    chronological split-half: does the second half of the
+    loop score better than the first? Split-half on a
+    handful of records is noise and is reported with its
+    n, never as a trend claim."""
+    rows = [(float(r["confidence"]), 1 if r.get("worked") else 0,
+             "done")
+            for r in (records or [])
+            if r.get("confidence") is not None]
+    if not rows:
+        return {"n": 0, "ece": None, "brier": None,
+                "log_loss": None, "auc": None, "sharpness": None,
+                "base_rate": None, "mean_confidence": None,
+                "confidence_gap": None, "split_half": None}
+    scores = _calibration_scores(rows)
+    half = len(rows) // 2
+    split = None
+    if half >= 2 and len(rows) - half >= 2:
+        first = _calibration_scores(rows[:half])
+        second = _calibration_scores(rows[half:])
+        split = {"first_n": half, "second_n": len(rows) - half,
+                 "brier_first": first["brier"],
+                 "brier_second": second["brier"],
+                 "ece_first": first["ece"],
+                 "ece_second": second["ece"]}
+    base = sum(y for _c, y, _s in rows) / len(rows)
+    mean_conf = sum(c for c, _y, _s in rows) / len(rows)
+    return {"n": len(rows), "ece": scores["ece"],
+            "brier": scores["brier"],
+            "log_loss": scores["log_loss"], "auc": scores["auc"],
+            "sharpness": scores["sharpness"],
+            "distinct_confidences": scores["distinct_confidences"],
+            "reliability_bins": scores["reliability_bins"],
+            "base_rate": round(base, 4),
+            "mean_confidence": round(mean_conf, 4),
+            "confidence_gap": round(mean_conf - base, 4),
+            "split_half": split}
+
+
+_BEYOND_TASKS = _SURFACE_TASKS[:20]
+
+
+def _beyond_metrics(mind):
+    """Many-hypothesis breadth/diversity, provenance
+    completeness, bias-guard coverage over 20 varied
+    surface tasks, then the closed calibration feedback
+    loop on the labelled set. Runs last in bench.run:
+    the feedback probe teaches from outcomes."""
+    from task_engine import think_task_fast
+    per_task = []
+    units = []
+    guard_rows = []
+    for task in _BEYOND_TASKS:
+        r = think_task_fast(mind, "bench-beyond", task)
+        inner = r.get("inner_state") or {}
+        div = hypothesis_diversity(inner.get("idea_skeletons"))
+        prov_row = None
+        if r.get("provenance_id"):
+            try:
+                prov_row = mind.store.get_provenance(
+                    r["provenance_id"])
+            except Exception:
+                prov_row = None
+        task_units = provenance_units(r, prov_row)
+        units.extend(task_units)
+        guards = bias_guards(r)
+        guard_rows.append(guards)
+        working_set = (div["count"]
+                       + len(inner.get("perspectives") or [])
+                       + len(inner.get("counterfactuals") or []))
+        per_task.append({
+            "task": task, "status": r.get("status"),
+            "confidence": round(float(r.get("confidence") or 0), 3),
+            **div,
+            "candidates": len(r.get("candidates") or []),
+            "associations": len(inner.get("associations") or []),
+            "association_fields": len({
+                a.get("field") for a in
+                inner.get("associations") or [] if a.get("field")}),
+            "perspectives": len(inner.get("perspectives") or []),
+            "counterfactuals": len(
+                inner.get("counterfactuals") or []),
+            "working_set": working_set,
+            "provenance_units": len(task_units),
+            "provenance_cited": sum(1 for _k, t in task_units if t),
+            "bias_flags": [f.get("flag") for f in
+                           inner.get("bias_flags") or []]})
+    done = [t for t in per_task if t["status"] == "done"]
+
+    def mean(rows, key):
+        vals = [r[key] for r in rows if r.get(key) is not None]
+        return round(sum(vals) / len(vals), 4) if vals else None
+
+    def share(rows, pred):
+        return (round(sum(1 for r in rows if pred(r)) / len(rows), 4)
+                if rows else None)
+
+    by_kind = {}
+    for kind, tier in units:
+        slot = by_kind.setdefault(kind, {"units": 0, "cited": 0,
+                                         "tiers": {}})
+        slot["units"] += 1
+        if tier:
+            slot["cited"] += 1
+            slot["tiers"][tier] = slot["tiers"].get(tier, 0) + 1
+    for slot in by_kind.values():
+        slot["completeness"] = round(
+            slot["cited"] / max(1, slot["units"]), 4)
+    guard_names = list(guard_rows[0]) if guard_rows else []
+    flag_counts = {}
+    for t in per_task:
+        for flag in t["bias_flags"]:
+            flag_counts[flag] = flag_counts.get(flag, 0) + 1
+
+    # Closed feedback loop on the labelled set: score,
+    # report the known outcome for every done prediction
+    # (an abstention made no prediction to score), re-run
+    # the same tasks, re-score. Labels are bench ground
+    # truth by construction, not real-world outcomes.
+    before, feedback_given = [], 0
+    for cls, label, task in _CALIBRATION_TASKS:
+        r = think_task_fast(mind, "bench-beyond-loop", task)
+        before.append((float(r.get("confidence") or 0.0), label,
+                       r.get("status"), cls))
+        if r.get("status") == "done" and r.get("provenance_id"):
+            fb = mind.feedback(
+                r.get("new_idea") or task, bool(label),
+                "bench labelled outcome",
+                provenance_id=r["provenance_id"],
+                agent="bench-beyond-loop")
+            if fb.get("ok"):
+                feedback_given += 1
+    after = []
+    for cls, label, task in _CALIBRATION_TASKS:
+        r = think_task_fast(mind, "bench-beyond-loop", task)
+        after.append((float(r.get("confidence") or 0.0), label,
+                      r.get("status"), cls))
+    records = list(reversed(mind.store.feedback_records(500)))
+    loop = {
+        "labelled_tasks": len(_CALIBRATION_TASKS),
+        "feedback_given": feedback_given,
+        "before": _calibration_scores(
+            [(c, y, s) for c, y, s, _cls in before]),
+        "after": _calibration_scores(
+            [(c, y, s) for c, y, s, _cls in after]),
+        "mean_confidence_delta_by_class": {
+            cls: round(
+                sum(a[0] for a in after if a[3] == cls)
+                / max(1, sum(1 for a in after if a[3] == cls))
+                - sum(b[0] for b in before if b[3] == cls)
+                / max(1, sum(1 for b in before if b[3] == cls)), 4)
+            for cls in sorted({b[3] for b in before})},
+        "feedback_records": feedback_loop_scores(records),
+        "feedback_summary": mind.store.calibration_summary()}
+    return {
+        "tasks": len(per_task), "done_tasks": len(done),
+        "hypotheses_per_task_mean": mean(per_task, "count"),
+        "hypotheses_per_done_task_mean": mean(done, "count"),
+        "hypotheses_per_task_max": max(
+            (t["count"] for t in per_task), default=0),
+        "share_tasks_hypotheses_gt4": share(
+            per_task, lambda t: t["count"] > 4),
+        "distinct_methods_per_done_task_mean": mean(
+            done, "distinct_methods"),
+        "method_entropy_done_mean": mean(done, "method_entropy"),
+        "pairwise_jaccard_distance_done_mean": mean(
+            done, "pairwise_jaccard_distance"),
+        "associations_per_task_mean": mean(per_task, "associations"),
+        "association_fields_per_task_mean": mean(
+            per_task, "association_fields"),
+        "working_set_mean": mean(per_task, "working_set"),
+        "working_set_max": max(
+            (t["working_set"] for t in per_task), default=0),
+        "share_tasks_working_set_gt4": share(
+            per_task, lambda t: t["working_set"] > 4),
+        "provenance_completeness": (
+            round(sum(1 for _k, t in units if t)
+                  / len(units), 4) if units else None),
+        "provenance_units": len(units),
+        "provenance_by_kind": by_kind,
+        "bias_guard_coverage": {
+            name: share(guard_rows, lambda g, n=name: g[n])
+            for name in guard_names},
+        "bias_flag_counts": flag_counts,
+        "calibration_feedback_loop": loop,
+        "per_task": per_task}
 
 
 if __name__ == "__main__":
