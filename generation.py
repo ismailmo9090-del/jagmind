@@ -19,6 +19,8 @@ exist; without one the form honestly downgrades to question.
 import difflib, random, re
 from functools import lru_cache
 from commonsense import coherence, groundedness, graph_path, sanity
+from meaning import (FIELD_LEXICON, SEED_WORDS, capitalised_evidence,
+                     is_concept, is_name_only, name_morphology)
 from predict import STOP as _STOP
 
 # ---- English-only gate (shared by every surface) ----
@@ -244,6 +246,14 @@ def emit_gate(thought, recent_texts=(), recent_chains=()):
     # clause is an echoed ask, never an own thought
     if t.get("name_chain") or t.get("name_text"):
         reasons.append("proper-name junk chain")
+    # field-coherence gate: a chain hopping fields at every step
+    # on single-headline adjacency (turkey/company/education) is
+    # juxtaposition, not a thought, however strong the episode
+    # pair score made it look. Absent annotation (older payloads)
+    # is not judged here.
+    _fc = t.get("field_coherence")
+    if _fc is not None and float(_fc) < 0.5:
+        reasons.append("field-incoherent chain")
     if question_echo(text):
         reasons.append("question-echo thought")
     if t.get("sanity_flags"):
@@ -406,6 +416,10 @@ class Generator:
         # socially-lived names (people table), refreshed by age:
         # the one exception to proper-name demotion
         self._people_cache = (-10 ** 9, set())
+        # capitalised-in-source evidence + material verdicts,
+        # refreshed when new episodes land (see _capitalised)
+        self._cap_cache = (-10 ** 9, -1, {}, {})
+        self._material_cache = {}
 
     def _neighbours(self, word, limit=30):
         hit = self._nb_cache.get(word)
@@ -459,12 +473,134 @@ class Generator:
         self._people_cache = (self._cache_age, names)
         return names
 
-    def _is_name_word(self, word, allow=()):
+    def _capitalised(self):
+        """(capitalised, lowercase) evidence over recent episodes,
+        sentence-initial capitals included. Refreshed when the
+        episode count moves, checked at most every ~10 evaluate
+        ages (about a tick), so a fresh headline name is demoted
+        before it can headline a thought."""
+        age, count, cap, lower = self._cap_cache
+        if self._cache_age - age < 10:
+            return cap, lower
+        try:
+            now = self.store.episode_count()
+        except Exception:
+            now = count
+        if now != count or self._cache_age - age >= 200:
+            from collections import Counter
+            cap, lower = Counter(), Counter()
+            try:
+                eps = self.store.recent_episodes(400)
+            except Exception:
+                eps = []
+            for e in eps:
+                c, l = capitalised_evidence(e.get("text"))
+                cap.update(c); lower.update(l)
+            self._material_cache.clear()
+        self._cap_cache = (self._cache_age, now, cap, lower)
+        return cap, lower
+
+    def _degree(self, word):
+        try:
+            return self.store.degrees([word]).get(word, 0)
+        except Exception:
+            return len(self._neighbours(word, limit=30))
+
+    def _hard_name(self, w, node, lived, degree):
+        """Name evidence proper, any tier: junk/world field,
+        proper-only book lemma (shaw), capitalised in source and
+        never lowercase (Allan/Haywood/Levant headline names --
+        one lowercase lived mention rehabilitates, a common hub
+        or everyday lexicon word is never exiled by a capital),
+        or place/surname morphology on a barely-lived rare word."""
+        if self._junk_field(w, node.get("field")):
+            return True
+        if w in FIELD_LEXICON or w in SEED_WORDS:
+            return False
+        if is_name_only(w):
+            return True
+        cap, lower = self._capitalised()
+        if cap.get(w) and not lower.get(w) and degree < 34:
+            return True
+        return (name_morphology(w) and lived < 2 and degree < 24)
+
+    def _material_junk(self, w, tier="chain"):
+        """Own-thought material verdict, tiered by surface.
+
+        chain: the strictest line -- hard names, non-concepts
+        (chartered/save/careful grammar junk), rare book leaves
+        (copse/levant: corpus source, lived <2, degree <24, not
+        everyday vocabulary; a common book hub, a lexicon word
+        or a twice-lived word stays), barely-lived leaves in a
+        weak sensed field, and words whose neighbours are mostly
+        name junk themselves (allan beside visited/shaw).
+        gist: a quoted sentence may keep its verbs/adjectives,
+        but not headline names or rare book leaves.
+        text: composed wording is scanned for hard names only,
+        so ordinary clause words are never exiled.
+        Socially lived people and explicit anchors are exempted
+        by the caller through allow, never here."""
+        key = (w, tier)
+        hit = self._material_cache.get(key)
+        if hit and self._cache_age - hit[0] < 200:
+            return hit[1]
+        if " " in w:  # phrase node: junk modifier poisons it
+            verdict = any(self._material_junk(tok, tier)
+                          for tok in w.split())
+            self._material_cache[key] = (self._cache_age, verdict)
+            return verdict
+        node = self.store.node(w)
+        if not node:
+            # chain material must exist in memory; an unknown
+            # word in composed/quoted text is ordinary English
+            verdict = tier == "chain" and w not in SEED_WORDS \
+                and w not in FIELD_LEXICON
+        else:
+            lived = node.get("lived_support") or 0
+            degree = self._degree(w)
+            verdict = self._hard_name(w, node, lived, degree)
+            if not verdict and tier in ("chain", "gist"):
+                # rare book leaf: known from the corpus, barely
+                # lived, not a common hub, not everyday words
+                verdict = (node.get("source") in
+                           ("conceptnet", "wordnet")
+                           and lived < 2 and degree < 24
+                           and w not in FIELD_LEXICON
+                           and w not in SEED_WORDS)
+            if not verdict and tier == "chain":
+                if not is_concept(w):
+                    verdict = True
+                elif lived < 2 and degree <= 3 and \
+                        node.get("field") in ("general",
+                                              "education"):
+                    verdict = True  # unintegrated sensed leaf
+                elif lived < 2 and w not in FIELD_LEXICON \
+                        and w not in SEED_WORDS:
+                    nbs = self._neighbours(w, limit=12)
+                    if len(nbs) >= 3:
+                        cap, lower = self._capitalised()
+                        junk_nb = sum(
+                            1 for n in nbs
+                            if self._junk_field(n["name"],
+                                                n.get("field"))
+                            or is_name_only(n["name"])
+                            or (cap.get(n["name"])
+                                and not lower.get(n["name"])))
+                        verdict = junk_nb * 2 >= len(nbs)
+        if len(self._material_cache) > 4000:
+            self._material_cache.clear()
+        self._material_cache[key] = (self._cache_age, verdict)
+        return verdict
+
+    def _is_name_word(self, word, allow=(), tier="chain"):
         w = str(word or "").lower()
         if not w or w in allow or w in self._social_names():
             return False
-        node = self.store.node(w) or {}
-        return self._junk_field(w, node.get("field"))
+        if " " in w and all(tok in allow or tok
+                            in self._social_names()
+                            for tok in w.split()):
+            return False
+        return self._material_junk(w, tier)
 
     def _clean_chain(self, chain, allow=()):
         allow = {str(a).lower() for a in allow if a}
@@ -474,6 +610,8 @@ class Generator:
     @staticmethod
     def _person_allow(cand):
         allow = set()
+        allow.update(str(a).lower()
+                     for a in (cand or {}).get("allow") or [])
         person = (cand or {}).get("person") or {}
         allow.update(re.findall(
             r"[a-z]+", str(person.get("name") or "").lower()))
@@ -483,11 +621,89 @@ class Generator:
         return allow
 
     def _gist_name_words(self, gist, allow=()):
-        """Name-field words a quoted gist would smuggle into a
-        thought even with a clean chain (headline names)."""
+        """Name words a quoted gist would smuggle into a thought
+        even with a clean chain (headline names, rare leaves)."""
         return [w for w in dict.fromkeys(
                     re.findall(r"[a-z]+", str(gist or "").lower()))
-                if self._is_name_word(w, allow)]
+                if self._is_name_word(w, allow, tier="gist")]
+
+    # ---------- field coherence ----------
+    _SEED_FIELD = {"curiosity": "mind", "question": "education",
+                   "wonder": "mind", "safety": "feelings",
+                   "calm": "feelings", "play": "life",
+                   "joy": "feelings", "love": "feelings",
+                   "care": "feelings", "trust": "feelings",
+                   "hunger": "life", "food": "life",
+                   "sleep": "life", "dream": "mind",
+                   "rest": "life", "people": "life",
+                   "talk": "life", "listen": "life",
+                   "see": "mind", "hear": "mind",
+                   "world": "general", "learn": "education",
+                   "remember": "mind", "imagine": "mind"}
+    _GLUE = {"general", "life", "feelings", "mind", "people"}
+
+    def _field_of(self, word):
+        w = str(word or "").lower()
+        return (FIELD_LEXICON.get(w) or self._SEED_FIELD.get(w)
+                or (self.store.node(w) or {}).get("field")
+                or "general")
+
+    def _pair_coherent(self, a, b):
+        """One chain step keeps field company when: same field,
+        a general word, an everyday/seed glue word crossing into
+        a domain (trust beside a shop, curiosity beside an
+        exam), or a crossing the mind has actually lived twice
+        on both sides with a lived edge/episode between them.
+        A stored glue field alone earns nothing -- turkey
+        (stored life) beside company is a headline juxtaposition,
+        not glue, until living earns the crossing."""
+        fa, fb = self._field_of(a), self._field_of(b)
+        if fa == fb or "general" in (fa, fb):
+            return True
+        for w, f in ((a, fa), (b, fb)):
+            if f in self._GLUE and (w in FIELD_LEXICON
+                                    or w in SEED_WORDS):
+                return True
+        na, nb = self.store.node(a) or {}, self.store.node(b) or {}
+        if (na.get("lived_support") or 0) >= 2 \
+                and (nb.get("lived_support") or 0) >= 2:
+            try:
+                e = self.store.edge_weight(a, b) \
+                    or self.store.edge_weight(b, a)
+            except Exception:
+                e = None
+            if e and e.get("lived"):
+                return True
+            try:
+                return bool(self.store.episode_pair(a, b))
+            except Exception:
+                return False
+        return False
+
+    def field_coherence(self, chain):
+        chain = [str(w).lower() for w in chain or []]
+        if len(chain) < 2:
+            return 0.0
+        pairs = [self._pair_coherent(a, b)
+                 for a, b in zip(chain, chain[1:])]
+        return round(sum(pairs) / len(pairs), 3)
+
+    def _lived_common(self, word):
+        """Preference score: lived twice, everyday/seed words and
+        common book hubs outrank rare leaves as thought material."""
+        w = str(word or "").lower()
+        node = self.store.node(w) or {}
+        score = 0.0
+        if (node.get("lived_support") or 0) >= 2:
+            score += 1.0
+        elif node.get("lived_support"):
+            score += 0.35
+        if w in FIELD_LEXICON or w in SEED_WORDS:
+            score += 0.7
+        if node.get("source") in ("conceptnet", "wordnet") \
+                and self._degree(w) >= 24:
+            score += 0.5
+        return score
 
     def _statement_episodes(self, episodes):
         """Episodes carrying a declarative sentence: the only
@@ -550,21 +766,60 @@ class Generator:
         return self._path_evidence(a, b, path)
 
     # ---------- material helpers ----------
-    def _walk(self, start, steps=4):
+    def _walk(self, start, steps=4, allow=()):
         chain = [start]
         cur = start
         for _ in range(steps - 1):
             nbs = [n for n in self._neighbours(cur)
                    if n["name"] not in chain
                    and n["name"] not in _NON_ENGLISH_STRONG
-                   and not self._junk_field(n["name"], n.get("field"))]
+                   and not self._is_name_word(n["name"], allow)]
             if not nbs:
                 break
-            nbs.sort(key=lambda n: -(n.get("weight", 0)
-                                     - 0.35 * self._fatigue(n["name"])))
+            # field-coherent steps first, then lived/common
+            # material: a walk that hops fields through rare
+            # leaves is the turkey/company nonsense chain
+            coherent = [n for n in nbs
+                        if self._pair_coherent(cur, n["name"])]
+            if coherent:
+                nbs = coherent
+            nbs.sort(key=lambda n: -(
+                n.get("weight", 0)
+                + 0.45 * self._lived_common(n["name"])
+                - 0.35 * self._fatigue(n["name"])))
             cur = self.rng.choice(nbs[:4])["name"]
             chain.append(cur)
         return chain
+
+    def _best_window(self, words):
+        """Episode window that is field-coherent and fresh: the
+        old fatigue-only window quoted headline juxtapositions
+        (turkey/company/education/talks) as recall chains."""
+        if len(words) <= 3:
+            return words[:5]
+        best, best_key = None, None
+        for start in range(len(words) - 2):
+            for end in range(start + 3,
+                             min(len(words), start + 5) + 1):
+                win = words[start:end]
+                key = (self.field_coherence(win) >= 0.5,
+                       self.field_coherence(win),
+                       -self._fatigue(win[0]), len(win))
+                if best_key is None or key > best_key:
+                    best, best_key = win, key
+        return best or words[:5]
+
+    def _fresh_material(self, limit=30):
+        """Random graph material, lived/common first: random
+        corpus leaves are where name junk entered own thoughts."""
+        rows = [r["name"] for r in
+                self.store.random_nodes(limit=limit)
+                if r["name"] not in _NON_ENGLISH_STRONG
+                and not self._is_name_word(r["name"])]
+        rows.sort(key=lambda w: -(
+            self._lived_common(w) - 0.5 * self._fatigue(w)
+            + self.rng.uniform(0, 0.6)))
+        return rows
 
     def _episodes(self, broadcast):
         eps = []
@@ -652,15 +907,9 @@ class Generator:
                  and w not in _NON_ENGLISH_STRONG]
         # window rotation: the same episode can honestly yield
         # different chains (different sub-moments), fatigued by
-        # how often its opening word was used recently
-        if len(words) > 3:
-            start = min(range(len(words) - 2),
-                        key=lambda i: self._fatigue(words[i]))
-            chain = words[start:start + 5]
-            if len(chain) < 3:
-                chain = words[-5:]
-        else:
-            chain = words[:5]
+        # how often its opening word was used recently -- but
+        # only field-coherent windows may headline
+        chain = self._best_window(words)
         if len(chain) < 2:
             return None
         feeling = e.get("emotion") or (
@@ -742,7 +991,7 @@ class Generator:
                 w = nb["name"]
                 if w in seen or w in seeds \
                         or w in _NON_ENGLISH_STRONG \
-                        or self._junk_field(w, nb.get("field")):
+                        or self._is_name_word(w, seeds):
                     continue
                 seen.add(w)
                 node = self.store.node(w) or {}
@@ -751,9 +1000,14 @@ class Generator:
                     "strength": round(min(1.0, nb.get("weight", 1) / 3), 3),
                     "why": f"linked to {s} in lived memory"})
         # fatigued associates yield: the same top-strength slate
-        # every tick is what made skeleton headlines repeat
-        assoc.sort(key=lambda a: -(a["strength"]
-                                   - 0.14 * self._fatigue(a["word"])))
+        # every tick is what made skeleton headlines repeat;
+        # lived/common and field-coherent associates lead, so a
+        # skeleton chain is not built on rare leaves
+        assoc.sort(key=lambda a: -(
+            a["strength"] + 0.25 * self._lived_common(a["word"])
+            + (0.2 if self._pair_coherent(anchor, a["word"])
+               else 0.0)
+            - 0.14 * self._fatigue(a["word"])))
         assoc = assoc[:8]
         if not assoc:
             return []
@@ -772,8 +1026,12 @@ class Generator:
         try:
             for r in self.store.relations_for(
                     [a["word"] for a in assoc] + seeds, limit=40):
-                # uncorroborated book arrows never drive a thought
+                # uncorroborated book arrows never drive a thought,
+                # and neither do arrows touching name junk
                 if r.get("source") == "book" and not r.get("corroborated"):
+                    continue
+                if self._is_name_word(r["a"], seeds) \
+                        or self._is_name_word(r["b"], seeds):
                     continue
                 rel_by_word.setdefault(r["a"], []).append(r)
                 rel_by_word.setdefault(r["b"], []).append(r)
@@ -810,9 +1068,7 @@ class Generator:
                  and w not in _NON_ENGLISH_STRONG
                  and not self._is_name_word(w)]
         if not seeds:
-            seeds = [r["name"] for r in self.store.random_nodes(limit=6)
-                     if r["name"] not in _NON_ENGLISH_STRONG
-                     and not self._junk_field(r["name"], r.get("field"))]
+            seeds = self._fresh_material(limit=30)[:6]
         need = need or (contrib.get("goal") or {}).get("need")
         bias = method_bias or {}
 
@@ -844,27 +1100,20 @@ class Generator:
                      "chain": self._walk(start, self.rng.randint(3, 5))})
         # second walk/blend from fatigued-rotated material: one
         # candidate per method starved the emit gate into repeats
-        fresh = [r["name"] for r in self.store.random_nodes(limit=10)
-                 if r["name"] not in _NON_ENGLISH_STRONG
-                 and not self._junk_field(r["name"], r.get("field"))]
-        fresh.sort(key=lambda w: self._fatigue(w))
+        fresh = self._fresh_material(limit=30)
         if fresh:
             pool.append({"kind": "walk", "method": "walk",
                          "chain": self._walk(fresh[0],
                                              self.rng.randint(3, 5))})
-        others = [r for r in self.store.random_nodes(limit=10)
-                  if r["name"] not in _NON_ENGLISH_STRONG
-                  and not self._junk_field(r["name"], r.get("field"))]
-        other = (max(others, key=lambda r: -self._fatigue(r["name"])
-                     + self.rng.uniform(0, 0.5))["name"]
-                 if others else start)
+        others = self._fresh_material(limit=30)
+        other = others[0] if others else start
         path, _s = graph_path(self.store, start, other)
         pool.append({"kind": "blend", "method": "blend",
                      "chain": path or [start, other]})
         if fresh and len(fresh) > 1:
-            path2, _s2 = graph_path(self.store, fresh[-1], other)
+            path2, _s2 = graph_path(self.store, fresh[1], other)
             pool.append({"kind": "blend", "method": "blend",
-                         "chain": path2 or [fresh[-1], other]})
+                         "chain": path2 or [fresh[1], other]})
         eps = self._statement_episodes(self._episodes(contrib))
         if eps:
             ep = max(eps, key=lambda e: (
@@ -875,14 +1124,7 @@ class Generator:
             _ws = [w for w in self._clean_chain(ep["words"], _allow)
                    if self.store.node(w)
                    and w not in _NON_ENGLISH_STRONG]
-            if len(_ws) > 3:
-                _st = min(range(len(_ws) - 2),
-                          key=lambda i: self._fatigue(_ws[i]))
-                ws = _ws[_st:_st + 5]
-                if len(ws) < 3:
-                    ws = _ws[-5:]
-            else:
-                ws = _ws[:5]
+            ws = self._best_window(_ws)
             if len(ws) >= 3:
                 pool.append({"kind": "scene", "method": "scene",
                              "chain": ws, "episode": ep})
@@ -904,12 +1146,56 @@ class Generator:
         # final demotion sweep: blend paths and incubation
         # chains can still route through name nodes; strip
         # them here (socially-lived person excepted) so no
-        # candidate reaching evaluation carries junk material
+        # candidate reaching evaluation carries junk material.
+        # Then the field-coherence gate: an incoherent chain is
+        # repaired to its best coherent contiguous subchain or
+        # dropped, never evaluated as a thought candidate.
         for c in pool:
+            if anchored and anchor_words:
+                c["allow"] = list(anchor_words)
             c["chain"] = self._clean_chain(
                 c.get("chain") or [], self._person_allow(c))
         pool = [c for c in pool if len(c.get("chain") or []) >= 2
                 and not (set(c["chain"]) & _NON_ENGLISH_STRONG)]
+        coherent_pool = []
+        for c in pool:
+            if self.field_coherence(c["chain"]) >= 0.5:
+                coherent_pool.append(c)
+                continue
+            best = None
+            for i in range(len(c["chain"])):
+                for j in range(i + 2, len(c["chain"]) + 1):
+                    sub = c["chain"][i:j]
+                    if self.field_coherence(sub) >= 0.5 and (
+                            best is None or len(sub) > len(best)):
+                        best = sub
+            if best and not (anchored and anchor_words
+                             and not set(best) & set(anchor_words)):
+                c["chain"] = best
+                coherent_pool.append(c)
+        if coherent_pool:
+            pool = coherent_pool
+        else:
+            # never fall back to incoherent material: walk
+            # field-coherent lived/common ground instead
+            starts = ([anchor] if anchor else []) + seeds \
+                + self._fresh_material(limit=30)[:6] \
+                + ["curiosity", "people", "trust"]
+            pool = []
+            for s in dict.fromkeys(starts):
+                if not s or self._is_name_word(s, anchor_words):
+                    continue
+                chain = self._walk(s, 4, allow=anchor_words)
+                chain = self._clean_chain(chain, anchor_words)
+                if len(chain) >= 2 and \
+                        self.field_coherence(chain) >= 0.5 and \
+                        not (anchored and anchor_words and
+                             not set(chain) & set(anchor_words)):
+                    pool.append({"kind": "walk", "method": "walk",
+                                 "chain": chain,
+                                 "allow": list(anchor_words)})
+                if len(pool) >= 3:
+                    break
         if anchored and anchor_words:
             # an explicit seed is a directed thought: candidates
             # must touch it, else recall/imagine drift unrelated
@@ -1007,14 +1293,23 @@ class Generator:
         _allow = self._person_allow(cand)
         name_penalty = 0.35 * sum(
             1 for w in chain if self._is_name_word(w, _allow))
+        fcoh = self.field_coherence(chain)
+        # lived/common material preferred over rare leaves, and
+        # field-incoherent chains sink below coherent ones even
+        # when a direct candidate bypassed the pool gate
+        material = sum(self._lived_common(w) for w in chain) \
+            / max(1, len(chain))
         score = round(max(0, min(1, .36 * coh + .22 * ground
                                  + .16 * novelty + .14 * value
                                  + .12 * bmatch + bias
+                                 + .06 * material
+                                 - .25 * max(0.0, 0.5 - fcoh)
                                  - repeat_penalty - form_penalty
                                  - name_penalty)), 3)
         return {**cand, "coherence": coh, "groundedness": ground,
                 "novelty": novelty, "value": value, "score": score,
                 "paths": paths, "broadcast_match": round(bmatch, 3),
+                "field_coherence": fcoh,
                 "repeat_similarity": round(max_jac, 3)}
 
     # ---------- evidence-derived composition ----------
@@ -1520,14 +1815,21 @@ class Generator:
             evidence = self._evidence_for(cand, connection[0],
                                           connection[1], path)
         # gate annotations: name material that survived every
-        # demotion above (chain words, or a capitalised proper
-        # name mid-sentence in composed text) must fail emit
+        # demotion above must fail emit -- chain words, a
+        # capitalised proper name mid-sentence, or a hard-name
+        # token smuggled into composed text by a skeleton core,
+        # a phrase node or quoted evidence (chartered company)
         _name_chain = [w for w in chain
                        if self._is_name_word(w, _allow)]
         _name_text = [w.lower() for w in re.findall(
                           r"(?<=[a-z,;] )[A-Z][a-z]{2,}\b", text)
                       if w.lower() not in _allow
                       and w.lower() not in self._social_names()]
+        _name_text += [w for w in dict.fromkeys(
+                           re.findall(r"[a-z]+", text.lower()))
+                       if w not in _name_text
+                       and self._is_name_word(w, _allow,
+                                              tier="text")]
         return {"text": text, "form": form, "method": method,
                 "connection": connection, "evidence": evidence,
                 "consequence": consequence,
@@ -1539,4 +1841,5 @@ class Generator:
                 "directed_edges": directed,
                 "name_chain": _name_chain,
                 "name_text": _name_text,
+                "field_coherence": self.field_coherence(chain),
                 "sanity_flags": sanity(text)}

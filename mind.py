@@ -239,8 +239,8 @@ class Mind:
                               self.store.neighbours(w,limit=8)
                               if n["name"] not in chain
                               and n["name"] not in NON_ENGLISH_TOKENS
-                              and not self.generator._junk_field(
-                                  n["name"], n.get("field"))]
+                              and not self.generator._is_name_word(
+                                  n["name"], _allow)]
             except Exception:
                 pass
         material=list(dict.fromkeys(ep_material+nb_material))
@@ -832,6 +832,10 @@ class Mind:
                         break
             if thought:
                 thought.pop("_rival_repeat",None)
+                if thought.get("field_coherence") is None:
+                    thought["field_coherence"]=(
+                        self.generator.field_coherence(
+                            thought.get("chain") or []))
                 thought["gate"]=emit_gate(
                     thought,recent_texts=_recent_text_list,
                     recent_chains=self.recent_chains[-40:])
@@ -905,10 +909,22 @@ class Mind:
         _norm=lambda t:" ".join(re.sub(r"[^a-z0-9 ]","",
             str(t or "").lower()).split())
         import difflib
+        # a rival carrying name junk (an old copse/levant chain)
+        # never competes: quoting it would re-emit the junk
+        _allow=self.generator._person_allow(best or {})
+        def _rival_clean(c):
+            if any(self.generator._is_name_word(w,_allow)
+                   for w in c.get("chain") or []):
+                return False
+            return not any(self.generator._is_name_word(
+                               w,_allow,tier="text")
+                           for w in set(re.findall(
+                               r"[a-z]+",str(c.get("text") or "").lower())))
         contra=[c for c in contra if float(c.get("score",0) or 0)>=0.55
                 and difflib.SequenceMatcher(None,_norm(c.get("text")),
                     _norm(thought.get("text"))).ratio()<0.85
-                and list(c.get("chain") or [])!=list(thought.get("chain") or [])]
+                and list(c.get("chain") or [])!=list(thought.get("chain") or [])
+                and _rival_clean(c)]
         if not contra:
             thought["contradictions"]=[]; return thought
         # competition: candidate score vs strongest contradiction
