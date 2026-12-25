@@ -602,7 +602,7 @@ _NEG_STEMS = ("ran out", "run out", "lose", "loses", "lost",
               "rises", "rise in", "goes stale", "throw away",
               "repeats the same", "only in the final")
 _POS_STEMS = ("help", "cut", "return", "grow", "remember",
-              "count", "order", "space", "keep", "share",
+              "count", "orders", "space", "keep", "share",
               "understand", "finish", "borrow", "display",
               "recommend", "stitch", "confirm", "switch",
               "greet", "solve", "survive", "rotate", "sell",
@@ -633,11 +633,24 @@ def _episode_role(clause):
     the main clause first, then the whole clause."""
     main, conn, sub = _episode_parts(clause)
     def pol(text):
-        low = " " + (text or "").lower() + " "
-        neg = sum(1 for s in _NEG_STEMS if s in low)
-        pos = sum(1 for s in _POS_STEMS if s in low)
-        return pos, neg
+        # stem match on token starts, not substrings:
+        # "order" inside "deadlines" made a missed-deadline
+        # memory read as positive
+        import re as _re_r
+        low = (text or "").lower()
+        toks = _re_r.findall(r"[a-z']+", low)
+        def count(stems):
+            return sum(1 for st in stems
+                       if (" " in st and st in low)
+                       or any(t.startswith(st) for t in toks))
+        return count(_POS_STEMS), count(_NEG_STEMS)
     pos, neg = pol(main)
+    if conn == "because" and sub:
+        # the because-clause carries the cause: "farmers sell
+        # at the mandi because there is no cold storage" is a
+        # problem memory despite the positive main verb
+        spos, sneg = pol(sub)
+        pos, neg = pos + spos, neg + sneg
     if pos == neg:
         pos, neg = pol(clause)
     if neg > pos:
@@ -671,241 +684,629 @@ def _skeleton_headline_ok(text, domain):
 def _synthesise_idea(words, root, memories, evidence,
                      headline_rels, skeletons, grounded_neighbours,
                      banned=()):
-    """Highest grounded idea, composed from this moment's facts.
+    """Highest grounded idea: an actual intervention composed
+    from this moment's evidence, not two facts narrated inside
+    a frame.
 
-    Fact units (lived episodes, evidence cases, arrows) are
-    picked greedily for complementary task-domain coverage, then
-    combined with a construction chosen by evidence type:
-    episode+episode narrates both moments, arrow+episode reads
-    the arrow against the moment, arrow+arrow chains the verbs.
-    No fact material -> best skeleton mechanism (already
-    domain-grounded) or "" so the caller can downgrade to
-    low_confidence instead of done+empty.
+    Units (lived episodes, evidence cases, arrows) are scored
+    by actionability and domain relevance: an episode with a
+    lever/problem role and >=2 domain words outranks any
+    arrow; an arrow headlines only when its relation connects
+    the task domain to a lever/outcome (trivial definitional
+    used-for/part/is-for arrows never headline). The picked
+    units are then composed by their own structure: the
+    connective inside the lever episode (because/when/so/
+    instead/before/without), the polarity of the problem
+    episode, the relation type of an arrow, the stated
+    constraint kind and the goal verb each select a different
+    construction, and every content slot is quoted from the
+    evidence itself. No actionable material -> best clean
+    skeleton or "" so the caller downgrades honestly.
     Returns (text, provenance_dict)."""
     import re as _re_s
     from generation import whole_clause
     domain = deep_mind._domain_words(words, root, limit=8)
+    grounded = set(grounded_neighbours or ())
+
     def hits(text, pool):
         low = (text or "").lower()
         return [w for w in pool if _re_s.search(
             r"\b" + _re_s.escape(w) + r"s?\b", low)]
-    units = []  # (tier, kind, text, clause, source, min_domain)
-    seen = set()
+
+    def domain_hits(text):
+        return [w for w in hits(text, domain)
+                if w not in _GENERIC_DOMAIN]
+
+    # unit dicts: kind episode|arrow, clause, text (provenance
+    # fact), source, tier, role/connective or a/rel/b, score
+    units, seen = [], set()
+
+    def add_episode(text, clause, source, tier):
+        clause = whole_clause(clause, 200)
+        if len(clause.split()) < 3:
+            return
+        units.append({
+            "kind": "episode", "text": text, "clause": clause,
+            "source": source, "tier": tier,
+            "role": _episode_role(clause),
+            "parts": _episode_parts(clause)})
+
+    def add_arrow(a, rel, b, text, source, tier, corroborated):
+        score = _arrow_actionability(
+            a, rel, b, domain, grounded, root, source=source,
+            corroborated=corroborated)
+        if score <= 0:
+            return  # trivial/foreign arrow: evidence, not idea
+        units.append({
+            "kind": "arrow", "text": text,
+            "clause": _verbalise_arrow(a, rel, b),
+            "source": source, "tier": tier, "a": a, "rel": rel,
+            "b": b, "arrow_score": score,
+            "role": "lever" if rel in (
+                "solves", "intervention", "prevents") else
+            "problem" if rel == "blocked-by" else "plain",
+            "parts": ("", "", "")})
+
     for m in memories or []:
         gist = (m.get("gist") or "").strip()
         if not gist or gist in seen:
             continue
-        if str(m.get("source", "")).startswith(("agent-task",
-                                                "agent-ask")):
+        if str(m.get("source", "")).startswith(
+                ("agent-task", "agent-ask")):
             continue  # a past request is not a fact
         seen.add(gist)
-        clause = whole_clause(gist, 220)
-        if len(clause.split()) >= 3:
-            units.append((3, "episode", gist, clause,
-                          f"lived:{m.get('source', 'episode')}", 2))
+        add_episode(gist, gist,
+                    f"lived:{m.get('source', 'episode')}", 3)
     for c in (evidence or {}).get("cases", []):
         txt = (c.get("text") or "").strip()
-        if txt and txt not in seen:
-            seen.add(txt)
-            tier = 3 if c.get("source") not in (
-                "book", "book-relation") else 1
-            # a relation fact stored as "a --rel--> b (from:
-            # <episode>)" headlines as its verbalised arrow plus
-            # the whole episode clause it came from, never as
-            # the raw arrow with a clipped parenthetical
-            rel = c.get("relation") or ""
-            m_arrow = _re_s.match(
-                r"(.+?) --(.+?)--> (.+)", rel)
-            if m_arrow and "(from:" in txt:
-                episode = txt.split("(from:", 1)[1].strip()
-                episode = episode[:-1] if episode.endswith(")") \
-                    else episode
-                clause = (_verbalise_arrow(
-                              m_arrow.group(1), m_arrow.group(2),
-                              m_arrow.group(3))
-                          + ": " + whole_clause(episode, 200))
-                kind = "arrow"
-            else:
-                clause = whole_clause(txt, 220)
-                kind = "episode"
-            if len(clause.split()) >= 3:
-                units.append((tier, kind, txt, clause,
-                              str(c.get("source", "case")), 2))
+        if not txt or txt in seen:
+            continue
+        seen.add(txt)
+        tier = 1 if c.get("source") in (
+            "book", "book-relation") else 3
+        rel = c.get("relation") or ""
+        m_arrow = _re_s.match(r"(.+?) --(.+?)--> (.+)", rel)
+        if m_arrow and "(from:" in txt:
+            # relation fact stored with its episode: the
+            # episode is the material, the arrow only labels
+            # it; headline the episode clause itself
+            episode = txt.split("(from:", 1)[1].strip()
+            episode = episode[:-1] if episode.endswith(")") \
+                else episode
+            add_episode(txt, episode,
+                        str(c.get("source", "case")), tier)
+        else:
+            add_episode(txt, txt,
+                        str(c.get("source", "case")), tier)
     for r in headline_rels or []:
         txt = f"{r['a']} --{r['rel']}--> {r['b']}"
         if txt in seen:
             continue
         seen.add(txt)
         src = deep_mind.rel_source(r)
-        tier = {"relation": 3, "request-relation": 2,
-                "book-relation": 1}.get(src, 2)
-        units.append((tier, "arrow", txt,
-                      _verbalise_arrow(r["a"], r["rel"], r["b"]),
-                      src, 1))
+        add_arrow(r["a"], r["rel"], r["b"], txt, src,
+                  {"relation": 3, "request-relation": 2,
+                   "book-relation": 1}.get(src, 2),
+                  bool(r.get("corroborated")))
     for b in (evidence or {}).get("book_facts", []):
         txt = b.get("fact") or ""
         if not txt or txt in seen or not b.get("a"):
             continue
         seen.add(txt)
-        tier = 3 if b.get("source") not in (
-            "book", "book-relation", "book-relation") else 1
-        if b.get("source") == "request-relation":
-            tier = 2
-        units.append((tier, "arrow", txt,
-                      _verbalise_arrow(b["a"], b["rel"], b["b"]),
-                      str(b.get("source", "book")), 1))
-    # only units touching the task domain or a grounded neighbour
+        src = str(b.get("source", "book"))
+        add_arrow(b["a"], b["rel"], b["b"], txt, src,
+                  1 if src in ("book", "book-relation") else
+                  2 if src == "request-relation" else 3,
+                  bool(b.get("corroborated")))
+
     banned = set(banned or ())
-    # sense gate on synthesis units too: a memory mentioning a
-    # mismatched-sense word (attacks in a channel task) must not
-    # headline the idea just because it shares a task word
+    # Sense gate, proportional (see build_evidence): drop a
+    # unit only when mismatched-field tokens outnumber its
+    # domain hits. Any-token dropping killed rich hostel/tea
+    # episodes for one foreign-field word and left trivial
+    # arrows to headline.
     try:
         from meaning import (FIELD_LEXICON as _FLS,
                              sense_mismatch as _SMS)
         _tf = {_FLS[w] for w in words if w in _FLS}
     except Exception:
         _FLS, _SMS, _tf = {}, lambda f, t: False, set()
-    def _sense_ok(text):
-        if not _tf:
+
+    def sense_ok(u):
+        if not _tf or u["kind"] == "arrow":
             return True
-        toks = set(_re_s.findall(r"[a-z]+", text.lower()))
-        return not any(w not in words and w in _FLS
-                       and _SMS(_FLS[w], _tf) for w in toks)
-    # Relevance gate: an episode/case unit headlines only when
-    # its own clause shares at least two task-domain words (or
-    # the root lever word). One generic bridge word ("morning"
-    # lit village facts on a tea task; grounded neighbours alone
-    # carried a tea-shop fact into a village idea) is contact,
-    # not relevance: that fact belongs in activated_memories
-    # with its why_lit, not in the headline. Pure arrows need
-    # one domain endpoint; their other end is the mechanism.
-    _lever = (root or {}).get("object")
-    def _domain_hits(text):
-        return [w for w in hits(text, domain)
-                if w not in _GENERIC_DOMAIN]
-    def _relevant(u):
-        dh = _domain_hits(u[3])
-        if len(dh) >= min(u[5], max(1, len(domain))):
-            return True
-        return bool(_lever and hits(u[3], [_lever]))
+        toks = set(_re_s.findall(r"[a-z]+",
+                                 u["clause"].lower()))
+        mismatch = {w for w in toks if w not in words
+                    and w in _FLS and _SMS(_FLS[w], _tf)}
+        return not (len(mismatch) >= 2 and len(mismatch)
+                    > len(domain_hits(u["clause"])))
+
+    _weak_domain = _GENERIC_DOMAIN | {"water", "food"}
+    def relevant(u):
+        dh = domain_hits(u["clause"])
+        if u["kind"] == "episode":
+            # >=2 domain words with at least one strong one:
+            # "water" alone carried an irrigation episode into
+            # a water-tank idea; one bridge word is contact,
+            # not relevance, however good the episode is
+            strong = [w for w in dh if w not in _weak_domain]
+            return len(dh) >= min(2, max(1, len(domain))) \
+                and bool(strong)
+        return bool(dh)  # arrow actionability already gated
+
+    def unit_score(u, covered, picked_roles):
+        dh = [w for w in domain_hits(u["clause"])
+              if w not in covered]
+        score = 3.0 * len(dh) + 0.6 * u["tier"]
+        score += min(1.5, 0.75 * len(
+            hits(u["clause"], grounded)))
+        if u["kind"] == "episode":
+            main, conn, sub = u["parts"]
+            if conn:
+                score += 1.2  # a mechanism is named in it
+            if u["role"] in ("lever", "problem"):
+                score += 1.0
+            # complementarity: a lever beside a problem (or
+            # the reverse) composes an intervention; a second
+            # same-role episode mostly repeats the first
+            if picked_roles and u["role"] not in picked_roles \
+                    and u["role"] != "plain":
+                score += 2.0
+            elif picked_roles and u["role"] in picked_roles:
+                score -= 0.8
+        else:
+            score += u["arrow_score"]
+            if picked_roles:
+                score -= 1.5  # episodes lead, arrows support
+        return score
+
     units = [u for u in units
-             if not hits(u[3], banned) and _sense_ok(u[3])
-             and _relevant(u)]
+             if not hits(u["clause"], banned)
+             and sense_ok(u) and relevant(u)]
     picked, covered = [], set()
-    while units and len(picked) < 3:
-        def gain(u):
-            return (3 * len([w for w in hits(u[3], domain)
-                             if w not in covered])
-                    + min(2, len(hits(u[3],
-                                      grounded_neighbours)))
-                    + 0.5 * u[0])
-        # the same episode arriving as memory and as case is one
-        # fact, not two moments: near-duplicate clauses never
-        # both pick
-        def _dup(u):
-            toks = set(_re_s.findall(r"[a-z]+", u[3].lower()))
+    while units and len(picked) < 2:
+        def dup(u):
+            toks = set(_re_s.findall(r"[a-z]+",
+                                     u["clause"].lower()))
             for p in picked:
-                ptoks = set(_re_s.findall(r"[a-z]+",
-                                          p[3].lower()))
+                ptoks = set(_re_s.findall(
+                    r"[a-z]+", p["clause"].lower()))
                 if toks and ptoks and len(toks & ptoks) / \
                         max(1, min(len(toks), len(ptoks))) > 0.7:
                     return True
             return False
-        units = [u for u in units if not _dup(u)]
+        units = [u for u in units if not dup(u)]
         if not units:
             break
-        units.sort(key=lambda u: -gain(u))
-        if picked and gain(units[0]) <= 0.5 * units[0][0] + 1:
-            break  # adds no new domain material
-        u = units.pop(0)
-        picked.append(u)
-        covered |= set(hits(u[3], domain))
-        if len(picked) >= 2 and len(covered) >= 2:
-            break
-    constraint = deep_mind.constraint_label(root)
-    phrase = deep_mind._domain_phrase(words, root)
+        roles = {p["role"] for p in picked}
+        if picked and any(p["kind"] == "episode"
+                          for p in picked):
+            # a supporting cause arrow must have BOTH ends
+            # inside the picked episode(s): supply-->village
+            # and season-->taste are anchored to the task by
+            # one end and noise at the other. Strong rels
+            # (requires/blocked-by/solves/prevents) may bring
+            # one new endpoint: that is their information.
+            _ep_text = " ".join(p["clause"] for p in picked
+                                if p["kind"] == "episode")
+            units = [u for u in units if u["kind"] != "arrow"
+                     or u["rel"] in ("requires", "blocked-by",
+                                     "solves", "prevents",
+                                     "intervention")
+                     or (hits(_ep_text, [u["a"]])
+                         and hits(_ep_text, [u["b"]]))]
+            if not units:
+                break
+        units.sort(key=lambda u: -unit_score(u, covered, roles))
+        best = units[0]
+        if picked and unit_score(best, covered, roles) <= 1.0:
+            break  # adds no lever, cause or domain material
+        picked.append(units.pop(0))
+        covered |= set(domain_hits(best["clause"]))
+
     who = deep_mind._beneficiary(words)
-    neighbours = []
-    for u in picked:
-        for w in hits(u[2], grounded_neighbours):
-            if w not in neighbours:
-                neighbours.append(w)
-    if len(picked) >= 2:
-        kinds = [u[1] for u in picked]
-        clauses = [u[3] for u in picked]
-        if kinds == ["episode", "episode"] or \
-                set(kinds) == {"episode"}:
-            text = (f"{clauses[0][:1].upper()+clauses[0][1:]}; "
-                    f"{clauses[1]}. "
-                    f"For {phrase}, the opening sits where those "
-                    f"two moments meet"
-                    + (f" -- around '{neighbours[0]}'"
-                       if neighbours else "")
-                    + f" -- inside '{constraint}', for {who}.")
-        elif kinds[0] == "arrow" and kinds[1] == "episode":
-            text = (f"{clauses[0][:1].upper()+clauses[0][1:]}, and lived "
-                    f"memory adds: {clauses[1]}. "
-                    f"On {phrase} that makes the arrow the lever "
-                    f"for {who}, inside '{constraint}'.")
-        elif kinds[0] == "episode" and kinds[1] == "arrow":
-            text = (f"{clauses[0][:1].upper()+clauses[0][1:]}. "
-                    f"{clauses[1][:1].upper()+clauses[1][1:]} -- so on "
-                    f"{phrase}, {who} gain when that link is "
-                    f"made visible inside '{constraint}'.")
+    obj = (root or {}).get("object") or ""
+    if obj not in domain:
+        # root object is often a verb-frame word ("coming",
+        # "learn"); the thing to move is a domain word the
+        # evidence actually names
+        _picked_text = " ".join(u["clause"] for u in picked)
+        obj = next((w for w in domain
+                    if w not in deep_mind.PEOPLE
+                    and hits(_picked_text, [w])),
+                   domain[0] if domain else "the task")
+    action = str((root or {}).get("action") or "change")
+    constraints = (root or {}).get("constraints") or []
+    stated = "" if (root or {}).get("constraints_inferred") \
+        or not constraints else str(constraints[0])
+    if stated and not _re_s.search(
+            r"budget|cost|money|effort|rent|capital|investment|"
+            r"deadline|tomorrow|tonight|today|week|month|hour|"
+            r"uncertain|unreliable|unpredictable|difficult|"
+            r"hard|expensive|rupees|\d", stated):
+        # "small"/"daily"/"without forgetting earlier" are
+        # framing, not walls; respecting them in words is
+        # template filler
+        stated = ""
+    kind = deep_mind.constraint_kind(stated) if stated else ""
+
+    def cap(s):
+        s = (s or "").strip()
+        return s[:1].upper() + s[1:] if s else s
+
+    def short(s, n=150):
+        return whole_clause((s or "").strip().rstrip("."), n)
+
+    def constraint_tail():
+        # only a STATED constraint is respected in words; the
+        # invented "low cost, reversible first step" default
+        # quoted inside every idea was the template tell
+        if not stated:
+            return ""
+        if kind == "time":
+            return (f" Fit the first version inside "
+                    f"'{stated}' rather than planning past it.")
+        if kind == "uncertainty":
+            return (f" Keep a fallback ready for '{stated}' "
+                    f"instead of betting everything on it "
+                    f"holding.")
+        if kind == "difficulty":
+            return (f" Break it into steps small enough "
+                    f"that '{stated}' stops being the wall.")
+        return (f" Respect '{stated}': reuse what is already "
+                f"there before spending on anything new.")
+
+    def goal_check():
+        if action in ("reduce", "stop", "prevent", "avoid",
+                      "cut", "fix", "protect", "save"):
+            return (f"Judge it by whether {obj} actually "
+                    f"falls, not by how busy it looks.")
+        if action in ("grow", "increase", "attract", "earn",
+                      "build", "get", "bring"):
+            return (f"Judge it by whether {obj} grows week "
+                    f"to week for {who}.")
+        if action in ("learn", "teach", "prepare", "revise",
+                      "improve"):
+            return (f"Judge it by whether {who} can do the "
+                    f"next {obj} step unaided.")
+        if action in ("keep", "maintain"):
+            return (f"Judge it on an ordinary day: {obj} "
+                    f"still holding is the result.")
+        return ""
+
+    lever = next((u for u in picked if u["kind"] == "episode"
+                  and u["role"] == "lever"), None)
+    problem = next((u for u in picked
+                    if u["kind"] == "episode"
+                    and u["role"] == "problem"), None)
+    episodes = [u for u in picked if u["kind"] == "episode"]
+    arrows = [u for u in picked if u["kind"] == "arrow"]
+    text = ""
+
+    _ACTORS = set(deep_mind.PEOPLE) | {
+        "teacher", "teachers", "nurse", "owner", "cook",
+        "cooks", "tailor", "tailors", "plumber", "plumbers",
+        "they", "he", "she", "we", "you", "driver", "drivers",
+        "seller", "sellers", "buyer", "buyers", "keeper",
+        "traveller", "travellers", "traveler", "travelers"}
+    def _actor_of(clause):
+        toks = _re_s.findall(r"[a-z']+", (clause or "").lower())
+        for t in toks[:5]:
+            if t in _ACTORS:
+                return t
+        return ""
+    if lever is not None:
+        main, conn, sub = lever["parts"]
+        blocker = ""
+        if problem is not None:
+            p_main, p_conn, p_sub = problem["parts"]
+            blocker = short(
+                p_sub if p_conn in ("because", "when",
+                                    "without") and p_sub
+                else p_main, 130)
+        actor = _actor_of(sub) if conn else _actor_of(main)
+        # Construction follows the evidence shape: who acts in
+        # the mechanism clause, whether a blocker memory
+        # exists, and what kind of change the task asks for.
+        # Each shape names a different move (repeat an actor's
+        # routine, design a condition, protect a mechanism,
+        # schedule an action), not one frame with nouns swapped.
+        if conn == "because" and sub:
+            if actor and blocker:
+                text = (f"Make the {actor} move the routine, "
+                        f"not the exception: {short(sub)}. "
+                        f"That is what keeps {short(main)} "
+                        f"happening, against {blocker}.")
+            elif actor:
+                text = (f"Repeat what the {actor} already "
+                        f"does, on purpose and every time: "
+                        f"{short(sub)}, so {short(main)} "
+                        f"keeps happening for {who}.")
+            elif blocker:
+                text = (f"Protect the mechanism, not the "
+                        f"surface: {short(sub)} is what makes "
+                        f"{short(main)} happen, and it is "
+                        f"exactly what {blocker} undermines.")
+            else:
+                text = (f"Scale the mechanism in that memory "
+                        f"-- {short(sub)} -- because that, "
+                        f"not effort in general, is what "
+                        f"produces {short(main)}.")
+        elif conn == "when" and sub:
+            if actor and blocker:
+                text = (f"{cap(short(sub))} -- make that the "
+                        f"deliberate routine. {cap(short(main))} "
+                        f"is what follows, and {blocker} is "
+                        f"what it has to beat.")
+            elif actor:
+                text = (f"Schedule the action in that memory "
+                        f"instead of leaving it to chance: "
+                        f"{short(sub)}. Done on purpose, it "
+                        f"is what makes {short(main)} happen.")
+            elif blocker:
+                _subj = next((t for t in _re_s.findall(
+                    r"[a-z']+", sub.lower())
+                    if t not in ("the", "a", "an", "each",
+                                 "every", "new", "small")),
+                    "")
+                if _subj in ("smell", "sound", "light",
+                             "sign", "bell", "notice"):
+                    text = (f"Use that signal deliberately "
+                            f"instead of by accident: "
+                            f"{short(sub)}. It is what brings "
+                            f"about {short(main)}, against "
+                            f"{blocker}.")
+                elif _subj in ("library", "shop", "school",
+                               "clinic", "hostel", "market",
+                               "office", "station", "room"):
+                    text = (f"Arrange the place so that "
+                            f"condition holds by default: "
+                            f"{short(sub)}. Then "
+                            f"{short(main)}; without it, "
+                            f"{blocker}.")
+                else:
+                    text = (f"Design for the condition in "
+                            f"that memory: {short(sub)}. "
+                            f"When it holds, {short(main)}; "
+                            f"the failure mode is {blocker}.")
+            else:
+                text = (f"Recreate that condition rather than "
+                        f"hoping for it: {short(sub)}, and "
+                        f"{short(main)} is the payoff to "
+                        f"watch for {who}.")
+        elif conn in ("so", "so that") and sub:
+            if blocker:
+                text = (f"Copy the action where it is "
+                        f"needed most: {cap(short(main))}, so "
+                        f"{short(sub)} -- aimed at {blocker}.")
+            else:
+                text = (f"Start from the action that already "
+                        f"paid off: {cap(short(main))}. The "
+                        f"payoff to protect is {short(sub)}.")
+        elif conn == "instead of" and sub:
+            text = (f"Choose the first side of that contrast "
+                    f"every time: {short(main)} instead of "
+                    f"{short(sub)}"
+                    + (f". That answers {blocker} directly."
+                       if blocker else "."))
+        elif conn in ("before", "after") and sub:
+            if blocker:
+                text = (f"Move earlier in that sequence: "
+                        f"{short(main)} {conn} {short(sub)}, "
+                        f"so {blocker} never gets its opening.")
+            else:
+                text = (f"Timing is the intervention there: "
+                        f"{short(main)} {conn} {short(sub)}. "
+                        f"Keep that order for {who} and "
+                        f"{obj} stops depending on luck.")
+        elif conn == "without" and sub:
+            text = (f"Supply the missing piece named there: "
+                    f"{cap(short(main))} without "
+                    f"{short(sub)} is the version that worked"
+                    + (f"; it answers {blocker}." if blocker
+                       else "."))
+        elif conn == "while" and sub:
+            text = (f"Run both halves together: "
+                    f"{short(main)} while {short(sub)}"
+                    + (f", instead of letting {blocker} set "
+                       f"the terms." if blocker else "."))
         else:
-            text = (f"{clauses[0][:1].upper()+clauses[0][1:]}; "
-                    f"{clauses[1]}. "
-                    f"Chained on {phrase}, those links give {who} "
-                    f"a path inside '{constraint}'.")
-        if len(picked) > 2:
-            text += f" Also held: {picked[2][3]}."
-    elif len(picked) == 1 or skeletons:
-        # a skeleton joins the headline only when its own
-        # substantive text (quoted domain lists stripped)
-        # shares >=2 non-generic domain words: skeletons[0]
-        # quoting a foreign memory appended village facts to a
-        # tea-shop idea that already had a relevant fact
-        def _skel_ok(sk):
-            sub = _re_s.sub(
-                r"'(?:[a-z][a-z\-]*)'"
-                r"(?:\s*,\s*'[a-z][a-z\-]*')*"
-                r"(?:\s+and\s+'[a-z][a-z\-]*')?", " ",
-                f"{sk.get('core_concept', '')}: "
-                f"{sk.get('mechanism', '')}")
-            return len(_domain_hits(sub)) >= 2 and \
-                _quoted_memory_ok(sub, domain)
-        best = next((sk for sk in skeletons or []
-                     if _skel_ok(sk)), None)
-        if len(picked) == 1 and best:
-            text = (f"{picked[0][3][:1].upper()+picked[0][3][1:]}. "
-                    f"{whole_clause(best['mechanism'], 220)}")
-        elif len(picked) == 1:
-            text = (f"{picked[0][3][:1].upper()+picked[0][3][1:]}"
-                    f" -- on {phrase}, inside '{constraint}', "
-                    f"for {who}.")
-        elif best:
-            text = (f"{whole_clause(best['core_concept'], 120)}: "
-                    f"{whole_clause(best['mechanism'], 220)}")
-            picked = []
+            clause = short(lever["clause"])
+            first = clause.lower().split(" ", 1)[0]
+            if first.endswith("ing"):
+                text = (f"Make that a habit with a trigger, "
+                        f"not a one-off effort: {clause}"
+                        + (f". It directly counters "
+                           f"{blocker}." if blocker else "."))
+            elif actor:
+                text = (f"Put the {actor} routine on the "
+                        f"calendar as it stands: {clause}"
+                        + (f", because the alternative in "
+                           f"memory is {blocker}." if blocker
+                           else "."))
+            elif blocker:
+                text = (f"Copy that arrangement wholesale: "
+                        f"{clause}. The other memory shows "
+                        f"what happens without it -- "
+                        f"{blocker}.")
+            else:
+                text = (f"Build around the arrangement that "
+                        f"already works: {clause}. Repeat it "
+                        f"for {who} and watch {obj}.")
+        second = next((u for u in episodes if u is not lever
+                       and u is not problem), None)
+        if second is not None:
+            s_main, s_conn, s_sub = second["parts"]
+            if s_conn == "when" and s_sub:
+                text += (f" It also worked when "
+                         f"{short(s_sub)}: {short(s_main)}.")
+            elif s_conn == "because" and s_sub:
+                if second["role"] == "problem":
+                    text += (f" The contrasting memory shows "
+                             f"the cost of not doing it: "
+                             f"{short(s_main)} because "
+                             f"{short(s_sub)}.")
+                elif _actor_of(s_sub):
+                    text += (f" A second memory points the "
+                             f"same way: {short(s_main)} "
+                             f"because {short(s_sub)}.")
+                else:
+                    text += (f" Memory corroborates it from "
+                             f"another angle -- "
+                             f"{short(s_main)}, because "
+                             f"{short(s_sub)}.")
+            elif s_conn and s_sub:
+                text += (f" Widen it with the second "
+                         f"memory: {short(s_main)} {s_conn} "
+                         f"{short(s_sub)}.")
+            else:
+                text += (f" Memory holds another version "
+                         f"of the move: "
+                         f"{short(second['clause'])}.")
+        if arrows:
+            a = arrows[0]
+            text += (f" The test is the link already in "
+                     f"memory: {_verbalise_arrow(a['a'], a['rel'], a['b'])}"
+                     f" -- if {a['b']} does not move, the "
+                     f"routine is theatre.")
+    elif problem is not None and len(episodes) >= 2:
+        causes = []
+        for u in episodes:
+            m_, c_, s_ = u["parts"]
+            causes.append(short(
+                s_ if c_ in ("because", "when", "without")
+                and s_ else m_, 120))
+        _strong = [w for w in domain
+                   if w not in _GENERIC_DOMAIN
+                   and w not in ("water", "food")]
+        _watch = " and ".join(_strong[:2]) or obj
+        text = (f"Both memories name causes, not symptoms: "
+                f"{causes[0]}; and {causes[1]}. Fix the "
+                f"earlier of those two first, then re-check "
+                f"{_watch} before adding anything new.")
+    elif problem is not None:
+        main, conn, sub = problem["parts"]
+        if conn == "because" and sub:
+            text = (f"Remove or soften the named cause -- "
+                    f"{short(sub)} -- before adding anything "
+                    f"new. {cap(short(main))} is the symptom "
+                    f"to watch, not the lever to pull.")
+        elif conn == "when" and sub:
+            text = (f"Change the condition, not the people: "
+                    f"it breaks when {short(sub)}, so "
+                    f"redesign that moment for {who} and "
+                    f"{short(main)} stops being the outcome.")
+        elif conn == "without" and sub:
+            text = (f"The missing piece is named outright: "
+                    f"{short(sub)}. Supply that first; "
+                    f"{short(main)} follows from its absence.")
         else:
-            return "", {"sources": [], "words": []}
-    else:
-        return "", {"sources": [], "words": []}
-    # budget by dropping whole trailing clauses, never by
-    # clipping mid-sentence into a dangling fragment
-    text = whole_clause(text, 360)
-    if len(hits(text, domain)) < 2 and len(domain) >= 2:
-        text = text.rstrip(".") + f" -- on {phrase}."
-    if text and not text.endswith((".", "?", "!")):
-        text += "."
-    prov_words = []
-    for w in domain + neighbours:
-        if w in hits(text, [w]) and w not in prov_words:
-            prov_words.append(w)
-    return text, {
-        "sources": [u[4] for u in picked],
-        "facts": [u[2] for u in picked],
-        "words": prov_words}
+            text = (f"Start from the failure itself: "
+                    f"{short(problem['clause'])}. Change one "
+                    f"thing {who} control in that sequence "
+                    f"and watch {obj}.")
+        if arrows:
+            a = arrows[0]
+            text += (f" Memory also links them: "
+                     f"{_verbalise_arrow(a['a'], a['rel'], a['b'])}.")
+    elif episodes:
+        u = episodes[0]
+        main, conn, sub = u["parts"]
+        if conn and sub:
+            text = (f"Act on the mechanism in that memory: "
+                    f"{short(main)} {conn} {short(sub)}. "
+                    f"Make that link deliberate for {who} "
+                    f"instead of leaving it to chance.")
+        else:
+            text = (f"Build the routine around what memory "
+                    f"actually holds: {short(u['clause'])}. "
+                    f"Repeat it for {who} and watch {obj}.")
+    elif arrows:
+        a = arrows[0]
+        rel, x, y = a["rel"], a["a"], a["b"]
+        if rel == "requires":
+            text = (f"Secure {x} first: {y} will not move "
+                    f"until that prerequisite is in place "
+                    f"for {who}, so sequence the work that "
+                    f"way round.")
+        elif rel == "blocked-by":
+            text = (f"Clear {y} out of the way of {x}. That "
+                    f"blockage, not effort, is the binding "
+                    f"constraint on {obj}.")
+        elif rel in ("solves", "intervention"):
+            text = (f"Put {x} to work on {y} deliberately, "
+                    f"in the smallest form {who} will "
+                    f"actually use, and keep only the "
+                    f"version where {y} visibly moves.")
+        elif rel == "prevents":
+            text = (f"Use {x} as the guard against {y}: "
+                    f"place it before the moment {y} "
+                    f"usually starts, not after.")
+        elif rel == "created-by":
+            text = (f"Go to the source: {y} makes {x}, so "
+                    f"changing {y} is where {who} gain "
+                    f"leverage over {obj}.")
+        elif action in ("reduce", "stop", "prevent",
+                        "avoid", "cut", "fix"):
+            text = (f"Cut {x} at the point where it feeds "
+                    f"{y}, then watch whether {y} actually "
+                    f"falls for {who}.")
+        else:
+            text = (f"Feed {x} deliberately if it truly "
+                    f"moves {y}: test it with {who} first "
+                    f"and keep only the version where {y} "
+                    f"grows.")
+        if len(arrows) > 1:
+            a2 = arrows[1]
+            text += (f" A second link bounds it: "
+                     f"{_verbalise_arrow(a2['a'], a2['rel'], a2['b'])}.")
+        check = goal_check()
+        if check:
+            text += " " + check
+    if text:
+        text += constraint_tail()
+        # evidence not already quoted rides after the
+        # intervention, whole clauses only; drop it rather
+        # than clip mid-sentence when the idea is long
+        quoted = text.lower()
+        for u in picked:
+            clause = short(u["clause"], 170)
+            _ctoks = [t for t in _re_s.findall(
+                r"[a-z]+", clause.lower()) if len(t) > 3]
+            _overlap = (sum(1 for t in _ctoks
+                            if t in quoted)
+                        / max(1, len(_ctoks)))
+            if _overlap < 0.55 \
+                    and len(text) + len(clause) < 430:
+                text += f" Evidence: {cap(clause)}."
+                quoted = text.lower()
+        if len(domain_hits(text)) < 2 and len(domain) >= 2:
+            text = text.rstrip(".") + \
+                f" -- that is the move on {domain[0]} and " \
+                f"{domain[1]}."
+        if not text.endswith((".", "?", "!")):
+            text += "."
+        prov_words = []
+        for w in domain + sorted(grounded):
+            if hits(text, [w]) and w not in prov_words:
+                prov_words.append(w)
+        return text, {
+            "sources": [u["source"] for u in picked],
+            "facts": [u["text"] for u in picked],
+            "words": prov_words}
+    # no actionable fact material: a clean skeleton mechanism
+    # may headline; meta narration about memory may not
+    for sk in skeletons or []:
+        mech = whole_clause(sk.get("mechanism", ""), 220)
+        core = whole_clause(sk.get("core_concept", ""), 120)
+        cand = f"{core}: {mech}" if core else mech
+        if mech and _skeleton_headline_ok(cand, domain):
+            return cand, {"sources": ["skeleton"],
+                          "facts": [cand],
+                          "words": domain_hits(cand)}
+    return "", {"sources": [], "facts": [], "words": []}
+
 
 def think_task_fast(mind, agent, task, gateway=None):
     # English gate BEFORE ingestion: no embeddings rebuild, no
