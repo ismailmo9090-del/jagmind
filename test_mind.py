@@ -2790,4 +2790,69 @@ for _task_a, _dom_a in (
         _ra["new_idea"]
     assert _ra["new_idea_provenance"]["words"], _ra
 print("whole-clause headlines OK")
+# --- slice A2: cross-task lived-leakage matrix ---
+_xm = Mind(Store(tempfile.mktemp(suffix=".db")))
+setattr(_xm, "offline", True)
+for _fact in (
+        "regular customers return to the tea shop every "
+        "morning because the owner remembers how each person "
+        "likes their tea and greets them by name",
+        "the tea shop sells more cups on rainy days because "
+        "travellers stop for warmth near the market road",
+        "students learn python faster when they run small "
+        "programs daily and read error messages carefully "
+        "instead of copying long tutorials",
+        "python practice with small programs helps students "
+        "remember syntax because errors teach faster than "
+        "reading notes",
+        "farmers in the village sell vegetables at the mandi "
+        "every morning because there is no cold storage near "
+        "their homes and prices fall by noon",
+        "a phone app can show mandi prices to village farmers "
+        "so they sell crops to a buyer who pays a fair price",
+        "viewers leave a video channel when lectures skip "
+        "steps because beginners cannot follow explanations "
+        "that jump ahead",
+        "a video channel grows when each lecture solves one "
+        "clear problem and viewers return for the next part",
+        "careful irrigation helps crops survive dry weeks "
+        "because roots receive water slowly instead of losing "
+        "it to runoff",
+        "farmers rotate crops each season because different "
+        "plants return nutrients to the soil and break pest "
+        "cycles"):
+    _xm.observe(_fact, source="test")
+_ANCHOR_A = {
+    "tea": {"tea", "cups"},
+    "python": {"python", "programs", "syntax"},
+    "village": {"village", "mandi", "middleman"},
+    "channel": {"channel", "lecture", "lectures", "viewers"},
+    "farming": {"irrigation", "soil", "runoff", "nutrients"}}
+for _name_a, _q_a in (
+        ("tea", "how can a tea shop keep regular customers "
+                "coming back every morning"),
+        ("python", "how can students learn python programming "
+                   "with daily practice"),
+        ("village", "how can village farmers get a fair price "
+                    "at the mandi"),
+        ("channel", "how can a video channel grow lectures "
+                    "for beginners"),
+        ("farming", "how can farmers protect crops during dry "
+                    "weeks with little water")):
+    _rx = think_task_fast(_xm, "test", _q_a)
+    assert _rx["status"] == "done" and _rx["new_idea"], \
+        (_name_a, _rx["status"], _rx.get("low_confidence_reason"))
+    _head_a = set(__import__("re").findall(
+        r"[a-z]+", (_rx["new_idea"] + " " + " ".join(
+            _rx["candidates"])).lower()))
+    for _other_a, _anchors_a in _ANCHOR_A.items():
+        if _other_a != _name_a:
+            assert not (_anchors_a & _head_a), \
+                (_name_a, _other_a, _anchors_a & _head_a,
+                 _rx["new_idea"], _rx["candidates"])
+    # foreign lived facts may light up only as activated
+    # memories carrying their why_lit
+    for _mem_a in _rx["inner_state"]["activated_memories"]:
+        assert _mem_a.get("why_lit"), _mem_a
+print("cross-task leakage matrix OK")
 print("ALL OK")

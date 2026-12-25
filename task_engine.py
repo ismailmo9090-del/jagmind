@@ -75,7 +75,24 @@ def build_evidence(store, task, words, root, associations, rels,
             except Exception:
                 pass
             overlap = word_set & set(f.get("words") or [])
-            task_overlap = set(words) & set(f.get("words") or [])
+            _fact_forms = set()
+            for _fw in f.get("words") or []:
+                _fact_forms |= {_fw, _fw + "s", _fw.rstrip("s")}
+            task_overlap = {
+                w for w in words
+                if {w, w + "s", w.rstrip("s")} & _fact_forms}
+            # Relevance gate: a lived/asker fact sharing no task
+            # word is foreign material for this task however
+            # well its goal/mechanism shape matches (village
+            # facts headed tea/channel answers on structure
+            # alone). Foreign lived facts may still light up in
+            # activated_memories with their why_lit; they never
+            # enter evidence cases, which headline candidates
+            # and the ask answer are built from. Cross-domain
+            # structure has its own labelled channel below
+            # (analogies, book facts).
+            if not task_overlap:
+                continue
             score += 0.15 * len(overlap)
             # A lived fact sharing several of the task's own
             # domain words IS evidence for this task, whatever
@@ -398,6 +415,15 @@ _REL_VERB = {
     "intervention": "{a} moves {b}",
 }
 
+# Bridge words that appear in every domain's episodes: sharing
+# one is contact, not relevance, so they never count toward a
+# headline unit's domain coverage ("morning" lit village facts
+# on a tea-shop task).
+_GENERIC_DOMAIN = {"morning", "evening", "day", "days", "time",
+                   "people", "person", "home", "work", "way",
+                   "thing", "place", "week", "weeks", "year",
+                   "life", "world", "part", "kind"}
+
 def _verbalise_arrow(a, rel, b):
     """An arrow in words derived from its own relation type, so
     different evidence reads differently, not one frame."""
@@ -425,7 +451,7 @@ def _synthesise_idea(words, root, memories, evidence,
         low = (text or "").lower()
         return [w for w in pool if _re_s.search(
             r"\b" + _re_s.escape(w) + r"s?\b", low)]
-    units = []  # (tier, kind, text, clause, source_label)
+    units = []  # (tier, kind, text, clause, source, min_domain)
     seen = set()
     for m in memories or []:
         gist = (m.get("gist") or "").strip()
@@ -438,7 +464,7 @@ def _synthesise_idea(words, root, memories, evidence,
         clause = whole_clause(gist, 220)
         if len(clause.split()) >= 3:
             units.append((3, "episode", gist, clause,
-                          f"lived:{m.get('source', 'episode')}"))
+                          f"lived:{m.get('source', 'episode')}", 2))
     for c in (evidence or {}).get("cases", []):
         txt = (c.get("text") or "").strip()
         if txt and txt not in seen:
@@ -466,7 +492,7 @@ def _synthesise_idea(words, root, memories, evidence,
                 kind = "episode"
             if len(clause.split()) >= 3:
                 units.append((tier, kind, txt, clause,
-                              str(c.get("source", "case"))))
+                              str(c.get("source", "case")), 2))
     for r in headline_rels or []:
         txt = f"{r['a']} --{r['rel']}--> {r['b']}"
         if txt in seen:
@@ -477,7 +503,7 @@ def _synthesise_idea(words, root, memories, evidence,
                 "book-relation": 1}.get(src, 2)
         units.append((tier, "arrow", txt,
                       _verbalise_arrow(r["a"], r["rel"], r["b"]),
-                      src))
+                      src, 1))
     for b in (evidence or {}).get("book_facts", []):
         txt = b.get("fact") or ""
         if not txt or txt in seen or not b.get("a"):
@@ -489,7 +515,7 @@ def _synthesise_idea(words, root, memories, evidence,
             tier = 2
         units.append((tier, "arrow", txt,
                       _verbalise_arrow(b["a"], b["rel"], b["b"]),
-                      str(b.get("source", "book"))))
+                      str(b.get("source", "book")), 1))
     # only units touching the task domain or a grounded neighbour
     banned = set(banned or ())
     # sense gate on synthesis units too: a memory mentioning a
@@ -507,23 +533,55 @@ def _synthesise_idea(words, root, memories, evidence,
         toks = set(_re_s.findall(r"[a-z]+", text.lower()))
         return not any(w not in words and w in _FLS
                        and _SMS(_FLS[w], _tf) for w in toks)
+    # Relevance gate: an episode/case unit headlines only when
+    # its own clause shares at least two task-domain words (or
+    # the root lever word). One generic bridge word ("morning"
+    # lit village facts on a tea task; grounded neighbours alone
+    # carried a tea-shop fact into a village idea) is contact,
+    # not relevance: that fact belongs in activated_memories
+    # with its why_lit, not in the headline. Pure arrows need
+    # one domain endpoint; their other end is the mechanism.
+    _lever = (root or {}).get("object")
+    def _domain_hits(text):
+        return [w for w in hits(text, domain)
+                if w not in _GENERIC_DOMAIN]
+    def _relevant(u):
+        dh = _domain_hits(u[3])
+        if len(dh) >= min(u[5], max(1, len(domain))):
+            return True
+        return bool(_lever and hits(u[3], [_lever]))
     units = [u for u in units
-             if not hits(u[2], banned) and _sense_ok(u[2])
-             and (hits(u[2], domain) or hits(u[2],
-                                              grounded_neighbours))]
+             if not hits(u[3], banned) and _sense_ok(u[3])
+             and _relevant(u)]
     picked, covered = [], set()
     while units and len(picked) < 3:
         def gain(u):
-            return (2 * len([w for w in hits(u[2], domain)
+            return (3 * len([w for w in hits(u[3], domain)
                              if w not in covered])
-                    + len(hits(u[2], grounded_neighbours))
-                    + u[0])
+                    + min(2, len(hits(u[3],
+                                      grounded_neighbours)))
+                    + 0.5 * u[0])
+        # the same episode arriving as memory and as case is one
+        # fact, not two moments: near-duplicate clauses never
+        # both pick
+        def _dup(u):
+            toks = set(_re_s.findall(r"[a-z]+", u[3].lower()))
+            for p in picked:
+                ptoks = set(_re_s.findall(r"[a-z]+",
+                                          p[3].lower()))
+                if toks and ptoks and len(toks & ptoks) / \
+                        max(1, min(len(toks), len(ptoks))) > 0.7:
+                    return True
+            return False
+        units = [u for u in units if not _dup(u)]
+        if not units:
+            break
         units.sort(key=lambda u: -gain(u))
-        if picked and gain(units[0]) <= units[0][0]:
+        if picked and gain(units[0]) <= 0.5 * units[0][0] + 1:
             break  # adds no new domain material
         u = units.pop(0)
         picked.append(u)
-        covered |= set(hits(u[2], domain))
+        covered |= set(hits(u[3], domain))
         if len(picked) >= 2 and len(covered) >= 2:
             break
     constraint = deep_mind.constraint_label(root)
@@ -563,15 +621,35 @@ def _synthesise_idea(words, root, memories, evidence,
                     f"a path inside '{constraint}'.")
         if len(picked) > 2:
             text += f" Also held: {picked[2][3]}."
-    elif len(picked) == 1 and skeletons:
-        best = skeletons[0]
-        text = (f"{picked[0][3][:1].upper()+picked[0][3][1:]}. "
-                f"{whole_clause(best['mechanism'], 220)}")
-    elif skeletons:
-        best = skeletons[0]
-        text = (f"{whole_clause(best['core_concept'], 120)}: "
-                f"{whole_clause(best['mechanism'], 220)}")
-        picked = []
+    elif len(picked) == 1 or skeletons:
+        # a skeleton joins the headline only when its own
+        # substantive text (quoted domain lists stripped)
+        # shares >=2 non-generic domain words: skeletons[0]
+        # quoting a foreign memory appended village facts to a
+        # tea-shop idea that already had a relevant fact
+        def _skel_ok(sk):
+            sub = _re_s.sub(
+                r"'(?:[a-z][a-z\-]*)'"
+                r"(?:\s*,\s*'[a-z][a-z\-]*')*"
+                r"(?:\s+and\s+'[a-z][a-z\-]*')?", " ",
+                f"{sk.get('core_concept', '')}: "
+                f"{sk.get('mechanism', '')}")
+            return len(_domain_hits(sub)) >= 2
+        best = next((sk for sk in skeletons or []
+                     if _skel_ok(sk)), None)
+        if len(picked) == 1 and best:
+            text = (f"{picked[0][3][:1].upper()+picked[0][3][1:]}. "
+                    f"{whole_clause(best['mechanism'], 220)}")
+        elif len(picked) == 1:
+            text = (f"{picked[0][3][:1].upper()+picked[0][3][1:]}"
+                    f" -- on {phrase}, inside '{constraint}', "
+                    f"for {who}.")
+        elif best:
+            text = (f"{whole_clause(best['core_concept'], 120)}: "
+                    f"{whole_clause(best['mechanism'], 220)}")
+            picked = []
+        else:
+            return "", {"sources": [], "words": []}
     else:
         return "", {"sources": [], "words": []}
     # budget by dropping whole trailing clauses, never by
@@ -1305,13 +1383,21 @@ def think_task_fast(mind, agent, task, gateway=None):
     # Definitional rows between focus words (cashier at market,
     # land used for farming) explain activation; headline rows
     # are the mechanism arrows an agent should build on.
+    # a headline arrow must touch the task's own domain words,
+    # not merely two associates: seed --cause--> village headed
+    # a farming answer because both ends had lit as neighbours
+    _domain_forms=set()
+    for _dw in deep_mind._domain_words(words,root,limit=8):
+        _domain_forms|={_dw,_dw+"s",_dw.rstrip("s")}
     headline_rels=[r for r in rels
                    if not (r.get("source")=="book"
                            and not r.get("corroborated"))
                    and deep_mind.is_structure_rel(r)
                    and not deep_mind.is_definitional_echo(
                        r, _focus)
-                   and r["a"] in _focus and r["b"] in _focus]
+                   and r["a"] in _focus and r["b"] in _focus
+                   and (r["a"] in _domain_forms
+                        or r["b"] in _domain_forms)]
     # Provenance may only name grounded task words and the
     # neighbours actually slated: unknown task tokens and
     # unslated associates in provenance taught feedback to
@@ -1444,13 +1530,16 @@ def think_task_fast(mind, agent, task, gateway=None):
     if loop and loop.get("status")=="low_confidence":
         status="low_confidence"
         low_reason="critic rejected all generated ideas"
-    # Headline candidates, ranked by this task: every candidate
-    # must name >=1 task content word AND >=1 grounded
-    # neighbour/edge; zero-overlap evidence stays in
-    # inner_state.evidence as raw material, never headlines.
-    # Analogies never headline. Skeletons headline only as
-    # their grounded core+mechanism, labelled by source in
-    # candidate_ranking, so a weak prior cannot pose as a fact.
+    # Headline candidates, ranked by this task: relevance is
+    # judged on the candidate's substantive text -- quoted
+    # domain-phrase lists ("beside 'tea', 'shop' and 'customer':
+    # memory: farmers in the village...") do not count, or a
+    # foreign memory headlines by naming the task around
+    # itself. Cases/skeletons need >=2 substantive domain
+    # words; a pure arrow needs one domain endpoint plus a
+    # grounded other end. Zero/foreign-overlap material stays
+    # in inner_state (evidence/activated_memories), never
+    # headlines. Analogies never headline.
     if status=="done":
         import re as _re_c
         _content=deep_mind._domain_words(words,root,limit=8)
@@ -1458,13 +1547,26 @@ def think_task_fast(mind, agent, task, gateway=None):
             low=(text or "").lower()
             return [w for w in pool if _re_c.search(
                 r"\b"+_re_c.escape(w)+r"s?\b",low)]
+        def _substantive(text):
+            # drop quoted word lists: 'x', 'y' and 'z'
+            return _re_c.sub(
+                r"'(?:[a-z][a-z\-]*)'(?:\s*,\s*'[a-z][a-z\-]*')*"
+                r"(?:\s+and\s+'[a-z][a-z\-]*')?", " ", text or "")
         _pool=[]
         for c in evidence["cases"]:
             _txt=c["text"]
-            _th=_hits(_txt,_content)
-            _gh=_hits(_txt,_grounded_neighbours)
-            if _th and (_gh or c.get("relation")):
-                _pool.append((_txt,2*len(_th)+len(_gh)
+            _rel=c.get("relation") or ""
+            _m=_re_c.match(r"(.+?) --(.+?)--> (.+)",_rel)
+            if _m and "(from:" in _txt:
+                _ep=_txt.split("(from:",1)[1].strip()
+                _ep=_ep[:-1] if _ep.endswith(")") else _ep
+                _txt=(_verbalise_arrow(_m.group(1),_m.group(2),
+                                       _m.group(3))
+                      +": "+whole_clause(_ep,200))
+            _th=_hits(_substantive(_txt),_content)
+            _gh=_hits(_substantive(_txt),_grounded_neighbours)
+            if len([w for w in _th if w not in _GENERIC_DOMAIN])>=2 and (_gh or c.get("relation")):
+                _pool.append((_txt,3*len(_th)+min(2,len(_gh))
                               +c.get("structure_match",0),
                               "case",_th,_gh))
         for b in evidence["book_facts"]:
@@ -1474,7 +1576,7 @@ def think_task_fast(mind, agent, task, gateway=None):
             _grounded_edge=(b["source"]!="book-relation"
                             or b.get("corroborated"))
             if _th and (_gh or _grounded_edge):
-                _pool.append((_txt,2*len(_th)+len(_gh)
+                _pool.append((_txt,3*len(_th)+min(2,len(_gh))
                               +(1.0 if _grounded_edge else 0),
                               b["source"],_th,_gh))
         _src_rank={"failure-memory":3,"relation":3,"memory":2.5,
@@ -1486,14 +1588,14 @@ def think_task_fast(mind, agent, task, gateway=None):
             # domain words out of the relax mechanism and
             # dropped the best-grounded skeleton entirely
             _txt=f"{_sk['core_concept']}: {_sk['mechanism']}"
-            _th=_hits(_txt,_content)
-            _gh=_hits(_txt,_grounded_neighbours)
+            _th=_hits(_substantive(_txt),_content)
+            _gh=_hits(_substantive(_txt),_grounded_neighbours)
             _src=str(_sk.get("structure_source") or "")
             _tier=max((_src_rank.get(p,0.5)
                        for p in _src.split("+")),default=0.5)
-            if _th and (_gh or _tier>=2):
-                _pool.append((_txt,2*len(_th)+len(_gh)+2*_tier
-                              +_sk.get("score",0),
+            if len([w for w in _th if w not in _GENERIC_DOMAIN])>=2 and (_gh or _tier>=2):
+                _pool.append((_txt,3*len(_th)+min(2,len(_gh))
+                              +2*_tier+_sk.get("score",0),
                               f"skeleton:{_sk['method']}:{_src}",
                               _th,_gh))
         _pool.sort(key=lambda x:-x[1])
