@@ -560,8 +560,13 @@ class Store:
         return cur.lastrowid
 
     def recent_thoughts(self, limit=15):
+        # Whitelisted columns only: /status is public, and a
+        # future thoughts column must not leak by SELECT *.
+        # Thought text/chain is the mind's own output; raw
+        # episode/memory text never rides along here.
         rows = self.db.execute(
-            "SELECT * FROM thoughts ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+            "SELECT id, ts, kind, text, score, chain FROM thoughts "
+            "ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         out = []
         for r in rows:
             d = dict(r)

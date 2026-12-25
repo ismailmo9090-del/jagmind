@@ -1294,6 +1294,25 @@ class Mind:
     def sense_once(self):
         from senses import run_sense
         r=run_sense(self,self._sense_idx); self._sense_idx+=1; return r
+    def _public_workspace(self):
+        """Workspace view safe for public /status: winner/slots
+        and non-memory contributions, but the memory contribution
+        is reduced to a count. It used to embed recent episode
+        texts and full episode rows (person/source/text) in the
+        public payload -- raw memory leaking past the owner gate
+        that /episodes enforces."""
+        ws=self.workspace.broadcast()
+        if not ws: return ws
+        contrib={}
+        for name,content in (ws.get("contributions") or {}).items():
+            if name=="memory" and isinstance(content,dict):
+                contrib[name]={
+                    "episodes":len(content.get("episodes_full")
+                                   or content.get("episodes")
+                                   or [])}
+            else:
+                contrib[name]=content
+        return {**ws,"contributions":contrib}
     def status(self):
         from config import BUILD as _BUILD
         return {"name":APP_NAME,"build":_BUILD,"character":self.character,
@@ -1303,7 +1322,7 @@ class Mind:
                 "homeostasis":self.homeo.state(),
                 "surprise":self.last_surprise,
                 "surprise_level":round(self.surprise_level,3),
-                "workspace":self.workspace.broadcast(),
+                "workspace":self._public_workspace(),
                 "recent_thoughts":self.store.recent_thoughts(10),
                 "predictor":self.predictor.stats(),
                 "method_stats":self.method_stats(),
