@@ -685,8 +685,7 @@ async function giveTask(){
    d=await (await ofetch(d.poll)).json();
   }
   if(d.status==='thinking'){
-   showTaskResult('dashboard',task,
-    'still thinking — watch the wave; the direction lands here when it is done','');
+   showTaskResult('dashboard',task,'thinking…','');
    return;
   }
   const inner=d.inner_state||{};
