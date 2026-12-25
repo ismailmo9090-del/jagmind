@@ -34,6 +34,28 @@ API docs: http://127.0.0.1:8765/docs
 | `POST /sense` | Look at the world right now (news, wiki, weather, sport, tech, cinema, science) |
 | `POST /dream` | Consolidate memories |
 | `GET /status` | Mood, character, graph size, recent thoughts |
+| `GET /think` / `GET /sentence-chain` | A wandering thought / its word chain |
+| `GET /feelings` / `GET /processes` | Feeling state / parallel stream beats |
+| `GET /graph` / `GET /graph/full` | Word graph window / every word + link (3D dashboard) |
+| `GET /activation` | Last task's activated words (task/idea text redacted keyless) |
+| `GET /agent/task?agent=&task=&wait=20` | Give the mind a task; `wait` returns the finished result inline |
+| `POST /agent/ask` / `POST /agent/task` | Ask a question / give a task (English only; translate in/out) |
+
+### Owner gate contract
+
+When `OWNER_KEY` is set, ONLY memory-bearing routes require it
+(`x-owner-key` header or `?key=`): `/episodes`, `/recall`,
+`/tasks`, `/life-story`, `/agent/log`, `/agent/log-page`,
+`/inner-speech`, `/agent/result`, `/word/{name}`. They quote
+lived episodes and agent exchanges verbatim. Everything else —
+`/status`, `/own-thought`, `/imagine`, `/think`,
+`/sentence-chain`, `/feelings`, `/graph`, `/graph/full`,
+`/processes`, `/activation` — stays public keyless even with
+`OWNER_KEY` set (`/activation` redacts task/idea text keyless;
+activated words are vocabulary, not memory). The dashboard gets
+task results inline via `/agent/task?wait=20`; it must not poll
+gated `/agent/result` keyless. With no `OWNER_KEY` set, memory
+routes stay open (local/dev).
 
 ## Architecture (rework/integrated-mind)
 

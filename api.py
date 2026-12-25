@@ -47,11 +47,19 @@ app.add_middleware(GZipMiddleware, minimum_size=1024)
 # owner sets JAGMIND_REQUIRE_KEY=1, but a presented wrong key is
 # always rejected, and owner-gated memory routes enforce
 # OWNER_KEY (constant-time, header or legacy ?key=) whenever set.
-# Memory-bearing routes are ALL owner-gated, not just /episodes:
-# /recall, /tasks and /agent/log quote lived episodes and agent
-# exchanges verbatim, and /agent/result job ids are sequential,
-# so any of them left open leaks the mind's memory to anyone who
-# knows the URL even after the owner sets OWNER_KEY.
+# Gate contract (Mission V2): ONLY memory-bearing routes are
+# owner-gated when OWNER_KEY is set -- /episodes, /recall,
+# /tasks, /life-story, /agent/log, /agent/log-page,
+# /inner-speech, /agent/result, /word/{name}. They quote lived
+# episodes / agent exchanges verbatim (and /agent/result job ids
+# are sequential), so left open they leak memory to anyone who
+# knows the URL. Everything else stays public keyless even with
+# OWNER_KEY set: /status, /own-thought, /imagine, /think,
+# /sentence-chain, /sentence-dive, /feelings, /graph,
+# /graph/full, /processes, /attachment and /activation (task and
+# idea text redacted keyless; activated words are vocabulary).
+# /agent/task?wait=N returns the finished result inline, so the
+# dashboard never needs to poll gated /agent/result keyless.
 def _owner_ok(request, key=""):
     # gate semantics: no OWNER_KEY configured -> route stays open
     owner = os.environ.get("OWNER_KEY", "")
@@ -174,28 +182,23 @@ def observe(body: ObserveIn):
 
 @app.get("/think")
 def think(request: Request, seed: str = "", steps: int = 5, key: str = ""):
-    _gate(request, key)
     return mind.wander(seed=seed or None, steps=steps)
 
 @app.get("/own-thought")
 def own_thought(request: Request, key: str = ""):
-    _gate(request, key)
     return mind.own_thought()
 
 @app.get("/sentence-dive")
 def sentence_dive(request: Request, key: str = ""):
-    _gate(request, key)
     return mind.sentence_dive_step()
 
 @app.get("/sentence-chain")
 def sentence_chain(request: Request, key: str = ""):
-    _gate(request, key)
     t = mind.own_thought()
     return {"chain": t["chain"], "thought": t["thought"]}
 
 @app.get("/imagine")
 def imagine(request: Request, seed: str = "", key: str = ""):
-    _gate(request, key)
     return mind.imagine()
 
 @app.post("/character")
@@ -226,13 +229,11 @@ def dream():
 
 @app.get("/feelings")
 def feelings(request: Request, key: str = ""):
-    _gate(request, key)
     return {**mind.feelings.state(), "expression": mind.feelings.express()}
 
 _status_cache = {"ts": 0, "data": None}
 @app.get("/status")
 def status(request: Request, key: str = ""):
-    _gate(request, key)
     now = time.time()
     if _status_cache["data"] and now - _status_cache["ts"] < 5:
         return _status_cache["data"]
@@ -249,7 +250,6 @@ def life_story(request: Request, key: str = ""):
 
 @app.get("/attachment")
 def attachment(request: Request, person: str = "", key: str = ""):
-    _gate(request, key)
     return {"person": person,
             "homeostasis": mind.homeo.state(),
             "note": "connection deficit steers social reflection"}
@@ -279,18 +279,15 @@ def tasks(request: Request, key: str = ""):
 
 @app.get("/processes")
 def processes_route(request: Request, key: str = ""):
-    _gate(request, key)
     from parallel import processes
     return {"processes": processes()}
 
 @app.get("/graph")
 def graph(request: Request, limit: int = 220, key: str = ""):
-    _gate(request, key)
     return store.graph(limit=min(limit, 3000))
 
 @app.get("/graph/full")
 def graph_full(request: Request, key: str = ""):
-    _gate(request, key)
     return store.graph_full()
 
 # Last task activation, for the dashboard wave: when any agent
@@ -317,8 +314,12 @@ def _record_activation(agent, task, result):
 
 @app.get("/activation")
 def activation(request: Request, key: str = ""):
-    _gate(request, key)
-    return _activation
+    # Public for the dashboard wave, but task/idea text is memory:
+    # keyless callers get seq/ts/agent + activated vocabulary only.
+    # The owner (presented key) still sees the full record.
+    if _owner_presented(request, key):
+        return _activation
+    return {**_activation, "task": "", "idea": ""}
 
 @app.get("/word/{name}")
 def word(request: Request, name: str, key: str = ""):
@@ -442,7 +443,8 @@ def agent_log(request: Request, limit: int = 100, key: str = ""):
     return {"entries": gateway.entries(max(1, min(limit, 200)))}
 
 @app.get("/agent/log-page", response_class=HTMLResponse)
-def agent_log_page():
+def agent_log_page(request: Request, key: str = ""):
+    _gate(request, key)
     return log_page(APP_NAME)
 
 _jobs = {}; _job_seq = [0]
