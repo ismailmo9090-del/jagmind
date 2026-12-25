@@ -2667,6 +2667,76 @@ for _i in range(60):
     assert not ({"ledesma", "cogolla", "rioja"}
                 & set(_th.get("chain") or [])), _th
 print("name-junk + question-echo demotion OK")
+# Deeper name/rare demotion + field-coherence gate (live junk:
+# Levant/company/chartered, allan->shaw->copse, haywood,
+# turkey/company/education). Corpus mind + seeded headline
+# names, 200 ticks: zero audit-list words in any chain or text,
+# coherence>=0.5 on >=95%, duplicate rate <0.01, forms present.
+# A socially lived person (Asha) stays exempt.
+from meaning import capitalised_evidence as _capev
+from meaning import name_morphology as _namemorph
+_cap, _low = _capev("Allan visited Shaw village. farmers save water")
+assert _cap.get("allan") and _cap.get("shaw") and not _low.get("allan")
+assert _namemorph("haywood") and not _namemorph("farmers")
+assert not _egate({"text": "Turkey then company then education.",
+                   "chain": ["turkey", "company", "education"],
+                   "connection": ["turkey", "education"],
+                   "evidence": "[lived episode] turkey education",
+                   "coherence": 0.9,
+                   "field_coherence": 0.0})["ok"]
+import corpus as _corpus
+_cm = Mind(Store(tempfile.mktemp(suffix=".db")))
+setattr(_cm, "offline", True)
+_corpus.ingest(_cm.store)
+for _s in ("rain helps crops grow because water reaches fields",
+           "students learn by asking questions like curious children",
+           "trust grows when people keep promises so friends feel safe",
+           "sleep helps memory consolidate because rest repairs the mind",
+           "markets move when supply changes but demand stays steady",
+           "music calms people after work like rest for the body",
+           "friends talk and care for people instead of staying alone",
+           "curiosity makes questions grow therefore learning deepens",
+           "customers like warm tea in a small shop near home",
+           "farmers save water because careful irrigation helps crops"):
+    _cm.observe(_s, source="bench",
+                person="Asha" if _s.startswith("friends") else None)
+for _s in ("Allan visited Shaw village near the copse and met "
+           "local farmers",
+           "Haywood opened a chartered company office for Levant trade",
+           "Turkey company education talks opened in the city school",
+           "Ledesma visited Cogolla village community in Rioja and "
+           "met local farmers"):
+    _cm.observe(_s, source="news")
+_gen_i = _cm.generator
+_audit = {"levant", "allan", "shaw", "copse", "haywood",
+          "chartered", "ledesma", "cogolla", "rioja"}
+assert all(_gen_i._is_name_word(_w) for _w in _audit), \
+    [_w for _w in _audit if not _gen_i._is_name_word(_w)]
+assert not _gen_i._is_name_word("asha")  # socially lived exempt
+assert _gen_i.field_coherence(
+    ["turkey", "company", "education", "talks", "city"]) < 0.5
+assert _gen_i.field_coherence(["farmers", "water", "irrigation"]) >= 0.5
+assert _gen_i.field_coherence(["trust", "people", "care"]) >= 0.5
+import difflib as _difflib
+_chains, _texts, _forms, _cohs = [], [], {}, []
+for _i in range(200):
+    _th = _cm.tick()["thought"] or {}
+    _chains.append(_th.get("chain") or [])
+    _texts.append(_th.get("text") or "")
+    _forms[_th.get("form")] = _forms.get(_th.get("form"), 0) + 1
+    _cohs.append(_th.get("coherence") or 0)
+    assert not (_audit & set(_th.get("chain") or [])), _th
+    assert not (_audit & set(_re_gap.findall(
+        r"[a-z]+", (_th.get("text") or "").lower()))), _th
+    assert not {"turkey", "company", "education"} <= set(
+        _th.get("chain") or []), _th
+assert sum(_c >= 0.5 for _c in _cohs) / len(_cohs) >= 0.95, _cohs
+_dups = sum(1 for _i, _t in enumerate(_texts) if any(
+    _difflib.SequenceMatcher(None, _t.lower(), _u.lower()).ratio()
+    >= 0.85 for _u in _texts[max(0, _i - 40):_i]))
+assert _dups / len(_texts) < 0.01, (_dups, _forms)
+assert len([_f for _f in _forms if _f]) >= 4, _forms
+print("corpus name-junk 200 ticks OK", _forms, "dups", _dups)
 # NO TEMPLATES (owner hard rule): wording is composed from the
 # evidence/state of the moment. Function-word skeleton (content
 # blanked) must spread: different evidence -> different

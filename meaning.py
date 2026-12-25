@@ -916,6 +916,52 @@ def proper_nouns(text):
     cap, lower = proper_evidence(text)
     return {w for w in cap if not lower.get(w)}
 
+def capitalised_evidence(text):
+    """(capitalised, lowercase) counts including sentence-initial
+    capitals. proper_evidence ignores initials because they prove
+    nothing alone -- but a headline name evades demotion exactly
+    there ("Allan visited Shaw...", "Haywood opened..."), while a
+    common noun the mind actually lives with also turns up
+    lowercase somewhere. Callers combine this with lived support
+    and commonness: capitalised-only + barely lived + not a common
+    hub is name evidence; one lowercase mention rehabilitates.
+    Title-Case text capitalises everything and proves nothing."""
+    cap, lower = Counter(), Counter()
+    sentences = re.split(r"[.!?;\n]+|\s->\s", text or "")
+    all_toks = [t for s in sentences
+                for t in re.findall(r"[A-Za-z][A-Za-z'-]*", s)]
+    title_case = (len(all_toks) > 4 and
+                  sum(t[0].isupper() for t in all_toks)
+                  / len(all_toks) >= 0.5)
+    for s in sentences:
+        for t in re.findall(r"[A-Za-z][A-Za-z'-]*", s):
+            w = t.lower()
+            if len(w) < 3 or w in FIELD_LEXICON or is_meta(w):
+                continue
+            camel = any(c.isupper() for c in t[1:])
+            if camel or (t[0].isupper() and not t.isupper()
+                         and not title_case):
+                cap[w] += 1
+            elif t.islower():
+                lower[w] += 1
+    return cap, lower
+
+# Place/surname morphology: -wood/-shire/-burgh/-ville/-thorpe
+# endings name a place or a family far more often than a concept
+# (haywood, wiltshire, oldham is -ham). Morphology alone never
+# demotes -- callers require low lived support and rarity too,
+# so a lived/common word wearing the ending stays a concept.
+_NAME_SUFFIXES = ("ingham", "ington", "chester", "caster",
+                  "minster", "borough", "thorpe", "shire",
+                  "burgh", "ville", "wood", "worth", "ford",
+                  "ley", "ham")
+def name_morphology(word):
+    w = str(word or "").lower()
+    if w in FIELD_LEXICON or w in SEED_WORDS:
+        return False
+    return any(w.endswith(suf) and len(w) - len(suf) >= 3
+               for suf in _NAME_SUFFIXES)
+
 # How much mechanism a relation type actually specifies, best
 # first: a cause/block/requirement transfers; a category label
 # (isa) barely does. Canonical here so the store's fetch ranking
