@@ -198,8 +198,8 @@ class Mind:
         return 0.0
     def _text_repeat(self,text):
         """Near-duplicate wording vs the last 120 thoughts:
-        token jaccard>=0.62, or jaccard>=0.2 with difflib
-        ratio>=0.78 (stricter and wider than the 0.85/40 bench
+        token jaccard>=0.58, or jaccard>=0.2 with difflib
+        ratio>=0.75 (stricter and wider than the 0.85/40 bench
         line, so duplicate emits are structurally suppressed,
         not luck-dependent)."""
         import difflib
@@ -210,15 +210,40 @@ class Mind:
         for m in self._recent_meta[-120:]:
             if not m["tokens"]: continue
             jac=len(tokens&m["tokens"])/len(tokens|m["tokens"])
-            if jac>=0.62: return jac
+            if jac>=0.58: return jac
             if jac>=0.2:
                 mnorm=m.get("norm") or _norm_of(m["text"])
                 _sm=difflib.SequenceMatcher(None,norm,mnorm)
-                if _sm.quick_ratio()>=0.78 and _sm.ratio()>=0.78:
+                if _sm.quick_ratio()>=0.75 and _sm.ratio()>=0.75:
                     return _sm.ratio()
         return 0.0
+    def _recent_form_counts(self,n=30):
+        forms=[x.get("form") for x in self.metrics[-n:]
+               if x.get("form")]
+        return forms,{f:forms.count(f) for f in set(forms)}
+    def _fallback_form(self,cand,thought):
+        """Question cap for fallback thoughts: when questions
+        already fill recent ticks, a grounded-but-repeated
+        thought is re-angled as the most absent honest form
+        (plan/warning/analogy, cause only on episode/directed
+        evidence) instead of yet another question. Structural-
+        prior evidence may only headline a question, so it
+        keeps the question form."""
+        forms,counts=self._recent_form_counts(20)
+        share=counts.get("question",0)/max(1,len(forms))
+        if share<0.45 and forms[-3:]!=["question"]*3:
+            return "question"
+        ev=str((thought or {}).get("evidence") or "").lower()
+        if "structural prior" in ev or "ungrounded" in ev:
+            return "question"
+        _,counts30=self._recent_form_counts(30)
+        options=["plan","warning","analogy"]
+        if (cand or {}).get("episode") or \
+                (thought or {}).get("directed_edges"):
+            options.append("cause")
+        return min(options,key=lambda f:counts30.get(f,0))
     def _question_from_evidence(self,cand,thought,silent=False,
-                                avoid=()):
+                                avoid=(),form="question"):
         """A grounded-but-repeated (or ungrounded) thought becomes
         a question composed from the actual gap: what material
         sits near the chain (episode words vs neighbours, their
@@ -261,6 +286,7 @@ class Mind:
         y=material[1] if len(material)>1 else x
         fx=(self.store.node(x) or {}).get("field","general")
         fa=(self.store.node(a) or {}).get("field","general")
+        fb=(self.store.node(b) or {}).get("field","general")
         # opening constructions from where the fresh material
         # came from; chosen jointly with the question by
         # similarity/skeleton fatigue below
@@ -328,6 +354,64 @@ class Mind:
             options.append(("boundary",
                 f"what changes when {a} leaves {fa} for "
                 f"{fx} on the way to {b}"))
+        if form!="question":
+            # Same gap material, honest non-question angle:
+            # constructions tied to what is actually missing
+            # (untested neighbour x, field crossing, episode),
+            # chosen by the same repeat/skeleton fatigue score.
+            if form=="plan":
+                options=[("test-first",
+                    f"test {x} first, in the smallest way that "
+                    f"could fail, before trusting {mid} to "
+                    f"carry {a} toward {b}"),
+                    ("stage-stop",
+                    f"stage it as {' then '.join(chain)}, and "
+                    f"stop at {x} if {b} does not move"),
+                    ("one-change",
+                    f"put {x} beside {a} once, watch whether "
+                    f"{b} answers, and only then widen the claim")]
+                if ep_material:
+                    options.append(("replay",
+                        f"replay that episode with {x} changed "
+                        f"and nothing else, so {b} has to show "
+                        f"whether it follows"))
+            elif form=="warning":
+                options=[("unproven-bridge",
+                    f"leaning on {b} before {x} is tested risks "
+                    f"mistaking {mid} for a bridge it may not be"),
+                    ("cost",
+                    f"pushing {a} toward {b} through {x} could "
+                    f"cost more than the link is worth if {mid} "
+                    f"is only co-occurrence"),
+                    ("deliberate-check",
+                    f"treat {mid} as unproven until {x} survives "
+                    f"a deliberate check beside {a}")]
+                if fx!=fa:
+                    options.append(("boundary",
+                        f"the crossing from {fa} into {fx} at "
+                        f"{x} is where this claim is likeliest "
+                        f"to break"))
+            elif form=="cause":
+                options=[("lever",
+                    f"{x} beside {a} is what lets {mid} carry "
+                    f"the effect toward {b}, not {a} alone"),
+                    ("episode-cause",
+                    f"that episode holds {a} and {b} together "
+                    f"through {x}, so {b} still arrives with "
+                    f"{x} beside it in my mind")]
+            else:  # analogy
+                options=[("borrow-move",
+                    f"borrowing how {a} reaches {x} could move "
+                    f"{b} the same way, if {mid} plays the "
+                    f"same part"),
+                    ("turn-again",
+                    f"the move from {a} to {mid}, turned once "
+                    f"more through {x}, may reach {b}")]
+                if fa!=fb:
+                    options.append(("field-join",
+                        f"{a} lives in {fa}, {b} in {fb}, and "
+                        f"{mid} joins them the way {x} joins "
+                        f"{a} in memory"))
         def score(item):
             # Construction choice by token overlap with recent
             # headlines + angle fatigue + skeleton repeats. The
@@ -338,7 +422,7 @@ class Mind:
             # _text_repeat guard still exact-checks the chosen
             # wording before it can emit.
             name,q,opening=item
-            full=opening+". "+q+"?"
+            full=opening+". "+q+("?" if form=="question" else ".")
             qtoks=set(_norm_of(full).split())
             sim=0.0
             for m in self._recent_meta[-120:]:
@@ -357,7 +441,8 @@ class Mind:
         name,q,opening=min(combos,key=score)
         self._recent_angles=(self._recent_angles+[name])[-60:]
         return (opening[0].upper()+opening[1:]+". "
-                +q[0].upper()+q[1:]+"?")
+                +q[0].upper()+q[1:]
+                +("?" if form=="question" else "."))
     # ---- method-level metacognition ----
     def method_stats(self):
         out={}
@@ -696,17 +781,18 @@ class Mind:
                 if self.method_stats().get(_m,{}).get("tried",0)<5:
                     bias[_m]=bias.get(_m,0)+.05
             # GENERATE (DMN) from the enriched broadcast
-            raw=self.generator.candidates(seeds or ["curiosity"],goal_words,n=14,
+            _recent_forms=[x.get("form") for x in self.metrics[-30:]]
+            raw=self.generator.candidates(seeds or ["curiosity"],goal_words,n=20,
                 broadcast=broadcast,activity=activity,need=need,
                 method_bias=bias,anchored=bool(seed_words),
-                anchor_words=list(seed_words))
+                anchor_words=list(seed_words),
+                recent_forms=_recent_forms)
             phases.append("GENERATE"); wallas.append("incubation")
             # EVALUATE (ECN): semantic repeat + form fatigue in
             # scoring, then THE emit gate + recent-thought memory
             # suppression walk candidates best-first. Nothing
             # passing -> generate a second wave from fresh
             # material before ever repeating or going silent.
-            _recent_forms=[x.get("form") for x in self.metrics[-30:]]
             def _evaluate(raw_list):
                 out=[self.generator.evaluate(
                         c,list(goal_words)+seeds,
@@ -729,6 +815,7 @@ class Mind:
                            for c in contra)
             def _try(cand_list):
                 dup=None
+                fresh=[]
                 for cand in cand_list:
                     if cand.get("coherence",0)<0.5:
                         continue
@@ -746,8 +833,25 @@ class Mind:
                             return cand,t,dup
                         if dup is None: dup=(cand,t)
                         continue
-                    return cand,t,dup
-                return None,None,dup
+                    fresh.append((cand,t))
+                if not fresh:
+                    return None,None,dup
+                # Question cap when other forms are available:
+                # if questions already fill recent ticks, the
+                # best fresh non-question wins over a higher-
+                # scored question; a near-tie also yields.
+                _forms20,_counts20=self._recent_form_counts(20)
+                _qshare=_counts20.get("question",0) \
+                    /max(1,len(_forms20))
+                _nonq=[ct for ct in fresh
+                       if ct[1].get("form")!="question"]
+                if _nonq and fresh[0][1].get("form")=="question" \
+                        and (_qshare>=0.45
+                             or _forms20[-3:]==["question"]*3
+                             or fresh[0][0].get("score",0)
+                             -_nonq[0][0].get("score",0)<=0.15):
+                    return _nonq[0][0],_nonq[0][1],dup
+                return fresh[0][0],fresh[0][1],dup
             best,thought,dup_best=_try(cands)
             if thought is None:
                 # second wave: fresh seeds (rotated graph material
@@ -772,10 +876,11 @@ class Mind:
                     seeds2=seeds2[:6] or seeds
                 try:
                     raw2=self.generator.candidates(
-                        seeds2,goal_words,n=10,broadcast=broadcast,
+                        seeds2,goal_words,n=16,broadcast=broadcast,
                         activity=activity,need=need,method_bias=bias,
                         anchored=bool(seed_words),
-                        anchor_words=list(seed_words),light=True)
+                        anchor_words=list(seed_words),light=True,
+                        recent_forms=_recent_forms)
                     cands2=_evaluate(raw2)
                 except Exception:
                     cands2=[]
@@ -786,13 +891,17 @@ class Mind:
                 elif dup_best is None:
                     dup_best=dup2
             if thought is None and dup_best is not None:
-                # grounded but said before: ask it as a new
-                # question from different evidence/angle instead
-                # of repeating the headline or going silent
+                # grounded but said before: re-angle it from
+                # different evidence/material instead of
+                # repeating the headline or going silent; the
+                # angle is a question only while questions are
+                # not already dominating recent ticks
                 best,_t=dup_best
+                _form=self._fallback_form(best,_t)
                 thought={**_t,
-                         "text":self._question_from_evidence(best,_t),
-                         "form":"question","silent":False}
+                         "text":self._question_from_evidence(
+                             best,_t,form=_form),
+                         "form":_form,"silent":False}
             if thought is None and cands:
                 # honest silent question on the least-repeated
                 # material available, never a fake insight
@@ -837,9 +946,10 @@ class Mind:
                         recent_chains=self.recent_chains[-40:])
                     if not _gate["ok"] or self._repeat_of_recent(_rev):
                         if thought.pop("_rival_repeat",False):
-                            _rev={**thought,"form":"question",
+                            _form=self._fallback_form(best,thought)
+                            _rev={**thought,"form":_form,
                                   "text":self._question_from_evidence(
-                                      best,thought),
+                                      best,thought,form=_form),
                                   "contradictions":
                                   _rev.get("contradictions",[])}
                         else:
@@ -854,13 +964,17 @@ class Mind:
                 # did not use, instead of emitting a near-copy.
                 _avoid=set(re.findall(r"[a-z0-9]+",
                                       thought["text"].lower()))
+                _form=(thought.get("form")
+                       if thought.get("form") not in
+                       (None,"question","competition")
+                       else self._fallback_form(best,thought))
                 _alt=self._question_from_evidence(
                     best,thought,
                     silent=bool(thought.get("silent")),
-                    avoid=_avoid)
+                    avoid=_avoid,form=_form)
                 if _alt and not self._text_repeat(_alt):
                     thought={**thought,"text":_alt,
-                             "form":"question"}
+                             "form":_form}
                 else:
                     # The regenerated question still repeats
                     # (same chain material): swap in another
