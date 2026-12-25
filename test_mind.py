@@ -968,6 +968,75 @@ assert not any("watch" in x["core_concept"]
                or "watch" in x["mechanism"]
                for x in _sk_watch), _sk_watch
 print("reverse definitional subject honesty OK")
+# object-side book arrows beyond the definitional set are the
+# same flaw: fiddle --requires--> practice was cited on a live
+# exam task. The associate as prerequisite/goal/block/step of
+# an unactivated subject is about that subject; the associate's
+# own outgoing arrow, a subject the task holds, and lived
+# arrows stay.
+for _rel in ("requires", "capable", "goal", "desires",
+             "causes-desire", "blocked-by", "symbol",
+             "created-by", "entails", "receives", "subevent"):
+    assert _usable_rels(
+        "practice",
+        [{"a": "fiddle", "rel": _rel, "b": "practice",
+          "evidence": "conceptnet:fiddle"}],
+        ["student", "exam"]) == [], _rel
+assert [r["rel"] for r in _usable_rels(
+    "practice",
+    [{"a": "exam", "rel": "requires", "b": "practice",
+      "evidence": "conceptnet:exam"}],
+    ["student", "exam"])] == ["requires"]
+assert [r["rel"] for r in _usable_rels(
+    "practice",
+    [{"a": "practice", "rel": "requires", "b": "patience",
+      "evidence": "conceptnet:practice"}],
+    ["student", "exam"])] == ["requires"]
+assert [r["rel"] for r in _usable_rels(
+    "practice",
+    [{"a": "fiddle", "rel": "requires", "b": "practice",
+      "evidence": "lived"}],
+    ["student", "exam"])] == ["requires"]
+_sk_fiddle = idea_skeletons(
+    "help student pass exam", ["student", "exam"], _root_exam,
+    [{"word": "practice", "field": "education", "strength": 0.9,
+      "why": "lit"}] + _assoc, [],
+    {"practice": [{"a": "fiddle", "rel": "requires",
+                   "b": "practice",
+                   "evidence": "conceptnet:fiddle"}]})
+assert not any("fiddle" in x["core_concept"]
+               or "fiddle" in x["mechanism"]
+               for x in _sk_fiddle), _sk_fiddle
+# book similar is near-synonymy, not analogy: bubble ~ burp
+# headed a live tea-shop slate at composition rank. Lived
+# similarity keeps analogy rank; book similar is not
+# structure at all (like isa, it explains why a word lit).
+from deep_mind import _structure_rank as _sr_sim
+assert _sr_sim("bubble", {"bubble": [
+    {"a": "bubble", "rel": "similar", "b": "burp",
+     "evidence": "wordnet:similar"}]}, [], ["tea"]) == 0.0
+assert not is_structure_rel(
+    {"a": "occupation", "rel": "similar", "b": "business",
+     "evidence": "conceptnet:similar"})
+assert _sr_sim("music", {"music": [
+    {"a": "music", "rel": "similar", "b": "language",
+     "evidence": "lived"}]}, [], ["tea"]) == 1.5
+_sk_bubble = idea_skeletons(
+    "get customers for tea shop", ["customers", "tea", "shop"],
+    _root,
+    [{"word": "bubble", "field": "nature", "strength": 0.95,
+      "why": "lit"},
+     {"word": "road", "field": "world", "strength": 0.5,
+      "why": "lit"}] + _assoc, [],
+    {"bubble": [{"a": "bubble", "rel": "similar", "b": "burp",
+                 "evidence": "wordnet:similar"}],
+     "road": [{"a": "road", "rel": "used-for", "b": "travelers",
+               "evidence": "conceptnet:road"}]})
+_bi_bubble = [x for x in _sk_bubble
+              if x["method"] == "bisociation"]
+assert _bi_bubble and "burp" not in _bi_bubble[0]["core_concept"], \
+    _bi_bubble
+print("object-side book arrow + book-similar honesty OK")
 # placement-only structure is weak structure: water --location-->
 # rain headed a live farm answer at full grounded bonus. A causal
 # arrow at lower strength must outrank it for the bisociation

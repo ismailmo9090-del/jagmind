@@ -791,8 +791,16 @@ def _twin_similar(r):
 def is_structure_rel(r):
     # A name endpoint is placement trivia, not transferable
     # structure ("farm --location--> utah" teaches a skeleton
-    # nothing it can stage elsewhere).
+    # nothing it can stage elsewhere). Book similar is
+    # near-synonymy, not analogy: bubble --similar--> burp
+    # and occupation --similar--> business headed live
+    # answers, yet the link states no shared structure to
+    # borrow -- like isa, it explains why a word lit. A lived
+    # or asker-stated similarity (music ~ language) was
+    # asserted as an analogy and stays structure.
     return (r.get("rel") not in VAGUE_RELS
+            and not (r.get("rel") == "similar"
+                     and rel_source(r) == "book-relation")
             and not _twin_similar(r)
             and is_concept(r.get("a") or "")
             and is_concept(r.get("b") or "")
@@ -825,23 +833,33 @@ def _usable_rels(w, rels, task_words=()):
         # slate is why w lit, not a mechanism to transfer
         if w == b and rel_source(r) == "book-relation" and rel in (
                 "used-for", "has", "has-part", "location", "near",
-                "property"):
-            # Reverse definitional book arrow: the associate is
-            # the purpose/place/possession/property, and the
-            # subject is a concrete thing the task never
+                "property", "requires", "capable", "goal",
+                "desires", "causes-desire", "blocked-by",
+                "symbol", "created-by", "entails", "receives",
+                "subevent") and not any(
+                same_variant(a, t) for t in task_words or ()):
+            # Object-side book arrow: the associate is merely
+            # the purpose/place/possession/property/prerequisite/
+            # goal/block/step of a subject the task never
             # activated -- toilet --used-for--> waste headed a
             # farm answer ("put 'toilet' to work for 'waste'"),
             # watch --used-for--> time became idle capacity to
             # borrow on an exam task, banks --has--> customers
-            # an empty-shop core. The skeleton ends up about
+            # an empty-shop core, fiddle --requires--> practice
+            # was cited on an exam task ("secure 'practice'
+            # before 'fiddle'"). The skeleton ends up about
             # that unactivated subject, in the sense the book
             # meant, not the sense the task lit. The associate's
             # own outgoing arrow (road --used-for--> travelers,
-            # cashier --location--> market) transfers; a part
+            # practice --requires--> patience) transfers; a part
             # naming a component of the associate (harvest
             # --part--> farming) keeps the associate as frame
-            # and stays; lived/request arrows were experienced
-            # or stated, so their subject is real here.
+            # and stays; cause/opposite/similar name production
+            # or a symmetric contrast, not a subject's property;
+            # lived/request arrows were experienced or stated,
+            # so their subject is real here. A subject the task
+            # itself holds (exam --requires--> practice) is
+            # activated, so its requirement is real structure.
             continue
         seen.add((a, rel, b)); out.append(r)
     return out
