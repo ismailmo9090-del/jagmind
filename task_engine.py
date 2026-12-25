@@ -2143,7 +2143,11 @@ def think_task_fast(mind, agent, task, gateway=None):
         known=len(words)
     known_ratio=(known/len(words)) if words else 0
     evidence_strength=(len(evidence["cases"])*2
-                       + len(evidence["book_facts"])
+                       # trivial definitional book rows are not
+                       # retrieval strength: ocean-is-for-fish
+                       # made an unknown task look grounded
+                       + len([b for b in evidence["book_facts"]
+                              if b.get("actionability", 0) > 0])
                        + len(associations)-len(_seed_tail)
                        # in-field grounded neighbours are real
                        # retrieval (market/banks beside a tea
@@ -2165,11 +2169,23 @@ def think_task_fast(mind, agent, task, gateway=None):
         low_reason=("weak retrieval: few facts/associations lit; "
                     "teach the mind relevant facts or ask one "
                     "question before answering")
-    status="low_confidence" if low_reason else "done"
-    loop=run_llm_loop(task,evidence,root) if not low_reason else None
+    # Language/nonsense are hard gates. Weak retrieval is
+    # not: a grounded episode with >=2 domain words IS
+    # retrieval, however thin the associate slate looks, and
+    # gating synthesis on the slate score left tea/electricity
+    # low_confidence live with the answer in memory. Weak
+    # retrieval therefore only decides the final status if
+    # synthesis/candidates find no actionable material; a
+    # truly unknown task (only trivial book rows) still ends
+    # low_confidence below.
+    _hard_low = bool(low_reason) and not (
+        low_reason or "").startswith("weak retrieval")
+    status="low_confidence" if _hard_low else "done"
+    loop=run_llm_loop(task,evidence,root) if not _hard_low else None
     if loop and loop.get("status")=="low_confidence":
         status="low_confidence"
         low_reason="critic rejected all generated ideas"
+        _hard_low=True
     # Headline candidates, ranked by this task: relevance is
     # judged on the candidate's substantive text -- quoted
     # domain-phrase lists ("beside 'tea', 'shop' and 'customer':
@@ -2180,7 +2196,7 @@ def think_task_fast(mind, agent, task, gateway=None):
     # grounded other end. Zero/foreign-overlap material stays
     # in inner_state (evidence/activated_memories), never
     # headlines. Analogies never headline.
-    if status=="done":
+    if not _hard_low:
         import re as _re_c
         _content=deep_mind._domain_words(words,root,limit=8)
         def _hits(text,pool):
@@ -2210,14 +2226,20 @@ def think_task_fast(mind, agent, task, gateway=None):
                               +c.get("structure_match",0),
                               "case",_th,_gh))
         for b in evidence["book_facts"]:
-            _txt=b["fact"]
+            # candidates are read as ideas: verbalised, and
+            # only actionable arrows -- never the raw arrow
+            # ("people --used-for--> talk") and never a
+            # trivial definitional headline
+            if b.get("actionability", 0) <= 0:
+                continue
+            _txt=_verbalise_arrow(b["a"],b["rel"],b["b"])
             _th=_hits(_txt,_content)
             _gh=_hits(_txt,_grounded_neighbours)
             _grounded_edge=(b["source"]!="book-relation"
                             or b.get("corroborated"))
             if _th and (_gh or _grounded_edge):
                 _pool.append((_txt,3*len(_th)+min(2,len(_gh))
-                              +(1.0 if _grounded_edge else 0),
+                              +b.get("actionability",0),
                               b["source"],_th,_gh))
         _src_rank={"failure-memory":3,"relation":3,"memory":2.5,
                    "request-relation":2,"book-relation":1.5,
@@ -2233,7 +2255,7 @@ def think_task_fast(mind, agent, task, gateway=None):
             _src=str(_sk.get("structure_source") or "")
             _tier=max((_src_rank.get(p,0.5)
                        for p in _src.split("+")),default=0.5)
-            if len([w for w in _th if w not in _GENERIC_DOMAIN])>=2 and (_gh or _tier>=2) and _quoted_memory_ok(_txt,_content):
+            if len([w for w in _th if w not in _GENERIC_DOMAIN])>=2 and (_gh or _tier>=2) and _skeleton_headline_ok(_txt,_content):
                 _pool.append((_txt,3*len(_th)+min(2,len(_gh))
                               +2*_tier+_sk.get("score",0),
                               f"skeleton:{_sk['method']}:{_src}",
@@ -2252,7 +2274,7 @@ def think_task_fast(mind, agent, task, gateway=None):
     # an empty headline on a done task hid the answer in
     # inner_state. Low confidence stays empty, honestly.
     _new_idea=""; _idea_prov={"sources":[],"facts":[],"words":[]}
-    if status=="done":
+    if not _hard_low:
         _new_idea=(loop.get("critic") if loop else None) or ""
         if not _new_idea:
             # proper/coined names are junk, never headline
@@ -2292,13 +2314,20 @@ def think_task_fast(mind, agent, task, gateway=None):
                 +candidate_ranking)[:3]
         if not _new_idea and candidates:
             _new_idea=candidates[0]
-        if not _new_idea:
-            # done+empty is a lie: no grounded material means
-            # low_confidence, honestly
+        if _new_idea:
+            # grounded actionable material composed an idea:
+            # that is done, whatever the slate score said
+            status="done"; low_reason=None
+        else:
+            # done+empty is a lie: no grounded actionable
+            # material means low_confidence, honestly
             status="low_confidence"
-            low_reason=("no grounded fact or skeleton material "
-                        "to compose an idea from; teach the mind "
-                        "relevant facts first")
+            if not (low_reason or "").startswith(
+                    "weak retrieval"):
+                low_reason=(
+                    "no grounded actionable fact or skeleton "
+                    "material to compose an idea from; teach "
+                    "the mind relevant facts first")
             candidates=[]; candidate_ranking=[]
     # Old ask fields, populated from THIS question (superset):
     # focus is a task domain word, chain walks focus ->
