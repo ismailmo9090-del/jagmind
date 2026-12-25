@@ -135,7 +135,25 @@ class Homeostasis:
             rage=-.08*a["blockage"],
             care=.08*a["connection"]-.05*a["loss"]+(.05 if person else 0),
             play=.06*a["play"]+.03*surprise)
-        self._last_appraisal=dict(a); self._record()
+        # keep the actual words that appraised, per dimension:
+        # they are the evidence atoms expression may name, so
+        # two inputs that move the needs by the same amount
+        # still read differently when different words moved
+        # them. Kept out of appraise()'s return (its numeric
+        # shape is consumed elsewhere); additive in snapshot.
+        hit_words={}
+        for dim,lex in self.APPRAISAL.items():
+            lexset=set(lex.split())
+            seen=[]
+            for w in words or []:
+                t=str(w).lower().strip(".,!?;:'\"()")
+                if (t in lexset or t.rstrip("s") in lexset
+                        or t+"s" in lexset) and t not in seen:
+                    seen.append(t)
+            if seen: hit_words[dim]=seen[:4]
+        self._last_appraisal=dict(a)
+        if hit_words: self._last_appraisal["words"]=hit_words
+        self._record()
         return a
     # ---- steering: deficits bias what thinking reaches for ----
     _FIELD_BIAS={"safety":{"feelings":.25,"health":.2,"life":.15,
@@ -272,6 +290,14 @@ class Homeostasis:
                   for h in self._history[-12:]]
             swing=max(vals)-min(vals)
         speed=abs(delta)/span if span else 0.0
+        # most-moved need over the same span, leader or not
+        mover, mover_delta = top, delta
+        if span and self._history:
+            _past=self._history[-span]
+            for k in NEEDS:
+                _md=self.v[k]-_past.get(k,self.v[k])
+                if abs(_md)>abs(mover_delta):
+                    mover, mover_delta = k, _md
         runner_moves=abs(delta2)>=0.04
         same_way=runner_moves and (delta2>0)==(delta>0)
         clauses=[]  # (salience, kind, text, flags)
@@ -374,13 +400,52 @@ class Homeostasis:
                       f"though {e3} is close behind {e2} at "
                       f"{pts(d3)} short")
             elif len(pressing)>=4 and conc<=0.3:
-                main=(f"the pressing needs are "
-                      f"{len(pressing)}, and {e1} is only "
-                      f"just ahead of {e2} at {pn(d1)} short")
+                # front cluster + tail shape, not a count line:
+                # how many crowd within a few points of the
+                # leader and how far the last pressing need
+                # trails decide the construction
+                front=[k for k in ranked if d1-d[k]<=0.03]
+                tail=pressing[-1]
+                if len(front)>=3:
+                    main=(f"{', '.join(self._EMOTION[k] for k in front[:-1])} "
+                          f"and {self._EMOTION[front[-1]]} crowd "
+                          f"the front within {pn(d1-d[front[-1]])}, "
+                          f"{pn(d1)} short at most, over "
+                          f"{len(pressing)} pressing needs down to "
+                          f"{self._EMOTION[tail]} at {pts(d[tail])}")
+                elif d[tail]>=0.6*d1:
+                    main=(f"{e1} at {pn(d1)} barely leads a "
+                          f"field that stays deep to its end: "
+                          f"{self._EMOTION[tail]}, last of "
+                          f"{len(pressing)} pressing, is still "
+                          f"{pn(d[tail])} short")
+                else:
+                    main=(f"{e1} leads {e2} by {pn(gap)} "
+                          f"at {pn(d1)} short, with "
+                          f"{len(pressing)-2} more pressing "
+                          f"behind them down to "
+                          f"{self._EMOTION[tail]} at "
+                          f"{pts(d[tail])}")
             elif len(pressing)>=4:
-                main=(f"among {len(pressing)} pressing needs "
-                      f"{e1} is deepest at {pn(d1)}, "
-                      f"ahead of {e2} at {pts(d2)}")
+                front=[k for k in ranked if d1-d[k]<=0.03]
+                tail=pressing[-1]
+                if len(front)>=3:
+                    main=(f"the front is {len(front)} deep -- "
+                          f"{', '.join(self._EMOTION[k] for k in front)} "
+                          f"within {pn(d1-d[front[-1]])} -- "
+                          f"and {len(pressing)} needs press in all")
+                elif d2-d[tail]<=0.04:
+                    main=(f"{e1} is deepest at {pn(d1)} "
+                          f"while the other {len(pressing)-1} "
+                          f"pressing needs bunch between "
+                          f"{pts(d[tail])} and {pts(d2)} short")
+                else:
+                    main=(f"{e1} at {pn(d1)} heads "
+                          f"{len(pressing)} pressing needs "
+                          f"that thin out to "
+                          f"{self._EMOTION[tail]} at "
+                          f"{pts(d[tail])}, {e2} next at "
+                          f"{pts(d2)}")
             elif depth>=0.45:
                 main=(f"{e1} sits {pn(d1)} under "
                       f"settled, with {e2} {pn(gap)} "
@@ -485,11 +550,67 @@ class Homeostasis:
                 f"{e1} has swung {pn(swing)} across "
                 f"the last {len(self._history[-12:])} moments",
                 easing=None)
-        elif len(self._history)>=6 and swing<=0.02:
+        elif (len(self._history)>=6 and swing<=0.02
+              and abs(mover_delta)<0.008):
             add(0.03,"trajectory",
                 f"{e1} has barely moved, {pn(swing)} "
                 f"across {len(self._history[-12:])} moments",
                 easing=None)
+        elif span and abs(delta)>=0.008:
+            # micro-movement: the last input nudged the
+            # leader by less than the trajectory threshold;
+            # the nudge's size, direction and the runner-up's
+            # answering movement are still this moment's
+            # evidence, worded to a tenth of a point so a
+            # changed state cannot read as the previous one
+            _tenth=lambda x:f"{abs(x)*100:.1f} points"
+            _when=("the last moment" if span==1
+                   else f"{span} moments ago")
+            if delta>0 and runner_moves and not same_way:
+                text=(f"{e1} eased {_tenth(delta)} since "
+                      f"{_when} while {e2} slipped "
+                      f"{_tenth(delta2)} the other way")
+            elif delta>0 and same_way:
+                text=(f"{e1} and {e2} both eased a little, "
+                      f"{_tenth(delta)} and {_tenth(delta2)}")
+            elif delta>0:
+                text=(f"{e1} eased {_tenth(delta)} since "
+                      f"{_when}, {e2} unmoved beside it")
+            elif runner_moves and not same_way:
+                text=(f"{e1} deepened {_tenth(delta)} since "
+                      f"{_when} even as {e2} eased "
+                      f"{_tenth(delta2)}")
+            elif same_way:
+                text=(f"{e1} and {e2} both deepened a "
+                      f"little, {_tenth(delta)} and "
+                      f"{_tenth(delta2)}")
+            else:
+                text=(f"{e1} deepened {_tenth(delta)} since "
+                      f"{_when}, {e2} unmoved beside "
+                      f"it")
+            add(0.04+2*abs(delta)+0.1*d1,"trajectory",text,
+                easing=delta>0)
+        elif span and self._history:
+            # leader still, but another need moved: that
+            # movement is the difference between this moment
+            # and the last, so it is what expression names
+            _mover, _md = mover, mover_delta
+            if abs(_md)>=0.008 and _mover!=top:
+                _when=("the last moment" if span==1
+                       else f"{span} moments ago")
+                _em=self._EMOTION[_mover]
+                if _md>0:
+                    text=(f"{_em} eased {abs(_md)*100:.1f} "
+                          f"points since {_when} to "
+                          f"{pts(d[_mover])} short, under an "
+                          f"unmoved {e1}")
+                else:
+                    text=(f"{_em} deepened {abs(_md)*100:.1f} "
+                          f"points since {_when} to "
+                          f"{pts(d[_mover])} short, under an "
+                          f"unmoved {e1}")
+                add(0.04+2*abs(_md)+0.1*d1,"trajectory",text,
+                    easing=_md>0)
         # ---- appraisal clause: causal / contrast relation ----
         a=self._last_appraisal or {}
         dims=sorted((k for k in self._DIM_NEED
@@ -504,6 +625,20 @@ class Homeostasis:
             salience=(0.16*strength+0.08*abs(valence)
                       +(0.03 if congruent else 0.0))
             speaks_second=self._DIM_NEED[dim]==second
+            # the actual words that appraised as this
+            # dimension, when feel() recorded them: naming
+            # them is what makes the expression about THIS
+            # input rather than any input with the same score
+            _hit=(a.get("words") or {}).get(dim) or []
+            if len(_hit)>=3:
+                named=(", ".join(f"'{w}'" for w in _hit[:-1])
+                       +f" and '{_hit[-1]}'")
+            elif len(_hit)==2:
+                named=f"'{_hit[0]}' and '{_hit[1]}'"
+            elif _hit:
+                named=f"'{_hit[0]}'"
+            else:
+                named=""
             if len(dims)>1 and a[dims[1]]>=0.8*strength:
                 if congruent or self._DIM_NEED[dims[1]]==top:
                     text=(f"{dim} and {dims[1]} arrived "
@@ -513,10 +648,17 @@ class Homeostasis:
                     text=(f"{dim} and {dims[1]} arrived "
                           f"together at {pts(strength)}% and "
                           f"{pts(a[dims[1]])}%")
+            elif congruent and strength>=0.55 and named:
+                text=(f"{named} in the last input is what "
+                      f"{e1} is answering, {dim} at "
+                      f"{pts(strength)}%")
             elif congruent and strength>=0.55:
                 text=(f"the {dim} in the last input is what "
                       f"{e1} is answering, at "
                       f"{pts(strength)}%")
+            elif congruent and named:
+                text=(f"{dim} arrived as {named}, at "
+                      f"{pts(strength)}%, and is feeding {e1}")
             elif congruent:
                 text=(f"{dim} in the last input, at "
                       f"{pts(strength)}%, is feeding {e1}")
@@ -527,6 +669,9 @@ class Homeostasis:
                 text=(f"things are stirred up to "
                       f"{pts(arousal)}% after an input heavy "
                       f"with {dim}")
+            elif valence<=-0.3 and speaks_second and named:
+                text=(f"{named} speaks to {e2} rather than "
+                      f"{e1}, {dim} at {pts(strength)}%")
             elif valence<=-0.3 and speaks_second:
                 text=(f"the cold in the last input speaks to "
                       f"{e2} rather than {e1}, {dim} at "
@@ -541,6 +686,10 @@ class Homeostasis:
                       f"leaning cold by {pts(abs(valence))}%, "
                       f"mostly "
                       f"{dim} at {pts(strength)}%")
+            elif valence>=0.3 and speaks_second and named:
+                text=(f"what arrived last was warm -- {named} "
+                      f"-- which speaks to {e2} rather "
+                      f"than {e1}")
             elif valence>=0.3 and speaks_second:
                 text=(f"what arrived last was warm with "
                       f"{dim}, which speaks to {e2} rather "
@@ -549,6 +698,10 @@ class Homeostasis:
                 text=(f"the warmth in the last input has not "
                       f"reached {e1}: {dim} at "
                       f"{pts(strength)}%")
+            elif valence>=0.3 and d1>=0.12 and named:
+                text=(f"{named} warmed the last input, {dim} "
+                      f"at {pts(strength)}%, yet {e1} still "
+                      f"leads")
             elif valence>=0.3 and d1>=0.12:
                 text=(f"what arrived last was warm with {dim} "
                       f"at {pts(strength)}%, yet {e1} still "
@@ -557,6 +710,9 @@ class Homeostasis:
                 text=(f"the balance leans warm by "
                       f"{pts(valence)}% from {dim} in "
                       f"the last input")
+            elif named:
+                text=(f"the last input carried {dim} in "
+                      f"{named}, at {pts(strength)}%")
             elif strength>=0.6:
                 text=(f"the last input carried {dim} strongly "
                       f"at {pts(strength)}%")
@@ -612,24 +768,113 @@ class Homeostasis:
                 text=(f"{e1} would steer toward "
                       f"{ACTIVITY[top]} rather than {activity}")
             add(0.05 if fits else 0.085,"context",text)
-        # ---- structure clause: how the shortfall is spread --
+        # ---- structure clause: the deficit geometry itself --
+        # Composed from the ranked vector, never a spread/
+        # gathered label: pressing needs are grouped into
+        # clusters split at measured cliffs (a gap large
+        # against the leader), each cluster named with its
+        # members' exact points, cluster joins worded by the
+        # cliff size, and the tail (barely-pressing or
+        # above-settled needs) named when it is part of the
+        # shape. Dominant, spread, near-tie and cliffed
+        # geometries therefore build different sentences,
+        # and a state whose points moved reads differently
+        # from the state before it.
+        def _cluster_text(members):
+            named=[f"{self._EMOTION[k]} {pts(d[k])}"
+                   for k in members]
+            if len(named)==1:
+                return named[0]
+            if len(named)==2:
+                return f"{named[0]} and {named[1]}"
+            return ", ".join(named[:-1])+f" and {named[-1]}"
+        ranked_pressing=[k for k in ranked if k in pressing]
+        clusters=[]; cliffs=[]
+        for k in ranked_pressing:
+            if clusters and (d[clusters[-1][-1]]-d[k]
+                             >=max(0.045,0.3*d1)):
+                cliffs.append(d[clusters[-1][-1]]-d[k])
+                clusters.append([k])
+            elif clusters:
+                clusters[-1].append(k)
+            else:
+                clusters.append([k])
+        above=[k for k in NEEDS
+               if self.v[k]-self.BASE[k]>=0.02]
         if surplus>=0.06 and d1>=0.06:
-            add(0.04+0.1*surplus,"structure",
-                f"{fullest} sits {pn(surplus)} over "
-                f"settled while {e1} sits {pts(d1)} under")
-        elif len(pressing)>=4 and conc<=0.45:
-            add(0.055,"structure",
-                f"the shortfall is spread among "
-                f"{len(pressing)} needs rather than gathered "
-                f"in one")
+            if len(above)>=2:
+                _ab=sorted(above,key=lambda k:
+                           -(self.v[k]-self.BASE[k]))
+                add(0.04+0.1*surplus,"structure",
+                    f"{' and '.join(_ab[:2])} sit over settled "
+                    f"({pn(surplus)} at most) while {e1} "
+                    f"sits {pts(d1)} under, {e2} next at "
+                    f"{pts(d2)}")
+            else:
+                add(0.04+0.1*surplus,"structure",
+                    f"{fullest} sits {pn(surplus)} over "
+                    f"settled while {e1} sits {pts(d1)} under "
+                    f"and {e2} {pts(d2)}")
+        elif len(pressing)>=4:
+            parts=[_cluster_text(c) for c in clusters]
+            text=parts[0]
+            for cliff,part in zip(cliffs,parts[1:]):
+                joiner=(f", then a drop of {pn(cliff)} to "
+                        if cliff>=0.09 else
+                        f", easing down {pn(cliff)} to ")
+                text+=joiner+part
+            quiet=[k for k in ranked if k not in pressing]
+            if quiet and d[quiet[0]]>=0.015:
+                text+=(f"; {self._EMOTION[quiet[0]]} "
+                       f"{pts(d[quiet[0]])} barely presses "
+                       f"behind them")
+            elif above:
+                text+=(f"; {above[0]} alone sits over "
+                       f"settled")
+            # salience from how even the spread is and how
+            # cliffed the ranking is, not a fixed weight
+            evenness=1.0-(d1-d[ranked_pressing[-1]]) \
+                /max(d1,0.01)
+            # salience scales with the leader's depth: in a
+            # deep state the ranked geometry is a large fact,
+            # and a fixed small weight would let the main
+            # clause (whose salience grows with depth) crowd
+            # it out exactly when the state is most spread
+            add(0.05+0.35*d1*max(0.0,evenness)
+                +0.2*max(cliffs or [0.0]),"structure",text)
         elif conc>=0.75 and len(pressing)<=2 and d1>=0.1:
-            add(0.03+0.1*(conc-0.75),"structure",
-                f"the shortfall is gathered in one place "
-                f"rather than spread out")
+            tail=[k for k in ranked[1:] if d[k]>=0.015]
+            if len(tail)>=2:
+                text=(f"behind {e1} at {pts(d1)} the rest "
+                      f"trail at "
+                      f"{', '.join(f'{self._EMOTION[k]} {pts(d[k])}' for k in tail[:3])}")
+            elif tail:
+                text=(f"{e1} at {pts(d1)} stands over a "
+                      f"quiet field; only "
+                      f"{self._EMOTION[tail[0]]} at "
+                      f"{pts(d[tail[0]])} trails it")
+            else:
+                text=(f"{e1} at {pts(d1)} is the whole "
+                      f"shortfall; every other need sits at "
+                      f"or over settled")
+            add(0.03+0.1*(conc-0.75)+0.02*len(tail),
+                "structure",text)
         elif n_above>=3 and d1>=0.06:
+            _ab=sorted(above,key=lambda k:
+                       -(self.v[k]-self.BASE[k]))
             add(0.05,"structure",
-                f"{n_above} needs sit above their settling "
-                f"levels, against {len(pressing)} pressing")
+                f"{', '.join(_ab[:-1])} and {_ab[-1]} sit "
+                f"over settled against {e1} {pts(d1)} and "
+                f"{e2} {pts(d2)} under")
+        elif len(pressing)>=2 and cliffs and d1>=0.06:
+            # a cliff inside a smaller pressing set: name
+            # where the ranking breaks and what falls below
+            at=len(clusters[0])
+            below=clusters[1]
+            add(0.04+0.25*cliffs[0],"structure",
+                f"below {_cluster_text(clusters[0])} the "
+                f"ranking drops {pn(cliffs[0])} to "
+                f"{_cluster_text(below)}")
         # ---- served clause: feeding history against deficit -
         # Share of all feeding that went to the leading need,
         # not the raw internal counter: the count itself is

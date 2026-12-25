@@ -202,7 +202,13 @@ _COMPOSITION_WORDS = frozenset(
     "unrouted stranded rerouted unreachable proven unproven "
     "remembered forgotten measured counted weighed come "
     "stand meet registers thought thoughts wrong far "
-    "survives survives earns earn decides decide".split())
+    "survives survives earns earn decides decide "
+    "coincidence seam pair company bridge drop drops begin "
+    "begins real gap gaps weaker weakest firmest thinnest "
+    "add adds second backs backing attach attaches meeting "
+    "swing swings lean leans leaning evenly lopsided "
+    "balanced quiet crowd crowds bunch bunches cliff "
+    "cluster clusters spread gathered shortfall close".split())
 
 
 def content_nouns(text):
@@ -1204,6 +1210,57 @@ class Generator:
             return (f"[{kind} episode{id_part} via {src}] "
                     f"\"{_clip(gist, 130)}\" {tail}")
         return f"[{kind} episode{id_part} via {src}] {tail}"
+
+    def _episode_atom_text(self, gist, focus, companions,
+                           overlap, tag=None):
+        """An episode atom composed from the episode's own
+        geometry, not the whole gist quoted verbatim every
+        time the same moment resurfaces: the quoted window
+        is centred on the focus word's actual position in
+        the gist and widens with how much of the chain the
+        episode holds, so the same episode reached through
+        a different word -- or holding more of the chain --
+        quotes a different span; companions and the feeling
+        tag ride only as measured. A short gist is quoted
+        whole, since there the span is the moment."""
+        g = self._sentence(gist, 110)
+        g = g[0].lower() + g[1:] if g else g
+        toks = g.split()
+        low = [re.sub(r"[^a-z]", "", t.lower()) for t in toks]
+        pos = low.index(focus) if focus in low else None
+        if pos is None:
+            for w in overlap:
+                if w in low:
+                    pos = low.index(w)
+                    break
+        if pos is not None and len(toks) > 7:
+            radius = 2 + min(3, len(overlap))
+            lo, hi = max(0, pos - radius), min(
+                len(toks), pos + radius + 1)
+            frag = " ".join(toks[lo:hi]).strip(",;")
+            where = ("at its opening" if lo == 0
+                     else "at its close" if hi == len(toks)
+                     else f"at word {pos + 1} of {len(toks)}")
+            text = f"'{frag}'"
+            if companions:
+                text += (f" -- {focus} {agree(focus, 'was')} "
+                         f"there {where}, with "
+                         + " and ".join(companions))
+            else:
+                text += (f" -- {focus} {agree(focus, 'sits')} "
+                         f"{where} in that moment")
+        else:
+            text = f"'{g}'"
+            if companions:
+                text += (f" -- {focus} {agree(focus, 'was')} "
+                         f"there with "
+                         + " and ".join(companions))
+            elif focus:
+                text += (f" -- {focus} {agree(focus, 'was')} "
+                         f"in that moment")
+        if tag and tag != "safety":
+            text += f", {tag} attached then"
+        return text
 
     def _evidence_for(self, cand, a, b, path):
         """Single provenanced source: the candidate's episode if
@@ -2681,16 +2738,25 @@ class Generator:
             # by how much was actually scanned to find none
             scanned = (na or 0) + (nb or 0)
             sal = 0.62 + 0.04 * min(8, scanned)
-            if fa == fb:
-                text = (f"even inside {fa}, the two "
-                        f"neighbourhoods overlap nowhere")
-                if scanned >= 6:
-                    text += f" across {scanned} scanned"
+            if fa == fb and scanned >= 6:
+                text = (f"{scanned} neighbours scanned "
+                        f"inside {fa}, {na} around {a} and "
+                        f"{nb} around {b}, share not one "
+                        f"word")
+            elif fa == fb:
+                text = (f"inside {fa}, {possessive(a)} "
+                        f"{count_noun(na or 0, 'neighbour')} "
+                        f"and {possessive(b)} {nb or 0} "
+                        f"overlap nowhere")
+            elif scanned <= 2:
+                text = (f"a thin scan -- {na or 0} around "
+                        f"{a} in {fa}, {nb or 0} around {b} "
+                        f"in {fb} -- finds no overlap")
             else:
-                text = (f"the {fa} and {fb} "
-                        f"neighbourhoods overlap nowhere")
-                if scanned <= 2:
-                    text += ", on a thin scan"
+                text = (f"{possessive(a)} {fa} neighbourhood "
+                        f"({na or 0} scanned) and "
+                        f"{possessive(b)} {fb} one "
+                        f"({nb or 0}) meet nowhere")
             atoms.append((sal, -1, text, "search"))
         if closest and len(closest) == 2:
             try:
@@ -2715,12 +2781,37 @@ class Generator:
                           f"({'lived' if lived else 'read-only'}), "
                           f"{tail}", "search"))
         elif closest and len(closest) > 2:
-            atoms.append((0.72 + 0.05 * len(closest), 0,
-                          f"the nearest route reaches "
-                          f"{closest[-1]} through "
-                          + ", ".join(closest[1:-1])
-                          + f" in {count_noun(len(closest) - 1, 'step')}",
-                          "search"))
+            geo = self._route_geometry(closest)
+            wi, wst = geo["weakest"]
+            n = len(geo["steps"])
+            if geo["lived_n"] == 0:
+                text = (f"the nearest route, "
+                        f"{' -> '.join(closest)}, is read at "
+                        f"all {n} steps, thinnest "
+                        f"{wst['x']}--{wst['y']} at "
+                        f"{wst['w']:.2f}")
+            elif wi == 0:
+                text = (f"{closest[0]} reaches "
+                        f"{closest[-1]} through "
+                        + ", ".join(closest[1:-1])
+                        + f", opening weakest at "
+                          f"{wst['w']:.2f} "
+                          f"({geo['lived_n']} of {n} steps "
+                          f"lived)")
+            elif wi == n - 1:
+                text = (f"the route through "
+                        + ", ".join(closest[1:-1])
+                        + f" holds until {wst['x']}--"
+                          f"{closest[-1]} at {wst['w']:.2f}, "
+                          f"its thinnest step")
+            else:
+                text = (f"{' -> '.join(closest)} is the "
+                        f"nearest route, step {wi + 1} of "
+                        f"{n} thinnest at {wst['w']:.2f} "
+                        f"({geo['lived_n']} lived)")
+            atoms.append((0.72 + 0.05 * len(closest)
+                          + 0.1 * abs(wst["w"] - 0.8), 0,
+                          text, "search"))
         elif not common:
             # no route: shape from endpoint degree/fatigue --
             # a hub with no route is a stronger absence than
@@ -2731,19 +2822,28 @@ class Generator:
             if max(da, db) >= 10:
                 hub = a if da >= db else b
                 other = b if hub == a else a
-                text = (f"no route within three steps joins "
-                        f"{a} to {b}, though {hub} is a hub "
-                        f"and {other} its missing spoke")
+                text = (f"{hub} {agree(hub, 'carries')} "
+                        f"{max(da, db)} neighbours and none "
+                        f"of them reaches {other} within "
+                        f"three steps")
             elif fat >= 3:
                 hot = a if self._fatigue(a) >= self._fatigue(b) else b
-                text = (f"for all {possessive(hot)} returning, no route "
-                        f"within three steps joins {a} to {b}")
+                cold = b if hot == a else a
+                text = (f"{hot} {agree(hot, 'keeps')} returning "
+                        f"({fat} recent thoughts) while "
+                        f"{cold} stays three steps out of "
+                        f"reach")
+            elif fa == fb and max(da, db) >= 4:
+                text = (f"inside {fa}, {a} ({da} neighbours) "
+                        f"and {b} ({db}) still share no "
+                        f"route within three steps")
             elif fa == fb:
-                text = (f"inside {fa} itself, no route within "
-                        f"three steps joins {a} to {b}")
+                text = (f"{a} and {b} sit in {fa} with "
+                        f"{da} and {db} neighbours and no "
+                        f"route between them")
             else:
-                text = (f"no route within three steps "
-                        f"joins {a} to {b}")
+                text = (f"three steps out of {a} in {fa} "
+                        f"never land in {fb} beside {b}")
             atoms.append((sal, -1, text, "search"))
         if fa != fb and na is None:
             atoms.append((0.68, -1,
@@ -2803,11 +2903,29 @@ class Generator:
             _causes = (ctx.get("skeleton") or {}).get(
                 "failure_causes") or []
             if _causes:
+                _labels=[str(c.get("label") or "")
+                         for c in _causes if isinstance(c,dict)]
+                _named=[l for l in _labels if l]
+                if weakest and _named:
+                    return (-1,
+                            f"{len(_causes)} ungrounded causes "
+                            f"stand over {a}--{b}, "
+                            f"{_named[0]} among them; does "
+                            f"the {weak} step at {weak_w:.2f} "
+                            f"break before any of them is "
+                            f"tested", True)
+                if len(_causes)>=3:
+                    return (-1,
+                            f"with {len(_causes)} ungrounded "
+                            f"causes and no lived failure "
+                            f"between {a} and {b}, which "
+                            f"cause is even reachable from "
+                            f"{mid}", True)
                 return (-1,
-                        f"which of the {len(_causes)} "
-                        f"ungrounded causes would a lived "
-                        f"failure between {a} and {b} "
-                        f"settle first", True)
+                        f"the ungrounded cause over {a}--{b} "
+                        f"has no lived failure behind it; "
+                        f"what breaks first, {a} or the "
+                        f"cause itself", True)
             if weakest:
                 if weak == b:
                     q = (f"if arrival at {b} {agree(b, 'fails')} at "
@@ -2864,28 +2982,103 @@ class Generator:
                 gaps.append((0.72, q))
             if facts["edges"] and facts["lived_frac"] <= 0.01:
                 other = ctx.get("episode_other")
-                gaps.append((0.8,
-                             f"which lived moment holds {a} "
-                             f"and {b} together"
-                             + (f", the way {other} once "
-                                f"stood beside {a}" if other
-                                else "")))
+                _n=len(facts["edges"])
+                _fa=facts["fields"].get(a,"general")
+                _fb=facts["fields"].get(b,"general")
+                if other:
+                    q=(f"{other} once stood beside {a} lived, "
+                       f"yet all {_n} steps to {b} are read; "
+                       f"where does the lived ground run out")
+                elif _fa!=_fb:
+                    q=(f"the {_fa}--{_fb} route to {b} is "
+                       f"read at every one of its {_n} steps, "
+                       f"thinnest at {weak} ({weak_w:.2f}); "
+                       f"which side gets lived first")
+                elif _n==1:
+                    q=(f"{a}--{b} inside {_fa} is a single "
+                       f"read step at {weak_w:.2f}; what "
+                       f"beside {a} would ground it")
+                else:
+                    q=(f"all {_n} steps from {a} to {b} "
+                       f"inside {_fa} are read, thinnest at "
+                       f"{weak} ({weak_w:.2f}); where does "
+                       f"living this route start")
+                gaps.append((0.8, q))
             if weakest:
                 x, y = weakest[0], weakest[1]
                 rel = self._rel_between(facts, x, y)
                 if rel and rel[0] in self._REL_VERB:
                     subj, obj = (y, x) if rel[1] else (x, y)
-                    q = (f"{agree(subj, 'is')} {subj} really the thing that "
-                         f"{agree(subj, self._REL_VERB[rel[0]])} {obj}, "
-                         f"at {weak_w:.2f}")
+                    _verb=self._REL_VERB[rel[0]]
+                    _lived=bool(weakest[3])
+                    if weak_w < 0.05:
+                        q=(f"the arrow {subj} "
+                           f"{agree(subj, _verb)} {obj} "
+                           f"registers {weak_w:.2f}, near "
+                           f"zero; {agree(subj, 'does')} {subj} "
+                           f"{_verb} {obj} at all")
+                    elif not _lived:
+                        q=(f"in reading, {subj} "
+                           f"{agree(subj, _verb)} {obj} at "
+                           f"{weak_w:.2f}; what lived step "
+                           f"backs that arrow toward {b}")
+                    elif x == a:
+                        q=(f"{a} {agree(a, _verb)} {obj} at "
+                           f"{weak_w:.2f}, the route's "
+                           f"thinnest step; {agree(b, 'does')} "
+                           f"anything reach {b} through it")
+                    elif y == b:
+                        q=(f"arrival at {b} hangs on {subj} "
+                           f"that {agree(subj, _verb)} {b} "
+                           f"at {weak_w:.2f}; is that "
+                           f"delivery or direction")
+                    else:
+                        q=(f"mid-route, {subj} "
+                           f"{agree(subj, _verb)} {obj} at "
+                           f"{weak_w:.2f}, thinnest on the "
+                           f"way to {b}; what carries it")
                 elif alt and alt not in (x, y):
                     q = (f"is the {x}--{y} step ({weak_w:.2f}) "
                          f"carrying {a} toward {b}, or is "
                          f"{alt} doing the work")
                 elif x == a and y == b:
-                    q = (f"{agree(b, 'does')} {b} answer {a} directly at "
-                         f"{weak_w:.2f}, or only through "
-                         f"something between them")
+                    _degs=facts.get("degrees") or {}
+                    _da,_db=_degs.get(a) or 0,_degs.get(b) or 0
+                    _fa=facts["fields"].get(a,"general")
+                    _fb=facts["fields"].get(b,"general")
+                    _lived=bool(weakest[3])
+                    if alt and alt not in (a,b):
+                        q=(f"is {a}--{b} at {weak_w:.2f} "
+                           f"({('lived' if _lived else 'read-only')}) "
+                           f"doing the work, or is {alt} "
+                           f"between them")
+                    elif _fa!=_fb:
+                        q=(f"the direct {_fa}--{_fb} step "
+                           f"{a}--{b} registers {weak_w:.2f} "
+                           f"({('lived' if _lived else 'read-only')}); "
+                           f"what crosses with it")
+                    elif max(_da,_db)>=8 and \
+                            max(_da,_db)>=2.5*max(1,min(_da,_db)):
+                        _hub,_leaf=((a,b) if _da>=_db else (b,a))
+                        q=(f"{_hub} {agree(_hub, 'carries')} "
+                           f"{max(_da,_db)} neighbours, yet "
+                           f"the direct step to {_leaf} is "
+                           f"{weak_w:.2f}; is {_leaf} reached "
+                           f"or only neighboured")
+                    elif not _lived:
+                        q=(f"{a}--{b} inside {_fa} is read-only "
+                           f"at {weak_w:.2f}; what beside {a} "
+                           f"would make {b} answer lived")
+                    elif weak_w<0.35:
+                        q=(f"a lived {a}--{b} step at only "
+                           f"{weak_w:.2f} inside {_fa} -- is "
+                           f"that a meeting or a coincidence")
+                    else:
+                        q=(f"{a} and {b} meet lived at "
+                           f"{weak_w:.2f} inside {_fa}, with "
+                           f"{_da} and {_db} neighbours "
+                           f"behind them; what tests that "
+                           f"meeting")
                 elif y == b:
                     q = (f"{agree(x, 'does')} {x} actually deliver {b}, "
                          f"registering {weak_w:.2f} "
@@ -2897,12 +3090,16 @@ class Generator:
                     q = (f"what carries {a} past {x} to {y} "
                          f"when that step registers only "
                          f"{weak_w:.2f}")
-                if weak_w < 0.05:
-                    q += ", a step that is barely there"
-                elif weak_w >= 1.4:
-                    q += ", firm as that step is"
-                elif not weakest[3] and facts["lived_frac"] > 0.01:
-                    q += ", on a read-only step"
+                # qualifier only when the question itself
+                # has not already named that geometry
+                if weak_w < 0.05 and "near zero" not in q \
+                        and "only" not in q:
+                    q += f", {x}--{y} barely registering"
+                elif weak_w >= 1.4 and "firm" not in q:
+                    q += f", firm as {x}--{y} is"
+                elif not weakest[3] and facts["lived_frac"] > 0.01 \
+                        and "read" not in q:
+                    q += f", {x}--{y} read-only"
                 gaps.append((0.55 + max(0.0, 0.8 - weak_w), q))
             if ctx.get("person"):
                 p = ctx["person"]
@@ -2916,44 +3113,83 @@ class Generator:
                 x = ctx["material_word"]
                 if x not in (a, b):
                     attach = ctx.get("material_attach")
+                    fx = ctx.get("material_field")
+                    fb = facts["fields"].get(b)
+                    fa_ = facts["fields"].get(a)
+                    deg = ctx.get("material_degree") or 0
+                    _xb=self._edge_info(x,b)
+                    _xa=self._edge_info(x,a)
                     if attach == "none":
-                        fx = ctx.get("material_field")
-                        fb = facts["fields"].get(b)
-                        deg = ctx.get("material_degree") or 0
-                        if fx and fb and fx != fb:
-                            q = (f"{agree(x, 'does')} {x} ({fx}) get as "
-                                 f"far as {b} ({fb})")
+                        if fx and fb and fx != fb and deg>=8:
+                            q = (f"{x} ({fx}) {agree(x, 'carries')} "
+                                 f"{deg} neighbours and none "
+                                 f"reaches {b} ({fb}); which "
+                                 f"comes closest")
+                        elif fx and fb and fx != fb:
+                            q = (f"what in {fx} would carry "
+                                 f"{x} across to {b} in {fb}"
+                                 + (f", past {a} in {fa_}"
+                                    if fa_ != fb else
+                                    f", where {a} also sits"))
                         elif deg >= 8:
-                            q = (f"among {possessive(x)} {deg} "
-                                 f"neighbours, {agree(b, 'is')} {b} "
-                                 f"reachable at all")
+                            q = (f"{x} {agree(x, 'has')} {deg} neighbours "
+                                 f"inside {fx} and {b} is not "
+                                 f"among them; where does the "
+                                 f"chain break")
                         elif ctx.get("material_near") == b:
-                            q = (f"would {x} reach back "
-                                 f"to {a}, or stop at {b}")
+                            q = (f"{x} {agree(x, 'sits')} beside {b} at "
+                                 f"{_xb['w']:.2f} with no step "
+                                 f"back to {a}; is that "
+                                 f"arrival or company")
                         else:
-                            q = (f"would {x} reach {b} at "
-                                 f"all, or stop at {a}")
+                            q = (f"{x} {agree(x, 'sits')} beside {a} at "
+                                 f"{_xa['w']:.2f} and reaches "
+                                 f"{b} nowhere; what step is "
+                                 f"missing")
                     elif attach == "read":
-                        q = (f"{agree(x, 'is')} {possessive(x)} read-only step to "
-                             f"{b} real beside {a}")
+                        q = (f"the {x}--{b} step is read-only "
+                             f"at {_xb['w']:.2f} while {x} "
+                             f"{agree(x, 'sits')} {_xa['w']:.2f} from "
+                             f"{a}; which side gets lived")
                     elif attach == "episode":
-                        q = (f"{agree(x, 'does')} {x} from that moment "
-                             f"change the {a}--{b} route")
+                        q = (f"{x} {agree(x, 'was')} lived beside {a} "
+                             f"once; {agree(x, 'does')} that moment "
+                             f"reach {b} at {_xb['w']:.2f}, or "
+                             f"stop at {a}")
                     elif attach == "lived":
-                        q = (f"{agree(x, 'does')} {x} carry {a} to {b} "
-                             f"better than the route itself")
+                        q = (f"{x} {agree(x, 'reaches')} {b} lived at "
+                             f"{_xb['w']:.2f} against the "
+                             f"route's {weak_w:.2f} at {weak}; "
+                             f"which carries {a} further")
                     else:
-                        q = (f"{agree(x, 'does')} {x} change what {a} "
-                             f"{agree(a, 'sends')} to {b}")
+                        q = (f"{x} ({fx}, {deg} neighbours) "
+                             f"{agree(x, 'touches')} the {a}--{b} "
+                             f"chain from outside; where "
+                             f"does it first touch")
                     gaps.append((0.74, q))
             if ctx.get("episode_other") and ctx.get("episode_atom"):
                 other = ctx["episode_other"]
                 tag = ctx.get("feeling_tag")
-                gaps.append((0.78,
-                             f"{agree(b, 'does')} {b} still mean what it "
-                             f"meant beside {other}"
-                             + (f", when {tag} coloured it"
-                                if tag else "")))
+                _ob=self._edge_info(other,b)
+                if tag and _ob["w"]>0:
+                    q=(f"beside {other}, with {tag} attached, "
+                       f"{b} registered {_ob['w']:.2f}; does "
+                       f"it still, on the {a}--{b} route at "
+                       f"{weak_w:.2f}")
+                elif _ob["w"]>0:
+                    q=(f"{other}--{b} stands at "
+                       f"{_ob['w']:.2f} "
+                       f"({('lived' if _ob['lived'] else 'read-only')}); "
+                       f"is {b} the same beside {a}")
+                elif tag:
+                    q=(f"{tag} coloured {b} beside {other} "
+                       f"once, with no step between them "
+                       f"now; what carried that colour")
+                else:
+                    q=(f"{other} and {b} shared a moment "
+                       f"and share no step now; what "
+                       f"joined them then")
+                gaps.append((0.78, q))
             if not gaps:
                 gaps.append((0.5,
                              f"what joins {a} to {b} besides "
@@ -3284,53 +3520,341 @@ class Generator:
                     False)
         return (1, f"{a} {agree(a, 'is')} why {b} {agree(b, 'is')} in reach at all", False)
 
+    def _edge_info(self, x, y):
+        """Measured step between two words: weight, lived,
+        endpoint fields/degrees -- the atoms a question
+        about a missing or thin route is composed from."""
+        try:
+            e = (self.store.edge_weight(x, y)
+                 or self.store.edge_weight(y, x) or {})
+        except Exception:
+            e = {}
+        try:
+            degs = self.store.degrees([x, y]) or {}
+        except Exception:
+            degs = {}
+        return {"x": x, "y": y,
+                "w": float(e.get("weight") or 0.0),
+                "lived": bool(e.get("lived")),
+                "fx": (self.store.node(x) or {}).get(
+                    "field", "general"),
+                "fy": (self.store.node(y) or {}).get(
+                    "field", "general"),
+                "dx": degs.get(x) or 0, "dy": degs.get(y) or 0}
+
+    def _route_geometry(self, route):
+        """Step-by-step geometry of a candidate route: each
+        step's weight/lived/fields, where the weakest and
+        strongest fall, how many steps are lived, where
+        fields cross. Questions about the route are shaped
+        by this geometry, so two routes that differ in any
+        of it cannot share a question frame."""
+        steps = [self._edge_info(route[i], route[i + 1])
+                 for i in range(len(route) - 1)]
+        if not steps:
+            return {"steps": [], "weakest": None,
+                    "strongest": None, "lived_n": 0,
+                    "crossings": []}
+        wi = min(range(len(steps)), key=lambda i: steps[i]["w"])
+        si = max(range(len(steps)), key=lambda i: steps[i]["w"])
+        return {"steps": steps, "weakest": (wi, steps[wi]),
+                "strongest": (si, steps[si]),
+                "lived_n": sum(1 for s in steps if s["lived"]),
+                "crossings": [i for i, s in enumerate(steps)
+                              if s["fx"] != s["fy"]]}
+
     def _missing_question(self, ctx):
+        """The honest question when no route joins a to b,
+        composed from the search geometry itself: the
+        closest route's step weights/lived mix/weakest
+        position/field crossings, the shared neighbours'
+        measured pull toward each endpoint, or the fresh
+        material's attachment, degree, field and fatigue.
+        Different geometry builds a different question;
+        there is no frame with the endpoints swapped in."""
         a, b, weak = ctx["a"], ctx["b"], ctx["weak"]
         search = ctx.get("search") or {}
         common = search.get("common") or []
         closest = search.get("closest_path")
+        facts = ctx.get("facts") or {}
+        fa = (facts.get("fields") or {}).get(a, "general")
+        fb = (facts.get("fields") or {}).get(b, "general")
         if closest and len(closest) == 2:
+            step = self._edge_info(a, b)
+            w, lived = step["w"], step["lived"]
             x = ctx.get("material_word")
             if x and x not in (a, b):
-                return (f"{agree(x, 'does')} {x} corroborate the direct "
-                        f"{a}--{b} step, or only stand "
-                        f"near {a}")
-            return (f"what besides the direct {a}--{b} "
-                    f"step would ground joining them")
+                xa, xb = self._edge_info(x, a), self._edge_info(x, b)
+                if xb["w"] > 0 and xa["w"] > 0:
+                    return (f"{x} {agree(x, 'touches')} both ends "
+                            f"({xa['w']:.2f} to {a}, {xb['w']:.2f} "
+                            f"to {b}); {agree(x, 'does')} {x} carry "
+                            f"anything across the direct step "
+                            f"at {w:.2f}")
+                near, far, wn = ((a, b, xa["w"]) if xa["w"] >= xb["w"]
+                                 else (b, a, xb["w"]))
+                return (f"{agree(x, 'does')} {x} at {wn:.2f} beside {near} "
+                        f"say anything about {far}, or is the "
+                        f"direct {a}--{b} step at {w:.2f} "
+                        f"({('lived' if lived else 'read-only')}) "
+                        f"on its own")
+            if fa != fb:
+                if not lived and w < 0.35:
+                    return (f"{a} ({fa}) to {b} ({fb}) is a "
+                            f"read-only crossing at only "
+                            f"{w:.2f}; which side gets lived "
+                            f"first")
+                if lived and w >= 1.0:
+                    return (f"the {fa}--{fb} crossing "
+                            f"{a}--{b} is lived and firm at "
+                            f"{w:.2f}; what second crossing "
+                            f"tests it")
+                if max(step["dx"], step["dy"]) >= 8:
+                    hub, leaf = ((a, b) if step["dx"] >= step["dy"]
+                                 else (b, a))
+                    return (f"{hub} {agree(hub, 'carries')} "
+                            f"{max(step['dx'], step['dy'])} "
+                            f"neighbours, yet its crossing "
+                            f"to {leaf} registers {w:.2f}; "
+                            f"is {leaf} reached or "
+                            f"neighboured")
+                return (f"the {fa}--{fb} crossing {a}--{b} "
+                        f"registers {w:.2f} "
+                        f"({('lived' if lived else 'read-only')}); "
+                        f"what on either side backs it")
+            if w < 0.2:
+                return (f"a direct {a}--{b} step at only "
+                        f"{w:.2f} inside {fa} -- what would "
+                        f"make it more than a coincidence")
+            if lived:
+                return (f"{a} and {b} already meet lived at "
+                        f"{w:.2f} inside {fa}; what second "
+                        f"step would test that meeting")
+            return (f"inside {fa}, {a}--{b} is read-only at "
+                    f"{w:.2f}; where would living it start")
         if common:
-            if len(common) >= 3:
-                return (f"which of {', '.join(common[:3])} "
-                        f"actually joins {a} to {b}, and "
-                        f"which only stand near both")
-            if len(common) == 2:
-                return (f"{agree(common[1], 'does')} {common[0]} or {common[1]} "
-                        f"join {a} to {b}, or do both only "
-                        f"stand near them")
-            return (f"{agree(common[0], 'does')} {common[0]} join {a} to {b}, or "
-                    f"only stand near both")
+            # each shared neighbour's measured pull to both
+            # ends: balanced, lopsided toward a or b, lived
+            # on one side only -- the question follows the
+            # strongest asymmetry in that table
+            rows = []
+            for c in common[:4]:
+                ca, cb = self._edge_info(c, a), self._edge_info(c, b)
+                rows.append((c, ca, cb,
+                             min(ca["w"], cb["w"]),
+                             ca["w"] - cb["w"]))
+            rows.sort(key=lambda r: -r[3])
+            c0, ca0, cb0 = rows[0][0], rows[0][1], rows[0][2]
+            lived_sides = sum(1 for _c, ca, cb, _m, _d in rows
+                              for e in (ca, cb) if e["lived"])
+            if len(rows) >= 3:
+                spread = rows[0][3] - rows[-1][3]
+                names = ", ".join(r[0] for r in rows[:3])
+                if spread >= 0.4:
+                    return (f"of {names}, {c0} pulls hardest "
+                            f"to both ends ({ca0['w']:.2f} to "
+                            f"{a}, {cb0['w']:.2f} to {b}); do "
+                            f"the weaker shared neighbours add "
+                            f"anything {c0} does not")
+                return (f"{names} all touch both {a} and {b} "
+                        f"within {spread:.2f} of each other; "
+                        f"which of them has actually been "
+                        f"lived beside either end")
+            if len(rows) == 2:
+                (c1, ca1, cb1, _m1, _d1) = rows[1]
+                if (rows[0][4] > 0.25) != (rows[1][4] > 0.25) \
+                        and abs(rows[0][4]) > 0.25 \
+                        and abs(rows[1][4]) > 0.25:
+                    return (f"{c0} leans toward "
+                            f"{a if rows[0][4] > 0 else b} "
+                            f"({ca0['w']:.2f} against "
+                            f"{cb0['w']:.2f}) while {c1} leans "
+                            f"the other way ({ca1['w']:.2f} "
+                            f"against {cb1['w']:.2f}); where do "
+                            f"they meet")
+                return (f"{c0} touches {a} at {ca0['w']:.2f} "
+                        f"and {b} at {cb0['w']:.2f}, {c1} at "
+                        f"{ca1['w']:.2f} and {cb1['w']:.2f}; "
+                        f"which pair of steps is a route and "
+                        f"which is company")
+            if ca0["lived"] != cb0["lived"]:
+                lived_end = a if ca0["lived"] else b
+                read_end = b if ca0["lived"] else a
+                return (f"{c0} has been lived beside "
+                        f"{lived_end} but only read beside "
+                        f"{read_end} ({ca0['w']:.2f} against "
+                        f"{cb0['w']:.2f}); what crosses that "
+                        f"seam")
+            if abs(rows[0][4]) >= 0.4:
+                near = a if rows[0][4] > 0 else b
+                far = b if near == a else a
+                return (f"{c0} {agree(c0, 'sits')} {max(ca0['w'], cb0['w']):.2f} "
+                        f"from {near} and only "
+                        f"{min(ca0['w'], cb0['w']):.2f} from "
+                        f"{far}; what carries it the rest of "
+                        f"the way")
+            return (f"{c0} touches {a} at {ca0['w']:.2f} and "
+                    f"{b} at {cb0['w']:.2f}, evenly; is that "
+                    f"a bridge or a shared neighbour")
         if closest and len(closest) > 2:
-            return (f"which step of "
-                    f"{' -> '.join(closest)} would a lived "
-                    f"moment confirm first")
+            geo = self._route_geometry(closest)
+            steps = geo["steps"]
+            wi, wst = geo["weakest"]
+            si, sst = geo["strongest"]
+            n = len(steps)
+            route = " -> ".join(closest)
+            if geo["lived_n"] == 0 and sst["w"] <= 0:
+                return (f"the steps on {route} register "
+                        f"nothing lived and nothing firm; "
+                        f"which step exists at all")
+            if geo["lived_n"] == 0:
+                return (f"none of the {n} steps on {route} "
+                        f"has been lived; the firmest, "
+                        f"{sst['x']}--{sst['y']} at "
+                        f"{sst['w']:.2f}, is still read-only "
+                        f"-- where does living this route "
+                        f"begin")
+            if geo["lived_n"] == n and wst["w"] < 0.35:
+                return (f"every step on {route} is lived, "
+                        f"yet {wst['x']}--{wst['y']} registers "
+                        f"only {wst['w']:.2f}; is the route "
+                        f"real but thin, or thin because it "
+                        f"is not one route")
+            if wi == 0:
+                return (f"the route to {b} opens weakest: "
+                        f"{a}--{wst['y']} at {wst['w']:.2f} "
+                        f"({('lived' if wst['lived'] else 'read-only')}), "
+                        f"before {sst['x']}--{sst['y']} firms "
+                        f"to {sst['w']:.2f}; does {a} really "
+                        f"reach {wst['y']}")
+            if wi == n - 1:
+                return (f"{route} holds until the arrival: "
+                        f"{wst['x']}--{b} registers "
+                        f"{wst['w']:.2f} "
+                        f"({('lived' if wst['lived'] else 'read-only')}) "
+                        f"against {sst['w']:.2f} earlier; "
+                        f"{agree(wst['x'], 'does')} {wst['x']} deliver {b} "
+                        f"or only point at it")
+            if geo["crossings"] and wi in geo["crossings"]:
+                return (f"on {route} the weakest step is "
+                        f"also the {wst['fx']}--{wst['fy']} "
+                        f"crossing, {wst['x']}--{wst['y']} at "
+                        f"{wst['w']:.2f}; what of {a} survives "
+                        f"that crossing toward {b}")
+            if sst["w"] - wst["w"] >= 0.8:
+                return (f"{route} swings from "
+                        f"{sst['x']}--{sst['y']} at "
+                        f"{sst['w']:.2f} down to "
+                        f"{wst['x']}--{wst['y']} at "
+                        f"{wst['w']:.2f}, step {wi + 1} of "
+                        f"{n}; what carries the route across "
+                        f"that drop")
+            return (f"step {wi + 1} of {n} on {route}, "
+                    f"{wst['x']}--{wst['y']} at {wst['w']:.2f} "
+                    f"({geo['lived_n']} of {n} steps lived), "
+                    f"is where this route is thinnest; what "
+                    f"would firm it")
         x = ctx.get("material_word") or weak
         if x and x not in (a, b):
-            if self._fatigue(x) >= 3 and \
-                    "fatigue" not in (ctx.get("_chosen_kinds")
-                                      or []):
-                return (f"{x} {agree(x, 'keeps')} returning beside {a}; "
-                        f"what would it have to do for {b} "
-                        f"to come within reach")
             deg = ctx.get("material_degree") or 0
+            fx = ctx.get("material_field") or "general"
+            near = ctx.get("material_near")
+            attach = ctx.get("material_attach")
+            fat = self._fatigue(x)
+            if attach == "lived":
+                far = b if near == a else a
+                return (f"{x} {agree(x, 'has')} been lived beside "
+                        f"{near or a}; {agree(x, 'does')} that reach "
+                        f"extend to {far}, in {fb if far == b else fa}")
+            if attach == "read":
+                far = b if near == a else a
+                return (f"{x} {agree(x, 'touches')} {far} only in "
+                        f"reading; what beside {near or a} "
+                        f"would make that step lived")
+            if fat >= 3 and "fatigue" not in (
+                    ctx.get("_chosen_kinds") or []):
+                return (f"{x} {agree(x, 'keeps')} returning ({fat} "
+                        f"recent thoughts) without joining "
+                        f"{a} to {b}; what is it returning "
+                        f"for")
             if deg >= 14:
-                return (f"among {possessive(x)} {deg} neighbours, "
-                        f"which one reaches from {a} "
-                        f"toward {b}")
-            if ctx.get("material_near") == b:
-                return (f"what would {x} have to do beside "
-                        f"{b} for {a} to come within reach")
-            return (f"what would {x} have to do beside {a} "
-                    f"for {b} to come within reach")
-        return f"what lived moment could put {a} and {b} together"
+                return (f"{x} ({fx}) {agree(x, 'carries')} {deg} "
+                        f"neighbours and neither {a} nor {b} "
+                        f"is reached through them; which "
+                        f"neighbour comes closest")
+            if fx not in (fa, fb):
+                if fa == fb:
+                    return (f"{x} arrives from {fx}, outside "
+                            f"the {fa} ground {a} and {b} "
+                            f"share; what in {fx} speaks to "
+                            f"either end")
+                return (f"{x} arrives from {fx}, outside "
+                        f"{fa} and {fb} both; what in {fx} "
+                        f"speaks to either end")
+            if near:
+                far = b if near == a else a
+                return (f"{x} {agree(x, 'sits')} beside {near} in "
+                        f"{fx}; what step from {x} would "
+                        f"reach {far}")
+            if deg:
+                return (f"{x} ({fx}, {deg} neighbours) "
+                        f"{agree(x, 'touches')} neither end yet; where "
+                        f"does it first touch this chain")
+            return (f"{x} ({fx}) {agree(x, 'is')} fresh material "
+                    f"with no step to {a} or {b}; where "
+                    f"would it attach")
+        # no route, no shared neighbour, no material: the
+        # endpoints' own measured contrast is the question
+        degs = facts.get("degrees") or {}
+        da, db = degs.get(a) or 0, degs.get(b) or 0
+        na = search.get("neighbours_a")
+        nb = search.get("neighbours_b")
+        if fa != fb and max(da, db) >= 6:
+            hub, leaf = (a, b) if da >= db else (b, a)
+            return (f"{hub} {agree(hub, 'carries')} {max(da, db)} "
+                    f"neighbours in "
+                    f"{fa if hub == a else fb} and still "
+                    f"none reaches {leaf} in "
+                    f"{fb if hub == a else fa}; where is "
+                    f"the gap")
+        if na is not None and nb is not None and na + nb >= 4:
+            return (f"{na} neighbours scanned around {a} and "
+                    f"{nb} around {b} share nothing; what "
+                    f"would have to appear on either side "
+                    f"first")
+        if fa == fb:
+            if max(da, db) >= 2.5 * max(1, min(da, db)) \
+                    and max(da, db) >= 5:
+                hub, leaf = (a, b) if da >= db else (b, a)
+                return (f"inside {fa}, {hub} {agree(hub, 'carries')} "
+                        f"{max(da, db)} neighbours against "
+                        f"{possessive(leaf)} {min(da, db)}, "
+                        f"and still no route joins them; "
+                        f"where does {possessive(hub)} reach "
+                        f"stop")
+            return (f"inside {fa} itself, {a} ({da} "
+                    f"neighbours) and {b} ({db}) have no "
+                    f"shared neighbour and no route; what "
+                    f"between them is missing")
+        if min(da, db) <= 2 and max(da, db) >= 6:
+            hub, leaf = (a, b) if da >= db else (b, a)
+            return (f"{leaf} {agree(leaf, 'is')} nearly a leaf in "
+                    f"{fb if leaf == b else fa} "
+                    f"({min(da, db)} neighbours) facing "
+                    f"{hub} in {fa if hub == a else fb} "
+                    f"with {max(da, db)}; what would "
+                    f"{leaf} need to be reached")
+        if na is not None and nb is not None and na != nb:
+            wide, narrow = (a, b) if na > nb else (b, a)
+            return (f"the scan around {wide} found "
+                    f"{max(na, nb)} neighbours, around "
+                    f"{narrow} only {min(na, nb)}, and "
+                    f"nothing shared across {fa} and {fb}; "
+                    f"which side is too thin to judge")
+        return (f"{a} in {fa} ({da} neighbours) and {b} "
+                f"in {fb} ({db}) share no neighbour and "
+                f"no route; which side reaches across "
+                f"first")
 
     def _consequence(self, ctx):
         """What follows, composed from the same specifics:
@@ -3385,13 +3909,36 @@ class Generator:
             search = ctx.get("search") or {}
             common = search.get("common") or []
             if common:
-                return (f"Put {common[0]} beside {a} once and "
-                        f"watch {b}; a shared neighbour is a "
-                        f"hypothesis, not a route.")
+                _ca=self._edge_info(common[0],a)
+                _cb=self._edge_info(common[0],b)
+                if _ca["lived"] != _cb["lived"]:
+                    _read_end=b if _ca["lived"] else a
+                    return (f"Live the {common[0]}--{_read_end} "
+                            f"step once; it is the read-only "
+                            f"side of a shared neighbour "
+                            f"({min(_ca['w'],_cb['w']):.2f} "
+                            f"against {max(_ca['w'],_cb['w']):.2f}).")
+                return (f"Put {common[0]} beside "
+                        f"{a if _ca['w']<=_cb['w'] else b} "
+                        f"once, its thinner side at "
+                        f"{min(_ca['w'],_cb['w']):.2f}, and "
+                        f"watch the other end move.")
             x = ctx.get("material_word") or weak
-            return (f"Find one lived moment touching {a} and "
-                    f"{x}; until then {b} {agree(b, 'stays')} a question, "
-                    f"not a claim.")
+            _fx=ctx.get("material_field")
+            _fa=ctx["facts"]["fields"].get(a,"general")
+            if x not in (a,b) and _fx and _fx!=_fa:
+                return (f"Bring {x} from {_fx} beside {a} "
+                        f"in {_fa} once; until {x} touches "
+                        f"the chain, {b} {agree(b, 'stays')} "
+                        f"unreached.")
+            if x not in (a,b):
+                return (f"Put {x} beside {a} deliberately "
+                        f"and watch {b}; no step joins them "
+                        f"yet, so whatever moves is new "
+                        f"ground.")
+            return (f"Put {a} and {b} in one lived moment "
+                    f"deliberately; they share no neighbour "
+                    f"and no route to test instead.")
         form = ctx["form"]
         alt = ctx.get("alternative")
         if form == "question":
@@ -3427,9 +3974,16 @@ class Generator:
                     f"if it holds, the route firms.")
         if form == "analogy":
             if not ctx["path"]:
-                return (f"Find a lived moment with {a} and "
-                        f"{b} together; until then the "
-                        f"mirror between them is unproven.")
+                _fa=ctx["facts"]["fields"].get(a,"general")
+                _fb=ctx["facts"]["fields"].get(b,"general")
+                if _fa!=_fb:
+                    return (f"Put {a} ({_fa}) beside {b} "
+                            f"({_fb}) once and watch whether "
+                            f"the mirror answers across "
+                            f"fields; no route tests it yet.")
+                return (f"Put {a} and {b} together inside "
+                        f"{_fa} once; the mirror between "
+                        f"them has no route under it yet.")
             if mid == b:
                 return (f"Put {a} beside {b} once and watch "
                         f"the {weak_w:.2f} step; a mirror "
@@ -3796,16 +4350,13 @@ class Generator:
         if x in ep_words:
             material_attach = "episode"
         if x in ep_words and gist:
-            g = self._sentence(gist, 110)
-            g = g[0].lower() + g[1:] if g else g
             others = [w for w in ep_words if w != x][:2]
-            text = f"'{g}'"
-            if others:
-                text += (f" -- {x} {agree(x, 'was')} there with "
-                         + " and ".join(others))
-            else:
-                text += f" -- {x} {agree(x, 'was')} in that moment"
-            extra.append((0.84 + 0.05 * len(others), 1, text, "episode"))
+            overlap = [w for w in chain if w in ep_words]
+            text = self._episode_atom_text(
+                gist, x, others, overlap)
+            extra.append((0.84 + 0.05 * len(others)
+                          + 0.03 * len(overlap), 1, text,
+                          "episode"))
         elif x in nb_a or x in nb_b:
             near = a if x in nb_a else b
             far = b if near == a else a
@@ -4272,21 +4823,19 @@ class Generator:
             tag = cand.get("feeling_tag") or ""
             evidence = self._episode_evidence(e, a, b) \
                 + (f" (feeling then: {tag})" if tag else "")
-            gist = self._sentence(_recall_gist, 110)
-            gist = gist[0].lower() + gist[1:] if gist else ""
             others = [w for w in self._clean_chain(
                           e.get("words") or [], _allow)
                       if w not in (a, b)]
             other = others[0] if others else mid
             ctx["episode_other"] = other
             ctx["feeling_tag"] = tag or None
-            bits = [f"'{gist}'"]
-            if others:
-                bits.append("with " + ", ".join(others[:3])
-                            + " in the same moment")
-            if tag and tag != "safety":
-                bits.append(f"{tag} attached then")
-            ctx["episode_atom"] = (0.98, 1, ", ".join(bits))
+            overlap = [w for w in chain
+                       if w in (e.get("words") or [])]
+            ctx["episode_atom"] = (
+                0.98, 1,
+                self._episode_atom_text(
+                    _recall_gist, other, others[1:3],
+                    overlap, tag=tag or None))
             form = "question" if form == "question" else "cause"
             ctx["form"] = form
         elif method == "social" and cand.get("person"):
