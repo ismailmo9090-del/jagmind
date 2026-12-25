@@ -81,6 +81,9 @@ def ingest(store, path=ARTIFACT):
         except Exception:
             db.rollback()
             raise
+    # book relations just changed: drop the analogy pool cache
+    if hasattr(store, "_analogy_cache"):
+        store._analogy_cache = {}
     store.set_state("corpus_version", version)
     store.set_state("corpus_ingested_at", time.time())
     from collections import Counter
