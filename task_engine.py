@@ -534,11 +534,76 @@ def _quoted_memory_ok(text, domain):
             return False
     return True
 
+def _is_plural(w):
+    """Plural subject? 'villages grows' / 'people wants' were
+    live grammar tells that the idea was slot-filled, not
+    thought. Mass/abstract -s nouns (business, class, bus,
+    news, physics) stay singular."""
+    w = str(w or "").lower()
+    if w in ("people", "children", "men", "women", "feet",
+             "teeth", "geese", "mice"):
+        return True
+    if w in ("news", "business", "class", "glass", "gas",
+             "bus", "series", "species", "physics", "maths",
+             "mathematics", "economics", "politics", "status",
+             "analysis", "crisis", "chaos", "lens"):
+        return False
+    return w.endswith("s") and not w.endswith(
+        ("ss", "us", "is", "ws"))
+
+def _agree(subject, singular, plural):
+    return plural if _is_plural(subject) else singular
+
+# rel -> (singular verb phrase, plural verb phrase, flipped):
+# flipped relations put b in subject position (requires:
+# "money needs buying", blocked-by, created-by), so agreement
+# follows b, not a.
+_REL_AGREE = {
+    "cause": ("leads to", "lead to", False),
+    "causes": ("leads to", "lead to", False),
+    "requires": ("needs {a} first", "need {a} first", True),
+    "used-for": ("is for", "are for", False),
+    "capable": ("can", "can", False),
+    "desires": ("wants", "want", False),
+    "prevents": ("stops", "stop", False),
+    "blocked-by": ("blocks", "block", True),
+    "location": ("sits at", "sit at", False),
+    "part-of": ("is part of", "are part of", False),
+    "part": ("is part of", "are part of", False),
+    "isa": ("is a", "are", False),
+    "kind": ("is a kind of", "are a kind of", False),
+    "created-by": ("makes", "make", True),
+    "has": ("has", "have", False),
+    "has-part": ("has {b} as a part", "have {b} as a part",
+                 False),
+    "intervention": ("moves", "move", False),
+    "property": ("is", "are", False),
+    "related": ("is linked with", "are linked with", False),
+    "similar": ("is like", "are like", False),
+    "opposite": ("is the opposite of",
+                 "are the opposite of", False),
+    "goal": ("aims at", "aim at", False),
+    "causes-desire": ("creates a want for",
+                      "create a want for", False),
+    "subevent": ("includes", "include", False),
+    "entails": ("brings", "bring", False),
+    "receives": ("receives", "receive", False),
+    "near": ("is near", "are near", False),
+    "manner": ("follows a {b} pattern",
+               "follow a {b} pattern", False),
+}
+
 def _verbalise_arrow(a, rel, b):
     """An arrow in words derived from its own relation type, so
-    different evidence reads differently, not one frame."""
-    frame = _REL_VERB.get(rel, "{a} connects to {b}")
-    return frame.format(a=a, b=b)
+    different evidence reads differently, not one frame.
+    Verb agreement follows the actual subject endpoint."""
+    sing, plur, flipped = _REL_AGREE.get(
+        rel, ("connects to", "connect to", False))
+    subj, other = (b, a) if flipped else (a, b)
+    verb = _agree(subj, sing, plur)
+    if "{a}" in verb or "{b}" in verb:
+        return f"{subj} " + verb.format(a=a, b=b)
+    return f"{subj} {verb} {other}"
 
 # Relations that name a lever, a blocker or a prerequisite:
 # acting on one endpoint moves the other. Definitional
@@ -998,10 +1063,12 @@ def _synthesise_idea(words, root, memories, evidence,
         if action in ("reduce", "stop", "prevent", "avoid",
                       "cut", "fix", "protect", "save"):
             return (f"Judge it by whether {obj} actually "
-                    f"falls, not by how busy it looks.")
+                    f"{_agree(obj, 'falls', 'fall')}, not by "
+                    f"how busy it looks.")
         if action in ("grow", "increase", "attract", "earn",
                       "build", "get", "bring"):
-            return (f"Judge it by whether {obj} grows week "
+            return (f"Judge it by whether {obj} "
+                    f"{_agree(obj, 'grows', 'grow')} week "
                     f"to week for {who}.")
         if action in ("learn", "teach", "prepare", "revise",
                       "improve"):
@@ -1275,25 +1342,30 @@ def _synthesise_idea(words, root, memories, evidence,
             text = (f"Put {x} to work on {y} deliberately, "
                     f"in the smallest form {who} will "
                     f"actually use, and keep only the "
-                    f"version where {y} visibly moves.")
+                    f"version where {y} visibly "
+                    f"{_agree(y, 'moves', 'move')}.")
         elif rel == "prevents":
             text = (f"Use {x} as the guard against {y}: "
                     f"place it before the moment {y} "
                     f"usually starts, not after.")
         elif rel == "created-by":
-            text = (f"Go to the source: {y} makes {x}, so "
+            text = (f"Go to the source: {y} "
+                    f"{_agree(y, 'makes', 'make')} {x}, so "
                     f"changing {y} is where {who} gain "
                     f"leverage over {obj}.")
         elif action in ("reduce", "stop", "prevent",
                         "avoid", "cut", "fix"):
             text = (f"Cut {x} at the point where it feeds "
                     f"{y}, then watch whether {y} actually "
-                    f"falls for {who}.")
+                    f"{_agree(y, 'falls', 'fall')} for {who}.")
         else:
-            text = (f"Feed {x} deliberately if it truly "
-                    f"moves {y}: test it with {who} first "
-                    f"and keep only the version where {y} "
-                    f"grows.")
+            # x may be a place/actor (mandi, owner): "feed
+            # mandi" was live nonsense. Work on the lever,
+            # whatever kind of thing it is.
+            text = (f"Work on {x} first, since memory links "
+                    f"it to {y}: try it with {who} and keep "
+                    f"only the version where {y} "
+                    f"{_agree(y, 'grows', 'grow')}.")
         if len(arrows) > 1:
             a2 = arrows[1]
             text += (f" A second link bounds it: "
