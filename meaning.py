@@ -349,6 +349,224 @@ def request_weight(words):
     top = votes.most_common(1)[0][1]
     return 1.0 if top / sum(votes.values()) >= 0.6 else REQUEST_WEIGHT
 
+_BOOK_LEXICON = None
+
+def book_lexicon():
+    """Concept names in the shipped corpus artifact, as a
+    recognition lexicon only: a word the book knows (tea,
+    pheromone) is English the mind can place even before corpus
+    ingest creates its node, while fnord/blorp/qqq are in no
+    lexicon at all. Loaded once; absent artifact -> empty."""
+    global _BOOK_LEXICON
+    if _BOOK_LEXICON is None:
+        try:
+            import gzip, json, os
+            path = os.path.join(os.path.dirname(
+                os.path.abspath(__file__)), "corpus.json.gz")
+            with gzip.open(path, "rt", encoding="utf-8") as f:
+                _BOOK_LEXICON = frozenset(
+                    n[0] for n in json.load(f)["nodes"])
+        except Exception:
+            _BOOK_LEXICON = frozenset()
+    return _BOOK_LEXICON
+
+def is_lexicon_word(word):
+    """Word (or a morphological variant) the mind can already
+    place: everyday/seed vocabulary, the POS lexicon, or the
+    book corpus. Anything else is unknown until taught."""
+    w = (word or "").lower()
+    if not w:
+        return False
+    variants = {w, w + "s"} | set(base_forms(w))
+    if "-" in w:
+        variants |= set(w.split("-"))
+    return bool(variants & (set(FIELD_LEXICON) | SEED_WORDS
+                            | NON_CONCEPT | NON_NOUN
+                            | PROPER_ONLY | META_WORDS)) \
+        or bool(variants & book_lexicon())
+
+def ingestion_gate(text, words, existing=(), proper=(),
+                   request=False):
+    """Which unknown words this ingestion may NOT learn.
+
+    A question/task asserts nothing about a word it merely
+    names: unknown/non-lexicon words in an ask or task must
+    not become lived nodes or episode words (live: fnord/
+    blorp/qqq/zxqw probed once, then headlined own thoughts
+    as lived memory). The one exception is a declarative
+    taught fact with known context in the same text ("zorblax
+    is a small robot that helps students learn python", or a
+    declarative clause inside a task) -- that is teaching, and
+    the new word is learned beside the known words anchoring
+    it. A proper name in declarative text is a referent, not
+    nonsense. Mostly-unknown text (known ratio <= 0.5 with at
+    least two unknown words, or nothing known at all) teaches
+    nothing at all: no episode, no support inflation for the
+    few known words riding along.
+
+    existing: words already grounded (book node, or a word a
+    declarative episode taught earlier); a node created by an
+    earlier probe does not count -- callers check provenance.
+    Returns (blocked:set, teach_nothing:bool, known_ratio)."""
+    uniq = list(dict.fromkeys(words or []))
+    if not uniq:
+        return set(), False, 1.0
+    existing, proper = set(existing), set(proper)
+    known = {w for w in uniq
+             if w in existing or is_lexicon_word(w)}
+    unknown = [w for w in uniq if w not in known]
+    if not unknown:
+        return set(), False, 1.0
+    # proper names are real referents for the ratio even when
+    # a question may not teach them as lived concepts
+    placed = known | (set(unknown) & proper)
+    known_ratio = len(placed) / len(uniq)
+    taught = set()
+    for sent in re.findall(r"[^.!?;\n]+[.!?;]?", text or ""):
+        s = sent.strip()
+        if not s or s.endswith("?") or _is_question(
+                s.lower().rstrip(".!;")):
+            continue
+        toks = re.findall(r"[a-z][a-z-]*", s.lower())
+        if request and toks and toks[0] in NON_CONCEPT:
+            continue  # imperative instruction, not a taught fact
+        swords = set(words_of(s))
+        anchors = swords & placed
+        if len(anchors) >= 2 and len(anchors) / max(
+                1, len(swords)) >= 0.4:
+            taught |= swords & set(unknown)
+    blocked = set(unknown) - taught
+    if not request:
+        blocked -= proper
+    teach_nothing = not placed or (
+        len(unknown) >= 2 and known_ratio <= 0.5
+        and not taught)
+    return blocked, teach_nothing, known_ratio
+
+_BOOK_LEXICON = None
+
+def book_lexicon():
+    """Concept names in the shipped corpus artifact, as a
+    recognition lexicon only: a word the book knows (tea,
+    pheromone) is English the mind can place even before corpus
+    ingest creates its node, while fnord/blorp/qqq are in no
+    lexicon at all. Loaded once; absent artifact -> empty."""
+    global _BOOK_LEXICON
+    if _BOOK_LEXICON is None:
+        try:
+            import gzip, json, os
+            path = os.path.join(os.path.dirname(
+                os.path.abspath(__file__)), "corpus.json.gz")
+            with gzip.open(path, "rt", encoding="utf-8") as f:
+                _BOOK_LEXICON = frozenset(
+                    n[0] for n in json.load(f)["nodes"])
+        except Exception:
+            _BOOK_LEXICON = frozenset()
+    return _BOOK_LEXICON
+
+def is_lexicon_word(word):
+    """Word (or a morphological variant) the mind can already
+    place: everyday/seed vocabulary, the POS lexicon, or the
+    book corpus. Anything else is unknown until taught."""
+    w = (word or "").lower()
+    if not w:
+        return False
+    variants = {w, w + "s"} | set(base_forms(w))
+    if "-" in w:
+        variants |= set(w.split("-"))
+    return bool(variants & (set(FIELD_LEXICON) | SEED_WORDS
+                            | NON_CONCEPT | NON_NOUN
+                            | PROPER_ONLY | META_WORDS)) \
+        or bool(variants & book_lexicon())
+
+def ingestion_gate(text, words, existing=(), proper=(),
+                   request=False):
+    """Which unknown words this ingestion may NOT learn.
+
+    A question/task asserts nothing about a word it merely
+    names: unknown/non-lexicon words in an ask or task must
+    not become lived nodes or episode words (live: fnord/
+    blorp/qqq/zxqw probed once, then headlined own thoughts
+    as lived memory). The one exception is a declarative
+    taught fact with known context in the same text ("zorblax
+    is a small robot that helps students learn python", or a
+    declarative clause inside a task) -- that is teaching, and
+    the new word is learned beside the known words anchoring
+    it. A proper name in declarative text is a referent, not
+    nonsense. Mostly-unknown text (known ratio <= 0.5 with at
+    least two unknown words, or nothing known at all) teaches
+    nothing at all: no episode, no support inflation for the
+    few known words riding along.
+
+    existing: words already grounded (book node, or a word a
+    declarative episode taught earlier); a node created by an
+    earlier probe does not count -- callers check provenance.
+    Returns (blocked:set, teach_nothing:bool, known_ratio)."""
+    uniq = list(dict.fromkeys(words or []))
+    if not uniq:
+        return set(), False, 1.0
+    existing, proper = set(existing), set(proper)
+    known = {w for w in uniq
+             if w in existing or is_lexicon_word(w)}
+    unknown = [w for w in uniq if w not in known]
+    if not unknown:
+        return set(), False, 1.0
+    # proper names are real referents for the ratio even when
+    # a question may not teach them as lived concepts
+    placed = known | (set(unknown) & proper)
+    known_ratio = len(placed) / len(uniq)
+    taught = set()
+    for sent in re.findall(r"[^.!?;\n]+[.!?;]?", text or ""):
+        s = sent.strip()
+        if not s or s.endswith("?") or _is_question(
+                s.lower().rstrip(".!;")):
+            continue
+        toks = re.findall(r"[a-z][a-z-]*", s.lower())
+        if request and toks and toks[0] in NON_CONCEPT:
+            continue  # imperative instruction, not a taught fact
+        swords = set(words_of(s))
+        anchors = swords & placed
+        if len(anchors) >= 2 and len(anchors) / max(
+                1, len(swords)) >= 0.4:
+            taught |= swords & set(unknown)
+    blocked = set(unknown) - taught
+    if not request:
+        blocked -= proper
+    teach_nothing = not placed or (
+        len(unknown) >= 2 and known_ratio <= 0.5
+        and not taught)
+    return blocked, teach_nothing, known_ratio
+
+def grounded_existing(store, words):
+    """Unknown words already grounded in this store: a book
+    node, or a lived node a declarative episode taught. A
+    node an earlier ask/task probe created is not grounding
+    (its episodes are all requests/questions), so it cannot
+    launder itself into known vocabulary by repetition."""
+    from generation import asked_episode
+    out = set()
+    for w in dict.fromkeys(words or []):
+        if is_lexicon_word(w):
+            continue
+        for v in {w, w + "s"} | set(base_forms(w)):
+            n = store.node(v)
+            if not n or n.get("field") in (
+                    "junk", "name", "chunk", "coined"):
+                continue
+            if n.get("source") in ("conceptnet", "wordnet"):
+                out.add(w)
+            else:
+                try:
+                    eps = store.recall(w, limit=8)
+                except Exception:
+                    eps = []
+                if any(w in (e.get("words") or [])
+                       and e.get("source") not in REQUEST_SOURCES
+                       and not asked_episode(e) for e in eps):
+                    out.add(w)
+            break
+    return out
+
 def pair_compatible(fa, fb):
     """Cross-field pairs inside a request are the asker's
     juxtaposition, not the world's association -- unless a field is

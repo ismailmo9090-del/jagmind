@@ -388,10 +388,54 @@ class Mind:
                     {"text": text, "source": source}):
                 source = "agent-ask"
             is_request = source in REQUEST_SOURCES
+            names=proper_nouns(text)
+            # Ingestion gate: unknown/non-lexicon words named
+            # by an ask/task question are not lived evidence
+            # and must not become nodes/episode words (probed
+            # fnord/blorp/qqq/zxqw headlined own thoughts);
+            # a declarative taught fact with known context is
+            # the exception, and mostly-nonsense text teaches
+            # nothing at all. A node an earlier probe created
+            # is not grounding: only a book node or a word a
+            # declarative episode taught counts as existing.
+            from meaning import (ingestion_gate,
+                                 grounded_existing)
+            _existing=grounded_existing(self.store, words)
+            _is_question = asked_episode(
+                {"text": text, "source": source})
+            blocked, teach_nothing, known_ratio = \
+                ingestion_gate(text, words, _existing, names,
+                               request=is_request
+                               or _is_question)
+            if teach_nothing:
+                return {"surprise":surprise,
+                        "expected":expected[:6],
+                        "learned_words":[],"words":[],
+                        "fields":{},
+                        "blocked_words":sorted(blocked),
+                        "known_ratio":round(known_ratio,3),
+                        "status":"low_confidence",
+                        "low_confidence_reason":
+                        "mostly unknown words (known-word "
+                        f"ratio {known_ratio:.2f}); nothing "
+                        "learned from possible nonsense",
+                        "appraisal":self.homeo.feel(
+                            [],surprise,person=bool(person)),
+                        "feelings":self.feelings.express(
+                            {"focus":None})}
+            if blocked:
+                words=[w for w in words if w not in blocked]
+                # scrub blocked tokens from stored text too:
+                # episode text is recallable/quoted, so leaving
+                # fnord in it re-teaches through the back door
+                text=re.sub(
+                    r"\b(?:"+"|".join(
+                        re.escape(w) for w in blocked)+r")\b",
+                    "", text, flags=re.I)
+                text=re.sub(r"\s+", " ", text).strip()
             # coherent problem-task = full evidence; ingredient
             # list = weak (see meaning.request_weight)
             req_w = request_weight(words) if is_request else 1.0
-            names=proper_nouns(text)
             field_of_source={"news":"world","knowledge":"education",
               "weather":"nature","sport":"sport","cinema":"art",
               "tech":"tech","science":"science","agent":"general",
@@ -505,6 +549,8 @@ class Mind:
             self._save_homeo()
             return {"surprise":surprise,"expected":expected[:6],
                     "learned_words":learned,"words":words,
+                    "blocked_words":sorted(blocked),
+                    "known_ratio":round(known_ratio,3),
                     "fields":{**{w:fields[w] for w in book
                                  if fields[w]!=book[w]},
                               **{w:fields[w] for w in learned}},

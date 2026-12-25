@@ -348,12 +348,13 @@ def unsupported_language_message(lang):
             "the answer back")
 
 
-def _language_gate_result(agent, task, lang):
-    """low_confidence superset shape for non-English input,
-    returned before any ingestion: nothing observed, visited,
-    provenanced or associated, and no non-English token in
-    chain/focus/associations/skeletons/candidates."""
-    msg = unsupported_language_message(lang)
+def _language_gate_result(agent, task, lang, msg=None):
+    """low_confidence superset shape for gated input (non-
+    English, or mostly-nonsense), returned before any
+    ingestion: nothing observed, visited, provenanced or
+    associated, and no gated token in chain/focus/
+    associations/skeletons/candidates."""
+    msg = msg or unsupported_language_message(lang)
     return {
         "agent": agent, "task": task,
         "status": "low_confidence", "confidence": 0.0,
@@ -2143,6 +2144,30 @@ def think_task_fast(mind, agent, task, gateway=None):
     words=[w[:-1] if w.endswith("s") and len(w)>4 else w
            for w in words_of(task) if len(w)>2]
     store=mind.store
+    # Ingestion gate, before activation/ingestion: unknown/
+    # non-lexicon words a task merely names are not domain
+    # material (they headlined ideas as fnord/blorp) and must
+    # not be learned from the task; a declarative taught fact
+    # in the task is the exception. Mostly-nonsense tasks
+    # teach nothing and answer honest low_confidence.
+    from meaning import (ingestion_gate, grounded_existing,
+                         proper_nouns)
+    _raw_words=words_of(task)
+    _blocked, _teach_nothing, _known_ratio = ingestion_gate(
+        task, _raw_words,
+        grounded_existing(store, _raw_words),
+        proper_nouns(task), request=True)
+    if _teach_nothing:
+        return _language_gate_result(
+            agent, task, "english",
+            msg=("input does not match known concepts "
+                 f"(known-word ratio {_known_ratio:.2f}); "
+                 "possible nonsense or missing context - ask "
+                 "one clarifying question, do not invent "
+                 "advice"))
+    if _blocked:
+        words=[w for w in words if w not in _blocked
+               and w+"s" not in _blocked]
     try:
         _built = int(store.get_state("embeddings_episodes", 0)
                      or 0)
