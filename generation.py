@@ -464,6 +464,13 @@ class Generator:
         # rotates to fresh material instead of re-emitting the
         # same chain in new wording (semantic suppression).
         self._recent_material = []
+        # recent composition kinds: the mind fatigues on its
+        # own clause structure too, so a repeated chain does
+        # not re-emit the identical skeleton -- second and
+        # fill slots yield to other evidence kinds after use,
+        # while the provenance headline stays stable
+        self._recent_atom_kinds = []
+        self._recent_atom_skeletons = []
         # bounded caches: coherence/graph-path/neighbours are the
         # tick bottleneck (BFS over DB neighbours per chain pair);
         # entries expire by evaluate-call age as the graph learns
@@ -493,6 +500,31 @@ class Generator:
 
     def _fatigue(self, key):
         return self._recent_material.count(key)
+
+    _FN_WORDS = frozenset(
+        ("the a an and or but if then so because before "
+        "after through into from with without beside "
+        "near at in on of to for is are was were be "
+        "been it its this that these those i my we "
+        "our you your they their he she his her what "
+        "who whom whose which where when while until "
+        "unless how why does do did would could should "
+        "can will shall may might must not no nor only "
+        "still yet already once more most least very "
+        "than as like unlike against toward towards "
+        "upon within between among across behind "
+        "beyond under over per via therefore thus "
+        "hence however instead rather whether either "
+        "neither both each every any some none all "
+        "same other another there here").split())
+
+    @classmethod
+    def _atom_skeleton(cls, text):
+        return " ".join(
+            t if t in cls._FN_WORDS or t in ".?!;:" else "_"
+            for t in re.findall(
+                r"[a-z]+|\d+(?:\.\d+)?|[.?!;:]",
+                str(text or "").lower()))
 
     def _remember_material(self, keys):
         self._recent_material = (
@@ -2178,6 +2210,102 @@ class Generator:
                 atoms.append((0.34 + 0.55 * abs(gap),
                               -1 if gap > 0 else 1, text,
                               "coherence"))
+        # provenance guarantee: the evidence a method actually
+        # gathered must exist as an atom even when the generic
+        # fact atoms are silent about it. A blend merged two
+        # materials -- if no field/crossing/asymmetry atom
+        # fired (general fields, a two-word chain), the
+        # meeting itself is composed from the endpoints'
+        # measured contrast, strongest dimension leading. An
+        # inversion without a skeleton searched for failure --
+        # that search's result (no grounded cause, and where
+        # the route would break first) is its headline atom,
+        # not the same step atoms a walk would headline.
+        _method = ctx.get("method") or ""
+        if _method in ("blend", "bisociation",
+                       "recombination", "scene") and not any(
+                k in ("field", "crossing", "asymmetry")
+                for _s, _p, _t, k in atoms):
+            fa, fb = fields.get(a, "general"), fields.get(b, "general")
+            va = (facts["nodes"].get(a) or {}).get("visits") or 0
+            vb = (facts["nodes"].get(b) or {}).get("visits") or 0
+            la = (facts["nodes"].get(a) or {}).get(
+                "lived_support") or 0
+            lb = (facts["nodes"].get(b) or {}).get(
+                "lived_support") or 0
+            dims = []
+            if fa != fb:
+                dims.append((0.72, "field",
+                             f"{a} in {fa} meets {b} in {fb}"
+                             + (f" at {mid}" if mid not in (a, b)
+                                else ""),
+                             f"{fa} against {fb}"))
+            if va != vb:
+                dims.append((0.34 + 0.05 * min(8, abs(va - vb)),
+                             "visits",
+                             f"{va} visit{'s' if va != 1 else ''} "
+                             f"behind {a} against {vb} "
+                             f"behind {b}",
+                             f"{va} visit{'s' if va != 1 else ''} "
+                             f"against {vb}"))
+            if da != db:
+                dims.append((0.34 + 0.03 * min(12, abs(da - db)),
+                             "degree",
+                             f"{a} carries {da} neighbours "
+                             f"into the meeting, {b} {db}",
+                             f"{da} against {db} neighbours"))
+            if la != lb:
+                dims.append((0.4 + 0.06 * min(6, abs(la - lb)),
+                             "lived",
+                             f"{a} has {la} lived supports "
+                             f"where they meet, {b} {lb}",
+                             f"{la} against {lb} lived supports"))
+            if dims:
+                dims.sort(key=lambda d: -d[0])
+                core = dims[0][2]
+                if len(dims) > 1 and dims[1][0] >= dims[0][0] - 0.3:
+                    core += f" ({dims[1][3]})"
+                sal = 0.52 + 0.3 * dims[0][0]
+            elif mid not in (a, b):
+                core = (f"{a} and {b} sit on the same {fa} "
+                        f"ground through {mid}")
+                sal = 0.56
+            else:
+                core = f"{a} and {b} sit on the same {fa} ground"
+                sal = 0.54
+            atoms.append((sal, 1 if path else -1, core, "field"))
+        if _method == "inversion" and not ctx.get("skeleton"):
+            weak = ctx.get("weak") or mid
+            if weakest:
+                w = weakest[2]
+                if weak == b:
+                    where = (f"arrival at {b} is where it "
+                             f"breaks first, at {w:.2f}")
+                elif weakest[0] == a:
+                    where = (f"the route out of {a} breaks "
+                             f"first at {weak}, {w:.2f}")
+                else:
+                    where = (f"{weak} is where the {a}--{b} "
+                             f"route breaks first, at {w:.2f}")
+                where += (", lived" if weakest[3]
+                          else ", read-only")
+                if w < 0.2:
+                    where += " and thin"
+                elif w >= 1.0:
+                    where += " and firm"
+                atoms.append((0.98, -1,
+                              f"no failure cause for {a}--{b} "
+                              f"is grounded; {where}", "extra"))
+            else:
+                fa, fb = (fields.get(a, "general"),
+                          fields.get(b, "general"))
+                ground = (f"inside {fa} itself" if fa == fb
+                          else f"between {fa} and {fb}")
+                atoms.append((0.98, -1,
+                              f"no failure on the {a}--{b} "
+                              f"route is remembered {ground}, "
+                              f"and no route joins them either",
+                              "extra"))
         ep = ctx.get("episode_atom")
         if ep:
             atoms.append(ep if len(ep) == 4
@@ -2367,6 +2495,50 @@ class Generator:
         weakest, path = facts["weakest"], ctx["path"]
         weak_w = weakest[2] if weakest else 0.0
         alt = ctx.get("alternative")
+        if form == "question" and ctx.get("method") == "inversion":
+            # inversion asked how this breaks, not what joins
+            # it: the question is shaped by the failure
+            # evidence it actually found -- ungrounded causes
+            # still standing, or where the route breaks first
+            _causes = (ctx.get("skeleton") or {}).get(
+                "failure_causes") or []
+            if _causes:
+                return (-1,
+                        f"which of the {len(_causes)} "
+                        f"ungrounded causes would a lived "
+                        f"failure between {a} and {b} "
+                        f"settle first", True)
+            if weakest:
+                if weak == b:
+                    q = (f"if arrival at {b} fails at "
+                         f"{weak_w:.2f}, is {a} stranded "
+                         f"or rerouted")
+                elif weakest[0] == a:
+                    q = (f"if {weak} gives way at "
+                         f"{weak_w:.2f}, does anything else "
+                         f"carry {a} toward {b}")
+                else:
+                    q = (f"if {weak} breaks at "
+                         f"{weak_w:.2f}, does {b} fail "
+                         f"outright or reroute around it")
+                if weak_w < 0.2:
+                    q += ", thin as that step is"
+                elif weak_w >= 1.0:
+                    q += ", firm as it looks"
+                elif not weakest[3]:
+                    q += ", on a read-only step"
+                return (-1, q, True)
+            _fa = facts["fields"].get(a, "general")
+            _fb = facts["fields"].get(b, "general")
+            if _fa == _fb:
+                return (-1,
+                        f"what inside {_fa} would joining "
+                        f"{a} to {b} through {mid} break "
+                        f"first", True)
+            return (-1,
+                    f"what would joining {a} ({_fa}) to "
+                    f"{b} ({_fb}) through {mid} break "
+                    f"first", True)
         if form == "question":
             # choose the gap with the most evidence behind it:
             # an ungrounded route, a crossing, a book-only
@@ -2626,6 +2798,73 @@ class Generator:
                         f"{need_word} is the pull; stop where "
                         f"{b} fails to answer it")
             return (1, f"{seq}; {tail}", False)
+        if form == "analogy" and ctx.get("method") in (
+                "blend", "bisociation", "recombination"):
+            # a blend's mirror is between the two materials it
+            # merged, not a traversed step repeating: shaped
+            # by their fields and measured contrast, and by
+            # the need -- seek names what the mirror lacks,
+            # play what it already carries
+            fa = facts["fields"].get(a, "general")
+            fb = facts["fields"].get(b, "general")
+            va = (facts["nodes"].get(a) or {}).get("visits") or 0
+            vb = (facts["nodes"].get(b) or {}).get("visits") or 0
+            _degs = facts.get("degrees") or {}
+            da, db = _degs.get(a) or 0, _degs.get(b) or 0
+            if va != vb:
+                _contrast = (f", {va} "
+                             f"visit{'s' if va != 1 else ''} "
+                             f"against {vb}")
+            elif da != db:
+                _contrast = f", {da} neighbours against {db}"
+            else:
+                _contrast = ""
+            _seek = ctx.get("need") in ("seek", "safety", "rage")
+            _hinge = mid if mid not in (a, b) else weak
+            if not path:
+                if fa != fb:
+                    if _seek:
+                        return (-1,
+                                f"{a} ({fa}) and {b} ({fb}) "
+                                f"mirror nothing yet; {_hinge} "
+                                f"joins neither side"
+                                f"{_contrast}", False)
+                    return (0,
+                            f"{_hinge} is the only ground "
+                            f"{a} ({fa}) and {b} ({fb}) "
+                            f"share, unjoined as it is"
+                            f"{_contrast}", False)
+                if _seek:
+                    return (-1,
+                            f"inside {fa}, {a} and {b} "
+                            f"still mirror nothing; no route "
+                            f"joins them through {_hinge}"
+                            f"{_contrast}", False)
+                return (0,
+                        f"{a} and {b} share {fa} ground "
+                        f"around {_hinge}, mirror or not"
+                        f"{_contrast}", False)
+            if fa != fb:
+                if _seek:
+                    return (-1,
+                            f"the {fa}--{fb} mirror stops "
+                            f"at {_hinge}, where the step "
+                            f"registers {weak_w:.2f}"
+                            f"{_contrast}", False)
+                return (1,
+                        f"{_hinge} carries {fa} into {fb} "
+                        f"at {weak_w:.2f}, and {b} answers "
+                        f"{a} from the far side"
+                        f"{_contrast}", False)
+            if _seek:
+                return (-1,
+                        f"inside {fa}, the mirror between "
+                        f"{a} and {b} thins at {_hinge} "
+                        f"({weak_w:.2f}){_contrast}", False)
+            return (1,
+                    f"{a} and {b} mirror inside {fa} "
+                    f"through {_hinge} at {weak_w:.2f}"
+                    f"{_contrast}", False)
         if form == "analogy":
             if not path:
                 fa = facts["fields"].get(a)
@@ -2930,8 +3169,186 @@ class Generator:
                 # an absence with several measured sides
                 # (scan, overlap, material) tells them all
                 budget = 3
+        # provenance grammar: how the candidate was produced
+        # reserves the headline slots for the evidence that
+        # production actually gathered, so a weak lived step
+        # cannot swamp every method into the same two clauses.
+        # A walk traversed steps -- traversal atoms headline,
+        # in traversal order when the need is drawn to what
+        # holds, weakest first when it hunts the gap. A blend
+        # merged two materials -- the merge (field/crossing/
+        # asymmetry) headlines, then the gap under seek or
+        # what holds under play. An inversion searched for
+        # failure -- the failure atom headlines, then the
+        # route it sits on; recall/social/imagine headline
+        # their episode/person/scene atom the same way.
+        # Remaining budget fills by salience, fatigue-tilted.
+        _method = ctx.get("method") or ""
+        _need = ctx.get("need")
+        _kind_counts = {}
+        for _k in self._recent_atom_kinds:
+            _kind_counts[_k] = _kind_counts.get(_k, 0) + 1
+        _skel_counts = {}
+        for _sk in self._recent_atom_skeletons:
+            _skel_counts[_sk] = _skel_counts.get(_sk, 0) + 1
+        _skel_cache = {}
+        def _fatigue_penalty(atom):
+            _sk = _skel_cache.get(atom[2])
+            if _sk is None:
+                _sk = self._atom_skeleton(atom[2])
+                _skel_cache[atom[2]] = _sk
+            return (0.15 * min(4, _kind_counts.get(atom[3], 0))
+                    + 0.3 * min(3, _skel_counts.get(_sk, 0)))
+        # slots are (kinds, kind_priority): a priority slot
+        # takes its provenance kind first (failure extra over
+        # a boosted search atom, episode over swamping steps)
+        # and only then salience within that kind; a rank slot
+        # takes the strongest atom among its kinds
+        _slots = None
+        if _method in ("walk", "wander", "incubation"):
+            _slots = [(("step", "route", "search", "extra"),
+                       False),
+                      (("step", "route", "search", "extra",
+                        "coherence", "crossing"), False)]
+        elif _method == "blend":
+            _second = (("search", "coherence", "extra",
+                        "step", "route")
+                       if _need in ("seek", "safety", "rage")
+                       else ("livedmix", "familiarity", "hub",
+                             "extra", "step", "field"))
+            _slots = [(("field", "crossing", "asymmetry"),
+                       False),
+                      (_second, False)]
+        elif _method in ("bisociation", "recombination",
+                         "scene"):
+            _slots = [(("extra", "episode", "field",
+                        "crossing", "asymmetry"), True),
+                      (("field", "crossing", "asymmetry",
+                        "step", "search", "livedmix"), False)]
+        elif _method in ("inversion", "constraint-relax"):
+            _slots = [(("extra", "search", "coherence"), True),
+                      (("step", "route", "field", "crossing"),
+                       False)]
+        elif _method == "recall":
+            _slots = [(("episode", "familiarity", "livedmix"),
+                       True),
+                      (("step", "route", "livedmix",
+                        "familiarity", "search"), False)]
+        elif _method == "social":
+            # both person stats are the provenance: trust and
+            # affection headline before route facts
+            _slots = [(("extra", "episode", "familiarity"),
+                       True),
+                      (("extra", "step", "route",
+                        "familiarity", "livedmix"), True)]
+        elif _method == "imagine":
+            _slots = [(("episode", "extra", "field", "hub"),
+                       True),
+                      (("step", "route", "field", "livedmix",
+                        "hub"), False)]
+        if ctx.get("gap"):
+            # a gap fallback's provenance is the failed search
+            # itself -- material and absence atoms headline by
+            # salience as before; forcing a generic field
+            # clause second only concentrated gap skeletons
+            # across unrelated chains. Inversion keeps its
+            # failure headline over the search atoms: that
+            # search is its provenance even in fallback.
+            _slots = ([(("extra", "search", "coherence"),
+                         True),
+                        (("search", "step", "route",
+                          "coherence"), False)]
+                      if _method == "inversion" else None)
+        if _slots:
+            _pol_pref = (-1 if _need in ("seek", "safety",
+                                         "rage")
+                         else 1 if _need in ("play", "calm",
+                                             "care")
+                         else 0)
+            _chosen_atoms, _used = [], set()
+            for _si, (_kinds, _priority) in enumerate(_slots):
+                _cands = [(i, at) for i, at in enumerate(ranked)
+                          if at[3] in _kinds and i not in _used]
+                if not _cands:
+                    continue
+                # second slot: need polarity tilts the pick
+                # (seek takes the gap side, play what holds)
+                def _score(ia, _si=_si):
+                    # same avoid penalty ranked order applies:
+                    # a slot must not re-headline material the
+                    # caller asked to move away from. Second
+                    # slot also fatigues on recently used
+                    # clause kinds, so a repeated chain varies
+                    # its structure while the provenance
+                    # headline (slot one) stays stable
+                    return -_rank(ia[1]) + (
+                        0.18 * _pol_pref * ia[1][1]
+                        - _fatigue_penalty(ia[1])
+                        if _si == 1 else 0.0)
+                if _priority:
+                    _pick_i, _pick = min(
+                        _cands,
+                        key=lambda ia: (
+                            _kinds.index(ia[1][3]),
+                            -_score(ia)))
+                else:
+                    _pick_i, _pick = max(_cands, key=_score)
+                _used.add(_pick_i)
+                _chosen_atoms.append(_pick)
+            while len(_chosen_atoms) < budget:
+                _rest = [(i, at) for i, at in enumerate(ranked)
+                         if i not in _used]
+                if not _rest:
+                    break
+                _pick_i, _pick = max(
+                    _rest,
+                    key=lambda ia: -_rank(ia[1])
+                    - _fatigue_penalty(ia[1]))
+                _used.add(_pick_i)
+                _chosen_atoms.append(_pick)
+            if _method in ("walk", "wander", "incubation") \
+                    and _need in ("play", "calm", "care"):
+                # traversal order: step atoms re-seated in
+                # chain/path position, other atoms keep
+                # their slots
+                _seq = list(ctx.get("path") or ctx["chain"])
+                def _step_pos(atom):
+                    _toks = [t for t in re.findall(
+                        r"[a-z]+", atom[2].lower())
+                        if t in _seq]
+                    return min((_seq.index(t) for t in _toks[:2]),
+                               default=len(_seq))
+                _steps = sorted(
+                    (at for at in _chosen_atoms
+                     if at[3] == "step"), key=_step_pos)
+                _it = iter(_steps)
+                _chosen_atoms = [
+                    next(_it) if at[3] == "step" else at
+                    for at in _chosen_atoms]
+        else:
+            # no provenance slots (gap fallback, other
+            # methods): headline by salience, remaining
+            # clauses fatigue-tilted the same way
+            _chosen_atoms = ranked[:1]
+            _rest = list(enumerate(ranked[1:], start=1))
+            while len(_chosen_atoms) < budget and _rest:
+                _pick = max(
+                    _rest,
+                    key=lambda ia: -_rank(ia[1])
+                    - _fatigue_penalty(ia[1]))
+                _rest.remove(_pick)
+                _chosen_atoms.append(_pick[1])
+        ctx["_chosen_kinds"] = [kind for _s, _p, _t, kind
+                                in _chosen_atoms]
+        self._recent_atom_kinds = (
+            self._recent_atom_kinds
+            + ctx["_chosen_kinds"])[-120:]
+        self._recent_atom_skeletons = (
+            self._recent_atom_skeletons
+            + [self._atom_skeleton(t)
+               for _s, _p, t, _k in _chosen_atoms])[-300:]
         chosen = [(pol, text, False)
-                  for _sal, pol, text, _kind in ranked[:budget]]
+                  for _sal, pol, text, _kind in _chosen_atoms]
         body = " ".join(t for _p, t, _q in chosen).lower()
         if len(chosen) > 2 and any(
                 e.lower() not in body
@@ -2969,8 +3386,6 @@ class Generator:
                         note = f"{endpoint} ({field}, unvisited)"
                     chosen.append((0, note, False))
                 body += " " + endpoint.lower()
-        ctx["_chosen_kinds"] = [kind for _s, _p, _t, kind
-                               in ranked[:budget]]
         chosen.append(self._final_move(ctx))
         return self._join_clauses(chosen)
 
