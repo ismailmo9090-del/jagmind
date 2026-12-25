@@ -77,8 +77,10 @@ app.add_middleware(GZipMiddleware, minimum_size=1024)
 # /sentence-chain, /sentence-dive, /feelings, /graph,
 # /graph/full, /processes, /attachment and /activation (task and
 # idea text redacted keyless; activated words are vocabulary).
-# /agent/task?wait=N returns the finished result inline, so the
-# dashboard never needs to poll gated /agent/result keyless.
+# /agent/task?wait=N returns the finished result inline; without
+# wait, its poll URL carries an unguessable per-job token so a
+# keyless agent can retrieve its own result while sequential
+# job ids alone stay gated.
 def _owner_ok(request, key=""):
     # gate semantics: no OWNER_KEY configured -> route stays open
     owner = os.environ.get("OWNER_KEY", "")
@@ -186,9 +188,17 @@ async def _security(request, call_next):
             and not _owner_presented(request, presented):
         from fastapi.responses import JSONResponse
         return JSONResponse({"error": "invalid api key"}, 401)
+    # A valid per-job poll token is its own credential: require-key
+    # mode must not re-break the keyless poll URL it was handed in.
+    _poll_ok = path == "/agent/result" and _job_token_ok(
+        int(request.query_params.get("job") or 0)
+        if str(request.query_params.get("job") or "").isdigit()
+        else 0,
+        request.query_params.get("token", ""))
     if os.environ.get("JAGMIND_REQUIRE_KEY") == "1" and \
             (request.method == "POST" or path.startswith("/agent/")) \
             and path not in ("/connect", "/agent/protocol") \
+            and not _poll_ok \
             and not presented and not _owner_presented(request):
         from fastapi.responses import JSONResponse
         return JSONResponse(
@@ -775,7 +785,12 @@ def agent_log_page(request: Request, key: str = ""):
     _gate(request, key)
     return log_page(APP_NAME)
 
-_jobs = {}; _job_seq = [0]
+_jobs = {}; _job_seq = [0]; _job_tokens = {}
+def _job_token_ok(job, token):
+    """Unguessable per-job poll token: whoever started a job can
+    retrieve its result keyless, sequential ids alone cannot."""
+    want = _job_tokens.get(job, "")
+    return bool(want and token) and hmac.compare_digest(token, want)
 def _task_language_reject(agent, task):
     """Full task shape, low_confidence, nothing ingested."""
     rej = _language_reject(task)
@@ -807,12 +822,16 @@ def _task_language_reject(agent, task):
             "language_sense_task": msg,
             "plan": ["Translate the task to English and retry."]}
 @app.get("/agent/result")
-def agent_result(request: Request, job: int = 0, key: str = ""):
+def agent_result(request: Request, job: int = 0, key: str = "",
+                 token: str = ""):
     # Job ids are sequential and results quote the task verbatim:
-    # once OWNER_KEY is set, polling needs the owner key or a
-    # connected agent's own key. Keyless legacy polling keeps
-    # working only while no OWNER_KEY is configured.
+    # once OWNER_KEY is set, polling needs the owner key, a
+    # connected agent's own key, or the unguessable per-job token
+    # handed to whoever started the job (the poll URL carries it,
+    # so a keyless GET-only agent can retrieve its own result
+    # without sequential ids leaking everyone else's).
     if os.environ.get("OWNER_KEY") and not _owner_presented(request, key) \
+            and not _job_token_ok(job, token) \
             and not store.verify_agent_key(
                 request.headers.get("x-api-key", "")):
         raise HTTPException(401, "owner or agent key required")
@@ -825,22 +844,28 @@ def agent_task_get(agent: str = "agent", task: str = "", wait: int = 0):
         return {"error": "task query parameter required",
                 "example": "/agent/task?agent=Sarvam&task=your+task+here&wait=20"}
     _job_seq[0] += 1; job_id = _job_seq[0]
+    _job_tokens[job_id] = secrets.token_urlsafe(24)
+    for _old in list(_jobs)[:-200]:
+        _jobs.pop(_old, None); _job_tokens.pop(_old, None)
+    poll = f"/agent/result?job={job_id}&token={_job_tokens[job_id]}"
     rejected = _task_language_reject(agent, task)
     if rejected is not None:
-        rejected["job"] = job_id
+        rejected["job"] = job_id; rejected["poll"] = poll
         _jobs[job_id] = rejected
         return rejected
     _jobs[job_id] = {"job": job_id, "status": "thinking", "agent": agent,
                      "task": task, "feelings": mind.feelings.express(),
-                     "poll": f"/agent/result?job={job_id}"}
+                     "poll": poll}
     def _run():
         try:
             r = _feelings_text(
                 think_task_fast(mind, agent, task, gateway))
-            r["job"] = job_id; _jobs[job_id] = r  # keep low_confidence status
+            r["job"] = job_id; r["poll"] = poll
+            _jobs[job_id] = r  # keep low_confidence status
             _record_activation(agent, task, r)
         except Exception as e:
-            _jobs[job_id] = {"job": job_id, "status": "error", "error": str(e)}
+            _jobs[job_id] = {"job": job_id, "status": "error",
+                             "error": str(e), "poll": poll}
         _snap_save(store.db_path)
     t = threading.Thread(target=_run, daemon=True); t.start()
     if wait: t.join(min(wait, 50))
