@@ -3437,6 +3437,93 @@ print("mechanism gate + ask latency OK", _done_h, "/20 done",
       "median", round(_median_h, 3), "p95", round(_p95_h, 3))
 
 
+# --- slice K: ingestion gate + has-part relevance + focus ---
+# Live defects: nonsense probe words (fnord/blorp/qqq/zxqw)
+# learned as lived nodes from asks/tasks and headlined own
+# thoughts; vaccines mechanism detoured to body has torso;
+# planets ask focused orbit and went low_confidence.
+_KM = Mind(Store(tempfile.mktemp(suffix=".db")))
+setattr(_KM, "offline", True)
+_NON_K = {"fnord", "blorp", "qqq", "zxqw"}
+_eps_k = _KM.store.episode_count()
+for _probe_k in ("what is fnord blorp qqq zxqw",
+                 "fnord blorp qqq zxqw",
+                 "how can fnord blorp qqq zxqw help students "
+                 "learn python"):
+    assert _KM.ask_question(_probe_k)["status"] == \
+        "low_confidence", _probe_k
+    _r_k = think_task_fast(_KM, "test", _probe_k)
+    assert _r_k["status"] == "low_confidence" \
+        and not _r_k["new_idea"] and not _r_k["candidates"], \
+        (_probe_k, _r_k["status"], _r_k["new_idea"])
+    for _src_k in ("agent-task", "agent-ask", "agent"):
+        _o_k = _KM.observe(_probe_k, source=_src_k)
+        assert _o_k["status"] == "low_confidence" \
+            and not _o_k["learned_words"] \
+            and not _o_k["words"], (_src_k, _o_k)
+assert _KM.store.episode_count() == _eps_k
+for _w_k in _NON_K:
+    assert _KM.store.node(_w_k) is None, _w_k
+assert not any(_NON_K & set(e["words"])
+               or _NON_K & set(e["text"].lower().split())
+               for e in _KM.store.recent_episodes(20))
+# a single unknown word in a coherent task is blocked from
+# learning/headlining, the known task still answers
+_r_k = think_task_fast(
+    _KM, "test",
+    "how can fnord help students learn python with daily "
+    "practice")
+assert _KM.store.node("fnord") is None
+assert "fnord" not in (_r_k["new_idea"] or "")
+assert all("fnord" not in c for c in _r_k["candidates"])
+# declarative taught fact with known context DOES teach the
+# new word, and later questions may use it
+_o_k = _KM.observe(
+    "zorblax is a small robot that helps students learn "
+    "python", source="agent")
+assert "zorblax" in _o_k["learned_words"], _o_k
+assert _KM.store.node("zorblax") is not None
+_o_k = _KM.observe("how can zorblax help students learn "
+                   "python", source="agent-task")
+assert "zorblax" not in _o_k["blocked_words"], _o_k
+# 100 ticks after the probes: zero nonsense in any chain
+for _i_k in range(100):
+    _t_k = _KM.tick()["thought"] or {}
+    assert not (_NON_K & set(_t_k.get("chain") or [])), _t_k
+    assert not (_NON_K & set(_t_k.get("connection") or [])), \
+        _t_k
+    assert not (_NON_K & set(
+        _re_d.findall(r"[a-z]+",
+                      (_t_k.get("text") or "").lower()))), _t_k
+print("slice K ingestion gate + 100 clean ticks OK")
+# ask sample on the corpus mind: torso/leg detour rejected,
+# yeast/gills composition kept, planets outranks orbit even
+# with inflated lived support for the predicate
+_bm.store.add_relations([
+    ("vaccine", "related", "torso", "lived:test"),
+    ("body", "has-part", "torso", "lived:test"),
+    ("vaccine", "related", "leg", "lived:test")])
+_r_k = _bm.ask_question("how do vaccines protect the body")
+assert _r_k["focus"] == "vaccines", _r_k
+assert _r_k["status"] == "low_confidence" or (
+    "torso" not in (_r_k.get("mechanism") or "")
+    and "leg" not in (_r_k.get("mechanism") or "")), _r_k
+for _q_k, _mech_k in (
+        ("why does bread rise when baked", "yeast"),
+        ("how do fish breathe underwater", "gills")):
+    _r_k = _bm.ask_question(_q_k)
+    assert _r_k["status"] == "done" \
+        and _mech_k in (_r_k.get("mechanism") or ""), _r_k
+for _i_k in range(3):
+    _bm.store.save_episode(
+        "agent-ask", "why do planets orbit the sun",
+        ["planets", "orbit", "sun"])
+_r_k = _bm.ask_question("why do planets orbit the sun")
+assert _r_k["focus"] == "planets", _r_k
+assert _r_k["status"] == "done" \
+    and "gravity" in (_r_k.get("mechanism") or ""), _r_k
+print("slice K ask focus/has-part OK", _r_k["mechanism"])
+
 # ---- dashboard contract tests (folded from test_dashboard.py, <=25 .py)
 def _dashboard_tests():
     import re, shutil, subprocess, tempfile
