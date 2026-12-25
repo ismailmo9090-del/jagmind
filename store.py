@@ -553,7 +553,7 @@ class Store:
         q = ",".join("?" * len(words))
         return {r["name"]: dict(r) for r in self.db.execute(
             "SELECT name, field, visits, support, lived_support, "
-            "source, "
+            "source, novelty, "
             "(SELECT COUNT(*) FROM edges WHERE a=nodes.name) "
             f"AS connections FROM nodes WHERE name IN ({q})", words)}
 
@@ -604,6 +604,55 @@ class Store:
             (limit,)).fetchall()
         return [{**dict(r), "words": json.loads(r["words"] or "[]")}
                 for r in rows]
+
+    def episode_companions(self, anchors, limit=40):
+        """Words that repeatedly lived beside the anchor words.
+
+        Cue-based episodic recall: adjacency edges only link
+        neighbouring words and the 300-node graph window drops
+        old low-visit domain words, so welcome/regulars -- lived
+        beside shop/customers in earlier episodes -- could no
+        longer reach a tea-shop slate at all, and generic seeds
+        filled it. A companion earns recall by repetition (score
+        >= ~1.5: two episodes beside one anchor, or one episode
+        beside two anchors); a single co-occurrence is stray
+        juxtaposition (card/invoice frequency) and scores 1.
+        Request episodes weigh by coherence, as elsewhere: an
+        ingredient list teaches almost nothing about companions.
+        Returns [{name, score, episodes, anchors}] best first."""
+        roots = {}
+        for a in anchors:
+            a = a.lower()
+            roots[a] = a
+            roots[a + "s"] = a
+            roots[a.rstrip("s")] = a
+        if not roots:
+            return []
+        from meaning import REQUEST_SOURCES, request_weight
+        agg = {}
+        for e in self.recent_episodes(1500):
+            ws = e.get("words") or []
+            present = {roots[w] for w in ws if w in roots}
+            if not present:
+                continue
+            weight = (request_weight(ws)
+                      if e.get("source") in REQUEST_SOURCES else 1.0)
+            gain = weight * (1.0 + 0.5 * (len(present) - 1))
+            for w in set(ws):
+                if w in roots or len(w) <= 3:
+                    continue
+                slot = agg.setdefault(
+                    w, {"name": w, "score": 0.0, "episodes": 0,
+                        "anchors": set()})
+                slot["score"] += gain
+                slot["episodes"] += 1
+                slot["anchors"] |= present
+        out = [{**s, "score": round(s["score"], 3),
+                "anchors": sorted(s["anchors"])}
+               for s in agg.values()]
+        out.sort(key=lambda s: (-s["score"], -s["episodes"],
+                                s["name"]))
+        return out[:limit]
 
     def recall(self, query, limit=8):
         """Recall episodes matching a query: seen where, and when."""

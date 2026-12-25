@@ -260,6 +260,67 @@ def think_task_fast(mind, agent, task, gateway=None):
         scale=min(0.9/peak,6.0)
         for w in act:
             if w not in seed_set: act[w]*=scale
+    # Episode-companion recall: domain words that repeatedly
+    # lived beside this task's anchors (welcome/regulars beside
+    # shop/customers) earn faint activation and a fill-pool slot
+    # even when adjacency edges never linked them to a seed and
+    # the graph window dropped them for low visits. Without
+    # this, live tea-shop slates were book words + generic seed
+    # tail while the mind's own domain memory sat unreachable.
+    # Score >=1.5 is repetition, not stray co-occurrence: a
+    # zero-activation sensed word (card/invoice) that never
+    # lived beside these anchors stays behind the seeds.
+    companion_from={}
+    companion_nodes=[]
+    try:
+        _anchors=[w for w in seeds
+                  if w not in framing
+                  and w.rstrip("s") not in framing]
+        _comps=[c for c in store.episode_companions(_anchors)
+                if c["score"]>=1.5
+                and c["name"] not in seed_set
+                and c["name"].rstrip("s") not in words
+                and c["name"] not in framing
+                and c["name"] not in modifiers
+                and is_concept(c["name"])][:16]
+        if _comps:
+            _ground=store.word_grounding(
+                [c["name"] for c in _comps])
+            _in_graph={n["name"] for n in graph["nodes"]}
+            for c in _comps:
+                name=c["name"]
+                g=_ground.get(name)
+                if not g:
+                    continue
+                f=resolve_field(name,g["field"])
+                if is_junk(name,f):
+                    continue
+                # Repetition beside ONE anchor in an unrelated
+                # field is still stray juxtaposition (cyber
+                # "attacks" beside students in sensed headlines
+                # slated on an exam task): companion recall
+                # needs the task's own field, a glue seed field,
+                # an unclassified field, or convergence across
+                # >=2 distinct task anchors.
+                if f not in task_fields and f not in (
+                        "general","life","feelings","mind","people") \
+                        and len(c["anchors"])<2:
+                    continue
+                field_of.setdefault(name,f)
+                companion_from[name]=(c["anchors"][0],
+                                      c["episodes"])
+                seed_links.setdefault(name,set()).update(
+                    c["anchors"])
+                boost=min(0.19,0.08+0.04*c["score"])
+                if boost>act.get(name,0):
+                    act[name]=boost
+                    paths[name]=[c["anchors"][0],name]
+                if name not in _in_graph:
+                    companion_nodes.append(
+                        {**g,"field":f,"connections":
+                         g.get("connections",0)})
+    except Exception:
+        companion_from={}; companion_nodes=[]
     lit=[]
     for a,w in sorted(((round(a,3),w) for w,a in act.items()
                 if w not in seeds and w.rstrip("s") not in words
@@ -349,6 +410,9 @@ def think_task_fast(mind, agent, task, gateway=None):
             if x != y: break
             n += 1
         return n
+    # Repeated episode companions are earned remoteness, not
+    # faint single-seed stray co-occurrence, even off-field.
+    weak -= set(companion_from)
     weak |= {w for _, w in lit if w not in FIELD_LEXICON
              and any(_prefix(w, t) >= 7 for t in words)}
     # Synonym echo is not association either: consumer slated
@@ -367,7 +431,8 @@ def think_task_fast(mind, agent, task, gateway=None):
         for r in rel_by_word.get(w) or [])}
     weak |= echo
     associations=deep_mind.build_associations(
-        lit,graph["nodes"],field_of,rel_by_word,paths,sem_from,target=8,
+        lit,graph["nodes"]+companion_nodes,field_of,rel_by_word,
+        paths,sem_from,target=8,companion_from=companion_from,
         grounded_of=grounded_of,task_fields=task_fields,
         field_bias=steering["field_bias"],act=act,weak=weak,
         echo=echo, book_only=book_only,

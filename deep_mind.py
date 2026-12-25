@@ -218,7 +218,7 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                        paths, sem_from, target=12, grounded_of=None,
                        task_fields=None, field_bias=None, act=None,
                        exclude=(), weak=(), book_only=(), multi_seed=(),
-                       echo=()):
+                       echo=(), companion_from=None):
     """8-12 diverse associations, each with relation + evidence."""
     out, per_field = [], {}
     # Book knowledge informs, lived memory leads. Corpus cliques
@@ -351,7 +351,10 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
             # this leaf keeps only the last-resort tail.
         if grounded_of is not None and not grounded_of.get(w, False):
             continue
-        why = (f"meaning close to '{sem_from[w]}' in lived "
+        why = (f"lived beside '{companion_from[w][0]}' in "
+               f"{companion_from[w][1]} episodes (episode recall)"
+               if companion_from and w in companion_from else
+               f"meaning close to '{sem_from[w]}' in lived "
                f"memory (PPMI cosine)" if w in sem_from else
                "activation path " + " -> ".join(paths[w][-4:])
                if paths.get(w) else
@@ -537,9 +540,16 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                     and n["name"] not in SEED_WORDS \
                     and (act or {}).get(n["name"], 0) < 0.03:
                 continue  # zero-activation frequency, not a path
-            if add(n["name"], f, 0.18,
-                   f"grounded {f} memory; distant on purpose, "
-                   f"no path yet") and _unact_seed(n["name"], f):
+            _why = (f"lived beside "
+                    f"'{companion_from[n['name']][0]}' in "
+                    f"{companion_from[n['name']][1]} episodes "
+                    f"(episode recall)"
+                    if companion_from
+                    and n["name"] in companion_from else
+                    f"grounded {f} memory; distant on purpose, "
+                    f"no path yet")
+            if add(n["name"], f, 0.18, _why) \
+                    and _unact_seed(n["name"], f):
                 seed_fill_taken[0] += 1
             if len(out) >= target:
                 return out

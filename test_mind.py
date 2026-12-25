@@ -1716,4 +1716,32 @@ _w13 = [a["word"] for a in _slate13]
 assert "consumer" not in _w13, _w13
 assert len(_w13) >= 6, _w13
 print("synonym-echo tail gate OK:", _w13)
+# Episode-companion recall: domain words that repeatedly lived
+# beside task anchors (welcome beside shop/customers) must reach
+# the slate even with no adjacency edge to a seed, while a
+# one-off co-occurrence (invoice/card beside customers once)
+# earns nothing and other domains stay uncontaminated.
+_comp_mind = Mind(Store(tempfile.mktemp(suffix=".db")))
+for _t in ("customers queue morning welcome greeting memory known",
+           "shop opens morning welcome greeting regulars return",
+           "customers evening welcome trust greeting shopkeeper",
+           "customers invoice card claim account payment"):
+    _comp_mind.observe(_t, source="agent-report")
+_comps = {c["name"]: c for c in
+          _comp_mind.store.episode_companions(
+              ["tea", "shop", "customers"])}
+assert _comps["welcome"]["score"] >= 1.5, _comps.get("welcome")
+assert _comps["invoice"]["score"] < 1.5, _comps.get("invoice")
+_r_comp = think_task_fast(
+    _comp_mind, "test",
+    "help me grow a small tea shop with low budget and more "
+    "regular customers")
+assert "welcome" in _r_comp["activated"], _r_comp["activated"]
+assert "invoice" not in _r_comp["activated"], _r_comp["activated"]
+assert "card" not in _r_comp["activated"], _r_comp["activated"]
+_r_farm = think_task_fast(
+    _comp_mind, "test",
+    "help a farmer earn more from a small field in dry season")
+assert "welcome" not in _r_farm["activated"], _r_farm["activated"]
+print("episode-companion recall OK:", _r_comp["activated"])
 print("ALL OK")
