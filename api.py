@@ -1,6 +1,6 @@
 """FastAPI door: any agent connects here and gets a mind.
 Routes backward compatible; payloads may gain fields."""
-import gzip as _gzip, hmac, json, os, secrets, threading, time
+import gzip as _gzip, hashlib, hmac, json, os, secrets, threading, time
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
@@ -43,9 +43,11 @@ async def lifespan(app):
             if not mind.requests_inflight():
                 break
             time.sleep(0.2)
+        # status first: it is the dashboard's first paint and
+        # builds in milliseconds; the graph pack follows.
         for key, ttl, builder in (
-                ("graph:full", 300, store.graph_full),
-                ("status", 5, mind.status)):
+                ("status", 5, mind.status),
+                ("graph:full", 300, store.graph_full)):
             try:
                 _cached_json(key, ttl, builder)
             except Exception:
@@ -145,16 +147,31 @@ def _cached_json(key, ttl, builder, request=None):
     # clients. First-ever build is synchronous.
     def _pack(body):
         return (time.time(), body,
-                _gzip.compress(body, compresslevel=6))
+                _gzip.compress(body, compresslevel=6),
+                hashlib.blake2b(body, digest_size=8).hexdigest())
     def _serve(hit):
-        if request is not None and "gzip" in (
-                request.headers.get("accept-encoding") or ""):
+        # ETag revalidation: repeat dashboard loads/polls of an
+        # unchanged graph (~1.3MB gzipped) or status answer 304
+        # with no body instead of re-sending the same bytes.
+        gz = request is not None and "gzip" in (
+            request.headers.get("accept-encoding") or "")
+        etag = f'"{hit[3]}-gz"' if gz else f'"{hit[3]}"'
+        cache = ("public, max-age=60, stale-while-revalidate=240"
+                 if key.startswith("graph")
+                 else "private, no-cache")
+        headers = {"ETag": etag, "Cache-Control": cache,
+                   "Vary": "Accept-Encoding"}
+        if request is not None and etag in (
+                request.headers.get("if-none-match") or ""):
+            return Response(status_code=304, headers=headers)
+        if gz:
             return Response(
                 content=hit[2], media_type="application/json",
-                headers={"Content-Encoding": "gzip",
-                         "Vary": "Accept-Encoding"})
+                headers={**headers,
+                         "Content-Encoding": "gzip"})
         return Response(content=hit[1],
-                        media_type="application/json")
+                        media_type="application/json",
+                        headers=headers)
     now = time.time()
     hit = _json_cache.get(key)
     if hit:
@@ -175,8 +192,16 @@ def _cached_json(key, ttl, builder, request=None):
         return _serve(hit)
     body = json.dumps(builder(),
                       separators=(",", ":")).encode()
-    if len(_json_cache) > 16:
-        _json_cache.clear()
+    # Evict oldest unpinned entries (varied /graph?limit= values
+    # must not flush the pre-gzipped graph:full/status packs and
+    # force a multi-megabyte rebuild on the next dashboard poll).
+    while len(_json_cache) >= 16:
+        _victim = next((k for k in _json_cache
+                        if k not in ("graph:full", "status")
+                        and k != key), None)
+        if _victim is None:
+            break
+        _json_cache.pop(_victim, None)
     _json_cache[key] = _pack(body)
     return _serve(_json_cache[key])
 
@@ -315,7 +340,8 @@ def observe(body: ObserveIn):
 
 @app.get("/think")
 def think(request: Request, seed: str = "", steps: int = 5, key: str = ""):
-    return mind.wander(seed=seed or None, steps=steps)
+    return mind.wander(seed=seed[:200] or None,
+                       steps=max(1, min(steps, 50)))
 
 @app.get("/own-thought")
 def own_thought(request: Request, key: str = ""):
