@@ -96,6 +96,117 @@ SENSES = [sense_knowledge, sense_weather, sense_knowledge, sense_sport,
           sense_science, sense_knowledge, sense_weather, sense_tech,
           sense_news, sense_cinema, sense_science, sense_knowledge]
 
+def _digest(mind, name, items, results):
+    """Compose the sense thought from what was actually sensed
+    and the mind's state at that moment -- never the raw items
+    joined and truncated, never a fixed score.
+
+    Score from measured signals: mean observe surprise, share
+    of sensed words that were new, and relevance (sensed words
+    already in the mind's recent chains). Text names the item
+    that moved the mind most (surprise + new words), its
+    content words, what was new in it, where it bridges into
+    existing memory, and which need it lands on. Sensed
+    content is labelled as sensed, not lived."""
+    from predict import words_of
+    surprises = [float(r.get("surprise") or 0) for r in results]
+    mean_surprise = sum(surprises) / max(1, len(surprises))
+    all_words = []
+    for r in results:
+        all_words += [w for w in (r.get("words") or []) if w]
+    fresh = []
+    for r in results:
+        fresh += [w for w in (r.get("learned_words") or []) if w]
+    novelty = len(set(fresh)) / max(1, len(set(all_words)))
+    recent = set()
+    for chain in getattr(mind, "recent_chains", [])[-10:]:
+        recent |= {str(w).lower() for w in chain}
+    relevance = (len(set(all_words) & recent)
+                 / max(1, len(set(all_words))))
+    # groundedness: share of sensed words already held. Pure
+    # novelty with no anchor is ungrounded (a nonsense headline
+    # must not outscore a surprising-but-anchored item), so
+    # surprise/novelty only pay in full when anchored.
+    grounded = 1.0 - novelty
+    anchor = 0.35 + 0.65 * grounded
+    score = round(max(0.25, min(0.9,
+        0.28 + 0.32 * mean_surprise * anchor
+        + 0.22 * novelty * anchor
+        + 0.18 * relevance)), 3)
+    # the item that moved the mind most, by its own signals
+    def _pull(i):
+        r = results[i]
+        return (float(r.get("surprise") or 0)
+                + 0.15 * len(r.get("learned_words") or []))
+    lead_i = max(range(len(items)), key=_pull) if items else 0
+    lead_r = results[lead_i] if results else {}
+    lead_words = list(dict.fromkeys(
+        w for w in (lead_r.get("words") or words_of(items[lead_i]))
+        if w))
+    lead_fresh = [w for w in (lead_r.get("learned_words") or [])
+                  if w]
+    known = [w for w in lead_words if w not in lead_fresh]
+    # bridge: strongest existing neighbour of a known sensed
+    # word that was not itself in the item
+    bridge = None
+    for w in known[:6]:
+        try:
+            for nb in mind.store.neighbours_light(w, limit=5):
+                if (nb["name"] not in lead_words
+                        and nb["name"].isalpha()):
+                    if bridge is None or nb["weight"] > bridge[2]:
+                        bridge = (w, nb["name"], nb["weight"])
+                    break
+        except Exception:
+            pass
+    try:
+        homeo = mind.homeo.state()
+        top_need = homeo["top_need"]
+        emotion = homeo.get("top_need_emotion") or top_need
+    except Exception:
+        top_need, emotion = "", ""
+    appraisal = lead_r.get("appraisal") or {}
+    dim = max((k for k in appraisal
+               if k not in ("valence", "arousal")),
+              key=lambda k: appraisal.get(k, 0), default="")
+    clauses = []
+    if lead_words:
+        clauses.append(
+            f"sensed via {name}, the item that held me was "
+            f"about {', '.join(lead_words[:6])}")
+    else:
+        clauses.append(f"sensed via {name}, nothing in it "
+                       f"held a word I could keep")
+    if lead_fresh:
+        clauses.append(
+            f"{len(lead_fresh)} of its words were new to me: "
+            + ", ".join(lead_fresh[:5]))
+    elif lead_words:
+        clauses.append("every word in it was already mine")
+    if bridge:
+        clauses.append(
+            f"{bridge[0]} in it reaches {bridge[1]} in memory")
+    if dim and appraisal.get(dim, 0) >= 0.2:
+        clauses.append(f"it appraised mostly as {dim}")
+    if emotion and relevance > 0:
+        clauses.append(
+            f"it touches what I was already thinking, with "
+            f"{emotion} in front")
+    elif emotion:
+        clauses.append(f"it lands while {emotion} is in front")
+    if len(items) > 1:
+        clauses.append(
+            f"{len(items) - 1} other "
+            f"{'item' if len(items) == 2 else 'items'} came "
+            f"with it and held me less")
+    text = "; ".join(clauses) + "."
+    text = text[0].upper() + text[1:]
+    chain = (known[:3] + lead_fresh[:3])[:6]
+    return text[:420], score, chain, {
+        "mean_surprise": round(mean_surprise, 3),
+        "novelty": round(novelty, 3),
+        "relevance": round(relevance, 3)}
+
 def run_sense(mind, index=0):
     """Run one sense, feed what it saw into memory. Never raises."""
     fn = SENSES[index % len(SENSES)]
@@ -104,19 +215,14 @@ def run_sense(mind, index=0):
     except Exception as e:  # offline or source down: mind keeps thinking
         return {"sense": fn.__name__, "ok": False, "error": str(e)[:120]}
     learned = []
+    results = []
     for item in items:
         result = mind.observe(item, source=name)
+        results.append(result)
         learned += result["learned_words"]
-    fresh = [w for w in learned if w]
-    lead = (f"{name} brought {len(items)} "
-            f"{'item' if len(items) == 1 else 'items'}")
-    if fresh:
-        lead += (f" and {len(fresh)} words I had not held: "
-                 + ", ".join(fresh[:6]))
-    else:
-        lead += ", nothing in it new to me"
-    mind.store.save_thought(
-        "sense", (lead + ". " + " | ".join(items))[:340],
-        0.55, [])
+    text, score, chain, signals = _digest(
+        mind, name, items, results)
+    mind.store.save_thought("sense", text, score, chain)
     return {"sense": name, "ok": True, "items": items,
-            "learned_words": learned[:15]}
+            "learned_words": learned[:15],
+            "thought": text, "score": score, "signals": signals}

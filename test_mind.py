@@ -4651,4 +4651,29 @@ assert _pes["care"] < _pes["rage"], _pes  # learned vs unlearned need
 assert all("prediction_error_global" in b for b in _bids)
 print("per-slot prediction_error OK", _pes)
 
+# --- sense thoughts are digested, not raw headlines at 0.55 ---
+import senses as _senses
+_sm = Mind(Store(tempfile.mktemp(suffix=".db"))); _sm.offline = True
+_sm.observe("rain helps crops grow in fields", source="test")
+_saved_senses = _senses.SENSES
+try:
+    _senses.SENSES = [lambda: ("news", [
+        "Zebra quokka xylophone festival astonishes harbour "
+        "visitors with ultraviolet lanterns"])]
+    _sr1 = _senses.run_sense(_sm, 0)
+    _senses.SENSES = [lambda: ("news", [
+        "rain helps crops grow in fields"])]
+    _sr2 = _senses.run_sense(_sm, 0)
+finally:
+    _senses.SENSES = _saved_senses
+assert _sr1["score"] != 0.55 and _sr2["score"] != 0.55, (_sr1, _sr2)
+assert _sr1["score"] > _sr2["score"], (_sr1["score"], _sr2["score"])
+assert "Zebra quokka xylophone festival" not in _sr1["thought"]
+assert "sensed via news" in _sr1["thought"].lower()
+_stored = _sm.store.recent_thoughts(5)
+assert any(t["kind"] == "sense" and t["score"] != 0.55
+           for t in _stored), _stored
+print("sense digestion OK", _sr1["score"], _sr2["score"],
+      "|", _sr1["thought"][:160])
+
 print("ALL OK")
