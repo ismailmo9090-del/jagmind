@@ -382,7 +382,10 @@ def question_echo(text):
             continue
         if "memory" in m.group(1).lower():
             return True
-        end = re.search(r"[.!?]", text[m.start():])
+        # sentence end, ignoring decimal points in numbers
+        # ("reach pump at 0.00, or stop?") which are not ends
+        end = re.search(r"(?<!\d)[.!?]|[.!?](?!\d)",
+                        text[m.start():])
         if end and text[m.start() + end.start()] == ".":
             return True
     return False
