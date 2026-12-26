@@ -22,8 +22,21 @@ FIELD_WEIGHT = {"life": 1.45, "feelings": 1.4, "education": 1.4,
 JUNK_FIELDS = {"name", "chunk", "coined"}
 # Function/meta words carry no meaning; they must never become
 # associates or PPMI contexts (junk like "because", "variation").
+# Instruction framing: words that describe the ANSWER being
+# asked for, not the task's domain. "Give one concrete idea to
+# reduce missed appointments" lit concrete/idea/give as domain
+# anchors and headlined "...inside 'clinic', 'patient',
+# 'appointment' and 'concrete'; homework moving across one
+# concrete..." live. They are meta wherever they appear: never
+# anchors, associates, relation endpoints or focus.
+INSTRUCTION_WORDS = {
+    "give","gives","giving","given","concrete","idea","ideas",
+    "suggest","suggests","suggestion","suggestions","propose",
+    "proposes","proposal","provide","provides","please",
+    "one","two","three"}
 META_WORDS = {"variation","example","test","bench","sample","therefore",
-              "because","makes","helps","also","just","like","when"}
+              "because","makes","helps","also","just","like","when"
+              } | INSTRUCTION_WORDS
 def is_meta(word):
     return word in META_WORDS or word in _PRED_STOP
 
@@ -824,6 +837,14 @@ def extract_relations(text, from_request=False):
             add(_first(s[:m.start()]), "cause", _first(s[m.end():]))
         # causal verbs: subject (last concept before) -> object
         for m in _CAUSAL_VERB.finditer(s):
+            # Infinitive = desired outcome, not an asserted
+            # mechanism: "give one concrete idea to reduce
+            # missed appointments" minted idea --opposite-->
+            # appointments, labelled asker-stated, from the
+            # instruction frame alone. Co-occurrence inside a
+            # request is not a stated relation.
+            if re.search(r"\bto\s*$", s[:m.start()]):
+                continue
             subject = _last(s[:m.start()])
             verb = m.group(1).split()[0]
             # Agreement: a base-form verb after a singular subject
@@ -956,10 +977,10 @@ def phrase_concepts(text):
     "negations": [{"a", "b"}]}. kind is "adj_noun" (happy
     students) or "verb_object" (protects crops); adj_noun wins
     when a pair reads both ways. A negation yields an opposite
-    pair -- the negated concept against its contrast ("not fear
-    but trust"), else the nearest preceding head concept, else
-    the following concept -- and is dropped when no partner
-    exists, so "not" itself never becomes a node. At most 8
+    pair only against an explicit contrast ("not fear but
+    trust"); a bare absence ("without money") states no
+    opposition and yields none, so "not" itself never becomes
+    a node. At most 8
     phrases, deduped, stopwords/meta skipped."""
     cleaned = (text or "").lower().replace("n't", " not")
     phrases, negations = [], []
@@ -1013,21 +1034,16 @@ def phrase_concepts(text):
                     # head of the negated phrase is its last
                     # concept ("not stage fear but confidence")
                     pair = (negated[-1], contrast)
-            if pair is None:
-                negated = head_concept(toks, i + 1, i + 5)
-                if negated:
-                    partner = next((toks[k] for k in range(
-                        i - 1, max(-1, i - 7), -1)
-                        if concept_at(toks, k)
-                        and toks[k] != negated), None)
-                    if partner is None:
-                        start = toks.index(negated, i + 1) + 1
-                        partner = head_concept(
-                            toks, start, start + 6)
-                        if partner == negated:
-                            partner = None
-                    if partner:
-                        pair = (negated, partner)
+            # No fallback partner: a bare negation states an
+            # absence, not an opposition. Pairing the negated
+            # concept with the nearest preceding concept minted
+            # money --opposite--> appointments from "...reduce
+            # missed appointments without spending much money"
+            # and water --opposite--> rain from "rain does not
+            # save water" -- co-occurrence dressed as a stated
+            # relation, then stored corroborated. Only the
+            # explicit "not X but Y" contrast above is an
+            # opposition the text actually states.
             if pair and pair[0] != pair[1] \
                     and pair not in seen_negations:
                 seen_negations.add(pair)

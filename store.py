@@ -2136,8 +2136,12 @@ class Store:
                     out.append(r)
         # Provenance + corroboration on every arrow: book rows
         # (conceptnet/wordnet evidence) may only drive a thought
-        # when a lived episode holds both endpoints; lived and
-        # asker-stated rows are corroborated by their evidence.
+        # when a lived episode holds both endpoints; lived rows
+        # are corroborated by their evidence. Asker-stated rows
+        # are NOT corroborated: the request asserting an arrow
+        # is not the mind having lived or verified it, and
+        # marking it corroborated let invented request arrows
+        # (clinic --opposite--> patients) drive done answers.
         # Corroboration is one batched episode scan for the
         # whole slate, not a LIKE scan per book row.
         _book_pairs = [(r["a"], r["b"]) for r in out
@@ -2151,7 +2155,7 @@ class Store:
                 r["source"] = "book"
                 r["corroborated"] = (r["a"], r["b"]) in _held
             elif ev.startswith("request:"):
-                r["source"] = "request"; r["corroborated"] = True
+                r["source"] = "request"; r["corroborated"] = False
             elif ev.startswith("intervention:"):
                 r["source"] = "intervention"; r["corroborated"] = True
             else:

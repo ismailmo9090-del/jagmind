@@ -2545,8 +2545,15 @@ assert {"adj_noun", "verb_object"} <= _kinds, _pc
 _pc2 = _phrase_concepts("not fear but trust guides students")
 assert _pc2["negations"] and "fear" in str(_pc2["negations"]) \
     and "trust" in str(_pc2["negations"]), _pc2
+# bare absence states no opposition: pairing the negated
+# concept with its nearest neighbour invented water
+# --opposite--> rain (and money --opposite--> appointments
+# live); only an explicit "not X but Y" contrast is a pair
 _pc3 = _phrase_concepts("rain does not save water for farmers")
-assert _pc3["negations"] and "water" in str(_pc3["negations"]), _pc3
+assert not _pc3["negations"], _pc3
+assert not _phrase_concepts(
+    "reduce missed appointments without spending much "
+    "money")["negations"]
 print("gap phrase_concepts OK", _phrases, _pc2["negations"])
 
 # recall context/emotion scoring: same query term in both
@@ -6407,5 +6414,62 @@ assert not _me.open_questions[0]["question"].endswith(
 print("echo gate + open-question clause OK",
       _re1["confidence"], _re2["confidence"],
       _re3["confidence"])
+
+# task honesty (live clinic defect): instruction words never
+# anchor, co-occurrence never mints a stated relation, and a
+# garbled idea on weak grounding abstains instead of done --
+# while a clean grounded task still answers done
+from meaning import INSTRUCTION_WORDS as _INSTR_T
+assert not _req_rels(
+    "give one concrete idea to reduce missed appointments")
+_clinic_t = ("A small clinic loses patients because "
+             "appointments are forgotten. Give one concrete "
+             "idea to reduce missed appointments without "
+             "spending much money.")
+assert _req_rels(_clinic_t) == {
+    ("appointments", "cause", "clinic")}, _req_rels(_clinic_t)
+_mh = Mind(Store(tempfile.mktemp(suffix=".db")))
+_mh.offline = True
+for _s in ("reminders help students remember homework "
+           "before class",
+           "teachers trust students who finish homework "
+           "on time",
+           "a daily reminder note helps memory and trust "
+           "grows"):
+    _mh.observe(_s, source="test-honesty")
+_rh = think_task_fast(_mh, "test", _clinic_t)
+assert _rh["status"] == "low_confidence", _rh
+assert "honesty" in (_rh["low_confidence_reason"] or ""), _rh
+assert not _rh["new_idea"] and not _rh["candidates"], _rh
+assert _rh["focus_word"] in ("clinic", "patient",
+                             "appointment"), _rh
+assert not (set(_rh["sentence_chain"]) & _INSTR_T), _rh
+# asker-stated rows are never corroborated
+_mh.store.add_relations([("clinic", "opposite", "patients",
+                          "request:" + _clinic_t)])
+_req_rows = [r for r in _mh.store.relations_for(
+    ["clinic", "patients"], 20)
+    if r.get("source") == "request"]
+assert _req_rows and not any(
+    r.get("corroborated") for r in _req_rows), _req_rows
+# clean grounded task: still done, no over-abstention
+_mc = Mind(Store(tempfile.mktemp(suffix=".db")))
+_mc.offline = True
+for _s in ("reminders help students remember homework "
+           "before class",
+           "teachers trust students who finish homework "
+           "on time",
+           "a daily reminder note helps memory and trust "
+           "grows"):
+    _mc.observe(_s, source="test-honesty")
+_rc = think_task_fast(
+    _mc, "test",
+    "students forget homework and teachers lose trust "
+    "because reminders come too late. How can a school "
+    "help students remember homework?")
+assert _rc["status"] == "done" and _rc["new_idea"], _rc
+print("task honesty clinic/clean OK",
+      _rh["low_confidence_reason"][:80], "|",
+      _rc["status"], _rc["confidence"])
 
 print("ALL OK")

@@ -6613,6 +6613,15 @@ def think_task_fast(mind, agent, task, gateway=None):
     if _blocked:
         words=[w for w in words if w not in _blocked
                and w+"s" not in _blocked]
+    # Instruction framing is not domain material: "give one
+    # concrete idea to reduce missed appointments" anchored on
+    # concrete/idea/give, and the composed idea quoted them as
+    # domain words beside clinic/patient/appointment. Focus,
+    # chain and idea composition all draw on `words`, so the
+    # frame words leave here, before any of them run.
+    from meaning import INSTRUCTION_WORDS as _INSTR
+    words=[w for w in words if w not in _INSTR
+           and w+"s" not in _INSTR]
     # forbidden means ("without discounts"): banned from
     # synthesis/candidates/critic/skeletons/perspectives, or
     # the constraint inverts and headlines its own opposite
@@ -8747,9 +8756,99 @@ def think_task_fast(mind, agent, task, gateway=None):
                 candidates=[c for c,_ in _kept]
                 candidate_ranking=[r for _,r in _kept]
         if _new_idea:
-            # grounded actionable material composed an idea:
-            # that is done, whatever the slate score said
-            status="done"; low_reason=None
+            # Honesty gate: a composed idea is not automatically
+            # done. Live, a clinic task returned done at 0.42
+            # with relevant associates 2 against 6 irrelevant,
+            # instruction words quoted as domain anchors ("one
+            # concrete") and invented request arrows as premise
+            # -- garbled text dressed as a grounded answer.
+            # Three sanity failures flip it to low_confidence:
+            # (1) instruction/meta words quoted as anchors in
+            # the idea; (2) a headline request-relation arrow
+            # the task text does not actually state (re-extract
+            # and compare -- legacy invented rows fail this);
+            # (3) relevant associates a small minority AND weak
+            # direct grounding AND the idea's quoted anchors
+            # foreign to the task. The conjunction in (3) keeps
+            # memory-grounded answers done even when the
+            # associate slate is filler (shop task: relevant
+            # 0/8, memory strength 1.31, still done).
+            import re as _re_h
+            from meaning import (INSTRUCTION_WORDS as _INSTR_H,
+                                 extract_relations as _xr_h,
+                                 is_meta as _is_meta_h)
+            _quoted_h=_re_h.findall(
+                r"'([a-z][a-z-]*)'", _new_idea.lower())
+            _meta_q=[q for q in _quoted_h
+                     if q in _INSTR_H or _is_meta_h(q)]
+            def _norm_h(w):
+                w=(w or "").lower()
+                return w[:-1] if w.endswith("s") \
+                    and len(w)>4 else w
+            _stated_h={(_norm_h(a),r,_norm_h(b))
+                       for a,r,b,_ in _xr_h(
+                           task, from_request=True)}
+            _invented_h=[
+                f"{r['a']} --{r['rel']}--> {r['b']}"
+                for r in headline_rels[:3]
+                if deep_mind.rel_source(r)=="request-relation"
+                and (_norm_h(r["a"]),r["rel"],
+                     _norm_h(r["b"])) not in _stated_h]
+            _foreign_q=[q for q in _quoted_h
+                        if _norm_h(q) not in
+                        {_norm_h(w) for w in words}
+                        and q not in _INSTR_H]
+            _honesty=[]
+            if _meta_q:
+                _honesty.append(
+                    "instruction words quoted as domain "
+                    "anchors ("+", ".join(
+                        dict.fromkeys(_meta_q))+")")
+            if _invented_h:
+                _honesty.append(
+                    "headline rests on request arrows the "
+                    "task never stated ("+"; ".join(
+                        _invented_h)+")")
+            # Distant bisociation is a designed hypothesis
+            # mode: several independent lived arrows beside an
+            # unseen task (fence/goats, rain/soil, practice/
+            # rhythm for a bakery) are a slate the agent can
+            # judge. One lone foreign arrow is not: clinic
+            # headlined a single reminders->homework transfer
+            # with no other grounded skeleton. So (3) also
+            # requires at most one grounded skeleton.
+            _grounded_skel_n=sum(
+                1 for _s_h in skeletons
+                if str(_s_h.get("structure_source") or "")
+                in ("relation","memory","failure"))
+            if (len(_irrelevant)>=4
+                    and len(_relevant)*3<=len(_irrelevant)
+                    and evidence_strength<1.2
+                    and _memory_strength<0.9
+                    and _case_strength<1.2
+                    and _grounded_skel_n<=1
+                    and _foreign_q):
+                _honesty.append(
+                    f"relevant associates {len(_relevant)} "
+                    f"against {len(_irrelevant)} irrelevant, "
+                    f"evidence {evidence_strength:.2f}, and "
+                    "the idea anchors on foreign words ("
+                    +", ".join(dict.fromkeys(_foreign_q))
+                    +")")
+            if _honesty:
+                status="low_confidence"
+                low_reason=("composed idea failed honesty "
+                            "check: "+"; ".join(_honesty)
+                            +"; abstaining rather than "
+                            "headline it beside "
+                            +", ".join(_content[:4]))
+                _new_idea=""; candidates=[]
+                candidate_ranking=[]; _hypothesis=False
+            else:
+                # grounded actionable material composed an
+                # idea: that is done, whatever the slate
+                # score said
+                status="done"; low_reason=None
         else:
             # done+empty is a lie: no grounded actionable
             # material means low_confidence, honestly
