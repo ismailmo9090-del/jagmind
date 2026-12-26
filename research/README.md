@@ -96,6 +96,13 @@ folder with a PDF does not count as done.
   flags, pattern completion with source attached.
   PDF: `JagMind-Loop99-04-Episodic-Memory.pdf`.
 
+- [loop99-05-semantic-memory.md](loop99-05-semantic-memory.md) — loop 99
+  round 5, semantic memory: graded typicality by family
+  resemblance and cue validity, semantic-control context
+  amplification, comparison gate (both compared items must
+  be reached, else honest abstention).
+  PDF: `JagMind-Loop99-05-Semantic-Memory.pdf`.
+
 ## Honesty rules for this research
 
 - Citations are real and were verified by opening/searching the source.

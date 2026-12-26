@@ -1,0 +1,190 @@
+%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >> endobj
+3 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
+4 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >> endobj
+5 0 obj << /Length 3171 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL
+(# Loop 99, round 5 ? semantic memory: graded typicality, cue validity, semantic control) Tj T*
+() Tj T*
+(Date: 2026-12-27. State in rotation: semantic memory \(next:) Tj T*
+(procedural memory/habit\). Files: `store.py`) Tj T*
+(\(`Store.typicality`, `Store.compare_typicality`,) Tj T*
+(`Store.category_members`\), `task_engine.py` \(typicality and) Tj T*
+(comparison handling in `ask_question`\),) Tj T*
+(`tests/test_semantic_memory.py`.) Tj T*
+() Tj T*
+(## Research \(this round, verified sources\)) Tj T*
+() Tj T*
+(- Rosch, E. & Mervis, C. B. \(1975\), "Family resemblances:) Tj T*
+(  Studies in the internal structure of categories",) Tj T*
+(  *Cognitive Psychology* 7\(4\), 573?605. Six experiments:) Tj T*
+(  members rated most prototypical are those with most) Tj T*
+(  attributes in common with other members of the category) Tj T*
+(  and least attributes in common with contrasting) Tj T*
+(  categories; prototypicality is a function of the total cue) Tj T*
+(  validity of an item's attributes. Family resemblance is) Tj T*
+(  offered as an alternative to criterial \(defining\) features:) Tj T*
+(  category membership is graded, not all-or-none. Engineering) Tj T*
+(  implication: typicality must be computed from feature) Tj T*
+(  overlap with fellow members, discounted by how much those) Tj T*
+(  features leak outside the category; a single defining) Tj T*
+(  feature \("bird has wings"\) cannot grade two members) Tj T*
+(  against each other.) Tj T*
+(- Lambon Ralph, M. A., Jefferies, E., Patterson, K. &) Tj T*
+(  Rogers, T. T. \(2017\), "The neural and computational bases) Tj T*
+(  of semantic cognition", *Nature Reviews Neuroscience*) Tj T*
+(  18\(1\), 42?55; and the controlled semantic cognition \(CSC\)) Tj T*
+(  tests that followed \(e.g. *Cortex* 103, 100?116, 2018\).) Tj T*
+(  Semantic cognition is two interacting systems:) Tj T*
+(  representation \(a hub-and-spoke store where coherent,) Tj T*
+(  generalisable concepts are formed\) and semantic control) Tj T*
+(  \(a frontal/temporoparietal system that constrains how) Tj T*
+(  activation propagates, bringing weak but context-fitting) Tj T*
+(  aspects of knowledge to the fore instead of letting the) Tj T*
+(  dominant association win\). Unfamiliar and exacting tasks) Tj T*
+(  intensify control?representation coupling. Engineering) Tj T*
+(  implication: representation and control are separate) Tj T*
+(  mechanisms; context must be able to amplify a weak fitting) Tj T*
+(  feature, and that amplification should be visible, not) Tj T*
+(  silently folded into the stored association.) Tj T*
+(- Hoffman, P., McClelland, J. L. & Lambon Ralph, M. A.) Tj T*
+(  \(2018\), "Concepts, control, and context: A connectionist) Tj T*
+(  account of normal and disordered semantic cognition",) Tj T*
+(  *Psychological Review* 125\(3\), 293?328,) Tj T*
+(  doi:10.1037/rev0000094. An implemented hub-and-spoke model) Tj T*
+(  with a context buffer and a controlled-retrieval mechanism) Tj T*
+(  providing top-down input to amplify weak semantic) Tj T*
+(  relationships; damaging representation vs control) Tj T*
+(  independently replicates the two patient syndromes.) Tj T*
+ET
+endstream endobj
+6 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >> endobj
+7 0 obj << /Length 2922 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL
+(  Engineering implication: the control signal is an input to) Tj T*
+(  retrieval, not a rewrite of the store ? the same held) Tj T*
+(  features grade differently under different context, and) Tj T*
+(  both grades remain auditable.) Tj T*
+(- Collins, A. M. & Loftus, E. F. \(1975\), "A) Tj T*
+(  spreading-activation theory of semantic processing",) Tj T*
+(  *Psychological Review* 82\(6\), 407?428; Anderson, J. R.) Tj T*
+(  \(1983\), "A spreading activation theory of memory",) Tj T*
+(  *Journal of Verbal Learning and Verbal Behavior* 22\(3\),) Tj T*
+(  261?295 \(the fan effect: activation divides among a) Tj T*
+(  concept's links, so a cue linked to many traces retrieves) Tj T*
+(  each more weakly\). Engineering implication: raw neighbour) Tj T*
+(  count is not evidence of typicality; a hub feature held by) Tj T*
+(  everything discriminates nothing, which is the same) Tj T*
+(  discount cue validity applies from the category side.) Tj T*
+() Tj T*
+(## Gap found in JagMind) Tj T*
+() Tj T*
+(Live build 54e55ad, probed this round: "Which is a more) Tj T*
+(typical bird, a robin or a penguin, and why?" returned) Tj T*
+(`done` at confidence 0.63 on the single chain) Tj T*
+(bird--has-->wings, while its own text admitted "no held) Tj T*
+(chain joins bird to robin, penguin directly". A comparison) Tj T*
+(was headlined without comparing. The corpus record explains) Tj T*
+(why a naive fix would also lie: robin carries an isa link to) Tj T*
+(bird, penguin carries almost no held features at all, so) Tj T*
+(crowning robin would grade book-row count, not typicality.) Tj T*
+(There was no graded typicality, no cue-validity discount,) Tj T*
+(and no semantic-control signal anywhere in the loop; the) Tj T*
+(dominant association won by default.) Tj T*
+() Tj T*
+(## Mechanism implemented) Tj T*
+() Tj T*
+(In `store.py`, computed from held typed relations only:) Tj T*
+() Tj T*
+(1. `category_members` derives a category's members from) Tj T*
+(   held isa/kind rows.) Tj T*
+(2. `typicality\(item, category, context\)` grades family) Tj T*
+(   resemblance: the mean over the item's held features) Tj T*
+(   \(has/has-part/capable/property/used-for/location and kin,) Tj T*
+(   including parts pointing at the item\) of) Tj T*
+(   \(share of other members holding the feature\) x) Tj T*
+(   \(cue validity: member holders / all holders\). Shared and) Tj T*
+(   distinctive features are returned with their counts, so) Tj T*
+(   the grade is auditable feature by feature.) Tj T*
+(3. Semantic control: features fitting the supplied context) Tj T*
+(   receive an amplification bonus in retrieval and are) Tj T*
+(   reported in `context_amplified`; the stored relations) Tj T*
+(   are untouched, so the uncontextualised grade remains) Tj T*
+(   reproducible.) Tj T*
+(4. `compare_typicality` abstains unless every compared item) Tj T*
+(   has held membership evidence and at least two held) Tj T*
+ET
+endstream endobj
+8 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >> endobj
+9 0 obj << /Length 2586 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL
+(   features, at least four fellow members exist to resemble,) Tj T*
+(   and the margin is real \(>= 0.05\). Absence of features is) Tj T*
+(   reported as a gap in this mind's record, never as) Tj T*
+(   evidence of atypicality.) Tj T*
+() Tj T*
+(In `task_engine.ask_question`:) Tj T*
+() Tj T*
+(5. Typicality asks \("more typical X, A or B"\) are answered) Tj T*
+(   by `compare_typicality`: a verdict names the shared) Tj T*
+(   features and counts that produced it; an abstention) Tj T*
+(   names exactly which side's record is too thin and what) Tj T*
+(   record would settle it. The response gains an additive) Tj T*
+(   `typicality` field \(API backward compatible\).) Tj T*
+(6. General comparison gate: any "A or B" / "between A and) Tj T*
+(   B" ask whose chain never reaches both compared items is) Tj T*
+(   downgraded to honest `low_confidence` at confidence) Tj T*
+(   <= 0.1, however firm the one-sided chain. A fact about) Tj T*
+(   one side is not a comparison of the two.) Tj T*
+() Tj T*
+(## Evidence) Tj T*
+() Tj T*
+(`tests/test_semantic_memory.py`: family-resemblance verdict) Tj T*
+(sparrow 0.5476 over penguin 0.2778 \(margin 0.2698\) on a) Tj T*
+(held-feature fixture, cue validity for fly \(held outside) Tj T*
+(the category\) below feather, thin-record abstention naming) Tj T*
+(robin, semantic-control amplification raising the graded) Tj T*
+(score with the amplified feature reported, ask surface done) Tj T*
+(with verdict / low_confidence on the thin side, and the) Tj T*
+(general comparison gate holding. Live verification after) Tj T*
+(deploy is recorded in the goal progress log; the expected) Tj T*
+(live change is robin-vs-penguin moving from done 0.63 on) Tj T*
+(bird--has-->wings to honest low_confidence naming penguin's) Tj T*
+(thin held record, because the live corpus does not hold) Tj T*
+(the features a real typicality grade needs.) Tj T*
+() Tj T*
+(## What remains) Tj T*
+() Tj T*
+(Semantic memory is still thin where the corpus is thin:) Tj T*
+(penguin-grade items carry almost no held features, so) Tj T*
+(typicality abstains instead of grading ? honest, but not) Tj T*
+(yet human-like knowledge. Feature records need to grow from) Tj T*
+(lived/sensed episodes \(what a thing has, can do, where it) Tj T*
+(lives\), typicality does not yet steer associate ranking in) Tj T*
+(task thinking, and there is no basic-level structure) Tj T*
+(\(superordinate/basic/subordinate\) or feature inheritance) Tj T*
+(audit beyond the existing isa inference. Next state in) Tj T*
+(rotation: procedural memory/habit.) Tj T*
+() Tj T*
+ET
+endstream endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000197 00000 n 
+0000000323 00000 n 
+0000003546 00000 n 
+0000003672 00000 n 
+0000006646 00000 n 
+0000006772 00000 n 
+trailer << /Size 10 /Root 1 0 R >>
+startxref
+9410
+%%EOF

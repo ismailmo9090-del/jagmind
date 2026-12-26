@@ -2384,6 +2384,189 @@ class Store:
         return {(r["b"] if r["a"] in form_set else r["a"])
                 for r in rows} - form_set
 
+    # ---- semantic memory: graded typicality ----------------
+    # Categories are not flat sets with a defining feature
+    # each member either has or lacks. A member is typical to
+    # the degree its features are shared with other members
+    # and not shared outside the category (family resemblance
+    # / total cue validity, Rosch & Mervis 1975). Semantic
+    # control is the separate top-down half: context amplifies
+    # a weak but context-fitting association instead of letting
+    # the dominant association win by default (controlled
+    # semantic cognition, Lambon Ralph et al. 2017). Both are
+    # computed from held typed relations only; an item with no
+    # held features has unknown typicality, never zero-by-
+    # default dressed as a verdict.
+    _FEATURE_RELS = ("has", "has-part", "capable", "property",
+                     "used-for", "location", "desires", "goal",
+                     "requires", "cause", "causes", "prevents")
+
+    def _feature_rows(self, words):
+        words = [w.lower() for w in dict.fromkeys(words) if w]
+        if not words:
+            return {}
+        q = ",".join("?" * len(words))
+        rels = ",".join("?" * len(self._FEATURE_RELS))
+        out = {w: {} for w in words}
+        for r in self.db.execute(
+                f"SELECT a,rel,b,weight FROM relations WHERE "
+                f"rel IN ({rels}) AND a IN ({q})",
+                list(self._FEATURE_RELS) + words):
+            out[r["a"]][(r["rel"], r["b"])] = max(
+                out[r["a"]].get((r["rel"], r["b"]), 0.0),
+                r["weight"] or 0.5)
+        # a part pointing at the item is a feature of the item
+        # (wings part-of bird), read in the item's direction
+        for r in self.db.execute(
+                f"SELECT a,rel,b,weight FROM relations WHERE "
+                f"rel IN ('part','part-of') AND b IN ({q})",
+                words):
+            out[r["b"]][("has-part", r["a"])] = max(
+                out[r["b"]].get(("has-part", r["a"]), 0.0),
+                r["weight"] or 0.5)
+        return out
+
+    def category_members(self, category):
+        cat = (category or "").lower()
+        forms = [cat, cat + "s"]
+        if cat.endswith("s"):
+            forms.append(cat[:-1])
+        q = ",".join("?" * len(forms))
+        rows = self.db.execute(
+            f"SELECT DISTINCT a FROM relations WHERE rel IN "
+            f"('isa','kind') AND b IN ({q})", forms).fetchall()
+        return sorted({r["a"] for r in rows} - set(forms))
+
+    def typicality(self, item, category, members=None,
+                   context=()):
+        """Family-resemblance typicality of one item in one
+        category, from held features only.
+
+        Score is the mean over the item's features of
+        (share of other members holding the feature) x
+        (cue validity: members holding it / all holders),
+        with context-fitting features amplified by
+        semantic control and reported as such. Coverage and
+        membership evidence travel with the score so a thin
+        record cannot masquerade as a confident grade."""
+        item = (item or "").lower()
+        category = (category or "").lower()
+        if members is None:
+            members = self.category_members(category)
+        members = [m for m in members if m != item]
+        feats = self._feature_rows([item] + members)
+        mine = feats.get(item, {})
+        ctx = {c.lower() for c in context if c}
+        # holders of each of my features, for cue validity
+        holder_counts = {}
+        if mine:
+            ends = sorted({b for _rel, b in mine})
+            q = ",".join("?" * len(ends))
+            rels = ",".join("?" * len(self._FEATURE_RELS))
+            for r in self.db.execute(
+                    f"SELECT rel,b,COUNT(DISTINCT a) c FROM "
+                    f"relations WHERE rel IN ({rels}) AND "
+                    f"b IN ({q}) GROUP BY rel,b",
+                    list(self._FEATURE_RELS) + ends):
+                holder_counts[(r["rel"], r["b"])] = r["c"]
+        member_set = set(members)
+        shared, distinctive, total, weight_sum = [], [], 0.0, 0.0
+        for (rel, end), w in sorted(mine.items()):
+            holders = {m for m in members
+                       if (rel, end) in feats.get(m, {})}
+            within = (len(holders) / len(members)
+                      if members else 0.0)
+            all_holders = max(holder_counts.get((rel, end), 0),
+                              len(holders) + 1)
+            # +1 counts the item itself among the holders
+            cue = min(1.0, (len(holders) + 1) / all_holders)
+            amplified = end in ctx or rel in ctx
+            contrib = within * cue
+            total += contrib
+            weight_sum += 1.0
+            if amplified:
+                # semantic control: top-down context raises a
+                # weak but fitting feature's contribution to
+                # retrieval; it never reweights the grade
+                # down for carrying that feature at all
+                total += 0.8 * contrib
+            entry = {"rel": rel, "feature": end,
+                     "shared_with": len(holders),
+                     "within_share": round(within, 3),
+                     "cue_validity": round(cue, 3),
+                     "context_amplified": amplified}
+            (shared if holders else distinctive).append(entry)
+        shared.sort(key=lambda e: -(e["within_share"]
+                                    * e["cue_validity"]))
+        # membership evidence: held isa/kind/related to the
+        # category, or being a derived member oneself
+        forms = [category, category + "s"]
+        q = ",".join("?" * len(forms))
+        mem_rows = self.db.execute(
+            f"SELECT rel FROM relations WHERE a=? AND "
+            f"b IN ({q}) AND rel IN ('isa','kind','related',"
+            f"'similar')", [item] + forms).fetchall()
+        membership = sorted({r["rel"] for r in mem_rows})
+        score = (total / weight_sum) if weight_sum else None
+        return {"item": item, "category": category,
+                "typicality": (round(score, 4)
+                               if score is not None else None),
+                "feature_count": len(mine),
+                "member_count": len(members),
+                "membership": membership,
+                "shared_features": shared[:6],
+                "distinctive_features": distinctive[:6],
+                "context_amplified": [e["feature"] for e in
+                                      shared + distinctive
+                                      if e["context_amplified"]]}
+
+    def compare_typicality(self, category, items, context=()):
+        """Compare items' typicality in a category, or abstain.
+
+        A verdict needs, per item, held membership evidence
+        and at least two held features, at least four other
+        members to resemble, and a real margin. Anything less
+        is unknown typicality: the absence of features for one
+        item is a gap in this mind's record, not evidence the
+        item is atypical."""
+        members = self.category_members(category)
+        rows = [self.typicality(it, category, members=members,
+                                context=context)
+                for it in items]
+        reasons = []
+        if len(members) < 4:
+            reasons.append(
+                f"only {len(members)} held members of "
+                f"{category} to resemble")
+        for r in rows:
+            if not r["membership"]:
+                reasons.append(
+                    f"no held link joins {r['item']} to "
+                    f"{category}")
+            if r["feature_count"] < 2:
+                reasons.append(
+                    f"{r['item']} carries "
+                    f"{r['feature_count']} held feature(s), "
+                    f"too few to grade")
+        verdict, margin = None, None
+        if not reasons and len(rows) >= 2:
+            ranked = sorted(rows,
+                            key=lambda r: -(r["typicality"]
+                                            or 0.0))
+            margin = round((ranked[0]["typicality"] or 0.0)
+                           - (ranked[1]["typicality"] or 0.0), 4)
+            if margin >= 0.05:
+                verdict = ranked[0]["item"]
+            else:
+                reasons.append(
+                    f"typicality margin {margin} is too "
+                    f"small to call")
+        return {"category": (category or "").lower(),
+                "items": rows, "verdict": verdict,
+                "margin": margin,
+                "member_count": len(members),
+                "abstain_reasons": reasons}
+
     def relation_count(self):
         return self.db.execute(
             "SELECT COUNT(*) c FROM relations").fetchone()["c"]

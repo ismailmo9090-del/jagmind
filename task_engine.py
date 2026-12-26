@@ -10533,6 +10533,133 @@ def ask_question(mind, question):
     target = target[0] if target else next(
         (w for w in _pool_words if w != focus), focus)
 
+    # ---- semantic memory: comparison / typicality asks ---
+    # A comparison question is answered by reaching BOTH
+    # compared items, never by a mechanism fact about the
+    # category alone: "which is a more typical bird, a robin
+    # or a penguin" headlined done on bird--has-->wings while
+    # its own text admitted no chain joined bird to robin or
+    # penguin (live defect). Typicality is graded family
+    # resemblance over held features (store.compare_typicality);
+    # when the held record is too thin for either item, the
+    # honest answer names the gap instead of crowning the
+    # item that merely has more book rows.
+    _compare_items = []
+    _or_at = [i for i, w in enumerate(_raw) if w == "or"]
+    for _oi in _or_at:
+        _before = [w for w in _raw[max(0, _oi - 4):_oi]
+                   if w in content]
+        _after = [w for w in _raw[_oi + 1:_oi + 5]
+                  if w in content]
+        if _before and _after:
+            _compare_items = [_before[-1], _after[0]]
+            break
+    if not _compare_items:
+        _betw = _re_q.search(
+            r"between\s+(?:a\s+|an\s+|the\s+)?(\w+)\s+and\s+"
+            r"(?:a\s+|an\s+|the\s+)?(\w+)", _qlow_ask)
+        if _betw and _betw.group(1) in content \
+                and _betw.group(2) in content:
+            _compare_items = [_betw.group(1), _betw.group(2)]
+    _typicality_ask = bool(_re_q.search(
+        r"\b(typical|typicality|prototype|prototypical|"
+        r"better example|best example)\b", _qlow_ask))
+    if _typicality_ask and len(_compare_items) == 2:
+        _cat_cands = [w for w in content
+                      if w not in _compare_items
+                      and w not in ("typical", "typicality",
+                                    "prototype", "prototypical",
+                                    "better", "best", "example",
+                                    "more", "most")]
+        _category = _cat_cands[0] if _cat_cands else focus
+        try:
+            _typ = store.compare_typicality(
+                _category, _compare_items,
+                context=[w for w in content
+                         if w not in _compare_items])
+        except Exception:
+            _typ = None
+        if _typ is not None:
+            _rows_t = {r["item"]: r for r in _typ["items"]}
+            if _typ["verdict"]:
+                _win = _rows_t[_typ["verdict"]]
+                _lose = next(r for r in _typ["items"]
+                             if r["item"] != _typ["verdict"])
+                _shared_txt = ", ".join(
+                    f"{e['rel']} {e['feature']} (shared with "
+                    f"{e['shared_with']} of "
+                    f"{_win['member_count']} other "
+                    f"{_category} members)"
+                    for e in _win["shared_features"][:3])
+                _dist_txt = ", ".join(
+                    f"{e['rel']} {e['feature']}"
+                    for e in _lose["distinctive_features"][:3])
+                says = (
+                    f"{_win['item']} is the more typical "
+                    f"{_category} in what I hold: typicality "
+                    f"{_win['typicality']} against "
+                    f"{_lose['item']}'s "
+                    f"{_lose['typicality']}, graded by "
+                    f"features shared with other {_category} "
+                    f"members, not by one defining feature. "
+                    f"{_win['item']} shares {_shared_txt}."
+                    + (f" {_lose['item']} instead carries "
+                       f"{_dist_txt}, which no other held "
+                       f"{_category} member shares."
+                       if _dist_txt else ""))
+                _status_t, _conf_t, _low_t = "done", 0.72, None
+            else:
+                _low_t = (
+                    "low_confidence: I cannot grade "
+                    f"{_compare_items[0]} against "
+                    f"{_compare_items[1]} as {_category} "
+                    "examples from what I hold -- "
+                    + "; ".join(_typ["abstain_reasons"])
+                    + ". A feature record for the thin side "
+                      "(what it has, can do, and where it "
+                      "lives) would let family resemblance "
+                      "decide instead of book-row count.")
+                says = _low_t
+                _status_t, _conf_t = "low_confidence", 0.1
+            _assess_t = deep_mind.ask_confidence(
+                rows=[], nodes=[_category] + _compare_items,
+                subject=[_category], target=_compare_items,
+                recognised=True)
+            return {"mind_says": says, "status": _status_t,
+                    "confidence": _conf_t,
+                    "groundedness": _assess_t,
+                    "low_confidence_reason": _low_t,
+                    "language": "english",
+                    "question_word": qword,
+                    "chain": [_category] + _compare_items,
+                    "sentence_chain": [_category]
+                    + _compare_items,
+                    "focus": _category,
+                    "focus_word": _category, "depth": 3,
+                    "surprise": round(1.0 - _conf_t, 3),
+                    "connection": list(_compare_items),
+                    "evidence": (
+                        f"typicality {_category}: "
+                        + "; ".join(
+                            f"{r['item']}={r['typicality']} "
+                            f"features={r['feature_count']} "
+                            f"membership="
+                            f"{','.join(r['membership']) or 'none'}"
+                            for r in _typ["items"])
+                        + f"; members={_typ['member_count']}"),
+                    "evidence_ranked": [],
+                    "analogies": [], "relationship": "typicality",
+                    "mechanism": ("family resemblance over "
+                                  "held features"
+                                  if _status_t == "done"
+                                  else ""),
+                    "hops": [], "coherence": _conf_t,
+                    "source": "book" if _status_t == "done"
+                    else None,
+                    "typicality": _typ,
+                    "silent": _status_t != "done",
+                    "content_words": content}
+
     # ---- typed relation chain through the corpus ----------
     # How much mechanism a relation type specifies. Vague
     # company-keeping (related/similar) may carry a chain
@@ -12014,6 +12141,28 @@ def ask_question(mind, question):
             mechanism_company=_company_a)
         _status = _assess["status"]
         _low = None
+        if _status == "done" and len(_compare_items) == 2:
+            # comparison gate: both compared items must be
+            # reached by the chain itself; a mechanism fact
+            # about one side (or their category) that never
+            # joins the other side is not a comparison
+            _reached = set(nodes) | {r[k] for r in rows
+                                     for k in ("a", "b")}
+            _canon_items = {canon(w)[0]
+                            for w in _compare_items}
+            if not _canon_items <= _reached:
+                _status = "low_confidence"
+                _low = (
+                    "low_confidence: that asks me to compare "
+                    f"{_compare_items[0]} with "
+                    f"{_compare_items[1]}, and the closest "
+                    f"chain I hold, {path}, never reaches "
+                    + " or ".join(
+                        w for w in _compare_items
+                        if canon(w)[0] not in _reached)
+                    + "; a fact about one side is not a "
+                      "comparison of the two.")
+                says = _low
         if _status == "done" and _task_shaped and \
                 not _task_chain_ok(rows, nodes):
             # belt over every book path: a definitional
@@ -12022,7 +12171,7 @@ def ask_question(mind, question):
             _status = "low_confidence"
             _low = _task_low_message(path)
             says = _low
-        elif _status != "done":
+        elif _status != "done" and _low is None:
             if _task_shaped:
                 _low = _task_low_message(path)
                 says = _low
@@ -12033,7 +12182,12 @@ def ask_question(mind, question):
                         f"{target} honestly")
                 says = _low + ". Partial mechanism held: " + says
         return {"mind_says": says, "status": _status,
-                "confidence": _assess["confidence"],
+                # a gate-downgraded abstention must not keep
+                # the chain assessor's done confidence
+                "confidence": (_assess["confidence"]
+                               if _status == "done"
+                               else min(_assess["confidence"],
+                                        0.1)),
                 "groundedness": _assess,
                 "low_confidence_reason": _low,
                 "language": "english", "question_word": qword,
