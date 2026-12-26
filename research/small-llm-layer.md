@@ -1,5 +1,21 @@
 # Small LLM layer for JagMind — placement experiment (2026-12-26)
 
+> **Owner decision (Mohammad Ismail, 2026-12-26 10:24 IST): no LLM
+> will be installed inside JagMind.** The work a small LLM would
+> have done — verbalize evidence, propose candidates, criticise —
+> will be taken from the calling agent instead, which is itself an
+> LLM. The API documentation/protocol now states the
+> agent-as-language-sense contract: when an agent takes the mind's
+> help, it must lend that power (verbalize-first with wall/object/
+> mechanism preservation and no ungrounded nouns, propose only
+> naming memory/mechanism, separate critic pass, honest report
+> with fact_ids/method/outcome, translate in/out, low_confidence
+> never rescued). Implemented in `GET /agent/protocol`, README,
+> `language_sense_task` and the additive `agent_power` response
+> field; the dormant server-LLM loop was removed so no key can
+> enable it. No Groq account/key signup. The experiment below is
+> kept as the evidence base for the contract's gate rules.
+
 Owner question (Mohammad Ismail, 2026-12-26 09:35 IST): would giving the
 mind a small LLM — a little power — make it perform better? Doctrine
 unchanged: the mind stays its own, nothing template-based, an LLM is a

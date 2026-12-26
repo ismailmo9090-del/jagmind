@@ -6496,4 +6496,38 @@ print("task honesty clinic/clean OK",
       _rh["low_confidence_reason"][:80], "|",
       _rc["status"], _rc["confidence"])
 
+# agent-as-language-sense contract (owner decision 2026-12-26):
+# no LLM inside JagMind; calling agent lends verbalize/propose/
+# critic/report power. Contract must ride every task response
+# and the protocol docs, and no server-LLM path may remain.
+from task_engine import (agent_power_contract as _apc,
+                         language_sense_task_text as _lstt)
+_ap = _rc["agent_power"]
+assert _ap == _apc() and _ap["server_llm"] is False, _ap
+for _k in ("verbalize_first", "propose", "critic",
+           "low_confidence", "report", "translate"):
+    assert _ap[_k], (_k, _ap)
+_lst = _rc["language_sense_task"]
+for _phrase in ("VERBALIZE FIRST", "mind is author",
+                "constraint wall", "fact_ids/memory",
+                "CRITIC separate pass", "template/generic",
+                "sceptic objection", "LOW_CONFIDENCE",
+                "never rescue an abstention", "/agent/report",
+                "English in, user language out",
+                "no LLM runs inside JagMind"):
+    assert _phrase in _lst, (_phrase, _lst)
+assert "LOW_CONFIDENCE: weak" in _lstt("weak retrieval")
+_api_src = open("api.py").read()
+_te_src = open("task_engine.py").read()
+for _phrase in ("agent_power", "VERBALIZE FIRST",
+                "No LLM runs inside JagMind",
+                "never rescue an abstention"):
+    assert _phrase in _api_src, _phrase
+assert "JAGMIND_LLM" not in _te_src and \
+    "run_llm_loop" not in _te_src
+assert "JAGMIND_LLM" not in _api_src
+_readme = open("README.md").read()
+assert "no LLM runs inside JagMind" in _readme
+print("agent power contract OK", sorted(_ap))
+
 print("ALL OK")
