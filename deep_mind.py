@@ -660,7 +660,16 @@ def is_internal_episode(text, source="", task_anchors=()):
     anchors name that internal subject."""
     src = str(source or "").lower()
     anchors = {str(a).lower() for a in task_anchors or ()}
-    if anchors & _META_SUBJECTS:
+    # The exemption is same-subject only: a task asking for
+    # "a simple system" for tuition fees is not about the
+    # mind, so it does not license a "Fourth JagMind
+    # attempt" episode as evidence. Any-meta-word matching
+    # disabled the filter on exactly the tasks that use
+    # system/model/agent as ordinary world words.
+    _subjects = {t for t in re.findall(
+        r"[a-z]+", str(text or "").lower())
+        if t in _META_SUBJECTS}
+    if anchors & _subjects:
         return False
     # Stored tasks/asks are the asker's own prior wording,
     # never evidence for a later task: audit tasks reappeared
@@ -689,11 +698,18 @@ def is_internal_episode(text, source="", task_anchors=()):
     toks = re.findall(r"[a-z]+", str(text or "").lower())
     if not toks:
         return False
-    if any(t in _META_SUBJECTS for t in toks) and \
-            any(t in _META_ACTS for t in toks):
+    # Subject and act must be distinct tokens: "prompt"
+    # and "internal" sit in both sets, so one ordinary
+    # word ("children handle examples without the
+    # prompt") read as the mind reporting on itself and
+    # a grounded fractions hypothesis was dropped as a
+    # meta episode. "agent prompt" / "internal
+    # instructions" still name subject plus act.
+    _acts = {t for t in toks if t in _META_ACTS}
+    if _subjects and (_acts - _subjects):
         return True
-    return "internal" in toks and any(
-        t in _META_ACTS for t in toks)
+    return "internal" in toks and bool(
+        _acts - {"internal"})
 
 _DERIV_SUFFIXES = (
     # -ion only, never -tion/-sion: revision must stem to
@@ -3839,6 +3855,15 @@ def _failure_causes(words, root, associations, rel_by_word,
                     "evidence": evidence})
     for m in failures or []:
         thought = _clip(m.get("thought", ""), 70)
+        # A failure marker about the mind/agent attempting
+        # is not a cause in the task's world, however it
+        # reached this list: it headlined inversion cores
+        # and candidates ("the failed pattern blocks
+        # students: Fourth JagMind attempt") on tasks whose
+        # only meta word was an ordinary "system".
+        if thought and is_internal_episode(
+                thought, "", words):
+            continue
         if thought:
             _toks = [t for t in re.findall(r"[a-z]+", thought.lower())
                      if t in words or t in
