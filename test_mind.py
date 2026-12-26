@@ -6530,4 +6530,80 @@ _readme = open("README.md").read()
 assert "no LLM runs inside JagMind" in _readme
 print("agent power contract OK", sorted(_ap))
 
+# cross-task leakage + constraint truncation (live 2026-12-26):
+# a tea-stall task's asker-stated queue --cause--> tea headed
+# the next hospital task's hypotheses at groundedness 0.98 and
+# mapped tea onto the hospital, through the one shared word
+# "queue"; the hypothesis constraint was clipped to
+# "inside 'without building new". Foreign request arrows are
+# not grounded evidence here; same-domain/lived/book arrows
+# and the full stated wall survive.
+import deep_mind as _dm_leak
+_tea_task = ("How can a tea stall grow? Tea sells quickly "
+             "because the queue keeps moving at the stall "
+             "without hiring extra staff")
+_hosp_task = ("Invent a low-cost way for hospital attendants "
+              "who sleep on the floor to know their turn in "
+              "the queue without building new rooms")
+_req_arrow = {"a": "queue", "rel": "cause", "b": "tea",
+              "evidence": "request:" + _tea_task}
+assert _dm_leak.foreign_request_arrow(
+    _req_arrow, _hosp_task,
+    ["hospital", "attendant", "sleep", "floor", "turn",
+     "queue", "room"])
+assert not _dm_leak.foreign_request_arrow(
+    _req_arrow, "how can a tea stall keep regular customers",
+    ["tea", "stall", "regular", "customers"])
+assert not _dm_leak.foreign_request_arrow(
+    {**_req_arrow, "evidence": _tea_task}, _hosp_task,
+    ["hospital", "queue"])  # lived arrow: analogy may transfer
+assert _dm_leak.constraint_phrases(_hosp_task) == [
+    "without building new rooms"]
+assert _dm_leak.constraint_phrases(
+    "without building any new rooms for attendants, how "
+    "can they rest") == [
+    "without building any new rooms for attendants"]
+assert _dm_leak.constraint_phrases(
+    "grow without building new rooms and hiring extra "
+    "staff") == [
+    "without building new rooms and hiring extra staff"]
+assert _dm_leak.constraint_phrases(
+    "without discounts grow sales online") == [
+    "without discounts"]
+_ml = Mind(Store(tempfile.mktemp(suffix=".db")))
+_ml.offline = True
+for _s in ("hospital attendants wait in the queue and sleep "
+           "on the floor near patients",
+           "attendants in a hospital queue need to know "
+           "their turn while they rest",
+           "patients and attendants trust a hospital when "
+           "the queue turn is clear",
+           "a clear turn signal helps attendants rest "
+           "without losing their place in the queue",
+           "customers at the tea stall join the queue for "
+           "warm tea",
+           "the tea stall queue moves when customers pay "
+           "quickly",
+           "regular customers return to the tea stall and "
+           "wait in the queue"):
+    _ml.observe(_s, source="test-leak")
+think_task_fast(_ml, "test", _tea_task)
+_rl = think_task_fast(_ml, "test", _hosp_task)
+assert _rl["status"] == "done", _rl
+assert _rl["hypotheses"], _rl
+assert all("tea" not in h["mechanism"]
+           for h in _rl["hypotheses"]), _rl["hypotheses"]
+assert all("tea" not in c for c in _rl["candidates"]), \
+    _rl["candidates"]
+assert all("tea" not in (s.get("core_concept") or "")
+           and "tea" not in (s.get("mechanism") or "")
+           for s in _rl["inner_state"]["idea_skeletons"]), \
+    _rl["inner_state"]["idea_skeletons"]
+assert all(h["constraint"] ==
+           "inside 'without building new rooms' (resource)"
+           for h in _rl["hypotheses"]), _rl["hypotheses"]
+print("cross-task leakage + full wall OK",
+      [(h["method"], h["mechanism"], h["score"])
+       for h in _rl["hypotheses"][:2]])
+
 print("ALL OK")

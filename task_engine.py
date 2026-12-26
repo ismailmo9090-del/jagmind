@@ -7194,6 +7194,15 @@ def think_task_fast(mind, agent, task, gateway=None):
     rels=_timed(lambda: store.relations_for(
         words+assoc_words,36,
         core=words+[w+"s" for w in words]),3,[]) or []
+    # Cross-task leakage, pruned at retrieval so associations,
+    # evidence, headline and skeletons all see the same pool:
+    # an asker-stated arrow from an unrelated earlier request
+    # (queue --cause--> tea from a tea-stall task) is not
+    # grounded evidence for this task through one shared word.
+    # Same-domain and this-task-stated request arrows, lived
+    # and book arrows all stay (deep_mind.foreign_request_arrow).
+    rels=[r for r in rels
+          if not deep_mind.foreign_request_arrow(r,task,words)]
     rel_by_word={}
     for r in rels:
         rel_by_word.setdefault(r["a"],[]).append(r)
@@ -7549,6 +7558,12 @@ def think_task_fast(mind, agent, task, gateway=None):
                 if r["a"] in _neg_forms or r["b"] in _neg_forms \
                         or r["a"] in _neg_contaminated \
                         or r["b"] in _neg_contaminated:
+                    continue
+                # remote search retrieves lived/book structure;
+                # a foreign asker-stated arrow is leakage with
+                # a search label, not remote relevance
+                if deep_mind.foreign_request_arrow(
+                        r,task,words):
                     continue
                 _w=r["a"] if r["a"] in _field_of_node else r["b"]
                 if _w not in _field_of_node:
@@ -9167,8 +9182,11 @@ def think_task_fast(mind, agent, task, gateway=None):
             _hypotheses.append({
                 "method":_m,
                 "mechanism":whole_clause(
-                    str(_mech_name),40),
-                "constraint":whole_clause(_wall_label,35),
+                    str(_mech_name),80),
+                # full stated wall: a 35-char clip severed it
+                # ("inside 'without building new" for the
+                # stated "...new rooms")
+                "constraint":whole_clause(_wall_label,160),
                 "novelty":round(_nov,3),
                 "groundedness":round(_gnd,3),
                 "score":round(_nov*_gnd,4)})
@@ -9191,8 +9209,8 @@ def think_task_fast(mind, agent, task, gateway=None):
                 else (0.5,0.65)
             _hypotheses.append({
                 "method":_m,
-                "mechanism":whole_clause(_cand,40),
-                "constraint":whole_clause(_wall_label,35),
+                "mechanism":whole_clause(_cand,80),
+                "constraint":whole_clause(_wall_label,160),
                 "novelty":_nov,"groundedness":_gnd,
                 "score":round(_nov*_gnd,4)})
         _hypotheses.sort(key=lambda h:-h["score"])

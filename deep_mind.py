@@ -96,18 +96,29 @@ def constraint_phrases(task):
                 r"nervous|elderly)"
                 r"(?:\s+(?:shy|quiet|introverted|anxious|"
                 r"nervous))?(?:\s+\w+)?",
+                # long walls stated whole: the old three-word
+                # cap cut "without building any new rooms for
+                # attendants" mid-wall; clause-boundary stops
+                # (pronoun/modal/ask-resumption) plus the verb
+                # cut below keep the ask itself out
                 r"without\s+(?!(?:and|without)\b)\w+"
-                r"(?:\s+(?!(?:and|without)\b)\w+){0,2}"
+                r"(?:\s+(?!(?:and|without|but|when|while|so|"
+                r"because|cannot|can't|can|will|would|should|"
+                r"must|they|we|you|it|he|she)\b)\w+){0,6}"
                 r"(?:\s+and\s+(?:without\s+)?\w+"
-                r"(?:\s+\w+){0,1})?",
+                r"(?:\s+(?!(?:and|but|when|while|so|because|"
+                r"cannot|can't|can|will|would|should|must|"
+                r"they|we|you|it|he|she)\b)\w+){0,3})?",
                 # inability / prohibition walls: "cannot
                 # deliver", "can't offer discounts", "must
                 # not use CCTV" stated no wall at all before,
                 # so plans cheerfully delivered/discounted
                 r"(?:cannot|can't|cant|can\s+not|unable\s+to|"
                 r"must\s+not|not\s+allowed\s+to|never)"
-                r"\s+\w+(?:\s+(?!(?:and|but|when|cannot|"
-                r"can't|without)\b)\w+){0,2}",
+                r"\s+\w+(?:\s+(?!(?:and|but|when|while|so|"
+                r"because|cannot|can't|without|can|will|"
+                r"would|should|must|they|we|you|it|he|she)"
+                r"\b)\w+){0,7}",
                 # audience aversion walls: "hates crowds and
                 # loud noise", "sensitive to noise" define
                 # the plan as surely as a budget
@@ -121,15 +132,21 @@ def constraint_phrases(task):
                 # a headline moving books into a school passed
                 # while ignoring the only tools it was given
                 r"\b(?:using|with) only\s+(?:the\s+|a\s+|an\s+)?"
-                r"\w+(?:\s+(?!and\b)\w+){0,2}"
+                r"\w+(?:\s+(?!(?:and|but|when|while|so|because|"
+                r"cannot|can't|can|will|would|should|must|"
+                r"they|we|you|it|he|she)\b)\w+){0,4}"
                 r"(?:\s+and\s+(?:the\s+|a\s+|an\s+)?\w+"
-                r"(?:\s+(?!and\b)\w+){0,1})?",
+                r"(?:\s+(?!(?:and|but|when|while|so|because|"
+                r"cannot|can't|can|will|would|should|must|"
+                r"they|we|you|it|he|she)\b)\w+){0,3})?",
                 r"\b(?:only|just)\s+(?:" + _num + r"|one|single)"
                 r"\s+\w+(?:\s+\w+)?",
                 r"\b(?:single|alone|solo|one)\s+"
                 r"(?:staff|worker|mechanic|teacher|driver|"
                 r"person|operator|hand)(?:\s+member)?\b",
-                r"no\s+\w+(?:\s+\w+)?",
+                r"no\s+\w+(?:\s+(?!(?:and|but|when|while|so|"
+                r"because|cannot|can't|can|will|would|should|"
+                r"must|they|we|you|it|he|she)\b)\w+){0,3}",
                 r"\bsmall\b", r"\bempty\b", r"\bdaily\b", r"\bfree\b"):
         for m in re.finditer(pat, low):
             c = m.group(0).strip()
@@ -139,10 +156,44 @@ def constraint_phrases(task):
             # "blind and") -- the wall is what was stated,
             # not the clause after it
             _parts = c.split()
+            # the ask resuming inside a widened wall: a main
+            # verb after the banned object ("without discounts
+            # grow sales") or a purpose clause ("without money
+            # to buy books") ends the wall before it; the banned
+            # act itself sits at index 1 and is kept
+            if _parts and _parts[0] in ("without", "no",
+                                        "cannot", "can't",
+                                        "cant", "never",
+                                        "must", "using",
+                                        "with", "unable",
+                                        "not"):
+                # banned act position by head shape: without/no
+                # + object (resumption may follow at 2),
+                # cannot/never + act + object, must not / unable
+                # to / not allowed to + act + object, using only
+                # + object
+                _start = (2 if _parts[0] in ("without", "no")
+                          else 3 if _parts[0] in ("using",
+                                                  "with")
+                          else 4 if _parts[:2] in (
+                              ["must", "not"],
+                              ["unable", "to"])
+                          else 5 if _parts[:3] == [
+                              "not", "allowed", "to"]
+                          else 3)
+                for _i in range(_start, len(_parts)):
+                    if _parts[_i] in VERBS or (
+                            _parts[_i] == "to"
+                            and _i + 1 < len(_parts)
+                            and _parts[_i + 1] in VERBS):
+                        _parts = _parts[:_i]
+                        break
             while len(_parts) > 1 and (
                     _parts[-1] in ("and", "without", "in", "on",
                                    "for", "with", "the", "a",
-                                   "when", "but", "so")
+                                   "when", "but", "so", "to",
+                                   "of", "at", "from", "by",
+                                   "an")
                     or (_parts[0] in ("without", "no",
                                        "cannot", "can't",
                                        "never")
@@ -2677,6 +2728,53 @@ _REL_TIER = {"relation": 0, "request-relation": 1,
 STRUCTURE_SOURCES = ("relation", "request-relation",
                      "book-relation")
 
+def foreign_request_arrow(r, task, task_words):
+    """Asker-stated arrow from an unrelated earlier request.
+
+    A request arrow is evidence about the request that stated
+    it, not lived structure the mind may transfer anywhere: a
+    tea-stall task stating queue --cause--> tea headed the next
+    hospital task's hypotheses (groundedness 0.98) through the
+    one shared word "queue", and its candidate mapped tea onto
+    the hospital. The arrow is foreign here when an endpoint is
+    not this task's own word and the stating request shares no
+    other task concept beside the arrow's own endpoints -- one
+    shared generic word is contact, not relevance. Arrows this
+    task states, arrows between two task words, and arrows from
+    a same-domain earlier request (other shared concepts) stay;
+    lived and book arrows are untouched, so genuine analogy
+    transfer from memory/book still works. The row stays in the
+    store for tasks of its own domain; it only stops posing as
+    grounded evidence for this one."""
+    if rel_source(r) != "request-relation":
+        return False
+    ends = [str(r.get("a") or "").lower(),
+            str(r.get("b") or "").lower()]
+    forms = set()
+    for w in task_words or ():
+        w = str(w or "").lower()
+        if w:
+            forms |= {w, w + "s", w.rstrip("s")}
+    if all(e in forms for e in ends):
+        return False
+    ev = str(r.get("evidence") or "")
+    body = ev[len("request:"):] if ev.startswith(
+        "request:") else ev
+    if body.strip().lower() == str(task or "").strip().lower():
+        return False
+    def _norm(w):
+        return w[:-1] if w.endswith("s") and len(w) > 4 else w
+    # framing/verb/adjective overlap ("without", "more",
+    # "help") is request syntax shared by every ask, not
+    # domain relevance
+    concepts = {_norm(w) for w in forms if len(w) > 2
+                and is_concept(w) and w not in VERBS
+                and w not in ADJ and w not in FRAMING_WORDS}
+    concepts -= {_norm(e) for e in ends}
+    stated = {_norm(t) for t in
+              re.findall(r"[a-z][a-z-]*", body.lower())}
+    return not (concepts & stated)
+
 # Vague book links assert only that two words keep company.
 # RelatedTo/context/derived/manner carry no transferable
 # structure, yet market --related--> shop was a live bisociation
@@ -4608,6 +4706,17 @@ def idea_skeletons(task, words, root, associations, memories,
     _generic = {"people", "person", "town", "place", "thing",
                 "world", "home", "life", "someone", "others"}
     _domain = _domain_words(words, root)
+    # Foreign asker-stated arrows never build skeletons here,
+    # whichever caller fetched them: an earlier unrelated
+    # request's arrow is not grounded structure for this task
+    # (see foreign_request_arrow). Filtered once so every
+    # method -- bisociation, analogy, recombination,
+    # constraint-relax -- draws from the same honest pool.
+    rel_by_word = {
+        k: [r for r in (v or [])
+            if not foreign_request_arrow(
+                r, task, list(words) + list(_domain))]
+        for k, v in (rel_by_word or {}).items()}
     material = [a for a in associations
                 if a["word"] not in echo
                 and not (_domain and a["word"] in _generic
@@ -5350,6 +5459,17 @@ def idea_skeletons(task, words, root, associations, memories,
         w = a["word"]
         if w in echo or w in ADJ or w in _neg_set:
             continue
+        # A distant/faint fill associate is slate padding this
+        # task never reached, not a relevant grounded associate:
+        # its arrow must not anchor an analogy transfer (the
+        # mechanism word would be neither task-side nor earned
+        # beside it). Anchored associates (path/bridge/
+        # companion/semantic) and deliberately remote-searched
+        # structure stay eligible -- that retrieval is the
+        # relevance claim, stated in their why.
+        if a.get("why_kind") in ("distant", "faint", "spread") \
+                and not a.get("anchor"):
+            continue
         for r in _usable_rels(w, rel_by_word.get(w) or [],
                               context, domain=_domain):
             key = (r["a"], r["rel"], r["b"])
@@ -5459,7 +5579,20 @@ def idea_skeletons(task, words, root, associations, memories,
             f"'{_sa}' plays {_corr[0][1]}, '{_sb}' plays "
             f"{_corr[1][1]} beside {_domp}; broken: "
             f"{_broken[0]}; {_wall}", 250)
-        _aground = round(min(1.0, 0.35 + 0.15 * _asys
+        # Groundedness is capped by evidence tier, as in
+        # chain_groundedness: systematicity alone lifted an
+        # asker-stated arrow from another task to 0.98, above
+        # what lived structure may claim. An arrow with no
+        # task-side endpoint that was not remote-searched is
+        # capped lower still -- connected in memory is not
+        # the same as relevant here.
+        _acap = {"relation": 0.92, "request-relation": 0.82,
+                 "book-relation": 0.74}.get(_asrc, 0.6)
+        if _sa not in _domain and _sb not in _domain \
+                and _sa not in words and _sb not in words \
+                and _aa.get("why_kind") != "remote":
+            _acap = min(_acap, 0.6)
+        _aground = round(min(_acap, 0.35 + 0.15 * _asys
                              + {"relation": 0.3,
                                 "request-relation": 0.18,
                                 "book-relation": 0.08}.get(
