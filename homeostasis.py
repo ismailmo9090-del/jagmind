@@ -23,10 +23,14 @@ class Homeostasis:
         # the same state always says the same thing and a changed
         # state says something different -- no random synonyms.
         self._history=[]; self._last_appraisal={}
+        # ticks since the stored appraisal was felt: an old
+        # input's words are memory, not a current feeling
+        self._appraisal_age=999
     def _record(self):
         self._history=(self._history
                        +[{k:round(x,4) for k,x in self.v.items()}])[-24:]
     def tick(self,dt=1.0):
+        self._appraisal_age=min(999,self._appraisal_age+1)
         self._record()
         # Satiation decays: satisfaction above baseline is spent
         # proportionally (a full need empties faster than a low
@@ -190,7 +194,7 @@ class Homeostasis:
         # them. Kept out of appraise()'s return (its numeric
         # shape is consumed elsewhere); additive in snapshot.
         hit_words=self._hit_words(words)
-        self._last_appraisal=dict(a)
+        self._last_appraisal=dict(a); self._appraisal_age=0
         if hit_words: self._last_appraisal["words"]=hit_words
         self._record()
         return a
@@ -272,8 +276,9 @@ class Homeostasis:
         # so needs with different baselines compare honestly
         depth=lambda k:min(1.0,d[k]/max(self.BASE[k],0.01))
         extraneous=(0.55*depth("safety")+0.30*depth("calm")
-                    +0.15*float((self._last_appraisal or {})
-                                .get("arousal",0.0) or 0.0))
+                    +0.15*(float((self._last_appraisal or {})
+                                .get("arousal",0.0) or 0.0)
+                               if self._appraisal_age<=2 else 0.0))
         load=max(0.0,min(1.0,0.45*intrinsic+0.55*extraneous))
         # focus-of-attention capacity in chunks: the measured
         # human range is three to five, about four; load moves
@@ -289,7 +294,8 @@ class Homeostasis:
         return {"v":{k:round(x,4) for k,x in self.v.items()},
                 "served":dict(self.served),
                 "history":self._history[-12:],
-                "last_appraisal":dict(self._last_appraisal)}
+                "last_appraisal":dict(self._last_appraisal),
+                "appraisal_age":self._appraisal_age}
     def restore(self,snap):
         if not isinstance(snap,dict): return False
         v=snap.get("v") or {}
@@ -305,6 +311,12 @@ class Homeostasis:
                        for h in hist if isinstance(h,dict)][-24:]
         if isinstance(snap.get("last_appraisal"),dict):
             self._last_appraisal=dict(snap["last_appraisal"])
+            # a snapshot without an age is an old input: its
+            # words must not headline feelings after restart
+            age=snap.get("appraisal_age")
+            self._appraisal_age=(min(999,max(0,int(age)))
+                                 if isinstance(age,(int,float))
+                                 else 999)
         return ok
     # ---- expression: a mind noticing its own state ----
     # Plain words only. The numeric state stays in state()'s
@@ -722,7 +734,8 @@ class Homeostasis:
             _hits=self._hit_words(ctx.get("words"))
             if _hits: a["words"]=_hits
         else:
-            a=self._last_appraisal or {}
+            a=(self._last_appraisal
+               if self._appraisal_age<=2 else {}) or {}
         dims=sorted((k for k in self._DIM_NEED
                      if a.get(k,0)>=0.2),key=lambda k:-a[k])
         if dims:

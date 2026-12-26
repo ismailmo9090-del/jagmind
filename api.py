@@ -1038,7 +1038,13 @@ def agent_ask(body: AskIn):
             "agent_power": result.get("agent_power")
                 or agent_power_contract(),
             "provenance_id": result.get("provenance_id"),
-            "feelings": mind.feelings.express(),
+            # this question's own task feelings, not a bare
+            # express() that cited a stale stored appraisal
+            # ('game') verbatim across unrelated asks
+            "feelings": (result.get("feelings")
+                         or (inner.get("feelings_deep")
+                             or {}).get("dominant")
+                         or mind.feelings.express()),
             "instruction": _ask_instruction(
                 status, focus, cases, book, chain)}
 

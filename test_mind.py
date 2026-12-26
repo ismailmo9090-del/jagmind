@@ -7202,6 +7202,22 @@ _hs4.v = dict(_Homeo.BASE, care=.38)
 assert "easing" in _hs4.express(), _hs4.express()
 print("settled feelings geometry OK:", _hs3.express())
 
+# a stored appraisal ages out: its words colour feelings
+# only while fresh, and a restored snapshot without an age
+# never headlines them after restart (live 'game' residue)
+_hs5 = _Homeo(); _hs5.feel(["game", "play", "fun"])
+assert "'game'" in _hs5.express(), _hs5.express()
+for _ in range(3):
+    _hs5.tick()
+assert "'game'" not in _hs5.express(), _hs5.express()
+_hs6 = _Homeo()
+assert _hs6.restore({"v": dict(_Homeo.BASE),
+                     "last_appraisal": {
+                         "play": 0.9, "valence": 0.5,
+                         "words": {"play": ["game"]}}})
+assert "'game'" not in _hs6.express(), _hs6.express()
+print("appraisal freshness OK")
+
 
 # task-shaped ask gate (live 2026-12-26): /agent/ask returned
 # done on tautology/irrelevant/constraint-violating chains
