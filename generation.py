@@ -268,6 +268,14 @@ def _verbalize_plain(t):
                           + _company_phrase(m.group(2))), t)
     t = re.sub(r"\((\d+)\)",
                lambda m: "(" + _company_phrase(m.group(1)) + ")", t)
+    # bare degree after a field tag: "(business, 31)"
+    t = re.sub(r"\((\w+), (\d+)\)",
+               lambda m: ("(" + m.group(1) + ", "
+                          + _company_phrase(m.group(2)) + ")"), t)
+    # bare degree facing a hub: "facing hub in life with 31;"
+    t = re.sub(r"\bwith (\d+);",
+               lambda m: "with " + _company_phrase(m.group(1)) + ";",
+               t)
     # scores on their own scales
     t = re.sub(r"\b([Cc]oherence|[Gg]roundedness) (\d+\.\d+)",
                lambda m: (m.group(1) + ", "

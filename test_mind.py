@@ -6237,6 +6237,12 @@ _stats_cases = [
      "coherence, past even,"),
     ("the scan found 1 neighbours, around rain only 0",
      "a single neighbour"),
+    ("pretend (life, crowded company) and closure "
+     "(business, 31) face each other",
+     "(business, crowded company)"),
+    ("leaf is nearly a leaf in life (2 neighbours) facing "
+     "hub in business with 31; what would leaf need",
+     "with crowded company;"),
 ]
 for _raw, _want in _stats_cases:
     _out = _verb(_raw)
