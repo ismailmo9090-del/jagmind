@@ -14,7 +14,8 @@ from generation import (Generator, detect_non_english,
                         question_echo, trace_words,
                         unfaithful_words, whole_clause,
                         compose_life_story)
-from commonsense import sanity, feasibility
+from commonsense import (sanity, feasibility, coherence,
+                         groundedness)
 from character import CHARACTERS, modulation
 
 _FUNC_WORDS={"the","a","an","and","or","but","if","then","so",
@@ -327,6 +328,91 @@ class Mind:
                 (thought or {}).get("directed_edges"):
             options.append("cause")
         return min(options,key=lambda f:counts30.get(f,0))
+    def _chain_link_evidence(self,chain):
+        """Measured grounding of one chain, honestly labelled.
+
+        Every consecutive pair is checked against the real
+        graph (edge either way, lived flag and weight kept)
+        and against lived episodes holding both words. A
+        chain whose links exist is book/lived grounded and
+        says so with its weights; a chain with no link at
+        all is ungrounded and says only that. The silent
+        fallback used to stamp "[ungrounded] no grounded
+        path" on every chain it touched -- including lived
+        shop--sells at 1.09 -- so the gate rejected grounded
+        material for a grounding failure that never happened
+        and the mind almost never spoke. Returns
+        (evidence, grounded_share, mean_link_strength)."""
+        chain=[str(w).lower() for w in chain or [] if w]
+        if len(chain)<2:
+            _w=chain[0] if chain else "nothing"
+            return (f"[ungrounded] no grounded path yet for "
+                    f"{_w} alone",0.0,0.0)
+        links=[];missing=[]
+        for a,b in zip(chain,chain[1:]):
+            e=None
+            try:
+                e=(self.store.edge_weight(a,b)
+                   or self.store.edge_weight(b,a))
+            except Exception:
+                e=None
+            if e:
+                links.append((a,b,float(e.get("weight") or 0),
+                              bool(e.get("lived"))))
+            else:
+                try:
+                    _ep=self.store.episode_pair(a,b)
+                except Exception:
+                    _ep=False
+                if _ep:
+                    links.append((a,b,None,True))
+                else:
+                    missing.append((a,b))
+        share=len(links)/max(1,len(chain)-1)
+        strength=(sum(w/(w+0.5) if w is not None else 0.6
+                      for _,_,w,_ in links)/len(links)
+                  if links else 0.0)
+        def _desc(a,b,w,lived):
+            if w is None:
+                return f"{a}--{b} in one lived episode"
+            return (f"{a}--{b} {w:.2f} "
+                    f"{'lived' if lived else 'book'}")
+        if links and not missing:
+            _lived=[l for *_,l in links]
+            tag=("lived graph path" if all(_lived)
+                 else "book graph path" if not any(_lived)
+                 else "lived+book graph path")
+            ev=(f"[{tag}] {' -> '.join(chain)} ("
+                +", ".join(_desc(*l) for l in links)+")")
+        elif links:
+            ev=(f"[partially grounded] {' -> '.join(chain)}: "
+                +", ".join(_desc(*l) for l in links)
+                +"; no direct link "
+                +", ".join(f"{a}--{b}" for a,b in missing))
+        else:
+            _a,_b=chain[0],chain[-1]
+            _fa=(self.store.node(_a) or {}).get(
+                "field","general")
+            _fb=(self.store.node(_b) or {}).get(
+                "field","general")
+            ev=(f"[ungrounded] no grounded path yet for "
+                f"{_a} ({_fa}) and {_b} ({_fb})")
+        return ev,round(share,3),round(strength,3)
+    @staticmethod
+    def _silent_score(coherence,groundedness,novelty,
+                      share,strength):
+        """A silent thought's score, derived from its own
+        chain: coherence, groundedness, novelty, how much
+        of the chain is really linked and how strongly.
+        It stays below the emit threshold -- silence is not
+        a claim -- but two different chains no longer both
+        report the old constant cap of 0.29."""
+        def _c(x):
+            return max(0.0,min(1.0,float(x or 0)))
+        quality=(0.34*_c(coherence)+0.26*_c(groundedness)
+                 +0.16*_c(novelty)+0.14*_c(share)
+                 +0.10*_c(strength))
+        return round(0.04+0.25*quality,3)
     def _question_from_evidence(self,cand,thought,silent=False,
                                 avoid=(),form="question",need=None):
         """A grounded-but-repeated (or ungrounded) thought is
@@ -357,7 +443,9 @@ class Mind:
                     if n["name"] in chain \
                             or n["name"] in NON_ENGLISH_TOKENS \
                             or self.generator._is_name_word(
-                                n["name"], _allow):
+                                n["name"], _allow) \
+                            or not self.generator._clean_chain(
+                                [n["name"]], _allow):
                         continue
                     nb_rows.append({**n,"near":w})
                     nb_material.append(n["name"])
@@ -1423,6 +1511,14 @@ class Mind:
                      "decision":_decision})
                 return slate
             cands=_evaluate(raw)
+            # measured reasons composed thoughts did not emit
+            # this tick, so a silent fallback can report what
+            # actually failed instead of a fabricated verdict
+            _fail_tally={}
+            def _tally(reasons):
+                for _r in reasons or []:
+                    _k=str(_r).split(":")[0]
+                    _fail_tally[_k]=_fail_tally.get(_k,0)+1
             def _try(cand_list):
                 dup=None
                 fresh=[]
@@ -1494,8 +1590,10 @@ class Mind:
                     gate=emit_gate(t,recent_texts=_recent_text_list,
                                    recent_chains=self.recent_chains[-40:])
                     if not gate["ok"]:
+                        _tally(gate["reasons"])
                         continue
                     if self._repeat_of_recent(t):
+                        _tally(["repeat of recent thought"])
                         # a repeat that now contradicts memory is
                         # new information: let belief revision
                         # turn it into a competition thought
@@ -1623,6 +1721,125 @@ class Mind:
                 thought={**_t,"text":_txt,
                          "consequence":_cons,
                          "form":_form,"silent":False}
+            if cands and (thought is None or (
+                    seed_words and str(seed_words[0]).lower()
+                    not in [str(w).lower() for w in
+                            thought.get("chain") or []])):
+                # Every composed headline failed the gate or
+                # repeated (or the winning chain dropped the
+                # anchored seed entirely), but the chains
+                # themselves may be
+                # really grounded (book relations with weights,
+                # lived episode companions). Before silence,
+                # compose a question from a grounded chain's
+                # own evidence and judge it by the same gate:
+                # grounded material speaks as an honest
+                # question, only truly ungrounded or repeated
+                # material stays silent.
+                _anchor0=(str(seed_words[0]).lower()
+                          if seed_words else None)
+                _grounded=sorted(
+                    (c for c in cands
+                     if c.get("coherence",0)>=0.5),
+                    key=lambda c:(
+                        0 if _anchor0 and _anchor0 in
+                        (c.get("chain") or []) else 1,
+                        -c.get("groundedness",0),
+                        -c.get("coherence",0)))
+                if seed_words and not any(
+                        seed_words[0] in (c.get("chain") or [])
+                        for c in _grounded):
+                    # the anchored seed fell out of every
+                    # candidate chain (a weak book node the
+                    # slate outranked): grow one chain from
+                    # the anchor's own strongest real links
+                    # so a seeded surface can still think
+                    # about what it was asked, grounded or
+                    # honestly not at all
+                    _anchor=str(seed_words[0]).lower()
+                    _chain=[_anchor]
+                    for _step in range(3):
+                        try:
+                            _nbs=self.store.neighbours(
+                                _chain[-1],limit=12)
+                        except Exception:
+                            _nbs=[]
+                        _nbs=[n for n in _nbs
+                              if n["name"] not in _chain
+                              and n["name"]
+                              not in NON_ENGLISH_TOKENS
+                              and self.generator._clean_chain(
+                                  [n["name"]],[_anchor])]
+                        if not _nbs:
+                            break
+                        _chain.append(max(
+                            _nbs,key=lambda n:float(
+                                n.get("weight") or 0))["name"])
+                    if len(_chain)>=2:
+                        _coh,_paths=coherence(
+                            self.store,_chain)
+                        _grounded.insert(0,{
+                            "chain":_chain,"method":"walk",
+                            "coherence":_coh,
+                            "groundedness":groundedness(
+                                self.store,_chain),
+                            "novelty":0.5,
+                            "allow":[_anchor]})
+                for _cand in _grounded[:6]:
+                    if _elapsed()>_budget:
+                        break
+                    _ch=[w for w in _cand["chain"]
+                         if w not in NON_ENGLISH_TOKENS]
+                    _ch=self.generator._clean_chain(
+                        _ch,self.generator._person_allow(_cand))
+                    if len(_ch)<2 or (_anchor0
+                                      and _anchor0 not in _ch):
+                        continue
+                    _ev,_share,_strength=\
+                        self._chain_link_evidence(_ch)
+                    if _share<=0:
+                        continue
+                    _form=self._fallback_form(_cand,{})
+                    _txt,_cons=self._question_from_evidence(
+                        _cand,{"chain":_ch,
+                               "coherence":
+                                   _cand.get("coherence",0),
+                               "groundedness":
+                                   _cand.get("groundedness",0)},
+                        form=_form,need=need)
+                    if not _txt or self._text_repeat(_txt):
+                        _tally(["grounded question repeated"])
+                        continue
+                    _t={"text":_txt,"form":_form,
+                        "method":_cand.get("method"),
+                        "connection":[_ch[0],_ch[-1]],
+                        "evidence":_ev,"consequence":_cons,
+                        "coherence":_cand.get("coherence",0),
+                        "groundedness":
+                            _cand.get("groundedness",0),
+                        "novelty":_cand.get("novelty",0),
+                        "score":round(max(0.0,min(1.0,
+                            0.45*_cand.get("coherence",0)
+                            +0.35*_cand.get("groundedness",0)
+                            +0.20*_share*_strength)),3),
+                        "chain":_ch,"relational":True,
+                        "causal":False,"directed_edges":[],
+                        "sanity_flags":[],"silent":False,
+                        "simulation":_cand.get("simulation"),
+                        "person_model":
+                            _cand.get("person_model")}
+                    _t=self._cite_searched_material(_t,_cand)
+                    _gate=emit_gate(
+                        _t,recent_texts=_recent_text_list,
+                        recent_chains=self.recent_chains[-40:])
+                    if not _gate["ok"]:
+                        _tally(_gate["reasons"])
+                        continue
+                    if self._repeat_of_recent(_t):
+                        _tally(["repeat of recent thought"])
+                        continue
+                    best,thought=_cand,_t
+                    break
             if thought is None and cands:
                 # honest silent question on the least-repeated
                 # material available, never a fake insight
@@ -1639,31 +1856,51 @@ class Mind:
                 _ch=[w for w in best["chain"]
                      if w not in _STOP
                      and w not in NON_ENGLISH_TOKENS] or best["chain"]
+                _clean=self.generator._clean_chain(
+                    _ch,self.generator._person_allow(best))
+                if len(_clean)>=2: _ch=_clean
                 _a,_b=_ch[0],_ch[-1]
                 _base={"chain":_ch,"connection":[_a,_b],
                        "coherence":best.get("coherence",0),
                        "groundedness":best.get("groundedness",0)}
                 _txt,_cons=self._question_from_evidence(
                     best,_base,silent=True,need=need)
-                _fa=(self.store.node(_a) or {}).get(
-                    "field","general")
-                _fb=(self.store.node(_b) or {}).get(
-                    "field","general")
+                # evidence reports the chain's measured
+                # grounding, whatever it is: a grounded chain
+                # silenced by repeats/gate failures is not
+                # relabelled ungrounded, and a truly unlinked
+                # chain keeps its ungrounded label
+                _ev,_share,_strength=\
+                    self._chain_link_evidence(_ch)
+                _why=", ".join(
+                    f"{r} x{n}" if n>1 else r
+                    for r,n in sorted(
+                        _fail_tally.items(),
+                        key=lambda kv:-kv[1]))
                 thought={"text":_txt,
                     "form":"question",
                     "method":best.get("method"),"connection":[_a,_b],
-                    "evidence":(f"[ungrounded] no grounded path yet "
-                                f"for {_a} ({_fa}, coherence "
-                                f"{best.get('coherence',0):.2f}) and "
-                                f"{_b} ({_fb})"),
+                    "evidence":_ev,
                     "consequence":_cons,
                     "coherence":best.get("coherence",0),
                     "groundedness":best.get("groundedness",0),
                     "novelty":best.get("novelty",0),
-                    "score":min(best.get("score",0),0.29),
+                    "score":self._silent_score(
+                        best.get("coherence",0),
+                        best.get("groundedness",0),
+                        best.get("novelty",0),
+                        _share,_strength),
                     "chain":_ch,"relational":True,"causal":False,
                     "directed_edges":[],"sanity_flags":[],
-                    "silent":True}
+                    "silent":True,
+                    "silent_reason":(
+                        "composed thoughts failed the emit "
+                        "gate or repeated recent sayings"
+                        +(f" ({_why})" if _why else "")
+                        +f"; staying silent on "
+                          f"{' -> '.join(_ch)} rather than "
+                          f"emitting a failed or repeated "
+                          f"thought")}
             elif thought is not None:
                 thought["silent"]=False
                 # BELIEF REVISION only for gate-passing thoughts
@@ -1786,8 +2023,14 @@ class Mind:
                                  "form":"question"}
                 thought["silent"]=bool(_abstain)
                 if _abstain:
-                    thought["score"]=min(
-                        thought.get("score",0),0.29)
+                    _ev,_share,_strength=\
+                        self._chain_link_evidence(
+                            thought.get("chain") or [])
+                    thought["score"]=self._silent_score(
+                        thought.get("coherence",0),
+                        thought.get("groundedness",0),
+                        thought.get("novelty",0),
+                        _share,_strength)
                     thought["silent_reason"]=(
                         "metacognitive abstention: "
                         +_final_decision.get("reason",""))
@@ -2276,7 +2519,9 @@ class Mind:
             _w=str(_r.get("name") or "").lower()
             if not _w or _w in _avoid or _w in _words \
                     or _w in NON_ENGLISH_TOKENS or _w in _STOP \
-                    or self.generator._is_name_word(_w,allow):
+                    or self.generator._is_name_word(_w,allow) \
+                    or not self.generator._clean_chain(
+                        [_w],allow):
                 continue
             _words.append(_w)
         # least recently thought material first: the retry
@@ -2367,10 +2612,6 @@ class Mind:
             _txt=""; _cons=None
         _a=_chain[0] if _chain else None
         _b=_chain[-1] if len(_chain)>1 else _a
-        _fa=(self.store.node(_a) or {}).get(
-            "field","general") if _a else "general"
-        _fb=(self.store.node(_b) or {}).get(
-            "field","general") if _b else "general"
         _coh=float((last or {}).get("coherence") or 0)
         _reason=(f"{len(failures)} regenerated thoughts "
                  f"failed the emit gate ({_why}); "
@@ -2379,23 +2620,25 @@ class Mind:
                  f"rather than emitting a failed thought")
         if not _txt:
             _chain=[]; _a=_b=None
+        # measured grounding of the silent chain itself:
+        # grounded links are reported as grounded (silence
+        # was for gate/repeat reasons), an unlinked chain
+        # keeps its honest ungrounded label
+        _ev,_share,_strength=self._chain_link_evidence(_chain)
         _thought={"text":_txt,"form":"question",
                   "method":_method,
                   "connection":[_a,_b] if _a else [],
-                  "evidence":(
-                      f"[ungrounded] {_reason}; "
-                      f"{_a} is filed under {_fa} and "
-                      f"{_b} under {_fb} at coherence "
-                      f"{_coh:.2f}, with no grounded path "
-                      f"yet between them"),
+                  "evidence":f"{_ev}; {_reason}",
                   "consequence":_cons,
                   "coherence":_coh,
                   "groundedness":
                       (last or {}).get("groundedness",0),
                   "novelty":(last or {}).get("novelty",0),
-                  "score":min(
-                      float((last or {}).get("score") or 0),
-                      0.29),
+                  "score":self._silent_score(
+                      _coh,
+                      (last or {}).get("groundedness",0),
+                      (last or {}).get("novelty",0),
+                      _share,_strength),
                   "chain":_chain,"relational":True,
                   "causal":False,"directed_edges":[],
                   "sanity_flags":[],"silent":True,
@@ -2455,12 +2698,23 @@ class Mind:
             _dup=self._duplicate_of_recent(t.get("text"))
             _anchored_ok=(not anchor or anchor[0] in
                           (t.get("chain") or []))
+            # a silent tick is not a surface success on the
+            # first attempt: silence usually means that one
+            # slate repeated or gate-failed, and fresh seed
+            # material may think out loud. One regeneration
+            # is spent before silence is accepted (bounded
+            # latency); a second silent tick is honest.
             if t.get("text") and not _dup and _anchored_ok and (
-                    t.get("silent") or _gate.get("ok")):
+                    (_gate.get("ok") and not t.get("silent"))
+                    or (t.get("silent") and _attempt>=1)):
                 if _failures:
                     t["gate_retries"]=_attempt
                 return r
             _reasons=list(_gate.get("reasons") or [])
+            if t.get("silent") and not _reasons:
+                _reasons.append(
+                    "silent: "+str(t.get("silent_reason")
+                                   or "no reason recorded"))
             if _dup and "duplicate of recent thought" \
                     not in _reasons:
                 _reasons.append("duplicate of recent thought")

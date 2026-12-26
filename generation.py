@@ -1369,10 +1369,25 @@ class Generator:
             return False
         return self._material_junk(w, tier)
 
+    # Instruction/meta modifiers polluted into the graph by
+    # task phrasing ("make it concrete", "a specific example")
+    # are not concepts a chain can think through: clinic ->
+    # concrete -> practice is vocabulary leakage, not a path.
+    # They are stripped from chain material like name junk,
+    # unless the caller anchored on the word itself.
+    _META_CHAIN_WORDS = {
+        "concrete", "specific", "particular", "actual",
+        "literally", "basically", "simply", "merely",
+        "generally", "typically", "example", "examples",
+        "instance", "instances"}
+
     def _clean_chain(self, chain, allow=()):
         allow = {str(a).lower() for a in allow if a}
         return [w for w in chain or []
-                if not self._is_name_word(w, allow)]
+                if not self._is_name_word(w, allow)
+                and (str(w).lower() in allow
+                     or str(w).lower()
+                     not in self._META_CHAIN_WORDS)]
 
     @staticmethod
     def _person_allow(cand):
