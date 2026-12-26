@@ -25,6 +25,7 @@ folder with a PDF does not count as done.
   counter-design that lets JagMind do what humans cannot.
 - [jagmind-architecture-map.md](jagmind-architecture-map.md) — capability →
   current JagMind mechanism → gap → planned/built mechanism, with metrics.
+- [small-llm-layer.md](small-llm-layer.md) — small-LLM placement experiment: mock A/B (verbalize/propose/critic), current-loop audit, options/cost research, owner decision needed. PDF: `JagMind-Small-LLM-Layer.pdf`.
 - [sources.md](sources.md) — every cited source with URL.
 - `JagMind-Human-Mind-Research.pdf` — PDF edition of this research.
 - [final-quality-push.md](final-quality-push.md) — final quality push mechanisms, measurement, honest limits; PDF: `JagMind-Final-Quality-Push.pdf`.
