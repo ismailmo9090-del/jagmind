@@ -5021,21 +5021,14 @@ def _gap_clauses(p, kind):
         else:
             runs.append([known, [w]])
     if len(runs) == 1 and runs[0][0]:
-        txt = f"every task word is held: {_qlist(words)}"
+        txt = f"I know every word in the task: {_qlist(words)}"
     elif len(runs) == 1:
-        txt = f"none of {_qlist(words)} is grounded yet"
+        txt = f"I do not know {_qlist(words)} yet"
     else:
-        txt = ", ".join(
-            ("with " if known else "without ")
-            + _qlist(ws) + " held" for known, ws in runs)
-    if p["domain"] and set(p["domain"]) != set(words):
-        if p["dom_unk"] and p["dom_known"]:
-            txt += (f"; unheld domain {_qlist(p['dom_unk'])}, "
-                    f"held domain {_qlist(p['dom_known'])}")
-        elif p["dom_unk"]:
-            txt += f"; domain {_qlist(p['domain'])} all unheld"
-        else:
-            txt += f"; domain {_qlist(p['domain'])} all held"
+        txt = "; ".join(
+            (_qlist(ws) + " known to me" if known
+             else _qlist(ws) + " not known to me yet")
+            for known, ws in runs)
     out.append((len(p["unknown"]) / max(1, len(words)), 0, txt))
     assoc_by = {x["word"]: x for x in p["assoc"]}
     if p["relevant"]:
@@ -5048,17 +5041,10 @@ def _gap_clauses(p, kind):
             f = (assoc_by.get(w) or {}).get("field")
             if f and f not in fields:
                 fields.append(f)
-        txt = f"{_qlist(rel[:4])} lit"
+        txt = (f"the closest things I hold to this task "
+               f"are {_qlist(rel[:4])}")
         if len(rel) > 4:
             txt += f" and {len(rel) - 4} more"
-        if strengths or fields:
-            txt += " ("
-            if strengths:
-                txt += f"strongest {max(strengths)}"
-            if fields:
-                txt += (", " if strengths else "") \
-                    + " and ".join(fields)
-            txt += ")"
         out.append((0.35 + 0.5 * (max(strengths)
                                   if strengths else 0), 1, txt))
     elif p["seed_tail"]:
@@ -5068,94 +5054,70 @@ def _gap_clauses(p, kind):
         for x in p["assoc"]:
             if x.get("field") and x["field"] not in fields:
                 fields.append(x["field"])
-        txt = (f"no tied associate lit; filler words "
-               f"{_qlist(p['seed_tail'][:3])}"
-               + (f" and {len(p['seed_tail']) - 3} more"
-                  if len(p['seed_tail']) > 3 else "")
-               + f" among {floor_n} barely-there associates across "
-                 f"{' and '.join(fields)}")
+        txt = ("nothing I hold is closely tied to this "
+               "task yet")
         out.append((0.22, 1, txt))
     else:
         floor_n = sum(1 for x in p["assoc"]
                       if (x.get("strength") or 0) <= 0.121)
-        txt = (f"no tied associate lit; {floor_n} of "
-               f"{len(p['assoc'])} associates barely there")
+        txt = ("nothing I hold is closely tied to this "
+               "task yet")
         out.append((0.18, 1, txt))
     root = p["root"]
     if not root.get("constraints_inferred"):
-        txt = f"stated limit {_qlist(root.get('constraints') or [])}"
-        if root.get("real_need_underneath") != "uncertain":
-            txt += f"; {root['real_need_underneath']} need"
-            if root.get("also_touches"):
-                txt += f", also {_qlist(root['also_touches'])}"
+        txt = (f"the limit named is "
+               f"{_qlist(root.get('constraints') or [])}")
         out.append((0.85, 2, txt))
     elif root.get("real_need_underneath") != "uncertain":
-        txt = (f"no stated limit; "
-               f"{root['real_need_underneath']} need")
-        if root.get("also_touches"):
-            txt += f", also {_qlist(root['also_touches'])}"
+        txt = "no limit is named in the task"
         out.append((0.45, 2, txt))
     elif root.get("also_touches"):
-        txt = (f"no stated limit; need uncertain beside "
-               f"{_qlist(root['also_touches'])}")
+        txt = "no limit is named in the task"
         out.append((0.12, 2, txt))
     if p["mem_n"]:
         noun = "memory" if p["mem_n"] == 1 else "memories"
         if p["mem_overlap"]:
-            txt = (f"{p['mem_n']} {noun} lit, closest "
-                   f"sharing {_qlist(p['mem_overlap'])}")
+            txt = (f"the closest memory I hold shares "
+                   f"{_qlist(p['mem_overlap'])} with "
+                   f"the task")
         else:
-            txt = (f"{p['mem_n']} {noun} lit, none "
-                   f"sharing a task word")
+            txt = ("no memory I hold shares a word "
+                   "with this task")
         out.append((0.25 + 0.2 * len(p["mem_overlap"]), 3, txt))
-    cats = []
     if p["book"]:
-        rels = []
-        for bk in p["book"]:
-            if bk.get("rel") and bk["rel"] not in rels:
-                rels.append(bk["rel"])
-        cats.append(
-            f"{len(p['book'])} book "
-            f"{'link' if len(p['book']) == 1 else 'links'} "
-            f"({' and '.join(rels)})")
-    if p["cases_n"]:
-        cats.append(f"{p['cases_n']} structural "
-                    f"{'case' if p['cases_n'] == 1 else 'cases'}")
-    if p["ana_n"]:
-        cats.append(f"{p['ana_n']} "
-                    f"{'analogy' if p['ana_n'] == 1 else 'analogies'}")
-    if cats:
-        txt = ", ".join(cats)
-        if p["book"]:
-            first = p["book"][0]
-            txt += (f", closest '{first.get('a')}' "
-                    f"to '{first.get('b')}'")
+        first = p["book"][0]
+        txt = (f"the closest fact I hold joins "
+               f"'{first.get('a')}' to '{first.get('b')}', "
+               f"and it does not reach the outcome named")
         out.append((0.55, 4, txt))
     elif p["mem_n"]:
         out.append((0.3, 4,
-                    "no case, book link or analogy joins them"))
+                    "nothing I hold joins the two ends "
+                    "of this task yet"))
     cf = p["cf"]
     if cf and kind not in ("spof", "uncorroborated",
                            "alternative"):
         delta = cf.get("outcome_delta") or 0
         if cf.get("single_point_of_failure"):
-            txt = (f"removing '{cf.get('lever')}' leaves "
-                   f"'{cf.get('outcome')}' pathless")
+            txt = (f"without '{cf.get('lever')}' I hold "
+                   f"no other way to reach "
+                   f"'{cf.get('outcome')}'")
         elif cf.get("alternative_path"):
-            txt = (f"'{cf.get('outcome')}' still arrives via "
+            txt = (f"'{cf.get('outcome')}' can still be "
+                   f"reached through "
                    + " then ".join(
                        f"'{w}'"
                        for w in cf["alternative_path"])
                    + f" without '{cf.get('lever')}'")
         else:
-            txt = (f"removing '{cf.get('lever')}' moves "
-                   f"'{cf.get('outcome')}' by {round(delta, 3)}")
+            txt = (f"'{cf.get('lever')}' is the closest "
+                   f"thing I hold to moving "
+                   f"'{cf.get('outcome')}'")
         out.append((0.3 + min(0.5, abs(delta)), 5, txt))
     if root.get("action") and root["action"] != "change":
         held = root.get("object") in grounded
-        txt = (f"the ask is to {root['action']} "
-               f"'{root.get('object')}' "
-               f"({'held' if held else 'unheld'})")
+        txt = (f"the task is to {root['action']} "
+               f"'{root.get('object')}'")
         out.append((0.32, 6, txt))
     if p["skel"]:
         top = p["skel"][0]
@@ -5163,17 +5125,18 @@ def _gap_clauses(p, kind):
                 if (top.get("score") or 0)
                 - (x.get("score") or 0) <= 0.05]
         if len(near) >= 3:
-            txt = ("moves nearly tied: "
-                   + _qlist([x["method"] for x in near])
-                   + " within 0.05")
+            txt = ("several ways forward look equally "
+                   "close and none is grounded yet: "
+                   + _qlist([x["method"] for x in near]))
         elif len(p["skel"]) > 1:
             second = p["skel"][1]
-            txt = (f"closest move {top['method']} "
-                   f"{top.get('score')}, ahead of "
-                   f"{second['method']} {second.get('score')}, "
-                   f"ungrounded")
+            txt = (f"the closest way forward I can see "
+                   f"is {top['method']}, and it is not "
+                   f"grounded yet")
         else:
-            txt = f"only move {top['method']} {top.get('score')}"
+            txt = (f"the only way forward I can see is "
+                   f"{top['method']}, and it is not "
+                   f"grounded yet")
         out.append((0.16, 7, txt))
     out.sort(key=lambda t: (-t[0], t[1]))
     return [t[2] for t in out[:3]]
@@ -5198,19 +5161,19 @@ def _curiosity_core(kind, a, b, p, facts):
         ctx = _ask_context((p or {}).get("goal"), a, b)
         if wall:
             return (f"under '{wall}'"
-                    + (f", {ctx}" if ctx else "")
+                    + (f"; {ctx}" if ctx else "")
                     + f": does '{a}' cause, block or "
                       f"accompany '{b}'?")
         if p and p["relevant"]:
             return (f"through '{p['relevant'][0]}'"
-                    + (f", {ctx}" if ctx else "")
+                    + (f"; {ctx}" if ctx else "")
                     + f": does '{a}' reach '{b}', or is "
                       f"that company only?")
         if p and p["mem_overlap"]:
             return (f"what in the closest memory shows whether "
                     f"'{a}' moves '{b}' or only keeps it "
                     f"company"
-                    + (f", {ctx}" if ctx else "") + "?")
+                    + (f"; {ctx}" if ctx else "") + "?")
         aux = "do" if a.endswith("s") and not a.endswith(
             ("ss", "us", "is")) else "does"
         lead = (ctx[:1].upper() + ctx[1:] + ": ") if ctx else ""
@@ -5235,11 +5198,7 @@ def _curiosity_core(kind, a, b, p, facts):
             or rem.get("kind") or "stored"
         rel = rem.get("rel")
         delta = facts.get("delta", cf.get("outcome_delta"))
-        txt = f"the {src} arrow '{a}' to '{b}'"
-        if rel:
-            txt += f" claims {rel}"
-        if delta is not None:
-            txt += f" yet removing it moves '{b}' by {delta}"
+        txt = f"the one link I hold from '{a}' to '{b}'"
         alt = cf.get("alternative_path")
         if alt:
             txt += (" while " + " then ".join(
@@ -5260,12 +5219,8 @@ def _curiosity_core(kind, a, b, p, facts):
                       if x["word"] == a), {})
         strength = facts.get("strength",
                              assoc.get("strength"))
-        txt = f"'{a}' lit"
-        if assoc.get("field"):
-            txt += f" in {assoc['field']}"
-        if strength is not None:
-            txt += f" at strength {strength}"
-        txt += f" with no headline link to '{b}'"
+        txt = (f"'{a}' is close to this task but nothing "
+               f"I hold joins it to '{b}'")
         if wall:
             txt += f" under '{wall}'"
         return (txt + f": does '{a}' cause, block or enable "
@@ -5276,7 +5231,7 @@ def _curiosity_core(kind, a, b, p, facts):
     if wall:
         txt += f" inside '{wall}'"
     if ctx:
-        txt += f", {ctx}"
+        txt += f"; {ctx}"
     return (txt + ": which moves which, and what fact "
             "would settle it?")
 
@@ -5316,9 +5271,10 @@ def _curiosity_question(kind, a, b, detail="", facts=None):
         if known:
             lead = (f"{_qlist(unknown)} "
                     f"{'is' if len(unknown) == 1 else 'are'} "
-                    f"ungrounded beside held {_qlist(known)}")
+                    f"not known to me yet, beside "
+                    f"{_qlist(known)} which I do hold")
         else:
-            lead = f"none of {_qlist(unknown)} is grounded yet"
+            lead = f"I do not know {_qlist(unknown)} yet"
         lead = lead[:1].upper() + lead[1:]
         if b and b not in unknown:
             return (f"{lead}: does '{a}' cause, block, need "
@@ -5440,329 +5396,432 @@ def _missing_relationship_question(words, grounded_task,
 def _ask_low_evidence(focus, target, common, cand_eps,
                       neighbours, typed, recognised=(),
                       unknown=(), fields=(), predicate=None):
-    """Low-confidence evidence string from what was
-    actually found: common neighbours, candidate
-    episodes, neighbours lit, typed arrows -- each
-    present only when it exists."""
+    """Plain evidence for an abstention: what was actually
+    found, in words a caller can act on -- closest shared
+    neighbours, closest memory, what the focus reaches,
+    what is not known yet. No internal counts or labels."""
     parts = []
     if common:
-        parts.append(f"both ends touch "
-                     f"{', '.join(common[:3])} with no "
-                     f"typed step between them")
+        parts.append(
+            f"{focus} and {target} both touch "
+            f"{', '.join(common[:3])}, but nothing I hold "
+            f"joins them through it")
     if cand_eps:
         _ov0 = cand_eps[0][2] if len(cand_eps[0]) > 2 \
             else cand_eps[0][0]
-        parts.append(f"{len(cand_eps)} candidate "
-                     f"{'episode' if len(cand_eps) == 1 else 'episodes'}, "
-                     f"closest sharing "
-                     f"{', '.join(sorted(_ov0))}")
+        parts.append(
+            f"the closest memory I hold shares "
+            f"{', '.join(sorted(_ov0))} with the question "
+            f"and still does not join {focus} to {target}")
     if typed:
-        rels = []
+        ends = []
         for r in typed:
-            if r["rel"] not in rels:
-                rels.append(r["rel"])
-        parts.append(f"{len(typed)} typed arrows off "
-                     f"{focus} ({' and '.join(rels[:3])}), "
-                     f"none reaching {target}")
+            other = r["b"] if r["a"] == focus else r["a"]
+            if other not in ends and other != target:
+                ends.append(other)
+        if ends:
+            parts.append(
+                f"what I hold about {focus} reaches "
+                f"{', '.join(ends[:3])}, not {target}")
     elif neighbours:
-        _lived_nb = sum(1 for n in neighbours
-                        if (n.get("lived") if isinstance(n, dict)
-                            else len(n) > 2 and n[2]))
-        if _lived_nb:
-            parts.append(f"{len(neighbours)} neighbours "
-                         f"lit beside {focus} "
-                         f"({_lived_nb} lived), none "
-                         f"reaching {target}")
-        else:
-            parts.append(f"{len(neighbours)} neighbours "
-                         f"lit beside {focus}, no typed "
-                         f"arrow to {target}")
+        names = [n["name"] if isinstance(n, dict) else n[0]
+                 for n in neighbours]
+        parts.append(
+            f"the closest things I hold near {focus} are "
+            f"{', '.join(names[:3])}, and none of them "
+            f"reaches {target}")
     if unknown:
-        parts.append(f"{', '.join(unknown[:3])} "
-                     f"unrecognised"
-                     + (f" beside recognised "
-                        f"{', '.join(recognised[:3])}"
-                        if recognised else ""))
-    elif recognised and predicate:
-        parts.append(f"only the predicate '{predicate}' "
-                     f"recognised of the content words")
-    if fields:
-        parts.append(f"ask fields: {' and '.join(fields)}")
+        parts.append(
+            f"{', '.join(unknown[:3])} "
+            f"{'is' if len(unknown) == 1 else 'are'} not "
+            f"known to me yet")
     if not parts:
-        parts.append(f"nothing held joins {focus} and "
-                     f"{target}: no episode, neighbour "
-                     f"or typed arrow")
+        parts.append(
+            f"nothing I hold joins {focus} to {target} yet")
     return "; ".join(parts)
 
 
 def _ask_low_message(p):
-    """Honest low-confidence ask answer composed from this
-    question's own gap: content words with their roles in
-    ask order, whether the focus itself is held, neighbours
-    lit beside it (and how many lived), typed arrows and
-    common neighbours (the closest chain attempt),
-    candidate episodes and what they share, and the ask's
-    own syntax between focus and target. Clause salience
-    is computed from those magnitudes, clause wording from
-    their sub-shape, and lead length from how many signals
-    are strong -- so two unknown-focus asks with different
-    recognised words, neighbours or candidates do not
-    share one skeleton. The teach request follows what is
-    missing first."""
+    """Honest low-confidence answer in plain English, built
+    from this question's own gap: which words are not known
+    yet, where the focus sits in what is held, the closest
+    things near it, any shared neighbour that still does
+    not join the two ends, the closest memory, and the
+    question's own wording between the ends. Which clauses
+    lead, how many, and their shape follow the strength
+    and kind of each signal here, so different gaps read
+    differently; internal labels, counts and graph jargon
+    never reach the caller."""
     content, focus, target = p["content"], p["focus"], p["target"]
     others = p.get("others") or [w for w in content
                                  if w != focus]
     out = []  # (salience, tiebreak, text)
-    parts = []
-    for w in content:
-        if w == focus:
-            label = "focus"
-        elif w == target and target != focus:
-            label = "other end"
-        elif w == p.get("predicate"):
-            label = "predicate"
-        elif w in p["unknown"]:
-            label = "unrecognised"
-        elif w == p.get("subject"):
-            label = "subject"
-        else:
-            label = ""
-        parts.append(f"'{w}' ({label})" if label else f"'{w}'")
-    walk = (", ".join(parts[:-1]) + " and " + parts[-1]
-            if len(parts) > 1 else "".join(parts))
-    if p.get("predicate") and len(content) > 3:
-        names_txt = (f"the ask puts '{p['predicate']}' "
-                     f"between {walk}")
-    elif target == focus:
-        names_txt = f"the ask circles '{focus}' beside {walk}"
-    elif len(content) <= 2:
-        names_txt = f"only {walk} to work from"
-    else:
-        names_txt = f"the ask names {walk}"
-    out.append((0.35 + 0.05 * len(content), 0, names_txt))
-    unk_frac = len(p["unknown"]) / max(1, len(content))
     if p["focus_field"] is None:
         if p["unknown"] and len(p["unknown"]) == len(content):
-            txt = (f"no node held for '{focus}' and none "
-                   f"of the content words recognised")
+            txt = (f"I do not know {focus} or the other "
+                   f"words in that question yet")
+        elif len(p["unknown"]) > 1:
+            txt = (f"{focus} is new to me, and so are "
+                   f"{_qlist(p['unknown'][:3])}")
         elif p["unknown"]:
-            txt = (f"no node held for '{focus}', and "
-                   f"{_qlist(p['unknown'])} "
-                   f"{'is' if len(p['unknown']) == 1 else 'are'}"
-                   f" unrecognised beside recognised "
-                   f"{_qlist(p['recognised'])}")
+            txt = (f"I do not know {focus} yet, and "
+                   f"{_qlist(p['unknown'])} is also new "
+                   f"to me")
+        elif len(p["recognised"]) >= 3:
+            txt = (f"the words around {focus} are "
+                   f"familiar -- {_qlist(p['recognised'][:3])} "
+                   f"-- but {focus} itself is not "
+                   f"something I hold")
+        elif len(p["recognised"]) == 2:
+            txt = (f"{focus} is not held, though "
+                   f"{_qlist(p['recognised'])} in the "
+                   f"question are familiar words")
         elif p["recognised"]:
-            txt = (f"'{focus}' itself is not held, though "
-                   f"{_qlist(p['recognised'])} "
-                   f"{'is' if len(p['recognised']) == 1 else 'are'}"
-                   f" recognised")
+            txt = (f"{focus} itself is not something I "
+                   f"hold, though {_qlist(p['recognised'][:3])} "
+                   f"in the question is familiar")
         else:
-            txt = f"no node held for '{focus}'"
-        out.append((0.65 + 0.35 * unk_frac, 1, txt))
+            txt = f"I do not know {focus} yet"
+        out.append((0.95, 0, txt))
     else:
         lived = p["focus_lived"] or 0
-        txt = f"'{focus}' held in {p['focus_field']}"
         if lived >= 3:
-            txt += f", lived {lived} times"
+            txt = (f"{focus} is familiar ground for me "
+                   f"from {p['focus_field']}")
+        elif lived == 1:
+            txt = (f"I have met {focus} once, in "
+                   f"{p['focus_field']}, and that is "
+                   f"the whole of it")
+        elif lived == 2:
+            txt = (f"{focus} has crossed my path "
+                   f"twice in {p['focus_field']}, "
+                   f"never deeply")
         elif lived:
-            txt += f", lived only {lived} time" + \
-                ("s" if lived != 1 else "")
+            txt = (f"I have met {focus} before, in "
+                   f"{p['focus_field']}, but only a little")
         else:
-            txt += ", never lived"
+            txt = (f"I know {focus} only as a word in "
+                   f"{p['focus_field']}, never from "
+                   f"anything lived")
         if p["unknown"]:
-            txt += (f", while {_qlist(p['unknown'])} "
-                    f"{'is' if len(p['unknown']) == 1 else 'are'}"
-                    f" unrecognised")
-        out.append((0.4 + 0.05 * min(lived, 4), 1, txt))
+            txt += (f", and {_qlist(p['unknown'][:2])} "
+                    f"in the question is new to me")
+        out.append((0.56 + 0.05 * min(4, lived), 0, txt))
+    if p["focus_field"] is not None and p["recognised"]:
+        _rec = [w for w in p["recognised"] if w != focus]
+        if len(_rec) >= 3:
+            out.append((0.52, 9,
+                        f"of the rest, {_qlist(_rec[:3])} "
+                        f"are familiar words to me"))
+        elif len(_rec) == 2:
+            out.append((0.51, 9,
+                        f"{_qlist(_rec)} in the question "
+                        f"are familiar, the rest less so"))
+        elif _rec:
+            out.append((0.5, 9,
+                        f"only '{_rec[0]}' beside it is "
+                        f"a familiar word"))
     nbs = p["neighbours"]
     if nbs:
-        names = [n[0] for n in nbs]
+        names = [n[0] for n in nbs if n[0] not in content]
+        lived_n = sum(1 for n in nbs if n[2])
         fields = []
         for n in nbs:
             if n[1] and n[1] not in fields:
                 fields.append(n[1])
-        lived_n = sum(1 for n in nbs if n[2])
-        in_content = [n for n in names if n in content]
-        if lived_n >= 2:
-            txt = (f"{_qlist(names[:4])} lit beside "
-                   f"'{focus}', {lived_n} of them lived")
-        elif len(names) > 4:
-            txt = (f"{_qlist(names[:4])} and "
-                   f"{len(names) - 4} more lit beside "
-                   f"'{focus}'")
-        else:
-            txt = f"{_qlist(names)} lit beside '{focus}'"
-        if len(fields) >= 2:
-            txt += f" across {' and '.join(fields)}"
-        elif fields:
-            txt += f" ({fields[0]})"
-        if in_content:
-            txt += f", {_qlist(in_content)} already named"
-        out.append((0.3 + 0.07 * len(nbs)
-                    + 0.05 * lived_n, 2, txt))
-    else:
-        out.append((0.3, 2,
-                    f"no neighbour lit beside '{focus}'"))
+        if names:
+            if lived_n >= 2:
+                txt = (f"near {focus} I hold "
+                       f"{_qlist(names[:3])}, some of it "
+                       f"from things actually lived")
+            elif len(names) > 8 and len(fields) >= 3:
+                txt = (f"{focus} keeps a crowd around "
+                       f"it -- {_qlist(names[:3])} among "
+                       f"them, across "
+                       f"{' and '.join(fields[:3])}")
+            elif len(names) > 4 and len(fields) >= 3:
+                txt = (f"{focus} keeps company with "
+                       f"{_qlist(names[:2])} and much "
+                       f"else besides, across "
+                       f"{' and '.join(fields[:3])}")
+            elif len(names) > 4 and lived_n == 1:
+                txt = (f"around {focus} I hold "
+                       f"{_qlist(names[:3])} and more, "
+                       f"one of them lived")
+            elif len(names) > 4:
+                txt = (f"{focus} keeps company with "
+                       f"{_qlist(names[:2])} and much "
+                       f"else besides")
+            elif len(names) > 3:
+                txt = (f"the closest things I hold near "
+                       f"{focus} are {_qlist(names[:3])} "
+                       f"and more besides")
+            elif len(fields) >= 3:
+                txt = (f"around {focus} sit "
+                       f"{_qlist(names[:3])}, ranging "
+                       f"over {' and '.join(fields[:3])}")
+            elif len(fields) == 2:
+                txt = (f"around {focus} I hold "
+                       f"{_qlist(names[:3])}, spread "
+                       f"across {' and '.join(fields[:2])}")
+            elif len(names) == 1:
+                txt = (f"only {names[0]} sits near "
+                       f"{focus} in what I hold")
+            elif len(names) == 2:
+                txt = (f"beside {focus} I hold just "
+                       f"{_qlist(names)}")
+            else:
+                txt = (f"the closest things I hold near "
+                       f"{focus} are {_qlist(names[:3])}")
+            out.append((0.48 + 0.045 * min(10, len(names))
+                        + 0.05 * lived_n, 1, txt))
     if p["typed"]:
-        rels = []
+        ends = []
         for t in p["typed"]:
-            if t[1] not in rels:
-                rels.append(t[1])
-        ends = [t[2] if t[0] == p["focus_canon"] else t[0]
-                for t in p["typed"]]
-        if len(rels) >= 3:
-            txt = (f"{len(p['typed'])} typed arrows "
-                   f"({' and '.join(rels[:3])}...) "
-                   f"reach {_qlist(ends[:3])}, none "
-                   f"arriving at '{target}'")
-        elif len(p["typed"]) == 1:
-            txt = (f"one typed arrow, {rels[0]} to "
-                   f"'{ends[0]}', and it stops there")
-        else:
-            txt = (f"{len(p['typed'])} typed arrows "
-                   f"({' and '.join(rels)}) reaching "
-                   f"{_qlist(ends[:3])}")
-        out.append((0.45 + 0.06 * len(p["typed"])
-                    + 0.04 * len(rels), 3, txt))
-    else:
-        out.append((0.25, 3,
-                    f"no typed arrow leaves '{focus}'"))
+            other = t[2] if t[0] == p["focus_canon"] else t[0]
+            if other not in ends and other != target \
+                    and other not in content:
+                ends.append(other)
+        if len(ends) == 1:
+            txt = (f"the one step I hold from {focus} "
+                   f"lands on {ends[0]} and stops there")
+            out.append((0.66, 2, txt))
+        elif len(ends) == 2:
+            txt = (f"from {focus} I can walk to "
+                   f"{_qlist(ends)} and no further "
+                   f"toward {target}")
+            out.append((0.63, 2, txt))
+        elif len(ends) == 3:
+            txt = (f"what I hold about {focus} reaches "
+                   f"{_qlist(ends)}, not {target}")
+            out.append((0.66, 2, txt))
+        elif len(ends) >= 12:
+            txt = (f"many steps leave {focus} -- to "
+                   f"{_qlist(ends[:2])} among others -- "
+                   f"and none of them arrives at "
+                   f"{target}")
+            out.append((0.74, 2, txt))
+        elif len(ends) >= 7:
+            txt = (f"I can walk from {focus} to "
+                   f"{_qlist(ends[:3])} and further "
+                   f"still, yet never arrive at {target}")
+            out.append((0.72, 2, txt))
+        elif ends:
+            txt = (f"{focus} leads me to "
+                   f"{_qlist(ends[:2])} and other "
+                   f"places, none of them {target}")
+            out.append((0.52 + 0.035 * min(10, len(ends)),
+                        2, txt))
     if p["common"]:
-        if len(p["common"]) >= 3:
+        if len(p["common"]) >= 4:
+            txt = (f"{_qlist(p['common'][:2])} and "
+                   f"more sit between {focus} and "
+                   f"{target} in company only, with "
+                   f"no step through any of them")
+        elif len(p["common"]) == 3:
+            txt = (f"{focus} and {target} both touch "
+                   f"{_qlist(p['common'][:3])}, yet no "
+                   f"step I hold runs through any of "
+                   f"them from one to the other")
+        elif len(p["common"]) == 1:
+            txt = (f"one thing sits near both {focus} "
+                   f"and {target}: {p['common'][0]}, "
+                   f"with no step through it joining "
+                   f"the two")
+        elif any(w in content for w in p["common"][:2]):
             txt = (f"both ends touch "
-                   f"{_qlist(p['common'][:3])} and more, "
-                   f"without a typed step between them")
+                   f"{_qlist(p['common'][:2])}, which "
+                   f"the question itself names, and "
+                   f"still no step joins them")
         else:
-            txt = (f"both ends touch "
-                   f"{_qlist(p['common'])} without a "
-                   f"typed step between them")
-        out.append((0.5 + 0.08 * len(p["common"]), 4, txt))
+            txt = (f"{focus} and {target} both touch "
+                   f"{_qlist(p['common'][:2])}, but "
+                   f"nothing I hold joins them through it")
+        out.append((0.68 + 0.06 * min(6, len(p["common"])), 3, txt))
     cand = p["cand_eps"]
     if cand:
         top_ov, top_src = cand[0]
-        if len(top_ov) >= 3:
-            txt = (f"closest of {len(cand)} candidate "
-                   f"episodes shares {_qlist(top_ov)}")
-        elif len(cand) == 1:
-            txt = (f"one candidate episode shares "
-                   f"{_qlist(top_ov)}")
+        if len(cand) > 1:
+            txt = (f"of the memories this question "
+                   f"stirs, the closest shares "
+                   f"{_qlist(top_ov)} and still does not "
+                   f"join {focus} to {target}")
+        elif top_src:
+            txt = (f"one memory shares {_qlist(top_ov)} "
+                   f"with the question and still does "
+                   f"not join {focus} to {target}")
         else:
-            txt = (f"{len(cand)} candidate episodes, "
-                   f"closest sharing {_qlist(top_ov)}")
-        if top_src:
-            txt += f" ({top_src})"
-        txt += (f", none joining '{focus}' with "
-                f"{_qlist(others) if others else 'an answer'}")
-        out.append((0.35 + 0.09 * len(top_ov), 5, txt))
-    else:
-        out.append((0.35, 5,
-                    "no episode shares the question "
-                    "concepts"))
-    _rec_ratio = len(p["recognised"]) / max(1, len(content))
-    if _rec_ratio < 0.5:
-        out.append((0.48, 6,
-                    f"only {_qlist(p['recognised']) or 'nothing'} "
-                    f"of {len(content)} content words "
-                    f"recognised"))
-    elif _rec_ratio < 1.0 and p["unknown"]:
-        out.append((0.4, 6,
-                    f"{len(p['recognised'])} of "
-                    f"{len(content)} content words "
-                    f"recognised, {_qlist(p['unknown'])} "
-                    f"not"))
-    _wf = p.get("word_fields") or {}
-    _target_field = _wf.get(target)
-    _other_fields = []
-    for w in others:
-        f = _wf.get(w)
-        if f and f not in _other_fields:
-            _other_fields.append(f)
-    if _target_field and target != focus:
-        out.append((0.44, 6,
-                    f"'{target}' sits in {_target_field}"
-                    + (f" while '{focus}' has no field "
-                       f"held" if p["focus_field"] is None
-                       else f" beside '{focus}' in "
-                            f"{p['focus_field']}")))
-    elif _other_fields:
-        out.append((0.4, 6,
-                    f"the rest of the ask sits in "
-                    f"{' and '.join(_other_fields)}"))
-    if p["fields"]:
-        if len(p["fields"]) >= 3:
-            out.append((0.32, 6,
-                        f"the ask spreads across "
-                        f"{' and '.join(p['fields'])}"))
-        else:
-            out.append((0.2, 6,
-                        f"the ask sits in "
-                        f"{' and '.join(p['fields'])}"))
-    out.sort(key=lambda t: (-t[0], t[1]))
-    # lead length follows evidence richness: every strong
-    # signal is named, weak ones are not padded in
-    lead_parts = [t[2] for t in out if t[0] >= 0.42][:4]
-    if len(lead_parts) < 2:
-        lead_parts = [t[2] for t in out[:2]]
-    lead = "; ".join(lead_parts)
-    qw = p["qword"]
-    if target == focus:
-        core = (f"so the {qw} relationship around "
-                f"'{focus}' is unknown to me"
-                + (f" beside {_qlist(others)}"
-                   if others else ""))
-    elif p["common"]:
-        core = (f"so whether '{focus}' moves '{target}' "
-                f"through {_qlist(p['common'][:2])} or "
-                f"only shares their company is unknown "
-                f"to me")
-    elif qw == "why":
-        core = (f"so what cause joins '{focus}' to "
-                f"'{target}' is unknown to me")
-    elif qw == "how":
-        core = (f"so the mechanism carrying '{focus}' "
-                f"to '{target}' is unknown to me")
-    elif qw == "what":
-        core = (f"so what '{focus}' is to '{target}' "
-                f"is unknown to me")
-    else:
-        core = (f"so what joins '{focus}' to "
-                f"'{target}' is unknown to me")
+            txt = (f"the closest memory I hold shares "
+                   f"{_qlist(top_ov)} with the question "
+                   f"and still does not join {focus} "
+                   f"to {target}")
+        out.append((0.5 + 0.08 * len(top_ov), 4, txt))
+    try:
+        _limits = deep_mind.constraint_phrases(
+            p["question"])
+    except Exception:
+        _limits = []
+    if _limits:
+        out.append((0.64, 5,
+                    f"the question rules out "
+                    f"'{_limits[0]}' as it asks"))
     ctx = _ask_context(p["question"], focus, target) \
         if target != focus else ""
-    if ctx:
-        core += f", {ctx}"
-    if p["focus_field"] is None and p["unknown"]:
-        teach = (f"Teach me first what '{focus}' is"
-                 + (f" and {_qlist(p['unknown'][:2])}"
-                    if len(p["unknown"]) > 1 else "")
-                 + f", then the {qw} step"
-                 + (f" to '{target}'"
-                    if target != focus else "")
-                 + ", or answer from your own knowledge "
-                   "and report back.")
-    elif p["focus_field"] is None:
-        teach = (f"Teach me first what '{focus}' is, "
-                 f"then the {qw} step"
-                 + (f" to '{target}'"
-                    if target != focus else "")
-                 + ", or answer from your own knowledge "
-                   "and report back.")
-    elif nbs and target != focus:
-        teach = (f"Teach me a fact through '{nbs[0][0]}' "
-                 f"joining '{focus}' and '{target}', or "
-                 f"answer from your own knowledge and "
-                 f"report back.")
-    elif cand:
-        teach = (f"Complete the closest episode into a "
-                 f"{qw} fact about '{focus}', or answer "
-                 f"from your own knowledge and report "
-                 f"back.")
+    if ctx and len(ctx.split()) >= 9:
+        out.append((0.61, 5,
+                    f"in the question itself, {ctx}"))
+    elif ctx:
+        out.append((0.58, 5, ctx))
+    elif p.get("predicate") and len(others) >= 3:
+        out.append((0.54, 5,
+                    f"'{p['predicate']}' is the verb "
+                    f"the question hangs between "
+                    f"{focus} and {target}, with "
+                    f"{_qlist(others[1:3])} also named"))
+    elif p.get("predicate"):
+        out.append((0.52, 5,
+                    f"the question puts "
+                    f"'{p['predicate']}' between "
+                    f"{focus} and {target}"))
+    import re as _re_low
+    _qtoks = _re_low.findall(r"[a-z]+",
+                             (p["question"] or "").lower())
+    _tail = others[-1] if others else ""
+    _prep = ""
+    if _tail in _qtoks:
+        _ti = _qtoks.index(_tail)
+        if _ti and _qtoks[_ti - 1] in (
+                "from", "over", "without", "not", "in",
+                "on", "at", "with", "before", "after",
+                "under", "through", "for"):
+            _prep = _qtoks[_ti - 1]
+    if _prep in ("without", "not"):
+        out.append((0.59, 8,
+                    f"the question sets '{_tail}' "
+                    f"aside as it asks"))
+    elif _prep == "from":
+        out.append((0.59, 8,
+                    f"'{_tail}' is named as where it "
+                    f"starts from"))
+    elif _prep in ("over", "before", "after"):
+        out.append((0.59, 8,
+                    f"'{_tail}' is the span the "
+                    f"question measures against"))
+    elif _prep:
+        out.append((0.59, 8,
+                    f"the question places it "
+                    f"{_prep} '{_tail}'"))
+    if len(others) >= 5:
+        out.append((0.59, 7,
+                    f"the question crowds in "
+                    f"{_qlist(others[:5])} around it"))
+    elif len(others) == 4:
+        out.append((0.58, 7,
+                    f"around it the question names "
+                    f"{_qlist(others)}"))
+    elif len(others) == 3:
+        out.append((0.57, 7,
+                    f"beyond the two ends the question "
+                    f"names {_qlist(others[:3])}"))
+    elif len(others) == 2:
+        out.append((0.53, 7,
+                    f"the question also names "
+                    f"{_qlist(others)}"))
+    _wf = p.get("word_fields") or {}
+    _tfield = _wf.get(target)
+    if _tfield and target != focus and \
+            p["focus_field"] and _tfield != p["focus_field"]:
+        out.append((0.5, 6,
+                    f"{target} sits with {_tfield} "
+                    f"things while {focus} sits with "
+                    f"{p['focus_field']} things"))
+    elif p["fields"] and len(p["fields"]) >= 2:
+        out.append((0.56, 6,
+                    f"the question ranges across "
+                    f"{' and '.join(p['fields'][:3])}"))
+    elif p["fields"]:
+        out.append((0.54, 6,
+                    f"the words I can place here sit "
+                    f"with {p['fields'][0]} things"))
+    if not out:
+        out.append((0.5, 0,
+                    f"nothing I hold joins {focus} "
+                    f"to {target} yet"))
+    out.sort(key=lambda t: (-t[0], t[1]))
+    lead_parts = [t[2] for t in out if t[0] >= 0.35][:4]
+    if len(lead_parts) < 3:
+        lead_parts = [t[2] for t in out[:3]]
+    lead = "; ".join(lead_parts)
+    qw = p["qword"]
+    if target == focus and len(others) >= 3:
+        core = (f"so the {qw} step around {focus}, "
+                f"with {_qlist(others[:3])} in play, "
+                f"is unknown to me yet")
+    elif target == focus:
+        core = (f"so I cannot honestly say what {qw} "
+                f"{focus} does here"
+                + (f" beside {_qlist(others)}"
+                   if others else ""))
+    elif len(p["common"]) >= 3:
+        core = (f"so which of those shared neighbours, "
+                f"if any, carries {focus} to {target} "
+                f"is unknown to me yet")
+    elif len(p["common"]) == 1:
+        core = (f"so whether {p['common'][0]} is a "
+                f"real step from {focus} to {target} "
+                f"or only shared company is unknown "
+                f"to me yet")
+    elif p["common"]:
+        core = (f"so whether {focus} moves {target} "
+                f"through {_qlist(p['common'][:2])} or "
+                f"only keeps their company is unknown "
+                f"to me yet")
+    elif qw == "why":
+        core = (f"so what causes {focus} to reach "
+                f"{target} is unknown to me yet")
+    elif qw == "how":
+        core = (f"so how {focus} reaches {target} is "
+                f"unknown to me yet")
+    elif qw == "what":
+        core = (f"so what {focus} is to {target} is "
+                f"unknown to me yet")
     else:
-        teach = (f"Teach me a fact about '{focus}'"
-                 + (f" and '{target}'"
-                    if target != focus else "")
-                 + ", or answer from your own knowledge "
-                   "and report back.")
+        core = (f"so what joins {focus} to {target} "
+                f"is unknown to me yet")
+    if p["focus_field"] is None and len(p["unknown"]) > 1:
+        teach = (f"One fact about what {focus} is, and "
+                 f"one about {_qlist(p['unknown'][:2])}, "
+                 f"would let me start honestly.")
+    elif p["focus_field"] is None:
+        teach = (f"One fact about what {focus} is would "
+                 f"let me start, or answer from your own "
+                 f"knowledge and report back.")
+    elif len(p["common"]) >= 3:
+        teach = (f"Show me one step through any of "
+                 f"them joining {focus} to {target} "
+                 f"and I can answer from there.")
+    elif p["common"]:
+        teach = (f"One fact showing the step through "
+                 f"{p['common'][0]} from {focus} to "
+                 f"{target} would settle it.")
+    elif nbs and target != focus:
+        teach = (f"One fact joining {focus} and {target} "
+                 f"-- through {nbs[0][0]} or any other "
+                 f"step -- would let me answer honestly.")
+    elif cand:
+        teach = (f"One fact completing that closest "
+                 f"memory into a {qw} answer about "
+                 f"{focus} would let me answer honestly.")
+    elif target == focus and len(others) >= 3:
+        teach = (f"One lived fact tying {focus} to "
+                 f"{others[0]} would give me a step "
+                 f"to stand on.")
+    elif target == focus:
+        teach = (f"One fact about {focus} in use "
+                 f"would let me answer honestly.")
+    else:
+        teach = (f"One fact about {focus} and {target} "
+                 f"would let me answer honestly.")
     return f"low_confidence: {lead}; {core}. {teach}"
 
 
@@ -10063,13 +10122,34 @@ def ask_question(mind, question):
     _goal_verbs = {"reduce", "cut", "avoid", "improve",
                    "increase", "stop", "prevent", "lower",
                    "raise", "save", "remember", "learn",
-                   "keep", "earn", "sell", "attract", "retain"}
+                   "keep", "earn", "sell", "attract", "retain",
+                   "spread", "predict", "lend", "visit",
+                   "return", "grow", "get", "help"}
+    _qlow_ask = (question or "").lower()
+    # an imperative opening any sentence, not only the first
+    # ("A mess wastes food. Suggest a way..."), and the
+    # "what practical system/way..." / "what helps..." /
+    # "how to..." shapes are tasks too: headlining them with
+    # a definition (bicycle used for transportation, gym
+    # neighbours dumped as jargon) was the live defect
+    _sent_starts = {s.strip().split()[0]
+                    for s in _re_q.split(r"[.;?]", _qlow_ask)
+                    if s.strip().split()}
     _task_shaped = bool(
         (_toks_ask and _toks_ask[0] in _imperative)
+        or _sent_starts & _imperative
         or set(_toks_ask) & {"suggest", "propose", "design",
                              "devise", "invent"}
+        or _re_q.search(
+            r"\bwhat\s+(?:practical\s+)?(?:system|way|method|"
+            r"approach|idea|plan)\b", _qlow_ask)
+        or _re_q.search(r"\bwhat\s+(?:helps|would\s+help|"
+                        r"can\s+help)\b", _qlow_ask)
+        or _re_q.search(r"\bhow\s+to\s+(?:\w+\s+)?(?:"
+                        + "|".join(sorted(_goal_verbs))
+                        + r")\b", _qlow_ask)
         or (_re_q.search(r"\bhow\s+(?:can|could|should)\b",
-                         (question or "").lower())
+                         _qlow_ask)
             and set(_toks_ask) & (_goal_verbs
                                   | {"help", "grow",
                                      "work", "get"}))
@@ -10078,6 +10158,76 @@ def ask_question(mind, question):
             r"could|does|do|is|are)\b",
             " ".join(_toks_ask[:3])))
         and set(_toks_ask) & _goal_verbs)
+    # the outcome the task wants moved, read off its own
+    # syntax: the head noun after a goal verb ("reduce
+    # evening bread waste" -> waste, "increase repeat
+    # visits and income" -> visits/income, "reduce late
+    # book returns" -> returns). A task headline chain that
+    # never touches that outcome is two setting nouns joined
+    # by a definition (library->reading->book,
+    # bread->consumption->demand->bakery,
+    # food->energy->fire->cooks, shop->market->bank), not a
+    # lever for the problem named.
+    _goal_forms = set()
+    _goal_stop = {"without", "with", "and", "or", "to",
+                  "for", "in", "on", "at", "by", "from",
+                  "again", "regularly", "better", "more",
+                  "less", "fewer", "the", "a", "an"}
+    for _gi, _gw in enumerate(_toks_ask):
+        if _gw not in _goal_verbs or _gw in ("help", "get"):
+            continue
+        _phrase = []
+        for _nw in _toks_ask[_gi + 1:_gi + 5]:
+            if _nw in ("without", "with", "for", "in",
+                       "on", "at", "by", "from", "to"):
+                break
+            if _nw == "and":
+                if _phrase:
+                    _head = _phrase[0] if _gw in (
+                        "keep", "retain", "attract") \
+                        else _phrase[-1]
+                    _goal_forms.update(
+                        (_head, _head + "s",
+                         _neg_stem(_head)))
+                _phrase = []
+                continue
+            if _nw not in _goal_stop:
+                _phrase.append(_nw)
+            if len(_phrase) >= 3:
+                break
+        if _phrase:
+            _head = _phrase[0] if _gw in (
+                "keep", "retain", "attract") else _phrase[-1]
+            _goal_forms.update(
+                (_head, _head + "s", _neg_stem(_head)))
+    _goal_forms -= _banned_forms
+
+    def _task_chain_ok(rows, nodes):
+        """A task headline needs a real lever touching the
+        outcome named: a strong step (cause/prevents/
+        blocked-by/intervention/created-by/causes-desire)
+        held independently of the ask, or a used-for/
+        requires step whose own endpoint is that outcome.
+        Pure isa/used-for/requires/has-part chains between
+        setting nouns are definitions, however firm."""
+        if _goal_forms:
+            _touched = set(nodes) | {
+                r[k] for r in rows for k in ("a", "b")}
+            if not (_touched & _goal_forms):
+                return False
+        for r in rows:
+            if r.get("inferred") or deep_mind.rel_source(r) \
+                    == "request-relation":
+                continue
+            if r["rel"] in ("cause", "causes", "prevents",
+                            "blocked-by", "intervention",
+                            "created-by", "causes-desire"):
+                return True
+            if r["rel"] in ("used-for", "requires") and \
+                    _goal_forms and ({r["a"], r["b"]}
+                                     & _goal_forms):
+                return True
+        return False
     # resource words named as a limit ("with little money",
     # "low budget") are not the subject of the ask
     _resource_ask = {w for w in content
@@ -11040,6 +11190,8 @@ def ask_question(mind, question):
                 if nodes[0] not in _core_forms or \
                         nodes[-1] not in _core_forms:
                     return False
+                if not _task_chain_ok(rows, nodes):
+                    return False
             if not has_part_ok(rows, nodes):
                 return False
             # a want/aim into the focus (walk aims at
@@ -11183,6 +11335,20 @@ def ask_question(mind, question):
         # company with by a question concept, or sharing
         # neighbours with the other concept asked about.
         def mechanism_ok(rows, nodes):
+            # a purely definitional walk (inferred has-part
+            # plus similar/manner/related: purple -> noblewoman
+            # -> lady, shop -> market -> bank) names no
+            # mechanism of the focus, whatever the question
+            # shape; an absurd ask abstains instead of
+            # headlining its neighbour's classification
+            if all(r.get("inferred") for r in rows):
+                return False
+            if {r["rel"] for r in rows} <= {
+                    "isa", "kind", "has-part", "similar",
+                    "manner", "related", "property",
+                    "location", "near", "part", "part-of",
+                    "opposite"}:
+                return False
             if _task_shaped:
                 # a mechanism chain that never reaches
                 # another anchor may headline a task only
@@ -11216,6 +11382,8 @@ def ask_question(mind, question):
                                for f in (w, w + "s",
                                          _neg_stem(w))}
                 if nodes[0] not in _core_forms:
+                    return False
+                if not _task_chain_ok(rows, nodes):
                     return False
                 _se_t, _st_t, _direct_t = \
                     mech_relevance(rows, nodes)[:3]
@@ -11812,7 +11980,15 @@ def ask_question(mind, question):
             mechanism_company=_company_a)
         _status = _assess["status"]
         _low = None
-        if _status != "done":
+        if _status == "done" and _task_shaped and \
+                not _task_chain_ok(rows, nodes):
+            # belt over every book path: a definitional
+            # chain that never touches the outcome named
+            # is not a task answer, however firm its links
+            _status = "low_confidence"
+            _low = _task_low_message(path)
+            says = _low
+        elif _status != "done":
             if _task_shaped:
                 _low = _task_low_message(path)
                 says = _low
@@ -12169,7 +12345,17 @@ def ask_question(mind, question):
         episode_overlap=len(_strong_ov))
     _status = _assess["status"]
     _low = None
-    if _status == "done" and _task_shaped and \
+    if _status == "done" and _task_shaped and _goal_forms \
+            and not (_goal_forms & (
+                set(chain) | set(_ov)
+                | {rel[k] for k in ("a", "b")} if rel
+                else set(chain) | set(_ov))):
+        # a lived episode about the setting that never
+        # touches the outcome named is not a task answer
+        _status = "low_confidence"
+        _low = _task_low_message(path)
+        says = _low
+    elif _status == "done" and _task_shaped and \
             _wall_contradiction(says, question):
         # a lived episode proposing the means this task
         # rules out is not an answer to this task
@@ -12200,7 +12386,10 @@ def ask_question(mind, question):
             "evidence_ranked": ranked if _status == "done" else [],
             "analogies": analogies,
             "relationship": relationship,
-            "mechanism": mech_clause,
+            # an abstaining ask claims no mechanism, same
+            # as the book path above
+            "mechanism": mech_clause
+            if _status == "done" else "",
             "hops": hops,
             "coherence": coherence,
             "source": "lived",

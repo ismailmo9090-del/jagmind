@@ -7190,6 +7190,68 @@ for _q_ap in _ask_probes[:2]:
                     "weak retrieval"):
         assert _bad_ap not in _reason_ap, _reason_ap
         assert _bad_ap not in _cur_ap, _cur_ap
+# definitional chains cannot headline a task (live
+# 2026-12-26 evening): pure isa/used-for/requires/has-part
+# walks between setting nouns (library used for reading,
+# reading requires book; food used for energy, fire used
+# for cooking; bicycle used for transportation under a
+# "what practical system" ask) and an absurd ask's
+# inferred has-part + similar walk (purple -> noblewoman
+# -> lady) must abstain plainly, while a factual mechanism
+# and the held lever above still headline done
+for _q_ap in (
+        "How can a small library reduce late book returns "
+        "without fines and get students to visit again "
+        "regularly?",
+        "A hostel mess wastes a lot of food daily because "
+        "attendance is unpredictable. Suggest a practical "
+        "system to reduce waste without anyone going "
+        "hungry and without raising prices.",
+        "A bicycle repair shop near a school gets "
+        "puncture jobs but few repeat customers. What "
+        "practical system would increase repeat visits "
+        "and income without discounting?",
+        "Suggest a practical way for a small bakery to "
+        "reduce evening bread waste without discounting "
+        "and without turning customers away.",
+        "Why do purple Tuesdays hum backwards under soup?"):
+    _r_ap = _bm.ask_question(_q_ap)
+    assert _r_ap["status"] == "low_confidence", (_q_ap, _r_ap)
+    assert not _r_ap.get("mechanism"), _r_ap
+    _says_ap = (_r_ap.get("mind_says") or "").lower()
+    for _bad_ap in ("typed arrows", "lit beside",
+                    "noblewoman", "used for reading",
+                    "used for transportation",
+                    "used for energy"):
+        assert _bad_ap not in _says_ap, (_q_ap, _says_ap)
+_r_ap = _bm.ask_question("why do planets orbit the sun")
+assert _r_ap["status"] == "done", _r_ap
+# plain reasons on the non-task abstention path and in
+# curiosity questions: no internal counts/labels/jargon
+for _q_ap in (
+        "How can invisible elephants juggle moonlight "
+        "inside a teapot on Fridays?",
+        "Our neighbourhood gym loses members after "
+        "January. What practical system keeps beginners "
+        "coming back without discounting membership?"):
+    _r_ap = _bm.ask_question(_q_ap)
+    assert _r_ap["status"] == "low_confidence", (_q_ap, _r_ap)
+    _says_ap = (_r_ap.get("mind_says") or "").lower()
+    for _bad_ap in ("typed arrows", "lit beside",
+                    "(focus)", "(other end)", "unheld",
+                    "barely-there", "seed fill"):
+        assert _bad_ap not in _says_ap, (_q_ap, _says_ap)
+    _t_ap = think_task_fast(_bm, "test", _q_ap)
+    _cur_ap = (_t_ap.get("curiosity_question")
+               or "").lower()
+    _reason_ap = (_t_ap.get("low_confidence_reason")
+                  or "").lower()
+    for _bad_ap in ("typed arrows", "lit beside",
+                    "barely-there", "seed fill", "unheld",
+                    "pathless", "strength"):
+        assert _bad_ap not in _cur_ap, _cur_ap
+        assert _bad_ap not in _reason_ap, _reason_ap
+print("definitional-chain + plain-reason gate OK")
 print("task-shaped ask gate + plain reasons OK")
 
 print("ALL OK")
