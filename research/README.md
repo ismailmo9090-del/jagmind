@@ -84,6 +84,12 @@ folder with a PDF does not count as done.
   suppression, slow extinction. PDF:
   `JagMind-Loop99-02-Attention.pdf`.
 
+- [loop99-03-working-memory.md](loop99-03-working-memory.md) — loop 99
+  round 3, working memory: four-chunk direct access with a single
+  shielded focus, similarity interference, load-dependent decay and
+  active removal of outdated bindings.
+  PDF: `JagMind-Loop99-03-Working-Memory.pdf`.
+
 ## Honesty rules for this research
 
 - Citations are real and were verified by opening/searching the source.
@@ -94,3 +100,4 @@ folder with a PDF does not count as done.
   tirelessness), not imitation of human limits or claims of sentience.
 - No template-based thinking: fixed sentence frames with swapped nouns are a
   failure mode, in research conclusions and in the mind itself.
+
