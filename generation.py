@@ -162,7 +162,7 @@ def _felt_band(w):
         return "past even"
     if w < 2.2:
         return "firm"
-    return "saturated"
+    return "very strong"
 
 
 def _company_phrase(n):
@@ -180,6 +180,15 @@ def _company_phrase(n):
     if n <= 15:
         return "wide company"
     return "crowded company"
+
+
+# Stored field labels are graph metadata, not thought
+# language: "evening (business)" tells the reader how the
+# node is filed, not what the mind is thinking. The field
+# stays in structured evidence; the sentence keeps the word.
+_FIELD_TAGS = ("tech|cyber|business|people|mind|life|nature|"
+               "health|feelings|science|general|sport|art|"
+               "education|world|chunk|coined")
 
 
 def verbalize_stats(text):
@@ -202,6 +211,26 @@ def verbalize_stats(text):
 def _verbalize_plain(t):
     def band(m, g=1):
         return _felt_band(m.group(g))
+
+    # graph metadata never reaches the reader as jargon:
+    # a parenthetical field tag is dropped (any real
+    # qualifier sharing the parenthesis stays), a degree
+    # asymmetry is said as reach, and the top weight band
+    # is felt strength, not saturation. Quoted lived text
+    # is split out before this and never rewritten.
+    t = re.sub(r"\((" + _FIELD_TAGS + r"),\s*",
+               "(", t)
+    t = re.sub(r"\s*\((" + _FIELD_TAGS + r")\)", "", t)
+    t = re.sub(
+        r"\b([A-Za-z][A-Za-z-]*) (is|are) a hub beside "
+        r"([A-Za-z][A-Za-z-]*)\b",
+        lambda m: (m.group(1) + " "
+                   + ("reach" if m.group(2) == "are"
+                      else "reaches")
+                   + " much further than " + m.group(3)), t)
+    t = re.sub(r"\bsaturated step\b", "very strong step", t)
+    t = re.sub(r"\bis saturated\b", "is very strong", t)
+    t = re.sub(r"\bsaturated\b", "very strong", t)
 
     # whole-phrase shapes first, where a bare swap would
     # break the verb or duplicate the qualifier
@@ -322,14 +351,14 @@ def _verbalize_plain(t):
                lambda m: "asks its " + band(m) + " step to", t)
     t = re.sub(r"\bstep's (\d+\.\d+)",
                lambda m: "step's strength, " + band(m), t)
-    t = re.sub(r"\b(firm|thin|even|saturated|past even) step "
-               r"at (\d+\.\d+)",
+    t = re.sub(r"\b(firm|thin|even|very strong|past even) "
+               r"step at (\d+\.\d+)",
                lambda m: _felt_band(m.group(2)) + " step", t)
     t = re.sub(r"\bis firm at (\d+\.\d+)",
                lambda m: "is " + band(m), t)
-    t = re.sub(r"\b(firm|thin|even|saturated|past even) "
+    t = re.sub(r"\b(firm|thin|even|very strong|past even) "
                r"at \d+\.\d+", r"\1", t)
-    t = re.sub(r"\b\d+\.\d+, (thin|past even|saturated|"
+    t = re.sub(r"\b\d+\.\d+, (thin|past even|very strong|"
                r"near zero)\b", r"\1", t)
     t = re.sub(r"\bat only (\d+\.\d+)(?=\s+[a-z])",
                lambda m: ", " + band(m) + ",", t)
@@ -351,7 +380,7 @@ def _verbalize_plain(t):
     t = re.sub(r",\s*([,;.\)])", r"\1", t)
     t = re.sub(r"\(\s*,\s*", "(", t)
     t = re.sub(r"\s+([,;.\)])", r"\1", t)
-    t = re.sub(r"\bfirm, saturated\b", "saturated", t)
+    t = re.sub(r"\bfirm, very strong\b", "very strong", t)
     t = re.sub(r",\s*$", "", t)
     return t
 
@@ -399,7 +428,7 @@ _COMPOSITION_WORDS = frozenset(
     "fail break join reach carry get set settle decide watch "
     "test find put ask listen strengthen separate weaken "
     "weakens earned deliberate deliberately doing followed "
-    "following present unreachable thin firm saturated "
+    "following present unreachable thin firm very strong "
     "settled novel fresh nearest missing shared direct "
     "deliberate test tests warning plan analogy splits came "
     "borrowed carrying attached coloured colored standing "
@@ -436,7 +465,7 @@ _COMPOSITION_WORDS = frozenset(
     "simulated simulation branch branches branching fragment "
     "fragments perspective perspectives belief beliefs absent "
     "provenance episode episodes recurring material no not never "
-    "closer further look looks inside outside "
+    "closer further beyond look looks inside outside "
     "shorter longer stronger direction directions outside "
     "scene scenes".split())
 
@@ -3096,7 +3125,7 @@ class Generator:
         elif w < 2.2:
             quals.append((0.68, f"firm at {w:.2f}"))
         else:
-            quals.append((0.9, f"firm at {w:.2f}, saturated"))
+            quals.append((0.9, f"very strong at {w:.2f}"))
         if fx and fy and fx != fy:
             frac = (idx + 1) / max(1, total)
             if total > 2:
@@ -3120,8 +3149,15 @@ class Generator:
                               f"step {idx + 1} of {total}"))
         if max(dx, dy) >= 8 and max(dx, dy) >= 2 * max(1, min(dx, dy)):
             hub, leaf = (x, y) if dx >= dy else (y, x)
+            # degree asymmetry said as reach, scaled by the
+            # measured ratio -- not as graph jargon
+            _ratio = max(dx, dy) / max(1, min(dx, dy))
+            _reach = ("far beyond" if _ratio >= 4
+                      else "much further than"
+                      if _ratio >= 2.5 else "further than")
             quals.append((0.48 + 0.02 * min(12, abs(dx - dy)),
-                          f"{hub} {agree(hub, 'is')} a hub beside {leaf}"))
+                          f"{hub} {agree(hub, 'reaches')} "
+                          f"{_reach} {leaf}"))
         elif 0 < max(dx, dy) <= 2:
             quals.append((0.44, "both ends are nearly leaves"))
         if max(vx, vy) >= 10 and max(vx, vy) >= 3 * max(1, min(vx, vy)):
@@ -4417,7 +4453,7 @@ class Generator:
                             f"{weak_w:.2f}", False)
                 if weak_w >= 1.4:
                     return (-1,
-                            f"one saturated step at "
+                            f"one very strong step at "
                             f"{weak_w:.2f} is still the "
                             f"whole {a}--{b} claim", False)
                 if weak_w >= 1.0:
@@ -4761,7 +4797,7 @@ class Generator:
                             f"reached or only neighboured")
                     if w >= 2.2:
                         return (
-                            f"{a}--{b} is saturated at "
+                            f"{a}--{b} is very strong at "
                             f"{w:.2f} and lived, the only "
                             f"{fa}--{fb} crossing; what "
                             f"besides {a} crosses into {fb}")
@@ -5235,8 +5271,7 @@ class Generator:
             if prev_w and next_w:
                 w1, w2 = _step(prev_w, w), _step(w, next_w)
                 if w1 and w2:
-                    return (f"{w} ({fields[w]}) "
-                            f"sits between {prev_w} and "
+                    return (f"{w} sits between {prev_w} and "
                             f"{next_w} in the chain, steps "
                             f"{w1:.2f} and {w2:.2f}")
                 if w1 or w2:
@@ -5247,15 +5282,14 @@ class Generator:
                             f"between {prev_w} and {next_w}, "
                             f"with no direct step "
                             f"on to {loose}")
-                return (f"{w} ({fields[w]}) stands between "
+                return (f"{w} stands between "
                         f"{prev_w} and {next_w} in the chain "
                         f"with no direct step to either")
             edge_w = prev_w or next_w
-            return (f"{w} ({fields[w]}) closes "
+            return (f"{w} closes "
                     f"the chain beside {edge_w} at "
                     f"{_step(w, edge_w):.2f}")
-        named = ", ".join(
-            f"{w} ({fields[w]})" for w in missing)
+        named = ", ".join(missing)
         if contiguous and 0 < pos[0] and \
                 pos[-1] + 1 < len(chain):
             return (f"{named} run together "

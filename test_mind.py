@@ -6228,7 +6228,7 @@ _stats_cases = [
     ("area--covers, saturated, support 11, firm",
      "deep support"),
     ("pretend (life, support 9) beside closure "
-     "(business, support 2)", "(business, repeated support)"),
+     "(business, support 2)", "(repeated support)"),
     ("shop has 23 visits behind it, market only 5.",
      "market only a few."),
     ("repeated visits against 5", "against some company"),
@@ -6237,8 +6237,8 @@ _stats_cases = [
     ("bakery and cake cross business into life (firm at "
      "1.57, read-only)", "(firm, read-only)"),
     ("the step holds (firm at 19.54, saturated)",
-     "(saturated)"),
-    ("steps 9.78 and 9.79", "steps, both saturated"),
+     "(very strong)"),
+    ("steps 9.78 and 9.79", "steps, both very strong"),
     ("curiosity keeps returning (8 recent thoughts) and "
      "love keeps returning 13 times lately", "often"),
     ("inside life, bakery (12 neighbours) and bread (3) "
@@ -6249,7 +6249,7 @@ _stats_cases = [
      "a single neighbour"),
     ("pretend (life, crowded company) and closure "
      "(business, 31) face each other",
-     "(business, crowded company)"),
+     "(crowded company)"),
     ("leaf is nearly a leaf in life (2 neighbours) facing "
      "hub in business with 31; what would leaf need",
      "with crowded company;"),
@@ -6261,7 +6261,7 @@ for _raw, _want in _stats_cases:
     assert not _re_nb.search(r"\b\d+ neighbours\b", _out), _out
 # band direction is preserved, not flattened
 assert "barely there" in _verb("the step registers 0.12")
-assert "saturated" in _verb("the step registers 9.54")
+assert "very strong" in _verb("the step registers 9.54")
 assert "thin company" in _verb("bread carries 2 neighbours")
 assert "crowded company" in _verb(
     "bread carries 26 neighbours")
@@ -6286,6 +6286,68 @@ for _need in ("seek", "play", "care", "safety", "calm"):
     assert not _re_nb.search(r"\b\d+ neighbours\b",
                              _plain), _t["text"]
 print("stats-speak verbalisation OK")
+
+# jargon purge: internal graph metadata (top weight band,
+# degree asymmetry, stored field labels) never leaks into
+# emitted thought text, across unlike seeds and needs.
+# Quoted lived wording is exempt and stays verbatim.
+_jargon_re = _re_nb.compile(
+    r"\bsaturated\b|\bhub beside\b|"
+    r"\((?:tech|cyber|business|people|mind|life|nature|"
+    r"health|feelings|science|general|sport|art|education|"
+    r"world|chunk|coined)(?:,|\))", _re_nb.I)
+assert not _jargon_re.search(_verb(
+    "Shop carries customers (saturated), and bakery is a "
+    "kind of shop (shop is a hub beside bakery), and "
+    "evening (business), bread (business), waste (nature) "
+    "run together between bakery and customers."))
+for _w, _f in (("shop", "business"), ("bakery", "business"),
+               ("customers", "business"),
+               ("evening", "business"), ("bread", "business"),
+               ("waste", "nature"), ("rain", "nature"),
+               ("crops", "nature"), ("water", "nature"),
+               ("code", "tech"), ("bug", "tech"),
+               ("test", "tech"), ("mother", "people"),
+               ("child", "people"), ("home", "life")):
+    _fs.add_node(_w, _f)
+for _i in range(14):
+    _fs.add_node(f"stall{_i}", "business")
+    _fs.link("shop", f"stall{_i}", 0.6)
+_fs.link("shop", "customers", 3.1)
+_fs.link("bakery", "shop", 2.6)
+_fs.link("bakery", "evening", 0.7)
+_fs.link("evening", "bread", 0.7)
+_fs.link("bread", "waste", 0.7)
+_fs.link("waste", "customers", 0.7)
+_fs.link("rain", "water", 2.8); _fs.link("water", "crops", 0.6)
+_fs.link("code", "bug", 2.9); _fs.link("bug", "test", 0.6)
+_fs.link("mother", "child", 2.7); _fs.link("child", "home", 0.6)
+_jargon_texts = []
+for _chain in (["bakery", "evening", "bread", "waste",
+                "customers"],
+               ["shop", "customers"], ["rain", "crops"],
+               ["code", "test"], ["mother", "home"],
+               ["harbour", "school"]):
+    for _need in ("seek", "play", "care", "safety", "calm"):
+        _t = _fid.generator.thought(
+            {"chain": _chain, "method": "walk",
+             "coherence": 0.7, "groundedness": 0.6,
+             "novelty": 0.5, "score": 0.6}, need=_need)
+        _jargon_texts.append(_t["text"])
+        _jargon_texts.append(str(_t.get("consequence") or ""))
+    for _form in ("question", "cause", "plan", "analogy",
+                  "warning"):
+        _txt, _cons = _fid.generator.compose_gap(
+            _chain, form=_form, material=["painting"],
+            silent=True, need="seek")
+        _jargon_texts += [_txt, str(_cons or "")]
+    # the chain-naming repair clause is emitted text too
+    _jargon_texts.append(_fid.generator.ensure_chain_named(
+        _chain[0] + " meets " + _chain[-1] + ".", _chain))
+for _txt in _jargon_texts:
+    _plain = _re_nb.sub(r"'[^']*'", "", _txt)
+    assert not _jargon_re.search(_plain), _txt
+print("jargon-free emitted thoughts OK", len(_jargon_texts))
 print("night cycle 1B OK")
 # --- night cycle 1 creativity: bisociation scoring, remote
 # search, incubation, constraint completeness, false-done gate
