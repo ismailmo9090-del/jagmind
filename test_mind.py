@@ -3114,6 +3114,18 @@ print("village new_idea OK", _vr["new_idea"][:110])
 from task_engine import detect_language as _dl5
 assert _dl5("aaj mausam kaisa hai chai peeyun") == "hinglish"
 assert _dl5("How do bees find flowers?") == "english"
+# Weak markers are ordinary English (main/me/do/log): a long
+# English task must not be refused as Hinglish for them, while
+# a dense weak-only Roman-Hindi cluster still refuses.
+assert _dl5(
+    "I have an empty shop on a main road in a village market "
+    "and only 500 rupees. How can it earn money online with "
+    "almost no daily work from me and no deliveries by me?"
+) == "english"
+assert _dl5("do not log me in on the main page, do it for "
+            "me") == "english"
+assert _dl5("kal din me kaam par") == "hinglish"
+assert _dl5("main kal kaam par jaunga") == "hinglish"
 _hr = think_task_fast(_vm, "test",
                       "mujhe batao aaj mausam kaisa hai")
 assert _hr["status"] == "low_confidence"

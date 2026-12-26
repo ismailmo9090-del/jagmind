@@ -299,6 +299,17 @@ _NON_ENGLISH_WEAK = set(
     "bacha baccha ek do ka ki ke ko me mein se par ne ye wo jo "
     "mat kab kaun hum".split())
 NON_ENGLISH_TOKENS = _NON_ENGLISH_STRONG | _NON_ENGLISH_WEAK
+# Unambiguous English function words (none is a weak marker).
+# Weak markers are ordinary English too (main/me/do/log/par),
+# so a weak cluster only refuses when the input carries no
+# English function-word evidence of its own; otherwise a long
+# English task mentioning a main road and "me" twice was
+# misread as Hinglish and refused before thinking.
+_ENGLISH_FUNCTION = set(
+    "the and how can with from for not what when why you your "
+    "my is are on in to of a an it by or if but will would "
+    "should have has this that there their they we i only "
+    "almost every more no yes".split())
 
 
 def detect_non_english(text):
@@ -306,7 +317,8 @@ def detect_non_english(text):
 
     Script first (Devanagari or other non-Latin), then Roman
     Hinglish markers. A single strong marker in a short input,
-    two anywhere, or a weak-marker cluster all refuse."""
+    two anywhere, or a dense weak-marker cluster with no
+    English function words all refuse."""
     text = str(text or "")
     letters = [c for c in text if c.isalpha()]
     if letters:
@@ -326,10 +338,18 @@ def detect_non_english(text):
     if len(strong) == 1 and (len(toks) <= 8
                               or len(strong) / len(toks) >= 0.1):
         return "hinglish"
-    if len(strong) + len(weak) >= 3:
-        return "hinglish"
-    if len(weak) >= 2 and len(weak) / len(toks) >= 0.3:
-        return "hinglish"
+    # Weak markers alone never refuse English: they are common
+    # English words, repeats (me ... me) are not new evidence,
+    # and any English function word outweighs them. Only a
+    # dense cluster of distinct weak markers with no English
+    # function word at all reads as Roman Hinglish.
+    english_fn = sum(1 for t in toks if t in _ENGLISH_FUNCTION)
+    if english_fn == 0:
+        if len(set(strong) | set(weak)) >= 3 and \
+                (len(strong) + len(weak)) / len(toks) >= 0.25:
+            return "hinglish"
+        if len(set(weak)) >= 2 and len(weak) / len(toks) >= 0.3:
+            return "hinglish"
     return None
 
 
