@@ -189,7 +189,16 @@ def constraint_phrases(task):
                     if _parts[_i] in VERBS or (
                             _parts[_i] == "to"
                             and _i + 1 < len(_parts)
-                            and _parts[_i + 1] in VERBS):
+                            and (_parts[_i + 1] in VERBS
+                                 # "no electricity to lend
+                                 # books": the to-infinitive
+                                 # after the banned object is
+                                 # the goal clause whatever the
+                                 # verb; "without having to
+                                 # hire" keeps its to (the act
+                                 # itself is still unfolding)
+                                 or not _parts[_i - 1].endswith(
+                                     "ing"))):
                         _parts = _parts[:_i]
                         break
             while len(_parts) > 1 and (
