@@ -10124,7 +10124,13 @@ def ask_question(mind, question):
                    "raise", "save", "remember", "learn",
                    "keep", "earn", "sell", "attract", "retain",
                    "spread", "predict", "lend", "visit",
-                   "return", "grow", "get", "help"}
+                   "return", "grow", "get", "help",
+                   # "how can a village library stay open
+                   # after dark with no electricity" is a
+                   # task, not a factual question: without
+                   # stay/remain it headlined an inferred
+                   # village-has-leg walk as done
+                   "stay", "remain"}
     _qlow_ask = (question or "").lower()
     # an imperative opening any sentence, not only the first
     # ("A mess wastes food. Suggest a way..."), and the
@@ -10179,12 +10185,18 @@ def ask_question(mind, question):
         _phrase = []
         for _nw in _toks_ask[_gi + 1:_gi + 5]:
             if _nw in ("without", "with", "for", "in",
-                       "on", "at", "by", "from", "to"):
+                       "on", "at", "by", "from", "to",
+                       # a time adjunct is not the outcome:
+                       # "stay open after dark" wants open,
+                       # "reduce waste after lunch" wants
+                       # waste, never dark/lunch
+                       "after", "before", "until", "when"):
                 break
             if _nw == "and":
                 if _phrase:
                     _head = _phrase[0] if _gw in (
-                        "keep", "retain", "attract") \
+                        "keep", "retain", "attract",
+                        "stay", "remain") \
                         else _phrase[-1]
                     _goal_forms.update(
                         (_head, _head + "s",
@@ -10197,7 +10209,8 @@ def ask_question(mind, question):
                 break
         if _phrase:
             _head = _phrase[0] if _gw in (
-                "keep", "retain", "attract") else _phrase[-1]
+                "keep", "retain", "attract",
+                "stay", "remain") else _phrase[-1]
             _goal_forms.update(
                 (_head, _head + "s", _neg_stem(_head)))
     _goal_forms -= _banned_forms
@@ -10209,12 +10222,20 @@ def ask_question(mind, question):
         held independently of the ask, or a used-for/
         requires step whose own endpoint is that outcome.
         Pure isa/used-for/requires/has-part chains between
-        setting nouns are definitions, however firm."""
+        setting nouns are definitions, however firm. A
+        used-for step reached through a vague company step
+        (related/similar/manner) is not held either:
+        students -> literature used-for student, related
+        book, book used-for study headlined a remember-
+        longer ask done while naming no lever for memory."""
         if _goal_forms:
             _touched = set(nodes) | {
                 r[k] for r in rows for k in ("a", "b")}
             if not (_touched & _goal_forms):
                 return False
+        _vague_step = any(r["rel"] in ("related", "similar",
+                                       "manner")
+                          for r in rows)
         for r in rows:
             if r.get("inferred") or deep_mind.rel_source(r) \
                     == "request-relation":
@@ -10224,6 +10245,7 @@ def ask_question(mind, question):
                             "created-by", "causes-desire"):
                 return True
             if r["rel"] in ("used-for", "requires") and \
+                    not _vague_step and \
                     _goal_forms and ({r["a"], r["b"]}
                                      & _goal_forms):
                 return True
@@ -11342,6 +11364,18 @@ def ask_question(mind, question):
             # shape; an absurd ask abstains instead of
             # headlining its neighbour's classification
             if all(r.get("inferred") for r in rows):
+                return False
+            # a mechanism whose first step is kind-inferred
+            # anatomy is a guess about the focus, not a held
+            # mechanism (village has a leg by isa settlement,
+            # leg used for standing, headlined a library-
+            # after-dark ask done). Inferred property
+            # inheritance stays: planet has gravity via
+            # earth isa planet is a labelled, discounted
+            # mechanism, not anatomy inventory.
+            if rows and rows[0].get("inferred") and \
+                    rows[0]["rel"] in ("has-part", "part",
+                                       "part-of"):
                 return False
             if {r["rel"] for r in rows} <= {
                     "isa", "kind", "has-part", "similar",

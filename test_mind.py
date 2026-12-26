@@ -7356,5 +7356,24 @@ for _q_ap in (
         assert _bad_ap not in _reason_ap, _reason_ap
 print("definitional-chain + plain-reason gate OK")
 print("task-shaped ask gate + plain reasons OK")
+# vague-step + stay-task false-dones (live/local 2026-12-26
+# 22:50 IST loop): a used-for step reached through a
+# related company step (students -> literature -> book ->
+# study) names no lever for remembering, and "how can a
+# village library stay open after dark" is a task whose
+# inferred village-has-leg walk must abstain plainly
+for _q_vg in (
+        "How can students remember what they study "
+        "for longer?",
+        "How can a village library stay open after dark "
+        "with no electricity and no staff?"):
+    _r_vg = _bm.ask_question(_q_vg)
+    assert _r_vg["status"] == "low_confidence", (_q_vg, _r_vg)
+    assert not _r_vg.get("mechanism"), _r_vg
+    _says_vg = (_r_vg.get("mind_says") or "").lower()
+    for _bad_vg in ("used for student", "used for study",
+                    "has a leg", "used for standing"):
+        assert _bad_vg not in _says_vg, (_q_vg, _says_vg)
+print("vague-step + stay-task false-done gate OK")
 
 print("ALL OK")
