@@ -7115,4 +7115,75 @@ assert "lockage" in _bak_f and "bakery" in _bak_f, _bak_f
 assert len({_shop_f, _lib_f, _bak_f}) == 3
 print("task feelings appraisal OK")
 
+
+# task-shaped ask gate (live 2026-12-26): /agent/ask returned
+# done on tautology/irrelevant/constraint-violating chains
+# (student capable of homeworking under "without adding
+# homework", money has value for a pharmacy, food->bread->
+# baker leaking from a prior bakery ask into a hostel mess
+# ask, asker-stated demand->bakery restating the problem).
+# A task-shaped ask may headline only a mechanism-bearing
+# chain between core anchors; otherwise honest low with a
+# plain reason. Factual asks keep their mechanism gate.
+_ask_probes = (
+    "A small bakery wastes bread every evening because it "
+    "cannot predict demand. Suggest a practical way to "
+    "reduce waste without turning customers away.",
+    "Help students remember lessons better without adding "
+    "homework.",
+    "A village pharmacy often runs out of common medicines. "
+    "Suggest a practical system to avoid stockouts with "
+    "little money.",
+    "A hostel mess wastes food because it does not know "
+    "how many students will eat. Suggest a practical way "
+    "to cut waste.")
+for _q_ap in _ask_probes:
+    _r_ap = _bm.ask_question(_q_ap)
+    assert _r_ap["status"] == "low_confidence", (_q_ap, _r_ap)
+    assert not _r_ap.get("mechanism"), _r_ap
+    _says_ap = (_r_ap.get("mind_says") or "").lower()
+    for _bad_ap in ("homeworking", "money has a value",
+                    "baker makes bread", "wall-kind-tag",
+                    "stated wall", "scaffold",
+                    "generic-mechanism"):
+        assert _bad_ap not in _says_ap, (_q_ap, _says_ap)
+    assert "homework" not in (_r_ap.get("chain") or []), _r_ap
+    assert "bread" not in (_r_ap.get("chain") or []) or \
+        "bread" in _q_ap, _r_ap
+_r_ap = _bm.ask_question(
+    "Mujhe padhai me man nahi lagta, kya karu?")
+assert _r_ap["status"] == "low_confidence", _r_ap
+# calibration both ways: a held lever between core anchors
+# still headlines done on a task-shaped ask
+_bm.store.add_relations(
+    [("mulch", "prevents", "waste", "lived:test")])
+_r_ap = _bm.ask_question(
+    "Suggest how mulch prevents waste without buying "
+    "plastic.")
+assert _r_ap["status"] == "done" and \
+    "mulch" in (_r_ap.get("mechanism") or ""), _r_ap
+# plain reasons: internal gate tags never reach the caller
+from task_engine import (_plain_gate_missing as _pgm_ap,
+                         _garbled_candidate as _gc_ap)
+_plain_ap = " ".join(_pgm_ap(
+    ["wall-kind-tag", "generic-mechanism:evening/day",
+     "wall-contradiction:homework", "cannot"]))
+for _bad_ap in ("wall-kind-tag", "generic-mechanism",
+                "wall-contradiction"):
+    assert _bad_ap not in _plain_ap, _plain_ap
+assert _gc_ap("Cut cannot where it feeds bakery with "
+              "customers", "bakery waste"), "modal splice"
+for _q_ap in _ask_probes[:2]:
+    _t_ap = think_task_fast(_bm, "test", _q_ap)
+    _reason_ap = (_t_ap.get("low_confidence_reason")
+                  or "").lower()
+    _cur_ap = (_t_ap.get("curiosity_question")
+               or "").lower()
+    for _bad_ap in ("wall-kind-tag", "generic-mechanism",
+                    "stated wall", "scaffold",
+                    "weak retrieval"):
+        assert _bad_ap not in _reason_ap, _reason_ap
+        assert _bad_ap not in _cur_ap, _cur_ap
+print("task-shaped ask gate + plain reasons OK")
+
 print("ALL OK")
