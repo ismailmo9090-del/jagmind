@@ -390,19 +390,33 @@ class Homeostasis:
             if len(vals)>=2 and abs(vals[-1]-vals[-2])<0.0005:
                 vals.pop(-2)
             return vals
-        vals=series(top); vals2=series(second)
-        steps=[b-a for a,b in zip(vals,vals[1:])]
-        signs=[1 if x>=0.004 else -1 if x<=-0.004 else 0
-               for x in steps]
-        nz=[x for x in signs if x]
-        reversals=sum(1 for a,b in zip(nz,nz[1:]) if a!=b)
-        swing=(max(vals)-min(vals)) if vals else 0.0
-        delta=vals[-1]-vals[0] if len(vals)>1 else 0.0
-        delta2=vals2[-1]-vals2[0] if len(vals2)>1 else 0.0
-        recent=sum(steps[-3:]) if steps else 0.0
-        held=(len(signs)>=3 and all(x==0 for x in signs[-3:])
-              and swing>=0.02)
+        # Deficit trajectory, the only trajectory expression
+        # may call deepening/easing/swinging: satisfaction
+        # sliding above its baseline is a surplus being spent,
+        # not an emotion deepening, and a deficit of a few
+        # hundredths is weather however steadily it arrived.
+        # (The mover/trend clauses used to read raw
+        # satisfaction steps, so an all-zero-deficit state
+        # still announced that loneliness had deepened.)
+        def dseries(key):
+            w=self.weights.get(key,1)
+            return [round(max(0.0,(self.BASE[key]-x)*w),4)
+                    for x in series(key)]
+        dvals=dseries(top); dvals2=dseries(second)
+        dsteps=[b-a for a,b in zip(dvals,dvals[1:])]
+        dsigns=[1 if x>=0.004 else -1 if x<=-0.004 else 0
+                for x in dsteps]
+        dnz=[x for x in dsigns if x]
+        dreversals=sum(1 for a,b in zip(dnz,dnz[1:]) if a!=b)
+        dswing=(max(dvals)-min(dvals)) if dvals else 0.0
+        ddelta=dvals[-1]-dvals[0] if len(dvals)>1 else 0.0
+        ddelta2=dvals2[-1]-dvals2[0] if len(dvals2)>1 else 0.0
+        drecent=sum(dsteps[-3:]) if dsteps else 0.0
+        dheld=(len(dsigns)>=3
+               and all(x==0 for x in dsigns[-3:])
+               and dswing>=0.04 and d1>=0.08)
         clauses=[]  # (salience, kind, text, flags)
+        main_closing=False
         def add(salience,kind,text,**flags):
             clauses.append((salience,kind,text,flags))
         # ---- main clause: the relation between the needs ----
@@ -435,18 +449,20 @@ class Homeostasis:
                       f"neither will yield; the mind feels "
                       f"{self._FELT[top]} and pulled toward "
                       f"{self._WANT[second]} at the same time")
-            elif d1<0.09 and delta<=-0.04:
+            elif d1<0.09 and ddelta>=0.04:
                 main=(f"a mild {e1} and a mild {e2} share "
                       f"the front, neither amounting to "
                       f"much yet")
             elif d1<0.09:
                 main=(f"{e1} and {e2} are level with each "
                       f"other, both still mild")
-            elif delta<=-0.04:
-                main=(f"{e1} has sunk to meet {e2}, and now "
+            elif ddelta>=0.04:
+                # the leader's deficit rose into parity: it
+                # climbed to meet the runner-up, not sank
+                main=(f"{e1} has risen to meet {e2}, and now "
                       f"the two of them share the front")
-            elif delta>=0.04:
-                main=(f"{e1} has climbed back level with "
+            elif ddelta<=-0.04:
+                main=(f"{e1} has eased back level with "
                       f"{e2}, so the pull comes from two "
                       f"sides at once")
             else:
@@ -476,11 +492,11 @@ class Homeostasis:
                 main=(f"{e1} has nearly emptied the room: "
                       f"the mind feels {self._FELT[top]}, "
                       f"and {e2} is barely audible beside it")
-            elif conc>=0.75 and delta>=0.04:
+            elif conc>=0.75 and ddelta<=-0.04:
                 main=(f"{e1} is nearly the whole story "
                       f"in here, though it is loosening; "
                       f"{e2} barely registers behind it")
-            elif conc>=0.75 and delta<=-0.04:
+            elif conc>=0.75 and ddelta>=0.04:
                 main=(f"almost everything unsettled in here "
                       f"is {e1} and it is still gathering; "
                       f"{e2} is only a murmur behind it")
@@ -517,11 +533,18 @@ class Homeostasis:
                       f"feeling is of a crowded room rather "
                       f"than one clear want")
         elif gap<=0.04:
-            if delta2-delta>=0.05:
+            # closing/pulling-away are deficit movements: the
+            # runner-up closes when ITS deficit grows faster,
+            # the leader pulls away when its own does. (This
+            # read satisfaction deltas and said the opposite:
+            # a static leader with a rising runner-up was
+            # announced as pulling away.)
+            if ddelta2-ddelta>=0.05 and ddelta2>=0.03:
+                main_closing=True
                 main=(f"{e1} still leads {e2}, but {e2} is "
                       f"closing in and may take the front "
                       f"soon")
-            elif delta-delta2>=0.05:
+            elif ddelta-ddelta2>=0.05 and ddelta>=0.03:
                 main=(f"{e1} is pulling away from {e2}, "
                       f"more {self._FELT[top]} than it was")
             elif d1>=0.18:
@@ -544,64 +567,99 @@ class Homeostasis:
                   f"wanting {self._WANT[top]}")
         add(0.1+d1+0.4*gap,"main",main)
         # ---- trend clause: which way the leader is moving --
-        if len(vals)>=3 and swing>=0.02:
-            easing=delta>0
-            if reversals>=3 and swing>=0.06:
-                where=("near the top of its swing"
-                       if self.v[top]>=max(vals)-0.25*swing
-                       else "near the bottom of its swing"
-                       if self.v[top]<=min(vals)+0.25*swing
-                       else "somewhere in the middle of "
-                            "its swing")
-                add(0.05+swing,"trend",
-                    f"it keeps swinging back and forth "
-                    f"without settling, {where} just now",
-                    easing=None)
-            elif held:
+        # Only deficit movement counts, and only once it is
+        # material: a swing between no deficit and a mild one
+        # is weather the main clause already named, not a
+        # second dramatic sentence, and satisfaction sliding
+        # above baseline is not the emotion deepening. The
+        # wording is composed from where the deficit sits in
+        # its own recent range, which way the latest steps
+        # took it, and how deep it runs now versus at its
+        # recent worst -- different geometry, different words.
+        if len(dvals)>=3 and dswing>=0.03:
+            dmax,dmin=max(dvals),min(dvals)
+            if dreversals>=3 and dswing>=0.06 and dmax>=0.09:
+                if d1>=dmax-0.25*dswing:
+                    opening=(f"the {e1} keeps swinging back "
+                             f"to its {depth_word(dmax)} end")
+                elif d1<=dmin+0.25*dswing:
+                    opening=(f"the {e1} has swung up to "
+                             f"{depth_word(dmax)} and back "
+                             f"toward quiet")
+                else:
+                    opening=(f"the {e1} swings between "
+                             f"{depth_word(dmin)} spells and "
+                             f"{depth_word(dmax)} ones and is "
+                             f"between the two just now")
+                if drecent>=0.015:
+                    tail=("the latest turn is taking it "
+                          "deeper again")
+                elif drecent<=-0.015:
+                    tail=("the latest turn has eased it, "
+                          "though the swing has not settled")
+                else:
+                    tail=("it is pausing there rather than "
+                          "settling")
+                add(0.05+dswing,"trend",
+                    f"{opening}; {tail}",easing=None)
+            elif dheld:
                 add(0.05,"trend",
-                    f"it has held at this pitch for a while "
-                    f"now, neither easing nor deepening",
-                    easing=None)
-            elif abs(delta)>=0.05 and abs(recent)>=0.03 \
-                    and (recent>0)!=(delta>0):
-                add(0.05+abs(delta),"trend",
-                    f"it was {'easing' if easing else 'deepening'} "
-                    f"for a stretch and has lately turned "
-                    f"{'back down' if easing else 'back up'}",
-                    easing=recent>0)
-            elif delta>=0.05 and d1>=0.18:
-                add(0.05+delta,"trend",
-                    f"it has been easing, though it is still "
-                    f"{depth_word(d1)} enough to steer by",
+                    f"the {e1} has held {depth_word(d1)} "
+                    f"for a while now, neither easing nor "
+                    f"deepening",easing=None)
+            elif abs(ddelta)>=0.05 and abs(drecent)>=0.03 \
+                    and (drecent>0)!=(ddelta>0) \
+                    and max(d1,dvals[0])>=0.08:
+                was="deepening" if ddelta>0 else "easing"
+                now=("deepening again" if drecent>0
+                     else "easing at last")
+                add(0.05+abs(ddelta),"trend",
+                    f"the {e1} was {was} for a stretch and "
+                    f"has lately turned, {now}",
+                    easing=drecent<0)
+            elif ddelta<=-0.05 and dvals[0]>=0.08:
+                if d1>=0.18:
+                    text=(f"the {e1} has been easing, "
+                          f"though it is still "
+                          f"{depth_word(d1)} enough to "
+                          f"steer by")
+                elif d1<0.05:
+                    text=(f"the {e1} that was "
+                          f"{depth_word(dvals[0])} has "
+                          f"eased back toward quiet")
+                else:
+                    text=(f"the {e1} has been easing "
+                          f"lately, and the pull is "
+                          f"loosening")
+                add(0.05+abs(ddelta),"trend",text,
                     easing=True)
-            elif delta>=0.05:
-                add(0.05+delta,"trend",
-                    f"it has been easing lately, and the "
-                    f"pull is loosening",
-                    easing=True)
-            elif delta<=-0.05 and abs(delta2)>=0.04 \
-                    and delta2<0:
-                add(0.05+abs(delta),"trend",
-                    f"it keeps deepening, and {e2} is "
-                    f"sinking with it rather than offering "
-                    f"relief",
-                    easing=False)
-            elif delta<=-0.05 and delta2>=0.04:
-                add(0.05+abs(delta),"trend",
-                    f"it keeps deepening even as {e2} "
-                    f"eases, which makes it feel lonelier "
-                    f"at the front",
-                    easing=False)
-            elif delta<=-0.05:
-                add(0.05+abs(delta),"trend",
-                    f"it has been deepening rather than "
-                    f"easing",
-                    easing=False)
-            elif abs(delta)>=0.025:
-                add(0.04+abs(delta),"trend",
-                    f"it is {'easing a little' if easing else 'deepening a little'}, "
-                    f"not enough yet to change the picture",
-                    easing=easing)
+            elif ddelta>=0.05 and d1>=0.08:
+                if ddelta2>=0.04:
+                    text=(f"the {e1} keeps deepening, and "
+                          f"the {e2} is sinking with it "
+                          f"rather than offering relief")
+                elif ddelta2<=-0.04:
+                    text=(f"the {e1} keeps deepening even "
+                          f"as the {e2} eases, which leaves "
+                          f"it alone at the front")
+                elif d1>=self.PRESSING:
+                    text=(f"the {e1} has been deepening "
+                          f"and now presses, wanting "
+                          f"{self._WANT[top]}")
+                else:
+                    text=(f"the {e1} has been deepening "
+                          f"rather than easing, though it "
+                          f"is still only {depth_word(d1)}")
+                add(0.05+ddelta,"trend",text,easing=False)
+            elif abs(ddelta)>=0.03 and (
+                    d1>=0.08 if ddelta>0
+                    else dvals[0]>=0.08):
+                easing=ddelta<0
+                add(0.04+abs(ddelta),"trend",
+                    f"the {e1} is "
+                    f"{'easing' if easing else 'deepening'} "
+                    f"a little, not enough yet to change "
+                    f"the picture",easing=easing)
         # ---- appraisal clause: what the last input stirred -
         a=self._last_appraisal or {}
         dims=sorted((k for k in self._DIM_NEED
@@ -693,17 +751,27 @@ class Homeostasis:
                 f"the {e1}")
         # ---- mover clause: the need that has been moving --
         # in a run, when it is not the leader (the trend
-        # clause owns the leader). Run stage is felt time --
-        # just begun, again, keeps, several running -- so a
-        # state that only nudged one quiet need still reads
-        # differently from the state before it.
+        # clause owns the leader). The run is measured on the
+        # DEFICIT and must be material at both ends of the
+        # claim: deepening is only said of a deficit that has
+        # actually reached a felt level, easing only of one
+        # that started there. Routine drift of a few
+        # thousandths, or satisfaction spending a surplus
+        # above baseline, is not an emotion deepening behind
+        # the leader -- saying so made a settled mind
+        # announce deepening loneliness at deficit zero, and
+        # made the same sentence headline every state. What
+        # is said follows the mover's level, its distance
+        # behind the leader, and how long the run has held.
         if len(self._history)>=2:
             best=None
             for k in NEEDS:
                 if k==top:
                     continue
-                kv=series(k)
-                ks=[b-a for a,b in zip(kv,kv[1:])]
+                if main_closing and k==second:
+                    continue  # main already says it is closing
+                kd=dseries(k)
+                ks=[b-a for a,b in zip(kd,kd[1:])]
                 run=0; direction=0
                 for x in reversed(ks):
                     sgn=1 if x>=0.004 else -1 if x<=-0.004 else 0
@@ -711,44 +779,63 @@ class Homeostasis:
                         direction=sgn; run+=1
                     else:
                         break
-                moved=abs(sum(ks[-run:])) if run else 0.0
-                if run and moved>=0.008 and (best is None
-                        or (run,moved)>(best[1],best[2])):
-                    best=(k,run,moved,direction)
+                if not run:
+                    continue
+                moved=abs(sum(ks[-run:]))
+                start=kd[-1-run]; cur=d[k]
+                # materiality: the level the claim is about
+                # must be felt, and the movement itself must
+                # exceed ordinary drift
+                if moved<0.025:
+                    continue
+                if direction>0 and cur<0.06:
+                    continue
+                if direction<0 and start<0.06:
+                    continue
+                if best is None or (moved,run)>(best[2],best[1]):
+                    best=(k,run,moved,direction,start,cur)
             if best:
-                k,run,moved,direction=best
+                k,run,moved,direction,start,cur=best
                 ek=self._EMOTION[k]
-                stage=("has just begun" if run==1 else
-                       "is doing so again" if run==2 else
-                       "keeps" if run==3 else
-                       "has done so several times running")
-                verb="easing" if direction>0 else "deepening"
-                if run==1 and direction>0:
-                    text=f"the {ek} {stage} {verb}"
-                elif run==1:
-                    text=(f"behind the {e1}, the {ek} has "
-                          f"begun {verb}")
-                elif run==2 and direction>0:
-                    text=(f"the {ek} is {verb} again, "
-                          f"quietly, behind the {e1}")
-                elif run==2:
-                    text=(f"behind the {e1} the {ek} has "
-                          f"deepened again")
-                elif run==3 and direction>0:
-                    text=(f"the {ek} {stage} {verb} while "
-                          f"the {e1} holds the front")
-                elif run==3:
-                    text=(f"while the {e1} holds the front, "
-                          f"the {ek} keeps {verb} behind it")
+                close=d1-cur<=0.05
+                again=("deepening again" if run==2 else
+                       "still deepening" if run>=3 else
+                       "deepening")
+                if direction>0 and close and run>=2:
+                    text=(f"the {ek} is closing on the {e1} "
+                          f"from behind, {depth_word(cur)} "
+                          f"now and {again}")
+                elif direction>0 and cur>=0.18:
+                    text=(f"behind the {e1}, the {ek} is "
+                          f"{depth_word(cur)} in its own "
+                          f"right and is {again}")
+                elif direction>0 and run==1:
+                    text=(f"behind the {e1}, a "
+                          f"{depth_word(cur)} {ek} has "
+                          f"begun to deepen")
                 elif direction>0:
-                    text=(f"the {ek} has been {verb} several "
-                          f"times running now, the one steady "
-                          f"movement in here")
+                    text=(f"a {depth_word(cur)} {ek} keeps "
+                          f"deepening behind the {e1}, "
+                          f"wanting {self._WANT[k]}")
+                elif cur<0.04:
+                    text=(f"the {ek} that was "
+                          f"{depth_word(start)} has eased "
+                          f"back toward quiet behind the "
+                          f"{e1}")
+                elif run==1:
+                    text=(f"the {ek} has begun easing, "
+                          f"though it is still "
+                          f"{depth_word(cur)} behind the "
+                          f"{e1}")
                 else:
-                    text=(f"several times running now the "
-                          f"{ek} has deepened, the one steady "
-                          f"movement in here")
-                add(0.045+0.01*min(run,4)+moved,"mover",text)
+                    text=(f"the {ek} is "
+                          f"{'easing again' if run==2 else 'still easing'} "
+                          f"behind the {e1}, "
+                          f"{'still ' if cur>=0.18 else 'down to '}"
+                          f"{depth_word(cur)} but not yet "
+                          f"quiet")
+                add(0.04+min(moved,0.12)+0.01*min(run,4),
+                    "mover",text)
         # ---- composition clause: who else is unsettled, and
         # who is quiet, in a crowded state -----------------
         if len(unsettled)>=4:

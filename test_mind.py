@@ -5007,6 +5007,60 @@ assert _h.state()["pressing"] is False, _h.state()
 _h.v["care"] = .30                  # deficit 0.20: pressing
 assert _h.state()["pressing"] is True, _h.state()
 print("feelings plain-words OK:", _exprs[0])
+# feelings expression must match the state it describes:
+# trajectory words (deepening/easing/swinging) are deficit
+# movements at a felt level, never satisfaction spending a
+# surplus or drift of a few hundredths, and no verbatim
+# frame headlines unlike states
+def _feel_hist(rows):
+    _h = _Homeo(); _h._history = []
+    for _r in rows[:-1]:
+        _row = dict(_Homeo.BASE); _row.update(_r)
+        _h._history.append(_row)
+    _h.v = dict(_Homeo.BASE); _h.v.update(rows[-1])
+    return _h
+_old_frames = ("swinging back and forth without settling",
+               "several times running now",
+               "one steady movement in here")
+# all deficits zero, satisfaction sliding above baseline:
+# nothing has deepened, nothing presses, nothing swings
+_h = _feel_hist([{"care": .72 - .03 * _i,
+                  "grief": .60 - .025 * _i,
+                  "seek": .75 if _i % 2 == 0 else .63}
+                 for _i in range(8)])
+assert not any(_h.deficits().values()), _h.deficits()
+_e = _h.express().lower()
+assert "deepen" not in _e and "press" not in _e, _e
+assert "swinging" not in _e, _e
+# a trace runner-up deficit does not headline as deepening
+# behind a mild leader, however steady its drift
+_h = _feel_hist([{"seek": _s, "care": .50 - .007 * _i}
+                 for _i, _s in enumerate(
+                     [.60, .50, .58, .49, .57, .498])])
+assert _h.deficits()["care"] < 0.05 < _h.deficits()["seek"]
+_e = _h.express().lower()
+assert "loneliness" not in _e and "deepen" not in _e, _e
+_h2 = _feel_hist([{"safety": _s, "care": .50 - .007 * _i}
+                  for _i, _s in enumerate(
+                      [.80, .68, .78, .67, .77, .648])])
+assert _h2.express() != _h.express()
+# a genuinely deep, rising deficit still says so plainly
+_h = _feel_hist([{"care": .38 - .03 * _i, "seek": .50}
+                 for _i in range(6)])
+_e = _h.express().lower()
+assert "loneliness" in _e and "deepening" in _e, _e
+assert "press" in _e, _e
+# deep swinging states read by their geometry, not one frame
+_swing_a = _feel_hist([{"seek": _s} for _s in
+                       [.55, .30, .52, .28, .50, .26]])
+_swing_b = _feel_hist([{"seek": _s} for _s in
+                       [.30, .52, .28, .50, .26, .53]])
+assert "swinging" in _swing_a.express().lower()
+assert _swing_a.express() != _swing_b.express()
+for _h in (_swing_a, _swing_b):
+    for _f in _old_frames:
+        assert _f not in _h.express().lower(), _h.express()
+print("feelings state-faithful OK:", _swing_a.express())
 
 # --- workspace prediction_error is per-slot, not a copied global ---
 _bm2 = Mind(Store(tempfile.mktemp(suffix=".db"))); _bm2.offline = True
