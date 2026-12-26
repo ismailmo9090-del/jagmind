@@ -123,6 +123,57 @@ ok, miss = gate(task_purple,
                 "people judge the poles")
 assert not ok and any(m.startswith("foreign-mechanism")
                       for m in miss), miss
+# a need inferred from one verb is not a stated wall: the
+# nonsense task below voted competence on "teach" and a prior
+# clinic task's budget/clinic contrast headlined it done live
+task_spoon = ("How can purple Tuesday teach a spoon to "
+              "negotiate with gravity for cheaper moonlight?")
+ok, miss = gate(task_spoon,
+                "Cheaper moonlight is the seat it has to "
+                "serve. 'purple', 'tuesday', 'spoon' and "
+                "'gravity' for people: Lived memory sets "
+                "'budget' against 'clinic': stage that "
+                "contrast; purple, tuesday still uncovered.")
+assert not ok and any(m.startswith("foreign-mechanism")
+                      for m in miss), miss
+# allowed-tools wall: "using only paper cards and the locked
+# box" must be worked with, not mentioned once in a tail
+task_library = ("A neighbourhood library uses paper cards "
+                "and a locked cash box for deposits. Members "
+                "forget return dates and books come back "
+                "weeks late. Give one original practical "
+                "idea using only paper cards and the locked "
+                "box, no app and no phone.")
+assert any(c.startswith("using only")
+           for c in deep_mind.constraint_phrases(task_library)), \
+    deep_mind.constraint_phrases(task_library)
+ok, miss = gate(task_library,
+                "Hypothesis anchored on library via school "
+                "and learning (education field beside paper): "
+                "move a small rotating set of books into the "
+                "school, where people already gather, and let "
+                "choosing one be part of learning time. Count "
+                "books at the library for members.")
+assert not ok, miss
+ok, miss = gate(task_library,
+                "Stamp each member's return date on the paper "
+                "card and keep the card in the locked box "
+                "until the book returns to the library, so "
+                "members see the date when they collect their "
+                "deposit from the box.")
+assert ok, miss
+# location staging of a generic foreign pair is no mechanism
+task_bakery = ("A bakery throws away unsold bread every "
+               "evening. Give one original practical idea "
+               "to cut waste without discounting everything.")
+ok, miss = gate(task_bakery,
+                "Against waste, on read evidence: stage "
+                "'food' where 'shop' already is so that "
+                "waste falls -- trial on bakery, throw, "
+                "bread for people: inside 'without "
+                "discounting everything' (resource).")
+assert not ok and any(m.startswith("generic-mechanism")
+                      for m in miss), miss
 # geometry: a decrease verb followed by a pronoun names no
 # measurable target ("fix them faster while...")
 from task_engine import _task_geometry

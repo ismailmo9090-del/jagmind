@@ -116,6 +116,14 @@ def constraint_phrases(task):
                 r"afraid\s+of\s+(?:crowds?|noise|dark|"
                 r"loud\s+\w+))"
                 r"\s+\w+(?:\s+(?:and\s+)?\w+){0,3}",
+                # allowed-tools wall: "using only paper cards
+                # and the locked box" stated no wall at all, so
+                # a headline moving books into a school passed
+                # while ignoring the only tools it was given
+                r"\b(?:using|with) only\s+(?:the\s+|a\s+|an\s+)?"
+                r"\w+(?:\s+(?!and\b)\w+){0,2}"
+                r"(?:\s+and\s+(?:the\s+|a\s+|an\s+)?\w+"
+                r"(?:\s+(?!and\b)\w+){0,1})?",
                 r"\b(?:only|just)\s+(?:" + _num + r"|one|single)"
                 r"\s+\w+(?:\s+\w+)?",
                 r"\b(?:single|alone|solo|one)\s+"

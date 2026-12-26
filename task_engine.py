@@ -6271,6 +6271,11 @@ def _headline_specificity(text, task, words, root, domain,
         r"sets?\s+'?([a-z][a-z\-]*)'?\s+against\s+'?([a-z][a-z\-]*)'?",
         r"'?([a-z][a-z\-]*)'?\s+held against\s+'?([a-z][a-z\-]*)'?",
         r"contrast\s+'?([a-z][a-z\-]*)'?\s*/\s*'?([a-z][a-z\-]*)'?",
+        # location staging is a mechanism pair too: "stage
+        # 'food' where 'shop' already is" headlined a bakery
+        # waste task naming neither bread nor a waste move
+        r"stage\s+'?([a-z][a-z\-]*)'?\s+where\s+"
+        r"'?([a-z][a-z\-]*)'?\s+already is",
     )
     for pat in _pair_res:
         m = _re_sp.search(pat, low)
@@ -6280,22 +6285,24 @@ def _headline_specificity(text, task, words, root, domain,
         if x in forms or y in forms:
             continue
         # Both poles foreign to this task, on a task with
-        # no stated wall and no named need, is cross-task
-        # leakage however specific each pole is: a previous
-        # shop task's customers/internet contrast headlined
-        # a nonsense task as done because both endpoints
-        # were specific, and the tail reciting domain words
-        # mapped the poles onto nothing. On a problem-shaped
-        # task (stated wall or named need) the same foreign
-        # pair is bisociation material the headline may
-        # stage inside that wall -- fence/goats for a
-        # bakery's waste -- labelled hypothesis downstream.
+        # no stated wall, is cross-task leakage however
+        # specific each pole is: a previous shop task's
+        # customers/internet contrast headlined a nonsense
+        # task as done because both endpoints were specific,
+        # and the tail reciting domain words mapped the poles
+        # onto nothing. A need inferred from one verb does
+        # not make the task problem-shaped either -- "teach
+        # a spoon to negotiate with gravity" voted competence
+        # and a prior clinic task's budget/clinic contrast
+        # headlined it done. On a task with a stated wall
+        # the same foreign pair is bisociation material the
+        # headline may stage inside that wall -- fence/goats
+        # for a bakery's waste -- labelled hypothesis
+        # downstream.
         if deep_mind.endpoint_class(x, anchored) != "specific" \
                 or deep_mind.endpoint_class(y, anchored) != "specific":
             missing.append("generic-mechanism:" + x + "/" + y)
-        elif (root or {}).get("constraints_inferred") and \
-                (root or {}).get("real_need_underneath") in (
-                    None, "uncertain"):
+        elif (root or {}).get("constraints_inferred"):
             missing.append("foreign-mechanism:" + x + "/" + y)
         break
     if "-->" in low:
@@ -6445,7 +6452,13 @@ def _idea_anchor_gate(text, task, words, root):
     # unnamed; "shy quiet child, without loud music" passed
     # naming neither trait. A group whose content is only a
     # forbidden means is answered by absence and exempt.
-    _groups = [list(defining)] if defining else []
+    # (anchor group, minimum distinct hits): an allowed-tools
+    # wall ("using only paper cards and the locked box") is
+    # answered by working with the tools, not by one tool
+    # word appearing in an evidence tail -- "education field
+    # beside paper" beside a school-rotation headline named
+    # paper and ignored the cards and box entirely
+    _groups = [(list(defining), 1)] if defining else []
     if not (root or {}).get("constraints_inferred"):
         for c in (root or {}).get("constraints") or []:
             _group = []
@@ -6475,14 +6488,17 @@ def _idea_anchor_gate(text, task, words, root):
                     if t not in defining:
                         defining.append(t)
             if _group:
-                _groups.append(_group)
+                _need = 2 if str(c).lower().startswith(
+                    ("using only", "with only")) \
+                    and len(_group) >= 2 else 1
+                _groups.append((_group, _need))
     missing = list(dict.fromkeys(
         w for w in domain if w not in hits))
     if task_nums and not num_hit:
         missing = [str(n) for n in sorted(task_nums)] + missing
         return False, missing
-    _unmet = [g for g in _groups
-              if not any(hit(w) for w in g)]
+    _unmet = [g for g, _need in _groups
+              if sum(1 for w in g if hit(w)) < _need]
     # A stated quantity answered in its own terms does not
     # excuse a dropped wall: "20 children" beside a plan
     # ignoring crowds/noise was done at high confidence.
