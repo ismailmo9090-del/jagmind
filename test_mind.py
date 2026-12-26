@@ -7173,6 +7173,9 @@ for _bad_ap in ("wall-kind-tag", "generic-mechanism",
     assert _bad_ap not in _plain_ap, _plain_ap
 assert _gc_ap("Cut cannot where it feeds bakery with "
               "customers", "bakery waste"), "modal splice"
+assert _gc_ap("Demand leads to a bakery; with demand and "
+              "bakery both in the ask, waste carries the "
+              "check", "bakery waste"), "meta ask narration"
 assert _gc_ap("Cannot leads to a bakery; with cannot and "
               "bakery both in the ask", "bakery waste"), \
     "modal subject splice"

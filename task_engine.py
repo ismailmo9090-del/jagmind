@@ -486,6 +486,16 @@ def _garbled_candidate(text, task):
     # an agent can pick, however many anchors it recites.
     if _re_gc.search(r"\blit beside\b", low):
         return "activation-narration"
+    # meta narration about the ask/evidence itself
+    # ("Demand leads to a bakery; with demand and bakery
+    # both in the ask, waste carries the check", "book
+    # evidence beside student") restates the problem or
+    # the retrieval, it states no move
+    if _re_gc.search(
+            r"\bboth (?:ends )?(?:named )?in the ask\b"
+            r"|\b(?:book|read|lived) evidence beside\b"
+            r"|\bon read evidence\b", low):
+        return "meta-ask-narration"
     if _re_gc.search(r"\bglue [a-z]+ holding\b", low):
         return "field-glue-narration"
     if _re_gc.search(r"\(\s*[^)]*,\s*\d+\.\d+\s*\)", low):
