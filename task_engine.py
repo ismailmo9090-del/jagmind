@@ -244,6 +244,213 @@ def _text_hits(text, pool):
             if {w, w + "s", w.rstrip("s")} & toks
             or deep_mind._deriv_stem(w) in stems]
 
+# Closed resource families: a wall on one member forbids
+# proposing another member as the means. Literal matching
+# alone let "school lit beside library" headline a
+# no-electricity task -- lit is the walled thing wearing
+# another word, and no derivational stem joins them.
+# Families stay narrow and physical (energy/light,
+# connectivity, a phone channel, piped water): a solar
+# lantern or a phone call under no-internet is a real
+# alternative and is deliberately not in any family.
+_WALL_FAMILIES = (
+    {"electricity", "electric", "electrical", "light",
+     "lights", "lit", "lighting", "lamp", "lamps", "bulb",
+     "bulbs"},
+    {"internet", "online", "wifi", "app", "apps",
+     "website", "websites", "web"},
+    {"phone", "phones", "mobile", "smartphone",
+     "smartphones", "telephone"},
+    {"water", "tap", "taps", "plumbing", "pipeline",
+     "pipelines"},
+)
+
+def _wall_contradiction(text, task):
+    """Terms in text that propose what the task's negative
+    wall forbids, family members included. Naming the
+    wall under negation ("without electricity") is not a
+    contradiction; proposing its family as material is."""
+    import re as _re_w
+    negated = _negated_terms(task)
+    if not negated:
+        return []
+    expanded = set(negated)
+    for fam in _WALL_FAMILIES:
+        if expanded & fam:
+            expanded |= fam
+    hits = [t for t in sorted(expanded)
+            if _positive_mention(text, [t])]
+    # A walled action ("without building new rooms") is
+    # contradicted by doing that action to a new thing,
+    # even when the object word differs ("build a new
+    # hall"); building trust under that wall is not.
+    low_task = str(task or "").lower()
+    low_text = str(text or "").lower()
+    for m in _re_w.finditer(
+            r"\b(?:without|never|not|cannot|can't)\s+"
+            r"([a-z]+ing)\b", low_task):
+        base = m.group(1)[:-3]
+        bases = {base, base + "e"}
+        for hit_m in _re_w.finditer(
+                r"\b(?:" + "|".join(bases) + r")\w*\s+"
+                r"(?:a\s+|an\s+|the\s+)?new\b", low_text):
+            # naming the wall ("without building new
+            # rooms") is not doing the walled action
+            before = _re_w.findall(
+                r"[a-z]+", low_text[:hit_m.start()])[-3:]
+            if any(w in ("without", "no", "not", "never",
+                         "avoid", "avoiding")
+                   for w in before):
+                continue
+            hits.append(m.group(1))
+            break
+    return hits
+
+def _goal_terms(task):
+    """Concrete nouns of the task's stated purpose clause:
+    "attendants ... to know their turn in the queue" ->
+    [turn, queue]; "library ... to lend books after
+    dark" -> [book, dark]. Domain coverage alone let a
+    sleep headline pass that task naming neither -- the
+    beneficiary and setting are not the goal. Only an
+    explicit purpose shape counts (so-that / in-order-to,
+    or a to-infinitive hanging off a named subject whose
+    clause names a concrete noun); "how to stop..." is
+    the ask itself, not a purpose beside it."""
+    import re as _re_gt
+    toks = _re_gt.findall(r"[a-z]+(?:-[a-z]+)?",
+                          str(task or "").lower())
+    if not toks:
+        return []
+    negated = set(_negated_terms(task))
+    stop = {"without", "before", "when", "while", "so",
+            "using", "but", "because"}
+    generic = {"way", "thing", "things", "time", "day",
+               "people", "person", "one", "more", "much",
+               "idea", "work", "life", "part", "kind",
+               "place", "home"}
+    def nouns(clause):
+        out = []
+        for t in clause:
+            if t in stop:
+                break
+            w = t[:-1] if t.endswith("s") and len(t) > 4 \
+                else t
+            if (is_concept(t) and t not in generic
+                    and w not in generic
+                    and w not in negated
+                    and t not in deep_mind.PEOPLE
+                    and w not in out):
+                out.append(w)
+        return out
+    for pat in (r"\bso that\b", r"\bin order to\b"):
+        m = _re_gt.search(pat, str(task or "").lower())
+        if m:
+            after = _re_gt.findall(
+                r"[a-z]+(?:-[a-z]+)?",
+                str(task or "").lower()[m.end():])[:7]
+            got = nouns(after)
+            if got:
+                return got[:3]
+    frame_prev = {"how", "way", "ways", "idea", "need",
+                  "want", "able", "order", "what", "why",
+                  "when", "where", "who", "can", "could",
+                  "should", "to", "a", "an", "the"}
+    for i, t in enumerate(toks[:-1]):
+        if t != "to" or i == 0:
+            continue
+        prev, verb = toks[i - 1], toks[i + 1]
+        if prev in frame_prev:
+            continue
+        if not (is_concept(prev)
+                or prev in deep_mind.PEOPLE
+                or prev in ("them", "it", "beginner",
+                            "beginners")):
+            continue
+        clause = toks[i + 2:i + 8]
+        # the infinitive must reach a concrete noun soon:
+        # "to know their turn", "to reverse into a tight
+        # spot"; a bare verb with no object names no goal
+        # a headline could be checked against
+        if not any(is_concept(c) and c not in generic
+                   for c in clause[:4]):
+            continue
+        got = nouns(clause)
+        if got:
+            return got[:3]
+    return []
+
+def _garbled_candidate(text, task):
+    """Reason a candidate/headline is a splice, or "".
+    Three live shapes: a constraint phrase landed in a
+    verb/object slot ("owning past no electricity to",
+    "spending past no electricity to; name idle capacity
+    near 'design', 'village'..."), the ask's instruction
+    verb quoted as a domain noun, and a fragment opener
+    from a beneficiary phrase that swallowed its relative
+    pronoun ("Hospital attendants who is the seat it has
+    to serve."). Meta failure narration is warning
+    material, never a candidate an agent can pick."""
+    import re as _re_gc
+    low = str(text or "").lower()
+    if not low.strip():
+        return "empty"
+    if _re_gc.search(
+            r"\b(?:owning|spending|buying|borrowing|paying)"
+            r"\s+past\b", low):
+        return "constraint-splice"
+    if _re_gc.search(r"\bpast\s+(?:no|without|never|not)\b",
+                     low):
+        return "constraint-splice"
+    if _re_gc.search(
+            r"\b(?:owning|spending|buying)\s+past\s+"
+            r"[^.;]*\b(?:to|for|with|and)\s*(?:;|,|\.|$)",
+            low):
+        return "constraint-splice"
+    if "idle capacity" in low:
+        return "meta-failure-narration"
+    if _re_gc.search(
+            r"\b(?:who|that|which)\s+(?:is|are)\s+the\s+"
+            r"(?:seat|ones)\b", low):
+        return "fragment-opener"
+    # A lowercase sentence start alone is composition
+    # style (arrow tails quote endpoints lowercase), not
+    # a splice; gating it abstained grounded headlines
+    # and let foreign skeletons headline instead. The
+    # fragment shapes that are splices are the dangling
+    # relative above and a determiner severed at a
+    # sentence end below.
+    if _re_gc.search(
+            r"\b(?:the|a|an|their|his|her|its)\s*[.;]",
+            low):
+        return "fragment-sentence"
+    # instruction verb quoted as domain material: the
+    # verb that opens the ask (design/invent/create...)
+    # or a standing instruction word, in quotes beside
+    # real domain nouns
+    from meaning import INSTRUCTION_WORDS as _INSTR_GC
+    task_toks = _re_gc.findall(r"[a-z]+",
+                               str(task or "").lower())
+    leading = {t for t in task_toks[:3]
+               if t in ("design", "invent", "devise",
+                        "create", "build", "plan", "make",
+                        "write", "find", "give", "suggest",
+                        "propose", "provide")}
+    quoted = _re_gc.findall(r"'([a-z][a-z-]*)'", low)
+    bad = [q for q in quoted
+           if q in leading or q in _INSTR_GC]
+    if bad:
+        return "instruction-as-domain:" + bad[0]
+    return ""
+
+def _candidate_clean(text, task):
+    """A candidate an agent may pick: no splice, no wall
+    contradiction. Goal faithfulness is the headline
+    gate's axis; rival/sceptic material must at least
+    not be garbled or propose the walled thing."""
+    return (not _garbled_candidate(text, task)
+            and not _wall_contradiction(text, task))
+
 def _evidence_why(clauses, fact, task_overlap, overlap):
     """Case why from its scored signals, strongest first,
     plus source/strength/endpoint facts that are true of
@@ -1438,7 +1645,11 @@ def _task_geometry(task, root, who, banned=()):
         while out and out[0] in ("a", "an", "the", "more",
                                  "any", "all"):
             out.pop(0)
-        while out and out[-1] in _GEOM_STOP:
+        while out and (out[-1] in _GEOM_STOP
+                       or out[-1] in ("a", "an", "the",
+                                      "their", "his",
+                                      "her", "its", "my",
+                                      "your", "our")):
             out.pop()
         return " ".join(out)
     # negative target: what a decrease verb aims at, up to
@@ -1496,13 +1707,24 @@ def _task_geometry(task, root, who, banned=()):
             if verb == action or prev in (
                     "how", "way", "need", "want", "able"):
                 continue
+            # The subject the infinitive hangs off need not
+            # be a PEOPLE word: "attendants who sleep on
+            # the floor to know their turn", "a library
+            # with no electricity to lend books" -- prev is
+            # a concrete noun and the clause names a goal
+            # noun, so it is purpose, not ask framing.
+            # Missing it dropped the goal object from every
+            # composed headline while the setting named.
             if prev in people or prev.rstrip("s") in people \
                     or prev in ("them", "it", "beginner",
-                                "beginners"):
+                                "beginners") \
+                    or (is_concept(prev)
+                        and any(is_concept(c)
+                                for c in toks[i + 2:i + 6])):
                 phrase = []
-                for t2 in toks[i + 1:i + 7]:
+                for t2 in toks[i + 1:i + 8]:
                     if t2 in ("without", "before", "when",
-                              "so") or len(phrase) >= 5:
+                              "so") or len(phrase) >= 6:
                         break
                     phrase.append(t2)
                 purpose = clean(phrase)
@@ -1541,8 +1763,16 @@ def _task_geometry(task, root, who, banned=()):
     if m and not who_explicit:
         phrase = []
         for t in m.group(1).split():
+            # A relative pronoun ends the beneficiary noun
+            # phrase: "for hospital attendants who sleep
+            # on the floor" captured "hospital attendants
+            # who" and headlined the fragment "Hospital
+            # attendants who is the seat it has to serve."
             if t in _GEOM_STOP or t.endswith("ing") \
-                    or t in _GEOM_NUM or t[0].isdigit():
+                    or t in _GEOM_NUM or t[0].isdigit() \
+                    or t in ("who", "that", "which", "whom",
+                             "where", "when", "with",
+                             "without", "and", "or", "but"):
                 break
             phrase.append(t)
         beneficiary = clean(phrase)
@@ -2020,6 +2250,7 @@ _SKELETON_META = ("memory:", "lived:", "weak prior",
                   "search label",
                   "borrow idle", "idle capacity",
                   "beside '", "owning past", "ignoring idle",
+                  "spending past", "buying past",
                   "causes earned", "prior causes",
                   "wall unstated", "grounding")
 
@@ -2228,10 +2459,19 @@ def _synthesise_idea(words, root, memories, evidence,
                             _dom_fields)
         return False
 
+    _goal_s = _goal_terms(task) if task else []
     def unit_score(u, covered, picked_roles):
         dh = [w for w in domain_hits(u["clause"])
               if w not in covered]
         score = 3.0 * len(dh) + 0.6 * u["tier"]
+        # Evidence naming the stated purpose's goal nouns
+        # outranks setting-only evidence: a sleep/rest
+        # arrow beside hospital/attendant headlined a
+        # queue-turn task because setting hits scored the
+        # same as goal hits.
+        if _goal_s:
+            score += 2.5 * len(
+                _text_hits(u["clause"], _goal_s))
         score += min(1.5, 0.75 * len(
             hits(u["clause"], grounded)))
         if u["kind"] == "episode":
@@ -2465,6 +2705,13 @@ def _synthesise_idea(words, root, memories, evidence,
                 f"rest stays put separates this from "
                 f"noise{wall_bit}.")
 
+    # The check is its own sentence; its subject is a
+    # domain word and arrives lowercase ("sleep growing
+    # week to week..." after a period read as a fragment)
+    _check_clause_raw = check_clause
+    def check_clause(subject=None, extra=()):
+        _s = _check_clause_raw(subject, extra).strip()
+        return (" " + _s[:1].upper() + _s[1:]) if _s else ""
     def goal_check():
         return check_clause()
 
@@ -3165,7 +3412,7 @@ def _hyp_role(word, field):
                 field, "thing")
 
 def _hypothesis_idea(words, root, associations, grounded,
-                     seed_tail):
+                     seed_tail, task=""):
     """(text, provenance) or ("", empty) -- see block comment.
     Gate: >=2 strong grounded associates lit by this task (not
     seed fill), >=2 known domain words, a countable measurable,
@@ -3548,7 +3795,18 @@ def _hypothesis_idea(words, root, associations, grounded,
                     drivers[1]["field"] != d0["field"]:
                 ev += (f" with {drivers[1]['word']} "
                        f"({drivers[1]['field']})")
-            if d0["strength"] >= 0.5 and anchored:
+            # Activation narration ("school lit beside
+            # library") is internal evidence, recorded in
+            # provenance; when its wording proposes the
+            # walled thing (lit under no-electricity) it
+            # must not ride into the headline as if the
+            # move were to light the school. The move
+            # itself is judged below; only the narration
+            # is dropped.
+            if constraint and _wall_contradiction(
+                    ev, constraint):
+                pass
+            elif d0["strength"] >= 0.5 and anchored:
                 evidence_lead = ev + "; "
             elif anchored:
                 evidence_tail = f" ({ev})"
@@ -3614,8 +3872,17 @@ def _hypothesis_idea(words, root, associations, grounded,
                           f"both touch {obj}, through "
                           f"{drivers[0]['word']} and "
                           f"{drivers[1]['word']}.")
+        # Each appended clause is its own sentence: cap
+        # its first letter, or a check clause naming the
+        # beneficiary reads as a fragment after the period
+        # ("...alone. customers returning at the shop...")
+        def _sentence(s):
+            s = (s or "").strip()
+            return (" " + s[:1].upper() + s[1:]) if s else ""
         text = (evidence_lead + body + evidence_tail
-                + "." + ground + wall_sentence + check)
+                + "." + _sentence(ground)
+                + _sentence(wall_sentence)
+                + _sentence(check))
         moves.append((score, name, text, drivers))
 
     # stage the offer where a gathering place already draws who
@@ -4055,9 +4322,21 @@ def _hypothesis_idea(words, root, associations, grounded,
                f"bunching everything into the busiest "
                f"stretch{wall}.",
              [coherent])
+    # A move proposing the walled thing (family included)
+    # is not a move for this task; another move may still
+    # fit, so filter before ranking rather than abstain
+    # on the strongest associate alone. Moves naming the
+    # stated purpose's goal nouns outrank setting-only
+    # moves of similar strength.
+    if constraint:
+        moves = [mv for mv in moves
+                 if not _wall_contradiction(mv[2],
+                                            constraint)]
     if not moves:
         return empty
-    moves.sort(key=lambda mv: -mv[0])
+    _goal_h = _goal_terms(task) if task else []
+    moves.sort(key=lambda mv: -(
+        mv[0] + 0.35 * len(_text_hits(mv[2], _goal_h))))
     _score, move_name, body, drivers = moves[0]
     lead = drivers[0] if drivers else eligible[0]
     _drv_words = " and ".join(d["word"] for d in drivers[:2]) \
@@ -6369,6 +6648,28 @@ def _idea_anchor_gate(text, task, words, root):
     import re as _re_g
     if not (text or "").strip():
         return False, []
+    # Faithfulness axes before coverage: a splice/fragment
+    # or a proposal of the walled thing (family included:
+    # lit under no-electricity) is not an idea for this
+    # task however many domain words it recites, and a
+    # headline naming the setting but none of the stated
+    # purpose's goal nouns (sleep beside hospital/
+    # attendant, turn/queue unnamed) has dropped the goal.
+    # Half the goal nouns named is enough -- object or
+    # circumstance -- so a grounded move is not abstained
+    # for naming the measurable and not its setting.
+    _garble = _garbled_candidate(text, task)
+    if _garble:
+        return False, [_garble]
+    _wall_hits = _wall_contradiction(text, task)
+    if _wall_hits:
+        return False, ["wall-contradiction:" + _wall_hits[0]]
+    _goal = _goal_terms(task)
+    if _goal:
+        _goal_named = _text_hits(text, _goal)
+        if len(_goal_named) * 2 < len(_goal):
+            return False, (["goal:" + g for g in _goal
+                            if g not in _goal_named])
     low = text.lower()
     toks = set(_re_g.findall(r"[a-z]+", low))
     # a forbidden means is satisfied by its absence, never
@@ -6386,10 +6687,14 @@ def _idea_anchor_gate(text, task, words, root):
     # resource/wall words are defining anchors, not domain
     # coverage: naming money beside love does not name the
     # marriage/trust subject the task is about
+    _lead_instr = {t for t in _re_g.findall(
+        r"[a-z]+", str(task or "").lower())[:3]
+        if t in ("design", "invent", "devise")}
     domain = [w for w in deep_mind._domain_words(words, root,
                                                  limit=8)
               if w not in _GENERIC_DOMAIN
               and w not in deep_mind.FRAMING_WORDS
+              and w not in _lead_instr
               and w not in _forbidden_forms
               and _neg_stem(w) not in _forbidden
               and w not in ("money", "spending", "price",
@@ -6446,9 +6751,17 @@ def _idea_anchor_gate(text, task, words, root):
                     "without", "how", "can", "help",
                     "more", "per", "through", "in", "on",
                     "no", "not", "never", "get", "gets",
-                    "our", "their", "your", "my", "who"):
+                    "our", "their", "your", "my", "who",
+                    # a to-infinitive boundary: the wall
+                    # noun before it ("no electricity to
+                    # lend books") is not a trait of the
+                    # goal object, and a forbidden means is
+                    # answered by absence, never by naming
+                    "to"):
                 break
             if t2 not in _size_age and is_concept(t2) \
+                    and t2 not in _forbidden_forms \
+                    and _neg_stem(t2) not in _forbidden \
                     and t2 not in defining:
                 defining.append(t2)
     # Each stated wall is its own anchor group: naming one
@@ -6625,6 +6938,23 @@ def think_task_fast(mind, agent, task, gateway=None):
     from meaning import INSTRUCTION_WORDS as _INSTR
     words=[w for w in words if w not in _INSTR
            and w+"s" not in _INSTR]
+    # Leading imperative design/invent/devise is ask
+    # framing, not a domain noun: "Design a way for a
+    # village library..." put design in the domain phrase
+    # and failure removal named idle capacity near
+    # 'design', 'village', 'library' and 'book'. Positional
+    # only -- design as a later noun ("poster design")
+    # stays domain material.
+    import re as _re_instr
+    _lead_toks=_re_instr.findall(r"[a-z]+", task.lower())[:3]
+    for _lw in _lead_toks:
+        if _lw in ("design", "invent", "devise") \
+                and _lw in words:
+            words.remove(_lw)
+            break
+        if _lw not in ("please", "give", "suggest",
+                       "propose", "provide"):
+            break
     # forbidden means ("without discounts"): banned from
     # synthesis/candidates/critic/skeletons/perspectives, or
     # the constraint inverts and headlines its own opposite
@@ -8296,11 +8626,20 @@ def think_task_fast(mind, agent, task, gateway=None):
                               +2*_tier+_sk.get("score",0),
                               f"skeleton:{_sk['method']}:{_src}",
                               _th,_gh))
-        _pool.sort(key=lambda x:-x[1])
+        # goal-naming candidates rank first: the pool is
+        # the fallback when a setting-only headline fails
+        # the goal gate, so its order must prefer the
+        # candidate that names the goal/measurable
+        _goal_pool=_goal_terms(task)
+        _pool.sort(key=lambda x:-(x[1]+3.0*len(
+            _text_hits(x[0],_goal_pool))))
         _seen_c=set()
         for _txt,_score,_kind,_th,_gh in _pool:
             if _txt in _seen_c: continue
             if _positive_mention(_txt,_negated): continue
+            # garbled splice / wall-family proposal is not
+            # a candidate, however grounded its anchors
+            if not _candidate_clean(_txt,task): continue
             _seen_c.add(_txt)
             candidates.append(whole_clause(_txt,200))
             candidate_ranking.append({
@@ -8363,8 +8702,9 @@ def think_task_fast(mind, agent, task, gateway=None):
                     and not _lived_candidate:
                 _hyp,_hyp_prov=_hypothesis_idea(
                     words,root,associations,
-                    _grounded_neighbours,_seed_tail)
-                if _hyp and _positive_mention(_hyp,_negated):
+                    _grounded_neighbours,_seed_tail,
+                    task=task)
+                if _hyp and not _candidate_clean(_hyp,task):
                     _hyp=""  # hypothesis used a forbidden means
                 if _hyp:
                     _new_idea,_idea_prov=_hyp,_hyp_prov
@@ -8973,6 +9313,7 @@ def think_task_fast(mind, agent, task, gateway=None):
                         and _resp not in candidates \
                         and not _positive_mention(
                             _resp,_negated) \
+                        and _candidate_clean(_resp,task) \
                         and _mechanism_named(_resp):
                     candidates=list(candidates)+[_resp]
                     candidate_ranking=list(
@@ -9218,6 +9559,7 @@ def think_task_fast(mind, agent, task, gateway=None):
                                for c in candidates):
                 continue
             if _positive_mention(_txt,_negated) \
+                    or not _candidate_clean(_txt,task) \
                     or not _mechanism_named(_txt) \
                     or not _text_hits(_txt,_domain) \
                     or any(m.startswith((
@@ -9278,6 +9620,16 @@ def think_task_fast(mind, agent, task, gateway=None):
                  "status":status})
         except Exception:
             pass
+    # Final candidate sweep, defence in depth behind the
+    # per-addition gates: no garbled splice or wall-family
+    # proposal may ride beside a done headline through a
+    # path that added it after the anchor gate ran.
+    if candidates:
+        _kept_final=[(c,r) for c,r in zip(
+            candidates,candidate_ranking)
+            if c==_new_idea or _candidate_clean(c,task)]
+        candidates=[c for c,_ in _kept_final]
+        candidate_ranking=[r for _,r in _kept_final]
     slate_quality["abstained"]=status!="done"
     result={
         "agent":agent,"task":task,"status":status,

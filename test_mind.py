@@ -6530,4 +6530,120 @@ _readme = open("README.md").read()
 assert "no LLM runs inside JagMind" in _readme
 print("agent power contract OK", sorted(_ap))
 
+# --- headline goal/constraint faithfulness (live 2026-12-26):
+# a queue-turn ask headlined a sleep mechanism under a
+# fragment opener ("Hospital attendants who is the seat it
+# has to serve"), and a no-electricity library ask
+# headlined "school lit beside library" with a garbled
+# second candidate splicing the wall into verb slots
+# ("owning past no electricity to", idle capacity near
+# 'design'). Goal nouns, wall families and splices are
+# gated generally; grounded material still answers done.
+from task_engine import (_goal_terms as _goal_hl,
+                         _wall_contradiction as _wall_hl,
+                         _garbled_candidate as _garble_hl,
+                         _candidate_clean as _clean_hl,
+                         _idea_anchor_gate as _gate_hl)
+import deep_mind as _dm_hl
+_task_q_hl = ("Invent a low-cost way for hospital "
+              "attendants who sleep on the floor to know "
+              "their turn in the queue without building "
+              "new rooms")
+_task_l_hl = ("Design a way for a village library with "
+              "no electricity to lend books after dark")
+assert _goal_hl(_task_q_hl) == ["turn", "queue"]
+assert _goal_hl(_task_l_hl) == ["book", "dark"]
+assert _dm_hl.constraint_phrases(_task_l_hl) == \
+    ["no electricity"]
+assert _wall_hl("school lit beside library",
+                _task_l_hl) == ["lit"]
+assert _wall_hl("install electric lights at the library",
+                _task_l_hl)
+assert not _wall_hl(
+    "lend books after dark without electricity",
+    _task_l_hl)
+assert _wall_hl("build a new hall for attendants",
+                _task_q_hl)
+assert not _wall_hl(
+    "know their turn in the queue without building "
+    "new rooms", _task_q_hl)
+assert _garble_hl(
+    "Check 'owning past no electricity to' before "
+    "committing: name idle capacity near 'design', "
+    "'village', 'library' and 'book' before spending "
+    "past no electricity to;", _task_l_hl)
+assert _garble_hl(
+    "Hospital attendants who is the seat it has to "
+    "serve. Secure sleep first.", _task_q_hl)
+def _gate_live_hl(task, headline):
+    _w = [w[:-1] if w.endswith("s") and len(w) > 4 else w
+          for w in _words_of(task) if len(w) > 2]
+    return _gate_hl(headline, task, _w,
+                    _dm_hl.problem_root(task, _w, []))
+_ok_hl, _miss_hl = _gate_live_hl(
+    _task_q_hl,
+    "Secure sleep first for hospital attendants on the "
+    "floor, since rest cannot start without it.")
+assert not _ok_hl and any(
+    m.startswith("goal:") for m in _miss_hl), _miss_hl
+_ok_hl, _miss_hl = _gate_live_hl(
+    _task_l_hl,
+    "Hypothesis anchored on library via school: school "
+    "lit beside library; move a small rotating set of "
+    "books into the school.")
+assert not _ok_hl and any(
+    m.startswith("wall-contradiction")
+    for m in _miss_hl), _miss_hl
+def _seeded_hl(seeds, task):
+    _m = Mind(Store(tempfile.mktemp(suffix=".db")))
+    _m.offline = True
+    for _s in seeds:
+        _m.observe(_s, source="test-headline")
+    return think_task_fast(_m, "test", task)
+_r_q_hl = _seeded_hl([
+    "hospital attendants sleep on the floor beside "
+    "patients and rest helps attendants recover",
+    "sleep helps memory and rest cannot start without "
+    "sleep in a hospital ward",
+    "a queue moves when attendants know their turn and "
+    "the counter calls the next patient",
+    "patients wait in a hospital queue while attendants "
+    "watch the counter"], _task_q_hl)
+_r_l_hl = _seeded_hl([
+    "a village library lends books to children and "
+    "readers return books to the library shelf",
+    "school children gather at school and learning "
+    "grows when books move between library and school",
+    "readers borrow books from a village library and "
+    "return them after reading",
+    "a library card records which reader borrowed a "
+    "book and when it returns"], _task_l_hl)
+for _r_hl, _task_hl, _goal_words_hl in (
+        (_r_q_hl, _task_q_hl, ("turn", "queue")),
+        (_r_l_hl, _task_l_hl, ("book", "dark"))):
+    # grounded material answers done (no over-abstention),
+    # naming a goal word, with no fragment opener, no
+    # wall contradiction and no garbled candidate
+    assert _r_hl["status"] == "done" \
+        and _r_hl["new_idea"], _r_hl
+    assert any(g in _r_hl["new_idea"].lower()
+               for g in _goal_words_hl), _r_hl["new_idea"]
+    assert "who is the seat" not in \
+        _r_hl["new_idea"].lower(), _r_hl["new_idea"]
+    assert not _wall_hl(_r_hl["new_idea"], _task_hl), \
+        _r_hl["new_idea"]
+    assert _r_hl["inner_state"]["problem_root"][
+        "object"] not in ("design", "invent", "way"), \
+        _r_hl["inner_state"]["problem_root"]
+    for _c_hl in _r_hl["candidates"]:
+        assert _clean_hl(_c_hl, _task_hl), _c_hl
+        assert "owning past" not in _c_hl.lower()
+        assert "spending past" not in _c_hl.lower()
+        assert "idle capacity" not in _c_hl.lower()
+        assert "'design'" not in _c_hl.lower()
+        assert "'invent'" not in _c_hl.lower()
+print("headline goal/wall/garble OK",
+      _r_q_hl["new_idea"][:70], "|",
+      _r_l_hl["new_idea"][:70])
+
 print("ALL OK")

@@ -136,13 +136,22 @@ def constraint_phrases(task):
             # a wall phrase ends where the ask resumes: trim
             # trailing connectives/verbs the noun-phrase
             # patterns swallowed ("without discounts grow",
-            # "blind and") -- the wall is what was stated,
-            # not the clause after it
+            # "blind and", "no electricity to lend books" --
+            # the to-infinitive is the goal clause, not part
+            # of the wall; keeping it spliced the goal into
+            # verb slots downstream: "spending past no
+            # electricity to") -- the wall is what was
+            # stated, not the clause after it
             _parts = c.split()
             while len(_parts) > 1 and (
                     _parts[-1] in ("and", "without", "in", "on",
                                    "for", "with", "the", "a",
-                                   "when", "but", "so")
+                                   "when", "but", "so", "to",
+                                   "into", "after", "before",
+                                   "while", "who", "that",
+                                   "which", "where", "of",
+                                   "from", "by", "at", "as",
+                                   "than", "then")
                     or (_parts[0] in ("without", "no",
                                        "cannot", "can't",
                                        "never")
@@ -319,27 +328,81 @@ def problem_root(task, words, associations):
                           "persuade", "rebuild", "stay",
                           "return", "borrow", "lend",
                           "watch", "stage", "clear",
-                          "secure"}
+                          "secure", "design", "invent",
+                          "devise"}
+    # Verb recognition is inflection, not prefix: "poster"
+    # is not the verb post and "building" inside a wall
+    # ("without building new rooms") is the forbidden
+    # means, not the ask's action -- prefix matching made
+    # build the action and invent/design the object on
+    # exactly those asks, so every slot downstream
+    # (measurable, check clause, domain phrase) aimed at
+    # the framing instead of the goal.
+    def _verb_base(w):
+        for v in VERBS:
+            if w == v or w in (v + "s", v + "es", v + "d",
+                               v + "ed", v + "ing",
+                               v[:-1] + "ing"
+                               if v.endswith("e") else ""):
+                return v
+            if len(v) > 2 and v[-1] not in "aeiouwxy" \
+                    and w in (v + v[-1] + "ed",
+                              v + v[-1] + "ing"):
+                return v
+        return None
     nouns = [w for w in words if w not in _obj_verbs
              and w not in ADJ
-             and not any(w.startswith(v) for v in VERBS)
+             and not _verb_base(w)
              and not (w.endswith("ing")
                       and w[:-3] in _obj_verbs)]
+    # Framing/modifier words are not the object either:
+    # with design/invent excluded, "low-cost" and "way"
+    # became the object slot. Concept nouns only, unless
+    # that leaves nothing (a name-only ask).
+    _concept_nouns = [w for w in nouns
+                      if is_concept(w)
+                      and w not in FRAMING_WORDS]
+    if _concept_nouns:
+        nouns = _concept_nouns
     cwords = set(" ".join(constraints).split())
-    verb = next((v for w in words for v in VERBS
-                 if w.startswith(v)), "change")
+    verb = next((_verb_base(w) for w in words
+                 if w not in cwords and _verb_base(w)),
+                "change")
     # Object = first noun AFTER the action verb ("farmer protect
     # crops" -> crops, not farmer); need-word nouns are fallback.
     _vi = next((i for i, w in enumerate(words)
-                if w.startswith(verb)), -1)
+                if _verb_base(w) == verb
+                and w not in cwords), -1)
     _after = [w for w in words[_vi + 1:] if w in nouns
               and w not in PEOPLE and w not in cwords]
-    lever = (_after[0] if _after else next(
+    # No recognised action verb (an invent/design ask):
+    # the purpose clause names the object the move must
+    # move -- "to know their turn in the queue" -> turn,
+    # "to lend books after dark" -> book -- not the
+    # setting noun that happens to come first.
+    _purpose_noun = ""
+    if verb == "change":
+        _toks = re.findall(r"[a-z]+", str(task or "").lower())
+        for _i, _t in enumerate(_toks[:-1]):
+            if _t != "to" or _i == 0 or _toks[_i - 1] in (
+                    "how", "way", "idea", "need", "want",
+                    "able", "order"):
+                continue
+            _purpose_noun = next(
+                (c[:-1] if c.endswith("s") and len(c) > 4
+                 else c
+                 for c in _toks[_i + 2:_i + 8]
+                 if (c[:-1] if c.endswith("s")
+                     and len(c) > 4 else c) in nouns
+                 and c not in cwords), "")
+            if _purpose_noun:
+                break
+    lever = (_purpose_noun or (_after[0] if _after else next(
         (w for w in nouns
          if (w in NEED_OF or w.rstrip("s") in NEED_OF)
          and w not in PEOPLE and w not in cwords
          and w not in {"scared", "afraid", "fear", "anxiety"}),
-        nouns[0] if nouns else (words[0] if words else "task")))
+        nouns[0] if nouns else (words[0] if words else "task"))))
     # Hidden assumption composed from the vote margin, the
     # wall kind actually stated and the runner-up needs: a
     # tie, a clear need and a stated wall are different
@@ -794,7 +857,15 @@ FRAMING_WORDS = {"budget", "effort", "cost", "rent", "capital",
                  # live empty-shop task as an episode companion
                  # of "road" (every request episode contains it).
                  "idea", "suggestion", "tip", "method", "option",
-                 "way"}
+                 "way",
+                 # Ask-frame verbs with no noun life of their
+                 # own in a domain phrase: "invent a way..."
+                 # slated invent beside the domain and the
+                 # failure removal named idle capacity near
+                 # 'invent'/'design' as if they were places.
+                 # Design keeps its noun sense and is stripped
+                 # positionally where it opens the ask.
+                 "invent", "devise"}
 THREAT_WORDS = {"scared", "afraid", "fear", "anxiety", "anxious",
                 "pain", "grief", "anger", "angry", "shame", "guilt",
                 "lonely", "danger", "illness", "hunger"}
@@ -3695,6 +3766,17 @@ def _failure_causes(words, root, associations, rel_by_word,
     kind = constraint_kind((root.get("constraints") or [""])[0]
                            if not root.get("constraints_inferred")
                            else "none stated")
+    # A negative wall ("no electricity", "without building
+    # new rooms") forbids a means; it is not a spendable
+    # amount. The resource wording spliced it into verb
+    # slots -- "owning past no electricity to", "spending
+    # past no electricity to" -- nonsense that then rode
+    # into candidates. It is a channel wall: what the plan
+    # may not use decides the channel, as with access.
+    if kind == "resource" and re.match(
+            r"(?:no|without|never|cannot|can't|not)\b",
+            str(constraint or "").lower()):
+        kind = "access"
     lit = sorted((a for a in associations
                   if not _is_distant(a)),
                  key=lambda x: -x["strength"])
@@ -5038,6 +5120,15 @@ def idea_skeletons(task, words, root, associations, memories,
     kind = constraint_kind((root.get("constraints") or [""])[0]
                            if not root.get("constraints_inferred")
                            else "none stated")
+    # Negative wall = forbidden means, not a spendable
+    # amount (see _failure_causes): borrowing idle capacity
+    # "inside no electricity" / "spending past without
+    # building new rooms" is a splice, not a relax move.
+    # The channel wording below is the honest move.
+    if kind == "resource" and re.match(
+            r"(?:no|without|never|cannot|can't|not)\b",
+            str(constraint or "").lower()):
+        kind = "access"
     ground = _relax_grounding(kind, material, rel_by_word,
                               memories, context, domain=_domain)
     gn = ground["names"]
