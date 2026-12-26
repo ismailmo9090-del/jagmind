@@ -4976,6 +4976,30 @@ _hexpr = _h.express()
 assert "servings" not in _hexpr and "107" not in _hexpr, _hexpr
 assert "frustration" in _hexpr, _hexpr
 print("feelings naming OK:", _hexpr)
+# feelings expression is plain words, never bookkeeping:
+# no points/percentages/move counts, pressing needs a real
+# deficit, and unlike states read unlike
+import re as _re_feel
+_feel_states = []
+_h = _Homeo(); _h.v.update(seek=.44, care=.41, rage=.27)
+_h.served["seek"] = 9; _feel_states.append(_h)
+_h = _Homeo(); _h.v["grief"] = .05; _feel_states.append(_h)
+_h = _Homeo(); _h.v.update(seek=.8, play=.75)
+_feel_states.append(_h)
+_h = _Homeo(); _h.v.update(seek=.40, safety=.55, play=.36,
+                           care=.36, calm=.46)
+_feel_states.append(_h)
+_exprs = [h.express() for h in _feel_states]
+for _e in _exprs:
+    assert not _re_feel.search(
+        r"\d|%|\bpoints?\b|mid-band|\bmoves\b|\bturns\b",
+        _e), _e
+assert len(set(_exprs)) == len(_exprs), _exprs
+_h = _Homeo(); _h.v["care"] = .44   # deficit 0.06: weather
+assert _h.state()["pressing"] is False, _h.state()
+_h.v["care"] = .30                  # deficit 0.20: pressing
+assert _h.state()["pressing"] is True, _h.state()
+print("feelings plain-words OK:", _exprs[0])
 
 # --- workspace prediction_error is per-slot, not a copied global ---
 _bm2 = Mind(Store(tempfile.mktemp(suffix=".db"))); _bm2.offline = True

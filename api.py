@@ -679,8 +679,11 @@ def life_story(request: Request, key: str = ""):
 def attachment(request: Request, person: str = "", key: str = ""):
     st = mind.homeo.state()
     care_short = st["deficits"].get("care", 0)
-    note = (f"care sits {round(care_short * 100)} points "
-            f"short of settled and "
+    _care_word = ("deep" if care_short >= 0.26 else
+                  "strong" if care_short >= 0.12 else
+                  "mild" if care_short >= 0.05 else
+                  "barely there" if care_short else "settled")
+    note = (f"loneliness is {_care_word} right now and "
             f"{'leads every other need' if st['top_need'] == 'care' and care_short else 'no need leads' if not max(st['deficits'].values()) else st['top_need'] + ' leads instead'}"
             f", so thinking is steered toward "
             f"{st['steer']}"
