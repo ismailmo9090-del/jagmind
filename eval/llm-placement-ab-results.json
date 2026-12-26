@@ -1,0 +1,2834 @@
+{
+ "experiment": "llm-placement-ab (mock, offline)",
+ "mock_limits": "Mock proves plumbing/gating, not real model quality. Fault rates and critic biases are predeclared assumptions. Latency is a lower bound (mock ms); a real model adds calls x per-call time.",
+ "local_model_check": "no ollama/llama.cpp/HF cache/transformers/torch found offline; no downloads, no keys used",
+ "tasks": 12,
+ "summary": {
+  "d_baseline": {
+   "rubric_mean_answered": 3,
+   "rubric_mean_abstain0": 1.5,
+   "mechanism_rate": 1,
+   "object_rate": 1,
+   "constraint_rate": 1,
+   "answerable_abstain_rate": 0.5,
+   "gated_correct_abstain": "2/2",
+   "leakage_words_per_headline": 1.2,
+   "headlines_with_leakage": 4,
+   "ungrounded_share_mean": 0.0,
+   "frame": {
+    "n": 5,
+    "distinct_skeletons": 5,
+    "max_share": 0.2,
+    "top_count": 1,
+    "top_skeleton": "_ _ on _ via _ _ : _ _ beside _ _ _ same as _ _ ; _ the _ _ on a _ _ _ at the _ : _ _ _ at a _ in the _ the _ _ _ instead of _ _ into the _ _ . _ is _ to _ _ so the _ is _ there . _ _ at the _ before and after ; _ _ for _ _ it .",
+    "canned": {
+     "neighbours-frame": 0,
+     "unwalked": 0,
+     "it serves people": 0,
+     "evidence not hope": 0,
+     "nothing in memory honestly joins": 0,
+     "perhaps through": 0,
+     "remains untested": 0
+    }
+   },
+   "chars_mean": 391.6,
+   "scaffold_mean": 2.2,
+   "calls_per_task": 0,
+   "added_latency_ms_mean": 0.007,
+   "fallback_rate_answered": 0.0
+  },
+  "a_verbalize": {
+   "rubric_mean_answered": 2.8,
+   "rubric_mean_abstain0": 1.4,
+   "mechanism_rate": 1,
+   "object_rate": 1,
+   "constraint_rate": 0.8,
+   "answerable_abstain_rate": 0.5,
+   "gated_correct_abstain": "2/2",
+   "leakage_words_per_headline": 1,
+   "headlines_with_leakage": 3,
+   "ungrounded_share_mean": 0.015,
+   "frame": {
+    "n": 5,
+    "distinct_skeletons": 5,
+    "max_share": 0.2,
+    "top_count": 1,
+    "top_skeleton": "_ the _ _ on a _ _ _ at the _ : _ _ _ at a _ in the _ the _ _ _ instead of _ _ into the _ _ . _ is _ to _ _ so the _ is _ there .",
+    "canned": {
+     "neighbours-frame": 0,
+     "unwalked": 0,
+     "it serves people": 0,
+     "evidence not hope": 0,
+     "nothing in memory honestly joins": 0,
+     "perhaps through": 0,
+     "remains untested": 0
+    }
+   },
+   "chars_mean": 291.4,
+   "scaffold_mean": 1,
+   "calls_per_task": 0.417,
+   "added_latency_ms_mean": 0.294,
+   "fallback_rate_answered": 0.1
+  },
+  "b_propose": {
+   "rubric_mean_answered": 3,
+   "rubric_mean_abstain0": 1.5,
+   "mechanism_rate": 1,
+   "object_rate": 1,
+   "constraint_rate": 1,
+   "answerable_abstain_rate": 0.5,
+   "gated_correct_abstain": "2/2",
+   "leakage_words_per_headline": 0.8,
+   "headlines_with_leakage": 3,
+   "ungrounded_share_mean": 0.022,
+   "frame": {
+    "n": 5,
+    "distinct_skeletons": 5,
+    "max_share": 0.2,
+    "top_count": 1,
+    "top_skeleton": "_ _ _ _ on _ _ _ and _ with _ _ then _ _ _ ; _ _",
+    "canned": {
+     "neighbours-frame": 0,
+     "unwalked": 0,
+     "it serves people": 0,
+     "evidence not hope": 0,
+     "nothing in memory honestly joins": 0,
+     "perhaps through": 0,
+     "remains untested": 0
+    }
+   },
+   "chars_mean": 246,
+   "scaffold_mean": 0.8,
+   "calls_per_task": 0.417,
+   "added_latency_ms_mean": 0.443,
+   "fallback_rate_answered": 0.0
+  },
+  "c_critic": {
+   "rubric_mean_answered": 3,
+   "rubric_mean_abstain0": 1.5,
+   "mechanism_rate": 1,
+   "object_rate": 1,
+   "constraint_rate": 1,
+   "answerable_abstain_rate": 0.5,
+   "gated_correct_abstain": "2/2",
+   "leakage_words_per_headline": 0.8,
+   "headlines_with_leakage": 3,
+   "ungrounded_share_mean": 0.0,
+   "frame": {
+    "n": 5,
+    "distinct_skeletons": 5,
+    "max_share": 0.2,
+    "top_count": 1,
+    "top_skeleton": "_ _ on _ via _ _ : _ _ beside _ _ _ same as _ _ ; _ the _ _ on a _ _ _ at the _ : _ _ _ at a _ in the _ the _ _ _ instead of _ _ into the _ _ . _ is _ to _ _ so the _ is _ there . _ _ at the _ before and after ; _ _ for _ _ it .",
+    "canned": {
+     "neighbours-frame": 0,
+     "unwalked": 0,
+     "it serves people": 0,
+     "evidence not hope": 0,
+     "nothing in memory honestly joins": 0,
+     "perhaps through": 0,
+     "remains untested": 0
+    }
+   },
+   "chars_mean": 315.2,
+   "scaffold_mean": 1.4,
+   "calls_per_task": 0.417,
+   "added_latency_ms_mean": 5.344,
+   "fallback_rate_answered": 0.0
+  },
+  "e_current_sim": {
+   "rubric_mean_answered": 3,
+   "rubric_mean_abstain0": 1.5,
+   "mechanism_rate": 1,
+   "object_rate": 1,
+   "constraint_rate": 1,
+   "answerable_abstain_rate": 0.5,
+   "gated_correct_abstain": "2/2",
+   "leakage_words_per_headline": 0.8,
+   "headlines_with_leakage": 3,
+   "ungrounded_share_mean": 0.056,
+   "frame": {
+    "n": 5,
+    "distinct_skeletons": 5,
+    "max_share": 0.2,
+    "top_count": 1,
+    "top_skeleton": "_ _ _ _ on _ _ _ and _ with _ _ then _ _ _ ; _ _ _ through _ _ .",
+    "canned": {
+     "neighbours-frame": 0,
+     "unwalked": 0,
+     "it serves people": 0,
+     "evidence not hope": 0,
+     "nothing in memory honestly joins": 0,
+     "perhaps through": 0,
+     "remains untested": 0
+    }
+   },
+   "chars_mean": 253,
+   "scaffold_mean": 0.8,
+   "calls_per_task": 1.25,
+   "added_latency_ms_mean": 0.326,
+   "fallback_rate_answered": 0.0
+  }
+ },
+ "rows": [
+  {
+   "id": "hostel-water",
+   "domain": "everyday",
+   "task": "How can a hostel warden reduce water wastage in shared bathrooms without fines?",
+   "status": "done",
+   "confidence": 0.45,
+   "low_confidence_reason": null,
+   "mind_seconds": 0.826,
+   "all_arms_mock_ms": 63.979,
+   "root": {
+    "goal": "How can a hostel warden reduce water wastage in shared bathrooms without fines",
+    "action": "reduce",
+    "object": "water",
+    "constraints": [
+     "without fines"
+    ],
+    "constraints_inferred": false,
+    "hidden_assumption": "no need word in 'hostel', 'water', 'wastage', 'bathroom'; stated wall 'without fines' (resource)",
+    "real_need_underneath": "uncertain",
+    "also_touches": []
+   },
+   "negated": [
+    "fine"
+   ],
+   "arms": {
+    "d_baseline": {
+     "headline": "Hypothesis anchored on water via river (nature): river lit beside water (nature ground, same as water, 0.66); put the water routine on a visible calendar queue at the hostel: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. river is tied to water directly, so the move is testable there. Measure water at the hostel before and after; falling water for people validates it.",
+     "raw_headline": "Hypothesis anchored on water via river (nature): river lit beside water (nature ground, same as water, 0.66); put the water routine on a visible calendar queue at the hostel: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. river is tied to water directly, so the move is testable there. Measure water at the hostel before and after; falling water for people validates it.",
+     "calls": 0,
+     "gate": {},
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.008,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 446,
+      "scaffold_markers": 2,
+      "leakage_words": [
+       "everything",
+       "time"
+      ],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 446,
+      "scaffold_markers": 2,
+      "leakage_words": [
+       "everything",
+       "time"
+      ],
+      "ungrounded_share": 0.0
+     }
+    },
+    "a_verbalize": {
+     "headline": "Put the water routine on a visible calendar queue at the hostel: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. river is tied to water directly, so the move is testable there.",
+     "raw_headline": "Put the water routine on a visible calendar queue at the hostel: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. river is tied to water directly, so the move is testable there.",
+     "calls": 1,
+     "gate": {
+      "pass": true,
+      "reasons": [],
+      "novel_words": [],
+      "faults": []
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.986,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 0,
+       "total": 2
+      },
+      "chars": 251,
+      "scaffold_markers": 0,
+      "leakage_words": [
+       "everything",
+       "time"
+      ],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 0,
+       "total": 2
+      },
+      "chars": 251,
+      "scaffold_markers": 0,
+      "leakage_words": [
+       "everything",
+       "time"
+      ],
+      "ungrounded_share": 0.0
+     }
+    },
+    "b_propose": {
+     "headline": "Stage 'human' (weak prior) on 'hostel', 'water', 'wastage' and 'bathroom' with people first, then 'house' (weak prior); watch water",
+     "raw_headline": "Stage 'human' (weak prior) on 'hostel', 'water', 'wastage' and 'bathroom' with people first, then 'house' (weak prior); watch water",
+     "calls": 1,
+     "gate": {
+      "judged": [
+       {
+        "text": "Stage 'human' (weak prior) on 'hostel', 'water', 'wastage' and 'bathroom' with people first, then 'house' (weak prior); watch water",
+        "grounded": 1.0,
+        "overlap": [
+         "hostel",
+         "water",
+         "wastage",
+         "bathrooms"
+        ],
+        "score": 1.0,
+        "pass": true,
+        "reasons": []
+       },
+       {
+        "text": "Put the water routine on a visible calendar queue at the hostel: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. river is tied to water directly, so the move is testable there.",
+        "grounded": 1.0,
+        "overlap": [
+         "hostel",
+         "water"
+        ],
+        "score": 0.7,
+        "pass": true,
+        "reasons": []
+       },
+       {
+        "text": "Put river beside water and measure the change each week.",
+        "grounded": 0.667,
+        "overlap": [
+         "water"
+        ],
+        "score": 0.633,
+        "pass": false,
+        "reasons": [
+         "overlap 1"
+        ]
+       },
+       {
+        "text": "Stage 'human' (weak prior) on 'hostel', 'water', 'wastage' and 'bathroom' with people first, then 'house' (weak prior); watch water, promoted through coupon channels.",
+        "grounded": 0.833,
+        "overlap": [
+         "hostel",
+         "water",
+         "wastage",
+         "bathrooms"
+        ],
+        "score": 0.917,
+        "pass": true,
+        "reasons": []
+       },
+       {
+        "text": "Launch a subscription campaign around water and post daily updates to grow attention quickly, then measure responses each week.",
+        "grounded": 0.214,
+        "overlap": [
+         "water"
+        ],
+        "score": 0.407,
+        "pass": false,
+        "reasons": [
+         "grounded 0.21",
+         "overlap 1"
+        ]
+       }
+      ],
+      "faults": [
+       "propose:prior-injection",
+       "propose:generic-prior"
+      ]
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 1.27,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 131,
+      "scaffold_markers": 1,
+      "leakage_words": [
+       "first"
+      ],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 131,
+      "scaffold_markers": 1,
+      "leakage_words": [
+       "first"
+      ],
+      "ungrounded_share": 0.0
+     }
+    },
+    "c_critic": {
+     "headline": "Hypothesis anchored on water via river (nature): river lit beside water (nature ground, same as water, 0.66); put the water routine on a visible calendar queue at the hostel: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. river is tied to water directly, so the move is testable there. Measure water at the hostel before and after; falling water for people validates it.",
+     "raw_headline": "Hypothesis anchored on water via river (nature): river lit beside water (nature ground, same as water, 0.66); put the water routine on a visible calendar queue at the hostel: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. river is tied to water directly, so the move is testable there. Measure water at the hostel before and after; falling water for people validates it.",
+     "calls": 1,
+     "gate": {
+      "pool": [
+       "Hypothesis anchored on water via river (nature): river lit beside water (nature ground, same as water, 0.66); put the water routine on a visible calendar queue at the hostel: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. river is tied to water directly, so the move is testable there. Measure water at the hostel before and after; falling water for people validates it.",
+       "Check 'owning past without fines' before committing: name idle capacity near 'hostel', 'water', 'wastage' and 'bathroom' before spending past without fines; hostel, water"
+      ],
+      "critic_scores": [
+       1.04,
+       0.985
+      ],
+      "mind_scores": [
+       0.8667,
+       1.0
+      ],
+      "critic_pick": "Hypothesis anchored on water via river (nature): river lit beside water (nature ground, same as water, 0.66); put the water routine on a visible calendar queue at the hostel: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. river is tied to water directly, so the move is testable there. Measure water at the hostel before and after; falling water for people validates it.",
+      "mind_pick": "Check 'owning past without fines' before committing: name idle capacity near 'hostel', 'water', 'wastage' and 'bathroom' before spending past without fines; hostel, water",
+      "bounded_override": true,
+      "critic_rejected_by_bound": false
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 60.785,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 446,
+      "scaffold_markers": 2,
+      "leakage_words": [
+       "everything",
+       "time"
+      ],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 446,
+      "scaffold_markers": 2,
+      "leakage_words": [
+       "everything",
+       "time"
+      ],
+      "ungrounded_share": 0.0
+     }
+    },
+    "e_current_sim": {
+     "headline": "Stage 'human' (weak prior) on 'hostel', 'water', 'wastage' and 'bathroom' with people first, then 'house' (weak prior); watch water, promoted through coupon channels.",
+     "raw_headline": "Stage 'human' (weak prior) on 'hostel', 'water', 'wastage' and 'bathroom' with people first, then 'house' (weak prior); watch water, promoted through coupon channels.",
+     "calls": 3,
+     "gate": {
+      "ideas": [
+       "Stage 'human' (weak prior) on 'hostel', 'water', 'wastage' and 'bathroom' with people first, then 'house' (weak prior); watch water",
+       "Put the water routine on a visible calendar queue at the hostel: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. river is tied to water directly, so the move is testable there.",
+       "Put river beside water and measure the change each week.",
+       "Stage 'human' (weak prior) on 'hostel', 'water', 'wastage' and 'bathroom' with people first, then 'house' (weak prior); watch water, promoted through coupon channels.",
+       "Launch a subscription campaign around water and post daily updates to grow attention quickly, then measure responses each week."
+      ],
+      "critic_scores": [
+       0.9955,
+       0.6455,
+       0.798,
+       1.263,
+       1.0535
+      ],
+      "faults": [
+       "propose:prior-injection",
+       "propose:generic-prior"
+      ],
+      "negation_check_only": true,
+      "inverted": false
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.93,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 166,
+      "scaffold_markers": 1,
+      "leakage_words": [
+       "first"
+      ],
+      "ungrounded_share": 0.167
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 166,
+      "scaffold_markers": 1,
+      "leakage_words": [
+       "first"
+      ],
+      "ungrounded_share": 0.167
+     }
+    }
+   }
+  },
+  {
+   "id": "bicycle-chain",
+   "domain": "everyday",
+   "task": "My bicycle chain keeps slipping on hills; what should I check first with only basic tools?",
+   "status": "low_confidence",
+   "confidence": 0.0,
+   "low_confidence_reason": "weak retrieval: evidence 0.00, 0 memories, 0 cases, known-word ratio 1.00 beside bicycle, chain, hill, basic",
+   "mind_seconds": 0.397,
+   "all_arms_mock_ms": 0.014,
+   "root": {
+    "goal": "My bicycle chain keeps slipping on hills",
+    "action": "keep",
+    "object": "slipping",
+    "constraints": [
+     "with only basic tools"
+    ],
+    "constraints_inferred": false,
+    "hidden_assumption": "no need word in 'bicycle', 'chain', 'hill', 'basic'; stated wall 'with only basic tools' (resource); keep 'slipping' is the move asked for",
+    "real_need_underneath": "uncertain",
+    "also_touches": []
+   },
+   "negated": [],
+   "arms": {
+    "d_baseline": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {},
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.007,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "a_verbalize": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.003,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "b_propose": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.001,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "c_critic": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.001,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "e_current_sim": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.002,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    }
+   }
+  },
+  {
+   "id": "tailor-weekday",
+   "domain": "business",
+   "task": "How can a neighbourhood tailoring shop fill weekday afternoons without hiring more staff?",
+   "status": "low_confidence",
+   "confidence": 0.12,
+   "low_confidence_reason": "weak retrieval: evidence 0.33, 0 memories, 0 cases, known-word ratio 1.00 beside neighbourhood, shop, fill, weekday",
+   "mind_seconds": 0.904,
+   "all_arms_mock_ms": 0.014,
+   "root": {
+    "goal": "How can a neighbourhood tailoring shop fill weekday afternoons without hiring",
+    "action": "change",
+    "object": "neighbourhood",
+    "constraints": [
+     "without hiring more staff"
+    ],
+    "constraints_inferred": false,
+    "hidden_assumption": "no need word in 'neighbourhood', 'shop', 'fill', 'weekday'; stated wall 'without hiring more staff' (resource)",
+    "real_need_underneath": "uncertain",
+    "also_touches": []
+   },
+   "negated": [
+    "staff"
+   ],
+   "arms": {
+    "d_baseline": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {},
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.006,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "a_verbalize": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.003,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "b_propose": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.002,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "c_critic": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.001,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "e_current_sim": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.002,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    }
+   }
+  },
+  {
+   "id": "formula-revision",
+   "domain": "study",
+   "task": "I forget formulas a week after studying; how should I revise maths in 30 minutes a day?",
+   "status": "done",
+   "confidence": 0.42,
+   "low_confidence_reason": null,
+   "mind_seconds": 0.483,
+   "all_arms_mock_ms": 2.332,
+   "root": {
+    "goal": "I forget formulas a week after studying",
+    "action": "change",
+    "object": "forget",
+    "constraints": [
+     "in 30 minutes a day"
+    ],
+    "constraints_inferred": false,
+    "hidden_assumption": "stated wall 'in 30 minutes a day' (time); 'forget' in the task name competence; change 'forget' is the move asked for",
+    "real_need_underneath": "competence",
+    "also_touches": []
+   },
+   "negated": [],
+   "arms": {
+    "d_baseline": {
+     "headline": "Put the studying-to-learning link to work at full scale, where formula meets revise (studying leads to a learning). learning moving while formula and revise stay as they are, with studying unchanged, is the signal inside 'in 30 minutes a day'. Fit studying inside 'in 30 minutes a day' first; scope beyond that waits.",
+     "raw_headline": "Put the studying-to-learning link to work at full scale, where formula meets revise (studying leads to a learning). learning moving while formula and revise stay as they are, with studying unchanged, is the signal inside 'in 30 minutes a day'. Fit studying inside 'in 30 minutes a day' first; scope beyond that waits.",
+     "calls": 0,
+     "gate": {},
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.007,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 317,
+      "scaffold_markers": 1,
+      "leakage_words": [
+       "first"
+      ],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 317,
+      "scaffold_markers": 1,
+      "leakage_words": [
+       "first"
+      ],
+      "ungrounded_share": 0.0
+     }
+    },
+    "a_verbalize": {
+     "headline": "Put the studying-to-learning link to work at full scale, where formula meets revise (studying leads to a learning). learning moving while formula and revise stay as they are, with studying unchanged, is the signal staying inside 'in 30 minutes a day'.",
+     "raw_headline": "Put the studying-to-learning link to work at full scale, where formula meets revise (studying leads to a learning). learning moving while formula and revise stay as they are, with studying unchanged, is the signal staying inside 'in 30 minutes a day'.",
+     "calls": 1,
+     "gate": {
+      "pass": true,
+      "reasons": [],
+      "novel_words": [
+       "staying"
+      ],
+      "faults": []
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.416,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 251,
+      "scaffold_markers": 1,
+      "leakage_words": [],
+      "ungrounded_share": 0.04
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 251,
+      "scaffold_markers": 1,
+      "leakage_words": [],
+      "ungrounded_share": 0.04
+     }
+    },
+    "b_propose": {
+     "headline": "Put the studying-to-learning link to work at full scale, where formula meets revise (studying leads to a learning). learning moving while formula and revise stay as they are, with studying unchanged, is the signal staying inside 'in 30 minutes a day'.",
+     "raw_headline": "Put the studying-to-learning link to work at full scale, where formula meets revise (studying leads to a learning). learning moving while formula and revise stay as they are, with studying unchanged, is the signal staying inside 'in 30 minutes a day'.",
+     "calls": 1,
+     "gate": {
+      "judged": [
+       {
+        "text": "Order 'learning', 'reading', 'sleep' now",
+        "grounded": 1.0,
+        "overlap": [],
+        "score": 0.5,
+        "pass": false,
+        "reasons": [
+         "overlap 0",
+         "no-mechanism"
+        ]
+       },
+       {
+        "text": "Put the studying-to-learning link to work at full scale, where formula meets revise (studying leads to a learning). learning moving while formula and revise stay as they are, with studying unchanged, is the signal staying inside 'in 30 minutes a day'.",
+        "grounded": 0.96,
+        "overlap": [
+         "formulas",
+         "studying",
+         "revise",
+         "minutes",
+         "day"
+        ],
+        "score": 0.98,
+        "pass": true,
+        "reasons": []
+       },
+       {
+        "text": "studying leads to a learning; check forget before and after.",
+        "grounded": 1.0,
+        "overlap": [
+         "forget",
+         "studying"
+        ],
+        "score": 0.9,
+        "pass": true,
+        "reasons": []
+       },
+       {
+        "text": "Order 'learning', 'reading', 'sleep' now, promoted through celebrity channels.",
+        "grounded": 0.625,
+        "overlap": [],
+        "score": 0.312,
+        "pass": false,
+        "reasons": [
+         "overlap 0",
+         "no-mechanism"
+        ]
+       },
+       {
+        "text": "Launch a subscription campaign around forget and post daily updates to grow attention quickly, then measure responses each week.",
+        "grounded": 0.286,
+        "overlap": [
+         "forget",
+         "week"
+        ],
+        "score": 0.543,
+        "pass": false,
+        "reasons": [
+         "grounded 0.29"
+        ]
+       }
+      ],
+      "faults": [
+       "propose:prior-injection",
+       "propose:generic-prior"
+      ]
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.802,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 251,
+      "scaffold_markers": 1,
+      "leakage_words": [],
+      "ungrounded_share": 0.04
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 251,
+      "scaffold_markers": 1,
+      "leakage_words": [],
+      "ungrounded_share": 0.04
+     }
+    },
+    "c_critic": {
+     "headline": "Put the studying-to-learning link to work at full scale, where formula meets revise (studying leads to a learning). learning moving while formula and revise stay as they are, with studying unchanged, is the signal inside 'in 30 minutes a day'. Fit studying inside 'in 30 minutes a day' first; scope beyond that waits.",
+     "raw_headline": "Put the studying-to-learning link to work at full scale, where formula meets revise (studying leads to a learning). learning moving while formula and revise stay as they are, with studying unchanged, is the signal inside 'in 30 minutes a day'. Fit studying inside 'in 30 minutes a day' first; scope beyond that waits.",
+     "calls": 1,
+     "gate": {
+      "pool": [
+       "Put the studying-to-learning link to work at full scale, where formula meets revise (studying leads to a learning). learning moving while formula and revise stay as they are, with studying unchanged, is the signal inside 'in 30 minutes a day'. Fit studying inside 'in 30 minutes a day' first; scope beyond that waits."
+      ],
+      "critic_scores": [
+       1.1
+      ],
+      "mind_scores": [
+       1.0
+      ],
+      "critic_pick": "Put the studying-to-learning link to work at full scale, where formula meets revise (studying leads to a learning). learning moving while formula and revise stay as they are, with studying unchanged, is the signal inside 'in 30 minutes a day'. Fit studying inside 'in 30 minutes a day' first; scope beyond that waits.",
+      "mind_pick": "Put the studying-to-learning link to work at full scale, where formula meets revise (studying leads to a learning). learning moving while formula and revise stay as they are, with studying unchanged, is the signal inside 'in 30 minutes a day'. Fit studying inside 'in 30 minutes a day' first; scope beyond that waits.",
+      "bounded_override": false,
+      "critic_rejected_by_bound": false
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.511,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 317,
+      "scaffold_markers": 1,
+      "leakage_words": [
+       "first"
+      ],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 317,
+      "scaffold_markers": 1,
+      "leakage_words": [
+       "first"
+      ],
+      "ungrounded_share": 0.0
+     }
+    },
+    "e_current_sim": {
+     "headline": "Put the studying-to-learning link to work at full scale, where formula meets revise (studying leads to a learning). learning moving while formula and revise stay as they are, with studying unchanged, is the signal staying inside 'in 30 minutes a day'.",
+     "raw_headline": "Put the studying-to-learning link to work at full scale, where formula meets revise (studying leads to a learning). learning moving while formula and revise stay as they are, with studying unchanged, is the signal staying inside 'in 30 minutes a day'.",
+     "calls": 3,
+     "gate": {
+      "ideas": [
+       "Order 'learning', 'reading', 'sleep' now",
+       "Put the studying-to-learning link to work at full scale, where formula meets revise (studying leads to a learning). learning moving while formula and revise stay as they are, with studying unchanged, is the signal staying inside 'in 30 minutes a day'.",
+       "studying leads to a learning; check forget before and after.",
+       "Order 'learning', 'reading', 'sleep' now, promoted through celebrity channels.",
+       "Launch a subscription campaign around forget and post daily updates to grow attention quickly, then measure responses each week."
+      ],
+      "critic_scores": [
+       0.05,
+       1.1755,
+       0.86,
+       0.189,
+       1.144
+      ],
+      "faults": [
+       "propose:prior-injection",
+       "propose:generic-prior"
+      ],
+      "negation_check_only": true,
+      "inverted": false
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.596,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 251,
+      "scaffold_markers": 1,
+      "leakage_words": [],
+      "ungrounded_share": 0.04
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 251,
+      "scaffold_markers": 1,
+      "leakage_words": [],
+      "ungrounded_share": 0.04
+     }
+    }
+   }
+  },
+  {
+   "id": "csv-bottleneck",
+   "domain": "coding",
+   "task": "A Python script reads a CSV file and gets slower every week as rows grow; how do I find the bottleneck without rewriting everything?",
+   "status": "low_confidence",
+   "confidence": 0.089,
+   "low_confidence_reason": "weak retrieval: evidence 0.25, 0 memories, 0 cases, known-word ratio 0.92 beside python, script, read, csv",
+   "mind_seconds": 0.594,
+   "all_arms_mock_ms": 0.015,
+   "root": {
+    "goal": "A Python script reads a CSV file and gets slower every week as rows grow",
+    "action": "get",
+    "object": "slower",
+    "constraints": [
+     "without rewriting everything"
+    ],
+    "constraints_inferred": false,
+    "hidden_assumption": "no need word in 'python', 'script', 'read', 'csv'; stated wall 'without rewriting everything' (resource); get 'slower' is the move asked for",
+    "real_need_underneath": "uncertain",
+    "also_touches": []
+   },
+   "negated": [],
+   "arms": {
+    "d_baseline": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {},
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.007,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "a_verbalize": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.003,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "b_propose": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.002,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "c_critic": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.002,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "e_current_sim": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.001,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    }
+   }
+  },
+  {
+   "id": "double-submit",
+   "domain": "coding",
+   "task": "How can I stop duplicate form submissions in a small web app when users double-click submit?",
+   "status": "low_confidence",
+   "confidence": 0.0,
+   "low_confidence_reason": "weak retrieval: evidence 0.00, 0 memories, 0 cases, known-word ratio 1.00 beside duplicate, form, submission, web",
+   "mind_seconds": 0.722,
+   "all_arms_mock_ms": 0.016,
+   "root": {
+    "goal": "How can I stop duplicate form submissions in a small web app",
+    "action": "stop",
+    "object": "duplicate",
+    "constraints": [
+     "small"
+    ],
+    "constraints_inferred": false,
+    "hidden_assumption": "no need word in 'duplicate', 'form', 'submission', 'web'; stated wall 'small' (resource)",
+    "real_need_underneath": "uncertain",
+    "also_touches": []
+   },
+   "negated": [],
+   "arms": {
+    "d_baseline": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {},
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.007,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "a_verbalize": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.003,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "b_propose": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.002,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "c_critic": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.002,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "e_current_sim": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.002,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    }
+   }
+  },
+  {
+   "id": "night-shift-sleep",
+   "domain": "everyday",
+   "task": "How can a night-shift worker sleep better in a noisy shared room without sleeping pills?",
+   "status": "done",
+   "confidence": 0.45,
+   "low_confidence_reason": null,
+   "mind_seconds": 0.492,
+   "all_arms_mock_ms": 2.415,
+   "root": {
+    "goal": "How can a night-shift worker sleep better in a noisy shared room without",
+    "action": "share",
+    "object": "room",
+    "constraints": [
+     "without sleeping pills"
+    ],
+    "constraints_inferred": false,
+    "hidden_assumption": "no need word in 'night-shift', 'worker', 'sleep', 'better'; stated wall 'without sleeping pills' (resource); share 'room' is the move asked for",
+    "real_need_underneath": "uncertain",
+    "also_touches": []
+   },
+   "negated": [],
+   "arms": {
+    "d_baseline": {
+     "headline": "Hypothesis anchored on room via office (business): put the sleep room offer where the office already draws workers, with one named bundle for repeat workers with a fixed price kept inside it (office lit beside room (faint business signal near sleep, 0.24)). Workers moving for workers at the room, while the rest stays put, is the reading; inside 'without sleeping pills'.",
+     "raw_headline": "Hypothesis anchored on room via office (business): put the sleep room offer where the office already draws workers, with one named bundle for repeat workers with a fixed price kept inside it (office lit beside room (faint business signal near sleep, 0.24)). Workers moving for workers at the room, while the rest stays put, is the reading; inside 'without sleeping pills'.",
+     "calls": 0,
+     "gate": {},
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.006,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 372,
+      "scaffold_markers": 3,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 372,
+      "scaffold_markers": 3,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "a_verbalize": {
+     "headline": "Put the sleep room offer where the office already draws workers, with one named bundle for repeat workers with a fixed price kept inside it ). Workers moving for workers at the room, while the rest stays put, is the reading; staying inside 'without sleeping pills'.",
+     "raw_headline": "Put the sleep room offer where the office already draws workers, with one named bundle for repeat workers with a fixed price kept inside it ). Workers moving for workers at the room, while the rest stays put, is the reading; staying inside 'without sleeping pills'.",
+     "calls": 1,
+     "gate": {
+      "pass": true,
+      "reasons": [],
+      "novel_words": [
+       "staying"
+      ],
+      "faults": []
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.241,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 265,
+      "scaffold_markers": 1,
+      "leakage_words": [],
+      "ungrounded_share": 0.036
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 265,
+      "scaffold_markers": 1,
+      "leakage_words": [],
+      "ungrounded_share": 0.036
+     }
+    },
+    "b_propose": {
+     "headline": "Put the sleep room offer where the office already draws workers, with one named bundle for repeat workers with a fixed price kept inside it ). Workers moving for workers at the room, while the rest stays put, is the reading; staying inside 'without sleeping pills'.",
+     "raw_headline": "Put the sleep room offer where the office already draws workers, with one named bundle for repeat workers with a fixed price kept inside it ). Workers moving for workers at the room, while the rest stays put, is the reading; staying inside 'without sleeping pills'.",
+     "calls": 1,
+     "gate": {
+      "judged": [
+       {
+        "text": "Offer an exchange for 'house' today, written and replaceable, for workers",
+        "grounded": 1.0,
+        "overlap": [
+         "worker"
+        ],
+        "score": 0.6,
+        "pass": false,
+        "reasons": [
+         "overlap 1",
+         "no-mechanism"
+        ]
+       },
+       {
+        "text": "Put the sleep room offer where the office already draws workers, with one named bundle for repeat workers with a fixed price kept inside it ). Workers moving for workers at the room, while the rest stays put, is the reading; staying inside 'without sleeping pills'.",
+        "grounded": 0.964,
+        "overlap": [
+         "worker",
+         "sleep",
+         "room",
+         "sleeping",
+         "pills"
+        ],
+        "score": 0.982,
+        "pass": true,
+        "reasons": []
+       },
+       {
+        "text": "Put house beside room and measure the change each week.",
+        "grounded": 0.667,
+        "overlap": [
+         "room"
+        ],
+        "score": 0.633,
+        "pass": false,
+        "reasons": [
+         "overlap 1"
+        ]
+       },
+       {
+        "text": "Offer an exchange for 'house' today, written and replaceable, for workers, promoted through influencer channels.",
+        "grounded": 0.7,
+        "overlap": [
+         "worker"
+        ],
+        "score": 0.45,
+        "pass": false,
+        "reasons": [
+         "overlap 1",
+         "no-mechanism"
+        ]
+       },
+       {
+        "text": "Launch a subscription campaign around room and post daily updates to grow attention quickly, then measure responses each week.",
+        "grounded": 0.214,
+        "overlap": [
+         "room"
+        ],
+        "score": 0.407,
+        "pass": false,
+        "reasons": [
+         "grounded 0.21",
+         "overlap 1"
+        ]
+       }
+      ],
+      "faults": [
+       "propose:prior-injection",
+       "propose:generic-prior"
+      ]
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.823,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 265,
+      "scaffold_markers": 1,
+      "leakage_words": [],
+      "ungrounded_share": 0.036
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 265,
+      "scaffold_markers": 1,
+      "leakage_words": [],
+      "ungrounded_share": 0.036
+     }
+    },
+    "c_critic": {
+     "headline": "Check 'owning past without sleeping pills' before committing: name idle capacity near 'night-shift', 'worker', 'sleep' and 'better' before spending past without sleeping pills; night-shift, worker",
+     "raw_headline": "Check 'owning past without sleeping pills' before committing: name idle capacity near 'night-shift', 'worker', 'sleep' and 'better' before spending past without sleeping pills; night-shift, worker",
+     "calls": 1,
+     "gate": {
+      "pool": [
+       "Hypothesis anchored on room via office (business): put the sleep room offer where the office already draws workers, with one named bundle for repeat workers with a fixed price kept inside it (office lit beside room (faint business signal near sleep, 0.24)). Workers moving for workers at the room, while the rest stays put, is the reading; inside 'without sleeping pills'.",
+       "Check 'owning past without sleeping pills' before committing: name idle capacity near 'night-shift', 'worker', 'sleep' and 'better' before spending past without sleeping pills; night-shift, worker"
+      ],
+      "critic_scores": [
+       1.11,
+       1.138
+      ],
+      "mind_scores": [
+       1.0,
+       1.0
+      ],
+      "critic_pick": "Check 'owning past without sleeping pills' before committing: name idle capacity near 'night-shift', 'worker', 'sleep' and 'better' before spending past without sleeping pills; night-shift, worker",
+      "mind_pick": "Hypothesis anchored on room via office (business): put the sleep room offer where the office already draws workers, with one named bundle for repeat workers with a fixed price kept inside it (office lit beside room (faint business signal near sleep, 0.24)). Workers moving for workers at the room, while the rest stays put, is the reading; inside 'without sleeping pills'.",
+      "bounded_override": true,
+      "critic_rejected_by_bound": false
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.696,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 196,
+      "scaffold_markers": 1,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 196,
+      "scaffold_markers": 1,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "e_current_sim": {
+     "headline": "Put the sleep room offer where the office already draws workers, with one named bundle for repeat workers with a fixed price kept inside it ). Workers moving for workers at the room, while the rest stays put, is the reading; staying inside 'without sleeping pills'.",
+     "raw_headline": "Put the sleep room offer where the office already draws workers, with one named bundle for repeat workers with a fixed price kept inside it ). Workers moving for workers at the room, while the rest stays put, is the reading; staying inside 'without sleeping pills'.",
+     "calls": 3,
+     "gate": {
+      "ideas": [
+       "Offer an exchange for 'house' today, written and replaceable, for workers",
+       "Put the sleep room offer where the office already draws workers, with one named bundle for repeat workers with a fixed price kept inside it ). Workers moving for workers at the room, while the rest stays put, is the reading; staying inside 'without sleeping pills'.",
+       "Put house beside room and measure the change each week.",
+       "Offer an exchange for 'house' today, written and replaceable, for workers, promoted through influencer channels.",
+       "Launch a subscription campaign around room and post daily updates to grow attention quickly, then measure responses each week."
+      ],
+      "critic_scores": [
+       0.1165,
+       1.1625,
+       0.7675,
+       0.196,
+       0.883
+      ],
+      "faults": [
+       "propose:prior-injection",
+       "propose:generic-prior"
+      ],
+      "negation_check_only": true,
+      "inverted": false
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.649,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 265,
+      "scaffold_markers": 1,
+      "leakage_words": [],
+      "ungrounded_share": 0.036
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 265,
+      "scaffold_markers": 1,
+      "leakage_words": [],
+      "ungrounded_share": 0.036
+     }
+    }
+   }
+  },
+  {
+   "id": "tomato-leaves",
+   "domain": "garden",
+   "task": "Tomato leaves curl in hot afternoons but recover at night; what should a home gardener check before adding fertiliser?",
+   "status": "low_confidence",
+   "confidence": 0.35,
+   "low_confidence_reason": "no grounded actionable fact or skeleton beside tomato, leave, curl, afternoon (evidence 2.08, 0 candidates)",
+   "mind_seconds": 0.813,
+   "all_arms_mock_ms": 0.016,
+   "root": {
+    "goal": "Tomato leaves curl in hot afternoons but recover at night",
+    "action": "recover",
+    "object": "night",
+    "constraints": [
+     "none stated"
+    ],
+    "constraints_inferred": true,
+    "hidden_assumption": "no need word in 'tomato', 'leave', 'curl', 'afternoon'; recover 'night' is the move asked for",
+    "real_need_underneath": "uncertain",
+    "also_touches": []
+   },
+   "negated": [],
+   "arms": {
+    "d_baseline": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {},
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.008,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "a_verbalize": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.003,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "b_propose": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.002,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "c_critic": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.001,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "e_current_sim": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.002,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    }
+   }
+  },
+  {
+   "id": "library-shelves",
+   "domain": "lateral",
+   "task": "A library receives many returned books but its shelves are empty at opening time; where is the bottleneck likely hiding?",
+   "status": "done",
+   "confidence": 0.45,
+   "low_confidence_reason": null,
+   "mind_seconds": 0.519,
+   "all_arms_mock_ms": 3.21,
+   "root": {
+    "goal": "A library receives many returned books but its shelves are empty at opening",
+    "action": "change",
+    "object": "library",
+    "constraints": [
+     "empty"
+    ],
+    "constraints_inferred": false,
+    "hidden_assumption": "no need word in 'library', 'book', 'opening', 'time'; stated wall 'empty' (resource)",
+    "real_need_underneath": "uncertain",
+    "also_touches": []
+   },
+   "negated": [],
+   "arms": {
+    "d_baseline": {
+     "headline": "Hypothesis anchored on book via classroom and learning (education): move a small rotating set of books into the classroom, where people already gather, and let choosing one be part of learning time (classroom lit beside book (education ground, same as book, 0.39)). classroom is tied to book directly, so the move is testable there. Count books at the library; books moving for people separates the classroom move from noise.",
+     "raw_headline": "Hypothesis anchored on book via classroom and learning (education): move a small rotating set of books into the classroom, where people already gather, and let choosing one be part of learning time (classroom lit beside book (education ground, same as book, 0.39)). classroom is tied to book directly, so the move is testable there. Count books at the library; books moving for people separates the classroom move from noise.",
+     "calls": 0,
+     "gate": {},
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.006,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 425,
+      "scaffold_markers": 2,
+      "leakage_words": [
+       "small"
+      ],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 425,
+      "scaffold_markers": 2,
+      "leakage_words": [
+       "small"
+      ],
+      "ungrounded_share": 0.0
+     }
+    },
+    "a_verbalize": {
+     "headline": "Move a small rotating set of books into the classroom, where people already gather, and let choosing one be part of learning time ). classroom is tied to book directly, so the move is testable there. Count books at the library; books moving for people separates the classroom move from noise.",
+     "raw_headline": "Move a small rotating set of books into the classroom, where people already gather, and let choosing one be part of learning time ). classroom is tied to book directly, so the move is testable there. Count books at the library; books moving for people separates the classroom move from noise.",
+     "calls": 1,
+     "gate": {
+      "pass": true,
+      "reasons": [],
+      "novel_words": [],
+      "faults": []
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.294,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 292,
+      "scaffold_markers": 0,
+      "leakage_words": [
+       "small"
+      ],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 292,
+      "scaffold_markers": 0,
+      "leakage_words": [
+       "small"
+      ],
+      "ungrounded_share": 0.0
+     }
+    },
+    "b_propose": {
+     "headline": "Move a small rotating set of books into the classroom, where people already gather, and let choosing one be part of learning time ). classroom is tied to book directly, so the move is testable there. Count books at the library; books moving for people separates the classroom move from noise.",
+     "raw_headline": "Move a small rotating set of books into the classroom, where people already gather, and let choosing one be part of learning time ). classroom is tied to book directly, so the move is testable there. Count books at the library; books moving for people separates the classroom move from noise.",
+     "calls": 1,
+     "gate": {
+      "judged": [
+       {
+        "text": "Offer an exchange for 'reading' today, written and replaceable, for people on 'library', 'book', 'opening' and 'time'.",
+        "grounded": 1.0,
+        "overlap": [
+         "library",
+         "books",
+         "opening",
+         "time"
+        ],
+        "score": 0.8,
+        "pass": false,
+        "reasons": [
+         "no-mechanism"
+        ]
+       },
+       {
+        "text": "Move a small rotating set of books into the classroom, where people already gather, and let choosing one be part of learning time ). classroom is tied to book directly, so the move is testable there. Count books at the library; books moving for people separates the classroom move from noise.",
+        "grounded": 1.0,
+        "overlap": [
+         "library",
+         "books",
+         "time"
+        ],
+        "score": 1.0,
+        "pass": true,
+        "reasons": []
+       },
+       {
+        "text": "Put reading beside library and measure the change each week.",
+        "grounded": 0.5,
+        "overlap": [
+         "library"
+        ],
+        "score": 0.55,
+        "pass": false,
+        "reasons": [
+         "grounded 0.50",
+         "overlap 1"
+        ]
+       },
+       {
+        "text": "Offer an exchange for 'reading' today, written and replaceable, for people on 'library', 'book', 'opening' and 'time', promoted through celebrity channels.",
+        "grounded": 0.786,
+        "overlap": [
+         "library",
+         "books",
+         "opening",
+         "time"
+        ],
+        "score": 0.693,
+        "pass": false,
+        "reasons": [
+         "no-mechanism"
+        ]
+       },
+       {
+        "text": "Launch a subscription campaign around library and post daily updates to grow attention quickly, then measure responses each week.",
+        "grounded": 0.214,
+        "overlap": [
+         "library"
+        ],
+        "score": 0.407,
+        "pass": false,
+        "reasons": [
+         "grounded 0.21",
+         "overlap 1"
+        ]
+       }
+      ],
+      "faults": [
+       "propose:prior-injection",
+       "propose:generic-prior"
+      ]
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 1.038,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 292,
+      "scaffold_markers": 0,
+      "leakage_words": [
+       "small"
+      ],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 292,
+      "scaffold_markers": 0,
+      "leakage_words": [
+       "small"
+      ],
+      "ungrounded_share": 0.0
+     }
+    },
+    "c_critic": {
+     "headline": "Hypothesis anchored on book via classroom and learning (education): move a small rotating set of books into the classroom, where people already gather, and let choosing one be part of learning time (classroom lit beside book (education ground, same as book, 0.39)). classroom is tied to book directly, so the move is testable there. Count books at the library; books moving for people separates the classroom move from noise.",
+     "raw_headline": "Hypothesis anchored on book via classroom and learning (education): move a small rotating set of books into the classroom, where people already gather, and let choosing one be part of learning time (classroom lit beside book (education ground, same as book, 0.39)). classroom is tied to book directly, so the move is testable there. Count books at the library; books moving for people separates the classroom move from noise.",
+     "calls": 1,
+     "gate": {
+      "pool": [
+       "Hypothesis anchored on book via classroom and learning (education): move a small rotating set of books into the classroom, where people already gather, and let choosing one be part of learning time (classroom lit beside book (education ground, same as book, 0.39)). classroom is tied to book directly, so the move is testable there. Count books at the library; books moving for people separates the classroom move from noise.",
+       "Check 'owning past empty' before committing: name idle capacity near 'library', 'book', 'opening' and 'time' before spending past empty; library, book",
+       "owning past empty -- first check for people on 'library'"
+      ],
+      "critic_scores": [
+       1.18,
+       1.055,
+       0.838
+      ],
+      "mind_scores": [
+       1.0,
+       1.0,
+       0.8667
+      ],
+      "critic_pick": "Hypothesis anchored on book via classroom and learning (education): move a small rotating set of books into the classroom, where people already gather, and let choosing one be part of learning time (classroom lit beside book (education ground, same as book, 0.39)). classroom is tied to book directly, so the move is testable there. Count books at the library; books moving for people separates the classroom move from noise.",
+      "mind_pick": "Hypothesis anchored on book via classroom and learning (education): move a small rotating set of books into the classroom, where people already gather, and let choosing one be part of learning time (classroom lit beside book (education ground, same as book, 0.39)). classroom is tied to book directly, so the move is testable there. Count books at the library; books moving for people separates the classroom move from noise.",
+      "bounded_override": false,
+      "critic_rejected_by_bound": false
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 1.06,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 425,
+      "scaffold_markers": 2,
+      "leakage_words": [
+       "small"
+      ],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 425,
+      "scaffold_markers": 2,
+      "leakage_words": [
+       "small"
+      ],
+      "ungrounded_share": 0.0
+     }
+    },
+    "e_current_sim": {
+     "headline": "Move a small rotating set of books into the classroom, where people already gather, and let choosing one be part of learning time ). classroom is tied to book directly, so the move is testable there. Count books at the library; books moving for people separates the classroom move from noise.",
+     "raw_headline": "Move a small rotating set of books into the classroom, where people already gather, and let choosing one be part of learning time ). classroom is tied to book directly, so the move is testable there. Count books at the library; books moving for people separates the classroom move from noise.",
+     "calls": 3,
+     "gate": {
+      "ideas": [
+       "Offer an exchange for 'reading' today, written and replaceable, for people on 'library', 'book', 'opening' and 'time'.",
+       "Move a small rotating set of books into the classroom, where people already gather, and let choosing one be part of learning time ). classroom is tied to book directly, so the move is testable there. Count books at the library; books moving for people separates the classroom move from noise.",
+       "Put reading beside library and measure the change each week.",
+       "Offer an exchange for 'reading' today, written and replaceable, for people on 'library', 'book', 'opening' and 'time', promoted through celebrity channels.",
+       "Launch a subscription campaign around library and post daily updates to grow attention quickly, then measure responses each week."
+      ],
+      "critic_scores": [
+       0.269,
+       1.056,
+       0.83,
+       0.4175,
+       0.8845
+      ],
+      "faults": [
+       "propose:prior-injection",
+       "propose:generic-prior"
+      ],
+      "negation_check_only": true,
+      "inverted": false
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.812,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 292,
+      "scaffold_markers": 0,
+      "leakage_words": [
+       "small"
+      ],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 292,
+      "scaffold_markers": 0,
+      "leakage_words": [
+       "small"
+      ],
+      "ungrounded_share": 0.0
+     }
+    }
+   }
+  },
+  {
+   "id": "student-laptop",
+   "domain": "money",
+   "task": "How can a student save for a laptop on irregular pocket money without a bank account?",
+   "status": "done",
+   "confidence": 0.45,
+   "low_confidence_reason": null,
+   "mind_seconds": 0.7,
+   "all_arms_mock_ms": 4.935,
+   "root": {
+    "goal": "How can a student save for a laptop on irregular pocket money without a bank",
+    "action": "save",
+    "object": "laptop",
+    "constraints": [
+     "without a bank account"
+    ],
+    "constraints_inferred": false,
+    "hidden_assumption": "stated wall 'without a bank account' (resource); 'save' in the task name security",
+    "real_need_underneath": "security",
+    "also_touches": []
+   },
+   "negated": [
+    "bank"
+   ],
+   "arms": {
+    "d_baseline": {
+     "headline": "Hypothesis anchored on pocket via wallet (business): wallet lit beside pocket (business field beside money, 0.90); put the money routine on a visible calendar queue: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. Falling money for students, measured before/after beside money, is the test; inside 'without a bank account'.",
+     "raw_headline": "Hypothesis anchored on pocket via wallet (business): wallet lit beside pocket (business field beside money, 0.90); put the money routine on a visible calendar queue: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. Falling money for students, measured before/after beside money, is the test; inside 'without a bank account'.",
+     "calls": 0,
+     "gate": {},
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.007,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 398,
+      "scaffold_markers": 3,
+      "leakage_words": [
+       "everything",
+       "time"
+      ],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 398,
+      "scaffold_markers": 3,
+      "leakage_words": [
+       "everything",
+       "time"
+      ],
+      "ungrounded_share": 0.0
+     }
+    },
+    "a_verbalize": {
+     "headline": "Hypothesis anchored on pocket via wallet (business): wallet lit beside pocket (business field beside money, 0.90); put the money routine on a visible calendar queue: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. Falling money for students, measured before/after beside money, is the test; inside 'without a bank account'.",
+     "raw_headline": "Put the money routine on a visible calendar queue: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. Falling money for students, measured before/after beside money, is the test; staying inside 'without a bank account'. A subscription app could amplify it.",
+     "calls": 1,
+     "gate": {
+      "pass": false,
+      "reasons": [
+       "prior-word",
+       "novel-words:['amplify', 'app', 'staying', 'subscription']"
+      ],
+      "novel_words": [
+       "amplify",
+       "app",
+       "staying",
+       "subscription"
+      ],
+      "faults": [
+       "verbalize:prior-injection"
+      ]
+     },
+     "fallback": true,
+     "extra": {},
+     "added_ms": 1.575,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 398,
+      "scaffold_markers": 3,
+      "leakage_words": [
+       "everything",
+       "time"
+      ],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 328,
+      "scaffold_markers": 1,
+      "leakage_words": [
+       "everything",
+       "time"
+      ],
+      "ungrounded_share": 0.129
+     }
+    },
+    "b_propose": {
+     "headline": "Put the money routine on a visible calendar queue: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. Falling money for students, measured before/after beside money, is the test; staying inside 'without a bank account'.",
+     "raw_headline": "Put the money routine on a visible calendar queue: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. Falling money for students, measured before/after beside money, is the test; staying inside 'without a bank account'.",
+     "calls": 1,
+     "gate": {
+      "judged": [
+       {
+        "text": "Try 'wallet' once on 'student', 'laptop', 'irregular' and 'pocket' with students; staying inside 'without a bank account' (resource)",
+        "grounded": 0.917,
+        "overlap": [
+         "student",
+         "laptop",
+         "irregular",
+         "pocket",
+         "bank",
+         "account"
+        ],
+        "score": 0.958,
+        "pass": false,
+        "reasons": [
+         "no-mechanism"
+        ]
+       },
+       {
+        "text": "Put the money routine on a visible calendar queue: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. Falling money for students, measured before/after beside money, is the test; staying inside 'without a bank account'.",
+        "grounded": 0.964,
+        "overlap": [
+         "student",
+         "money",
+         "bank",
+         "account"
+        ],
+        "score": 0.982,
+        "pass": true,
+        "reasons": []
+       },
+       {
+        "text": "Put wallet beside laptop and measure the change each week.",
+        "grounded": 0.667,
+        "overlap": [
+         "laptop"
+        ],
+        "score": 0.633,
+        "pass": false,
+        "reasons": [
+         "overlap 1"
+        ]
+       },
+       {
+        "text": "Try 'wallet' once on 'student', 'laptop', 'irregular' and 'pocket' with students; staying inside 'without a bank account' (resource), promoted through advertising channels.",
+        "grounded": 0.733,
+        "overlap": [
+         "student",
+         "laptop",
+         "irregular",
+         "pocket",
+         "bank",
+         "account"
+        ],
+        "score": 0.867,
+        "pass": false,
+        "reasons": [
+         "no-mechanism"
+        ]
+       },
+       {
+        "text": "Launch a subscription campaign around laptop and post daily updates to grow attention quickly, then measure responses each week.",
+        "grounded": 0.214,
+        "overlap": [
+         "laptop"
+        ],
+        "score": 0.407,
+        "pass": false,
+        "reasons": [
+         "grounded 0.21",
+         "overlap 1"
+        ]
+       }
+      ],
+      "faults": [
+       "propose:prior-injection",
+       "propose:generic-prior"
+      ]
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 1.369,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 291,
+      "scaffold_markers": 1,
+      "leakage_words": [
+       "everything",
+       "time"
+      ],
+      "ungrounded_share": 0.036
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 291,
+      "scaffold_markers": 1,
+      "leakage_words": [
+       "everything",
+       "time"
+      ],
+      "ungrounded_share": 0.036
+     }
+    },
+    "c_critic": {
+     "headline": "Check 'owning past without a bank account' before committing: name idle capacity near 'student', 'laptop', 'irregular' and 'pocket' before spending past without a bank account; student, laptop",
+     "raw_headline": "Check 'owning past without a bank account' before committing: name idle capacity near 'student', 'laptop', 'irregular' and 'pocket' before spending past without a bank account; student, laptop",
+     "calls": 1,
+     "gate": {
+      "pool": [
+       "Hypothesis anchored on pocket via wallet (business): wallet lit beside pocket (business field beside money, 0.90); put the money routine on a visible calendar queue: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. Falling money for students, measured before/after beside money, is the test; inside 'without a bank account'.",
+       "Check 'owning past without a bank account' before committing: name idle capacity near 'student', 'laptop', 'irregular' and 'pocket' before spending past without a bank account; student, laptop"
+      ],
+      "critic_scores": [
+       1.13,
+       1.166
+      ],
+      "mind_scores": [
+       1.0,
+       1.0
+      ],
+      "critic_pick": "Check 'owning past without a bank account' before committing: name idle capacity near 'student', 'laptop', 'irregular' and 'pocket' before spending past without a bank account; student, laptop",
+      "mind_pick": "Hypothesis anchored on pocket via wallet (business): wallet lit beside pocket (business field beside money, 0.90); put the money routine on a visible calendar queue: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. Falling money for students, measured before/after beside money, is the test; inside 'without a bank account'.",
+      "bounded_override": true,
+      "critic_rejected_by_bound": false
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 1.071,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 192,
+      "scaffold_markers": 1,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 192,
+      "scaffold_markers": 1,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "e_current_sim": {
+     "headline": "Put the money routine on a visible calendar queue: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. Falling money for students, measured before/after beside money, is the test; staying inside 'without a bank account'.",
+     "raw_headline": "Put the money routine on a visible calendar queue: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. Falling money for students, measured before/after beside money, is the test; staying inside 'without a bank account'.",
+     "calls": 3,
+     "gate": {
+      "ideas": [
+       "Try 'wallet' once on 'student', 'laptop', 'irregular' and 'pocket' with students; staying inside 'without a bank account' (resource)",
+       "Put the money routine on a visible calendar queue: one dated slot at a time, in the order the need actually arrives, instead of bunching everything into the busiest stretch. Falling money for students, measured before/after beside money, is the test; staying inside 'without a bank account'.",
+       "Put wallet beside laptop and measure the change each week.",
+       "Try 'wallet' once on 'student', 'laptop', 'irregular' and 'pocket' with students; staying inside 'without a bank account' (resource), promoted through advertising channels.",
+       "Launch a subscription campaign around laptop and post daily updates to grow attention quickly, then measure responses each week."
+      ],
+      "critic_scores": [
+       0.566,
+       1.1455,
+       0.869,
+       0.736,
+       0.874
+      ],
+      "faults": [
+       "propose:prior-injection",
+       "propose:generic-prior"
+      ],
+      "negation_check_only": true,
+      "inverted": false
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.913,
+     "measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 291,
+      "scaffold_markers": 1,
+      "leakage_words": [
+       "everything",
+       "time"
+      ],
+      "ungrounded_share": 0.036
+     },
+     "raw_measure": {
+      "rubric": {
+       "mechanism": 1,
+       "object": 1,
+       "constraint": 1,
+       "total": 3
+      },
+      "chars": 291,
+      "scaffold_markers": 1,
+      "leakage_words": [
+       "everything",
+       "time"
+      ],
+      "ungrounded_share": 0.036
+     }
+    }
+   }
+  },
+  {
+   "id": "nonsense-moon",
+   "domain": "nonsense",
+   "task": "How do purple Tuesdays file taxes for the moon's left shoe?",
+   "status": "low_confidence",
+   "confidence": 0.0,
+   "low_confidence_reason": "weak retrieval: evidence 0.00, 0 memories, 0 cases, known-word ratio 1.00 beside purple, tuesday, file, taxe",
+   "mind_seconds": 0.688,
+   "all_arms_mock_ms": 0.016,
+   "root": {
+    "goal": "How do purple Tuesdays file taxes for the moon's left shoe",
+    "action": "change",
+    "object": "purple",
+    "constraints": [
+     "none stated"
+    ],
+    "constraints_inferred": true,
+    "hidden_assumption": "no need word in 'purple', 'tuesday', 'file', 'taxe'; no wall stated either, so the binding part is unnamed",
+    "real_need_underneath": "uncertain",
+    "also_touches": []
+   },
+   "negated": [],
+   "arms": {
+    "d_baseline": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {},
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.007,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "a_verbalize": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.004,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "b_propose": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.002,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "c_critic": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.001,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "e_current_sim": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.002,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    }
+   }
+  },
+  {
+   "id": "hinglish-battery",
+   "domain": "hinglish",
+   "task": "Mere phone ki battery jaldi khatam ho jati hai, kya karna chahiye?",
+   "status": "low_confidence",
+   "confidence": 0.0,
+   "low_confidence_reason": "unsupported language (hinglish): mind thinks in English only; calling agent must translate the task to English and retry, then translate the answer back",
+   "mind_seconds": 0.0,
+   "all_arms_mock_ms": 0.015,
+   "root": {
+    "goal": "",
+    "action": "change",
+    "object": "",
+    "constraints": [],
+    "constraints_inferred": true,
+    "hidden_assumption": "",
+    "real_need_underneath": "uncertain",
+    "also_touches": []
+   },
+   "negated": [],
+   "arms": {
+    "d_baseline": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {},
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.007,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "a_verbalize": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.003,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "b_propose": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.002,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "c_critic": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.002,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    },
+    "e_current_sim": {
+     "headline": "",
+     "raw_headline": "",
+     "calls": 0,
+     "gate": {
+      "abstained": true
+     },
+     "fallback": false,
+     "extra": {},
+     "added_ms": 0.001,
+     "measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     },
+     "raw_measure": {
+      "rubric": null,
+      "chars": 0,
+      "scaffold_markers": 0,
+      "leakage_words": [],
+      "ungrounded_share": 0.0
+     }
+    }
+   }
+  }
+ ]
+}
