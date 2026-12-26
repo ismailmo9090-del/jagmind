@@ -466,6 +466,16 @@ def _garbled_candidate(text, task):
             r"\s+(?:cannot|can't|cant|never|not|without)\b",
             low):
         return "modal-object-splice"
+    # the same splice with the modal as subject: "Cannot
+    # leads to a bakery; with cannot and bakery both in the
+    # ask..." headlined live after the object form was gated
+    if _re_gc.search(
+            r"(?:^|[.;]\s*)(?:cannot|can't|cant|never|"
+            r"without)\s+(?:leads|is|feeds|causes|makes|"
+            r"blocks|helps|carries)\b", low) or \
+            _re_gc.search(
+                r"\bwith (?:cannot|can't|never) and\b", low):
+        return "modal-subject-splice"
     # Internal narration is provenance, not a mechanism:
     # activation wording ("evening lit beside time"),
     # field glue, a raw strength weight, and the wall-kind
