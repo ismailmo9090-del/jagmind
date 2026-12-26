@@ -6954,6 +6954,86 @@ print("headline goal/wall/garble OK",
       _r_q_hl["new_idea"][:70], "|",
       _r_l_hl["new_idea"][:70])
 
+# --- scaffold salad cannot headline as done (live
+# 2026-12-26): tuition/pharmacy/hostel-mess tasks returned
+# done at 0.4-0.5 on internal narration and slot-filled
+# arrows ("evening lit beside time (glue life holding
+# time in place, 1.00)", "work the cooks-to-hostel link
+# at full scale", "put 'books' to work for 'reading' --
+# ... inside 'daily' (resource)") while grounded tasks
+# abstained, and a meta episode ("Fourth JagMind
+# attempt") rode in as a candidate because the task's
+# ordinary word "system" disabled the internal-episode
+# filter. Scaffolding is provenance, not a mechanism;
+# the same-subject exemption and failure-cause purge
+# keep meta material out of world tasks, and a concrete
+# move still passes clean.
+_task_tuition_sc = (
+    "A tuition teacher with 40 students spends an hour "
+    "daily marking attendance and chasing fees on paper "
+    "registers. Suggest a simple system that saves time "
+    "and reduces fee delays.")
+_task_mess_sc = (
+    "A hostel mess wastes food because cooks guess how "
+    "many students will eat each meal. Suggest a "
+    "low-cost way to predict daily headcount accurately.")
+_task_pharm_sc = (
+    "A small pharmacy loses repeat customers because "
+    "chronic patients forget monthly medicine refills "
+    "and buy elsewhere. Suggest a low-cost way to bring "
+    "them back on time without an app.")
+for _task_sc, _salad_sc in (
+        (_task_tuition_sc,
+         "Against fee delays, on read evidence: put "
+         "'books' to work for 'reading' -- tuition, "
+         "teacher, student put to work for students: "
+         "inside 'daily' (resource). At 40 students, for "
+         "students, is the scale it has to hold."),
+        (_task_mess_sc,
+         "Students judge it by what changes for them: "
+         "work the cooks-to-hostel link at full scale "
+         "with students, where mess meets waste; cooks "
+         "lead to a hostel."),
+        (_task_pharm_sc,
+         "Hypothesis anchored on time via evening "
+         "(life): evening lit beside time (glue life "
+         "holding time in place, 1.00); host one fixed "
+         "hour at the pharmacy where customers can bring "
+         "their medicine questions.")):
+    assert _garble_hl(_salad_sc, _task_sc), _salad_sc
+    assert not _clean_hl(_salad_sc, _task_sc), _salad_sc
+    _ok_sc, _miss_sc = _gate_live_hl(_task_sc, _salad_sc)
+    assert not _ok_sc and _miss_sc, (_salad_sc, _miss_sc)
+assert not _clean_hl(
+    "the failed pattern blocks students: Fourth "
+    "JagMind attempt", _task_tuition_sc)
+assert _dm_hl.is_internal_episode(
+    "Fourth JagMind attempt at the task failed", "",
+    ["tuition", "system", "students"])
+assert not _dm_hl.is_internal_episode(
+    "Fourth JagMind attempt at the task failed", "",
+    ["jagmind", "attempt"])
+# one ordinary word in both meta sets is not self-report
+assert not _dm_hl.is_internal_episode(
+    "children handle examples without the prompt", "",
+    ["teacher", "children", "fractions"])
+_causes_sc = _dm_hl._failure_causes(
+    ["tuition", "teacher", "student"],
+    {"object": "tuition", "constraints": [],
+     "constraints_inferred": True},
+    [], {}, [{"thought": "Fourth JagMind attempt"}],
+    "students", "", "competence")
+assert all("jagmind" not in str(_c_sc).lower()
+           for _c_sc in _causes_sc), _causes_sc
+# a concrete move naming its channel and check is not
+# scaffolding and stays clean
+assert _clean_hl(
+    "Host one fixed hour at the pharmacy where "
+    "customers bring their medicine questions, and "
+    "count refill returns week to week.",
+    _task_pharm_sc)
+print("scaffold salad gate OK")
+
 # --- negated gerund + to-infinitive complement (live
 # 2026-12-26): "without training customers to wait for
 # markdowns" truncated the wall at "to", read "markdown"

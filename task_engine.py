@@ -457,6 +457,61 @@ def _garbled_candidate(text, task):
         return "constraint-splice"
     if "idle capacity" in low:
         return "meta-failure-narration"
+    # Internal narration is provenance, not a mechanism:
+    # activation wording ("evening lit beside time"),
+    # field glue, a raw strength weight, and the wall-kind
+    # tag all headlined live as
+    # done ideas (pharmacy/tuition, 2026-12-26) while the
+    # actual move sat after them or nowhere. A headline
+    # carrying its own scaffolding has not stated a move
+    # an agent can pick, however many anchors it recites.
+    if _re_gc.search(r"\blit beside\b", low):
+        return "activation-narration"
+    if _re_gc.search(r"\bglue [a-z]+ holding\b", low):
+        return "field-glue-narration"
+    if _re_gc.search(r"\(\s*[^)]*,\s*\d+\.\d+\s*\)", low):
+        return "raw-weight"
+    if _re_gc.search(
+            r"inside '[^']+' \((?:resource|time|access|"
+            r"uncertainty|difficulty)\)", low):
+        return "wall-kind-tag"
+    # Slot-filled arrow moves: running/working a stated
+    # link "at full scale" restates the ask's own arrow
+    # (cooks->hostel, patients->pharmacy) as if scaling
+    # it were the intervention. No lever, channel or
+    # check is named, so it cannot headline as done.
+    if _re_gc.search(
+            r"\b(?:work|run|put)\b[^.;]*\bat full scale\b",
+            low):
+        return "full-scale-slot-fill"
+    if _re_gc.search(r"\bwork the [a-z-]+-to-[a-z-]+ link\b",
+                     low):
+        return "full-scale-slot-fill"
+    # Meta episodes (the mind/agent attempting, reporting
+    # on itself) are never candidate material for a world
+    # task: "the failed pattern blocks students: Fourth
+    # JagMind attempt" rode in as a candidate. The task's
+    # own words decide whether the internal subject is
+    # actually the topic.
+    _task_toks_gc = _re_gc.findall(
+        r"[a-z]+", str(task or "").lower())
+    if deep_mind.is_internal_episode(
+            text, "", _task_toks_gc):
+        return "meta-episode"
+    # A quoted put-to-work pair whose endpoints the task
+    # never named is borrowed structure with the domain
+    # recited after it ("put 'books' to work for
+    # 'reading' -- tuition, teacher, student put to work
+    # for students"), not a mechanism for this task.
+    _task_forms_gc = set()
+    for _t in _task_toks_gc:
+        _task_forms_gc |= {_t, _t + "s", _t.rstrip("s")}
+    for _m in _re_gc.finditer(
+            r"put '([a-z][a-z-]*)' to work for "
+            r"'([a-z][a-z-]*)'", low):
+        if _m.group(1) not in _task_forms_gc and \
+                _m.group(2) not in _task_forms_gc:
+            return "foreign-put-to-work"
     if _re_gc.search(
             r"\b(?:who|that|which)\s+(?:is|are)\s+the\s+"
             r"(?:seat|ones)\b", low):
@@ -490,6 +545,19 @@ def _garbled_candidate(text, task):
     if bad:
         return "instruction-as-domain:" + bad[0]
     return ""
+
+def _strip_wall_kind(text):
+    """Headline/candidate form of a wall phrase: the wall
+    as stated, without its internal kind tag. The tag
+    ("inside 'low budget' (resource)") is skeleton/
+    hypothesis labelling for the agent's inner state;
+    composed into a headline it is scaffolding, and
+    gating it there abstained grounded skeleton
+    hypotheses whose only defect was the tag."""
+    import re as _re_sw
+    return _re_sw.sub(
+        r" \((?:resource|time|access|uncertainty|"
+        r"difficulty|audience)\)", "", str(text or ""))
 
 def _candidate_clean(text, task):
     """A candidate an agent may pick: no splice, no wall
@@ -3808,56 +3876,50 @@ def _hypothesis_idea(words, root, associations, grounded,
         anchored = [d for d in drivers if d.get("anchor")]
         evidence_lead = ""
         evidence_tail = ""
+        # The evidence clause names the driver and the
+        # anchor it hangs on -- that naming is what ties
+        # the move to this task -- but in plain words.
+        # The old form was internal narration ("evening
+        # lit beside time (glue life holding time in
+        # place, 1.00)"): activation wording, field glue
+        # and the raw driver strength leaked as a decimal
+        # weight ahead of the actual intervention. Strength
+        # stays in provenance; the clause says only which
+        # driver, tied to what, from which field ground.
         if drivers:
             d0 = drivers[0]
-            # field relation named through the actual
-            # field, the object and the anchor, so two
-            # same-field drivers on different tasks do
-            # not share one evidence parenthesis
             if d0["field"] in domain_fields:
                 _field_rel = (
-                    f"{d0['field']} ground, same as "
-                    f"{obj}" if d0.get("anchor") == obj
-                    else f"{d0['field']} field beside "
-                         f"{obj}"
+                    f"{d0['field']} ground, same as {obj}"
+                    if d0.get("anchor") == obj
+                    else f"{d0['field']} field beside {obj}"
                     if d0["strength"] >= 0.5 else
-                    f"faint {d0['field']} signal "
-                    f"near {obj}")
+                    f"faint {d0['field']} signal near {obj}")
             elif d0["field"] in _glue:
                 _field_rel = (
-                    f"glue {d0['field']} holding "
-                    f"{d0.get('anchor') or obj} in "
-                    f"place")
+                    f"{d0['field']} ground under "
+                    f"{d0.get('anchor') or obj}")
             else:
                 _field_rel = (
                     f"{d0['field']} evidence, foreign "
                     f"to {obj}")
             if anchored:
-                ev = (f"{d0['word']} lit beside "
-                      f"{d0['anchor']} ({_field_rel}, "
-                      f"{d0['strength']:.2f})")
+                ev = (f"{d0['word']} tied to "
+                      f"{d0['anchor']} ({_field_rel})")
             else:
-                ev = (f"{d0['word']} ({_field_rel}, "
-                      f"{d0['strength']:.2f})")
+                ev = f"{d0['word']} ({_field_rel})"
             if len(drivers) >= 2 and \
                     drivers[1]["field"] != d0["field"]:
                 ev += (f" with {drivers[1]['word']} "
                        f"({drivers[1]['field']})")
-            # Activation narration ("school lit beside
-            # library") is internal evidence, recorded in
-            # provenance; when its wording proposes the
-            # walled thing (lit under no-electricity) it
-            # must not ride into the headline as if the
-            # move were to light the school. The move
-            # itself is judged below; only the narration
-            # is dropped.
+            # An evidence clause whose wording proposes the
+            # walled thing must not ride into the headline;
+            # the move itself is judged below.
             if constraint and _wall_contradiction(
                     ev, constraint):
                 pass
             elif d0["strength"] >= 0.5 and anchored:
                 evidence_lead = ev + "; "
-            elif anchored:
-                evidence_tail = f" ({ev})"
             else:
                 evidence_tail = f" ({ev})"
         # grounding clause only when a slot relation is
@@ -4406,8 +4468,7 @@ def _hypothesis_idea(words, root, associations, grounded,
                  f"{_drv_words} ({_drv_fields}): ")
     elif len(drivers) == 1:
         label = (f"Hypothesis from {_drv_words} alone "
-                 f"({_drv_fields}, "
-                 f"{drivers[0]['strength']:.2f}): ")
+                 f"({_drv_fields}): ")
     else:
         label = (f"Hypothesis from {_drv_words} "
                  f"({_drv_fields}): ")
@@ -6707,18 +6768,25 @@ def _idea_anchor_gate(text, task, words, root):
     # Half the goal nouns named is enough -- object or
     # circumstance -- so a grounded move is not abstained
     # for naming the measurable and not its setting.
+    # Garble/scaffold is a failure axis, not a shortcut:
+    # the remaining axes still run so the missing list
+    # names every reason (a wall-kind tag beside a generic
+    # mechanism reports both), and a concrete move buried
+    # after internal narration still fails on the
+    # narration alone at the end.
     _garble = _garbled_candidate(text, task)
-    if _garble:
-        return False, [_garble]
+    _garble_list = [_garble] if _garble else []
     _wall_hits = _wall_contradiction(text, task)
     if _wall_hits:
-        return False, ["wall-contradiction:" + _wall_hits[0]]
+        return False, _garble_list + [
+            "wall-contradiction:" + _wall_hits[0]]
     _goal = _goal_terms(task)
     if _goal:
         _goal_named = _text_hits(text, _goal)
         if len(_goal_named) * 2 < len(_goal):
-            return False, (["goal:" + g for g in _goal
-                            if g not in _goal_named])
+            return False, _garble_list + (
+                ["goal:" + g for g in _goal
+                 if g not in _goal_named])
     low = text.lower()
     toks = set(_re_g.findall(r"[a-z]+", low))
     # a forbidden means is satisfied by its absence, never
@@ -6863,27 +6931,29 @@ def _idea_anchor_gate(text, task, words, root):
         w for w in domain if w not in hits))
     if task_nums and not num_hit:
         missing = [str(n) for n in sorted(task_nums)] + missing
-        return False, missing
+        return False, _garble_list + missing
     _unmet = [g for g, _need in _groups
               if sum(1 for w in g if hit(w)) < _need]
     # A stated quantity answered in its own terms does not
     # excuse a dropped wall: "20 children" beside a plan
     # ignoring crowds/noise was done at high confidence.
     if _unmet:
-        return False, list(dict.fromkeys(
+        return False, _garble_list + list(dict.fromkeys(
             [w for g in _unmet for w in g] + missing))
     if not coverage:
-        return False, missing
+        return False, _garble_list + missing
     if not _mechanism_named(text):
         # done asserts a mechanism; a domain-naming label
         # with no relation stated is a false done however
         # many anchors it recites
-        return False, ["mechanism"] + missing
+        return False, _garble_list + ["mechanism"] + missing
     _spec_missing = _headline_specificity(
         text, task, words, root, domain, hits,
         defining_hit=bool(_groups), num_hit=num_hit)
     if _spec_missing:
-        return False, _spec_missing + missing
+        return False, _garble_list + _spec_missing + missing
+    if _garble:
+        return False, _garble_list
     return True, []
 
 def _calibrated_confidence(calibration, status, hypothesis,
@@ -9038,7 +9108,8 @@ def think_task_fast(mind, agent, task, gateway=None):
                         and _sk.get("arrow_a") not in words \
                         and _sk.get("arrow_b") not in words:
                     continue  # hypothesis, never headline
-                _txt=(_sk.get("core_concept") or "").rstrip(".")
+                _txt=_strip_wall_kind(
+                    _sk.get("core_concept") or "").rstrip(".")
                 # headline lead from the ask's shape: a
                 # learning ask or an unstated-need ask is
                 # answered by the first step itself (already
@@ -9051,7 +9122,7 @@ def think_task_fast(mind, agent, task, gateway=None):
                         None, "uncertain"):
                     _fs=_sk.get("first_step") or ""
                     if len(_fs.split())>=7:
-                        _txt=_fs.rstrip(".")
+                        _txt=_strip_wall_kind(_fs).rstrip(".")
                 # Lean headline: core already names operator,
                 # domain and beneficiary. Add only what the
                 # gate still needs -- the wall clause from
@@ -9068,19 +9139,22 @@ def think_task_fast(mind, agent, task, gateway=None):
                              if "inside '" in p
                              or "wall unstated" in p]
                 for _wp in _wall_parts:
-                    if _wp.lower() in _txt.lower():
-                        continue
                     # an unstated wall is not a constraint to
                     # name in the headline; it stays in the
                     # skeleton mechanism for the agent
                     if "wall unstated" in _wp:
+                        continue
+                    _wp_kind=_wp
+                    _wp=_strip_wall_kind(_wp)
+                    if _wp.lower() in _txt.lower():
                         continue
                     # wall geometry from its kind: an access
                     # or audience wall is the point of the
                     # move and leads; a resource/time wall
                     # bounds it and closes. Read evidence
                     # leads with its relation clause instead.
-                    if "(access)" in _wp or "(audience)" in _wp \
+                    if "(access)" in _wp_kind \
+                            or "(audience)" in _wp_kind \
                             or root.get("action") in (
                                 "reduce", "stop", "prevent",
                                 "avoid", "cut", "fix",
@@ -9101,7 +9175,8 @@ def think_task_fast(mind, agent, task, gateway=None):
                         _sk["arrow_a"], _sk["arrow_rel"],
                         _sk["arrow_b"]))
                 if len(_txt.split())<7:
-                    _first_sk=_sk.get("first_step") or ""
+                    _first_sk=_strip_wall_kind(
+                        _sk.get("first_step") or "")
                     if _first_sk and _first_sk[:40].lower() \
                             not in _txt.lower():
                         _txt+=f"; {_first_sk.rstrip('.')}"
@@ -9359,9 +9434,11 @@ def think_task_fast(mind, agent, task, gateway=None):
                     _re_s.search(r"\b"+_re_s.escape(t)+r"s?\b",
                                  _plan)
                     for t in _distinct):
-                _wall_txt=deep_mind._walls_phrase(
-                    root,root.get("real_need_underneath")
-                    or "uncertain")
+                _wall_txt=_strip_wall_kind(
+                    deep_mind._walls_phrase(
+                        root,root.get(
+                            "real_need_underneath")
+                        or "uncertain"))
                 _dom_txt=", ".join(_domain[:3]) or "the task"
                 _label=_worst.get("label") or _distinct[0]
                 _ev=_worst.get("evidence") or ""
