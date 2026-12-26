@@ -288,13 +288,19 @@ def _build_counts():
     stop = tuple(_STOP)
     ph = ",".join("?" * len(stop))
     db = store.db
+    # name-field bearers (Sankt/Ruprecht/Steinberg) are not
+    # vocabulary either: counting them inflated the headline
+    # node total with proper names the mind may not think with
     nodes = db.execute(
-        "SELECT COUNT(*) FROM nodes WHERE field!='junk' "
+        "SELECT COUNT(*) FROM nodes WHERE field NOT IN "
+        "('junk','name','coined','chunk') "
         f"AND name NOT IN ({ph})", stop).fetchone()[0]
     edges = db.execute(
         "SELECT COUNT(*) FROM edges e "
         "JOIN nodes a ON a.name=e.a JOIN nodes b ON b.name=e.b "
-        "WHERE e.a<e.b AND a.field!='junk' AND b.field!='junk' "
+        "WHERE e.a<e.b AND a.field NOT IN "
+        "('junk','name','coined','chunk') AND b.field NOT IN "
+        "('junk','name','coined','chunk') "
         f"AND e.a NOT IN ({ph}) AND e.b NOT IN ({ph})",
         stop * 2).fetchone()[0]
     raw = store.counts()

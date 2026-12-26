@@ -116,14 +116,24 @@ def _digest(mind, name, items, results):
     existing memory, and which need it lands on. Sensed
     content is labelled as sensed, not lived."""
     from predict import words_of
+    # Name material is not concept material: a sensed item
+    # about Sankt Ruprecht an der Raab / Dennis, Oklahoma /
+    # Steinberg quoted those bearers as the words that held
+    # the mind and as new learning, and their novelty
+    # inflated the score. Words the store holds in a
+    # name/junk/coined field, and book name-only words, are
+    # filtered from the digest, its lists, chain and signals;
+    # the episode text itself still remembers the name.
+    def _concept_words(words):
+        return _concept_only(mind, words)
     surprises = [float(r.get("surprise") or 0) for r in results]
     mean_surprise = sum(surprises) / max(1, len(surprises))
     all_words = []
     for r in results:
-        all_words += [w for w in (r.get("words") or []) if w]
+        all_words += _concept_words(r.get("words") or [])
     fresh = []
     for r in results:
-        fresh += [w for w in (r.get("learned_words") or []) if w]
+        fresh += _concept_words(r.get("learned_words") or [])
     novelty = len(set(fresh)) / max(1, len(set(all_words)))
     recent = set()
     for chain in getattr(mind, "recent_chains", [])[-10:]:
@@ -144,14 +154,14 @@ def _digest(mind, name, items, results):
     def _pull(i):
         r = results[i]
         return (float(r.get("surprise") or 0)
-                + 0.15 * len(r.get("learned_words") or []))
+                + 0.15 * len(_concept_words(
+                    r.get("learned_words") or [])))
     lead_i = max(range(len(items)), key=_pull) if items else 0
     lead_r = results[lead_i] if results else {}
-    lead_words = list(dict.fromkeys(
-        w for w in (lead_r.get("words") or words_of(items[lead_i]))
-        if w))
-    lead_fresh = list(dict.fromkeys(
-        w for w in (lead_r.get("learned_words") or []) if w))
+    lead_words = _concept_words(
+        lead_r.get("words") or words_of(items[lead_i]))
+    lead_fresh = _concept_words(
+        lead_r.get("learned_words") or [])
     known = [w for w in lead_words if w not in lead_fresh]
     # bridge: strongest existing neighbour of a known sensed
     # word that was not itself in the item
@@ -160,7 +170,8 @@ def _digest(mind, name, items, results):
         try:
             for nb in mind.store.neighbours_light(w, limit=5):
                 if (nb["name"] not in lead_words
-                        and nb["name"].isalpha()):
+                        and nb["name"].isalpha()
+                        and _concept_words([nb["name"]])):
                     if bridge is None or nb["weight"] > bridge[2]:
                         bridge = (w, nb["name"], nb["weight"])
                     break
@@ -185,14 +196,46 @@ def _digest(mind, name, items, results):
         if rest > 0:
             shown += f", and {rest} more"
         return shown
+    # Construction follows the dominant measured signal, not
+    # one fixed frame: a bridge into current thinking opens
+    # the thought, strong unfamiliarity opens it when there
+    # is no bridge, a strong appraisal opens it when the
+    # words are mostly known, and only a plain item takes
+    # the plain opening. The emotion is named only when the
+    # item actually touches current thinking or appraises
+    # onto the need already in front -- feelings steer or
+    # stay out, they do not decorate every sense thought
+    # ("it lands while X is in front" closed every live
+    # sense thought whatever had been sensed).
+    _dim_need = {"threat": "safety", "loss": "grief",
+                 "blockage": "rage", "connection": "care",
+                 "success": "seek", "play": "play"}
+    _appraised = bool(dim and appraisal.get(dim, 0) >= 0.2)
+    _congruent = _appraised and _dim_need.get(dim) == top_need
     clauses = []
-    if lead_words:
+    _bridge_said = _appraisal_said = False
+    if not lead_words:
+        clauses.append(f"sensed via {name}, nothing in it "
+                       f"held a word I could keep")
+    elif bridge and relevance > 0:
+        clauses.append(
+            f"sensed via {name}, {_listed(lead_words, 4)} "
+            f"pulled at {bridge[1]} in memory through "
+            f"{bridge[0]}")
+        _bridge_said = True
+    elif novelty >= 0.5 and lead_fresh:
+        clauses.append(
+            f"sensed via {name}, most of what held me was "
+            f"unfamiliar: {_listed(lead_words, 6)}")
+    elif _appraised:
+        clauses.append(
+            f"sensed via {name}, it came in as {dim}: "
+            f"{_listed(lead_words, 6)}")
+        _appraisal_said = True
+    else:
         clauses.append(
             f"sensed via {name}, the item that held me was "
             f"about {_listed(lead_words, 6)}")
-    else:
-        clauses.append(f"sensed via {name}, nothing in it "
-                       f"held a word I could keep")
     if len(lead_fresh) == 1:
         clauses.append(
             f"1 of its words was new to me: {lead_fresh[0]}")
@@ -202,17 +245,18 @@ def _digest(mind, name, items, results):
             + _listed(lead_fresh, 5))
     elif lead_words:
         clauses.append("every word in it was already mine")
-    if bridge:
+    if bridge and not _bridge_said:
         clauses.append(
             f"{bridge[0]} in it reaches {bridge[1]} in memory")
-    if dim and appraisal.get(dim, 0) >= 0.2:
+    if _appraised and not _appraisal_said:
         clauses.append(f"it appraised mostly as {dim}")
-    if emotion and relevance > 0:
+    if emotion and relevance > 0 and not _bridge_said:
         clauses.append(
             f"it touches what I was already thinking, with "
             f"{emotion} in front")
-    elif emotion:
-        clauses.append(f"it lands while {emotion} is in front")
+    elif emotion and _congruent:
+        clauses.append(
+            f"that speaks to the {emotion} already in front")
     if len(items) > 1:
         clauses.append(
             f"{len(items) - 1} other "
@@ -233,6 +277,24 @@ def _digest(mind, name, items, results):
         "novelty": round(novelty, 3),
         "relevance": round(relevance, 3)}
 
+def _concept_only(mind, words):
+    """Concept material only: name/junk/coined/chunk-field
+    words and book name-only words are bearers, not concepts
+    a sense thought or learned list may quote as learning."""
+    words = list(dict.fromkeys(w for w in words if w))
+    try:
+        fields = mind.store.node_fields(words)
+    except Exception:
+        fields = {}
+    try:
+        from meaning import is_name_only
+    except Exception:
+        is_name_only = lambda w: False
+    return [w for w in words
+            if fields.get(w) not in ("name", "junk",
+                                     "coined", "chunk")
+            and not is_name_only(w)]
+
 def run_sense(mind, index=0):
     """Run one sense, feed what it saw into memory. Never raises."""
     fn = SENSES[index % len(SENSES)]
@@ -252,9 +314,10 @@ def run_sense(mind, index=0):
     # word lists must match the counts a reader can check:
     # dedupe (a word learned from two items was listed twice)
     # and state the cap instead of silently truncating at 15
-    learned_unique = list(dict.fromkeys(learned))
-    sensed_words = list(dict.fromkeys(
-        w for r in results for w in (r.get("words") or []) if w))
+    learned_unique = _concept_only(mind, learned)
+    sensed_words = _concept_only(
+        mind, [w for r in results
+               for w in (r.get("words") or []) if w])
     return {"sense": name, "ok": True, "items": items[:6],
             "items_total": len(items),
             "words": sensed_words,

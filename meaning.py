@@ -1062,6 +1062,56 @@ def proper_evidence(text):
                 cap[w] += 1
             elif t.islower():
                 lower[w] += 1
+    # A capitalised NAME SPAN is evidence even at a sentence
+    # start, where a lone capital proves nothing: "Sankt
+    # Ruprecht an der Raab is a market town" taught sankt and
+    # the foreign article der as education concepts, and the
+    # sense thought quoted them as new words. Two or more
+    # capitalised non-lexicon tokens joined only by lowercase
+    # name connectors (an der / de / von / van / of ...) form
+    # one bearer name; every token in the span, connectors
+    # included, is name material, not a concept. Title-Case
+    # text still proves nothing, and a lone sentence-initial
+    # capital ("Zebra ...", "Customers love ...") is untouched.
+    if not title_case:
+        _connectors = {"an", "der", "den", "dem", "des", "de",
+                       "di", "du", "le", "la", "von", "van",
+                       "of", "the", "ten", "ter", "am", "im",
+                       "zu", "zum", "zur", "und", "e", "y"}
+        for s in sentences:
+            toks = re.findall(r"[A-Za-z][A-Za-z'-]*", s)
+            spans = []
+            cur, cur_caps = [], 0
+            for t in toks:
+                w = t.lower()
+                is_cap = (t[0].isupper() and not t.isupper()
+                          and len(w) >= 3
+                          and w not in FIELD_LEXICON
+                          and not is_meta(w))
+                if is_cap:
+                    cur.append(w); cur_caps += 1
+                elif w in _connectors and cur_caps:
+                    cur.append(w)
+                else:
+                    if cur_caps >= 2:
+                        spans.append(cur)
+                    cur, cur_caps = [], 0
+            if cur_caps >= 2:
+                spans.append(cur)
+            for span in spans:
+                # trailing connectors belong to the sentence,
+                # not the name ("... Raab of Styria" keeps of
+                # out only when nothing capitalised follows)
+                while span and span[-1] in _connectors:
+                    span.pop()
+                for w in span:
+                    if w in FIELD_LEXICON or is_meta(w):
+                        continue
+                    cap[w] += 1
+                    if lower.get(w):
+                        lower[w] -= 1
+                        if lower[w] <= 0:
+                            del lower[w]
     return cap, lower
 
 def proper_nouns(text):

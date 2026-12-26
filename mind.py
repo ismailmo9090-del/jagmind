@@ -1801,6 +1801,16 @@ class Mind:
                 # their real attachment, before gate/emit
                 thought=self._cite_searched_material(
                     thought,best)
+                # chain faithfulness at the final wording: a
+                # question/competition replacement can leave a
+                # chain node (river--carries--rain) unnamed in
+                # the emitted text while the gate still passes;
+                # name missing nodes from their chain geometry
+                # before the gate judges the actual sentence
+                if thought.get("text") and thought.get("chain"):
+                    thought["text"]=\
+                        self.generator.ensure_chain_named(
+                            thought["text"],thought["chain"])
                 if thought.get("field_coherence") is None:
                     thought["field_coherence"]=(
                         self.generator.field_coherence(

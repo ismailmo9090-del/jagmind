@@ -5013,6 +5013,35 @@ assert any(t["kind"] == "sense" and t["score"] != 0.55
            for t in _stored), _stored
 print("sense digestion OK", _sr1["score"], _sr2["score"],
       "|", _sr1["thought"][:160])
+# name spans: a capitalised bearer span at a sentence start
+# (Sankt Ruprecht an der Raab) is name material whole, foreign
+# connector included -- it taught sankt/der as education
+# concepts and the sense thought quoted them as new learning.
+# Lone sentence-initial capitals and Title-Case still prove
+# nothing, and the digest/chain/learned list quote concepts
+# only, with no decorative emotion clause when the item
+# neither touches current thinking nor appraises onto the
+# need in front.
+assert proper_nouns(
+    "Sankt Ruprecht an der Raab is a market town") == \
+    {"sankt", "ruprecht", "der", "raab"}
+assert proper_nouns("Dennis, Oklahoma, is a community") >= \
+    {"dennis", "oklahoma"}
+_nm = Mind(Store(tempfile.mktemp(suffix=".db")))
+_nm.offline = True
+_nr = _nm.observe(
+    "Sankt Ruprecht an der Raab is a market town and "
+    "municipality in the district of Weiz in Styria",
+    source="knowledge")
+_ntxt, _nscore, _nchain, _nsig = _senses._digest(
+    _nm, "knowledge", ["x"], [_nr])
+for _junk in ("sankt", "ruprecht", "der", "raab", "weiz",
+              "styria"):
+    assert _junk not in _ntxt.lower(), _ntxt
+    assert _junk not in _nchain, _nchain
+assert "market" in _ntxt and "town" in _ntxt, _ntxt
+assert "in front" not in _ntxt, _ntxt
+print("sense name-span OK", _ntxt[:140])
 
 # --- slice A: number grammar, faithfulness, evidence form ---
 from generation import (agree as _agree_a, is_plural as _pl_a,
