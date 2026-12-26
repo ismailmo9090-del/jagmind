@@ -6268,8 +6268,10 @@ def _headline_specificity(text, task, words, root, domain,
         r"put\s+'?([a-z][a-z\-]*)'?\s+to work for\s+'?([a-z][a-z\-]*)'?",
         r"'?([a-z][a-z\-]*)'?\s+put to work for\s+'?([a-z][a-z\-]*)'?",
         r"make\s+'?([a-z][a-z\-]*)'?\s+the visible (?:proof|symbol) of\s+'?([a-z][a-z\-]*)'?",
-        r"sets?\s+'?([a-z][a-z\-]*)'?\s+against\s+'?([a-z][a-z\-]*)'?",
-        r"'?([a-z][a-z\-]*)'?\s+held against\s+'?([a-z][a-z\-]*)'?",
+        # any "X against Y" pairing, not only sets/held: the
+        # same leaked contrast re-headlined as "Use 'budget'
+        # against 'clinic'" once the sets-shape was gated
+        r"'?([a-z][a-z\-]*)'?\s+against\s+'?([a-z][a-z\-]*)'?",
         r"contrast\s+'?([a-z][a-z\-]*)'?\s*/\s*'?([a-z][a-z\-]*)'?",
         # location staging is a mechanism pair too: "stage
         # 'food' where 'shop' already is" headlined a bakery

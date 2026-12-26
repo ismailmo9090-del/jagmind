@@ -136,6 +136,15 @@ ok, miss = gate(task_spoon,
                 "contrast; purple, tuesday still uncovered.")
 assert not ok and any(m.startswith("foreign-mechanism")
                       for m in miss), miss
+# same leaked contrast, other verb shape: "Use X against Y"
+ok, miss = gate(task_spoon,
+                "Cheaper moonlight is the seat it has to "
+                "serve. Use 'budget' against 'clinic' where "
+                "competence is at stake in 'purple', "
+                "'tuesday', 'spoon' and 'gravity'; purple, "
+                "tuesday shows people which pole serves it.")
+assert not ok and any(m.startswith("foreign-mechanism")
+                      for m in miss), miss
 # allowed-tools wall: "using only paper cards and the locked
 # box" must be worked with, not mentioned once in a tail
 task_library = ("A neighbourhood library uses paper cards "
