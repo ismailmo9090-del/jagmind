@@ -248,10 +248,26 @@ def _verbalize_plain(t):
                           else "late along"
                           if int(m.group(1)) > 60
                           else "midway along"), t)
-    t = re.sub(r"\b(\d+) lived support\b",
+    t = re.sub(r"\b(\d+) lived supports?\b",
                lambda m: ("repeated lived support"
                           if int(m.group(1)) > 1
                           else "a little lived support"), t)
+    # bare support tally: "area--covers, saturated, support 11"
+    # and "(life, support 9)" / "lived with support 9" -- the
+    # count is bookkeeping, its depth is the felt part
+    t = re.sub(r"\bsupport (\d+)\b",
+               lambda m: ("deep support"
+                          if int(m.group(1)) > 5
+                          else "repeated support"
+                          if int(m.group(1)) > 1
+                          else "a little support"), t)
+    t = re.sub(r"\b(visits|neighbours|company) against (\d+)\b",
+               lambda m: (m.group(1) + " against "
+                          + _company_phrase(m.group(2))), t)
+    t = re.sub(r", (\w+) only (\d+)(?=[.,;])",
+               lambda m: (", " + m.group(1) + " only "
+                          + ("a few" if int(m.group(2)) <= 7
+                             else "some")), t)
     t = re.sub(r"\b(\d+) visits?\b",
                lambda m: ("a single visit"
                           if m.group(1) == "1"
@@ -5227,8 +5243,9 @@ class Generator:
                     held, loose = ((prev_w, next_w) if w1
                                    else (next_w, prev_w))
                     return (f"{w} in {fields[w]} holds to "
-                            f"{held} at {max(w1, w2):.2f} "
-                            f"mid-chain, with no direct step "
+                            f"{held} at {max(w1, w2):.2f}, "
+                            f"between {prev_w} and {next_w}, "
+                            f"with no direct step "
                             f"on to {loose}")
                 return (f"{w} ({fields[w]}) stands between "
                         f"{prev_w} and {next_w} in the chain "
@@ -5241,7 +5258,7 @@ class Generator:
             f"{w} ({fields[w]})" for w in missing)
         if contiguous and 0 < pos[0] and \
                 pos[-1] + 1 < len(chain):
-            return (f"{named} run together mid-chain "
+            return (f"{named} run together "
                     f"between {chain[pos[0] - 1]} and "
                     f"{chain[pos[-1] + 1]}")
         span_fields = sorted({fields[w] for w in missing})
@@ -5264,7 +5281,11 @@ class Generator:
                    if not set(re.findall(r"[a-z]+", w)) <= toks]
         if not missing:
             return text
-        clause = self._missing_chain_clause(chain, missing)
+        # the clause carries raw step weights; it is appended
+        # after the main text was verbalised, so verbalise it
+        # here or decimals leak past the emit boundary
+        clause = verbalize_stats(
+            self._missing_chain_clause(chain, missing))
         return (text.rstrip() + " "
                 + clause[0].upper() + clause[1:] + ".")
 

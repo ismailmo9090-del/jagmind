@@ -6223,7 +6223,17 @@ _stats_cases = [
     ("mayor carries 26 neighbours and none reaches waste",
      "crowded company"),
     ("chip is a hub here (30 neighbours), and chaos holds "
-     "to chip at 1.77 mid-chain", "firm, mid-chain"),
+     "to chip at 1.77, between rain and waste",
+     "firm, between rain and waste"),
+    ("area--covers, saturated, support 11, firm",
+     "deep support"),
+    ("pretend (life, support 9) beside closure "
+     "(business, support 2)", "(business, repeated support)"),
+    ("shop has 23 visits behind it, market only 5.",
+     "market only a few."),
+    ("repeated visits against 5", "against some company"),
+    ("3 lived supports behind the step",
+     "repeated lived support"),
     ("bakery and cake cross business into life (firm at "
      "1.57, read-only)", "(firm, read-only)"),
     ("the step holds (firm at 19.54, saturated)",
