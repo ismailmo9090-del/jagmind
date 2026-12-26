@@ -78,6 +78,12 @@ folder with a PDF does not count as done.
   integration, single-channel precision ceiling, corroboration
   credits. PDF: `JagMind-Loop99-01-Perception.pdf`.
 
+- [loop99-02-attention.md](loop99-02-attention.md) — loop 99
+  round 2, attention/salience: integrated priority map with
+  selection history, value-driven capture, distractor
+  suppression, slow extinction. PDF:
+  `JagMind-Loop99-02-Attention.pdf`.
+
 ## Honesty rules for this research
 
 - Citations are real and were verified by opening/searching the source.

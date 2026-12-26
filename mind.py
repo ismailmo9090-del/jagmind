@@ -117,6 +117,11 @@ class Mind:
         self._dream_due=False
         self._rival_cache={}
         self._method_stats=self._load_json_state("method_stats",{})
+        # attention selection history survives redeploys: what
+        # captured the workspace and paid (or failed) is lived
+        # history, not process state
+        self.workspace.restore_history(
+            self._load_json_state("attention_priority",{}))
         self.open_questions=self._load_json_state("open_questions",[])
         self.curiosity_log=[]
         self.play_log=[]
@@ -2138,6 +2143,18 @@ class Mind:
                     else 0.35*thought.get("score",0),
                     context=self._context_tokens(
                         need,thought.get("chain") or []))
+                # the winning activity's outcome teaches the
+                # attention priority map: rewarded activities
+                # capture later competitions even at low current
+                # need, repeatedly failing winners get suppressed
+                # below their base priority
+                self.workspace.learn_outcome(
+                    activity,
+                    thought.get("score",0) if emitted
+                    else 0.35*thought.get("score",0))
+                self._save_json_state(
+                    "attention_priority",
+                    self.workspace.snapshot_history())
                 if thought.get("form")=="question":
                     self._open_question(thought,expected)
             self._curiosity_verify(activity)
