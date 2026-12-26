@@ -145,6 +145,193 @@ def count_noun(n, noun):
     return f"{n} {noun if n == 1 else plural_noun(noun)}"
 
 
+def _felt_band(w):
+    """An edge weight as it is felt, not as it is stored:
+    the same bands _edge_clause scores by. A mind does not
+    think 'firm at 1.57'; it thinks the step holds."""
+    w = float(w)
+    if w < 0.05:
+        return "near zero"
+    if w < 0.2:
+        return "barely there"
+    if w < 0.35:
+        return "thin"
+    if w < 0.8:
+        return "even"
+    if w < 1.4:
+        return "past even"
+    if w < 2.2:
+        return "firm"
+    return "saturated"
+
+
+def _company_phrase(n):
+    """A degree as company width: how crowded the ground
+    around a word feels, not how many rows the scan counted."""
+    n = int(n)
+    if n <= 0:
+        return "no company"
+    if n == 1:
+        return "a single neighbour"
+    if n <= 3:
+        return "thin company"
+    if n <= 7:
+        return "some company"
+    if n <= 15:
+        return "wide company"
+    return "crowded company"
+
+
+def verbalize_stats(text):
+    """Emit-boundary verbalisation: internal measurements
+    (edge weights, degrees, scan counts, fatigue tallies,
+    coherence/groundedness scores) reach a thought sentence
+    only as the qualitative band they fall in -- the number
+    stays in evidence fields, where bookkeeping belongs.
+    Quoted episode/task text is lived wording and is never
+    rewritten. Small counts of named things (shared
+    neighbours, candidate causes, three steps) are concrete
+    and stay."""
+    if not text:
+        return text
+    parts = re.split(r"('[^']*')", str(text))
+    return "".join(p if i % 2 else _verbalize_plain(p)
+                   for i, p in enumerate(parts))
+
+
+def _verbalize_plain(t):
+    def band(m, g=1):
+        return _felt_band(m.group(g))
+
+    # whole-phrase shapes first, where a bare swap would
+    # break the verb or duplicate the qualifier
+    t = re.sub(r"\b(\d+) neighbours scanned around both ends "
+               r"share no word\b",
+               "the company scanned around both ends shares "
+               "no word", t)
+    t = re.sub(r"\bstep (\d+) of (\d+) thinnest\b",
+               lambda m: ("thinnest at its "
+                          + ("opening" if m.group(1) == "1"
+                             else "closing"
+                             if m.group(1) == m.group(2)
+                             else "middle") + " step"), t)
+    t = re.sub(r"\bstep (\d+) of (\d+)\b",
+               lambda m: ("the opening step"
+                          if m.group(1) == "1"
+                          else "the closing step"
+                          if m.group(1) == m.group(2)
+                          else "a middle step"), t)
+    t = re.sub(r"\((\d+) of (\d+) steps lived\)",
+               lambda m: ("(all lived)"
+                          if m.group(1) == m.group(2)
+                          else "(none lived)"
+                          if m.group(1) == "0"
+                          else "(lived in part)"), t)
+    t = re.sub(r"\((\d+) lived\)",
+               lambda m: ("(not lived)" if m.group(1) == "0"
+                          else "(lived in part)"), t)
+    t = re.sub(r"\bat all \d+ steps\b", "at every step", t)
+    t = re.sub(r"\((\d+) of (\d+) steps\)",
+               lambda m: ("(at the opening of the route)"
+                          if m.group(1) == "1"
+                          else "(at the close of the route)"
+                          if m.group(1) == m.group(2)
+                          else "(mid-route)"), t)
+    t = re.sub(r"\(\d+ recent thoughts\)", "(often lately)", t)
+    t = re.sub(r"\breturning \d+ times\b", "returning often", t)
+    t = re.sub(r"\bleaf of \d+\b", "leaf", t)
+    t = re.sub(r"\bfound (\d+) neighbours\b",
+               lambda m: "found " + _company_phrase(m.group(1)), t)
+    t = re.sub(r"\baround (\w+) only 0\b", r"around \1 none", t)
+    t = re.sub(r"\b(\d+)% along\b",
+               lambda m: ("early along" if int(m.group(1)) < 40
+                          else "late along"
+                          if int(m.group(1)) > 60
+                          else "midway along"), t)
+    t = re.sub(r"\b(\d+) lived support\b",
+               lambda m: ("repeated lived support"
+                          if int(m.group(1)) > 1
+                          else "a little lived support"), t)
+    t = re.sub(r"\b(\d+) visits?\b",
+               lambda m: ("a single visit"
+                          if m.group(1) == "1"
+                          else "repeated visits"), t)
+    # degree as company width
+    t = re.sub(r"\b(\d+) and (\d+) neighbours\b",
+               lambda m: (_company_phrase(m.group(1)) + " and "
+                          + _company_phrase(m.group(2))), t)
+    t = re.sub(r"\b(\d+) neighbours\b",
+               lambda m: _company_phrase(m.group(1)), t)
+    t = re.sub(r"\bcompany hang\b", "company hangs", t)
+    t = re.sub(r"(against \w+'s) (\d+)\b",
+               lambda m: (m.group(1) + " "
+                          + _company_phrase(m.group(2))), t)
+    t = re.sub(r"\((\d+)\)",
+               lambda m: "(" + _company_phrase(m.group(1)) + ")", t)
+    # scores on their own scales
+    t = re.sub(r"\b([Cc]oherence|[Gg]roundedness) (\d+\.\d+)",
+               lambda m: (m.group(1) + ", "
+                          + _felt_band(m.group(2)) + ","), t)
+    t = re.sub(r"\b(trust|affection) (?:at )?(\d+\.\d+)",
+               lambda m: (m.group(1) + " "
+                          + ("high" if float(m.group(2)) >= 0.65
+                             else "low"
+                             if float(m.group(2)) < 0.4
+                             else "middling")), t)
+    t = re.sub(r"\ba gap of (\d+\.\d+)",
+               lambda m: ("a wide gap"
+                          if float(m.group(1)) >= 0.08
+                          else "a narrow gap"), t)
+    t = re.sub(r"\b\d+\.\d+ apart is too close\b",
+               "so near is too close", t)
+    t = re.sub(r"\bonly (\d+\.\d+) behind\b", "only just behind", t)
+    t = re.sub(r"\bloses to \d+\.\d+ by \d+\.\d+\b",
+               "loses by a wide margin", t)
+    # edge weights as felt bands
+    t = re.sub(r"\bonly (\d+\.\d+), near zero\b", "near zero", t)
+    t = re.sub(r"\bsteps (\d+\.\d+) and (\d+\.\d+)\b",
+               lambda m: ("steps, both " + band(m)
+                          if band(m) == band(m, 2)
+                          else "steps, " + band(m) + " and "
+                          + band(m, 2)), t)
+    t = re.sub(r"\basks its (\d+\.\d+) to\b",
+               lambda m: "asks its " + band(m) + " step to", t)
+    t = re.sub(r"\bstep's (\d+\.\d+)",
+               lambda m: "step's strength, " + band(m), t)
+    t = re.sub(r"\b(firm|thin|even|saturated|past even) step "
+               r"at (\d+\.\d+)",
+               lambda m: _felt_band(m.group(2)) + " step", t)
+    t = re.sub(r"\bis firm at (\d+\.\d+)",
+               lambda m: "is " + band(m), t)
+    t = re.sub(r"\b(firm|thin|even|saturated|past even) "
+               r"at \d+\.\d+", r"\1", t)
+    t = re.sub(r"\b\d+\.\d+, (thin|past even|saturated|"
+               r"near zero)\b", r"\1", t)
+    t = re.sub(r"\bat only (\d+\.\d+)(?=\s+[a-z])",
+               lambda m: ", " + band(m) + ",", t)
+    t = re.sub(r"\bat only (\d+\.\d+)",
+               lambda m: ", " + band(m), t)
+    t = re.sub(r"\bat (\d+\.\d+)(?=\s+[a-z])",
+               lambda m: ", " + band(m) + ",", t)
+    t = re.sub(r"\bat (\d+\.\d+)",
+               lambda m: ", " + band(m), t)
+    t = re.sub(r"\bonly (\d+\.\d+)\b",
+               lambda m: ("only " + band(m)
+                          if float(m.group(1)) < 0.35
+                          else "only so far"), t)
+    t = re.sub(r"\bweight (\d+\.\d+)",
+               lambda m: band(m), t)
+    # any decimal still standing is a measurement; say its band
+    t = re.sub(r"\b(\d+\.\d+)\b", lambda m: band(m), t)
+    # tidy punctuation the swaps can leave behind
+    t = re.sub(r",\s*([,;.\)])", r"\1", t)
+    t = re.sub(r"\(\s*,\s*", "(", t)
+    t = re.sub(r"\s+([,;.\)])", r"\1", t)
+    t = re.sub(r"\bfirm, saturated\b", "saturated", t)
+    t = re.sub(r",\s*$", "", t)
+    return t
+
+
 def article(word):
     """a/an from the following word's opening sound."""
     w = _head_word(word)
@@ -5924,7 +6111,9 @@ class Generator:
             if len(unfaithful_words(_retry, _allowed)) \
                     < len(_foreign):
                 text = _retry
-        return text, self._consequence(ctx)
+        # measurements leave as felt bands, not numbers
+        return (verbalize_stats(text),
+                verbalize_stats(self._consequence(ctx)))
 
     def compose_competition(self, thought, rival, cand_score,
                             rival_score, winner):
@@ -5993,7 +6182,9 @@ class Generator:
                 f"Test {contested} deliberately; whichever "
                 f"claim survives at {max(cand_score, rival_score):.2f} "
                 f"earns a directed edge.")
-            return self._join_clauses(clauses), consequence
+            return (verbalize_stats(
+                        self._join_clauses(clauses)),
+                    verbalize_stats(consequence))
         # candidate wins: a suffix clause for the thought,
         # composed from the rival's content and the gap
         weakened = " and ".join(
@@ -6009,7 +6200,7 @@ class Generator:
                     f"{rival_score:.2f} is only {gap:.2f} "
                     f"behind {cand_score:.2f}; {weakened} "
                     f"stay under watch")
-        return tail, None
+        return verbalize_stats(tail), None
 
     def thought(self, cand, need=None):
         _allow = self._person_allow(cand)
@@ -6558,6 +6749,8 @@ class Generator:
                        if w not in _name_text
                        and self._is_name_word(w, _allow,
                                               tier="text")]
+        text = verbalize_stats(text)
+        consequence = verbalize_stats(consequence)
         return {"text": text, "form": form, "method": method,
                 "connection": connection, "evidence": evidence,
                 "consequence": consequence,

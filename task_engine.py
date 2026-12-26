@@ -11,6 +11,7 @@ from meaning import (field_weight, is_junk, is_grounded, is_concept,
                      is_context_word, sense_mismatch,
                      same_variant, base_forms, SEED_WORDS)
 import deep_mind
+from generation import verbalize_stats
 
 def _timed(fn, seconds, default=None):
     """Run inline, never abandon a thread.
@@ -5158,6 +5159,7 @@ def _curiosity_question(kind, a, b, detail="", facts=None):
         clauses = _gap_clauses(p, kind)
         core = _curiosity_core(kind, a, b, p, facts)
         txt = "; ".join(clauses) + ": " + core
+        txt = verbalize_stats(txt)
         return txt[:1].upper() + txt[1:]
     if kind in ("unknown", "nonsense"):
         unknown = facts.get("unknown_words") or [a]

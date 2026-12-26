@@ -6213,6 +6213,63 @@ for _need in ("seek", "play", "care", "safety", "calm"):
     assert "None" not in _t["text"], _t["text"]
     assert "None" not in str(_t.get("consequence")), _t
 print("thought fidelity OK")
+
+# stats-speak purge: measurements leave a thought sentence
+# only as the felt band / company width they fall in; the
+# number itself stays in evidence fields. Quoted lived
+# wording and small concrete counts are never rewritten.
+from generation import verbalize_stats as _verb
+_stats_cases = [
+    ("mayor carries 26 neighbours and none reaches waste",
+     "crowded company"),
+    ("chip is a hub here (30 neighbours), and chaos holds "
+     "to chip at 1.77 mid-chain", "firm, mid-chain"),
+    ("bakery and cake cross business into life (firm at "
+     "1.57, read-only)", "(firm, read-only)"),
+    ("the step holds (firm at 19.54, saturated)",
+     "(saturated)"),
+    ("steps 9.78 and 9.79", "steps, both saturated"),
+    ("curiosity keeps returning (8 recent thoughts) and "
+     "love keeps returning 13 times lately", "often"),
+    ("inside life, bakery (12 neighbours) and bread (3) "
+     "share no route", "wide company"),
+    ("coherence 0.85 runs far ahead of groundedness 0.42",
+     "coherence, past even,"),
+    ("the scan found 1 neighbours, around rain only 0",
+     "a single neighbour"),
+]
+for _raw, _want in _stats_cases:
+    _out = _verb(_raw)
+    assert _want in _out, (_raw, _out)
+    assert not _re_nb.search(r"\d+\.\d+", _out), _out
+    assert not _re_nb.search(r"\b\d+ neighbours\b", _out), _out
+# band direction is preserved, not flattened
+assert "barely there" in _verb("the step registers 0.12")
+assert "saturated" in _verb("the step registers 9.54")
+assert "thin company" in _verb("bread carries 2 neighbours")
+assert "crowded company" in _verb(
+    "bread carries 26 neighbours")
+# quoted lived text and concrete counts survive verbatim
+assert _verb("she said '3 children waited 2 hours' beside "
+             "the gate (firm at 1.57)") == (
+    "she said '3 children waited 2 hours' beside "
+    "the gate (firm)")
+assert "2 shared neighbours" in _verb(
+    "the step stands beside 2 shared neighbours")
+assert "three steps" in _verb(
+    "none of them reaches waste within three steps")
+# emitted thoughts carry no measurement numbers outside
+# quotes (sampled over the fidelity mind's own routes)
+for _need in ("seek", "play", "care", "safety", "calm"):
+    _t = _fid.generator.thought(
+        {"chain": ["river", "village"], "method": "walk",
+         "coherence": 0.7, "groundedness": 0.6,
+         "novelty": 0.5, "score": 0.6}, need=_need)
+    _plain = _re_nb.sub(r"'[^']*'", "", _t["text"])
+    assert not _re_nb.search(r"\d+\.\d+", _plain), _t["text"]
+    assert not _re_nb.search(r"\b\d+ neighbours\b",
+                             _plain), _t["text"]
+print("stats-speak verbalisation OK")
 print("night cycle 1B OK")
 # --- night cycle 1 creativity: bisociation scoring, remote
 # search, incubation, constraint completeness, false-done gate
