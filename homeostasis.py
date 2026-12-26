@@ -426,24 +426,61 @@ class Homeostasis:
         main_closing=False
         def add(salience,kind,text,**flags):
             clauses.append((salience,kind,text,flags))
+        # surplus geometry: which needs sit above their usual
+        # level, by how much, and in what order. A settled
+        # state is described by that measured shape, so two
+        # settled states with different shapes do not read as
+        # one frame with the fullest noun swapped (live
+        # 2026-12-26: the same settled sentence headlined
+        # tea-stall, library, nonsense and Hinglish asks).
+        surplus_ranked=sorted(
+            NEEDS,key=lambda k:(-(self.v[k]-self.BASE[k]),
+                                NEEDS.index(k)))
+        def surplus_band(x):
+            return ("well above" if x>=0.18 else
+                    "clearly above" if x>=0.1 else
+                    "a little above" if x>=0.05 else
+                    "just above")
+        def surplus_phrase():
+            parts=[]
+            for k in surplus_ranked:
+                s=self.v[k]-self.BASE[k]
+                if s<0.02 or len(parts)>=2:
+                    break
+                parts.append(f"{self._PLAIN[k]} "
+                             f"{surplus_band(s)} its usual level")
+            return parts
         # ---- main clause: the relation between the needs ----
         if d1<0.03:
-            if surplus>=0.1 and n_above>=2:
-                main=(f"things feel settled, even generous: "
-                      f"{self._PLAIN[fullest]} is fuller than usual and "
-                      f"nothing is asking for attention")
-            elif surplus>=0.06:
-                main=(f"mostly settled, with {self._PLAIN[fullest]} "
-                      f"comfortable and only a trace of "
-                      f"{e1} at the edge")
-            elif n_above>=3:
-                main=("several needs sit comfortably above "
-                      "their usual level and none of them is "
-                      "pulling at attention")
+            parts=surplus_phrase()
+            if d1<0.005:
+                # every deficit is zero: naming a tie-broken
+                # "nearest want" would invent a feeling
+                if len(parts)==2:
+                    main=(f"{parts[0]} and {parts[1]}, and "
+                          f"no want is asking for attention")
+                elif len(parts)==1:
+                    main=(f"{parts[0]}, and no want is "
+                          f"asking for attention")
+                else:
+                    main=("nothing sits above its usual "
+                          "level and no want is asking for "
+                          "attention")
+            elif len(parts)==2:
+                main=(f"{parts[0]} and {parts[1]}, and the "
+                      f"nearest want, {e1}, is only "
+                      f"{depth_word(d1)}")
+            elif len(parts)==1:
+                main=(f"{parts[0]}, and the nearest want, "
+                      f"{e1}, is only {depth_word(d1)}")
+            elif d2>=0.015:
+                main=(f"no need sits above its usual level; "
+                      f"{e1} and {e2} are the nearest wants, "
+                      f"both only {depth_word(d1)}")
             else:
-                main=("nothing much is pulling right now; "
-                      f"the nearest thing to a want is a "
-                      f"trace of {e1}")
+                main=(f"nothing sits above its usual level "
+                      f"and nothing pulls hard; {e1} is the "
+                      f"nearest want, {depth_word(d1)}")
         elif gap<=0.02 and d2>=0.04:
             if d3>=0.04 and d1-d3<=0.03:
                 _n=[self._EMOTION[k] for k in ranked[:3]]
@@ -483,9 +520,16 @@ class Homeostasis:
                       f"{self._FELT[top]} and wants "
                       f"{self._WANT[top]}")
             elif d1<0.07:
-                main=(f"the only want worth naming is a "
-                      f"faint {e1}; everything else feels "
-                      f"settled enough")
+                parts=surplus_phrase()
+                if parts:
+                    main=(f"a {depth_word(d1)} {e1} is the "
+                          f"only want worth naming, against "
+                          f"{' and '.join(parts)}")
+                else:
+                    main=(f"a {depth_word(d1)} {e1} is the "
+                          f"only want worth naming, and "
+                          f"nothing sits above its usual "
+                          f"level to answer it")
             elif conc>=0.6:
                 main=(f"{e1} stands alone at the front; "
                       f"most of what is unsettled in here "
@@ -743,29 +787,42 @@ class Homeostasis:
             add(salience,"appraisal",text,
                 congruent=congruent,warm=valence>=0.3)
         # ---- served clause: feeding against the shortfall --
-        served_top=self.served.get(top,0)
-        others_fed=sum(n for k,n in self.served.items()
-                       if k!=top)
-        if served_top>=3 and d1>=0.1:
-            if served_top>=max(self.served.values()):
-                add(0.07,"served",
-                    f"attention keeps going to "
-                    f"{self._PLAIN[top]} more than to any "
-                    f"other need, and still the {e1} has "
-                    f"not quieted")
-            else:
-                add(0.06,"served",
-                    f"it keeps being fed and the {e1} "
-                    f"still has not quieted")
-        elif served_top==0 and others_fed>=4 and d1>=0.12:
+        # Cumulative served counts are bookkeeping, not a
+        # current feeling: live, a lifetime count kept
+        # announcing "repeated attention has nearly settled
+        # the frustration" on every ask, whatever had just
+        # happened. Feeding is only claimed when the recent
+        # trajectory shows it -- the leader's satisfaction
+        # actually rose lately, or its deficit actually eased
+        # from a felt level to a trace.
+        top_series=series(top)
+        top_rose=(top_series[-1]-top_series[0]
+                  if len(top_series)>1 else 0.0)
+        trend_easing=any(c[1]=="trend" and c[3].get("easing")
+                         for c in clauses)
+        if top_rose>=0.05 and d1>=0.1 and not trend_easing:
             add(0.07,"served",
-                f"other needs have been fed while this one "
-                f"has had nothing, which is part of why it "
-                f"leads")
-        elif served_top>=3 and d1<0.04:
+                f"{self._PLAIN[top]} has been fed lately "
+                f"and still the {e1} runs "
+                f"{depth_word(d1)}")
+        elif d1>=0.12 and top_rose<=0.01:
+            fed_others=[k for k in NEEDS if k!=top
+                        and len(series(k))>1
+                        and series(k)[-1]-series(k)[0]>=0.05]
+            if fed_others:
+                k=max(fed_others,
+                      key=lambda k:series(k)[-1]-series(k)[0])
+                add(0.07,"served",
+                    f"{self._PLAIN[k]} has been fed lately "
+                    f"while {self._PLAIN[top]} has had "
+                    f"nothing, which is part of why the "
+                    f"{e1} leads")
+        elif (d1<0.04 and len(dvals)>1 and dvals[0]>=0.06
+              and ddelta<=-0.03
+              and not any(c[1]=="trend" for c in clauses)):
             add(0.05,"served",
-                f"repeated attention has nearly settled "
-                f"the {e1}")
+                f"the {e1} that was {depth_word(dvals[0])} "
+                f"has eased to {depth_word(d1)}")
         # ---- mover clause: the need that has been moving --
         # in a run, when it is not the leader (the trend
         # clause owns the leader). The run is measured on the
@@ -900,21 +957,45 @@ class Homeostasis:
         elif focus and d1<0.04:
             # settled state, something specific in front: the
             # expression still belongs to this moment, not to
-            # whichever task happened to be answered before
-            if surplus>=0.06:
+            # whichever task happened to be answered before.
+            # The relation named is this state's shape around
+            # the focus -- which surplus is carrying the
+            # settledness, or how near the nearest want is --
+            # not one frame with the focus noun swapped.
+            parts=surplus_phrase()
+            if activity and not fits:
                 add(0.06,"context",
-                    f"{focus} sits in front of a settled "
-                    f"mind, {self._PLAIN[fullest]} "
-                    f"comfortable")
-            elif n_above>=3:
+                    f"{focus} is in front while {activity} "
+                    f"runs, and the {e1} behind it is only "
+                    f"{depth_word(d1)}")
+            elif len(parts)>=2:
+                third=[k for k in surplus_ranked[2:]
+                       if self.v[k]-self.BASE[k]>=0.02]
+                if third:
+                    k=third[0]
+                    add(0.06,"context",
+                        f"{focus} is in front, with "
+                        f"{self._PLAIN[k]} "
+                        f"{surplus_band(self.v[k]-self.BASE[k])} "
+                        f"its usual level behind it")
+                else:
+                    add(0.06,"context",
+                        f"{focus} is in front and no want "
+                        f"behind it is more than "
+                        f"{depth_word(d1)}")
+            elif len(parts)==1:
                 add(0.06,"context",
-                    f"{focus} is in front and the needs "
-                    f"around it sit comfortably above "
-                    f"their usual level")
+                    f"{focus} is in front, and behind it "
+                    f"the nearest want is a "
+                    f"{depth_word(d1)} {e1}")
+            elif d2>=0.015:
+                add(0.06,"context",
+                    f"{focus} is in front, with {e1} and "
+                    f"{e2} the nearest wants beside it")
             else:
                 add(0.06,"context",
-                    f"{focus} is in front, with nothing "
-                    f"pulling hard beside it")
+                    f"{focus} is in front, the nearest want "
+                    f"beside it a {depth_word(d1)} {e1}")
         # ---- selection and joining --------------------------
         # main, plus the most salient other relations; a
         # further one joins only when strong in its own

@@ -5028,7 +5028,7 @@ assert _hs["top_need"] == "rage", _hs
 assert _hs["top_need_emotion"] == "frustration", _hs
 _hexpr = _h.express()
 assert "servings" not in _hexpr and "107" not in _hexpr, _hexpr
-assert "frustration" in _hexpr, _hexpr
+assert "frustration" in _hexpr.lower(), _hexpr
 print("feelings naming OK:", _hexpr)
 # feelings expression is plain words, never bookkeeping:
 # no points/percentages/move counts, pressing needs a real
@@ -7176,6 +7176,31 @@ assert "'help'" in _lib_f and "library" in _lib_f, _lib_f
 assert "lockage" in _bak_f and "bakery" in _bak_f, _bak_f
 assert len({_shop_f, _lib_f, _bak_f}) == 3
 print("task feelings appraisal OK")
+
+# settled feelings read the surplus geometry, and cumulative
+# served counts never invent a current feeling (live
+# 2026-12-26: one settled sentence + "repeated attention has
+# nearly settled the frustration" headlined unlike asks)
+_hs1 = _Homeo(); _hs1.v.update(calm=.85, safety=.95, seek=.56)
+_hs2 = _Homeo(); _hs2.v.update(play=.9, care=.75, grief=.36)
+assert _hs1.express() != _hs2.express(), (
+    _hs1.express(), _hs2.express())
+assert "calm" in _hs1.express() and "playful" in _hs2.express()
+_hs3 = _Homeo()
+_hs3.v.update(seek=.66, safety=.71, play=.64, care=.48,
+              calm=.65, rage=.32, grief=.50)
+_hs3.served.update(seek=537, play=500, rage=50)
+assert "repeated attention" not in _hs3.express(), _hs3.express()
+assert "things feel settled, even generous" not in _hs3.express()
+# all deficits zero: no tie-broken nearest want is invented
+assert "nearest want" not in _Homeo().express(), _Homeo().express()
+# feeding is claimed only when the recent trajectory shows it
+_hs4 = _Homeo()
+_hs4._history = [dict(_Homeo.BASE, care=.2),
+                 dict(_Homeo.BASE, care=.3)]
+_hs4.v = dict(_Homeo.BASE, care=.38)
+assert "easing" in _hs4.express(), _hs4.express()
+print("settled feelings geometry OK:", _hs3.express())
 
 
 # task-shaped ask gate (live 2026-12-26): /agent/ask returned
