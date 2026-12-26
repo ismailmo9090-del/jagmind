@@ -1000,9 +1000,7 @@ def agent_ask(body: AskIn):
                    if chain else "no path at all")
         answer += (f" What is missing is a grounded link for "
                    f"{missing}: the closest I can walk is "
-                   f"{closest}, coherence "
-                   f"{round(scoped.get('coherence') or 0, 2)}, "
-                   f"and {len(facts)} usable "
+                   f"{closest}, and {len(facts)} usable "
                    f"{'fact' if len(facts) == 1 else 'facts'} "
                    f"touch it.")
     gateway.log(body.agent, "ask", "agent->mind->agent",
@@ -1013,6 +1011,10 @@ def agent_ask(body: AskIn):
     # THIS question (scoped chain; surprise from observing it
     # inside think_task), alongside the newer chain/focus.
     return {"mind_says": answer, "status": status,
+            "confidence": scoped.get("confidence"),
+            "low_confidence_reason":
+                scoped.get("low_confidence_reason")
+                if status != "done" else None,
             "chain": scoped["chain"], "focus": scoped["focus"],
             "sentence_chain": scoped["chain"],
             "focus_word": scoped["focus"],
@@ -1026,8 +1028,13 @@ def agent_ask(body: AskIn):
             "analogies": scoped.get("analogies", []),
             "associations": result.get("activated"),
             "problem_root": inner.get("problem_root"),
-            "language_sense_task":
-                result.get("language_sense_task"),
+            # the ask's own verdict, not the task path's:
+            # a done ask must not carry a LOW_CONFIDENCE
+            # tail from think_task, and a low ask names
+            # the ask's reason
+            "language_sense_task": language_sense_task_text(
+                scoped.get("low_confidence_reason")
+                if status != "done" else None),
             "agent_power": result.get("agent_power")
                 or agent_power_contract(),
             "provenance_id": result.get("provenance_id"),
@@ -1043,9 +1050,11 @@ def _ask_instruction(status, focus, cases, book, chain):
         mix = " and ".join(
             x for x in (f"{len(cases)} lived" if cases else "",
                         f"{len(book)} book" if book else "")
-            if x) or "no"
-        return (f"Answer on {focus or 'the question'} from the "
-                f"{mix} pieces above, then POST /agent/report "
+            if x)
+        source_txt = (f"the {mix} pieces above" if mix
+                      else "the chain above")
+        return (f"Answer on {focus or 'the question'} from "
+                f"{source_txt}, then POST /agent/report "
                 f"with {cite} and whether it worked.")
     return (f"No grounded chain for {focus or 'this'} yet "
             f"({' -> '.join(map(str, chain[:3])) or 'no path'} "

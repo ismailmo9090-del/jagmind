@@ -457,6 +457,15 @@ def _garbled_candidate(text, task):
         return "constraint-splice"
     if "idle capacity" in low:
         return "meta-failure-narration"
+    # a modal/negation word in the object slot ("Cut cannot
+    # where it feeds bakery", from a request link whose
+    # subject was the ask's own "cannot predict demand") is
+    # a splice, not a lever anyone can pull
+    if _re_gc.search(
+            r"\b(?:cut|stop|remove|reduce|fix|move|work|run)"
+            r"\s+(?:cannot|can't|cant|never|not|without)\b",
+            low):
+        return "modal-object-splice"
     # Internal narration is provenance, not a mechanism:
     # activation wording ("evening lit beside time"),
     # field glue, a raw strength weight, and the wall-kind
@@ -545,6 +554,65 @@ def _garbled_candidate(text, task):
     if bad:
         return "instruction-as-domain:" + bad[0]
     return ""
+
+def _plain_gate_missing(missing):
+    """Internal gate tags in plain English for the reason a
+    caller reads: wall-kind-tag / generic-mechanism:x/y and
+    friends are bookkeeping, never a user-facing reason.
+    Plain anchor words pass through as the anchors they are."""
+    out = []
+    for tag in missing or []:
+        tag = str(tag)
+        if tag in ("wall-kind-tag", "activation-narration",
+                   "field-glue-narration", "raw-weight",
+                   "meta-failure-narration", "meta-episode",
+                   "fragment-opener", "fragment-sentence",
+                   "constraint-splice", "modal-object-splice",
+                   "full-scale-slot-fill",
+                   "foreign-put-to-work", "empty"):
+            txt = ("the only wording I could compose was "
+                   "internal narration or a splice, not a "
+                   "usable move")
+        elif tag.startswith("generic-mechanism:"):
+            pair = tag.split(":", 1)[1].replace("/", " to ")
+            txt = (f"the only mechanism named was a generic "
+                   f"{pair} move that does not use this "
+                   f"task's own material")
+        elif tag.startswith("foreign-mechanism:"):
+            pair = tag.split(":", 1)[1].replace("/", " to ")
+            txt = (f"{pair} came from other material, not "
+                   f"from this task")
+        elif tag.startswith("wall-contradiction:"):
+            txt = (f"it proposed "
+                   f"{tag.split(':', 1)[1]}, which this "
+                   f"task rules out")
+        elif tag.startswith("goal:"):
+            txt = (f"it never named "
+                   f"{tag.split(':', 1)[1]}, part of the "
+                   f"stated goal")
+        elif tag.startswith("name-only:"):
+            txt = (f"it leaned on the name "
+                   f"{tag.split(':', 1)[1]} without a "
+                   f"mechanism")
+        elif tag.startswith("instruction-as-domain:"):
+            txt = (f"it treated the instruction word "
+                   f"{tag.split(':', 1)[1]} as a thing in "
+                   f"the task")
+        elif tag == "raw-arrow":
+            txt = ("it quoted a raw link instead of a "
+                   "usable move")
+        elif tag == "concrete-object":
+            txt = "it named no concrete thing from the task"
+        elif tag == "beneficiary-or-wall":
+            txt = ("it named nobody it serves and no stated "
+                   "limit it respects")
+        elif "-" in tag or ":" in tag:
+            txt = "it did not clear the grounding check"
+        else:
+            txt = f"it did not name {tag}"
+        if txt not in out:
+            out.append(txt)
+    return out
 
 def _strip_wall_kind(text):
     """Headline/candidate form of a wall phrase: the wall
@@ -4980,35 +5048,35 @@ def _gap_clauses(p, kind):
         for x in p["assoc"]:
             if x.get("field") and x["field"] not in fields:
                 fields.append(x["field"])
-        txt = (f"no tied associate lit; seed fill "
+        txt = (f"no tied associate lit; filler words "
                f"{_qlist(p['seed_tail'][:3])}"
                + (f" and {len(p['seed_tail']) - 3} more"
                   if len(p['seed_tail']) > 3 else "")
-               + f" among {floor_n} at the floor across "
+               + f" among {floor_n} barely-there associates across "
                  f"{' and '.join(fields)}")
         out.append((0.22, 1, txt))
     else:
         floor_n = sum(1 for x in p["assoc"]
                       if (x.get("strength") or 0) <= 0.121)
         txt = (f"no tied associate lit; {floor_n} of "
-               f"{len(p['assoc'])} associates at the floor")
+               f"{len(p['assoc'])} associates barely there")
         out.append((0.18, 1, txt))
     root = p["root"]
     if not root.get("constraints_inferred"):
-        txt = f"stated wall {_qlist(root.get('constraints') or [])}"
+        txt = f"stated limit {_qlist(root.get('constraints') or [])}"
         if root.get("real_need_underneath") != "uncertain":
             txt += f"; {root['real_need_underneath']} need"
             if root.get("also_touches"):
                 txt += f", also {_qlist(root['also_touches'])}"
         out.append((0.85, 2, txt))
     elif root.get("real_need_underneath") != "uncertain":
-        txt = (f"no stated wall; "
+        txt = (f"no stated limit; "
                f"{root['real_need_underneath']} need")
         if root.get("also_touches"):
             txt += f", also {_qlist(root['also_touches'])}"
         out.append((0.45, 2, txt))
     elif root.get("also_touches"):
-        txt = (f"no stated wall; need uncertain beside "
+        txt = (f"no stated limit; need uncertain beside "
                f"{_qlist(root['also_touches'])}")
         out.append((0.12, 2, txt))
     if p["mem_n"]:
@@ -5028,7 +5096,7 @@ def _gap_clauses(p, kind):
                 rels.append(bk["rel"])
         cats.append(
             f"{len(p['book'])} book "
-            f"{'arrow' if len(p['book']) == 1 else 'arrows'} "
+            f"{'link' if len(p['book']) == 1 else 'links'} "
             f"({' and '.join(rels)})")
     if p["cases_n"]:
         cats.append(f"{p['cases_n']} structural "
@@ -5045,7 +5113,7 @@ def _gap_clauses(p, kind):
         out.append((0.55, 4, txt))
     elif p["mem_n"]:
         out.append((0.3, 4,
-                    "no case, book arrow or analogy joins them"))
+                    "no case, book link or analogy joins them"))
     cf = p["cf"]
     if cf and kind not in ("spof", "uncorroborated",
                            "alternative"):
@@ -5730,8 +5798,7 @@ def _task_evidence_root(root, words, negated=()):
     else:
         parts.append(f"no need word in {dom}")
     if wall:
-        parts.append(f"stated wall '{wall}' "
-                     f"({deep_mind.constraint_kind(wall)})")
+        parts.append(f"stated limit '{wall}'")
     # order by which evidence is stronger: a stated wall
     # outranks a single need word, several need words
     # outrank the wall; the object/action closes only when
@@ -5742,7 +5809,7 @@ def _task_evidence_root(root, words, negated=()):
     if obj and obj not in dom and act:
         parts.append(f"{act} '{obj}' is the move asked for")
     elif not wall and real_need == "uncertain" and not ranked:
-        parts.append("no wall stated either, so the binding "
+        parts.append("no limit stated either, so the binding "
                      "part is unnamed")
     root["hidden_assumption"] = "; ".join(parts)
     return root
@@ -8617,12 +8684,10 @@ def think_task_fast(mind, agent, task, gateway=None):
                     f"words: {', '.join(words[:5])}); "
                     "possible nonsense or missing context")
     elif evidence_strength<1.2:
-        low_reason=(f"weak retrieval: evidence "
-                    f"{evidence_strength:.2f}, "
-                    f"{len(memories or [])} memories, "
-                    f"{len(evidence.get('cases') or [])} cases, "
-                    f"known-word ratio {known_ratio:.2f} beside "
-                    f"{', '.join(deep_mind._domain_words(words, root, limit=4))}")
+        low_reason=("too little grounded material beside "
+                    + ", ".join(deep_mind._domain_words(
+                        words, root, limit=4))
+                    + " to answer honestly yet")
     # Language/nonsense are hard gates. Weak retrieval is
     # not: a grounded episode with >=2 domain words IS
     # retrieval, however thin the associate slate looks, and
@@ -8633,7 +8698,8 @@ def think_task_fast(mind, agent, task, gateway=None):
     # truly unknown task (only trivial book rows) still ends
     # low_confidence below.
     _hard_low = bool(low_reason) and not (
-        low_reason or "").startswith("weak retrieval")
+        low_reason or "").startswith(
+        "too little grounded material")
     status="low_confidence" if _hard_low else "done"
     # No server LLM (owner decision 2026-12-26): A/D/E power
     # comes from the calling agent under agent_power contract.
@@ -9302,14 +9368,13 @@ def think_task_fast(mind, agent, task, gateway=None):
             _honesty=[]
             if _meta_q:
                 _honesty.append(
-                    "instruction words quoted as domain "
-                    "anchors ("+", ".join(
+                    "it quoted instruction words as if "
+                    "they were things in the task ("+", ".join(
                         dict.fromkeys(_meta_q))+")")
             if _invented_h:
                 _honesty.append(
-                    "headline rests on request arrows the "
-                    "task never stated ("+"; ".join(
-                        _invented_h)+")")
+                    "it rested on links the task never "
+                    "stated ("+"; ".join(_invented_h)+")")
             # Distant bisociation is a designed hypothesis
             # mode: several independent lived arrows beside an
             # unseen task (fence/goats, rain/soil, practice/
@@ -9330,18 +9395,18 @@ def think_task_fast(mind, agent, task, gateway=None):
                     and _grounded_skel_n<=1
                     and _foreign_q):
                 _honesty.append(
-                    f"relevant associates {len(_relevant)} "
-                    f"against {len(_irrelevant)} irrelevant, "
-                    f"evidence {evidence_strength:.2f}, and "
-                    "the idea anchors on foreign words ("
+                    "most of what lit beside the task was "
+                    "unrelated, and the idea leaned on "
+                    "words from elsewhere ("
                     +", ".join(dict.fromkeys(_foreign_q))
                     +")")
             if _honesty:
                 status="low_confidence"
-                low_reason=("composed idea failed honesty "
-                            "check: "+"; ".join(_honesty)
-                            +"; abstaining rather than "
-                            "headline it beside "
+                low_reason=("the idea I composed did not "
+                            "pass an honesty check: "
+                            +"; ".join(_honesty)
+                            +"; I would rather abstain than "
+                            "present it beside "
                             +", ".join(_content[:4]))
                 _new_idea=""; candidates=[]
                 candidate_ranking=[]; _hypothesis=False
@@ -9356,18 +9421,19 @@ def think_task_fast(mind, agent, task, gateway=None):
             status="low_confidence"
             if _gate_missing:
                 low_reason=(
-                    "no grounded idea named the task anchors "
-                    + ", ".join(_gate_missing[:4])
-                    + "; abstaining rather than headline a "
-                      "generic move beside "
-                    + ", ".join(_content[:4]))
+                    "no grounded idea for "
+                    + ", ".join(_content[:4])
+                    + ": "
+                    + "; ".join(_plain_gate_missing(
+                        _gate_missing[:4]))
+                    + "; I would rather abstain than "
+                      "present a generic move")
             elif not (low_reason or "").startswith(
-                    "weak retrieval"):
+                    "too little grounded material"):
                 low_reason=(
-                    f"no grounded actionable fact or skeleton "
-                    f"beside {', '.join(_content[:4])} "
-                    f"(evidence {evidence_strength:.2f}, "
-                    f"{len(candidates)} candidates)")
+                    f"nothing I hold beside "
+                    f"{', '.join(_content[:4])} is concrete "
+                    f"enough to act on yet")
             candidates=[]; candidate_ranking=[]
     # Old ask fields, populated from THIS question (superset):
     # focus is a task domain word, chain walks focus ->
@@ -9954,6 +10020,85 @@ def ask_question(mind, question):
         grounded_existing(store, content)
     task_fields = {FIELD_LEXICON[w] for w in content
                    if w in FIELD_LEXICON}
+    # A task-shaped ask ("suggest a way to reduce waste
+    # without turning customers away", "help students
+    # remember lessons without adding homework") is not a
+    # factual question: a definitional chain between two of
+    # its words (student capable of homework, money has
+    # value, food to bread to baker) states no lever anyone
+    # can pull, and headlining it done was the live defect.
+    # Such an ask may only headline a mechanism-bearing
+    # chain between its own core anchors (or to a grounded
+    # neighbour that itself joins another anchor), never a
+    # banned means, never a resource word named only as a
+    # limit, and never the asker's own stated link restated.
+    _banned_ask = _negated_terms(question)
+    _banned_forms = {f for t in _banned_ask
+                     for f in (t, t + "s", _neg_stem(t))}
+    _toks_ask = _re_q.findall(r"[a-z]+",
+                              (question or "").lower())
+    _imperative = {"suggest", "propose", "design", "devise",
+                   "invent", "give", "find", "help", "create",
+                   "build", "plan", "make", "write", "list"}
+    _goal_verbs = {"reduce", "cut", "avoid", "improve",
+                   "increase", "stop", "prevent", "lower",
+                   "raise", "save", "remember", "learn",
+                   "keep", "earn", "sell", "attract", "retain"}
+    _task_shaped = bool(
+        (_toks_ask and _toks_ask[0] in _imperative)
+        or set(_toks_ask) & {"suggest", "propose", "design",
+                             "devise", "invent"}
+        or (_re_q.search(r"\bhow\s+(?:can|could|should)\b",
+                         (question or "").lower())
+            and set(_toks_ask) & (_goal_verbs
+                                  | {"help", "grow",
+                                     "work", "get"}))
+        or (qword == "what" and not _re_q.search(
+            r"\b(?:what|why|how|when|where|who|which|can|"
+            r"could|does|do|is|are)\b",
+            " ".join(_toks_ask[:3])))
+        and set(_toks_ask) & _goal_verbs)
+    # resource words named as a limit ("with little money",
+    # "low budget") are not the subject of the ask
+    _resource_ask = {w for w in content
+                     if w in ("money", "budget", "cost",
+                              "price", "time", "effort")
+                     and _re_q.search(
+                         r"\b(?:little|low|small|tight|limited|"
+                         r"no|without|within|under)\s+"
+                         r"(?:\w+\s+)?" + w + r"\b",
+                         (question or "").lower())}
+    _core_ask = [w for w in content
+                 if w not in _banned_forms
+                 and w not in _resource_ask]
+
+    def _task_low_message(closest=""):
+        anchors = [w for w in _core_ask
+                   if w not in ("suggest", "practical", "way",
+                                "system", "help", "better",
+                                "common", "often", "small",
+                                "remember", "adding", "evening",
+                                "method", "approach", "idea")
+                   and w not in deep_mind.VERBS
+                   and not (base_forms(w)
+                            & deep_mind.VERBS)]
+        named = ", ".join(anchors[:4]) or "this task"
+        try:
+            limits = deep_mind.constraint_phrases(question)
+        except Exception:
+            limits = []
+        limit_txt = (" inside '" + "'; '".join(limits[:2])
+                     + "'") if limits else ""
+        close_txt = (f" The closest link I hold, {closest}, "
+                     "does not name a lever anyone can pull "
+                     "for it." if closest else "")
+        return (f"low_confidence: I hold no grounded "
+                f"mechanism for {named}{limit_txt} yet, so "
+                f"I will not dress a definition or a "
+                f"restated problem up as an idea."
+                f"{close_txt} One fact about how "
+                f"{anchors[0] if anchors else 'it'} behaves "
+                f"here would let me answer honestly.")
 
     def variants(w):
         vs = {w, w + "s"} | set(base_forms(w))
@@ -10002,9 +10147,20 @@ def ask_question(mind, question):
     _pool_words = [w for w in content
                    if w not in _framing
                    and w not in _unknown_ask
+                   and w not in _banned_forms
                    and w not in deep_mind.VERBS
                    and w not in deep_mind.ADJ
-                   and is_concept(w)] or content
+                   and is_concept(w)] or [
+                       w for w in content
+                       if w not in _banned_forms] or content
+    if _task_shaped:
+        _core_ask = [w for w in _pool_words
+                     if w not in _resource_ask
+                     and w not in ("suggest", "practical",
+                                   "way", "system", "method",
+                                   "approach", "idea", "plan")
+                     and not (base_forms(w)
+                              & deep_mind.VERBS)]
     # Predicate position: "why do planets orbit the sun" --
     # orbit wears a noun sense but sits as the verb between
     # subject and object; focus is the subject noun (planets),
@@ -10115,6 +10271,14 @@ def ask_question(mind, question):
         ep_hits = min(2, sum(1 for _n, _e, ov in cand_eps
                              if w in ov))
         _subj_bonus = 3.0 if w == _subject else 0.0
+        if w in _resource_ask:
+            _subj_bonus -= 4.0  # a limit, not the subject
+        if _task_shaped and (w in ("system", "practical",
+                                   "way", "method",
+                                   "approach", "idea")
+                             or base_forms(w)
+                             & deep_mind.VERBS):
+            _subj_bonus -= 3.0  # framing, not the subject
         # subject position and hub penalty: the central noun
         # is usually named first and is specific; body/food/
         # sun keep company with everything and explain nothing
@@ -10667,6 +10831,9 @@ def ask_question(mind, question):
                 other = r["b"] if r["a"] == node else r["a"]
                 if other == node or other in nodes:
                     continue
+                if other in _banned_forms or \
+                        _neg_stem(other) in _banned_ask:
+                    continue  # the ask rules this means out
                 # a spelling of a node already on the chain
                 # (leaf -> trees -> leaves) is a loop, and a
                 # spelling of a question concept is that
@@ -10822,6 +10989,37 @@ def ask_question(mind, question):
             is a plant) and a what-question's definition do
             carry the answer."""
             rows, nodes = c[1], c[2]
+            if _task_shaped:
+                # a task headline needs a lever: a
+                # mechanism-bearing step held independently
+                # of the ask itself, landing on a core
+                # anchor -- capable/has/isa between two task
+                # words is a definition, and an asker-stated
+                # link alone restates the problem
+                if not any(r["rel"] in (
+                        "cause", "causes", "prevents",
+                        "requires", "used-for", "created-by",
+                        "blocked-by", "intervention",
+                        "causes-desire") for r in rows):
+                    return False
+                if all(deep_mind.rel_source(r)
+                       == "request-relation" for r in rows):
+                    return False
+                if all(r.get("inferred") for r in rows
+                       if r["rel"] in (
+                           "cause", "causes", "prevents",
+                           "requires", "used-for",
+                           "created-by", "blocked-by",
+                           "intervention", "causes-desire")):
+                    return False
+                if nodes[-1] in _resource_ask:
+                    return False
+                _core_forms = {f for w in _core_ask
+                               for f in (w, w + "s",
+                                         _neg_stem(w))}
+                if nodes[0] not in _core_forms or \
+                        nodes[-1] not in _core_forms:
+                    return False
             if not has_part_ok(rows, nodes):
                 return False
             # a want/aim into the focus (walk aims at
@@ -10965,6 +11163,44 @@ def ask_question(mind, question):
         # company with by a question concept, or sharing
         # neighbours with the other concept asked about.
         def mechanism_ok(rows, nodes):
+            if _task_shaped:
+                # a mechanism chain that never reaches
+                # another anchor may headline a task only
+                # when its first step is itself a lever
+                # (not related/isa/company-keeping into a
+                # neighbour from other material) and its
+                # end joins another core anchor's company;
+                # food->bread->baker and money->value fail
+                # both halves and abstain honestly
+                if rows[0]["rel"] not in (
+                        "cause", "causes", "prevents",
+                        "requires", "used-for", "created-by",
+                        "blocked-by", "intervention"):
+                    return False
+                # an isa-inferred step is a class guess, not
+                # a lever held for this task (rain isa
+                # sequence, sequence requires legs)
+                if rows[0].get("inferred"):
+                    return False
+                if not is_concept(nodes[-1]) or \
+                        base_forms(nodes[-1]) \
+                        & deep_mind.VERBS:
+                    return False
+                if all(deep_mind.rel_source(r)
+                       == "request-relation" for r in rows):
+                    return False
+                if nodes[-1] in _banned_forms or \
+                        nodes[-1] in _resource_ask:
+                    return False
+                _core_forms = {f for w in _core_ask
+                               for f in (w, w + "s",
+                                         _neg_stem(w))}
+                if nodes[0] not in _core_forms:
+                    return False
+                _se_t, _st_t, _direct_t = \
+                    mech_relevance(rows, nodes)[:3]
+                if not _direct_t and _se_t + _st_t < 2:
+                    return False
             # detour through the target to its own part
             # (vaccines -> body -> body has a leg): the part
             # named is the target's anatomy, not a mechanism
@@ -11557,14 +11793,15 @@ def ask_question(mind, question):
         _status = _assess["status"]
         _low = None
         if _status != "done":
-            _low = (f"low_confidence: held chain {path} "
-                    f"assesses { _assess['confidence']:.2f} "
-                    f"(relevance {_assess['relevance']:.2f}, "
-                    f"specificity "
-                    f"{_assess.get('specificity', 0):.2f}); "
-                    f"not a grounded answer to {qword} "
-                    f"{focus} reaches {target}")
-            says = _low + ". Partial mechanism held: " + says
+            if _task_shaped:
+                _low = _task_low_message(path)
+                says = _low
+            else:
+                _low = (f"low_confidence: the closest "
+                        f"chain I hold, {path}, is too weak "
+                        f"to answer {qword} {focus} reaches "
+                        f"{target} honestly")
+                says = _low + ". Partial mechanism held: " + says
         return {"mind_says": says, "status": _status,
                 "confidence": _assess["confidence"],
                 "groundedness": _assess,
@@ -11640,6 +11877,9 @@ def ask_question(mind, question):
                                 .get("field"))
                             for w in content}})
         chain = [focus] + ([target] if target != focus else [])
+        if _task_shaped:
+            msg = _task_low_message(
+                " -> ".join(chain) if len(chain) > 1 else "")
         _assess = deep_mind.ask_confidence(
             rows=[], nodes=chain, subject=[focus, gfocus],
             target=[target],
@@ -11909,12 +12149,23 @@ def ask_question(mind, question):
         episode_overlap=len(_strong_ov))
     _status = _assess["status"]
     _low = None
-    if _status != "done":
-        _low = (f"low_confidence: lived material beside "
-                f"{focus} assesses "
-                f"{_assess['confidence']:.2f}; it does not "
-                f"join {focus} to {target} firmly enough")
-        says = _low + ". " + says
+    if _status == "done" and _task_shaped and \
+            _wall_contradiction(says, question):
+        # a lived episode proposing the means this task
+        # rules out is not an answer to this task
+        _status = "low_confidence"
+        _low = _task_low_message(path)
+        says = _low
+    elif _status != "done":
+        if _task_shaped:
+            _low = _task_low_message(path)
+            says = _low
+        else:
+            _low = (f"low_confidence: what I have lived "
+                    f"beside {focus} does not join it to "
+                    f"{target} firmly enough to answer "
+                    f"honestly")
+            says = _low + ". " + says
     return {"mind_says": says, "status": _status,
             "confidence": _assess["confidence"],
             "groundedness": _assess,

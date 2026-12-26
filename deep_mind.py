@@ -351,7 +351,7 @@ def abstract_structure(sig, root=None):
     mech = sig.get("mechanisms") or []
     parts = [f"goal: {goal}"]
     if kinds:
-        parts.append("walls: " + ", ".join(kinds))
+        parts.append("limits: " + ", ".join(kinds))
     if mech:
         parts.append("mechanism evidence needed: "
                      + ", ".join(mech))
