@@ -2035,7 +2035,12 @@ def feelings_deep(mind, root, words, appraisal=None, steering=None):
     return {
         "needs": needs, "top_deficit": top,
         "appraisal": appraisal, "steering": steering,
-        "dominant": mind.feelings.express(),
+        # this task's own appraisal/focus, not the previous
+        # input's: bare express() served the last felt input's
+        # words verbatim across unrelated tasks
+        "dominant": mind.feelings.express({
+            "focus": dom[0] if dom else obj,
+            "appraisal": appraisal, "words": words}),
         "mind_wants": want,
         "mind_fears": fear,
         "tone_for_agent": tone,

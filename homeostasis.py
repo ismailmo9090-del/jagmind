@@ -154,6 +154,22 @@ class Homeostasis:
         out["valence"]=round((pos-neg)/(pos+neg+0.5),3)
         out["arousal"]=round(min(1.0,neg+out["play"]*0.5),3)
         return out
+    def _hit_words(self,words):
+        """The actual words that appraised, per dimension: the
+        evidence atoms expression may name, so two inputs that
+        move the needs by the same amount still read differently
+        when different words moved them."""
+        hit_words={}
+        for dim,lex in self.APPRAISAL.items():
+            lexset=set(lex.split())
+            seen=[]
+            for w in words or []:
+                t=str(w).lower().strip(".,!?;:'\"()")
+                if (t in lexset or t.rstrip("s") in lexset
+                        or t+"s" in lexset) and t not in seen:
+                    seen.append(t)
+            if seen: hit_words[dim]=seen[:4]
+        return hit_words
     def feel(self,words,surprise=0.0,person=False):
         """Appraise input and move the needs it touches. Safe,
         threat-free exposure habituates (+safety); threat does the
@@ -173,16 +189,7 @@ class Homeostasis:
         # still read differently when different words moved
         # them. Kept out of appraise()'s return (its numeric
         # shape is consumed elsewhere); additive in snapshot.
-        hit_words={}
-        for dim,lex in self.APPRAISAL.items():
-            lexset=set(lex.split())
-            seen=[]
-            for w in words or []:
-                t=str(w).lower().strip(".,!?;:'\"()")
-                if (t in lexset or t.rstrip("s") in lexset
-                        or t+"s" in lexset) and t not in seen:
-                    seen.append(t)
-            if seen: hit_words[dim]=seen[:4]
+        hit_words=self._hit_words(words)
         self._last_appraisal=dict(a)
         if hit_words: self._last_appraisal["words"]=hit_words
         self._record()
@@ -661,7 +668,17 @@ class Homeostasis:
                     f"a little, not enough yet to change "
                     f"the picture",easing=easing)
         # ---- appraisal clause: what the last input stirred -
-        a=self._last_appraisal or {}
+        # A caller answering a task passes that task's own
+        # appraisal and words: appraise() alone never stored
+        # them, so task feelings cited the PREVIOUS input
+        # ('help' from the library ask served on shop, bakery
+        # and clinic alike) and read verbatim across tasks.
+        if isinstance(ctx.get("appraisal"),dict):
+            a=dict(ctx["appraisal"])
+            _hits=self._hit_words(ctx.get("words"))
+            if _hits: a["words"]=_hits
+        else:
+            a=self._last_appraisal or {}
         dims=sorted((k for k in self._DIM_NEED
                      if a.get(k,0)>=0.2),key=lambda k:-a[k])
         if dims:
@@ -880,6 +897,24 @@ class Homeostasis:
                 add(0.16,"context",
                     f"the {e1} would steer toward "
                     f"{ACTIVITY[top]} rather than {activity}")
+        elif focus and d1<0.04:
+            # settled state, something specific in front: the
+            # expression still belongs to this moment, not to
+            # whichever task happened to be answered before
+            if surplus>=0.06:
+                add(0.06,"context",
+                    f"{focus} sits in front of a settled "
+                    f"mind, {self._PLAIN[fullest]} "
+                    f"comfortable")
+            elif n_above>=3:
+                add(0.06,"context",
+                    f"{focus} is in front and the needs "
+                    f"around it sit comfortably above "
+                    f"their usual level")
+            else:
+                add(0.06,"context",
+                    f"{focus} is in front, with nothing "
+                    f"pulling hard beside it")
         # ---- selection and joining --------------------------
         # main, plus the most salient other relations; a
         # further one joins only when strong in its own

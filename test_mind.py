@@ -7010,4 +7010,29 @@ assert _cg._commit_gen > _gen0, "graph write did not bump gen"
 assert "market" in {n["name"] for n in _cg.neighbours("shop")}
 print("read-cache generation OK")
 
+# task feelings belong to the task in front: appraise() alone
+# never stored the appraisal, so bare express() cited the
+# previous input's words verbatim across unrelated tasks
+from homeostasis import Homeostasis as _Homeo
+_hf = _Homeo(); _hf.feel(["help", "games"])
+def _task_feel(focus, text):
+    _w = text.lower().split()
+    return _hf.express({"focus": focus,
+                        "appraisal": _hf.appraise(_w),
+                        "words": _w})
+_shop_f = _task_feel(
+    "shop", "design a low-cost way for small shops to "
+            "remember regular customers without an app")
+_lib_f = _task_feel(
+    "library", "help a village library get books returned "
+               "on time without fines or electricity")
+_bak_f = _task_feel(
+    "bakery", "help a bakery reduce unsold bread waste "
+              "without discounting or throwing it away")
+assert "shop" in _shop_f and "'help'" not in _shop_f, _shop_f
+assert "'help'" in _lib_f and "library" in _lib_f, _lib_f
+assert "lockage" in _bak_f and "bakery" in _bak_f, _bak_f
+assert len({_shop_f, _lib_f, _bak_f}) == 3
+print("task feelings appraisal OK")
+
 print("ALL OK")
