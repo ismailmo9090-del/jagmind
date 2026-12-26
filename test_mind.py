@@ -200,6 +200,53 @@ assert _got2[("trust", "cause", "customers")].startswith(
 assert _mq.store.repair_relations() == \
     {"removed": 0, "added": 0, "retagged": 0}
 print("request-relation honesty OK", _rep2)
+# over-abstention regression: legacy request arrows from an
+# older phrasing (same domain, both ends task words) used to
+# headline, fail the honesty gate, and abstain a well-grounded
+# task. Unstated request arrows are evidence, never structure:
+# the task composes from its real associates instead, the wall
+# holds, and non-English/nonsense still abstain.
+_mc = Mind(Store(tempfile.mktemp(suffix=".db")))
+setattr(_mc, "offline", True)
+for _t in ("patients book appointments at the clinic and "
+           "reminders help patients arrive on time",
+           "a clinic nurse schedules appointments so patients "
+           "wait less in the waiting room",
+           "staggered appointments spread patients through "
+           "the day so the clinic queue stays short"):
+    _mc.observe(_t, source="test")
+_ev_c = ("request:the clinic opposite patients problem where "
+         "patients cause clinic crowding, how to fix")
+_mc.store.add_relations([
+    ("clinic", "opposite", "patients", _ev_c),
+    ("patients", "cause", "clinic", _ev_c),
+    ("appointments", "cause", "clinic", _ev_c)])
+_rc = think_task_fast(
+    _mc, "test",
+    "How can a small clinic reduce patient waiting time "
+    "without hiring more staff?")
+assert _rc["status"] == "done" and _rc["new_idea"], _rc
+assert "hir" not in _rc["new_idea"].lower(), _rc["new_idea"]
+assert not any(r["rel"] == "opposite"
+               for r in _rc["relations"]), _rc["relations"]
+assert think_task_fast(
+    _mc, "test",
+    "मरीज़ों का इंतज़ार कैसे कम करें?")["status"] \
+    == "low_confidence"
+assert think_task_fast(
+    _mc, "test",
+    "zxqv blorp fnord wibble quux")["status"] \
+    == "low_confidence"
+_rb = think_task_fast(
+    _mc, "test",
+    "How can a bakery reduce waste without markdowns on "
+    "unsold bread?")
+import re as _re_b
+assert not _re_b.search(
+    r"(?<!without )markdown", (_rb["new_idea"] or "").lower()), \
+    _rb["new_idea"]
+print("unstated request arrow over-abstention OK",
+      _rc["status"], round(_rc["confidence"], 2))
 print("meaning OK recall",b["semantic_recall_at_5"],
       "assoc overlap",round(sum(_over)/len(_over),2))
 # polluted-memory regression: one-off sensed words + chunk artefacts

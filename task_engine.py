@@ -7866,12 +7866,33 @@ def think_task_fast(mind, agent, task, gateway=None):
                            if len(t)>3
                            and t not in deep_mind.VERBS}
     skel_rel_by_word={}
+    # A request arrow this task never stated is another ask's
+    # assertion: it may sit in labelled evidence, but it must
+    # never become skeleton/headline structure. Same-domain
+    # legacy rows (clinic --opposite--> patients from an older
+    # phrasing) passed the foreign filter, headlined, and the
+    # honesty gate then abstained on a well-grounded task
+    # instead of composing from its real associates. Excluding
+    # them from structure keeps the gate strict for genuinely
+    # fabricated claims while ending the over-abstention.
+    from meaning import extract_relations as _xr_req
+    def _norm_req(w):
+        w=(w or "").lower()
+        return w[:-1] if w.endswith("s") and len(w)>4 else w
+    _stated_req={(_norm_req(a),r,_norm_req(b))
+                 for a,r,b,_ in _xr_req(task,from_request=True)}
+    def _unstated_request(r):
+        return (deep_mind.rel_source(r)=="request-relation"
+                and (_norm_req(r["a"]),r["rel"],
+                     _norm_req(r["b"])) not in _stated_req)
     from meaning import FIELD_LEXICON as _FLSK
     _dom_sk = set(deep_mind._domain_words(words, root, limit=8))
     _tf_sk = {_FLSK[w] for w in _dom_sk if w in _FLSK
               and w not in deep_mind.FRAMING_WORDS
               and w not in ("money", "spending", "price")}
     for r in rels:
+        if _unstated_request(r):
+            continue
         if r["a"] in _neg_contaminated \
                 or r["b"] in _neg_contaminated:
             continue
@@ -7940,7 +7961,8 @@ def think_task_fast(mind, agent, task, gateway=None):
                 # a foreign asker-stated arrow is leakage with
                 # a search label, not remote relevance
                 if deep_mind.foreign_request_arrow(
-                        r,task,words):
+                        r,task,words) \
+                        or _unstated_request(r):
                     continue
                 _w=r["a"] if r["a"] in _field_of_node else r["b"]
                 if _w not in _field_of_node:
@@ -8102,7 +8124,8 @@ def think_task_fast(mind, agent, task, gateway=None):
     for _dw in deep_mind._domain_words(words,root,limit=8):
         _domain_forms|={_dw,_dw+"s",_dw.rstrip("s")}
     headline_rels=[r for r in rels
-                   if not (r.get("source")=="book"
+                   if not _unstated_request(r)
+                   and not (r.get("source")=="book"
                            and not r.get("corroborated"))
                    and deep_mind.is_structure_rel(r)
                    and not deep_mind.is_definitional_echo(
