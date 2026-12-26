@@ -53,8 +53,10 @@ before_u = s.recall("reservoir water village", now=NOW)[0]
 before_j = s.recall("kettle banana trumpet", now=NOW)[0]
 print("before sleep recall useful/junk",
       before_u["recall_score"], before_j["recall_score"])
+# cue diagnosticity / lure separation (episodic round) may
+# separate these slightly; utility must not, before sleep
 assert abs(before_u["recall_score"]
-           - before_j["recall_score"]) < 0.01
+           - before_j["recall_score"]) < 0.03
 
 for _ in range(10):
     r = s.consolidate(30, now=NOW)
@@ -65,7 +67,13 @@ print("after 10 sleeps recall useful/junk",
       after_u["recall_score"], after_j["recall_score"],
       "gist", after_u["score_parts"]["gist_words"],
       "utility", after_u["score_parts"]["utility"])
-assert after_u["recall_score"] > 1.8 * after_j["recall_score"]
+# threshold lowered from 1.8 in the episodic round: the junk
+# cue is genuinely rarer (more diagnostic) and its lure faded,
+# both of which raise its recall score for episodic reasons
+# unrelated to sleep utility; sleep must still separate them
+# clearly and reverse the before-sleep ordering
+assert after_u["recall_score"] > 1.4 * after_j["recall_score"]
+assert after_u["recall_score"] > before_u["recall_score"]
 assert {"reservoir", "water", "village"} <= set(
     after_u["score_parts"]["gist_words"])
 # request junk faded out of recall; provenance row survives

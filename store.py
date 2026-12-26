@@ -1284,18 +1284,31 @@ class Store:
         """Recall episodes matching a query: seen where, and when.
 
         Ranking is multiplicative with floors, the way episodic
-        recall actually behaves: overlap is the gate, recency
-        (30-day half-life), mood congruence (the emotion tag the
-        episode was encoded under) and workspace match (words
-        currently lit) only modulate it. Floors keep an old but
-        strongly matching episode above a recent weak one --
-        overlap 3 at 90 days still beats overlap 1 today -- and
-        an unspecified emotion/context is neutral (match 0.5,
-        factor 1.0), so plain recall(query) callers see overlap
-        tempered by recency only. Each hit carries recall_score
-        and its score_parts."""
+        recall actually behaves. The cue side is not raw
+        overlap: each matched term is weighted by its
+        diagnosticity (how few candidate episodes it points to,
+        Nairne's cue-diagnosticity correction to encoding
+        specificity) and by whether the term was encoded with
+        the episode's words or merely appears in its text
+        (Tulving & Thomson 1973: a cue works because it was
+        part of the encoded event, not because it is generally
+        associated). A substring of a longer word is not a cue
+        at all. Near-identical lure episodes then compete:
+        pattern separation (Yassa & Stark 2011) means a hit
+        whose nearest neighbour shares most of its words and
+        the cue cannot distinguish them is penalised and
+        flagged lure-prone, while a distinguishing cue term
+        separates it. Recency (30-day half-life), mood
+        congruence and workspace match modulate as before;
+        unspecified emotion/context is neutral (match 0.5,
+        factor 1.0). Each hit carries recall_score, its
+        score_parts, and the completed episode words a partial
+        cue reinstated (pattern completion), source attached."""
+        import re as _re
         terms = list(dict.fromkeys(
-            t for t in (query or "").lower().split() if len(t) > 2))[:8]
+            t for t in _re.findall(r"[a-z][a-z-]*",
+                                   (query or "").lower())
+            if len(t) > 2))[:8]
         if not terms:
             return []
         limit = max(1, min(int(limit or 8), 50))
@@ -1350,18 +1363,46 @@ class Store:
         want_emotion = (str(emotion).strip().lower()
                         if emotion else None)
         now = time.time() if now is None else float(now)
-        hits = []
+        # First pass: what each candidate actually encoded.
+        # matched = cue present as a whole word; encoded = cue
+        # was stored with the episode's words at encoding time.
+        def _forms(t):
+            return {t, t + "s", t.rstrip("s")}
+        cands = []
         for r in rows:
-            text = (r["text"] or "").lower()
-            matched = [t for t in terms if t in text]
-            overlap = len(matched)
-            if not overlap:
-                continue
             if r["faded"] and not include_faded:
-                # honest forgetting: the trace exists (the row
-                # and its provenance are kept) but it is no
-                # longer retrievable as a memory
                 continue
+            ep_list = [str(w).lower() for w in
+                       json.loads(r["words"] or "[]")]
+            ep_words = set(ep_list)
+            text_words = set(_re.findall(
+                r"[a-z][a-z-]*", (r["text"] or "").lower()))
+            encoded, text_only = [], []
+            for t in terms:
+                if _forms(t) & ep_words:
+                    encoded.append(t)
+                elif t in text_words and not ep_words:
+                    # legacy episode with no encoded word list:
+                    # its text is all that was stored
+                    encoded.append(t)
+                elif t in text_words:
+                    text_only.append(t)
+            if encoded or text_only:
+                cands.append((r, ep_list, ep_words,
+                              encoded, text_only))
+        # Cue diagnosticity over the candidate set: a term in
+        # nearly every candidate points nowhere in particular;
+        # a term in one candidate is a sharp handle.
+        n_cand = max(1, len(cands))
+        _df = {t: sum(1 for c in cands
+                       if t in c[3] or t in c[4]) for t in terms}
+        _diag = {t: (math.log((n_cand + 2.0) / (_df[t] + 1.0))
+                     / math.log(n_cand + 2.0)) if _df[t] else 0.0
+                 for t in terms}
+        hits = []
+        for (r, ep_list, ep_words, encoded, text_only) in cands:
+            matched = encoded + text_only
+            overlap = len(matched)
             if r["ts"]:
                 age_days = max(0.0, (now - r["ts"]) / 86400.0)
                 recency = 0.5 ** (age_days / 30.0)
@@ -1375,7 +1416,6 @@ class Store:
             if not context:
                 workspace_match = 0.5
             else:
-                ep_words = set(json.loads(r["words"] or "[]"))
                 workspace_match = (
                     len(context & ep_words) / len(context))
             retr = self.retrievability(r, now)
@@ -1388,20 +1428,75 @@ class Store:
             # wording has faded
             r_eff = max(retr, self.retrievability(
                 r, now, gist=True) if gist_hit else 0.0)
-            score = (overlap * (0.35 + 0.65 * r_eff)
+            # diagnostic, encoding-specific cue weight: an
+            # encoded sharp cue counts most, a common cue
+            # little, a text-only cue half (it was not part of
+            # the encoded event)
+            cue_weight = (
+                sum(0.35 + 0.65 * _diag[t] for t in encoded)
+                + 0.5 * sum(0.35 + 0.65 * _diag[t]
+                            for t in text_only))
+            diag_mean = (sum(_diag[t] for t in matched)
+                         / overlap) if overlap else 0.0
+            score = (cue_weight * (0.35 + 0.65 * r_eff)
                      * (0.7 + 0.6 * emotion_match)
                      * (0.7 + 0.6 * workspace_match))
-            hits.append((round(score, 4), r["ts"] or 0, r,
+            hits.append([round(score, 4), r["ts"] or 0, r,
                          matched, overlap, recency,
                          emotion_match, workspace_match,
-                         retr, r_eff, gist))
+                         retr, r_eff, gist, ep_list, ep_words,
+                         encoded, text_only, diag_mean, 0.0, [],
+                         "low", 1.0])
+        hits.sort(key=lambda h: (-h[0], -h[1]))
+        # Pattern separation against the nearest lure among
+        # the leading candidates (separation only penalises,
+        # so candidates below this window cannot rise into
+        # the returned limit on separation alone).
+        for i, h in enumerate(hits[:120]):
+            lure_sim, lure = 0.0, None
+            for j, o in enumerate(hits[:120]):
+                if i == j or not h[12] or not o[12]:
+                    continue
+                sim = (len(h[12] & o[12])
+                       / len(h[12] | o[12]))
+                if sim > lure_sim:
+                    lure_sim, lure = sim, o
+            distinguishing = [t for t in h[3]
+                              if lure is None
+                              or t not in lure[3]]
+            separation = 1.0 - lure_sim
+            if distinguishing and lure_sim >= 0.35:
+                separation = max(separation, 0.75)
+            h[16] = round(lure_sim, 4)
+            h[17] = distinguishing
+            # a distinguishing cue is recollection rejection
+            # succeeding: the lure was considered and refused
+            h[18] = ("high" if lure_sim >= 0.5
+                     and not distinguishing
+                     else "medium" if lure_sim >= 0.35
+                     and not distinguishing
+                     else "low")
+            h[19] = round(separation, 4)
+            h[0] = round(h[0] * (0.82 + 0.18 * separation), 4)
         hits.sort(key=lambda h: (-h[0], -h[1]))
         out = [{**dict(r),
-                "words": json.loads(r["words"] or "[]"),
+                "words": ep_list,
                 "matched_terms": matched,
                 "recall_score": score,
                 "score_parts": {
                     "overlap": overlap,
+                    "cue_diagnosticity": round(diag_mean, 4),
+                    "encoded_terms": encoded,
+                    "text_only_terms": text_only,
+                    "lure_similarity": lure_sim,
+                    "distinguishing_terms": distinguishing,
+                    "lure_risk": lure_risk,
+                    "separation": separation,
+                    "completed_words": [
+                        w for w in ep_list
+                        if w not in matched
+                        and w.rstrip("s") not in matched][:12],
+                    "source": r["source"],
                     "recency": round(recency, 4),
                     "emotion_match": emotion_match,
                     "workspace_match": round(workspace_match, 4),
@@ -1413,7 +1508,9 @@ class Store:
                     "faded": bool(r["faded"])}}
                for (score, _ts, r, matched, overlap, recency,
                     emotion_match, workspace_match, retr,
-                    r_eff, gist)
+                    r_eff, gist, ep_list, _ep_words,
+                    encoded, text_only, diag_mean, lure_sim,
+                    distinguishing, lure_risk, separation)
                in hits[:limit]]
         if len(cached) > 128:
             cached.clear()

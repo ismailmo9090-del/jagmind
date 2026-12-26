@@ -90,6 +90,12 @@ folder with a PDF does not count as done.
   active removal of outdated bindings.
   PDF: `JagMind-Loop99-03-Working-Memory.pdf`.
 
+- [loop99-04-episodic-memory.md](loop99-04-episodic-memory.md) — loop 99
+  round 4, episodic memory: diagnostic cue weighting, encoding
+  specificity, pattern separation against lures with lure-risk
+  flags, pattern completion with source attached.
+  PDF: `JagMind-Loop99-04-Episodic-Memory.pdf`.
+
 ## Honesty rules for this research
 
 - Citations are real and were verified by opening/searching the source.

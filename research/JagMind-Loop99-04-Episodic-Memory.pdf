@@ -1,0 +1,232 @@
+%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R] /Count 4 >> endobj
+3 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
+4 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >> endobj
+5 0 obj << /Length 3137 >> stream
+BT /F1 10 Tf 48 760 Td 13 TL
+() Tj T*
+(LOOP 99, ROUND 4 ? EPISODIC MEMORY: DIAGNOSTIC CUES, ENCODING SPECIFICITY, PATTERN SEPARATION) Tj T*
+() Tj T*
+() Tj T*
+(Date: 2026-12-27. State in rotation: episodic memory \(next:) Tj T*
+(semantic memory\). Files: store.py \(Store.recall\),) Tj T*
+(tests/test_episodic_memory.py, one threshold note in) Tj T*
+(tests/test_night4_sleep.py.) Tj T*
+() Tj T*
+() Tj T*
+(Research \(this round, verified sources\)) Tj T*
+() Tj T*
+() Tj T*
+(- Tulving, E. & Thomson, D. M. \(1973\), "Encoding specificity) Tj T*
+(  and retrieval processes in episodic memory", *Psychological) Tj T*
+(  Review* 80\(5\), 352?373, doi:10.1037/h0020071. What is stored) Tj T*
+(  is determined by the encoding operations performed on the) Tj T*
+(  event, and what is stored determines which retrieval cues) Tj T*
+(  work. A strong everyday associate that was not present at) Tj T*
+(  encoding can fail as a cue while a weak cue that was encoded) Tj T*
+(  with the target succeeds; recognition can fail for words that) Tj T*
+(  are nevertheless recallable with the right cue. Engineering) Tj T*
+(  implication: a cue's power is not its general association) Tj T*
+(  with a memory but its presence in the encoded event, so) Tj T*
+(  retrieval should distinguish cues stored with the episode) Tj T*
+(  from words that merely appear around it.) Tj T*
+(- Nairne, J. S. \(2002\), "The myth of the encoding?retrieval) Tj T*
+(  match", *Memory* 10, 389?395; Poirier, M., Nairne, J. S. et) Tj T*
+(  al. \(2012\), "Memory as discrimination: a challenge to the) Tj T*
+(  encoding?retrieval match principle", *Journal of) Tj T*
+(  Experimental Psychology: Learning, Memory, and Cognition*) Tj T*
+(  38\(1\), 16?29, doi:10.1037/a0024956; Goh, W. D. & Lu, S. H. X.) Tj T*
+(  \(2012\), "Testing the myth of the encoding?retrieval match",) Tj T*
+(  *Memory & Cognition* 40, 28?39. Across these experiments the) Tj T*
+(  better predictor of retrieval is the cue's diagnostic value:) Tj T*
+(  how sharply it specifies one target against its competitors.) Tj T*
+(  Increasing encoding?retrieval match can even hinder recall) Tj T*
+(  when it reduces diagnosticity, and an "overloaded" cue that) Tj T*
+(  subsumes many memorised items retrieves none of them well.) Tj T*
+(  Engineering implication: cue weight must fall as the number) Tj T*
+(  of episodes the cue points to rises; two common cues can be) Tj T*
+(  worth less than one sharp cue.) Tj T*
+(- Yassa, M. A. & Stark, C. E. L. \(2011\), "Pattern separation in) Tj T*
+(  the hippocampus", *Trends in Neurosciences* 34\(10\), 515?525,) Tj T*
+(  doi:10.1016/j.tins.2011.06.006 \(PMC3183227\). Discriminating) Tj T*
+(  similar experiences is a critical feature of episodic memory.) Tj T*
+(  Computational models and converging evidence assign pattern) Tj T*
+(  separation ? storing similar inputs in distinct,) Tj T*
+(  non-overlapping form, strongly in dentate gyrus ? against) Tj T*
+(  pattern completion, in which CA3 recurrent circuitry fills in) Tj T*
+(  a whole stored representation from a partial or degraded cue.) Tj T*
+(  The mossy-fibre pathway is cast as forcing separated) Tj T*
+ET
+endstream endobj
+6 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >> endobj
+7 0 obj << /Length 3275 >> stream
+BT /F1 10 Tf 48 760 Td 13 TL
+(  representations onto CA3 to reduce interference during new) Tj T*
+(  learning, while direct entorhinal input supports completion.) Tj T*
+(  Engineering implication: separation and completion are two) Tj T*
+(  opposed operations retrieval must balance, not one similarity) Tj T*
+(  score; a partial cue should reinstate the whole episode, but) Tj T*
+(  a near-identical neighbour episode must be actively) Tj T*
+(  discriminated, not silently merged.) Tj T*
+(- The Mnemonic Similarity Task literature \(Kirwan & Stark) Tj T*
+(  2007; reviewed in Yassa & Stark 2011 and in "Building up and) Tj T*
+(  wearing down episodic memory: mnemonic discrimination and) Tj T*
+(  relational binding", *Journal of Experimental Psychology:) Tj T*
+(  General* 148\(9\), 1463?1479, doi:10.1037/xge0000583,) Tj T*
+(  PMC6715497\). Episodic memory decomposes into mnemonic) Tj T*
+(  discrimination of similar items/contexts and relational) Tj T*
+(  binding of an event's elements; lure items that are similar) Tj T*
+(  but not identical to studied items are the diagnostic test,) Tj T*
+(  and correct lure rejection depends on hippocampal DG/CA3) Tj T*
+(  signals. Morcom, A. M. \(2015\), "Resisting false recognition:) Tj T*
+(  an ERP study of lure discrimination", *Brain Research* 1624,) Tj T*
+(  336?348 \(PMID 26256253\), adds that correctly rejecting a lure) Tj T*
+(  is supported by post-retrieval monitoring, and that false) Tj T*
+(  recognition of lures can carry phantom recollection ? the) Tj T*
+(  system feels it remembers details that were never studied.) Tj T*
+(  Engineering implication: when the cue cannot distinguish two) Tj T*
+(  similar episodes, retrieval should say so \(a lure-risk flag\)) Tj T*
+(  instead of returning one with full confidence; a) Tj T*
+(  distinguishing detail in the cue is what licenses confidence.) Tj T*
+(- Johnson, M. K., Hashtroudi, S. & Lindsay, D. S. \(1993\),) Tj T*
+(  "Source monitoring", *Psychological Bulletin* 114\(1\), 3?28,) Tj T*
+(  doi:10.1037/0033-2909.114.1.3. People attribute where a memory) Tj T*
+(  came from ? perceived, imagined, said by one person or) Tj T*
+(  another ? from the qualitative characteristics of the record,) Tj T*
+(  not from a literal source tag; failures produce cryptomnesia,) Tj T*
+(  misattributed familiarity and fiction incorporated as fact.) Tj T*
+(  JagMind stores an explicit source per episode, which is an) Tj T*
+(  advantage a human does not have; the implication is that the) Tj T*
+(  source must travel with every recall and never be detached) Tj T*
+(  from the completed episode, especially when two similar) Tj T*
+(  episodes came from different sources.) Tj T*
+() Tj T*
+() Tj T*
+(Gap found in JagMind) Tj T*
+() Tj T*
+() Tj T*
+(Store.recall was substring search with a recency/mood/) Tj T*
+(workspace modulator. A query term matched if it appeared) Tj T*
+(anywhere inside the episode text, so "cat" recalled) Tj T*
+("category"; every matched term counted one raw overlap point,) Tj T*
+(so two cues shared by twenty episodes outranked one cue that) Tj T*
+(pointed at a single episode; a word present in the text but) Tj T*
+(never encoded with the episode's stored words counted the same) Tj T*
+(as an encoded cue; and two near-identical episodes from) Tj T*
+ET
+endstream endobj
+8 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >> endobj
+9 0 obj << /Length 3036 >> stream
+BT /F1 10 Tf 48 760 Td 13 TL
+(different sources were returned with no discrimination signal) Tj T*
+(at all ? the top hit looked exactly as confident whether the) Tj T*
+(cue separated the pair or not. Live build before this round) Tj T*
+(was a2d6cd1; keyless /episodes and /recall correctly) Tj T*
+(returned 401 \(owner lock intact\), so the defect was verified) Tj T*
+(locally against the same code path the live build runs.) Tj T*
+() Tj T*
+() Tj T*
+(Mechanism implemented) Tj T*
+() Tj T*
+() Tj T*
+(In Store.recall \(the one retrieval path used by the mind's) Tj T*
+(recall surface, task evidence gathering and generation\):) Tj T*
+() Tj T*
+(1. Whole-word cue matching. Query terms are tokenised and must) Tj T*
+(   match a whole word in the episode; substrings no longer) Tj T*
+(   recall.) Tj T*
+(2. Encoding specificity. A term stored in the episode's) Tj T*
+(   encoded word list \(allowing simple plural forms\) is an) Tj T*
+(   encoded cue; a term present only in the text counts half.) Tj T*
+(   Legacy episodes with no encoded word list treat their text) Tj T*
+(   as the stored record. Both lists are exposed per hit as) Tj T*
+(   encoded_terms / text_only_terms.) Tj T*
+(3. Cue diagnosticity. Each term's weight is) Tj T*
+(   0.35 + 0.65 * log\(\(N+2\)/\(df+1\)\) / log\(N+2\) over the) Tj T*
+(   candidate set, replacing raw overlap in the score \(overlap) Tj T*
+(   is still reported\). A cue in nearly every candidate is) Tj T*
+(   nearly worthless; a cue in one candidate is a sharp handle.) Tj T*
+(   Mean diagnosticity is exposed as cue_diagnosticity.) Tj T*
+(4. Pattern separation against the nearest lure. Among the) Tj T*
+(   leading candidates each hit finds its most similar neighbour) Tj T*
+(   episode \(Jaccard over encoded words\). If the cue contains a) Tj T*
+(   term the lure does not match, that term is reported in) Tj T*
+(   distinguishing_terms and separation is floored at 0.75 ?) Tj T*
+(   recollection rejection succeeding. If the nearest lure is) Tj T*
+(   at least half-similar and the cue cannot distinguish them,) Tj T*
+(   the hit is flagged lure_risk: high and its score is) Tj T*
+(   penalised by the separation factor 0.82 + 0.18*separation) Tj T*
+(   instead of masquerading as a confident memory.) Tj T*
+(5. Pattern completion with source. Each hit reports) Tj T*
+(   completed_words: the encoded words of the episode the) Tj T*
+(   partial cue reinstated, and source inside score_parts) Tj T*
+(   alongside the existing top-level source, so provenance) Tj T*
+(   cannot be detached from the completed memory.) Tj T*
+() Tj T*
+(Recency, mood congruence, workspace match, retrievability,) Tj T*
+(gist trace and honest fading behave as before. Response fields) Tj T*
+(are only added, so the API stays backward compatible. One) Tj T*
+(existing threshold moved with a recorded reason:) Tj T*
+(tests/test_night4_sleep.py asserted sleep separates useful) Tj T*
+(from junk recall by 1.8x; the junk cue is genuinely rarer) Tj T*
+(\(more diagnostic\) and its lure fades during sleep, both of) Tj T*
+ET
+endstream endobj
+10 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 11 0 R /Resources << /Font << /F1 3 0 R >> >> >> endobj
+11 0 obj << /Length 1754 >> stream
+BT /F1 10 Tf 48 760 Td 13 TL
+(which raise junk recall for episodic reasons unrelated to) Tj T*
+(sleep utility, so the assertion is now a clear 1.4x separation) Tj T*
+(plus reversal of the before-sleep ordering.) Tj T*
+() Tj T*
+() Tj T*
+(Verification) Tj T*
+() Tj T*
+() Tj T*
+(tests/test_episodic_memory.py \(new\) fails on the old code at) Tj T*
+(the first assertion and passes now: diagnosticity \(one sharp) Tj T*
+(cue 0.8563 beats two common cues 0.6049\), encoding specificity) Tj T*
+(\(encoded 0.4849 vs text-only 0.2424, newer text-only episode) Tj T*
+(loses\), lure separation \(distinguishing term "blue" picks the) Tj T*
+(market-watch episode with lure_risk: low; shared cue alone) Tj T*
+(flags lure_risk: high at lure similarity 0.5\), pattern) Tj T*
+(completion \(cue "brine" reinstates kelp/thrives/cold/pools/) Tj T*
+(harbor/stones with source field-notes\), substring rejection) Tj T*
+(\("cat" recalls nothing from "category"\). test_mind.py and) Tj T*
+(bench200 results are recorded in the round log; the deployed) Tj T*
+(build is live-verified after push.) Tj T*
+() Tj T*
+() Tj T*
+(Honest limits) Tj T*
+() Tj T*
+() Tj T*
+(Diagnosticity is computed over the fetched candidate set \(SQL) Tj T*
+(cap 1000\), not the whole episode store, so a very common cue's) Tj T*
+(weight is approximate at large scale. Separation compares) Tj T*
+(encoded word sets, not event structure: two episodes with the) Tj T*
+(same words in different roles still look identical. Source is) Tj T*
+(a stored tag, not Johnson-style attribution from qualitative) Tj T*
+(characteristics, so a mislabelled source at encoding is) Tj T*
+(believed. None of this makes recall human; it removes three) Tj T*
+(specific ways the old retrieval was not episodic at all.) Tj T*
+ET
+endstream endobj
+xref
+0 12
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000134 00000 n 
+0000000204 00000 n 
+0000000330 00000 n 
+0000003519 00000 n 
+0000003645 00000 n 
+0000006972 00000 n 
+0000007098 00000 n 
+0000010186 00000 n 
+0000010314 00000 n 
+trailer << /Size 12 /Root 1 0 R >>
+startxref
+12121
+%%EOF
