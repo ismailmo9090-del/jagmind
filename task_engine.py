@@ -1443,11 +1443,22 @@ def _task_geometry(task, root, who, banned=()):
     # farming" -> "water waste"). A forbidden means after
     # no/without is not a target and is never named here.
     neg = ""
+    # A decrease verb's target is a noun phrase, not the
+    # clause after it: "fix them faster while practising
+    # alone" yielded the target "them faster while" and a
+    # headline opening "Against them faster while...".
+    # Pronouns name no target a headline can measure, and
+    # conjunctions/comparatives end the noun phrase.
+    _neg_break = _GEOM_STOP | {
+        "them", "it", "they", "this", "that", "these",
+        "those", "while", "whilst", "faster", "slower",
+        "better", "more", "less", "again", "alone",
+        "quickly", "easily", "properly"}
     for i, t in enumerate(toks):
         if any(t.startswith(v) for v in _GEOM_DECREASE):
             phrase = []
             for t2 in toks[i + 1:i + 5]:
-                if t2 in _GEOM_STOP or len(phrase) >= 3:
+                if t2 in _neg_break or len(phrase) >= 3:
                     break
                 phrase.append(t2)
             # a target naming a banned/forbidden means is
@@ -6258,6 +6269,7 @@ def _headline_specificity(text, task, words, root, domain,
         r"'?([a-z][a-z\-]*)'?\s+put to work for\s+'?([a-z][a-z\-]*)'?",
         r"make\s+'?([a-z][a-z\-]*)'?\s+the visible (?:proof|symbol) of\s+'?([a-z][a-z\-]*)'?",
         r"sets?\s+'?([a-z][a-z\-]*)'?\s+against\s+'?([a-z][a-z\-]*)'?",
+        r"'?([a-z][a-z\-]*)'?\s+held against\s+'?([a-z][a-z\-]*)'?",
         r"contrast\s+'?([a-z][a-z\-]*)'?\s*/\s*'?([a-z][a-z\-]*)'?",
     )
     for pat in _pair_res:
@@ -6267,10 +6279,25 @@ def _headline_specificity(text, task, words, root, domain,
         x, y = m.group(1), m.group(2)
         if x in forms or y in forms:
             continue
+        # Both poles foreign to this task, on a task with
+        # no stated wall and no named need, is cross-task
+        # leakage however specific each pole is: a previous
+        # shop task's customers/internet contrast headlined
+        # a nonsense task as done because both endpoints
+        # were specific, and the tail reciting domain words
+        # mapped the poles onto nothing. On a problem-shaped
+        # task (stated wall or named need) the same foreign
+        # pair is bisociation material the headline may
+        # stage inside that wall -- fence/goats for a
+        # bakery's waste -- labelled hypothesis downstream.
         if deep_mind.endpoint_class(x, anchored) != "specific" \
                 or deep_mind.endpoint_class(y, anchored) != "specific":
             missing.append("generic-mechanism:" + x + "/" + y)
-            break
+        elif (root or {}).get("constraints_inferred") and \
+                (root or {}).get("real_need_underneath") in (
+                    None, "uncertain"):
+            missing.append("foreign-mechanism:" + x + "/" + y)
+        break
     if "-->" in low:
         # a raw arrow is evidence notation, not a headline
         # mechanism a reader can act on; skeleton text quoting
@@ -9076,7 +9103,24 @@ def think_task_fast(mind, agent, task, gateway=None):
                 continue
             if _positive_mention(_txt,_negated) \
                     or not _mechanism_named(_txt) \
-                    or not _text_hits(_txt,_domain):
+                    or not _text_hits(_txt,_domain) \
+                    or any(m.startswith((
+                        "foreign-mechanism",
+                        "generic-mechanism", "name-only"))
+                        for m in _headline_specificity(
+                            _txt,task,words,root,_domain,
+                            _text_hits(_txt,_domain),
+                            False,False)) \
+                    or ("against '" in _txt.lower()
+                        and len(_text_hits(
+                            _txt,_domain)) < 2):
+                # rival candidates need not carry the full
+                # headline anchor load (a sceptic response
+                # naming the failure path is plan material),
+                # but a foreign/generic mechanism pair is
+                # cross-task leakage in any slot: mechanism
+                # +one domain word let a previous task's
+                # contrast join this task's candidates
                 continue
             # foreign-arrow skeletons stay hypotheses: a
             # candidate naming another domain's anchors

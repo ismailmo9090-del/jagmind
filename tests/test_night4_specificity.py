@@ -112,6 +112,36 @@ ok, miss = gate(task39, "Lived memory sets 'money' against "
                 "people judge the poles.")
 assert not ok and any(m.startswith("generic-mechanism")
                       for m in miss), miss
+# both poles specific but foreign is still leakage: a prior
+# shop task's contrast must not headline a nonsense task
+task_purple = ("How can a purple Tuesday borrow an invisible "
+               "bicycle from the moon?")
+ok, miss = gate(task_purple,
+                "Lived memory sets 'customers' against "
+                "'internet': stage that contrast around "
+                "purple; purple, tuesday is the ground "
+                "people judge the poles")
+assert not ok and any(m.startswith("foreign-mechanism")
+                      for m in miss), miss
+# geometry: a decrease verb followed by a pronoun names no
+# measurable target ("fix them faster while...")
+from task_engine import _task_geometry
+_task_fix = ("Help a student remember Python errors and fix "
+             "them faster while practising alone.")
+_words_fix = [w[:-1] if w.endswith("s") and len(w) > 4 else w
+              for w in words_of(_task_fix) if len(w) > 2]
+_root_fix = deep_mind.problem_root(_task_fix, _words_fix, [])
+_geom = _task_geometry(_task_fix, _root_fix, "students")
+assert _geom["neg"] == "", _geom
+# a real noun target still reads as the negative target
+_task_waste = "How can farmers stop water waste in farming?"
+_words_w = [w[:-1] if w.endswith("s") and len(w) > 4 else w
+            for w in words_of(_task_waste) if len(w) > 2]
+_geom_w = _task_geometry(
+    _task_waste,
+    deep_mind.problem_root(_task_waste, _words_w, []),
+    "farmers")
+assert _geom_w["neg"] == "water waste", _geom_w
 # a specific headline naming mechanism+object+beneficiary passes
 ok, miss = gate(task, "Close each market day with one named "
                 "pickle jar bundle for repeat buyers at the "
