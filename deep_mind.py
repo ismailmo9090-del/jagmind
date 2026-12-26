@@ -185,7 +185,27 @@ def constraint_phrases(task):
                           else 5 if _parts[:3] == [
                               "not", "allowed", "to"]
                           else 3)
+                # "without training customers to wait for
+                # markdowns": the banned act is the gerund at
+                # index 1 and the to-infinitive is its object
+                # complement -- the forbidden behaviour itself,
+                # not the goal clause. Cutting at "to" left
+                # "without training customers" and let the
+                # complement noun pose as the goal downstream.
+                # A noun-object wall ("no electricity to lend
+                # books", "without money to buy books") still
+                # ends before its goal infinitive.
+                _act_ing = (_parts[0] == "without"
+                            and len(_parts) > 1
+                            and _parts[1].endswith("ing"))
+                _skip_verb = -1
                 for _i in range(_start, len(_parts)):
+                    if _i == _skip_verb:
+                        continue  # the complement's own verb
+                    if _parts[_i] == "to" and _act_ing \
+                            and _i + 1 < len(_parts):
+                        _skip_verb = _i + 1
+                        continue
                     if _parts[_i] in VERBS or (
                             _parts[_i] == "to"
                             and _i + 1 < len(_parts)

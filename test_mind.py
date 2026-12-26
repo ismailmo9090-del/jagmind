@@ -6721,4 +6721,39 @@ print("headline goal/wall/garble OK",
       _r_q_hl["new_idea"][:70], "|",
       _r_l_hl["new_idea"][:70])
 
+# --- negated gerund + to-infinitive complement (live
+# 2026-12-26): "without training customers to wait for
+# markdowns" truncated the wall at "to", read "markdown"
+# as the goal noun and banned nothing -- the forbidden
+# behaviour inverted into the goal. The complement is
+# part of the wall; noun-object walls keep their goal
+# infinitive; resumption verbs still end the wall.
+from task_engine import _negated_terms as _neg_gc
+_task_gc = ("help a small bakery reduce end-of-day waste "
+            "without training customers to wait for "
+            "markdowns")
+assert "without training customers to wait for " \
+    "markdowns" in _dm_hl.constraint_phrases(_task_gc), \
+    _dm_hl.constraint_phrases(_task_gc)
+assert _goal_hl(_task_gc) == [], _goal_hl(_task_gc)
+assert _neg_gc(_task_gc) == ["markdown"], _neg_gc(_task_gc)
+assert _dm_hl.constraint_phrases(
+    "without training customers to wait for markdowns "
+    "grow evening sales") == [
+    "without training customers to wait for markdowns"]
+assert _dm_hl.constraint_phrases(
+    "cut waiting times without hiring more doctors to "
+    "see patients") == [
+    "without hiring more doctors to see patients"]
+assert _neg_gc("cut waiting times without hiring more "
+               "doctors to see patients") == ["doctor"]
+assert _dm_hl.constraint_phrases(
+    "without money to buy books for the library") == \
+    ["without money"]
+assert _neg_gc("without forgetting to water the plants, "
+               "grow tomatoes") == []
+assert _neg_gc("without teaching children to expect "
+               "rewards every day") == ["reward"]
+print("negated gerund complement wall/goal/ban OK")
+
 print("ALL OK")

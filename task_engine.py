@@ -138,6 +138,42 @@ def _negated_terms(task):
                 j += 1
                 continue
             if nxt.endswith("ing"):
+                # "without training customers to wait for
+                # markdowns": the banned act's complement
+                # names the forbidden means (markdowns) --
+                # gerund framing alone banned nothing, so a
+                # markdown mechanism could headline the task
+                # that forbade training customers to wait
+                # for them. People/resource complement nouns
+                # (patients, money) are not means; framing
+                # gerunds (forgetting/losing/missing) ban
+                # nothing material either.
+                if nxt not in ("forgetting", "losing",
+                               "missing"):
+                    for _t in range(j + 1,
+                                    min(len(toks), j + 5)):
+                        if toks[_t] != "to" or \
+                                _t + 1 >= len(toks):
+                            continue
+                        for _k in range(
+                                _t + 2,
+                                min(len(toks), _t + 6)):
+                            _w = toks[_k]
+                            if _w in ("for", "into", "on",
+                                      "a", "an", "the",
+                                      "any") or \
+                                    _w in deep_mind.ADJ:
+                                continue
+                            if is_concept(_w) and \
+                                    _w not in _NEG_RESOURCE \
+                                    and _w not in \
+                                    deep_mind.VERBS and \
+                                    _w not in deep_mind.PEOPLE:
+                                _s = _neg_stem(_w)
+                                if _s not in out:
+                                    out.append(_s)
+                            break
+                        break
                 if nxt in _txn_gerunds:
                     # scan past modifiers to the object noun
                     # ("without buying new books" -> books);
@@ -361,6 +397,17 @@ def _goal_terms(task):
             continue
         prev, verb = toks[i - 1], toks[i + 1]
         if prev in frame_prev:
+            continue
+        # "without training customers to wait for
+        # markdowns": this infinitive is the banned act's
+        # complement, not the purpose -- reading it as the
+        # goal made "markdown" the goal noun of a task
+        # forbidding markdown-waiting. A noun-object wall
+        # ("no electricity to lend books") keeps its goal.
+        if any(toks[j].endswith("ing") and j > 0
+               and toks[j - 1] in ("without", "avoid",
+                                   "avoiding")
+               for j in range(max(0, i - 4), i)):
             continue
         if not (is_concept(prev)
                 or prev in deep_mind.PEOPLE
