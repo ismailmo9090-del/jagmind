@@ -6154,6 +6154,65 @@ for _chain, _mat in (
     _toks = set(_re_nb.findall(r"[a-z]+", _txt.lower()))
     assert all(_w in _toks for _w in _chain), (_chain, _txt)
 print("hub/none geometry OK", _gap_texts[0][:120])
+
+# thought fidelity: chain words are the subject, an off-chain
+# companion is company only (one clause, never the centre or
+# the close), no None field leaks, neighbour counts are not
+# thought sentences
+_fid = Mind(Store(tempfile.mktemp(suffix=".db")))
+_fid.offline = True
+_fs = _fid.store
+for _w, _f in (("harbour", "tech"), ("market", "sport"),
+               ("garden", "education"), ("school", "education"),
+               ("painting", "art")):
+    _fs.add_node(_w, _f)
+for _w in ("canvas", "colour", "brush", "gallery", "sketch",
+           "portrait", "landscape", "artist"):
+    _fs.add_node(_w, "art"); _fs.link("painting", _w, 0.5)
+_fs.link("painting", "harbour", 0.48)
+for _w in ("teacher", "student", "classroom", "lesson", "exam",
+           "book", "pupil", "desk", "chalk", "bell", "yard",
+           "gate"):
+    _fs.add_node(_w, "education"); _fs.link("school", _w, 0.6)
+for _w in ("boat", "dock", "tide", "anchor", "sail"):
+    _fs.add_node(_w, "tech"); _fs.link("harbour", _w, 0.5)
+_chain_fid = ["harbour", "market", "garden", "school"]
+_ep_fid = {"id": 7, "source": "test",
+           "text": "painting hung beside the harbour wall",
+           "words": ["painting", "harbour"]}
+for _form in ("question", "cause", "plan", "analogy",
+              "warning"):
+    for _ep in (None, _ep_fid):
+        _txt, _cons = _fid.generator.compose_gap(
+            _chain_fid, form=_form, material=["painting"],
+            silent=True, need="seek", episode=_ep)
+        assert "None" not in _txt and "None" not in _cons, \
+            (_form, _txt, _cons)
+        assert "neighbours scanned" not in _txt, _txt
+        assert "support " not in _txt.split("painting")[-1] \
+            or "lived support" in _txt, _txt
+        _toks = _re_nb.findall(r"[a-z]+", _txt.lower())
+        # companion never outnumbers the chain it accompanies
+        assert _toks.count("painting") <= sum(
+            _toks.count(_w) for _w in _chain_fid), _txt
+        # headline sentence is about chain words, not painting
+        assert "painting" not in _txt.split(".")[0].lower() \
+            .split(";")[0].split(", yet")[0], _txt
+# NULL stored field on a route word reads as general ground
+_fs.add_node("river", "nature"); _fs.add_node("bridge")
+_fs.add_node("village", "life")
+_fs.db.execute(
+    "UPDATE nodes SET field=NULL WHERE name='bridge'")
+_fs.db.commit()
+_fs.link("river", "bridge", 0.7); _fs.link("bridge", "village", 0.7)
+for _need in ("seek", "play", "care", "safety", "calm"):
+    _t = _fid.generator.thought(
+        {"chain": ["river", "village"], "method": "walk",
+         "coherence": 0.7, "groundedness": 0.6,
+         "novelty": 0.5, "score": 0.6}, need=_need)
+    assert "None" not in _t["text"], _t["text"]
+    assert "None" not in str(_t.get("consequence")), _t
+print("thought fidelity OK")
 print("night cycle 1B OK")
 # --- night cycle 1 creativity: bisociation scoring, remote
 # search, incubation, constraint completeness, false-done gate

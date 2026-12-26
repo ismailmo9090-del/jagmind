@@ -1510,8 +1510,8 @@ class Generator:
         """One graph path, source-tagged lived/book by its edges,
         citing both endpoints. No path -> honestly ungrounded."""
         if not path or a not in path or b not in path:
-            fa = (self.store.node(a) or {}).get("field", "general")
-            fb = (self.store.node(b) or {}).get("field", "general")
+            fa = (self.store.node(a) or {}).get("field") or "general"
+            fb = (self.store.node(b) or {}).get("field") or "general"
             return (f"[ungrounded] no grounded path yet for "
                     f"{a} ({fa}) and {b} ({fb})")
         lived = []
@@ -2229,9 +2229,9 @@ class Generator:
                 seen.add(w)
                 node = self.store.node(w) or {}
                 assoc.append({
-                    "word": w, "field": node.get("field", "general"),
+                    "word": w, "field": node.get("field") or "general",
                     "strength": round(min(1.0, nb.get("weight", 1) / 3), 3),
-                    "why": (f"{w} ({node.get('field', 'general')}) "
+                    "why": (f"{w} ({node.get('field') or 'general'}) "
                             f"beside {s} at "
                             f"{nb.get('weight') or 0:.2f}, "
                             f"{'lived' if nb.get('lived') else 'read-only'}")})
@@ -2558,7 +2558,7 @@ class Generator:
             if len(self._coh_cache) > 600:
                 self._coh_cache.clear()
             self._coh_cache[_key] = (self._cache_age, coh, paths, ground)
-        fields = {(self.store.node(w) or {}).get("field", "general")
+        fields = {(self.store.node(w) or {}).get("field") or "general"
                   for w in chain}
         recent = {w for c in recent_chains for w in c}
         # semantic suppression: chain-set similarity to recent
@@ -2748,9 +2748,13 @@ class Generator:
         return facts
 
     def _facts_uncached(self, chain, path):
-        fields = {w: (self.store.node(w) or {}).get("field",
-                                                    "general")
-                  for w in chain}
+        # field is never None in a thought: a stored NULL field
+        # and a route word outside the chain both read as the
+        # general ground, not as a leaked Python value
+        fields = {w: ((self.store.node(w) or {}).get("field")
+                      or "general")
+                  for w in dict.fromkeys(
+                      list(chain) + list(path or []))}
         edges = []
         for x, y in zip(path or [], (path or [])[1:]):
             try:
@@ -2790,7 +2794,7 @@ class Generator:
             except Exception:
                 nodes[w_] = {}
             if w_ not in fields:
-                fields[w_] = nodes[w_].get("field", "general")
+                fields[w_] = nodes[w_].get("field") or "general"
         return {"fields": fields, "edges": edges,
                 "weakest": weakest, "strongest": strongest,
                 "crossings": crossings,
@@ -3499,33 +3503,31 @@ class Generator:
             sal = (0.66 + 0.05 * max(ba, bb)
                    + 0.03 * min(6, skew)
                    + (0.12 if not common and not closest else 0))
+            # the scan's shape is thought; its counts are
+            # evidence bookkeeping and stay out of the sentence
             if na == 0 and nb == 0:
-                text = (f"neither {a} nor {b} {agree(b, 'has')} a scanned "
+                text = (f"neither {a} nor {b} {agree(b, 'has')} a "
                         f"neighbour to start from")
             elif na == 0 or nb == 0:
-                empty, other, n_other = ((a, b, nb) if na == 0
-                                         else (b, a, na))
-                text = (f"{empty} {agree(empty, 'scans')} empty while {other} "
-                        f"{agree(other, 'shows')} {count_noun(n_other, 'neighbour')}")
+                empty, other = ((a, b) if na == 0 else (b, a))
+                text = (f"{empty} {agree(empty, 'stands')} alone "
+                        f"while {other} {agree(other, 'has')} company "
+                        f"around it")
             elif na == nb:
-                text = (f"{a} and {b} scan {count_noun(na, 'neighbour')} "
-                        f"each, evenly matched")
+                text = (f"{a} and {b} are evenly matched in "
+                        f"the company around them")
             elif skew >= 3:
                 wide, narrow = (a, b) if na > nb else (b, a)
-                text = (f"the scan is one-sided, with "
-                        f"{count_noun(max(na, nb), 'neighbour')} "
-                        f"around {wide} and "
-                        f"{count_noun(min(na, nb), 'neighbour')} "
-                        f"around {narrow}")
+                text = (f"{wide} {agree(wide, 'sits')} in wide "
+                        f"company while {narrow} "
+                        f"{agree(narrow, 'sits')} in thin company")
             elif ba != bb:
-                text = (f"{a} {agree(a, 'shows')} "
-                        f"{count_noun(na, 'neighbour')} scanned "
-                        f"while {b} {agree(b, 'shows')} {nb}, "
-                        f"a thinner side")
+                wide, narrow = (a, b) if na > nb else (b, a)
+                text = (f"the company around {wide} is wider "
+                        f"than the thinner side around {narrow}")
             else:
-                text = (f"{a} {agree(a, 'shows')} "
-                        f"{count_noun(na, 'neighbour')} scanned "
-                        f"and {b} {agree(b, 'shows')} {nb}")
+                text = (f"{a} and {b} sit in company of "
+                        f"much the same width")
             atoms.append((sal, -1, text, "search"))
         if common:
             shown = common[:3]
@@ -3541,24 +3543,21 @@ class Generator:
             scanned = (na or 0) + (nb or 0)
             sal = 0.62 + 0.04 * min(8, scanned)
             if fa == fb and scanned >= 6:
-                text = (f"{scanned} neighbours scanned "
-                        f"inside {fa}, {na} around {a} and "
-                        f"{nb} around {b}, share not one "
-                        f"word")
+                text = (f"inside {fa}, the company around "
+                        f"{a} and the company around {b} "
+                        f"share not one word")
             elif fa == fb:
                 text = (f"inside {fa}, {possessive(a)} "
-                        f"{count_noun(na or 0, 'neighbour')} "
-                        f"and {possessive(b)} {nb or 0} "
+                        f"company and {possessive(b)} "
                         f"overlap nowhere")
             elif scanned <= 2:
-                text = (f"a thin scan -- {na or 0} around "
-                        f"{a} in {fa}, {nb or 0} around {b} "
-                        f"in {fb} -- finds no overlap")
+                text = (f"thin company around {a} in {fa} "
+                        f"and around {b} in {fb} finds no "
+                        f"overlap")
             else:
                 text = (f"{possessive(a)} {fa} neighbourhood "
-                        f"({na or 0} scanned) and "
-                        f"{possessive(b)} {fb} one "
-                        f"({nb or 0}) meet nowhere")
+                        f"and {possessive(b)} {fb} one "
+                        f"meet nowhere")
             atoms.append((sal, -1, text, "search"))
         if closest and len(closest) == 2:
             try:
@@ -4431,7 +4430,12 @@ class Generator:
                     f"claim the {a}--{b} route rests on",
                     False)
         other = ctx.get("episode_other")
-        if other:
+        if other and other not in ctx["chain"] and not (
+                set(ctx.get("_chosen_kinds") or ())
+                & {"extra", "episode"}):
+            # companion named once, as company; when the body
+            # already carried it, the close returns to the
+            # chain's own ends
             tag = ctx.get("feeling_tag")
             return (1,
                     f"{b} still {agree(b, 'arrives')} with {other} beside "
@@ -4457,9 +4461,9 @@ class Generator:
                 "w": float(e.get("weight") or 0.0),
                 "lived": bool(e.get("lived")),
                 "fx": (self.store.node(x) or {}).get(
-                    "field", "general"),
+                    "field") or "general",
                 "fy": (self.store.node(y) or {}).get(
-                    "field", "general"),
+                    "field") or "general",
                 "dx": degs.get(x) or 0, "dy": degs.get(y) or 0}
 
     def _route_geometry(self, route):
@@ -4742,6 +4746,13 @@ class Generator:
                     f"is where this route is thinnest; what "
                     f"would firm it")
         x = ctx.get("material_word") or weak
+        if x and x not in (a, b) and x not in ctx["chain"] \
+                and set(ctx.get("_chosen_kinds") or ()) \
+                & {"extra", "episode"}:
+            # the companion already had its clause in the
+            # body; the question itself stays on the chain
+            # ends and their measured contrast below
+            x = None
         if x and x not in (a, b):
             deg = ctx.get("material_degree") or 0
             fx = ctx.get("material_field") or "general"
@@ -5013,8 +5024,7 @@ class Generator:
             if prev_w and next_w:
                 w1, w2 = _step(prev_w, w), _step(w, next_w)
                 if w1 and w2:
-                    return (f"{w} ({fields[w]}, "
-                            f"{count_noun(deg, 'neighbour')}) "
+                    return (f"{w} ({fields[w]}) "
                             f"sits between {prev_w} and "
                             f"{next_w} in the chain, steps "
                             f"{w1:.2f} and {w2:.2f}")
@@ -5029,13 +5039,11 @@ class Generator:
                         f"{prev_w} and {next_w} in the chain "
                         f"with no direct step to either")
             edge_w = prev_w or next_w
-            return (f"{w} ({fields[w]}, "
-                    f"{count_noun(deg, 'neighbour')}) closes "
+            return (f"{w} ({fields[w]}) closes "
                     f"the chain beside {edge_w} at "
                     f"{_step(w, edge_w):.2f}")
         named = ", ".join(
-            f"{w} ({fields[w]}, {degrees.get(w) or 0})"
-            for w in missing)
+            f"{w} ({fields[w]})" for w in missing)
         if contiguous and 0 < pos[0] and \
                 pos[-1] + 1 < len(chain):
             return (f"{named} run together mid-chain "
@@ -5076,8 +5084,17 @@ class Generator:
         or when the lived/read mix is transitional -- a
         thin, settled claim stays at two clauses."""
         avoid = ctx.get("avoid") or set()
+        # chain fidelity: in a gap thought the off-chain
+        # companion (material/episode extra) is company, not
+        # the subject -- it ranks below the chain's own atoms
+        # and at most one such clause is kept, so the chain
+        # words stay the centre of their own thought
+        _companion_kinds = (("extra", "episode")
+                            if ctx.get("gap") else ())
         def _rank(atom):
             sal, _pol, text, _kind = atom
+            if _kind in _companion_kinds:
+                sal -= 0.3
             if avoid:
                 toks = set(re.findall(r"[a-z]+", text.lower()))
                 if toks:
@@ -5095,9 +5112,14 @@ class Generator:
         # telling headlines
         _family = {"crossing": "field", "hub": "asymmetry"}
         ranked, seen_text, seen_kind = [], set(), set()
+        _companion_kept = 0
         for sal, pol, text, kind in atoms:
             if text in seen_text:
                 continue
+            if kind in _companion_kinds:
+                if _companion_kept:
+                    continue
+                _companion_kept += 1
             fam = _family.get(kind, kind)
             if fam in seen_kind and kind not in ("step", "extra"):
                 continue
@@ -5459,8 +5481,7 @@ class Generator:
             row = (nb_a.get(x) or nb_b.get(x) or {})
             wgt = row.get("weight") or 0.0
             lived = bool(row.get("lived"))
-            fx = (self.store.node(x) or {}).get("field",
-                                                "general")
+            fx = (self.store.node(x) or {}).get("field") or "general"
             fnear = facts["fields"].get(near, "general")
             novelty = row.get("novelty")
             support = row.get("support") or 0
@@ -5616,28 +5637,23 @@ class Generator:
                 elif dim == "settled":
                     quals.append("settled")
                 elif dim == "support":
-                    quals.append(f"support {support}")
+                    quals.append("lived support behind it")
                 elif dim == "visits":
-                    quals.append(f"{count_noun(visits, 'visit')} behind {x}")
+                    quals.append("often visited")
                 elif dim == "unvisited":
                     quals.append("unvisited")
                 elif dim == "hub":
-                    quals.append(f"{deg_x} neighbours")
+                    quals.append("wide company behind it")
                 elif dim == "leaf":
                     # exact degree, and whether visits or
                     # support stand behind the leaf
                     if support >= 1:
-                        quals.append(
-                            f"{count_noun(deg_x, 'neighbour')}, "
-                            f"support {support}")
+                        quals.append("a leaf with lived "
+                                     "support behind it")
                     elif visits >= 1:
-                        quals.append(
-                            f"leaf of {deg_x}, "
-                            f"{count_noun(visits, 'visit')}")
+                        quals.append("a visited leaf")
                     else:
-                        quals.append(
-                            f"{count_noun(deg_x, 'neighbour')} "
-                            f"only")
+                        quals.append("nearly a leaf")
                 elif dim == "fatigue":
                     quals.append(f"returning {fat_x} times")
                 elif dim in ("firm", "saturated", "past-even"):
@@ -5671,7 +5687,7 @@ class Generator:
                         quals.append("lived")
             if near == b and len(chain) > 2:
                 quals.append(side)
-            attach_core = core + (", " + ", ".join(quals[:2])
+            attach_core = core + (", " + quals[0]
                                   if quals else "")
             sal = 0.66 + 0.3 * (dims[0][0] if dims else 0.4)
             extra.append((sal, 1, attach_core, "extra"))
@@ -5687,7 +5703,7 @@ class Generator:
             if not far_edge:
                 deg = deg_x or None
                 ffar = (self.store.node(far) or {}).get(
-                    "field", "general")
+                    "field") or "general"
                 try:
                     deg_far = (self.store.degrees([far])
                                or {}).get(far) or 0
@@ -5828,8 +5844,7 @@ class Generator:
                                   f"thinly, {fw:.2f} lived",
                                   "extra"))
         elif x != mid:
-            fx = (self.store.node(x) or {}).get("field",
-                                                "general")
+            fx = (self.store.node(x) or {}).get("field") or "general"
             try:
                 deg_x = (self.store.degrees([x]) or {}).get(x) or 0
             except Exception:
@@ -5874,7 +5889,7 @@ class Generator:
                "material_word": x,
                "material_attach": material_attach,
                "material_field": (self.store.node(x) or {}).get(
-                   "field", "general"),
+                   "field") or "general",
                "material_degree": (self.store.degrees([x])
                                    or {}).get(x),
                "material_near": (a if x in nb_a else
