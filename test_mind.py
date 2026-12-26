@@ -6979,4 +6979,25 @@ assert _neg_gc("without teaching children to expect "
                "rewards every day") == ["reward"]
 print("negated gerund complement wall/goal/ban OK")
 
+# read-cache generation: a read-only commit (the predictor
+# commits after every read) and a state-only write (tick_count
+# persisted at tick start) must not cold the graph read cache;
+# a committed graph write must.
+_cg = Store(tempfile.mktemp(suffix=".db"))
+_cg.add_node("shop", "business"); _cg.add_node("tea", "life")
+_cg.add_node("market", "business")
+_cg.link("shop", "tea", 1.0)
+assert _cg.neighbours("shop"), _cg.neighbours("shop")
+_gen0 = _cg._commit_gen
+_cg.db.execute("SELECT COUNT(*) FROM nodes").fetchone()
+_cg.db.commit()
+assert _cg._commit_gen == _gen0, "read-only commit bumped gen"
+_cg.set_state("tick_count", 7)
+assert _cg._commit_gen == _gen0, "state write bumped gen"
+assert ("neighbours", "shop", 30) in _cg._read_cache
+_cg.link("shop", "market", 1.0)
+assert _cg._commit_gen > _gen0, "graph write did not bump gen"
+assert "market" in {n["name"] for n in _cg.neighbours("shop")}
+print("read-cache generation OK")
+
 print("ALL OK")

@@ -63,9 +63,28 @@ class _LockedConn:
     mutators additionally hold the lock via @_locked, so their
     transaction is atomic against other threads. Commit bumps a
     generation counter that read caches key on: a cached read is
-    never served across a committed write."""
+    never served across a committed write to the tables it reads
+    (nodes/edges/episodes/relations). A commit that only read, or
+    only wrote the state table (tick_count, homeostasis snapshot
+    -- bookkeeping no cached read touches), does not bump: the
+    predictor commits after every read and tick() persists its
+    counter before generating, so unconditional bumping left the
+    neighbour/edge cache cold at the start of every tick and
+    every gated retry, and surface latency paid full BFS scans
+    each time. An unrecognised write shape still bumps."""
+    _WRITE = re.compile(
+        r"^\s*(?:INSERT\s+INTO|REPLACE\s+INTO|UPDATE|"
+        r"DELETE\s+FROM)\s+\"?(\w+)", re.I)
     def __init__(self, raw, lock, store):
         self._raw = raw; self._lock = lock; self._store = store
+        self._pending_graph_write = False
+    def _note(self, sql):
+        head = sql.lstrip()[:8].upper()
+        if head.startswith(("INSERT", "UPDATE", "DELETE",
+                            "REPLACE")):
+            m = self._WRITE.match(sql)
+            if not m or m.group(1).lower() != "state":
+                self._pending_graph_write = True
     @property
     def row_factory(self): return self._raw.row_factory
     @row_factory.setter
@@ -74,24 +93,30 @@ class _LockedConn:
     def in_transaction(self): return self._raw.in_transaction
     def execute(self, sql, params=()):
         with self._lock:
+            self._note(sql)
             cur = self._raw.execute(sql, params)
             return _Rows(cur.fetchall(), cur.lastrowid, cur.rowcount)
     def executemany(self, sql, seq):
         with self._lock:
+            self._note(sql)
             cur = self._raw.executemany(sql, seq)
             return _Rows([], cur.lastrowid, cur.rowcount)
     def executescript(self, script):
         with self._lock:
             self._raw.executescript(script)
+            self._pending_graph_write = False
             self._store._commit_gen += 1
             return _Rows([])
     def commit(self):
         with self._lock:
             self._raw.commit()
-            self._store._commit_gen += 1
+            if self._pending_graph_write:
+                self._pending_graph_write = False
+                self._store._commit_gen += 1
     def rollback(self):
         with self._lock:
             self._raw.rollback()
+            self._pending_graph_write = False
             self._store._commit_gen += 1
     def close(self):
         with self._lock:
