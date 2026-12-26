@@ -997,6 +997,44 @@ class Mind:
             precision = max(0.0, min(1.0,
                 known_ratio * (0.35 + 0.65 * req_w)
                 * (0.6 if is_request else 1.0)))
+            # Cue integration (perception): independent
+            # channels carrying the same content reduce the
+            # variance of the estimate, so precision rises
+            # toward 1 with each corroborating source --
+            # never from the same source repeating itself,
+            # and a request is never corroborated into fact.
+            _corroboration = []
+            if not is_request:
+                try:
+                    _corroboration = \
+                        self.store.corroborating_sources(
+                            words, source)
+                except Exception:
+                    _corroboration = []
+            # No single channel is noiseless: one source alone
+            # caps precision below 1, and the cap only rises
+            # for a source whose earlier content independent
+            # channels later corroborated (credits persist).
+            try:
+                _credits = self.store.get_state(
+                    "source_corroboration_credits", {}) or {}
+            except Exception:
+                _credits = {}
+            _own_credit = float(_credits.get(source, 0) or 0)
+            _ceiling = 0.85 + 0.10 * (1.0 - 2.718281828 ** (
+                -_own_credit / 5.0))
+            precision = min(precision, _ceiling)
+            if _corroboration:
+                _n = min(3, len(_corroboration))
+                precision = 1.0 - (1.0 - precision) * (0.7 ** _n)
+                for _src in _corroboration:
+                    _credits[_src] = float(
+                        _credits.get(_src, 0) or 0) + 1.0
+                try:
+                    self.store.set_state(
+                        "source_corroboration_credits", _credits)
+                except Exception:
+                    pass
             _pe_adj = surprise * (1.0 - 0.4 * precision)
             _gain = 4.0 * _pe_adj * (1.0 - _pe_adj)
             learning_rate = round(
@@ -1137,6 +1175,11 @@ class Mind:
             return {"surprise":surprise,
                     "prediction_error":surprise,
                     "precision":round(precision,4),
+                    "corroboration":{"sources":_corroboration,
+                                     "independent":len(
+                                         _corroboration),
+                                     "source_ceiling":round(
+                                         _ceiling,4)},
                     "learning_rate":learning_rate,
                     "curiosity_open":curiosity_open,
                     "expected":expected[:6],

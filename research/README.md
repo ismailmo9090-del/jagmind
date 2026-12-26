@@ -73,6 +73,11 @@ folder with a PDF does not count as done.
   evidence, per-category scores and ranked defects.
   PDF: `JagMind-Night-Cycle-5-Rubric.pdf`.
 
+- [loop99-01-perception.md](loop99-01-perception.md) — loop 99
+  round 1, perception/sensing: reliability-weighted cue
+  integration, single-channel precision ceiling, corroboration
+  credits. PDF: `JagMind-Loop99-01-Perception.pdf`.
+
 ## Honesty rules for this research
 
 - Citations are real and were verified by opening/searching the source.

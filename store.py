@@ -1119,6 +1119,37 @@ class Store:
                 return True
         return False
 
+    def corroborating_sources(self, words, exclude_source,
+                              limit=300):
+        """Independent channels that already carried much of
+        this same content. Perception integrates cues by
+        reliability: the same signal arriving through a
+        second, independent channel is stronger evidence
+        than the same channel repeating itself, so only
+        other sources count, and a request (someone asking)
+        never corroborates a sensed/lived signal."""
+        from meaning import REQUEST_SOURCES
+        want = {w for w in (words or []) if w}
+        if len(want) < 2:
+            return []
+        found = {}
+        for r in self.db.execute(
+                "SELECT source, words FROM episodes "
+                "WHERE source != ? ORDER BY id DESC LIMIT ?",
+                (exclude_source, limit)):
+            src = r["source"]
+            if src in REQUEST_SOURCES or src in found:
+                continue
+            try:
+                theirs = set(json.loads(r["words"] or "[]"))
+            except Exception:
+                continue
+            overlap = len(want & theirs)
+            if overlap >= 2 and overlap >= 0.3 * min(
+                    len(want), max(1, len(theirs))):
+                found[src] = overlap
+        return sorted(found, key=lambda k: -found[k])
+
     def recent_episodes(self, limit=30):
         rows = self.db.execute(
             "SELECT * FROM episodes ORDER BY id DESC LIMIT ?",
