@@ -124,6 +124,13 @@ folder with a PDF does not count as done.
   discounting of incidental mood in steering.
   PDF: `JagMind-Loop99-08-Emotion-Feelings.pdf`.
 
+- [loop99-09-motivation-needs.md](loop99-09-motivation-needs.md) — loop 99
+  round 9, motivation/needs: outcome-earned competence per need
+  (SDT), cue-triggered wanting sensitised separately from
+  liking (incentive salience), effort priced by load in
+  steering/activity choice (expected value of control).
+  PDF: `JagMind-Loop99-09-Motivation-Needs.pdf`.
+
 ## Honesty rules for this research
 
 - Citations are real and were verified by opening/searching the source.

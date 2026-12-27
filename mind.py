@@ -2272,6 +2272,17 @@ class Mind:
                 if thought.get("form")=="question":
                     self._open_question(thought,expected)
             self._curiosity_verify(activity)
+            # the outcome teaches motivation, not only habit:
+            # competence for the served need, liking for the
+            # outcome, wanting sensitised to the cues that
+            # were present when it paid off
+            if thought:
+                self.homeo.record_outcome(
+                    need,
+                    thought.get("score",0) if emitted
+                    else 0.35*thought.get("score",0),
+                    cue_words=list(seed_words)
+                    or (thought.get("chain") or [])[:4])
             self.homeo.serve(need,.09 if emitted else .03)
             self._save_homeo()
             # rotate a small serve so no need starves unnoticed in logs
@@ -3247,6 +3258,9 @@ class Mind:
                 links_adjusted+=1
         # outcome appraised too: success settles safety/calm,
         # failure is a loss+threat, not only blocked rage
+        self.homeo.record_outcome(
+            self.homeo.top_need(),1.0 if worked else 0.0,
+            cue_words=words[:6])
         self.homeo.adjust(seek=.12 if worked else -.06,
                           rage=.1 if worked else -.08,
                           safety=.05 if worked else -.05,

@@ -1,0 +1,179 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+3 0 obj
+<< /Length 4462 >>
+stream
+BT /F2 16 Tf 50 800 Td (Loop 99, round 9 — motivation / needs) Tj ET
+BT /F1 9.5 Tf 50 764 Td (Date: 2026-12-27. State in rotation: motivation/needs) Tj ET
+BT /F1 9.5 Tf 50 751 Td (\(next: imagination/episodic simulation\). Files:) Tj ET
+BT /F1 9.5 Tf 50 738 Td (homeostasis.py \(competence, wanting/liking, effort) Tj ET
+BT /F1 9.5 Tf 50 725 Td (pricing, snapshot/restore\), mind.py \(tick and feedback) Tj ET
+BT /F1 9.5 Tf 50 712 Td (outcomes now teach motivation\), tests/test_motivation_needs.py.) Tj ET
+BT /F2 12 Tf 50 689 Td (Research \(this round, verified sources\)) Tj ET
+BT /F1 9.5 Tf 50 657 Td (- Ryan, R. M. & Deci, E. L., self-determination theory) Tj ET
+BT /F1 9.5 Tf 50 644 Td (  \(2000, *American Psychologist*; Deci, Koestner & Ryan) Tj ET
+BT /F1 9.5 Tf 50 631 Td (  1999, *Psychological Bulletin* 125:627-668, meta-analysis) Tj ET
+BT /F1 9.5 Tf 50 618 Td (  of 128 studies\). Autonomy, competence and relatedness) Tj ET
+BT /F1 9.5 Tf 50 605 Td (  satisfaction predicts intrinsic/autonomous motivation) Tj ET
+BT /F1 9.5 Tf 50 592 Td (  and persistence; thwarting predicts passivity and) Tj ET
+BT /F1 9.5 Tf 50 579 Td (  amotivation. Expected tangible contingent rewards) Tj ET
+BT /F1 9.5 Tf 50 566 Td (  undermine free-choice intrinsic motivation) Tj ET
+BT /F1 9.5 Tf 50 553 Td (  \(engagement/completion/performance-contingent) Tj ET
+BT /F1 9.5 Tf 50 540 Td (  d = -0.40/-0.36/-0.28\) while positive informational) Tj ET
+BT /F1 9.5 Tf 50 527 Td (  feedback enhances it \(d = +0.33\): the carrier is the) Tj ET
+BT /F1 9.5 Tf 50 514 Td (  felt competence/autonomy signal, not the payoff size.) Tj ET
+BT /F1 9.5 Tf 50 501 Td (  Engineering implication: JagMind's "competence" was an) Tj ET
+BT /F1 9.5 Tf 50 488 Td (  alias of the seek need level — success and failure) Tj ET
+BT /F1 9.5 Tf 50 475 Td (  history built no competence state, so willingness to) Tj ET
+BT /F1 9.5 Tf 50 462 Td (  engage a hard task never changed with lived outcomes.) Tj ET
+BT /F1 9.5 Tf 50 449 Td (- Berridge, K. C. & Robinson, T. E. \(2016\), "Liking,) Tj ET
+BT /F1 9.5 Tf 50 436 Td (  wanting, and the incentive-sensitization theory of) Tj ET
+BT /F1 9.5 Tf 50 423 Td (  addiction", *American Psychologist* 71:670-679) Tj ET
+BT /F1 9.5 Tf 50 410 Td (  \(PMC5171207\); Berridge \(2012\), *European Journal of) Tj ET
+BT /F1 9.5 Tf 50 397 Td (  Neuroscience* 35:1124-1143 \(PMC3325516\). Cue-triggered) Tj ET
+BT /F1 9.5 Tf 50 384 Td (  "wanting" \(incentive salience\) is dissociable from) Tj ET
+BT /F1 9.5 Tf 50 371 Td (  "liking" \(hedonic impact\): urge intensity is the cue's) Tj ET
+BT /F1 9.5 Tf 50 358 Td (  learned reward association multiplied by current) Tj ET
+BT /F1 9.5 Tf 50 345 Td (  appetitive state, and sensitisation can grow wanting) Tj ET
+BT /F1 9.5 Tf 50 332 Td (  for years without liking growing — a satiated or even) Tj ET
+BT /F1 9.5 Tf 50 319 Td (  abstinent system is still pulled by its cues.) Tj ET
+BT /F1 9.5 Tf 50 306 Td (  Engineering implication: JagMind had one urge variable,) Tj ET
+BT /F1 9.5 Tf 50 293 Td (  the deficit. No cue could pull thinking once a need was) Tj ET
+BT /F1 9.5 Tf 50 280 Td (  satisfied, and no record separated "this paid off) Tj ET
+BT /F1 9.5 Tf 50 267 Td (  pleasantly" from "this cue now triggers urge".) Tj ET
+BT /F1 9.5 Tf 50 254 Td (- Shenhav, A., Botvinick, M. M. & Cohen, J. D. \(2013\),) Tj ET
+BT /F1 9.5 Tf 50 241 Td (  "The expected value of control", *Neuron* 79:217-240) Tj ET
+BT /F1 9.5 Tf 50 228 Td (  \(PMC3767969\); Shenhav et al. \(2021\), "Decomposing the) Tj ET
+BT /F1 9.5 Tf 50 215 Td (  motivation to exert mental effort", *Current Directions) Tj ET
+BT /F1 9.5 Tf 50 202 Td (  in Psychological Science*. Control is allocated by net) Tj ET
+BT /F1 9.5 Tf 50 189 Td (  value: expected payoff from exerting control minus its) Tj ET
+BT /F1 9.5 Tf 50 176 Td (  effort cost, where cost rises with control intensity) Tj ET
+BT /F1 9.5 Tf 50 163 Td (  and with how little control efficacy the task offers.) Tj ET
+BT /F1 9.5 Tf 50 150 Td (  People forego reward to avoid control-demanding tasks.) Tj ET
+BT /F1 9.5 Tf 50 137 Td (  Engineering implication: JagMind's steering favoured a) Tj ET
+BT /F1 9.5 Tf 50 124 Td (  costly method \(bisociation\) and a cheap one \(recall\)) Tj ET
+BT /F1 9.5 Tf 50 111 Td (  identically at equal deficit, and its cognitive-load) Tj ET
+BT /F1 9.5 Tf 50 98 Td (  estimate never entered method/activity choice.) Tj ET
+BT /F2 12 Tf 50 75 Td (Gap found in JagMind) Tj ET
+endstream
+endobj
+4 0 obj
+<< /Length 4300 >>
+stream
+BT /F1 9.5 Tf 50 790 Td (homeostasis.py: needs were satisfaction levels with) Tj ET
+BT /F1 9.5 Tf 50 777 Td (drift/satiation and largest-deficit steering. Competence) Tj ET
+BT /F1 9.5 Tf 50 764 Td (was seek renamed in adjust\(\) and in state\(\)) Tj ET
+BT /F1 9.5 Tf 50 751 Td (variables \(live: competence == seek == 0.576 exactly\).) Tj ET
+BT /F1 9.5 Tf 50 738 Td (No outcome-fed engagement signal, no wanting/liking) Tj ET
+BT /F1 9.5 Tf 50 725 Td (split, no cue sensitisation, no effort-cost term in) Tj ET
+BT /F1 9.5 Tf 50 712 Td (steering or activity choice.) Tj ET
+BT /F2 12 Tf 50 689 Td (Mechanism implemented) Tj ET
+BT /F1 9.5 Tf 50 657 Td (- Earned competence per need: fractional success/failure) Tj ET
+BT /F1 9.5 Tf 50 644 Td (  evidence with a 0.5 prior \(\(s+2\)/\(s+f+4\)\), recorded by) Tj ET
+BT /F1 9.5 Tf 50 631 Td (  record_outcome\(need, score, cue_words\), wired into the) Tj ET
+BT /F1 9.5 Tf 50 618 Td (  loop at tick LEARN \(emitted thought score, or 0.35x when) Tj ET
+BT /F1 9.5 Tf 50 605 Td (  unemitted, cues = seed/chain words\) and at agent) Tj ET
+BT /F1 9.5 Tf 50 592 Td (  feedback \(worked/failed, cues = thought words\).) Tj ET
+BT /F1 9.5 Tf 50 579 Td (  variables.competence is now the real mean competence,) Tj ET
+BT /F1 9.5 Tf 50 566 Td (  not seek. adjust\(competence=...\) records evidence) Tj ET
+BT /F1 9.5 Tf 50 553 Td (  instead of moving seek.) Tj ET
+BT /F1 9.5 Tf 50 540 Td (- Wanting/liking split: liking is an EMA toward the) Tj ET
+BT /F1 9.5 Tf 50 527 Td (  outcome's own score; wanting sensitises only when cues) Tj ET
+BT /F1 9.5 Tf 50 514 Td (  were present at a rewarding outcome \(>= 0.6\), stores) Tj ET
+BT /F1 9.5 Tf 50 501 Td (  those cue words per need, extinguishes slightly when a) Tj ET
+BT /F1 9.5 Tf 50 488 Td (  cue is met with failure, and decays at 0.998/tick —) Tj ET
+BT /F1 9.5 Tf 50 475 Td (  far slower than mood. In motivation\(context\) and) Tj ET
+BT /F1 9.5 Tf 50 462 Td (  steering\(context\), a target carrying a need's reward) Tj ET
+BT /F1 9.5 Tf 50 449 Td (  cues gets drive scaled by \(1 + 0.8*wanting*cue_match\)) Tj ET
+BT /F1 9.5 Tf 50 436 Td (  plus a small cue-urge term that applies even at zero) Tj ET
+BT /F1 9.5 Tf 50 423 Td (  deficit: a satiated need is still pulled by its cues,) Tj ET
+BT /F1 9.5 Tf 50 410 Td (  which is the wanting/liking dissociation in behaviour.) Tj ET
+BT /F1 9.5 Tf 50 397 Td (- Engagement scaling: drive = deficit x \(0.7 + 0.6 x) Tj ET
+BT /F1 9.5 Tf 50 384 Td (  competence\). Prior competence 0.5 gives factor exactly) Tj ET
+BT /F1 9.5 Tf 50 371 Td (  1.0, so an outcome-free mind steers with the old) Tj ET
+BT /F1 9.5 Tf 50 358 Td (  numbers; lived success engages harder, lived failure) Tj ET
+BT /F1 9.5 Tf 50 345 Td (  engages less, and risk appetite carries a competence) Tj ET
+BT /F1 9.5 Tf 50 332 Td (  term \(+0.3 x \(competence - 0.5\)\).) Tj ET
+BT /F1 9.5 Tf 50 319 Td (- Effort pricing \(EVC\): each method/activity has an) Tj ET
+BT /F1 9.5 Tf 50 306 Td (  effort cost \(recall 0.2 ... bisociation/recombination) Tj ET
+BT /F1 9.5 Tf 50 293 Td (  0.7\). When cognitive load exceeds 0.18, steering) Tj ET
+BT /F1 9.5 Tf 50 280 Td (  subtracts 0.08 x cost x load_excess from method bias) Tj ET
+BT /F1 9.5 Tf 50 267 Td (  \(reported as effort_penalty\), and steer\(\) picks the) Tj ET
+BT /F1 9.5 Tf 50 254 Td (  activity by net value \(drive minus priced effort\)) Tj ET
+BT /F1 9.5 Tf 50 241 Td (  instead of raw deficit. At low load there is no) Tj ET
+BT /F1 9.5 Tf 50 228 Td (  penalty and steering is unchanged.) Tj ET
+BT /F1 9.5 Tf 50 215 Td (- All of it persists in the homeostasis snapshot) Tj ET
+BT /F1 9.5 Tf 50 202 Td (  \(competence evidence, wanting, liking, cue words\), and) Tj ET
+BT /F1 9.5 Tf 50 189 Td (  state\(\)/steering\(\) expose it additively as) Tj ET
+BT /F1 9.5 Tf 50 176 Td (  motivation \(fields only added, API backward) Tj ET
+BT /F1 9.5 Tf 50 163 Td (  compatible\).) Tj ET
+BT /F2 12 Tf 50 140 Td (Verification) Tj ET
+BT /F1 9.5 Tf 50 108 Td (tests/test_motivation_needs.py: competence 0.5 prior,) Tj ET
+BT /F1 9.5 Tf 50 95 Td (0.8333 after 8 successes, 0.1667 after 8 failures,) Tj ET
+BT /F1 9.5 Tf 50 82 Td (per-need isolation; same seek deficit, blend bias) Tj ET
+BT /F1 9.5 Tf 50 69 Td (0.21 \(earned\) > 0.175 \(fresh\) > 0.14 \(failed\); wanting) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Length 1638 >>
+stream
+BT /F1 9.5 Tf 50 800 Td (0.7863 vs liking 0.6416 after repeated 0.65 outcomes;) Tj ET
+BT /F1 9.5 Tf 50 787 Td (satiated play \(deficit 0\) still steers imagine +0.017) Tj ET
+BT /F1 9.5 Tf 50 774 Td (toward its reward cue and exactly {} without it; cue) Tj ET
+BT /F1 9.5 Tf 50 761 Td (failure extinguishes wanting; effort penalty zero at low) Tj ET
+BT /F1 9.5 Tf 50 748 Td (load, bisociation 0.0301 > recall 0.0086 at load 0.718;) Tj ET
+BT /F1 9.5 Tf 50 735 Td (snapshot/restore keeps competence, wanting and cue) Tj ET
+BT /F1 9.5 Tf 50 722 Td (match. Full test_mind and bench200 results are) Tj ET
+BT /F1 9.5 Tf 50 709 Td (recorded in the loop progress log.) Tj ET
+BT /F2 12 Tf 50 686 Td (Honest limits) Tj ET
+BT /F1 9.5 Tf 50 654 Td (Competence evidence is per need, not per domain or) Tj ET
+BT /F1 9.5 Tf 50 641 Td (method \(method habit already tracks the latter\);) Tj ET
+BT /F1 9.5 Tf 50 628 Td (autonomy and relatedness as SDT states are not modelled) Tj ET
+BT /F1 9.5 Tf 50 615 Td (beyond the existing care need; cue matching is word) Tj ET
+BT /F1 9.5 Tf 50 602 Td (overlap, so a cue in different words does not trigger) Tj ET
+BT /F1 9.5 Tf 50 589 Td (wanting; effort costs are fixed per method, not learned) Tj ET
+BT /F1 9.5 Tf 50 576 Td (from measured tick time; the overjustification effect) Tj ET
+BT /F1 9.5 Tf 50 563 Td (\(external reward undermining intrinsic drive\) is not) Tj ET
+BT /F1 9.5 Tf 50 550 Td (modelled because JagMind receives no tangible rewards.) Tj ET
+BT /F1 9.5 Tf 50 537 Td (This round does not close the largest known gap,) Tj ET
+BT /F1 9.5 Tf 50 524 Td (grounded mechanism generation on task asks.) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Pages /Kids [7 0 R 8 0 R 9 0 R] /Count 3 >>
+endobj
+7 0 obj
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 612 842] /Contents 3 0 R /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> >>
+endobj
+8 0 obj
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 612 842] /Contents 4 0 R /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> >>
+endobj
+9 0 obj
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 612 842] /Contents 5 0 R /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> >>
+endobj
+10 0 obj
+<< /Type /Catalog /Pages 6 0 R >>
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000009 00000 n 
+0000000079 00000 n 
+0000000154 00000 n 
+0000004668 00000 n 
+0000009020 00000 n 
+0000010710 00000 n 
+0000010779 00000 n 
+0000010915 00000 n 
+0000011051 00000 n 
+0000011187 00000 n 
+trailer
+<< /Size 11 /Root 10 0 R >>
+startxref
+11237
+%%EOF

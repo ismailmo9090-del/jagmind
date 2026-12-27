@@ -36,11 +36,32 @@ class Homeostasis:
         # steering(context_words) reads this; without a
         # context nothing is discounted (old behaviour).
         self._mood_source={}
+        # Motivation (loop99 round 9): competence is EARNED
+        # from outcomes per need (SDT: competence satisfaction
+        # carries intrinsic motivation; it was only an alias
+        # of seek, so success history changed nothing),
+        # cue-triggered wanting sensitises separately from
+        # liking (Berridge & Robinson incentive salience:
+        # wanting can grow while liking does not), and
+        # steering prices effort (Shenhav et al. expected
+        # value of control: payoff minus effort cost).
+        # Prior competence 0.5 makes the engagement factor
+        # exactly 1.0, so an outcome-free mind steers as
+        # before; only lived outcomes move it.
+        self._comp_succ={k:0.0 for k in NEEDS}
+        self._comp_fail={k:0.0 for k in NEEDS}
+        self._wanting={k:0.0 for k in NEEDS}
+        self._liking={k:0.5 for k in NEEDS}
+        self._cue_words={k:[] for k in NEEDS}
     def _record(self):
         self._history=(self._history
                        +[{k:round(x,4) for k,x in self.v.items()}])[-24:]
     def tick(self,dt=1.0):
         self._appraisal_age=min(999,self._appraisal_age+1)
+        for k in NEEDS:
+            # sensitised wanting fades far slower than mood:
+            # cue urge outlives the satisfaction that made it
+            self._wanting[k]*=0.998**dt
         for _src in self._mood_source.values():
             _src["age"]=min(999,_src.get("age",0)+1)
             _src["share"]=round(_src.get("share",0)*0.94,4)
@@ -58,8 +79,14 @@ class Homeostasis:
             self.v[k]=max(0,min(1,v))
         return self.state()
     def adjust(self,**kw):
-        alias={"novelty":"seek","connection":"care","energy":"calm","competence":"seek"}
+        alias={"novelty":"seek","connection":"care","energy":"calm"}
         for k,d in kw.items():
+            if k=="competence":
+                # competence is outcome evidence, not a need
+                # level: a nudge records fractional evidence
+                if d>0: self._comp_succ["seek"]+=float(d)*4
+                elif d<0: self._comp_fail["seek"]+=float(-d)*4
+                continue
             k=alias.get(k,k)
             if k in self.v:
                 # gains diminish as a need fills (habituation);
@@ -72,7 +99,14 @@ class Homeostasis:
     def top_need(self):
         d=self.deficits(); return max(d,key=d.get)
     def steer(self):
-        return ACTIVITY[self.top_need()]
+        # activity by expected value of control, not raw
+        # deficit: earned competence and cue wanting raise a
+        # need's drive, effort under load prices it down.
+        # At prior competence and low load this is exactly
+        # the largest deficit, as before.
+        mot=self.motivation()
+        best=max(NEEDS,key=lambda k:mot[k]["net_value"])
+        return ACTIVITY[best]
     def serve(self,need,amount=.18):
         if need in self.v:
             # diminishing returns: serving an already-full need
@@ -81,6 +115,82 @@ class Homeostasis:
             gain=amount*max(0.0,1-self.v[need])
             self.v[need]=max(0,min(1,self.v[need]+gain))
             self.served[need]+=1
+    # ---- motivation: competence, wanting/liking, effort ----
+    _EFFORT={"recall":0.2,"walk":0.3,"social":0.5,
+             "imagine":0.5,"blend":0.55,"inversion":0.6,
+             "constraint-relax":0.65,"recombination":0.7,
+             "bisociation":0.7,"explore":0.55,"reflect":0.25,
+             "wander":0.3}
+    def competence(self,need=None):
+        def one(k):
+            s=self._comp_succ.get(k,0.0)
+            f=self._comp_fail.get(k,0.0)
+            return (s+2.0)/(s+f+4.0)  # prior 0.5, evidence wins
+        if need in NEEDS: return round(one(need),4)
+        return round(sum(one(k) for k in NEEDS)/len(NEEDS),4)
+    def record_outcome(self,need,score,cue_words=None):
+        """An outcome actually lived: competence evidence for
+        the need it served, liking moves toward the pleasure
+        of the outcome itself, and cues present at a reward
+        sensitise wanting for that need (cue urge later,
+        even if liking never rose). A cue met with failure
+        extinguishes wanting a little. Returns the record."""
+        if need not in NEEDS: need=self.top_need()
+        score=max(0.0,min(1.0,float(score or 0)))
+        self._comp_succ[need]+=score
+        self._comp_fail[need]+=1.0-score
+        self._liking[need]+=0.25*(score-self._liking[need])
+        cues=[]
+        for w in cue_words or []:
+            t=str(w).lower().strip(".,!?;:'\"()")
+            if t.isalpha() and len(t)>=3 and t not in cues:
+                cues.append(t)
+        if score>=0.6 and cues:
+            self._wanting[need]+=0.22*score*(1-self._wanting[need])
+            merged=list(dict.fromkeys(
+                cues+self._cue_words[need]))[:12]
+            self._cue_words[need]=merged
+        elif score<0.4 and cues:
+            self._wanting[need]*=0.92
+        return {"need":need,"score":round(score,3),
+                "competence":self.competence(need),
+                "wanting":round(self._wanting[need],4),
+                "liking":round(self._liking[need],4)}
+    def motivation(self,context_words=None):
+        """Per-need motivational state in front of a target:
+        deficit drive scaled by earned competence (engagement)
+        and by cue-triggered wanting when the target carries
+        cues that were present at past rewards for that need.
+        Net value subtracts the effort cost of the activity
+        that serves the need, priced by current load (EVC)."""
+        d=self.deficits()
+        ctx={str(w).lower().strip(".,!?;:'\"()")
+             for w in context_words or []}
+        load=self.cognitive_load()["load"]
+        load_excess=max(0.0,load-0.18)
+        out={}
+        for k in NEEDS:
+            comp=self.competence(k)
+            cues=set(self._cue_words[k])
+            cue_match=(len(ctx & cues)/len(cues)
+                       if cues and ctx else 0.0)
+            # cue urge adds even at zero deficit: sensitised
+            # wanting is not hunger and not liking, so a
+            # satiated need can still be pulled by its cues
+            drive=(d[k]*(0.7+0.6*comp)*(
+                1.0+0.8*self._wanting[k]*cue_match)
+                +0.06*self._wanting[k]*cue_match)
+            effort=self._EFFORT.get(ACTIVITY[k],0.4)
+            out[k]={"competence":comp,
+                    "wanting":round(self._wanting[k],4),
+                    "liking":round(self._liking[k],4),
+                    "cue_match":round(cue_match,3),
+                    "cue_words":list(self._cue_words[k][:6]),
+                    "drive":round(drive,4),
+                    "effort_cost":effort,
+                    "net_value":round(
+                        drive-0.08*effort*load_excess,4)}
+        return out
     def play_pressure(self):
         """How strongly play/seek deficits jointly press for
         low-stakes exploration (not for an emitted thought)."""
@@ -129,7 +239,7 @@ class Homeostasis:
                  "safety":round(v["safety"],3)}
         legacy={"energy":round(v["calm"],3),"safety":round(v["safety"],3),
                 "novelty":round(v["seek"],3),"connection":round(v["care"],3),
-                "competence":round(v["seek"],3)}
+                "competence":self.competence()}
         # top_need is the deficit (need) label; the expression
         # speaks its emotion noun (rage deficit -> frustration).
         # Name that mapping in the payload so the two surfaces
@@ -150,6 +260,15 @@ class Homeostasis:
                 # is attributed, so callers can see WHY a
                 # feeling steers (or is discounted) instead
                 # of trusting a bare deficit number
+                # compact in state(): full motivation()
+                # (cue words, drive, net value) is available
+                # on demand; repeating it in every payload
+                # bloated task responses past their guard
+                "motivation":{k:{"competence":v["competence"],
+                                 "wanting":v["wanting"],
+                                 "liking":v["liking"]}
+                              for k,v in
+                              self.motivation().items()},
                 "appraisal_checks":dict(
                     (self._last_appraisal or {}).get(
                         "checks") or {}),
@@ -358,22 +477,54 @@ class Homeostasis:
             if discount:
                 d={k:round(v*(1-discount.get(k,0)),4)
                    for k,v in d.items()}
-        field={}; method={}
+        # motivation scales the drive behind each deficit:
+        # earned competence engages harder, cue-triggered
+        # wanting pulls toward targets carrying reward cues,
+        # and effort is priced by load (EVC) so a costly
+        # method loses net value exactly when control is
+        # already spent. Prior competence + no cues + low
+        # load reproduces the old steering numbers.
+        mot=self.motivation(context_words)
+        drives={}
+        raw=self.deficits()
         for need,deficit in d.items():
-            if deficit<=0: continue
+            # attribution discount scales the deficit part;
+            # the cue-urge part of drive is motivational,
+            # not mood, and is not discounted away
+            urge=0.06*mot[need]["wanting"]*mot[need]["cue_match"]
+            if deficit<=0:
+                drives[need]=round(urge,4); continue
+            ratio=((mot[need]["drive"]-urge)/raw[need]
+                   if raw[need]>0 else 1.0)
+            drives[need]=round(deficit*ratio+urge,4)
+        field={}; method={}
+        for need,drive in drives.items():
+            if drive<=0: continue
             for f,w in self._FIELD_BIAS.get(need,{}).items():
                 field[f]=round(max(-.3,min(.3,
-                    field.get(f,0)+2*deficit*w)),3)
+                    field.get(f,0)+2*drive*w)),3)
             for m,w in self._METHOD_BIAS.get(need,{}).items():
                 method[m]=round(max(-.3,min(.3,
-                    method.get(m,0)+deficit*w)),3)
+                    method.get(m,0)+drive*w)),3)
+        load_excess=max(0.0,self.cognitive_load()["load"]-0.18)
+        effort_penalty={}
+        if load_excess>0:
+            for m in list(method):
+                pen=round(0.08*self._EFFORT.get(m,0.4)
+                          *load_excess,4)
+                if pen:
+                    effort_penalty[m]=pen
+                    method[m]=round(method[m]-pen,3)
         return {"field_bias":field,"method_bias":method,
                 "attribution_discount":discount,
                 "effective_deficits":d,
+                "drives":drives,
+                "effort_penalty":effort_penalty,
                 "top_deficit":self.top_need(),
                 "risk_appetite":round(max(0.0,min(1.0,
                     .5+d.get("play",0)+d.get("seek",0)
-                    -1.5*d.get("safety",0))),3)}
+                    -1.5*d.get("safety",0)
+                    +0.3*(self.competence()-0.5))),3)}
     # ---- cognitive load: feelings set the control budget ----
     def cognitive_load(self):
         """Load on working memory / metacognitive control, in
@@ -423,7 +574,14 @@ class Homeostasis:
                 "last_appraisal":dict(self._last_appraisal),
                 "appraisal_age":self._appraisal_age,
                 "mood_source":{k:dict(v) for k,v in
-                               self._mood_source.items()}}
+                               self._mood_source.items()},
+                "motivation":{
+                    "comp_succ":dict(self._comp_succ),
+                    "comp_fail":dict(self._comp_fail),
+                    "wanting":dict(self._wanting),
+                    "liking":dict(self._liking),
+                    "cue_words":{k:list(v) for k,v in
+                                 self._cue_words.items()}}}
     def restore(self,snap):
         if not isinstance(snap,dict): return False
         v=snap.get("v") or {}
@@ -456,6 +614,22 @@ class Homeostasis:
                        v.get("age",0) or 0)))}
                 for k,v in ms.items()
                 if k in NEEDS and isinstance(v,dict)}
+        mot=snap.get("motivation")
+        if isinstance(mot,dict):
+            for src,dst,lo,hi in (
+                    ("comp_succ",self._comp_succ,0.0,1e6),
+                    ("comp_fail",self._comp_fail,0.0,1e6),
+                    ("wanting",self._wanting,0.0,1.0),
+                    ("liking",self._liking,0.0,1.0)):
+                vals=mot.get(src) or {}
+                for k in NEEDS:
+                    if isinstance(vals.get(k),(int,float)):
+                        dst[k]=max(lo,min(hi,float(vals[k])))
+            cw=mot.get("cue_words") or {}
+            for k in NEEDS:
+                if isinstance(cw.get(k),list):
+                    self._cue_words[k]=[str(w) for w in
+                                        cw[k]][:12]
         return ok
     # ---- expression: a mind noticing its own state ----
     # Plain words only. The numeric state stays in state()'s
