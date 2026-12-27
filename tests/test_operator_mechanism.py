@@ -243,3 +243,16 @@ assert _mg and _mg[0]["derived"]["need_total"]==1440 \
     and _mg[0]["derived"]["groups"][1][
         "allocated_each"]==0.875, _ops15
 print("multi-group priority claims OK")
+_ops16=operator_candidates(
+    "A village kitchen has 1200 kg of rice. 50 elderly "
+    "residents need 1 kg a day and must be served first, "
+    "200 workers need 2 kg a day, for 5 days until the "
+    "next truck. No more rice can be bought. How should "
+    "it be shared?",{"constraints":[]},[],[])
+_mg16=[o for o in _ops16
+       if o["operator"]=="multi-group-claims"]
+assert _mg16 and _mg16[0]["derived"]["priority"]== \
+    "residents" and _mg16[0]["derived"]["groups"][0][
+        "allocated_each"]==1.0 \
+    and "elderlies" not in _mg16[0]["text"], _ops16
+print("multi-group priority binds to served group OK")

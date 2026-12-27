@@ -6859,7 +6859,15 @@ def operator_candidates(task, root, words, associations,
             r"\b(?:needs?|requires?|uses?|gets?|receives?|"
             r"is promised|are promised|drinks?|eats?)\s+"
             r"(\d+(?:\.\d+)?)\s+([a-z]+)",low):
-        _g={"count":float(_gm.group(1)),"who":_gm.group(2),
+        _who_g=_gm.group(2)
+        if _who_g in ("elderly","young","old","sick","ill",
+                      "pregnant","disabled","newborn"):
+            _nx=re.match(r"\s+([a-z]+)",low[_gm.end(2):])
+            if _nx and _nx.group(1) not in (
+                    "need","needs","require","requires",
+                    "get","gets","receive","receives"):
+                _who_g=_nx.group(1)
+        _g={"count":float(_gm.group(1)),"who":_who_g,
             "per":float(_gm.group(3)),
             "unit":_gm.group(4).rstrip("s"),"at":_gm.start()}
         if _sing(_g["who"]) not in ("day","hour","morning",
@@ -6899,11 +6907,22 @@ def operator_candidates(task, root, words, associations,
         if _supply and _supply<_need_total and len(_groups)>=2:
             _prio=None
             for g in _groups:
-                _w=_sing(g["who"])
+                # priority binds to the group it grammatically
+                # serves: "infants ... served first" or
+                # "priority to infants". A bare "first" before
+                # the NEXT group ("served first, 200 workers")
+                # is the previous group's priority, not theirs
+                # (live defect round 24: workers took the
+                # elderly residents' priority and the elderly
+                # got zero).
                 if re.search(r"\b"+re.escape(g["who"])+
-                        r"\b[^.]{0,40}\b(first|priority|"
-                        r"before|ahead)\b",low) or re.search(
-                        r"\b(first|priority)\b[^.]{0,24}\b"
+                        r"\b[^.;]{0,48}\b(?:served|given|fed|"
+                        r"supplied|paid)\s+first\b",low) or \
+                   re.search(r"\b"+re.escape(g["who"])+
+                        r"\b[^.;]{0,32}\b(?:first|priority|"
+                        r"before|ahead)\b",low) or \
+                   re.search(r"\bpriority\b[^.;]{0,16}\b"
+                        r"(?:to|for)\s+(?:the\s+)?"
                         +re.escape(g["who"])+r"\b",low):
                     _prio=g; break
             _alloc={}; _left=_supply
