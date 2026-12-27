@@ -1,0 +1,229 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R] /Count 4 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 2634 >>
+stream
+BT /F1 10 Tf 48 780 Td 14 TL
+(Loop 99, round 16 — decision-making) Tj T*
+T*
+(Date: 2026-12-27. State in rotation: decision-making) Tj T*
+(\(next: curiosity / information-seeking\). Files: mind.py) Tj T*
+(\(bounded evidence accumulation in metacognitive control,) Tj T*
+(loss-averse feedback, regret/fictive learning, directed) Tj T*
+(exploration bonus in activity bids\), task_engine.py) Tj T*
+(\(stakes-priced abstention, runner-up persisted in) Tj T*
+(provenance features\), tests/test_decision_making.py.) Tj T*
+T*
+(The gap this round closes) Tj T*
+T*
+(JagMind chose at three sites, all instant argmax over a) Tj T*
+(one-shot score. Thought-candidate commitment used static) Tj T*
+(per-wave thresholds and evidence did not accumulate across) Tj T*
+(waves: a candidate nearly convincing twice was treated) Tj T*
+(like one seen once, and a runaway winner burned the same) Tj T*
+(deliberation as a coin-flip slate \(the latency complaint\).) Tj T*
+(Task commit/abstain priced the two errors symmetrically:) Tj T*
+(a false "done" on a costly task committed at the same) Tj T*
+(bound as trivia. Outcome learning was chosen-option only) Tj T*
+(and gain-tilted \(+0.25 / -0.15, lambda < 1\), and the) Tj T*
+(runner-up candidate was never stored, so no regret signal) Tj T*
+(could exist. Activity novelty was flat random jitter with) Tj T*
+(no information bonus for the less-known activity.) Tj T*
+T*
+(Research \(verified sources\)) Tj T*
+T*
+(- Ratcliff, R. \(1978\), "A theory of memory retrieval",) Tj T*
+(Psychological Review 85\(2\):59-108. Sequential sampling:) Tj T*
+(noisy evidence for the alternatives is integrated over) Tj T*
+(time until it reaches a decision threshold; drift rate) Tj T*
+(is evidence quality, threshold height is caution.) Tj T*
+(- Churchland, A. K., Kiani, R. & Shadlen, M. N. \(2008\),) Tj T*
+("Decision-making with multiple alternatives", Nature) Tj T*
+(Neuroscience 11:693-702. Accumulation per choice;) Tj T*
+(harder tasks require more evidence to a common) Tj T*
+(termination level, with a time-dependent urgency rise) Tj T*
+(imposing a deadline.) Tj T*
+(- Hanks, T. D. et al. \(2014\), "A neural mechanism of) Tj T*
+(speed-accuracy tradeoff in macaque area LIP", eLife) Tj T*
+(3:e02260. The speed regime adds an evidence-independent) Tj T*
+(urgency signal, effectively collapsing the bound.) Tj T*
+(Engineering implication: commitment should be a bound) Tj T*
+(crossing of accumulated margin; bound height encodes) Tj T*
+(stakes/caution, elapsed budget collapses it, and strong) Tj T*
+(drift commits in wave 1 and saves the second wave — a) Tj T*
+(latency mechanism, not only a quality one.) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 2924 >>
+stream
+BT /F1 10 Tf 48 780 Td 14 TL
+(- Kahneman, D. & Tversky, A. \(1979\), "Prospect theory",) Tj T*
+(Econometrica 47\(2\):263-291; Tversky & Kahneman \(1992\)) Tj T*
+(median lambda = 2.25. Honest correction, verified this) Tj T*
+(round: Walasek, L., Mullett, T. L. & Stewart, N. \(2024\),) Tj T*
+("A meta-analysis of loss aversion in risky contexts",) Tj T*
+(Journal of Economic Psychology 103:102740, reanalysing) Tj T*
+(raw individual choices, find lambda = 1.31, 95% CI) Tj T*
+([1.10, 1.53]; Brown, Imai, Vieider & Camerer \(2024\),) Tj T*
+(pooling 607 reported estimates, find mean lambda about) Tj T*
+(1.96. JagMind therefore uses lambda = 1.5, applied to) Tj T*
+(error pricing \(false commit vs false abstain, failure vs) Tj T*
+(success link updates\), never to invented lotteries.) Tj T*
+(- Loomes, G. & Sugden, R. \(1982\), "Regret theory",) Tj T*
+(Economic Journal 92:805-824; Camille, N. et al. \(2004\),) Tj T*
+("The involvement of the orbitofrontal cortex in the) Tj T*
+(experience of regret", Science 304:1167-1170 — healthy) Tj T*
+(subjects learn from regret, OFC-lesion patients neither) Tj T*
+(feel nor anticipate it; the same outcome feels different) Tj T*
+(depending on the unchosen option. Lohrenz, T. et al.) Tj T*
+(\(2007\), PNAS 104\(22\):9493-9498: a fictive error) Tj T*
+(\(experienced vs could-have-been return\) predicts) Tj T*
+(behaviour change over and above experiential error.) Tj T*
+(Engineering implication: store the runner-up; on failure) Tj T*
+(with a near margin, credit the foregone option; on a) Tj T*
+(runaway margin or on success, do not \(relief and) Tj T*
+(implausible counterfactuals are noise\). Anticipated) Tj T*
+(regret raises the bound on a costly near-tie.) Tj T*
+(- Wilson, R. C. et al. \(2014\), "Humans use directed and) Tj T*
+(random exploration to solve the explore-exploit dilemma",) Tj T*
+(Journal of Experimental Psychology: General) Tj T*
+(143\(6\):2074-2081. With a longer horizon people add an) Tj T*
+(information bonus to the less-known option and raise) Tj T*
+(decision noise; both are controlled, not fixed traits.) Tj T*
+(Engineering implication: replace part of the flat random) Tj T*
+(novelty jitter with an uncertainty bonus scaled by) Tj T*
+(horizon \(idle tick long, seeded tick short\).) Tj T*
+(- Simon, H. A. \(1956\), satisficing: stop at good-enough) Tj T*
+(against an aspiration level. Always running wave 2 when) Tj T*
+(wave 1 crossed the bound is maximising; it costs latency.) Tj T*
+(Counterweight honoured: choice-overload meta-analysis) Tj T*
+(\(Scheibehenne et al. 2010, 63 conditions, N = 5,036, mean) Tj T*
+(effect virtually zero\) means no blanket slate-size) Tj T*
+(penalty was added; slate capacity is already) Tj T*
+(working-memory bound.) Tj T*
+T*
+(Delay discounting and somatic markers were deliberately) Tj T*
+(not rebuilt: simulation value \(round 10\) already prices) Tj T*
+(horizon/uncertainty and marker_bias already injects) Tj T*
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 2630 >>
+stream
+BT /F1 10 Tf 48 780 Td 14 TL
+(somatic bias into bids.) Tj T*
+T*
+(Mechanism implemented) Tj T*
+T*
+(1. Bounded accumulation \(mind.py) Tj T*
+(_metacognitive_control, accumulator carried across the) Tj T*
+(tick's two waves\): drift = normalised slate margin +) Tj T*
+(certainty headroom \(proceed_at - uncertainty\);) Tj T*
+(evidence accumulates, leaking by half when the leader) Tj T*
+(identity flips \(competing accumulators\). Bound =) Tj T*
+(0.55 + 0.35stakes + 0.25caution - 0.20urgency,) Tj T*
+(clamped [0.25, 1.15], +0.15 anticipated-regret raise on) Tj T*
+(a near-tie \(margin < 0.05\) under high stakes. Crossing) Tj T*
+(converts search_more to proceed \(wave 2 skipped\);) Tj T*
+(a sure near-tie under high stakes converts proceed) Tj T*
+(to one more sample. Waves stay capped at two. The) Tj T*
+(decision block \(evidence, bound, drift, margin, stakes,) Tj T*
+(urgency, wave, committed\) is logged additively.) Tj T*
+(2. Stakes-priced abstention \(task_engine.py) Tj T*
+(_metacognitive_monitor\): stakes read from the task's) Tj T*
+(own words by a small closed lexicon \(money/safety/) Tj T*
+(health/irreversible terms; reads a signal, never writes) Tj T*
+(wording\). abstain_at falls with stakes and rises) Tj T*
+(slightly at zero stakes, so ordinary tasks commit no) Tj T*
+(later than before. decision_stakes and loss_ratio) Tj T*
+(published additively in the metacognition block.) Tj T*
+(3. Regret / fictive learning: the runner-up candidate) Tj T*
+(\(kind, score, margin, words\) is persisted in provenance) Tj T*
+(features; old records without it read back cleanly.) Tj T*
+(Feedback asymmetry flips to +0.18 / -0.27) Tj T*
+(\(lambda = 1.5\). On failure with runner-up margin < 0.15,) Tj T*
+(the foregone method records a 0.65 fictive credit and) Tj T*
+(its word links gain +0.10, logged as reason "regret";) Tj T*
+(runaway margins and successes earn none.) Tj T*
+(4. Directed exploration \(mind.py _bids\):) Tj T*
+(info_bonus = 0.18  horizon / sqrt\(tried + 1\) per) Tj T*
+(activity \(horizon 1.0 idle, 0.3 seeded\), added into) Tj T*
+(novelty; random jitter shrinks from uniform\(0, .25\) to) Tj T*
+(uniform\(0, .12\). info_bonus published in the bid.) Tj T*
+T*
+(Paired probes \(tests/test_decision_making.py, ALL OK\)) Tj T*
+T*
+(Runaway margin commits at wave 1, coin-flip slate does) Tj T*
+(not cross; same leader accumulates across waves, leader) Tj T*
+(flip leaks; stakes raise the bound, urgency collapses it;) Tj T*
+(sure near-tie proceeds at low stakes and searches at high) Tj T*
+(stakes; task monitor abstains sooner at high stakes with) Tj T*
+(neutral abstain_at no lower than before; one success) Tj T*
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 11 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+11 0 obj
+<< /Length 846 >>
+stream
+BT /F1 10 Tf 48 780 Td 14 TL
+(then one failure nets negative \(gain 0.18 < loss 0.27\);) Tj T*
+(near runner-up credited on failure, runaway runner-up and) Tj T*
+(success not; idle info bonus beats seeded, equally-tried) Tj T*
+(activities equal.) Tj T*
+T*
+(Honest limits) Tj T*
+T*
+(Drift is a two-wave margin integral, not a fitted) Tj T*
+(diffusion process; there is no within-wave sampling noise) Tj T*
+(model and no non-decision time. Stakes are a lexicon read,) Tj T*
+(not an appraisal of actual consequence. The runner-up's) Tj T*
+(words are task/grounded words, not its full provenance) Tj T*
+(links. Lambda = 1.5 is a design choice inside the) Tj T*
+(meta-analytic range, not a measurement of this mind. This) Tj T*
+(round does not by itself move the strict grade out of) Tj T*
+(~60-63/100 unless live latency/task probes improve.) Tj T*
+ET
+endstream
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000134 00000 n 
+0000000204 00000 n 
+0000000330 00000 n 
+0000003016 00000 n 
+0000003142 00000 n 
+0000006118 00000 n 
+0000006244 00000 n 
+0000008926 00000 n 
+0000009054 00000 n 
+trailer
+<< /Size 12 /Root 1 0 R >>
+startxref
+9952
+%%EOF

@@ -7474,7 +7474,8 @@ def _metacognitive_monitor(*, status, named, hypothesis,
                            grounded_ev, book, sceptic,
                            known_ratio, constraint_terms,
                            addressed_terms, margin,
-                           calibration_summary, caution):
+                           calibration_summary, caution,
+                           stakes=0.0):
     """Nelson & Narens (1990) monitor/control on the task
     path, where users actually judge the mind. Monitoring
     reads signals the object level already produced --
@@ -7537,7 +7538,19 @@ def _metacognitive_monitor(*, status, named, hypothesis,
         correction = round(max(-0.15, min(0.15,
             -bias * n / (n + 10.0))), 4)
     caution = min(1.0, max(0.0, float(caution or 0.0)))
-    abstain_at = round(0.62 - 0.20 * caution, 4)
+    # Asymmetric error pricing: a false "done" on a
+    # high-stakes task (money/safety/health/irreversible)
+    # costs lambda x stakes, a false abstain costs the
+    # missed help; lambda=1.5 (Walasek et al. 2024
+    # meta-analytic 1.31, Brown et al. 2024 ~1.96 -- not
+    # the inflated 2.25). High stakes lower abstain_at
+    # (more coverage/grounding demanded before "done");
+    # low stakes raise it slightly so ordinary tasks
+    # commit sooner, not later (no timidity regression).
+    stakes = max(0.0, min(1.0, float(stakes or 0.0)))
+    abstain_at = round(0.62 - 0.20 * caution
+                       - 0.16 * stakes
+                       + 0.04 * (1.0 - stakes), 4)
     if (status == "done" and uncertainty >= abstain_at
             and coverage < 0.5 and grounded_ev < 0.5):
         control = "abstain"
@@ -7569,6 +7582,8 @@ def _metacognitive_monitor(*, status, named, hypothesis,
         "bias_correction": correction,
         "caution": round(caution, 4),
         "abstain_at": abstain_at,
+        "decision_stakes": round(stakes, 4),
+        "loss_ratio": 1.5,
         "control": control,
     }
 
@@ -10401,6 +10416,15 @@ def think_task_fast(mind, agent, task, gateway=None):
             _summary=store.calibration_summary()
         except Exception:
             _summary={}
+        # stakes reader: closed lexicon over the task's own
+        # words -- reads a signal, never writes wording
+        _stakes_words={"money","pay","payment","paid","price",
+            "cost","buy","sell","safety","safe","danger",
+            "health","medical","medicine","hospital","legal",
+            "delete","irreversible","permanent","password",
+            "bank","loan","salary","rent","fire","electric"}
+        _stakes=min(1.0,0.34*len(
+            _stakes_words & set(words_of(task))))
         _meta=_metacognitive_monitor(
             status=status,named=_named,
             hypothesis=_hypothesis,
@@ -10414,7 +10438,7 @@ def think_task_fast(mind, agent, task, gateway=None):
             addressed_terms=_addressed,
             margin=_margin,
             calibration_summary=_summary,
-            caution=_caution)
+            caution=_caution,stakes=_stakes)
         # caution decays per task: post-error adjustment is
         # a raised threshold for the next trials, not a
         # permanent personality change
@@ -10571,10 +10595,23 @@ def think_task_fast(mind, agent, task, gateway=None):
                 "let the register hold it intact.")
     if provenance_id:
         try:
+            _runner_up=None
+            if len(candidate_ranking)>1:
+                _ru=candidate_ranking[1]
+                _runner_up={
+                    "kind":_ru.get("kind"),
+                    "score":_ru.get("score"),
+                    "margin":round(
+                        float(candidate_ranking[0].get(
+                            "score") or 0)
+                        -float(_ru.get("score") or 0),4),
+                    "words":list(_ru.get("task_words") or [])
+                    +list(_ru.get(
+                        "grounded_neighbours") or [])}
             store.update_provenance_confidence(
                 provenance_id,_final_confidence,
                 {**calibration,"hypothesis":bool(_hypothesis),
-                 "status":status})
+                 "status":status,"runner_up":_runner_up})
         except Exception:
             pass
     # Final candidate sweep, defence in depth behind the

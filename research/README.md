@@ -175,6 +175,14 @@ folder with a PDF does not count as done.
   gist (cross-episode incubation candidates, no weld).
   PDF: `JagMind-Loop99-15-Sleep-Consolidation-Forgetting.pdf`.
 
+- [loop99-16-decision-making.md](loop99-16-decision-making.md)
+  — loop 99 round 16, decision-making: bounded evidence
+  accumulation with stakes/caution/urgency bound and
+  anticipated-regret raise, stakes-priced abstention
+  (lambda 1.5), regret/fictive learning from the stored
+  runner-up, horizon-scaled directed exploration bonus.
+  PDF: `JagMind-Loop99-16-Decision-Making.pdf`.
+
 ## Honesty rules for this research
 
 - Citations are real and were verified by opening/searching the source.

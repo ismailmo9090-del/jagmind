@@ -930,7 +930,8 @@ class Mind:
                 "fok_gap":round(fok-ground,3),
                 "coherence":coh,"groundedness":ground,
                 "method_tried":tried}
-    def _metacognitive_control(self,cands,load=None):
+    def _metacognitive_control(self,cands,load=None,accumulator=None,
+                              urgency=0.0,stakes=None):
         """Control: what the meta level DOES with the
         monitoring readings, as one logged decision for the
         slate. Proceed when a candidate is sure enough;
@@ -993,8 +994,78 @@ class Mind:
             strategy="abstain"; reason=(
                 f"uncertainty {unc:.2f}, feeling of knowing "
                 f"only {fok:.2f}: nothing feels stored")
+        # Bounded evidence accumulation (Ratcliff 1978;
+        # Churchland et al. 2008; Hanks et al. 2014): the
+        # commit is a bound crossing of accumulated margin,
+        # not one wave's argmax. Drift = slate margin +
+        # certainty headroom; bound rises with stakes and
+        # post-error caution, collapses with urgency
+        # (elapsed budget). A leader flip leaks the old
+        # accumulator (competing accumulators): identity
+        # change is evidence against committing. Crossing
+        # early is satisficing (Simon 1956) -- wave 2 is
+        # skipped on a runaway slate, which buys latency
+        # back; a near-tie under high stakes raises the
+        # bound (anticipated regret, Loomes & Sugden 1982)
+        # and buys one more sample instead of a coin flip.
+        _margin=(best.get("score",0)-scored[1].get("score",0)
+                 if len(scored)>1 else 0.12)
+        if stakes is None:
+            try:
+                stakes=min(1.0,max(self.homeo.deficits().values(),
+                                   default=0.0)*2.0)
+            except Exception:
+                stakes=0.0
+        stakes=max(0.0,min(1.0,float(stakes)))
+        urgency=max(0.0,min(1.0,float(urgency or 0.0)))
+        try:
+            _caution=float(self.store.get_state(
+                "metacognitive_caution",0.0) or 0.0)
+        except Exception:
+            _caution=0.0
+        _drift=(min(1.0,max(0.0,_margin)/0.30)
+                +(proceed_at-unc))
+        _bound=0.55+0.35*stakes+0.25*_caution-0.20*urgency
+        if _margin<0.05 and stakes>0.6:
+            _bound+=0.15  # anticipated regret on a costly tie
+        _bound=max(0.25,min(1.15,_bound))
+        _leader=(best.get("method"),
+                 tuple(best.get("chain") or []))
+        _acc=accumulator if isinstance(accumulator,dict) else {}
+        _prior=float(_acc.get("evidence",0.0) or 0.0)
+        if _acc.get("leader") and tuple(_acc["leader"])!=_leader:
+            _prior*=0.5  # leak on leader flip
+        _evidence=_prior+_drift
+        _wave=int(_acc.get("wave",0) or 0)+1
+        _acc.update({"leader":_leader,"evidence":_evidence,
+                     "wave":_wave})
+        _committed=_evidence>=_bound
+        if strategy=="search_more" and _committed:
+            strategy="proceed"
+            reason=(f"evidence {_evidence:.2f} crossed bound "
+                    f"{_bound:.2f} at wave {_wave} (margin "
+                    f"{_margin:.2f}, stakes {stakes:.2f}): "
+                    f"commit, no second wave")
+        elif (strategy=="proceed" and not _committed
+              and _margin<0.05 and stakes>0.6
+              and load_v<0.70):
+            strategy="search_more"
+            reason=(f"near-tie margin {_margin:.2f} under "
+                    f"stakes {stakes:.2f}: evidence "
+                    f"{_evidence:.2f} below bound {_bound:.2f}, "
+                    f"one more sample before committing")
+        _decision_block={
+            "evidence":round(_evidence,4),
+            "bound":round(_bound,4),"drift":round(_drift,4),
+            "margin":round(float(_margin),4),
+            "stakes":round(stakes,4),
+            "urgency":round(urgency,4),
+            "caution":round(_caution,4),
+            "wave":_wave,"committed":bool(_committed),
+            "committed_at_wave":_wave if _committed else None}
         trusted=sure
         decision={"strategy":strategy,"reason":reason,
+                  "decision":_decision_block,
                   "uncertainty":unc,"feeling_of_knowing":fok,
                   "fok_gap":mon["fok_gap"],"load":load,
                   "proceed_threshold":round(proceed_at,3),
@@ -1434,7 +1505,26 @@ class Mind:
                    self.surprise_level,4),
                "goal_relevance":min(1,d.get(need,0)*3+(.2 if need==top else 0)),
                "emotional_intensity":min(1,d.get(need,0)*3),
-               "novelty":min(1,d.get(need,0)*2+self.rng.uniform(0,.25)),
+               # directed exploration (Wilson et al. 2014):
+               # information bonus for the less-known
+               # activity, horizon-scaled (idle = long
+               # horizon, seeded = short); random jitter
+               # shrinks, it does not vanish
+               "info_bonus":round(
+                   0.18*(0.3 if seed_words else 1.0)
+                   /((self.method_stats().get(
+                       {"social":"social","imagine":"imagine",
+                        "reflect":"recall","explore":"blend",
+                        "wander":"walk","blend":"blend"}.get(a,""),
+                       {}).get("tried",0)+1)**0.5),4),
+               "novelty":min(1,d.get(need,0)*2
+                   +0.18*(0.3 if seed_words else 1.0)
+                   /((self.method_stats().get(
+                       {"social":"social","imagine":"imagine",
+                        "reflect":"recall","explore":"blend",
+                        "wander":"walk","blend":"blend"}.get(a,""),
+                       {}).get("tried",0)+1)**0.5)
+                   +self.rng.uniform(0,.12)),
                "somatic_bias":self.store.marker_bias(seed_words or [a],need=need)
                    + self.method_bias().get(
                        {"social":"social","imagine":"imagine",
@@ -1527,6 +1617,7 @@ class Mind:
             self._last_arbitration=_arbitration
             _load=self.homeo.cognitive_load()
             _meta_waves=[]  # per-wave slate + control decision
+            _decision_acc={}  # evidence accumulator, per decision
             # method fatigue + activity match + skeleton exploration:
             # without this recall/imagine win every tick on groundedness
             _recent=[x.get("method") for x in self.metrics[-15:]]
@@ -1665,7 +1756,10 @@ class Mind:
                 slate,_slate_info=self.generator.focus_slate(
                     out,capacity=_load["capacity_chunks"])
                 _decision=self._metacognitive_control(
-                    slate,load=_load)
+                    slate,load=_load,
+                    accumulator=_decision_acc,
+                    urgency=(_elapsed()/_budget
+                             if _budget else 0.0))
                 if _decision["strategy"]=="proceed":
                     _thr=_decision["proceed_threshold"]
                     slate=[c for c in slate
@@ -3259,7 +3353,11 @@ class Mind:
                     "facts_adjusted":0,"calibration":None,
                     "method_stats":self.method_stats()}
         words=words_of(thought or "")
-        delta=.25 if worked else -.15
+        # loss aversion, meta-analytic lambda ~1.5 (Walasek
+        # et al. 2024 lambda=1.31; Brown et al. 2024 ~1.96;
+        # the old +0.25/-0.15 had lambda<1, gains looming
+        # larger than losses -- backwards)
+        delta=.18 if worked else -.27
         links_adjusted=0; rels_adjusted=0
         prov=None
         try:
@@ -3329,6 +3427,38 @@ class Mind:
                                 1.0 if worked else 0.0,
                                 context=self._context_tokens(
                                     self.homeo.top_need(),words))
+        # Regret / fictive learning (Camille et al. 2004;
+        # Lohrenz et al. 2007): on failure, a stored
+        # runner-up that nearly won earns fictive credit so
+        # the next similar slate re-ranks; a runaway margin
+        # earns none (the foregone option was not credibly
+        # better), and success earns none (relief is weak
+        # evidence). Old provenance without runner_up reads
+        # back cleanly and simply skips this.
+        _regret=None
+        if not worked and prov:
+            _ru=(prov.get("features") or {}).get("runner_up") \
+                if isinstance(prov.get("features"),dict) else None
+            if isinstance(_ru,dict) and _ru.get("kind") \
+                    and float(_ru.get("margin",1.0))<0.15:
+                _ru_method=str(_ru["kind"]).split(":")[-1]
+                self._record_method(
+                    _ru_method,0.65,
+                    context=self._context_tokens(
+                        self.homeo.top_need(),words))
+                _ru_links=0
+                _ru_words=[w for w in (_ru.get("words") or [])
+                           if isinstance(w,str)]
+                for _a,_b in zip(_ru_words,_ru_words[1:]):
+                    if self.store.adjust_link(
+                            _a,_b,0.10,evidence=_fb_ev,
+                            tick=self.tick_count,
+                            reason="regret"):
+                        _ru_links+=1
+                _regret={"runner_up":_ru["kind"],
+                         "margin":_ru.get("margin"),
+                         "fictive_credit":0.65,
+                         "links_adjusted":_ru_links}
         self.store.add_marker(thought or "",words,self.homeo.top_need(),1.0 if worked else -1.0)
         # Work the outcome against the persisted prediction:
         # confidence + features from provenance, scored in the
@@ -3375,6 +3505,7 @@ class Mind:
                 "intervention_edges":intervention,"facts_adjusted":facts_adjusted,
                 "calibration":_calibration,
                 "metacognitive_caution":round(_caution,4),
+                "loss_ratio":1.5,"regret":_regret,
                 "method_stats":self.method_stats()}
     def set_character(self,name):
         if name in CHARACTERS: self.character=name
