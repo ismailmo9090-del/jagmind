@@ -9494,18 +9494,26 @@ def think_task_fast(mind, agent, task, gateway=None):
                         f"hypothesis ({_hyp_prov.get('move', 'associates')}) "
                         f"from {', '.join(_hyp_prov.get('words', [])[:3])}, "
                         f"not a lived fact"]
-        # An operator mechanism outranks a labelled hypothesis
-        # and an empty synthesis: it names lever, derived
-        # numbers and check from the task itself.
-        if _operators and (_hypothesis or not _new_idea):
-            _operator_used=_operators[0]
-            _new_idea=_operator_used["text"]
-            _idea_prov={"sources":["operator:"
-                                   +_operator_used["operator"]],
-                        "facts":[_operator_used["check"]],
-                        "words":words[:4]}
-            _hypothesis=False
-            candidates=[]; candidate_ranking=[]
+        # An operator mechanism outranks hypothesis and
+        # associate synthesis (live farmer probe: synthesis
+        # headlined "'farm','food','crop' ranked by payoff"
+        # over a derived 6-load mechanism). Only a lived
+        # case/memory candidate outranks it.
+        _lived_now=any(str(r.get("kind") or "").startswith(
+            ("case","relation")) for r in candidate_ranking)
+        if _operators and not _lived_now:
+            for _op in _operators:
+                if _idea_anchor_gate(_op["text"],task,words,
+                                     root)[0]:
+                    _operator_used=_op
+                    _new_idea=_op["text"]
+                    _idea_prov={"sources":["operator:"
+                                           +_op["operator"]],
+                                "facts":[_op["check"]],
+                                "words":words[:4]}
+                    _hypothesis=False
+                    candidates=[]; candidate_ranking=[]
+                    break
         if _new_idea and _idea_prov.get("facts"):
             # synthesis of >=1 facts headlines; fact echoes stay
             # below it as evidence candidates
