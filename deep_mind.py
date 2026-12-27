@@ -6605,7 +6605,8 @@ def decompose_task(task):
             rows.append(row); continue
         # buy N noun within B money: bound, price missing
         mbuy=re.search(r"\b(?:buy|purchase|order)\b[^,]{0,30}?"
-                       r"(\d+(?:\.\d+)?)\s+([a-z]+)\b[^,]{0,30}?"
+                       r"(\d+(?:\.\d+)?)\s+(?:[a-z]+\s+)?"
+                       r"([a-z]+s)\b[^,]{0,30}?"
                        r"\bwithin\s+(\d+(?:\.\d+)?)\s*("
                        +"|".join(_MONEY_WORDS)+r")\b", low)
         if mbuy:
