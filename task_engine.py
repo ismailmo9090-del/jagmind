@@ -7767,6 +7767,376 @@ def _metacognitive_monitor(*, status, named, hypothesis,
     }
 
 
+def _epistemic_access(task):
+    """Propositional information-state bookkeeping (DEL-lite).
+
+    Access sets over task-stated events only: told privately
+    updates one agent and creates no second-order knowledge;
+    a public announcement creates common ground for those
+    present (Clark & Brennan 1991 grounding; Plaza 1989
+    public vs private announcement). A stated correction
+    turns holders of the superseded version into false
+    believers, distinct from agents who were never told
+    (ignorance is not false belief). No inference closure:
+    knowing stated facts never manufactures unstated
+    consequences (no logical omniscience). Privileged facts
+    stay quarantined from agents who never accessed them
+    (curse of knowledge, Birch & Bloom 2007). Unstated
+    access on a load-bearing agent abstains, naming the
+    exact missing access fact (Chow 1970 reject option:
+    abstention decided from the text must be cheap).
+    """
+    import re as _re
+    text=" "+(task or "").strip()+" "
+    low=text.lower()
+    if not _re.search(r"\b(?:told|announced|announce|knows|know|"
+            r"finding out|find out|secret|overheard|not told|"
+            r"never told|common ground|changed from|new \w+ is|"
+            r"was away|was absent|was out)\b", low):
+        return None
+    names=[]
+    for m in _re.finditer(r"\b([A-Z][a-z]{2,})\b", text):
+        w=m.group(1)
+        if w.lower() not in ("where","what","when","while",
+                "then","the","after","before","later","now",
+                "who","how","only","tell","does","everyone","make","there",
+                "monday","tuesday","wednesday","thursday",
+                "friday","saturday","sunday","january",
+                "february","march","april","may","june","july",
+                "august","september","october","november",
+                "december") and w not in names:
+            names.append(w)
+    groups=[g for g in ("helpers","customers","staff",
+            "workers","students","patients","members",
+            "everyone","all") if _re.search(r"\b"+g+r"\b",low)]
+    roles=[]
+    for m in _re.finditer(r"\bthe ([a-z]+)\b", low):
+        if m.group(1) in _PERSON_ROLES and m.group(1) not in roles:
+            roles.append(m.group(1))
+    agents=(names+[r for r in roles if r not in names]
+            +[g for g in groups if g not in ("all",)])[:6]
+    # stated correction / new fact
+    fact=""; topic=""; old=""; new=""; change_pos=-1
+    m=_re.search(r"(?:the )?([a-z][a-z ]{1,28}?) (?:changed|rose|"
+            r"fell|increased|decreased|moved|shifted|went) from "
+            r"([^.,;]+?) to ([^.,;?]+)", low)
+    if m:
+        topic=m.group(1).strip().split(" the ")[-1]
+        old=m.group(2).strip(); new=m.group(3).strip()
+        change_pos=m.start()
+        fact=f"the {topic} changed from {old} to {new}"
+    else:
+        m=_re.search(r"new ([a-z][a-z ]{1,24}?) is ([^.,;?]+)", low)
+        if m:
+            topic=m.group(1).strip(); new=m.group(2).strip()
+            change_pos=m.start(); fact=f"the new {topic} is {new}"
+            mo=_re.search(r"old "+_re.escape(topic)+
+                          r" was ([^.,;?]+)", low)
+            if mo: old=mo.group(1).strip()
+    told=[]  # (pos, agent_lower, clause)
+    for m in _re.finditer(r"\btold (?:the )?([A-Za-z]+)"
+            r"(?: that)? ([^.;?]+)", text):
+        who=m.group(1).lower()
+        if who in ("everyone","all","them","him","her"):
+            told.append((m.start(), who, m.group(2).lower()))
+        elif who not in ("about",):
+            told.append((m.start(), who, m.group(2).lower()))
+            if m.group(1) not in agents and who not in agents \
+                    and m.group(1)[0].isupper():
+                agents.append(m.group(1))
+    for m in _re.finditer(r"\b([A-Za-z]+) was told"
+            r"(?: that)? ([^.;?]+)", text):
+        clause=_re.split(r"\bbut\b", m.group(2).lower())[0]
+        told.append((m.start(), m.group(1).lower(),
+                     clause.strip()))
+        if m.group(1) not in agents and m.group(1)[0].isupper():
+            agents.append(m.group(1))
+    public=bool(_re.search(r"\bannounced?\b[^.;?]{0,60}\b"
+            r"(?:everyone|all|meeting|publicly|board|staff|"
+            r"helpers)\b|\bannounced that\b|\bannounce\b[^.;?]"
+            r"{0,40}\b(?:everyone|meeting|all)\b", low))
+    absent=set(); not_told=set(); ack={}; saw=set()
+    for a in agents:
+        al=a.lower()
+        if _re.search(r"\b"+al+r"\b[^.;?]{0,40}\b(?:was away|"
+                r"was absent|was out|had left|was not there|"
+                r"wasn't there)\b", low) or _re.search(
+                r"\bwhile (?:the )?"+al+r"\b[^.;?]{0,30}\b"
+                r"(?:away|absent|out|gone)\b", low):
+            absent.add(al)
+        if _re.search(r"\b"+al+r"\b[^.;?]{0,30}\b(?:was not "
+                r"told|wasn't told|never told|does not know|"
+                r"doesn't know|not been told)\b", low) or \
+                _re.search(r"\b(?:kept secret from|secret from|"
+                r"not tell|never tell) (?:the )?"+al+r"\b", low):
+            not_told.add(al)
+        if _re.search(r"\b"+al+r"\b[^.;?]{0,40}\b(?:overheard|"
+                r"read the|noticed|saw)\b", low):
+            saw.add(al)
+        if _re.search(r"\b"+al+r"\b[^.;?]{0,40}\b(?:nodded|"
+                r"confirmed|replied|repeated back|signed)\b", low):
+            ack[al]=True
+        elif _re.search(r"\b"+al+r"\b[^.;?]{0,90}\b(?:no reply|"
+                r"did not respond|didn't respond|unsure if "
+                r"(?:he|she|they) heard)\b", low):
+            ack[al]=False
+    only_m=_re.search(r"\bonly (?:the )?([A-Za-z]+) knows\b", text)
+    must_know=[]; must_not=[]; common=False
+    for a in agents:
+        al=a.lower()
+        if _re.search(r"\b(?:make sure|ensure) (?:the )?"+al+
+                r"\b[^.;?]{0,30}\bknow", low) or _re.search(
+                r"\b"+al+r"\b[^.;?]{0,20}\bmust know\b", low):
+            must_know.append(a)
+        if _re.search(r"\bwithout (?:the )?"+al+r"\b[^.;?]{0,30}"
+                r"\b(?:finding out|learning|knowing|hearing)\b",
+                low) or _re.search(r"\b"+al+r"\b[^.;?]{0,20}"
+                r"\bmust not know\b", low) or _re.search(
+                r"\bbefore (?:the )?"+al+r"\b[^.;?]{0,20}"
+                r"\bhear", low):
+            must_not.append(a)
+    if _re.search(r"\beveryone must know\b|\ball must know\b|"
+            r"\bcommon ground\b|\bknow that (?:everyone|all|"
+            r"the others) know", low):
+        common=True
+    question=bool(_re.search(r"\bwho (?:knows|will|does)\b|"
+            r"\bdoes [a-z]+ know\b|\bwhat (?:should|do) (?:i|we)"
+            r" tell\b|\bwho will (?:quote|use|say|charge)\b|"
+            r"\bwhich (?:creates|makes)\b[^?]{0,60}\bknow", low))
+    design=bool(must_know or must_not or common or _re.search(
+            r"\bhow (?:do|can|should) (?:i|we)\b[^?]{0,80}\b"
+            r"(?:tell|announce|inform|keep|make sure)\b", low))
+    if not (question or design):
+        return None
+    if not fact:
+        # fact from a told/announced clause, as stated
+        clauses=[c for _,_,c in told if len(c.split())>=3]
+        km=_re.search(r"\bknow (?:that )?(?:the )?"
+                      r"([a-z][^.;?]*? is [^.;?]+)", low)
+        if km:
+            clauses.append(_re.split(r",?\s+without\b",
+                km.group(1))[0].strip(" ,"))
+        am=_re.search(r"\bannounced?\b[^.;?]*?\bthat "
+                      r"([^.;?]+)", low) or _re.search(
+                      r"\bannounced?(?: to [^.;?]{0,30}?)?"
+                      r"(?: that)? ([^.;?]+)", low)
+        if am and len(am.group(1).split())>=3:
+            clauses.append(am.group(1).strip())
+        if clauses:
+            fact=clauses[-1].strip(" .,")
+            topic=fact.split()[1] if fact.startswith("the ") \
+                and len(fact.split())>1 else fact.split()[0]
+    if not fact or not agents:
+        return None
+    knowers=[]; false_b=[]; ignorant=[]; unstated=[]
+    for a in agents:
+        al=a.lower()
+        told_new=any(who==al and (change_pos<0 or pos>change_pos
+                or (new and new.split()[0] in clause))
+                for pos,who,clause in told)
+        told_old=any(who==al and old and
+                old.split()[0] in clause and
+                not (new and new.split()[0] in clause)
+                for pos,who,clause in told)
+        public_knows=public and al not in absent \
+            and al not in not_told and al not in \
+            [x.lower() for x in must_not]
+        if only_m and only_m.group(1).lower()==al:
+            knowers.append(a)
+        elif told_new or public_knows or al in saw:
+            knowers.append(a)
+        elif told_old or _re.search(r"\b"+al+r"\b[^.;?]{0,40}"
+                r"\b(?:still (?:thinks|quotes|uses|believes)|"
+                r"thinks it is still)\b", low):
+            false_b.append(a)
+        elif al in absent or al in not_told or \
+                (only_m and only_m.group(1).lower()!=al):
+            # absent at a stated correction: not updated; if a
+            # prior version is stated, that is a stale belief
+            (false_b if old and change_pos>=0 else
+             ignorant).append(a)
+        else:
+            unstated.append(a)
+    common_ground=[fact] if (public and knowers) else []
+    # asked-about agent with unstated access: cheap abstain
+    asked=[a for a in unstated if _re.search(
+        r"\bdoes "+a.lower()+r" know\b|\bwill "+a.lower()+r"\b",
+        low)]
+    disp=lambda a: ("the "+a if a.islower() else a)
+    names_of=lambda xs: ", ".join(disp(x) for x in xs)
+    ack_missing=[a for a in knowers if ack.get(a.lower()) is False]
+    if asked and not design:
+        a=asked[0]
+        return {"complete":False,"fact":fact,"topic":topic,
+            "knowers":knowers,"false_believers":false_b,
+            "ignorant":ignorant,"unstated":unstated,
+            "common_ground":common_ground,"text":"",
+            "confidence":0.35,
+            "missing":(f"Did {disp(a)} see or hear that {fact}, "
+                f"or was {disp(a)} told? Without that access "
+                f"fact I cannot separate what {disp(a)} knows "
+                "from what is true."),
+            "reason":(f"access for {disp(a)} is unstated; "
+                "guessing knowledge from the privileged fact "
+                "would be the curse of knowledge")}
+    if not (knowers or false_b or ignorant or must_know
+            or must_not or common):
+        return None
+    parts=[]
+    if must_not and (must_know or knowers):
+        who=must_know or knowers
+        parts.append(f"Tell {names_of(who)} privately, one by "
+            f"one, that {fact} -- nothing announced or written "
+            f"where {names_of(must_not)} can hear or read it, "
+            f"because a public channel would put it in common "
+            f"ground including {names_of(must_not)}. Check for "
+            f"leaks by asking {disp(must_not[0])} what changed; "
+            "any correct answer means the private channel leaked")
+    elif common or (public and question):
+        parts.append(f"Announce once with everyone present that "
+            f"{fact}, then run an acknowledgement round where "
+            "each person repeats the operative part back: "
+            "parallel private tellings leave each person unsure "
+            "the others know, while the public announcement "
+            "plus acknowledgement creates common ground. Check "
+            "by asking each person what the others will do, "
+            "not only their own part")
+    if false_b:
+        parts.append(f"{names_of(false_b)} still hold"
+            f"{'s' if len(false_b)==1 else ''} the superseded "
+            f"version ({old}) and will act on it until "
+            f"corrected; tell only {names_of(false_b)} that "
+            f"{fact} and get an acknowledgement"
+            + (f", without re-telling {names_of(knowers)} who "
+               f"already {'has' if len(knowers)==1 else 'have'}"
+               " the new version" if knowers else "")
+            + ". Check by re-asking them; the old version "
+              "should no longer be reported")
+    if ignorant and not false_b:
+        parts.append(f"{names_of(ignorant)} "
+            f"{'was' if len(ignorant)==1 else 'were'} never "
+            f"told that {fact} -- that is ignorance, not a "
+            f"false belief, so inform {names_of(ignorant)} "
+            "directly and require an acknowledgement; the "
+            "check is the acknowledgement received, not the "
+            "message sent")
+    if knowers and not parts:
+        parts.append(f"{names_of(knowers)} already know"
+            f"{'s' if len(knowers)==1 else ''} that {fact}"
+            + (" through the public announcement, so each "
+               "knows the others heard it too"
+               if common_ground else
+               " through a private telling, which creates no "
+               "knowledge that anyone else knows")
+            + (f"; {names_of(ignorant+false_b)} do not"
+               if ignorant or false_b else ""))
+    if ack_missing:
+        parts.append(f"{names_of(ack_missing)} was told but "
+            "gave no acknowledgement, so the telling is not "
+            "grounded yet; get an explicit confirmation "
+            "before relying on it")
+    if not parts:
+        return None
+    conf=0.74 if not ack_missing else 0.58
+    if unstated and design:
+        conf=min(conf,0.62)
+    return {"complete":True,"fact":fact,"topic":topic,
+        "knowers":knowers,"false_believers":false_b,
+        "ignorant":ignorant,"unstated":unstated,
+        "common_ground":common_ground,
+        "text":". ".join(p.rstrip(".") for p in parts)+".",
+        "confidence":conf,"missing":"","reason":""}
+
+
+def _tier0_text_result(mind, agent, task, words, text, conf,
+                       kind, deadline, gateway=None,
+                       status="done", reason=None, curiosity="",
+                       extra=None):
+    """Cheap incumbent/abstention result, same shape family as
+    _tier0_result: the answer (or the exact missing piece) is
+    decided by the task text alone, so associative stages are
+    skipped and named, never silently omitted."""
+    store=mind.store
+    deadline.tier=("tier0-epistemic" if status=="done"
+                   else "tier0-abstain")
+    for st in ("spread","semantic-neighbours","skeletons",
+               "counterfactuals","perspectives",
+               "embedding-rebuild","graph-rebuild"):
+        deadline.mark(st, False, "satisficed")
+    deadline.mark("epistemic-parse")
+    provenance_id=None
+    try:
+        provenance_id=store.save_provenance(
+            agent, task, text or reason or "", words[:8], [], [],
+            confidence=conf,
+            features={"status":status,"kind":kind,
+                      "tier":deadline.tier})
+    except Exception:
+        provenance_id=None
+    learned={"from_task":False,"new_words":[]}
+    try:
+        if not store.seen_episode("agent-task", task) \
+                and not store.seen_episode("agent-ask", task):
+            obs=mind.observe(task, person=agent,
+                             source="agent-task")
+            learned={"from_task":True,
+                     "new_words":obs["learned_words"][:12],
+                     "fields":obs.get("fields",{})}
+    except Exception:
+        pass
+    result={
+        "agent":agent,"task":task,"status":status,
+        "confidence":conf,
+        "calibration":{"evidence":2.0,"kind":kind,
+                       "known_ratio":1.0,"hypothesis":False},
+        "metacognition":None,
+        "low_confidence_reason":reason,
+        "curiosity_question":curiosity,"language":"english",
+        "loop":{"mode":"agent_language_sense",
+                "note":"no LLM inside JagMind; calling agent "
+                       "lends verbalize/propose/critic/report "
+                       "power under agent_power contract"},
+        "agent_power":agent_power_contract(),
+        "activated":list(words[:8]),"remote_associates":[],
+        "relations":[],"new_idea":text if status=="done" else "",
+        "new_idea_provenance":{"sources":[kind],
+                               "words":words[:4]},
+        "candidates":[text] if status=="done" and text else [],
+        "candidate_ranking":([{"kind":kind,"score":conf,
+            "task_words":[],"grounded_neighbours":[]}]
+            if status=="done" else []),
+        "hypotheses":[],"sentence_chain":[],
+        "focus_word":words[0] if words else None,
+        "depth":0,"surprise":0.0,
+        "provenance_id":provenance_id,"learned":learned,
+        "feelings":{},
+        "inner_state":{"problem_root":{},"evidence":{},
+            "activated_memories":[],"associations":[],
+            "counterfactuals":[],"idea_skeletons":[],
+            "operators":[],"feelings_deep":{},
+            "perspectives":[],"counter_evidence":[],
+            "bias_flags":[],
+            "warnings":["answer decided by task-stated "
+                        "access/rehearsal facts; associative "
+                        "deliberation skipped by value of "
+                        "computation, not by omission"]},
+        "language_sense_task":language_sense_task_text(reason),
+        "plan":["A readings, D 15 from evidence, E criticise, "
+                "F retry/low_confidence, G report."],
+    }
+    if extra:
+        result.update(extra)
+    lat=deadline.publish()
+    result["latency"]=lat; result["thought_ms"]=lat["thought_ms"]
+    result["skipped_stages"]=lat["skipped_stages"]
+    if gateway:
+        gateway.log(agent,"task-done","mind->agent",
+                    question=task, answer=result["new_idea"],
+                    meta={"remote":[],"feelings":{},
+                          "provenance_id":provenance_id})
+    return result
+
+
 def _tier0_operator(task, words, negated):
     """Tier 0 recognition (latency pipeline): the operator
     parse is pure text -- milliseconds -- yet it ran after
@@ -8082,6 +8452,147 @@ def think_task_fast(mind, agent, task, gateway=None):
     # (Simon 1956) skips deliberation whose value of
     # computation is ~0 for this headline. No incumbent ->
     # full pipeline below, unchanged.
+    # Tier 0 epistemic/rehearsal: belief files, propositional
+    # access sets and the rehearsal register are decided by
+    # the task text alone (registration system, Apperly &
+    # Butterfill 2009). Running them after the full pipeline
+    # made the epistemic answer -- and worse, its abstention
+    # -- the most expensive outcome in the system (Chow 1970:
+    # a reject decided from the text must be cheap). Design
+    # tasks mixed with other goals still fall through.
+    import re as _re_epi0
+    _design_mix=bool(_re_epi0.search(
+        r"\b(?:design|invent|plan to|how to (?:reduce|increase|"
+        r"sell|grow|improve)|reduce|increase)\b", task.lower()))
+    try:
+        _tom0=_belief_files(task)
+    except Exception:
+        _tom0=None
+    if _tom0 and _tom0["mental_state_question"] \
+            and not _design_mix:
+        _f0=_tom0["focal"]
+        _extra0={"theory_of_mind":{
+            "agent":_f0["agent"],"object":_f0["object"],
+            "believed":_f0["believed_location"],
+            "world":_f0["world_location"],
+            "access":_f0["access"],
+            "false_belief":_f0["false_belief"],
+            "search_first":_f0["predicted_first_search"],
+            "tell_them":_f0["privileged_fact"],
+            "complete":_f0["complete"]}}
+        if _f0["complete"]:
+            _who0=("the "+_f0["agent"]
+                   if _f0["agent"].islower() else _f0["agent"])
+            _obj0=_f0["object"] or "it"
+            if _f0["false_belief"]:
+                _idea0=(f"{_who0} will look in the "
+                    f"{_f0['believed_location']} first: "
+                    f"{_f0['access']} access left that "
+                    f"registration standing, while the {_obj0} "
+                    f"is actually in the {_f0['world_location']}"
+                    f" -- tell {_who0} that before the search "
+                    "starts.")
+            else:
+                _idea0=(f"{_who0} will look in the "
+                    f"{_f0['believed_location']} first: "
+                    f"{_f0['access']} access updated the "
+                    f"registration to where the {_obj0} "
+                    "actually is.")
+            _dl.incumbent_at_s=_dl.elapsed()
+            return _tier0_text_result(
+                mind, agent, task, words, _idea0, 0.74,
+                "belief-file", _dl, gateway=gateway,
+                extra=_extra0)
+        return _tier0_text_result(
+            mind, agent, task, words, "", 0.35, "belief-file",
+            _dl, gateway=gateway, status="low_confidence",
+            reason=(f"access for {_f0['agent']} is unstated; "
+                    "separating belief from world state needs "
+                    "that access fact"),
+            curiosity=(f"Did {_f0['agent']} see the "
+                f"{_f0['object'] or 'object'} move, or was "
+                f"{_f0['agent']} told where it went? Without "
+                "that access fact I cannot separate what "
+                f"{_f0['agent']} believes from where it is."),
+            extra=_extra0)
+    try:
+        _epi0=_epistemic_access(task)
+    except Exception:
+        _epi0=None
+    if _epi0:
+        _extra_e={"epistemic_access":{
+            k:_epi0[k] for k in ("fact","knowers",
+            "false_believers","ignorant","unstated",
+            "common_ground","complete")}}
+        if _epi0["complete"]:
+            _dl.incumbent_at_s=_dl.elapsed()
+            return _tier0_text_result(
+                mind, agent, task, words, _epi0["text"],
+                _epi0["confidence"], "epistemic-access", _dl,
+                gateway=gateway, extra=_extra_e)
+        return _tier0_text_result(
+            mind, agent, task, words, "", 0.35,
+            "epistemic-access", _dl, gateway=gateway,
+            status="low_confidence", reason=_epi0["reason"],
+            curiosity=_epi0["missing"], extra=_extra_e)
+    if not _design_mix:
+        try:
+            _inner0=_rehearsal_register(task)
+        except Exception:
+            _inner0=None
+        if _inner0:
+            _extra_i={"inner_speech":{
+                **({"item":_inner0["item"],
+                    "chunks":_inner0["chunks"]}
+                   if _inner0["intact"] else {}),
+                "syllables":_inner0["syllables"],
+                "effective_seconds":
+                    _inner0["effective_seconds"],
+                "verbal_load":_inner0["verbal_load"],
+                "suppression":_inner0["suppression"],
+                "strength":_inner0["strength"],
+                "intact":_inner0["intact"],
+                "refresh_ticks":_inner0["refresh_ticks"],
+                "verbalisation_gate":
+                    _inner0["verbalisation_gate"]}}
+            if _inner0["intact"]:
+                _held0=(f"{_inner0['item']} -- held as "
+                    f"{' / '.join(_inner0['chunks'])} "
+                    f"({_inner0['syllables']} syllables, "
+                    f"~{_inner0['effective_seconds']}s "
+                    "effective articulation, verbal load "
+                    f"{_inner0['verbal_load']}, register "
+                    f"strength {_inner0['strength']}); refresh "
+                    "each chunk in order between interruptions "
+                    "rather than repeating the whole string.")
+                _conf_i=round(0.55+0.3*_inner0["strength"],3)
+                _dl.incumbent_at_s=_dl.elapsed()
+                return _tier0_text_result(
+                    mind, agent, task, words, _held0, _conf_i,
+                    "rehearsal-register", _dl, gateway=gateway,
+                    extra=_extra_i)
+            return _tier0_text_result(
+                mind, agent, task, words, "", 0.35,
+                "rehearsal-register", _dl, gateway=gateway,
+                status="low_confidence",
+                reason=("the exact item decayed in my "
+                    "rehearsal register: "
+                    f"~{_inner0['effective_seconds']}s "
+                    "effective articulation against verbal "
+                    f"load {_inner0['verbal_load']}"
+                    +(" with articulatory suppression "
+                      "blocking refresh"
+                      if _inner0["suppression"] else "")
+                    +f" left strength {_inner0['strength']}, "
+                    "below intact; reproducing it from the "
+                    "prompt would be cheating the hold, so I "
+                    "would rather ask"),
+                curiosity=("Can you repeat the exact item "
+                    "once, or leave it written where I can "
+                    "check it? Shorter chunks or a quieter "
+                    "moment would let the register hold it "
+                    "intact."),
+                extra=_extra_i)
     _op0,_root0,_ops0=_tier0_operator(task, words, _negated)
     if _op0 is not None:
         _dl.incumbent_at_s=_dl.elapsed()
@@ -8105,7 +8616,13 @@ def think_task_fast(mind, agent, task, gateway=None):
         if words and store.episode_count() > 0 and (
                 _built == 0 or stale >= 25
                 or int(store.get_state("embeddings_version", 0) or 0) < 5):
-            _timed(store.rebuild_embeddings, 4, None)
+            # admission control (never pre-empt a running
+            # stage): a rebuild is a similarity prior, not
+            # live memory; when the budget cannot pay for it
+            # the deferral is published, not silent
+            if _dl.afford("embedding-rebuild", 0.4, 0.25):
+                _timed(store.rebuild_embeddings, 4, None)
+                _dl.mark("embedding-rebuild")
     except Exception:
         pass
     graph=_timed(lambda: store.graph(300),5,{"nodes":[]}) or {"nodes":[]}
@@ -8420,11 +8937,19 @@ def think_task_fast(mind, agent, task, gateway=None):
     # with everything ever asked, so help->scared lit fear for a
     # farm task. Graph spreading already seeds content-only.
     sem={}; sem_from={}
+    _sem_seeds=0
     for w in words:
         # framing words do not seed semantic search at all:
         # budget's PPMI neighbours ARE the shop domain.
         if w in VERBS or not is_concept(w) or w in framing \
                 or w in modifiers: continue
+        # per-seed admission: stop starting new semantic
+        # lookups when the remaining budget cannot pay; the
+        # seeds already lit still spread (anytime incumbent)
+        if _sem_seeds>=4 and not _dl.afford(
+                "semantic-neighbours", 0.15, 0.35):
+            break
+        _sem_seeds+=1
         for nb in _timed(lambda w=w: store.semantic_neighbours(w,8),3,[]) or []:
             if not is_concept(nb["name"]) or nb["name"] in framing:
                 continue

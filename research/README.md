@@ -262,3 +262,9 @@ folder with a PDF does not count as done.
   Pareto dominance, stated-weights-only MAUT, protected values, named
   sacrifice) and binding FOK report criterion.
   PDF: `JagMind-Loop99-26-Values-Tradeoff-Fok-Gate.pdf`.
+- [loop99-27-epistemic-access-deadline.md](loop99-27-epistemic-access-deadline.md)
+  — loop 99 round 27, propositional epistemic access (private vs public
+  announcement, common ground, correction sweep, ignorance vs false
+  belief, acknowledgement grounding), Tier-0 epistemic/rehearsal early
+  exit with cheap abstention, deadline admission control first wiring.
+  PDF: `JagMind-Loop99-27-Epistemic-Access-Deadline.pdf`.
