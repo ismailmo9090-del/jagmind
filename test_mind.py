@@ -42,12 +42,12 @@ assert inner["feelings_deep"]["needs"] and inner["warnings"]
 # counter_evidence / bias_flags joined inner_state (measured
 # ~10050 on this task); the guard still catches bloat, and the
 # perspective payload itself is bounded in its own test below
-assert len(_json.dumps(r)) < 11500, len(_json.dumps(r))
+assert len(_json.dumps(r)) < 11800, len(_json.dumps(r))  # +confidence_ledger round 30
 assert b["perspective_coverage"] == 1.0, b["perspective_coverage"]
 assert b["objection_grounded_rate"] == 1.0, \
     b["objection_grounded_rate"]
 # bound raised for additive counterfactuals + curiosity_question
-assert len(_json.dumps(r)) < 11500, len(_json.dumps(r))  # additive perspectives+counterfactuals+calibration
+assert len(_json.dumps(r)) < 11800, len(_json.dumps(r))  # additive perspectives+counterfactuals+calibration+ledger
 # meaning regression: direct associates recalled, meta words never
 # neighbours, different tasks draw different associates (no fixed fill)
 assert b["semantic_recall_at_5"] >= 0.75, b["semantic_recall_at_5"]

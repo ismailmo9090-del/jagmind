@@ -3242,7 +3242,7 @@ class Mind:
         # constraints present (Schacter & Addis 2007; Hassabis
         # & Maguire scene construction): up to four content
         # words head the pool, first is the gate anchor.
-        _seed=None; _seed_words=[]
+        _seed=None; _seed_words=[]; _seed_words_all=[]
         if seed:
             from predict import STOP as _STOP
             _toks=re.findall(r"[a-z]+",str(seed).lower())
@@ -3251,6 +3251,11 @@ class Mind:
                         and _w not in NON_ENGLISH_TOKENS
                         and _w not in _seed_words):
                     _seed_words.append(_w)
+            # working anchors stay <=4 for latency, but the
+            # fidelity denominator is every seed content
+            # word: dropped words are named, never silently
+            # removed from the measurement (round 30)
+            _seed_words_all=list(_seed_words)
             _seed_words=_seed_words[:4]
             _seed=_seed_words[0] if _seed_words else None
         # Seed constraint ledger (round 25): the seed phrase
@@ -3269,6 +3274,13 @@ class Mind:
                     r"([a-z]{3,})",_raw):
                 if _m.group(1) not in _walls:
                     _walls.append(_m.group(1))
+            # a negated wall word is a constraint, not a
+            # scene element to bind: out of the denominator
+            _seed_words_all=[w for w in _seed_words_all
+                             if w not in _walls]
+            _seed_words=[w for w in _seed_words
+                         if w not in _walls]
+            _seed=_seed_words[0] if _seed_words else None
             _place=_entity=None; _objects=[]
             for _w in _seed_words:
                 _field=(self.store.node(_w) or {}).get(
@@ -3290,40 +3302,109 @@ class Mind:
                                   if w in _time_words),
                                  horizon_days),
                      "walls":_walls,
-                     "seed_words":list(_seed_words)}
+                     "seed_words":list(_seed_words_all),
+                     "seed_words_used":list(_seed_words),
+                     "dropped_seed":_seed_words_all[4:]}
         _t0=time.time()
-        def _fidelity(chain,text=""):
-            if not _seed_words:
+        def _fidelity(chain,text="",fragments=None,
+                      inserted=()):
+            """Honest fidelity decomposition (round 30).
+
+            Presence is not binding: a seed word counts
+            bound only inside a lived fragment or edged to
+            another scene element, and words the schematic
+            path inserted into the chain are external
+            details (Levine/Addis internal vs external),
+            never bound. Coherence is bound adjacent pairs
+            (Hassabis spatial coherence), not word count.
+            Schematic-only scenes cap at 0.45; the old
+            formula inserted every seed word then scored
+            presence, reporting 1.0 tautologically."""
+            if not _seed_words_all:
                 return None
-            _present=[w for w in _seed_words
-                      if w in chain or w in text.lower()]
-            _boundaries=0
-            for _x,_y in zip(chain,chain[1:]):
+            _frags=fragments or []
+            _frag_words=[]
+            for _f in _frags:
+                for _w in (_f.get("words") or []):
+                    if _w not in _frag_words:
+                        _frag_words.append(_w)
+            def _edged(_x,_y):
                 try:
-                    _e=(self.store.edge_weight(_x,_y)
+                    return bool(
+                        self.store.edge_weight(_x,_y)
                         or self.store.edge_weight(_y,_x))
                 except Exception:
-                    _e=None
-                if not _e:
-                    _boundaries+=1
+                    return False
+            _present=[w for w in _seed_words_all
+                      if w in chain]
+            _bound=[w for w in _present
+                    if w not in inserted
+                    and (w in _frag_words
+                         or any(_edged(w,_o) for _o in chain
+                                if _o!=w))]
+            _pairs=list(zip(chain,chain[1:]))
+            _bound_pairs=sum(1 for _x,_y in _pairs
+                             if _edged(_x,_y)
+                             or (_x in _frag_words
+                                 and _y in _frag_words))
+            _coherence=round(_bound_pairs/max(1,len(_pairs)),4) \
+                if _pairs else 0.0
+            _internal=len(set(_bound)|{
+                w for w in _frag_words if w not in _walls})
+            _external=len([w for w in chain
+                           if w in inserted
+                           or (w not in _seed_words_all
+                               and w not in _frag_words
+                               and not any(
+                                   _edged(w,_a)
+                                   for _a in _seed_words))])
+            _detail=round(_internal/max(
+                1,_internal+_external),4)
+            _bound_cov=round(
+                len(_bound)/len(_seed_words_all),4)
+            _violations=[w for w in _walls if w in chain]
+            _ceiling=0.95
+            if not _frags:
+                _ceiling=min(_ceiling,0.45)
+            if _bound_cov<0.5:
+                _ceiling=min(_ceiling,0.65)
+            if _violations:
+                _ceiling=min(_ceiling,0.35)
+            _composite=round(min(_ceiling,
+                0.4*_bound_cov+0.3*_detail
+                +0.3*_coherence),4)
             _dims=[]
-            if _ledger and _ledger["place"] in _present:
+            if _ledger and _ledger["place"] in _bound:
                 _dims.append("space")
-            if _ledger and _ledger["entity"] in _present:
+            if _ledger and _ledger["entity"] in _bound:
                 _dims.append("entity")
-            if _ledger and _ledger["time"] is not None:
+            _time_words={"morning","evening","night","dawn",
+                         "dusk","midnight","tomorrow",
+                         "winter","summer","monsoon",
+                         "future","past"}
+            if any(w in _bound or w in _frag_words
+                   for w in _time_words):
                 _dims.append("time")
-            if len(_present)>=2:
+            if _frags and len(_bound)>=2:
                 _dims.append("causation")
-            _unbound=[w for w in _seed_words
-                      if w not in _present]
+            _unbound=[w for w in _seed_words_all
+                      if w not in _bound]
             return {"seed_coverage":round(
-                        len(_present)/len(_seed_words),4),
-                    "internal_boundaries":_boundaries,
+                        len(_present)/len(_seed_words_all),4),
+                    "bound_coverage":_bound_cov,
+                    "detail_ratio":_detail,
+                    "coherence":_coherence,
+                    "internal_details":_internal,
+                    "external_details":_external,
+                    "inserted_seed":list(inserted),
+                    "dropped_seed":_seed_words_all[4:],
+                    "seed_fidelity":_composite,
+                    "ceiling":_ceiling,
+                    "internal_boundaries":
+                        len(_pairs)-_bound_pairs,
                     "continuity_dims":_dims,
                     "unbound_seed":_unbound,
-                    "wall_violations":[w for w in _walls
-                                       if w in chain],
+                    "wall_violations":_violations,
                     "broken_dimension":(
                         "space" if _ledger
                         and _ledger["place"]
@@ -3341,15 +3422,20 @@ class Mind:
             # lived detail would be worse.
             _chain=[w for w in (cand.get("chain") or [])
                     if w not in _walls]
+            _inserted=[]
             for _w in _seed_words:
                 if _w not in _chain and _w not in _walls:
-                    _chain.insert(0,_w)
+                    _chain.insert(0,_w); _inserted.append(_w)
             _chain=_chain[:5]
+            _inserted=[w for w in _inserted if w in _chain]
             _sim=dict(cand.get("simulation") or {})
+            _frags=_sim.get("fragments") or []
+            _fid=_fidelity(_chain,fragments=_frags,
+                           inserted=_inserted)
             _sim.update({"label":"simulated","lived":False,
                          "schematic":not bound,
                          "seed_ledger":_ledger,
-                         "fidelity":_fidelity(_chain)})
+                         "fidelity":_fid})
             _sim.setdefault("fragments",[])
             _parts=[]
             _held=[w for w in _chain if w not in _seed_words]
@@ -3369,8 +3455,12 @@ class Mind:
                     "fields":sorted({
                         (self.store.node(w) or {}).get(
                             "field","general") for w in _chain}),
-                    "score":0.3,"chain":_chain,
-                    "sentence_chain":_chain,"coherence":0,
+                    "score":(_fid or {}).get(
+                        "seed_fidelity",0),
+                    "chain":_chain,
+                    "sentence_chain":_chain,
+                    "coherence":(_fid or {}).get(
+                        "coherence",0),
                     "evidence":None,"connection":None,
                     "form":("bound-scene" if bound
                             else "schematic"),
@@ -3380,12 +3470,23 @@ class Mind:
                             "schematic":True},
                     "silent_reason":None,"consequence":None,
                     "seed":_seed,"seed_words":_seed_words,
+                    "seed_words_all":_seed_words_all,
+                    "dropped_seed":_seed_words_all[4:],
                     "seed_drift":False,
-                    "simulation_present":True,
-                    "seed_fidelity":round(
-                        len([w for w in _seed_words
-                             if w in _chain])
-                        /len(_seed_words),4),
+                    # simulation means recombined lived
+                    # fragments exist; a schematic scaffold
+                    # is a scene, not a simulation
+                    "simulation_present":bool(_frags),
+                    "scene_present":True,
+                    "construction":{
+                        "phase":"construction",
+                        "fragments":len(_frags),
+                        "schematic":not bound,
+                        "source":("lived-fragments" if _frags
+                                  else "semantic-scaffold")},
+                    "seed_fidelity":(_fid or {}).get(
+                        "seed_fidelity",0.0),
+                    "fidelity_detail":_fid,
                     "simulation":_sim,"person_model":None,
                     "seed_ledger":_ledger,
                     "fidelity":_sim["fidelity"],
@@ -3541,6 +3642,9 @@ class Mind:
                 + ", ".join(_seed_words)
                 + " and no simulation fragments formed")
         fields=sorted({(self.store.node(w) or {}).get("field","general") for w in chain})
+        _efrags=(t.get("simulation") or {}).get(
+            "fragments") or []
+        _efid=_fidelity(chain,fragments=_efrags)
         return {"idea":t.get("text",""),"thought":t.get("text",""),
                 "fields":fields,"score":t.get("score",0),"chain":chain,
                 "sentence_chain":chain,
@@ -3551,22 +3655,30 @@ class Mind:
                 "silent_reason":t.get("silent_reason"),
                 "consequence":t.get("consequence"),
                 "seed":_seed,"seed_words":_seed_words,
+                "seed_words_all":_seed_words_all,
+                "dropped_seed":_seed_words_all[4:],
+                # echoing seed words in prose is not
+                # binding; chain membership decides drift
                 "seed_drift":bool(_seed_words) and (
                     len([w for w in _seed_words
-                         if w in chain
-                         or w in (t.get("text") or "").lower()])
+                         if w in chain])
                     < max(1,len(_seed_words)//2)),
-                "simulation_present":bool(t.get("simulation")),
-                "seed_fidelity":(round(
-                    len([w for w in _seed_words
-                         if w in chain
-                         or w in (t.get("text") or "").lower()])
-                    /len(_seed_words),4)
+                "simulation_present":bool(_efrags),
+                "scene_present":bool(chain),
+                "construction":{
+                    "phase":"elaboration",
+                    "fragments":len(_efrags),
+                    "schematic":not _efrags,
+                    "source":("lived-fragments" if _efrags
+                              else "semantic-scaffold")},
+                "seed_fidelity":((_efid or {}).get(
+                    "seed_fidelity")
                     if _seed_words else None),
+                "fidelity_detail":_efid,
                 "simulation":t.get("simulation"),
                 "person_model":t.get("person_model"),
                 "seed_ledger":_ledger,
-                "fidelity":_fidelity(chain,t.get("text") or ""),
+                "fidelity":_efid,
                 "thought_ms":round((time.time()-_t0)*1000),
                 "feelings":self.feelings.express(
                     {"activity":"imagine",

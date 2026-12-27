@@ -1,0 +1,54 @@
+%PDF-1.4
+1 0 obj
+<< /Length 3304 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL (Loop 99 Round 30 ? Calibration Resolution and Imagine Fidelity Honesty) Tj T* () Tj T* (Date: 2026-12-27. Core-generation round. Live defects motivating it:) Tj T* (five unrelated abstentions all reported identical confidence 0.434,) Tj T* (and /imagine reported seed_fidelity: 1.0, simulation_present:) Tj T* (true for a schematic scene whose own text admitted weak binding,) Tj T* (with seed words past the first four silently dropped.) Tj T* () Tj T* (Research) Tj T* () Tj T* (- Bias vs sensitivity/resolution \(Fleming & Lau 2014, Frontiers) Tj T* (in Human Neuroscience 8:443\). Metacognitive bias \(overall) Tj T* (confidence level\) is separable from sensitivity \(how well) Tj T* (confidence discriminates correct from incorrect judgments\).) Tj T* (A constant confidence can be calibrated-in-the-large with zero) Tj T* (discrimination. Design rule: fix resolution first \(task-sensitive) Tj T* (evidence\), then bias; a global bias correction must never ride) Tj T* (through an abstention ceiling. Verified this round:) Tj T* (http://www.ncbi.nlm.nih.gov/pubmed/25076880) Tj T* (- Accessibility model of feeling-of-knowing \(Koriat 1993,) Tj T* (Psychological Review 100:609-639; Koriat 1995, JEP:General) Tj T* (124:311-333\). FOK tracks the amount of partial information that) Tj T* (surfaces, blind to its correctness; when accessible partial) Tj T* (information tends to be wrong, FOK fails to predict recognition.) Tj T* (Later work: FOK predicts recognition only on trials with correct) Tj T* (partial knowledge. Design rule: confidence support counts only) Tj T* (verified partial structure \(lived case/memory, book at half) Tj T* (weight, named mechanism and walls, derived quantities\);) Tj T* (associate volume, activation peak and word familiarity earn zero) Tj T* (support; irrelevant associates and unknown words are) Tj T* (counter-evidence.) Tj T* (- Confidence as probability correct given evidence balance) Tj T* (\(Kiani & Shadlen 2009, Science 324:759-764\). Certainty grades) Tj T* (with the balance of supporting vs opposing evidence actually) Tj T* (gathered; opt-out \(abstention\) reveals graded certainty.) Tj T* (Beta-binomial pseudocounts give the discrete analogue:) Tj T* (\(alpha + support\) / \(alpha + beta + support + counter\),) Tj T* (shrinking thin ledgers toward the route prior. Counting only ?) Tj T* (no fitted model, no ML component, no LLM inside.) Tj T* (- Construction vs elaboration and detail accounting \(Addis,) Tj T* (Wong & Schacter 2007, Neuropsychologia 45:1363-1377; Levine et) Tj T* (al. 2002 Autobiographical Interview\). Imagining recombines) Tj T* (elements of previous experiences; internal \(event-specific\)) Tj T* (details index episodic specificity, external details are semantic) Tj T* (or off-event material. A scene with zero recombined lived) Tj T* (fragments is a semantic scaffold and must be labelled and scored) Tj T* (as one. Seed words inserted by the prompt path are external by) Tj T* (definition.) Tj T* (- Scene coherence \(Hassabis, Kumaran, Vann & Maguire 2007, PNAS) Tj T* (104:1726-1731\). Imagined experiences without hippocampal) Tj T* (binding lack spatial coherence ? fragmented images, no holistic) Tj T* (setting. Coherence is bound relations among elements, not word) Tj T* ET
+endstream
+endobj
+2 0 obj
+<< /Length 3054 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL (presence; a list of seed words is the fragmented condition.) Tj T* (- Source monitoring \(Johnson, Hashtroudi & Lindsay 1993,) Tj T* (Psychological Bulletin 114:3-28\). Origin tags \(lived /) Tj T* (simulated-from-fragments / schematic\) must stay exact; fluency) Tj T* (of composed text never upgrades the tag or the fidelity number.) Tj T* () Tj T* (Mechanism built) Tj T* () Tj T* (task_engine.py: _confidence_ledger replaces floored formulas on) Tj T* (every route \(full pipeline, tier-0 operator, belief file,) Tj T* (rehearsal register\). Support/counter terms, route priors) Tj T* (\(full-done 2/2, hypothesis 1.5/2.5, abstain 1/3, tier0 2/2,) Tj T* (belief/rehearsal 2/2\), no floors anywhere. _confidence_ceiling) Tj T* (\(abstain 0.42, unnamed done 0.35, hypothesis 0.62, sceptic 0.45,) Tj T* (no-grounding 0.45/0.50, tier0 0.68, unknown-words 0.10, absolute) Tj T* (0.95\) is applied last ? after bias correction, belief/rehearsal) Tj T* (routes and headline demotion, and before provenance is stored, so) Tj T* (the stored prediction is the published number. Additive) Tj T* (confidence_ledger field publishes support/counter terms, prior,) Tj T* (ceiling and capped flag. Semantics: confidence is the estimated) Tj T* (probability the headline mechanism is grounded and would work;) Tj T* (for an abstention, the probability the best partial structure held) Tj T* (would have been correct ? hence graded low, never a constant.) Tj T* () Tj T* (mind.py imagine\(\): fidelity denominator is every seed content) Tj T* (word \(negated wall words excluded as constraints, not scene) Tj T* (elements\); working anchors stay at most four, dropped words are) Tj T* (named in dropped_seed. A seed word counts bound only inside a) Tj T* (lived fragment or edged to another scene element; inserted words) Tj T* (are external details. Composite fidelity is) Tj T* (0.4*bound_coverage + 0.3*detail_ratio + 0.3*coherence with) Tj T* (ceilings: schematic-only 0.45, weak binding 0.65, wall violation) Tj T* (0.35. simulation_present is true only when lived fragments) Tj T* (exist; additive scene_present, construction and) Tj T* (fidelity_detail fields; score and coherence publish the) Tj T* (measured values instead of constants 0.3/0. Echoing seed words in) Tj T* (prose no longer counts as binding or against drift.) Tj T* () Tj T* (Tests) Tj T* () Tj T* (tests/test_calibration_ledger.py: abstention resolution pair) Tj T* (\(empty vs partial structure differ by at least 0.08, both under) Tj T* (ceiling\), identical ledgers identical numbers, familiarity earns) Tj T* (nothing, irrelevant associates subtract, no floors, ceiling-last) Tj T* (against the live 0.35+0.084 breach, tier-0 discrimination by) Tj T* (derived count, imagine schematic honesty with dropped seed named) Tj T* (and fidelity at most 0.45 without fragments.) Tj T* () Tj T* (Honest limits) Tj T* () Tj T* (This round fixes measurement honesty, not generation depth:) Tj T* (imagine simulation fragments are still often absent, aggregate) Tj T* ET
+endstream
+endobj
+3 0 obj
+<< /Length 240 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL (decomposition and asked-quantity coverage remain open \(next) Tj T* (briefs\), and stratified recalibration from feedback bins is) Tj T* (designed but not yet wired. Strict grade unchanged ~60-63/100.) Tj T* ET
+endstream
+endobj
+4 0 obj
+<< /Type /Page /Parent 7 0 R /MediaBox [0 0 612 842] /Contents 1 0 R /Resources << /Font << /F1 4 0 R >> >> >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 8 0 R /MediaBox [0 0 612 842] /Contents 2 0 R /Resources << /Font << /F1 4 0 R >> >> >>
+endobj
+6 0 obj
+<< /Type /Page /Parent 9 0 R /MediaBox [0 0 612 842] /Contents 3 0 R /Resources << /Font << /F1 4 0 R >> >> >>
+endobj
+7 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+8 0 obj
+<< /Type /Pages /Kids [4 0 R 5 0 R 6 0 R] /Count 3 >>
+endobj
+9 0 obj
+<< /Type /Catalog /Pages 8 0 R >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000003365 00000 n 
+0000006471 00000 n 
+0000006762 00000 n 
+0000006888 00000 n 
+0000007014 00000 n 
+0000007140 00000 n 
+0000007210 00000 n 
+0000007279 00000 n 
+trailer
+<< /Size 10 /Root 9 0 R >>
+startxref
+7328
+%%EOF

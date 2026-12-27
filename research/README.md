@@ -279,3 +279,11 @@ folder with a PDF does not count as done.
   access (evidence outranks asserted claim, knower-deceiver,
   downstream false believers, deception without evidence abstains).
   PDF: `JagMind-Loop99-29-Deception-Source-Monitoring.pdf`.
+- [loop99-30-calibration-imagine-honesty.md](loop99-30-calibration-imagine-honesty.md)
+  — loop 99 round 30, evidence-ledger confidence (resolution over
+  constant abstention, Koriat accessibility excluded, ceiling-last
+  after bias correction, no floors on any route) and imagine
+  fidelity honesty (bound not inserted, full seed denominator,
+  internal/external details, schematic ceiling, simulation only
+  with lived fragments).
+  PDF: `JagMind-Loop99-30-Calibration-Imagine-Honesty.pdf`.

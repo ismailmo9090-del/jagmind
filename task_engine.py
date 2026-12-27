@@ -7239,51 +7239,161 @@ def _idea_anchor_gate(text, task, words, root):
         return False, _garble_list
     return True, []
 
-def _calibrated_confidence(calibration, status, hypothesis,
-                           named=True):
-    """Confidence as P(grounded answer correct), from the
-    relevance-weighted features only. A hypothesis from
-    associates stays medium (0.4-0.6) and moves with relevant
-    associate strength and the raw activation peak, never
-    with slate size. Abstention caps confidence: a mind that
-    will not answer does not get to report 0.64 while doing
-    so (the refrigerator task did, on irrelevant associates).
+def _confidence_ceiling(status, named=True, hypothesis=False,
+                        grounded=None, book=0.0, sceptic=False,
+                        known_ratio=1.0, route=None):
+    """Hard ceiling applied LAST, after every correction.
 
-    `named` is whether the headline actually states its
-    mechanism and every stated wall (the anchor gate).
-    Done may sit above the abstention cap only then: a
-    done naming neither reported 0.53-0.62 live while a
-    legit abstention reported less, inverting the meaning
-    of the number. An unnamed done is capped below an
-    honest abstention, defence in depth behind the gate."""
-    import math as _math_c
-    f = calibration or {}
-    if hypothesis and status == "done":
-        if not named:
-            return 0.3
-        # a hypothesis that passed the anchor gate is
-        # anchored material, labelled: medium, above the
-        # abstention cap, below a lived-fact answer
-        conf = (0.42
-                + 0.13 * f.get("raw_factor", 0.0)
-                * min(1.0, f.get("associates", 0.0) / 1.2)
-                + 0.05 * min(1.0, f.get("book", 0.0)))
-        return round(min(0.58, max(0.42, conf)), 3)
-    conf = 1.0 - _math_c.exp(
-        -f.get("evidence", 0.0) / 2.6)
-    conf *= 0.55 + 0.45 * f.get("known_ratio", 1.0)
-    if status == "done" and named:
-        # done asserts grounded, anchor-gated material
-        # composed an idea naming mechanism + walls; it
-        # sits above the abstention cap (0.35)
-        conf = max(conf, 0.42)
-    elif status == "done":
-        conf = min(conf, 0.3)
+    Live defect 2026-12-27: five unrelated abstentions all
+    reported 0.434 -- the 0.35 abstention cap was applied,
+    then the monitor's global bias correction (+0.084) was
+    added on top with no re-cap. A ceiling that a later
+    shift can breach is not a ceiling (Fleming & Lau 2014:
+    bias rides on top of sensitivity; it must not ride
+    through the abstention bound)."""
+    ceiling = 0.95
     if status != "done":
-        conf = min(conf, 0.35)
-    if f.get("known_ratio", 1.0) < 0.35:
-        conf = min(conf, 0.1)
-    return round(min(0.97, max(0.0, conf)), 3)
+        ceiling = min(ceiling, 0.35)
+    elif not named and route not in ("belief", "rehearsal",
+                                     "tier0-operator"):
+        ceiling = min(ceiling, 0.30)
+    if hypothesis and status == "done":
+        ceiling = min(ceiling, 0.62)
+    if sceptic and status == "done":
+        ceiling = min(ceiling, 0.45)
+    if (status == "done" and grounded is not None
+            and grounded < 0.5
+            and route not in ("belief", "rehearsal",
+                              "tier0-operator")):
+        ceiling = min(ceiling, 0.5 if book >= 0.5 else 0.45)
+    if route == "tier0-operator":
+        ceiling = min(ceiling, 0.68)
+    if known_ratio is not None and known_ratio < 0.35:
+        ceiling = min(ceiling, 0.1)
+    return ceiling
+
+
+def _confidence_ledger(calibration, status, hypothesis,
+                       named=True, route=None):
+    """Evidence-ledger confidence (round 30).
+
+    Confidence is P(headline mechanism grounded and would
+    work); for an abstention, P(the best partial structure
+    held would have been correct), graded low. Support
+    counts only verified partial structure -- lived
+    case/memory strength, book strength at half weight, a
+    named mechanism+walls headline, operator derived
+    quantities. Associate volume, activation peak and word
+    familiarity are accessibility, not correctness (Koriat
+    1993/1995): they earn zero support; irrelevant
+    associates and unknown words count as counter-evidence.
+    Beta pseudocounts shrink thin ledgers toward the route
+    prior instead of flooring them: no floor anywhere, so
+    two abstentions with different partial structure report
+    different numbers (resolution, Fleming & Lau 2014) and
+    identical ledgers honestly report identical numbers."""
+    f = calibration or {}
+    if route is None:
+        route = ("abstain" if status != "done" else
+                 "hypothesis" if hypothesis else "full-done")
+    priors = {"full-done": (2.0, 2.0), "hypothesis": (2.0, 2.0),
+              "abstain": (1.0, 3.0), "tier0-operator": (2.0, 2.0),
+              "belief": (2.0, 2.0), "rehearsal": (2.0, 2.0)}
+    alpha, beta = priors.get(route, (2.0, 2.0))
+    support_terms = {}
+    lived = min(3.0, float(f.get("cases") or 0)
+                + float(f.get("memories") or 0))
+    if lived:
+        support_terms["lived"] = round(lived, 3)
+    book = min(1.5, 0.5 * float(f.get("book") or 0))
+    if book:
+        support_terms["book"] = round(book, 3)
+    if status == "done" and named:
+        support_terms["named"] = 1.0
+    derived = f.get("derived_n")
+    if derived:
+        support_terms["derived"] = round(
+            0.5 * min(4, float(derived)), 3)
+    if f.get("access"):
+        support_terms["access"] = 1.0
+    if f.get("false_belief"):
+        support_terms["false_belief"] = 0.5
+    if f.get("register_strength"):
+        support_terms["register"] = round(
+            2.0 * float(f["register_strength"]), 3)
+    if (route != "tier0-operator" and f.get("evidence")
+            and not any(k in f for k in
+                        ("cases", "memories", "book"))):
+        # legacy calibration dicts carrying only an evidence
+        # total: half weight, capped, never double-counted
+        # beside the decomposed terms above
+        support_terms["evidence"] = round(
+            min(1.5, 0.5 * float(f["evidence"])), 3)
+    if f.get("margin"):
+        support_terms["margin"] = round(
+            min(1.0, float(f["margin"])), 3)
+    counter_terms = {}
+    rel = f.get("relevant") or []
+    irrel = f.get("irrelevant") or []
+    if rel or irrel:
+        share = len(irrel) / max(1, len(rel) + len(irrel))
+        if share:
+            counter_terms["irrelevant"] = round(
+                1.0 * share, 3)
+    known = f.get("known_ratio", 1.0)
+    if known is not None and known < 1.0:
+        counter_terms["unknown"] = round(
+            2.0 * (1.0 - float(known)), 3)
+    if hypothesis and status == "done":
+        counter_terms["hypothesis"] = 1.0
+    if (status == "done" and not hypothesis and lived < 0.5
+            and float(f.get("book") or 0) < 0.5
+            and route not in ("belief", "rehearsal",
+                              "tier0-operator")):
+        # hypothesis already pays its own counter unit;
+        # charging no-grounding too double-counts one fact
+        counter_terms["no_grounding"] = 1.0
+    if f.get("sceptic"):
+        counter_terms["sceptic"] = 1.5
+    if f.get("missed_n"):
+        counter_terms["missed"] = round(
+            min(3.0, float(f["missed_n"])), 3)
+    support = sum(support_terms.values())
+    counter = sum(counter_terms.values())
+    raw = (alpha + support) / (alpha + beta + support + counter)
+    ceiling = _confidence_ceiling(
+        status, named=named, hypothesis=hypothesis,
+        grounded=lived, book=float(f.get("book") or 0),
+        sceptic=bool(f.get("sceptic")), known_ratio=known,
+        route=route)
+    conf = round(min(ceiling, max(0.0, raw)), 3)
+    return {"confidence": conf, "route": route,
+            "support": round(support, 3),
+            "counter": round(counter, 3),
+            "support_terms": support_terms,
+            "counter_terms": counter_terms,
+            "prior": [alpha, beta], "ceiling": ceiling,
+            "capped": bool(raw > ceiling)}
+
+
+def _compact_ledger(led):
+    """Published form: payload guard is a hard budget, so
+    terms merge into one signed dict and duplicates drop."""
+    terms=dict(led.get("support_terms") or {})
+    for k,v in (led.get("counter_terms") or {}).items():
+        terms[k]=-v
+    out={"route":led["route"],"ceiling":led["ceiling"],
+         "terms":terms}
+    if led.get("capped"):
+        out["capped"]=True
+    return out
+
+
+def _calibrated_confidence(calibration, status, hypothesis,
+                           named=True, route=None):
+    return _confidence_ledger(
+        calibration, status, hypothesis, named=named,
+        route=route)["confidence"]
 
 _PERSON_ROLES = {"helper","shopkeeper","owner","keeper","clerk",
     "assistant","manager","worker","customer","friend","sister",
@@ -8350,15 +8460,18 @@ def _tier0_result(mind, agent, task, words, op, root, ops,
                "embedding-rebuild","graph-rebuild"):
         deadline.mark(st, False, "satisficed")
     deadline.mark("operator-parse"); deadline.mark("anchor-gate")
-    # confidence: derived+wall-checked mechanism, no lived
-    # evidence claimed -- above abstention cap, below a
-    # lived-fact answer, moving with precondition score
-    conf=round(max(0.42, min(0.68,
-        0.42+0.05*max(0.0,(op.get("score") or 1.0)-1.0))),3)
+    # confidence from the same evidence ledger as every
+    # route: derived quantities are the support, no floor,
+    # ceiling 0.68 (derived mechanism, no lived evidence)
     calibration={"evidence":round(1.0+0.3*len(
                      op.get("derived") or {}),3),
                  "operator":op["operator"],
+                 "derived_n":len(op.get("derived") or {}),
                  "known_ratio":1.0,"hypothesis":False}
+    _ledger0=_confidence_ledger(
+        calibration,"done",False,named=True,
+        route="tier0-operator")
+    conf=_ledger0["confidence"]
     provenance_id=None
     try:
         provenance_id=store.save_provenance(
@@ -8398,6 +8511,7 @@ def _tier0_result(mind, agent, task, words, op, root, ops,
     result={
         "agent":agent,"task":task,"status":"done",
         "confidence":conf,"calibration":calibration,
+        "confidence_ledger":_compact_ledger(_ledger0),
         "metacognition":None,
         "low_confidence_reason":None,
         "curiosity_question":"","language":"english",
@@ -11657,6 +11771,7 @@ def think_task_fast(mind, agent, task, gateway=None):
     # state -- privileged world facts stay quarantined out of
     # their predicted search and surface only as the fact to
     # tell them. Incomplete access never guesses: it asks.
+    _conf_route=None; _conf_extra={}
     _tom=None
     try:
         _tom=_belief_files(task)
@@ -11688,7 +11803,13 @@ def think_task_fast(mind, agent, task, gateway=None):
                 "score":0.74,"task_words":[],
                 "grounded_neighbours":[]}]
             _hypothesis=False
-            _final_confidence=max(_final_confidence,0.74)
+            _conf_route="belief"; _named=True
+            _conf_extra={"access":True,
+                "false_belief":
+                    bool(_f["false_belief"])}
+            _final_confidence=_calibrated_confidence(
+                {**calibration,**_conf_extra},
+                "done",False,named=True,route="belief")
             curiosity_question=""
         elif status!="done":
             curiosity_question=(
@@ -11727,8 +11848,12 @@ def think_task_fast(mind, agent, task, gateway=None):
                 "score":round(0.55+0.3*_inner["strength"],3),
                 "task_words":[],"grounded_neighbours":[]}]
             _hypothesis=False
-            _final_confidence=max(_final_confidence,
-                round(0.55+0.3*_inner["strength"],3))
+            _conf_route="rehearsal"; _named=True
+            _conf_extra={"register_strength":
+                _inner["strength"]}
+            _final_confidence=_calibrated_confidence(
+                {**calibration,**_conf_extra},
+                "done",False,named=True,route="rehearsal")
             curiosity_question=""
         else:
             status="low_confidence"
@@ -11752,6 +11877,16 @@ def think_task_fast(mind, agent, task, gateway=None):
                 "leave it written where I can check it? "
                 "Shorter chunks or a quieter moment would "
                 "let the register hold it intact.")
+    # ceiling before provenance too, so the stored
+    # prediction is the published number
+    _pre_cal={**calibration,**_conf_extra}
+    if _meta and _meta.get("missed_terms"):
+        _pre_cal["missed_n"]=len(_meta["missed_terms"])
+    if _persp.get("sceptic_warning"):
+        _pre_cal["sceptic"]=True
+    _final_confidence=round(min(_final_confidence,
+        _confidence_ledger(_pre_cal,status,_hypothesis,
+            named=_named,route=_conf_route)["ceiling"]),3)
     if provenance_id:
         try:
             _runner_up=None
@@ -11810,11 +11945,28 @@ def think_task_fast(mind, agent, task, gateway=None):
                             "mechanism for this task")
                 _final_confidence=min(_final_confidence,0.35)
     slate_quality["abstained"]=status!="done"
+    # Ceiling LAST: bias correction, belief/rehearsal routes
+    # and headline demotion all ran above; nothing after
+    # this may raise the number through its ceiling.
+    _ledger_cal={**calibration,**_conf_extra}
+    if _meta and _meta.get("missed_terms"):
+        _ledger_cal["missed_n"]=len(_meta["missed_terms"])
+    if _persp.get("sceptic_warning"):
+        _ledger_cal["sceptic"]=True
+    _conf_ledger=_confidence_ledger(
+        _ledger_cal,status,_hypothesis,named=_named,
+        route=_conf_route)
+    _final_confidence=round(min(
+        _final_confidence,_conf_ledger["ceiling"]),3)
+    _conf_ledger["capped"]=bool(
+        _conf_ledger["capped"]
+        or _final_confidence<_conf_ledger["confidence"])
     result={
         "agent":agent,"task":task,"status":status,
         # hypothesis from associates: medium confidence,
         # honestly below a lived-fact answer, above a guess
         "confidence":_final_confidence,
+        "confidence_ledger":_compact_ledger(_conf_ledger),
         "calibration":calibration,
         # compact published monitor reading (payload guard):
         # the full signal set stays internal, the caller
