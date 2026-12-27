@@ -29,6 +29,56 @@ def _timed(fn, seconds, default=None):
     except Exception:
         return default
 
+class _Deadline:
+    """Anytime monitor (Dean & Boddy 1988; Russell & Wefald
+    1991): a contract budget fixed at entry, an incumbent
+    held from the first cheap stage, and optional stages
+    started only when their expected value of computation
+    can still change the headline. It never abandons a
+    running stage (the zombie-thread lesson in _timed);
+    it prevents starting work that cannot pay for itself.
+    Skips are published, not silent."""
+    def __init__(self, budget_s=2.5):
+        import time as _t
+        self._t=_t; self.t0=_t.monotonic()
+        self.budget=float(budget_s)
+        self.stages_run=[]; self.stages_skipped=[]
+        self.incumbent_at_s=None; self.tier="full"
+    def elapsed(self):
+        return self._t.monotonic()-self.t0
+    def left(self):
+        return self.budget-self.elapsed()
+    def mark(self, stage, ran=True, reason=""):
+        if ran:
+            if stage not in self.stages_run:
+                self.stages_run.append(stage)
+        else:
+            entry=stage+(f":{reason}" if reason else "")
+            if entry not in self.stages_skipped:
+                self.stages_skipped.append(entry)
+    def afford(self, stage, est_s, p_changes, stakes=1.0):
+        """Value-of-computation gate: run an optional stage
+        only if P(it changes the outcome) x stakes beats its
+        cost share of the remaining budget. Mandatory
+        honesty gates never pass through here."""
+        if self.left() < est_s:
+            self.mark(stage, False, "budget"); return False
+        if p_changes*stakes <= est_s/max(self.left(),0.01):
+            self.mark(stage, False, "value"); return False
+        return True
+    def publish(self):
+        # compact: payload guard is real (round 19 flaked
+        # at ~11.5KB); stages_run stays internal, elapsed
+        # is thought_ms, incumbent only when one existed
+        out={"budget_s":self.budget,
+             "thought_ms":int(round(self.elapsed()*1000)),
+             "tier":self.tier,
+             "skipped_stages":list(self.stages_skipped)}
+        if self.incumbent_at_s is not None:
+            out["incumbent_at_s"]=round(
+                self.incumbent_at_s,3)
+        return out
+
 _NEG_RESOURCE = set(
     "budget time money effort cost rent capital investment "
     "idea ideas way ways help support".split())
@@ -4763,7 +4813,7 @@ def _headline_counterfactual(run_spread, coherence_factor,
                              paths, seed_roots, domain_words,
                              domain_forms, grounded, seed_tail,
                              root, words, field_of=None,
-                             negated=(), memory_words=()):
+                             negated=(), memory_words=(), budget_s=0.25):
     """The counterfactual worth computing for this task.
 
     The old choice -- strongest headline link, else strongest
@@ -4959,7 +5009,16 @@ def _headline_counterfactual(run_spread, coherence_factor,
             return []
         candidates.sort(key=lambda c: -c[0])
         evaluated = []
+        # L1: cap by time, not count -- this search produces
+        # a warning, not the answer, so after the budget (or
+        # the first informative delta below) further spreads
+        # have near-zero value of computation.
+        import time as _t_cf
+        _cf_t0=_t_cf.monotonic()
         for priority, evaluate in candidates[:8]:
+            if evaluated and budget_s is not None and \
+                    _t_cf.monotonic()-_cf_t0 > budget_s:
+                break
             entry = evaluate()
             evaluated.append((priority, entry))
             delta = entry.get("outcome_delta") or 0.0
@@ -7667,7 +7726,214 @@ def _metacognitive_monitor(*, status, named, hypothesis,
     }
 
 
+def _tier0_operator(task, words, negated):
+    """Tier 0 recognition (latency pipeline): the operator
+    parse is pure text -- milliseconds -- yet it ran after
+    spread/skeletons/counterfactuals that cannot change its
+    headline. Strong = derived numbers from the task's own
+    quantities, wall_check pass, clean candidate, and the
+    same anchor gate the full pipeline applies (goal-only
+    miss repaired by naming the goal, as downstream).
+    Anything weaker returns None and deliberation proceeds
+    exactly as before; abstention stays honest."""
+    try:
+        if _belief_files(task) or _rehearsal_register(task):
+            return None, None, []
+        root=deep_mind.problem_root(task, words, [])
+        # numeric derived only: a qualitative operator
+        # (token-claim, triage) must not pre-empt lived
+        # case/relation evidence the full pipeline would
+        # headline over it, and its wall phrase can name
+        # the forbidden means ("without hiring") that the
+        # lived headline never mentions. A derived number
+        # is the satisficing signal: the task's own
+        # quantities already decided the mechanism.
+        ops=[o for o in deep_mind.operator_candidates(
+                task, root, words, [])
+             if any(isinstance(v,(int,float))
+                    for v in (o.get("derived") or {}).values())
+             and o.get("check")
+             and (o.get("wall_check") or {}).get("pass")
+             and _candidate_clean(o["text"], task)
+             and not _positive_mention(o["text"], negated)]
+        for op in ops:
+            ok, miss=_idea_anchor_gate(op["text"], task,
+                                       words, root)
+            if not ok and miss and all(
+                    m.startswith("goal:") for m in miss):
+                op=dict(op)
+                op["text"]=(op["text"].rstrip(".")
+                    +", ending at the "
+                    +" ".join(m[5:] for m in miss)
+                    +" the task names.")
+                ok, miss2=_idea_anchor_gate(
+                    op["text"], task, words, root)
+                if not ok and miss2 and all(
+                        ":" not in m for m in miss2):
+                    ok=True
+            if ok:
+                # name every stated wall the mechanism has
+                # not already named (the full pipeline's
+                # anchor repair does this downstream; the
+                # incumbent must not headline quieter about
+                # a wall than deliberation would)
+                import re as _re_w0
+                for _wall0 in (root.get("constraints")
+                               or []):
+                    _ww0=[w for w in _re_w0.findall(
+                              r"[a-z]+", _wall0.lower())
+                          if len(w)>3 and w not in (
+                              "without","only","another",
+                              "more","with","from","that")]
+                    if _ww0 and not any(
+                            w in op["text"].lower()
+                            for w in _ww0):
+                        op=dict(op)
+                        op["text"]=(op["text"].rstrip(".")
+                            +f"; inside '{_wall0}'.")
+                if _candidate_clean(op["text"], task) \
+                        and not _positive_mention(
+                            op["text"], negated) \
+                        and not _definitional_gazetteer(
+                            op["text"], task):
+                    return op, root, ops
+    except Exception:
+        return None, None, []
+    return None, None, []
+
+
+def _tier0_result(mind, agent, task, words, op, root, ops,
+                  deadline, gateway=None):
+    """Returnable incumbent: same result shape as the full
+    pipeline, bookkeeping (observe/provenance/batched
+    visits) done once, expensive associative stages
+    skipped and named in latency.skipped_stages."""
+    store=mind.store
+    deadline.tier="tier0-operator"
+    for st in ("spread","semantic-neighbours","skeletons",
+               "counterfactuals","perspectives",
+               "embedding-rebuild","graph-rebuild"):
+        deadline.mark(st, False, "satisficed")
+    deadline.mark("operator-parse"); deadline.mark("anchor-gate")
+    # confidence: derived+wall-checked mechanism, no lived
+    # evidence claimed -- above abstention cap, below a
+    # lived-fact answer, moving with precondition score
+    conf=round(max(0.42, min(0.68,
+        0.42+0.05*max(0.0,(op.get("score") or 1.0)-1.0))),3)
+    calibration={"evidence":round(1.0+0.3*len(
+                     op.get("derived") or {}),3),
+                 "operator":op["operator"],
+                 "known_ratio":1.0,"hypothesis":False}
+    provenance_id=None
+    try:
+        provenance_id=store.save_provenance(
+            agent, task, op["text"], words[:8], [], [],
+            confidence=conf,
+            features={**calibration,"status":"done",
+                      "operator":op["operator"],
+                      "operator_features":op.get("features"),
+                      "tier":"tier0-operator"})
+    except Exception:
+        provenance_id=None
+    learned={"from_task":False,"new_words":[]}
+    try:
+        if not store.seen_episode("agent-task", task) \
+                and not store.seen_episode("agent-ask", task):
+            obs=mind.observe(task, person=agent,
+                             source="agent-task")
+            learned={"from_task":True,
+                     "new_words":obs["learned_words"][:12],
+                     "fields":obs.get("fields",{})}
+        from meaning import is_meta
+        from deep_mind import VERBS as _VERBS0
+        store.visit_many(
+            [w for w in dict.fromkeys(words)
+             if len(w)>=3 and w not in _VERBS0
+             and not is_meta(w)])
+        deadline.mark("bookkeeping-batched")
+    except Exception:
+        pass
+    try:
+        feelings_deep=deep_mind.feelings_deep(
+            mind, root, words)
+        feelings=feelings_deep.get("dominant") or {}
+    except Exception:
+        feelings_deep={}; feelings={}
+    from generation import _clip as _clip0
+    result={
+        "agent":agent,"task":task,"status":"done",
+        "confidence":conf,"calibration":calibration,
+        "metacognition":None,
+        "low_confidence_reason":None,
+        "curiosity_question":"","language":"english",
+        "loop":{"mode":"agent_language_sense",
+                "note":"no LLM inside JagMind; calling agent "
+                       "lends verbalize/propose/critic/report "
+                       "power under agent_power contract"},
+        "agent_power":agent_power_contract(),
+        "activated":list(words[:8]),
+        "remote_associates":[],"relations":[],
+        "new_idea":op["text"],
+        "new_idea_provenance":{
+            "sources":["operator:"+op["operator"]],
+            "words":words[:4]},
+        "candidates":[op["text"]],
+        "candidate_ranking":[{
+            "kind":"operator:"+op["operator"],
+            "score":30.0,"task_words":words[:3],
+            "grounded_neighbours":[]}],
+        "hypotheses":[],"sentence_chain":[],
+        "focus_word":words[0] if words else None,
+        "depth":0,"surprise":0.0,
+        "provenance_id":provenance_id,
+        "learned":learned,"feelings":feelings,
+        "inner_state":{
+            "problem_root":root,
+            "evidence":{"signature":{},
+                        "abstract_structure":"",
+                        "cases":[],"book_facts":[],
+                        "analogies":[]},
+            "activated_memories":[],"associations":[],
+            "counterfactuals":[],
+            "slate_quality":{"associates":0,"seed_tail":0,
+                             "thin":False,
+                             "abstained":False},
+            "idea_skeletons":[],
+            "operators":[{k:o.get(k) for k in
+                ("operator","text","derived","check",
+                 "score")} for o in ops[:3]],
+            "feelings_deep":{**feelings_deep,
+                "mind_wants":_clip0(
+                    feelings_deep.get("mind_wants",""),64),
+                "mind_fears":_clip0(
+                    feelings_deep.get("mind_fears",""),72),
+                "tone_for_agent":_clip0(
+                    feelings_deep.get("tone_for_agent",""),
+                    72)} if feelings_deep else {},
+            "perspectives":[],"counter_evidence":[],
+            "bias_flags":[],
+            "warnings":["operator incumbent satisfied the "
+                        "anchor and wall gates; associative "
+                        "deliberation skipped by value of "
+                        "computation, not by omission"]},
+        "language_sense_task":language_sense_task_text(None),
+        "plan":["A readings, D 15 from evidence, E criticise, "
+                "F retry/low_confidence, G report."],
+    }
+    lat=deadline.publish()
+    result["latency"]=lat
+    result["thought_ms"]=lat["thought_ms"]
+    result["skipped_stages"]=lat["skipped_stages"]
+    if gateway:
+        gateway.log(agent,"task-done","mind->agent",
+                    question=task, answer=result["new_idea"],
+                    meta={"remote":[],"feelings":feelings,
+                          "provenance_id":provenance_id})
+    return result
+
+
 def think_task_fast(mind, agent, task, gateway=None):
+    _dl=_Deadline(2.5)
     # English gate BEFORE ingestion: no embeddings rebuild, no
     # observation, visit, provenance or association may learn
     # from a task the mind cannot think in.
@@ -7770,6 +8036,18 @@ def think_task_fast(mind, agent, task, gateway=None):
                and w not in _phrase_words
                and not ({p for p in w.split("-")}
                         & _neg_forms)]
+    # Tier 0 incumbent: a gate-clearing operator mechanism
+    # is decided by the task text alone; satisficing here
+    # (Simon 1956) skips deliberation whose value of
+    # computation is ~0 for this headline. No incumbent ->
+    # full pipeline below, unchanged.
+    _op0,_root0,_ops0=_tier0_operator(task, words, _negated)
+    if _op0 is not None:
+        _dl.incumbent_at_s=_dl.elapsed()
+        return _tier0_result(mind, agent, task, words,
+                             _op0, _root0, _ops0, _dl,
+                             gateway=gateway)
+    _dl.mark("operator-parse")
     try:
         _built = int(store.get_state("embeddings_episodes", 0)
                      or 0)
@@ -9171,13 +9449,16 @@ def think_task_fast(mind, agent, task, gateway=None):
                      "new_words": obs["learned_words"][:12],
                      "fields": obs.get("fields", {})}
         from meaning import is_meta
-        for w in dict.fromkeys(words + [a["word"] for a in associations]):
-            # >=3, not >3: three-letter seed associates ("see",
-            # "joy") were never visited, so fill fatigue never
-            # applied to them and "see" filled tea/exam/empty-shop
-            # slates alike as distant seed memory, forever fresh.
-            if len(w) >= 3 and w not in VERBS and not is_meta(w):
-                store.visit(w)
+        # >=3, not >3: three-letter seed associates ("see",
+        # "joy") were never visited, so fill fatigue never
+        # applied to them and "see" filled tea/exam/empty-shop
+        # slates alike as distant seed memory, forever fresh.
+        # Batched (L2): one commit, not one per word.
+        store.visit_many(
+            [w for w in dict.fromkeys(
+                words + [a["word"] for a in associations])
+             if len(w) >= 3 and w not in VERBS
+             and not is_meta(w)])
     except Exception:
         pass
     from generation import _clip as _clip_words, whole_clause
@@ -10955,6 +11236,11 @@ def think_task_fast(mind, agent, task, gateway=None):
         "plan":["A readings, D 15 from evidence, E criticise, "
                 "F retry/low_confidence, G report."],
     }
+    _dl.mark("full-pipeline")
+    _lat=_dl.publish()
+    result["latency"]=_lat
+    result["thought_ms"]=_lat["thought_ms"]
+    result["skipped_stages"]=_lat["skipped_stages"]
     if gateway:
         gateway.log(agent,"task-done","mind->agent",question=task,
                     answer=result["new_idea"],

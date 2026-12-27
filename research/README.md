@@ -222,6 +222,14 @@ folder with a PDF does not count as done.
   checkpoint menu de-templated.
   PDF: `JagMind-Loop99-21-Anchor-Contact-Demand-Supply.pdf`.
 
+- [loop99-22-latency-pipeline.md](loop99-22-latency-pipeline.md)
+  — loop 99 round 22, latency pipeline: Tier 0 operator
+  incumbent (anytime/satisficing/value-of-computation),
+  deadline monitor publishing thought_ms/skipped_stages,
+  counterfactual time cap, batched visits; paired-control
+  headline identity.
+  PDF: `JagMind-Loop99-22-Latency-Pipeline.pdf`.
+
 ## Honesty rules for this research
 
 - Citations are real and were verified by opening/searching the source.

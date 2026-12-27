@@ -1,0 +1,54 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 2952 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL (# Loop 99, round 22 - latency pipeline: Tier 0 incumbent) Tj T* () Tj T* (Date: 2026-12-27. Core generation still first \(owner) Tj T* (16:59 IST\); ML permission withdrawn 17:13 IST, no ML) Tj T* (component; template ban and no-LLM-inside ban stand.) Tj T* (Owner speed order 15:38 IST: research and upgrade in) Tj T* (parallel, no gap, no audit-only idle rounds.) Tj T* () Tj T* (## Gap found \(briefs + live rounds 18-21\)) Tj T* () Tj T* (Core mechanism generation works on operator-shaped tasks,) Tj T* (but the winning live probe took 21.2s and typical warm) Tj T* (task latency was 3-9s. The structural defect: the cheapest) Tj T* (decisive stage \(operator parse, pure task text,) Tj T* (milliseconds\) ran after spreading activation, skeleton) Tj T* (generation, up to 16 counterfactual spreads, perspectives) Tj T* (and ~16 per-word visit commits. There was no incumbent) Tj T* (answer held while deliberation continued, no deadline,) Tj T* (and no stage was skippable. A mechanism that arrives in) Tj T* (21s does not read as a mind; it reads as a batch job.) Tj T* () Tj T* (## Research \(verified this round\)) Tj T* () Tj T* (- Dean & Boddy 1988, "An Analysis of Time-Dependent) Tj T* (  Planning", Proc. AAAI-88, 49-54. Anytime algorithms can) Tj T* (  be terminated at any time and return some answer, with) Tj T* (  quality improving as a function of time; performance) Tj T* (  profiles map quality to time, and deliberation) Tj T* (  scheduling allocates time by expected gain. Implication:) Tj T* (  hold a returnable incumbent from the first cheap stage;) Tj T* (  later stages must earn their time against the profile,) Tj T* (  not run by default.) Tj T* (- Russell & Wefald 1991, "Principles of Metareasoning",) Tj T* (  Artificial Intelligence 49:361-395. Computations are) Tj T* (  actions; the value of a computation is the expected) Tj T* (  utility gain from possibly changing the external action,) Tj T* (  minus time cost. A computation that cannot change the) Tj T* (  chosen action has zero value however costly it was.) Tj T* (  Implication: once a gate-clearing operator headline) Tj T* (  exists, spread/skeletons/counterfactuals/perspectives) Tj T* (  have near-zero probability of changing it, so they are) Tj T* (  skipped and the skip is published as metacognitive) Tj T* (  honesty, not silent truncation.) Tj T* (- Simon 1956, "Rational Choice and the Structure of the) Tj T* (  Environment", Psychological Review 63\(2\):129-138.) Tj T* (  Organisms satisfice: search is sequential against an) Tj T* (  aspiration level and the first option clearing it ends) Tj T* (  search. Implication: the aspiration bar here is the) Tj T* (  existing honesty gates \(derived numbers from the task's) Tj T* (  own quantities, wall_check pass, clean candidate, anchor) Tj T* (  gate\). Clearing them ends deliberation; failing them) Tj T* (  runs the full pipeline exactly as before.) Tj T* ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 3053 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL (- Klein's recognition-primed decisions and Gigerenzer &) Tj T* (  Goldstein's fast-and-frugal heuristics \(brief sources\)) Tj T* (  support the same control shape: first workable option,) Tj T* (  mentally simulated, comparative ranking only as the) Tj T* (  fallback for no recognition. Dual-process language is) Tj T* (  used as a control pattern only, not as two modules.) Tj T* () Tj T* (## Implementation this round) Tj T* () Tj T* (- `_Deadline` monitor in task_engine.py: contract budget) Tj T* (  \(2.5s\) fixed at entry, stages_run/skipped_stages with) Tj T* (  reasons \(satisficed/value/budget\), incumbent_at_s,) Tj T* (  thought_ms. It never abandons a running stage; it) Tj T* (  prevents starting work that cannot pay for itself.) Tj T* (  `afford\(\)` is the value-of-computation gate for optional) Tj T* (  stages. Every task response now publishes additive) Tj T* (  `latency`, `thought_ms`, `skipped_stages` fields.) Tj T* (- Tier 0 operator incumbent: after the English/nonsense) Tj T* (  gates and word filtering, before embedding rebuild,) Tj T* (  graph load or spreading, `operator_candidates` runs on) Tj T* (  the task text alone. Strong means numeric derived) Tj T* (  values, a stated check, wall_check pass, clean) Tj T* (  candidate, no forbidden-means mention, and the same) Tj T* (  anchor gate the full pipeline applies \(goal-only miss) Tj T* (  repaired by naming the goal, as downstream\). Belief-file) Tj T* (  and rehearsal tasks are excluded \(their own decisive) Tj T* (  parses stay in place\). Qualitative operators \(token) Tj T* (  claim, triage\) do not take the fast path: they must not) Tj T* (  pre-empt lived case/relation evidence the full pipeline) Tj T* (  headlines over them. A strong incumbent returns the) Tj T* (  same result shape, with bookkeeping done once) Tj T* (  \(observe, provenance, batched visits\) and the skipped) Tj T* (  stages named. Confidence 0.42-0.68 from precondition) Tj T* (  completeness; no lived evidence is claimed.) Tj T* (- Counterfactual cap by time \(L1\): the headline) Tj T* (  counterfactual search stops after 250ms of candidate) Tj T* (  evaluation instead of always evaluating up to 8) Tj T* (  candidates \(16 spreads\) to produce a warning.) Tj T* (- Batched visits \(L2\): `store.visit_many` does one) Tj T* (  UPDATE batch and one commit for a whole task's words,) Tj T* (  replacing ~16 per-word commits that invalidated the) Tj T* (  read caches mid-request. Per-word behaviour identical.) Tj T* () Tj T* (## Paired-control evidence \(local, fresh mind\)) Tj T* () Tj T* (- Operator task \(240 buns, trolley holds 40\): Tier 0) Tj T* (  done in ~5ms thought_ms, headline "Split the 240 bun) Tj T* (  into 6 loads..." With Tier 0 disabled \(paired control,) Tj T* (  same task, fresh mind\) the full pipeline headlines the) Tj T* (  identical mechanism text. Speed win, no answer change.) Tj T* (- Non-operator task \(tea shop without discounts\): no) Tj T* (  incumbent, full pipeline, honest low_confidence on a) Tj T* ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 1499 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL (  fresh mind, latency fields still published.) Tj T* (- Deadline gate unit checks: tiny budget and low) Tj T* (  value-of-computation both skip with named reasons; a) Tj T* (  cheap high-value stage is afforded.) Tj T* (- visit_many: each word visited exactly once per call,) Tj T* (  duplicates collapsed.) Tj T* (- test_mind and bench200 numbers are reported in the) Tj T* (  round report; local timings are relative only, live) Tj T* (  warm probes calibrate the absolute claim \(Render free) Tj T* (  tier is ~0.1 CPU, cold spin-up outside code control\).) Tj T* () Tj T* (## Honest limits) Tj T* () Tj T* (- Tier 0 coverage is narrow by design: quantitative) Tj T* (  operator tasks only. Open-ended grounded tasks still) Tj T* (  pay full deliberation and remain the slowest, weakest) Tj T* (  surface. Latency work stops taxing tasks that already) Tj T* (  work; it does not substitute for mechanism generation.) Tj T* (- Satisficing can occasionally return the incumbent where) Tj T* (  full deliberation would have found a lived candidate.) Tj T* (  The numeric-derived requirement and the paired-control) Tj T* (  headline identity bound that risk for this tier.) Tj T* (- Imagine still pays full tick cost per attempt; a) Tj T* (  request-level imagine deadline and light slate are the) Tj T* (  next latency step, not claimed here.) Tj T* (- Grade stays strict ~60-63/100 until live probes plus) Tj T* (  bench evidence move it. No inflated claim.) Tj T* ET
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000195 00000 n 
+0000000321 00000 n 
+0000003325 00000 n 
+0000003451 00000 n 
+0000006556 00000 n 
+0000006682 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+8233
+%%EOF

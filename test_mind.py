@@ -7376,4 +7376,69 @@ for _q_vg in (
         assert _bad_vg not in _says_vg, (_q_vg, _says_vg)
 print("vague-step + stay-task false-done gate OK")
 
+
+# latency pipeline Tier 0 (loop99-22): operator incumbent
+# first, satisficing skip of associative deliberation,
+# paired control with Tier 0 disabled must headline the
+# same mechanism; non-operator task stays honest.
+import time as _time_lat
+import task_engine as _te_lat
+def _fresh_lat():
+    _m=Mind(Store(tempfile.mktemp(suffix=".db")))
+    _m.offline=True
+    return _m
+_op_task_lat=("A bakery must deliver 240 buns to a school "
+    "fair. One trolley holds 40 buns and only one helper "
+    "can push it. How should the bakery move all buns "
+    "without buying another trolley?")
+_m_lat=_fresh_lat()
+_t0_lat=_time_lat.time()
+_r_lat=think_task_fast(_m_lat,"test",_op_task_lat)
+_dt_lat=_time_lat.time()-_t0_lat
+assert _r_lat["status"]=="done", _r_lat
+assert _r_lat["latency"]["tier"]=="tier0-operator", _r_lat["latency"]
+assert _r_lat["thought_ms"]>=0 and _r_lat["skipped_stages"]
+assert "spread:satisficed" in _r_lat["skipped_stages"]
+assert _r_lat["latency"]["incumbent_at_s"] is not None
+assert "6 loads" in _r_lat["new_idea"], _r_lat["new_idea"]
+assert _dt_lat < 2.0, _dt_lat
+# paired control: Tier 0 off -> same mechanism headline
+_orig_tier0=_te_lat._tier0_operator
+_te_lat._tier0_operator=lambda *a,**k:(None,None,[])
+try:
+    _r_ctrl=think_task_fast(_fresh_lat(),"test",_op_task_lat)
+finally:
+    _te_lat._tier0_operator=_orig_tier0
+assert _r_ctrl["status"]=="done", _r_ctrl
+assert _r_ctrl["new_idea"]==_r_lat["new_idea"], (
+    _r_ctrl["new_idea"], _r_lat["new_idea"])
+assert _r_ctrl["latency"]["tier"]=="full"
+# non-operator control: no incumbent, honest abstention,
+# latency still published
+_r_non=think_task_fast(_fresh_lat(),"test",
+    "How can a small tea shop make customers return "
+    "without discounts?")
+assert _r_non["latency"]["tier"]=="full", _r_non["latency"]
+assert _r_non["status"]=="low_confidence" or _r_non["new_idea"]
+assert "discount" not in (_r_non["new_idea"] or "").lower() \
+    or "without discount" in (_r_non["new_idea"] or "").lower()
+# deadline VOC gate: tiny budget / low value skips, named
+_dl_lat=_te_lat._Deadline(0.001)
+assert not _dl_lat.afford("perspectives",0.5,0.01)
+assert _dl_lat.stages_skipped
+_dl2_lat=_te_lat._Deadline(10.0)
+assert not _dl2_lat.afford("perspectives",1.0,0.001)
+assert _dl2_lat.afford("wall-check",0.01,0.9)
+# batched visits: one call, each word visited once
+_m_v=_fresh_lat()
+_m_v.observe("rain helps crops grow",source="test")
+_before_v={n["name"]:n.get("visits",0)
+           for n in _m_v.store.graph(300)["nodes"]}
+_m_v.store.visit_many(["rain","crops","rain"])
+_after_v={n["name"]:n.get("visits",0)
+          for n in _m_v.store.graph(300)["nodes"]}
+assert _after_v.get("rain",0)==_before_v.get("rain",0)+1
+assert _after_v.get("crops",0)==_before_v.get("crops",0)+1
+print("latency tier0 operator incumbent + paired control OK")
+
 print("ALL OK")

@@ -722,6 +722,33 @@ class Store:
                                        n.get("novelty", 0.5) * 0.92)
                     break
 
+    def visit_many(self, names):
+        """Batched visit: one UPDATE + one commit for a whole
+        task's words (latency L2). Per-word visit() committed
+        ~16 times mid-request and each commit invalidated the
+        read caches the same request still needed. Behaviour
+        per word is identical to visit(): visits+1, novelty
+        decay, graph-cache mirror updated in place."""
+        uniq=[n.lower() for n in dict.fromkeys(names or [])
+              if n]
+        if not uniq:
+            return 0
+        now=time.time()
+        self.db.executemany(
+            "UPDATE nodes SET visits=visits+1, last_used=?, "
+            "novelty=MAX(0.05, novelty*0.92) WHERE name=?",
+            [(now,n) for n in uniq])
+        self.db.commit()
+        cache=getattr(self,"_graph_cache",None)
+        if cache:
+            wanted=set(uniq)
+            for n in cache[2].get("nodes",[]):
+                if n["name"] in wanted:
+                    n["visits"]=n.get("visits",0)+1
+                    n["novelty"]=max(0.05,
+                                     n.get("novelty",0.5)*0.92)
+        return len(uniq)
+
     def random_nodes(self, field=None, limit=20):
         # Rowid jump: ORDER BY RANDOM() sorts the whole table,
         # which stops being cheap once book knowledge lands.
