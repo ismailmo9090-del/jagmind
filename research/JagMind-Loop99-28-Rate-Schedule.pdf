@@ -1,0 +1,43 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 3409 >>
+stream
+BT /F1 9 Tf 48 744 Td 13 TL (Loop 99 Round 28 ? Rate/Schedule Construction Operator) Tj T* () Tj T* (Date: 2026-12-27. Core-generation round \(owner priority override in) Tj T* (force\). Track B brief: rate-schedule-brief.md \(parallel-briefs\).) Tj T* (Live defect that motivated it \(defect hunts 21:55 and 22:35\): a) Tj T* (two-mode oven task \(4 units/hour baking, 1/hour idling, exactly 5) Tj T* (baking hours in a 9-hour shift, blocks at least 2 hours, 26 units of) Tj T* (gas, no refill\) returned done via checkpoint-feedback dividing the) Tj T* (26-unit gas *budget* by the 5-hour baking subset ? "5.2 unit expected) Tj T* (by then" ? no schedule, no gas total, block wall unchecked. Root) Tj T* (cause: quantities had no roles, so stock, flow, budget, duration and) Tj T* (capacity were indistinguishable to the parser.) Tj T* () Tj T* (Research) Tj T* () Tj T* (- **Means-ends analysis \(Newell & Simon, GPS\).** Compare current vs) Tj T* (goal state, pick the most important difference, select an operator) Tj T* (whose effect reduces it, recurse on unmet preconditions as subgoals.) Tj T* (For rate tasks the difference is exact: remaining work / remaining) Tj T* (window minus current rate. An unmet precondition \(rate above) Tj T* (capacity, budget insufficient, block too short\) becomes the named) Tj T* (conflict, never a silently relaxed wall.) Tj T* (Sources: signalpath.in/t/means-ends-analysis;) Tj T* (abstractopedia.org/domain-specific/means_end_analysis/concise/) Tj T* (- **Planning fallacy, unpacking, outside view \(Buehler, Griffin &) Tj T* (Ross 1994, JPSP 67:366-381; Kahneman & Lovallo 1993; Kruger &) Tj T* (Evans 2004\).** Inside-view estimates neglect distributional) Tj T* (information; unpacking a task into component steps gives longer,) Tj T* (more accurate predictions. Design consequence: a constructed) Tj T* (schedule is unpacked into cumulative subtotals at named checkpoints) Tj T* (so drift is observable early; a single average rate is exactly the) Tj T* (inside-view artefact.) Tj T* (Sources: deskhours.malate.org/articles/planning-fallacy-research/;) Tj T* (caiatasklab.com/guides/planning-fallacy;) Tj T* (behavioraleconomicslab.com/biases/planning-fallacy) Tj T* (- **Slack and buffer pooling \(Kelley & Walker 1959 CPM; Goldratt,) Tj T* (Critical Chain 1997; Parkinson's law; Bryan & Locke 1967\).**) Tj T* (Utilisation U = required rate / capacity rate; U <= 1 feasible,) Tj T* (slack = \(1-U\) x window. Safety margin hidden inside each task is) Tj T* (spent before work starts; the remedy is honest per-block rates and) Tj T* (one visible pooled buffer before the deadline. Slack is reported) Tj T* (once at the end, never smeared into a slower required rate, and) Tj T* (never invented.) Tj T* (Sources: zyntrainsight.com/operations-research/critical-path-method-and-scheduling;) Tj T* (peerdom.com/blog/student-syndrome) Tj T* (- **Implementation intentions and prospective memory \(Gollwitzer) Tj T* (1999; Gollwitzer & Sheeran 2006, d=0.65 over 94 tests; Sheeran,) Tj T* (Listrom & Gollwitzer 2025, d=0.36 over 642 tests\).** If-then plans) Tj T* (delegate control to a preselected cue. The cumulative checkpoint) Tj T* (table is the cue schedule; the operator's check names the first) Tj T* (checkpoint reading and what falling behind it proves.) Tj T* (Sources: mdpi.com/2076-328X/16/12/2359; ekenor.com/en/concepts/prospective-memory/) Tj T* ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 3185 >>
+stream
+BT /F1 9 Tf 48 744 Td 13 TL (- **Earliest-deadline-first \(Jackson's rule\)** gives an exact) Tj T* (impossibility proof shape for multi-job tasks; recorded for the) Tj T* (next sub-shape, not built this round.) Tj T* () Tj T* (Mechanism built \(deep_mind.py, operator_candidates block 0\)) Tj T* () Tj T* (Typed quantity parse local to the operator family: total work) Tj T* (\(finish/make/... N noun\), window \(shift hours, in/within N hours,) Tj T* (days x hours-per-day\), capacity rate \(same-unit per-hour rate with) Tj T* (no mode\), mode rates \(N unit per hour while/when <verb-ing>, or) Tj T* (<verb-ing> uses N\), budget \(only/just N unit, N unit left\), exact) Tj T* (mode duration, minimum block wall. Unit discipline: a budget unit) Tj T* (can never be the work load of a required-rate division.) Tj T* () Tj T* (- **Sub-shape B, mode/budget block schedule:** two mode rates over) Tj T* (one window are solved exactly. Exact mode hours fix both durations;) Tj T* (with only a budget, the expensive mode's time is capped by the) Tj T* (budget arithmetic itself. Durations split into blocks honouring) Tj T* (the minimum-block wall, interleaved, with running resource totals.) Tj T* (Resource total is compared against the budget; infeasible returns) Tj T* (done with exact impossibility arithmetic \(minimum forced resource) Tj T* (and the exact excess\), never abstention and never a relaxed wall.) Tj T* (- **Sub-shape A, required-rate construction:** total work plus) Tj T* (window gives the required rate, cumulative checkpoint subtotals) Tj T* (\(per day or per quarter-window\), per-worker split when workers are) Tj T* (stated, and utilisation/slack against a stated capacity with the) Tj T* (slack held as one end buffer. Required above capacity returns the) Tj T* (exact shortfall in work units and extra hours at capacity.) Tj T* (- **Suppression \(defect fix\):** deadline-sequencing,) Tj T* (checkpoint-feedback, rate-and-reorder and flow-rate no longer fire) Tj T* (when mode rates parse or the rate-schedule operator fires, so the) Tj T* (budget-divided-by-window artefact class is impossible, not merely) Tj T* (outranked.) Tj T* (- **Plural honesty:** irregular plurals composed from the stated) Tj T* (noun \(loaves, never "loave"; gas keeps its final s\).) Tj T* () Tj T* (Wording is composed from this task's derived table: block sequence,) Tj T* (cumulative subtotals, slack placement and the verdict branch \(slack /) Tj T* (tight / infeasible / budget-capped\) each change the sentence) Tj T* (structure. Tests assert the numbers, checkpoints and verdict all move) Tj T* (when the stated totals move, and that removing exact hours switches) Tj T* (the mechanism to budget-capping.) Tj T* () Tj T* (Verification) Tj T* () Tj T* (tests/test_rate_schedule.py \(new\) plus operator and epistemic suites) Tj T* (pass locally; test_mind and live probes recorded in the round log.) Tj T* (Not built yet: multi-job EDF sequencing, lead-time reorder point,) Tj T* (epistemic-action generation, calibration/imagine-honesty brief) Tj T* (\(Track B this round\). Grade stays strict ~60-63/100 until live) Tj T* (evidence across fresh shapes moves it.) Tj T* ET
+endstream
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000191 00000 n 
+0000000317 00000 n 
+0000003778 00000 n 
+0000003904 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+7141
+%%EOF

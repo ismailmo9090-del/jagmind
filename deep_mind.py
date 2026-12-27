@@ -6201,6 +6201,11 @@ def operator_candidates(task, root, words, associations,
               "men":"man","women":"woman","feet":"foot",
               "teeth":"tooth"}
         if w in _irr: return _irr[w]
+        if w=="wives": return "wife"
+        if w.endswith("ves") and len(w)>4:
+            return w[:-3]+"f"
+        if w.endswith(("ss","us","is")) or w=="gas":
+            return w
         w=w.rstrip("s")
         return w[:-2]+"y" if w.endswith("ie") else w
     # task anchors: content nouns in stated order; an operator
@@ -6263,6 +6268,321 @@ def operator_candidates(task, root, words, associations,
                       "wall_check":{"walls":walls,
                                     "violates":bad,
                                     "pass":not bad}})
+    # 0. typed quantities + rate-schedule construction.
+    # Research basis (research/loop99-28): means-ends
+    # difference is a rate gap (Newell & Simon); unpacking
+    # into cumulative checkpoints counters planning fallacy
+    # (Buehler et al. 1994; Kruger & Evans 2004); slack is
+    # reported once as a pooled end buffer, never smeared
+    # into a slower rate (Goldratt critical chain); a
+    # budget quantity (gas) can never be the work load of
+    # a required-rate division (unit discipline).
+    def _plur(w):
+        _irr2={"child":"children","person":"people",
+               "loaf":"loaves","man":"men","woman":"women",
+               "foot":"feet","tooth":"teeth","wife":"wives"}
+        if w in _irr2: return _irr2[w]
+        if w.endswith(("s","x","z","ch","sh")): return w+"es"
+        if len(w)>1 and w[-1]=="y" and w[-2] not in "aeiou":
+            return w[:-1]+"ies"
+        if w.endswith("f"): return w[:-1]+"ves"
+        return w+"s"
+    _low_nc=low.replace(",","")
+    _rate_mentions=[]
+    for _m in re.finditer(
+            r"(\d+(?:\.\d+)?)\s+([a-z]+)(?:\s+of\s+([a-z]+))?"
+            r"\s+(?:per|an|a|every)\s+(hour|day|minute)\b",
+            _low_nc):
+        _after=_low_nc[_m.end():_m.end()+48]
+        _before=_low_nc[max(0,_m.start()-48):_m.start()]
+        _mode=re.search(r"^[^.;]{0,24}?\b(?:while|when|"
+                        r"during)\s+([a-z]+ing)\b",_after) \
+            or re.search(r"\b(?:while|when|during)\s+"
+                         r"([a-z]+ing)\b[^.]*$",_before) \
+            or re.search(r"\b([a-z]+ing)\s+(?:uses|"
+                         r"consumes|burns|takes|needs)\b"
+                         r"[^.]*$",_before)
+        _rate_mentions.append({
+            "value":float(_m.group(1)),
+            "unit":_sing(_m.group(2)),
+            "resource":_sing(_m.group(3)) if _m.group(3)
+                       else "",
+            "per":_m.group(4),
+            "mode":_mode.group(1) if _mode else "",
+            "at":_m.start()})
+    _mode_rates=[r for r in _rate_mentions if r["mode"]]
+    _budget=None
+    _bm=(re.search(r"\b(?:only|just)\s+(\d+(?:\.\d+)?)\s+"
+                   r"([a-z]+)(?:\s+of\s+([a-z]+))?",_low_nc)
+         or re.search(r"\b(\d+(?:\.\d+)?)\s+([a-z]+)"
+                      r"(?:\s+of\s+([a-z]+))?\s+"
+                      r"(?:left|remaining)\b",_low_nc))
+    if _bm:
+        _budget={"value":float(_bm.group(1)),
+                 "unit":_sing(_bm.group(2)),
+                 "resource":_sing(_bm.group(3))
+                             if _bm.group(3) else ""}
+    _budget_units={_budget["unit"]} if _budget else set()
+    _exact_mode=None
+    _em=(re.search(r"\bexactly\s+(\d+(?:\.\d+)?)\s+hours?\s+"
+                   r"(?:of|must be|be)\s+([a-z]+ing)\b",_low_nc)
+         or re.search(r"\b(\d+(?:\.\d+)?)\s+hours?\s+of\s+"
+                      r"([a-z]+ing)\b",_low_nc))
+    if _em:
+        _exact_mode={"hours":float(_em.group(1)),
+                     "mode":_em.group(2)}
+    _block_min=None
+    _bl=re.search(r"\b(?:blocks?|stretches|runs?)\b[^.]{0,32}?"
+                  r"at least\s+(\d+(?:\.\d+)?)\s+hours?",
+                  _low_nc) or re.search(
+                  r"\bat least\s+(\d+(?:\.\d+)?)\s+hours?\s+"
+                  r"at a time\b",_low_nc)
+    if _bl: _block_min=float(_bl.group(1))
+    _win_h=None; _win_days=None; _hpd=None
+    _wm=(re.search(r"\b(\d+(?:\.\d+)?)[- ]hour\s+shift\b",
+                   _low_nc)
+         or re.search(r"\b(?:in|within)\s+(\d+(?:\.\d+)?)\s+"
+                      r"hours?\b",_low_nc))
+    if _wm: _win_h=float(_wm.group(1))
+    _dm=re.search(r"\b(?:in|within)\s+(\d+(?:\.\d+)?)\s+days?\b",
+                  _low_nc)
+    if _dm: _win_days=float(_dm.group(1))
+    _hm=re.search(r"\b(\d+(?:\.\d+)?)\s+hours?\s+"
+                  r"(?:a day|per day|each day)\b",_low_nc)
+    if _hm: _hpd=float(_hm.group(1))
+    if _win_h is None and _win_days and _hpd:
+        _win_h=_win_days*_hpd
+    _rs_fires=False
+    # 0B. mode/budget block schedule: solve the allocation
+    # exactly; infeasible with exact shortfall is a done
+    # answer, never a relaxed wall.
+    if len(_mode_rates)>=2 and _win_h:
+        _r1,_r2=_mode_rates[0],_mode_rates[1]
+        if _r1["unit"]==_r2["unit"] and _r1["per"]=="hour" \
+                and _r2["per"]=="hour":
+            _res=_r1["resource"] or _r2["resource"]
+            _unit=_r1["unit"]
+            _d1=_d2=None; _cap_note=""
+            if _exact_mode and _exact_mode["mode"] in (
+                    _r1["mode"],_r2["mode"]):
+                if _exact_mode["mode"]==_r1["mode"]:
+                    _d1=_exact_mode["hours"]
+                    _d2=_win_h-_d1
+                else:
+                    _d2=_exact_mode["hours"]
+                    _d1=_win_h-_d2
+            elif _budget and _budget["unit"]==_unit \
+                    and _r1["value"]!=_r2["value"]:
+                _exp,_cheap=((_r1,_r2) if _r1["value"]>
+                             _r2["value"] else (_r2,_r1))
+                _base=_cheap["value"]*_win_h
+                _dmax=(_budget["value"]-_base)/(
+                    _exp["value"]-_cheap["value"])
+                _dmax=max(0.0,min(_win_h,_dmax))
+                if _exp is _r1:
+                    _d1,_d2=_dmax,_win_h-_dmax
+                else:
+                    _d2,_d1=_dmax,_win_h-_dmax
+                _cap_note=(f"the {_exp['mode']} time is "
+                           f"capped by the budget itself at "
+                           f"{_fmt(round(_dmax,2))} hours; ")
+            if _d1 is not None and _d1>=0 and _d2>=0:
+                _total_res=(_r1["value"]*_d1
+                            +_r2["value"]*_d2)
+                def _blocks(dur):
+                    if dur<=0: return []
+                    if not _block_min or dur<_block_min:
+                        return [dur]
+                    _n=max(1,int(dur//_block_min))
+                    _base_sz=dur//_n
+                    _sizes=[_base_sz]*_n
+                    _sizes[0]+=dur-_base_sz*_n
+                    return [s for s in _sizes if s>0]
+                _b1,_b2=_blocks(_d1),_blocks(_d2)
+                _seq=[]; _run=0.0
+                for _i in range(max(len(_b1),len(_b2))):
+                    if _i<len(_b1):
+                        _run+=_r1["value"]*_b1[_i]
+                        _seq.append(
+                            f"{_r1['mode']} {_fmt(_b1[_i])} h "
+                            f"({_fmt(round(_run,2))} {_plur(_unit)} "
+                            f"used so far)")
+                    if _i<len(_b2):
+                        _run+=_r2["value"]*_b2[_i]
+                        _seq.append(
+                            f"{_r2['mode']} {_fmt(_b2[_i])} h "
+                            f"({_fmt(round(_run,2))} {_plur(_unit)} "
+                            f"used so far)")
+                _res_phrase=(f" of {_res}" if _res else "")
+                if _budget and _budget["unit"]==_unit:
+                    if _total_res<=_budget["value"]+1e-9:
+                        _verdict=(
+                            f"total {_fmt(round(_total_res,2))} "
+                            f"{_plur(_unit)}{_res_phrase} "
+                            f"against the "
+                            f"{_fmt(_budget['value'])} "
+                            f"available, leaving "
+                            f"{_fmt(round(_budget['value']-_total_res,2))} "
+                            f"unused")
+                    else:
+                        _verdict=(
+                            f"this cannot fit: the stated "
+                            f"hours force at least "
+                            f"{_fmt(round(_total_res,2))} "
+                            f"{_plur(_unit)}{_res_phrase}, "
+                            f"{_fmt(round(_total_res-_budget['value'],2))} "
+                            f"more than the "
+                            f"{_fmt(_budget['value'])} "
+                            f"available, so one stated wall "
+                            f"must change by that exact amount")
+                else:
+                    _verdict=(f"total "
+                              f"{_fmt(round(_total_res,2))} "
+                              f"{_plur(_unit)}{_res_phrase} "
+                              f"over the shift")
+                _block_note=""
+                if _block_min:
+                    _allb=_b1+_b2
+                    _block_note=(
+                        f" Every block is at least "
+                        f"{_fmt(_block_min)} hours, as "
+                        f"stated." if _allb and min(_allb)
+                        >=_block_min-1e-9 else
+                        f" A block shorter than "
+                        f"{_fmt(_block_min)} hours is "
+                        f"forced by the stated hours, so "
+                        f"the block wall and the exact "
+                        f"hours conflict.")
+                add("rate-schedule",
+                    f"Run the {_fmt(_win_h)}-hour window as "
+                    f"a solved block schedule, not by feel: "
+                    f"{_cap_note}"+"; then ".join(_seq[:8])
+                    +f". That is {_fmt(_d1)} hours "
+                    f"{_r1['mode']} at {_fmt(_r1['value'])} "
+                    f"{_plur(_unit)} an hour and "
+                    f"{_fmt(_d2)} hours {_r2['mode']} at "
+                    f"{_fmt(_r2['value'])} an hour: "
+                    f"{_verdict}.{_block_note}",
+                    {"typed_quantities":1,"mode_rates":1,
+                     "budget_checked":1 if _budget else 0,
+                     "block_wall":1 if _block_min else 0,
+                     "feasibility_checked":1,
+                     "schedule_blocks":min(1,len(_seq)/4)},
+                    {"window_hours":_win_h,
+                     "mode1_hours":_d1,"mode2_hours":_d2,
+                     "resource_total":round(_total_res,2),
+                     "budget":(_budget["value"]
+                               if _budget else 0),
+                     "blocks":len(_seq)},
+                    f"read the {_res or _unit} meter after "
+                    f"the first block against the running "
+                    f"total above; a higher reading means a "
+                    f"stated rate is wrong, not that the "
+                    f"schedule needs willpower")
+                _rs_fires=True
+    # 0A. required-rate construction: total work + window,
+    # cumulative checkpoints, capacity utilisation/slack.
+    _tw=re.search(
+        r"\b(?:finish|make|complete|deliver|process|produce|"
+        r"bake|print|pack|sew|build|prepare|clear|move|"
+        r"stitch|bind|assemble)\s+(\d+(?:\.\d+)?)\s+([a-z]+)",
+        _low_nc) or re.search(
+        r"\b(\d+(?:\.\d+)?)\s+([a-z]+)\s+(?:in total|to "
+        r"finish|to make|to complete)\b",_low_nc)
+    if not _rs_fires and _tw and (_win_h or _win_days):
+        _total_w=float(_tw.group(1))
+        _work_unit=_sing(_tw.group(2))
+        if _work_unit not in _budget_units and _total_w>0:
+            _cap=None
+            for _r in _rate_mentions:
+                if not _r["mode"] and _r["per"]=="hour" \
+                        and _r["unit"]==_work_unit:
+                    _cap=_r["value"]; break
+            _workers_m=re.search(
+                r"\b(\d+)\s+(workers?|helpers?|machines?|"
+                r"people)\b",_low_nc)
+            _workers=(float(_workers_m.group(1))
+                      if _workers_m else None)
+            if _win_h:
+                _req=_total_w/_win_h
+                _rate_phrase=(f"{_fmt(round(_req,2))} "
+                              f"{_plur(_work_unit)} an hour")
+                if _win_days and _hpd:
+                    _rate_phrase+=(
+                        f" ({_fmt(round(_total_w/_win_days,2))} "
+                        f"a day over {_fmt(_win_days)} days "
+                        f"at {_fmt(_hpd)} hours a day)")
+            else:
+                _req=_total_w/_win_days
+                _rate_phrase=(f"{_fmt(round(_req,2))} "
+                              f"{_plur(_work_unit)} a day")
+            if _win_days and _win_days<=6 and _win_days>=2:
+                _cum=", ".join(
+                    f"{_fmt(round(_total_w*_k/_win_days,2))} "
+                    f"by day {_k}"
+                    for _k in range(1,int(_win_days)+1))
+            elif _win_h and _win_h>=4:
+                _cum=", ".join(
+                    f"{_fmt(round(_total_w*_k/4,2))} by hour "
+                    f"{_fmt(round(_win_h*_k/4,2))}"
+                    for _k in range(1,5))
+            else:
+                _cum=f"{_fmt(_total_w)} by the end"
+            _verdict=""; _util=0.0; _slack=0.0
+            if _cap and _win_h:
+                _util=_req/_cap
+                _slack=_win_h-_total_w/_cap
+                if _util<=1.0:
+                    _verdict=(
+                        f" The stated capacity of "
+                        f"{_fmt(_cap)} an hour covers it at "
+                        f"{_fmt(round(_util*100))}% "
+                        f"utilisation, leaving "
+                        f"{_fmt(round(_slack,2))} hours of "
+                        f"slack held as one buffer at the "
+                        f"end, not spread into a slower pace.")
+                else:
+                    _verdict=(
+                        f" This cannot fit as stated: the "
+                        f"required {_fmt(round(_req,2))} an "
+                        f"hour exceeds the stated capacity "
+                        f"of {_fmt(_cap)} an hour, a "
+                        f"shortfall of "
+                        f"{_fmt(round(_total_w-_cap*_win_h,2))} "
+                        f"{_plur(_work_unit)}; closing it "
+                        f"takes "
+                        f"{_fmt(round(-_slack,2))} extra hours "
+                        f"at capacity or that much parallel "
+                        f"capacity, by arithmetic, not effort.")
+            _worker_note=""
+            if _workers and _workers>1 and _win_h:
+                _worker_note=(
+                    f" Split across {_fmt(_workers)} in "
+                    f"parallel that is "
+                    f"{_fmt(round(_req/_workers,2))} an hour "
+                    f"each.")
+            add("rate-schedule",
+                f"Construct the pace from the totals: "
+                f"{_fmt(_total_w)} {_plur(_work_unit)} inside "
+                f"the stated window means {_rate_phrase} must "
+                f"be finished, unpacked as {_cum}."
+                f"{_worker_note}{_verdict}",
+                {"typed_quantities":1,"total_work":1,
+                 "window":1,
+                 "capacity_checked":1 if _cap else 0,
+                 "checkpoints":1,
+                 "workers":1 if _workers else 0},
+                {"total_work":_total_w,
+                 "window_hours":_win_h or 0,
+                 "required_rate":round(_req,2),
+                 "capacity_rate":_cap or 0,
+                 "utilisation":round(_util,3),
+                 "slack_hours":round(_slack,2)},
+                f"count finished {_plur(_work_unit)} at the "
+                f"first checkpoint against the cumulative "
+                f"figure above; behind by more than the end "
+                f"buffer means the deadline is already lost")
+            _rs_fires=True
     # 1. batch-by-capacity: total Q, capacity C same unit
     by_unit={}
     for q in qs:
@@ -6374,7 +6694,7 @@ def operator_candidates(task, root, words, associations,
         r"\bno (?:more|second|extra)\b[^.]{0,40}?"
         r"\b(?:arrive|arrives|come|comes|delivery|"
         r"supply|refill)\b",low))
-    if m and not _no_resupply and m.group(2) in ("cup","cups","litre","litres",
+    if m and not _no_resupply and not _mode_rates and not _rs_fires and m.group(2) in ("cup","cups","litre","litres",
             "liter","liters","kg","packet","packets","bottle",
             "bottles","box","boxes","sack","sacks","item",
             "items","unit","units","piece","pieces"):
@@ -6398,7 +6718,7 @@ def operator_candidates(task, root, words, associations,
                 "customer","people","person","worker")))]
     load=[dict(q,unit=q["unit"] or q["noun"].rstrip("s"))
           for q in load]
-    if win and load:
+    if win and load and not _rs_fires and not _mode_rates:
         w=win[0]; total=load[0]
         per=total["value"]/w["value"]
         # Sales vocabulary only when a selling context is
@@ -6600,7 +6920,7 @@ def operator_candidates(task, root, words, associations,
     # 11. checkpoint-feedback: long stated window + a total;
     #     fixed checkpoints with a pre-agreed correction,
     #     instead of discovering drift at the deadline.
-    if win and load and w["value"]>=4:
+    if win and load and not _rs_fires and not _mode_rates and w["value"]>=4:
         _chk=max(1,int(w["value"]//4))
         add("checkpoint-feedback",
             f"Divide the {_fmt(w['value'])} {w['unit']}s into "
@@ -6700,7 +7020,7 @@ def operator_candidates(task, root, words, associations,
     #     whole rate as one surge.
     _flow=re.search(r"(\d+(?:\.\d+)?)\s+([a-z]+)\s+per\s+"
                     r"(minute|hour)\b",low)
-    if _flow and _flow.group(2) in ("people","person","items",
+    if _flow and not _mode_rates and _flow.group(2) in ("people","person","items",
             "customers","students","visitors","vehicles",
             "packets","boxes","units","patients"):
         _n=float(_flow.group(1)); _who=_flow.group(2)

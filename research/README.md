@@ -268,3 +268,9 @@ folder with a PDF does not count as done.
   belief, acknowledgement grounding), Tier-0 epistemic/rehearsal early
   exit with cheap abstention, deadline admission control first wiring.
   PDF: `JagMind-Loop99-27-Epistemic-Access-Deadline.pdf`.
+- [loop99-28-rate-schedule.md](loop99-28-rate-schedule.md)
+  — loop 99 round 28, rate-schedule construction operator (typed
+  quantities, budget never divided as work, mode/budget block
+  schedule solved exactly, required rate with cumulative checkpoints
+  and pooled slack buffer, infeasible as exact impossibility).
+  PDF: `JagMind-Loop99-28-Rate-Schedule.pdf`.
