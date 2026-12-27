@@ -248,3 +248,8 @@ folder with a PDF does not count as done.
   equal-share rule named with allocation invariant,
   deadline sales-vocabulary gate, hedge-buffer sizing.
   PDF: `JagMind-Loop99-23-Aggregate-Claims.pdf`.
+- [loop99-24-aperture-multigroup.md](loop99-24-aperture-multigroup.md)
+  — loop 99 round 24, aperture-fit operator (Warren & Whang
+  ratio, silhouette rule, named geometric wall) and
+  multi-group priority claims (lexicographic then equal fill).
+  PDF: `JagMind-Loop99-24-Aperture-MultiGroup.pdf`.

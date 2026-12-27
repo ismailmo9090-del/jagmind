@@ -134,7 +134,13 @@ def _negated_terms(task):
             r"([a-z]+)", low):
         w = m.group(1)
         if w not in _NEG_RESOURCE and w not in (
-                "stand", "afford", "wait", "help") \
+                "stand", "afford", "wait", "help",
+                # copula/motion function verbs are not a
+                # forbidden means: "cannot be tipped" made
+                # "be" a banned term and every candidate
+                # using "be" a wall contradiction
+                "be", "been", "being", "get", "go", "come",
+                "stay", "remain") \
                 and _neg_stem(w) not in out:
             out.append(_neg_stem(w))
             # nominalised means rides along: cannot deliver
@@ -6798,6 +6804,11 @@ _MECHANISM_WORDS = {
     "enables", "enable", "leads", "results", "depends",
     "mechanism", "arrow", "desires", "symbol", "part",
     "split", "splits", "divide", "queue", "token", "loads",
+    # allocation relations: a ration/priority headline
+    # states its mechanism as who gets what share by rule
+    "allocate", "allocates", "allocated", "ration",
+    "rations", "rationed", "share", "shared", "served",
+    "clear", "clears", "fit", "fits", "cleared",
     "absorbs", "reflects", "attracts", "releases", "bounces",
     "melts", "floats", "preserves", "suffers", "grows",
     "improves", "reduces", "increases", "protects", "helps",

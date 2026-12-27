@@ -1,0 +1,54 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 7 0 R 8 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Length 3118 >>
+stream
+BT /F1 10 Tf 48 780 Td 13 TL (# Loop 99 Round 24 — Aperture Fit and Multi-Group Claims) Tj T* () Tj T* (Date: 2026-12-27. Core-generation round \(owner priority override) Tj T* (16:59 IST\): grounded mechanism first, state rotation in research) Tj T* (briefs only. Research and upgrade ran in parallel \(Track B) Tj T* (scene-binding/aperture brief, Track C defect hunt 20:45 IST\).) Tj T* () Tj T* (## Verified live defects driving this round) Tj T* () Tj T* (- Dimension-vs-aperture \(defect hunts 20:20 and 20:45, live) Tj T* (  8671bdf/1c0e303\): a 72 cm deep upright freezer against a 68 cm) Tj T* (  stair turn, and a 210x95x60 cm aquarium against an 82x205 cm) Tj T* (  doorway, both returned generic low_confidence. The geometric) Tj T* (  wall \(72 > 68\) was never named; the orientation solution) Tj T* (  \(present the 60 cm face, 22 cm clearance\) was never found.) Tj T* (  operators: [] in both.) Tj T* (- Heterogeneous priority claims \(defect hunt 20:45, live) Tj T* (  1c0e303\): 900 litres, 40 infants at 3 L/day with stated) Tj T* (  priority, 120 adults at 2 L/day, 4 days. Fully determined) Tj T* (  allocation \(infants full 480 L, adults 0.875 L/day\) returned) Tj T* (  low_confidence 0.434 after 14.04s; arithmetic never ran.) Tj T* (- Imagine \(same hunt\): drift now blocks emit \(good\), but the) Tj T* (  seed is truncated to four content words, no simulation forms,) Tj T* (  silence takes ~7s, and the silent payload still leaks a) Tj T* (  drifted consequence. Scene binding remains the open half.) Tj T* () Tj T* (## Mechanisms with evidence) Tj T* () Tj T* (### Aperture passability as a ratio judgement) Tj T* () Tj T* (Warren & Whang \(1987, J Exp Psychol Hum Percept Perform 13:) Tj T* (371-383\) showed aperture passage is judged body-scaled: the) Tj T* (critical aperture-to-shoulder-width ratio for walking without) Tj T* (rotation is about 1.30, judged passability about 1.16, and an) Tj T* (aperture narrower than the narrowest horizontal body dimension) Tj T* (does not afford passage at all — the actor must find another) Tj T* (route in advance. Somers' ACT-R 3D aperture model \(ICCM 2021\)) Tj T* (formalises the same comparison of body-schema geometry against) Tj T* (environment geometry. For a rigid object the corresponding rule) Tj T* (is the silhouette/cross-section rule: in the chosen orientation) Tj T* (the maximal cross-section perpendicular to travel must clear) Tj T* (the opening; orientation changes which silhouette is presented) Tj T* (\(mental rotation, Shepard & Metzler 1971, is the human analogue) Tj T* (of enumerating those orientations\).) Tj T* () Tj T* (Engineering implication \(labelled as such\): parse stated object) Tj T* (dimensions and stated opening dimensions, normalise units,) Tj T* (enumerate presentable faces \(upright-only prohibitions remove) Tj T* (faces\), compare narrowest presentable face against the opening,) Tj T* (and report one of three verdicts with the binding numbers —) Tj T* (impossible as stated \(deficit cm, exact change required\),) Tj T* (orientation-dependent \(present the narrow face, clearance,) Tj T* ET
+endstream
+endobj
+4 0 obj
+<< /Length 2966 >>
+stream
+BT /F1 10 Tf 48 780 Td 13 TL (sweep/diagonal named as the unmeasured risk\), or fits) Tj T* (\(clearance\). Prohibitions stated in the task are quoted back) Tj T* (untouched; the operator never relaxes a wall, it names it.) Tj T* (Missing dimensions are never guessed from standard sizes.) Tj T* () Tj T* (Sources verified this round:) Tj T* (- Warren & Whang 1987 abstract and critical ratios A/S = 1.30) Tj T* (  \(free walking\) and 1.16 \(judged passability\):) Tj T* (  https://www.ovid.com/journals/jephp/fulltext/00004788-198708000-00008~visual-guidance-) Tj T* (of-walking-through-apertures-body-scaled) Tj T* (- Aperture passage modelling in ACT-R 3D \(Somers\), ICCM 2021:) Tj T* (  https://iccm-conference.neocities.org/2021/papers/603.pdf) Tj T* (- Silhouette/cross-section fitting rule \(aperture-passing) Tj T* (  spatial reasoning\): https://www.varsitytutors.com/learner/subjects/dat-perceptual-) Tj T* (ability/lessons/determine-whether-3d-objects-will-fit) Tj T* (- Mental rotation \(Shepard & Metzler 1971\) overview:) Tj T* (  https://abstractopedia.org/domain-specific/mental_rotation/) Tj T* () Tj T* (### Multi-group claims with priority) Tj T* () Tj T* (Round 23 implemented homogeneous claims \(O'Neill 1982 claims) Tj T* (problem; equal share = proportional = constrained equal awards) Tj T* (when claims are identical\). Heterogeneous claims separate the) Tj T* (rules: with a stated priority the allocation is lexicographic —) Tj T* (priority claims paid in full first, the remainder shared at an) Tj T* (equal fill rate; without stated priority, equal fill rate) Tj T* (across all claims \(proportional rule\) is the named default.) Tj T* (The operator publishes groups, allocated_each, rule and the) Tj T* (allocation_sum invariant \(sum of allocations x counts x) Tj T* (periods = supply\) so the caller can verify no litre is) Tj T* (invented or lost.) Tj T* () Tj T* (## What landed) Tj T* () Tj T* (- deep_mind.operator_candidates: aperture-fit operator) Tj T* (  \(dimension parsing with unit normalisation, nearest aperture) Tj T* (  noun, upright-only detection, prohibition quoting, three) Tj T* (  verdicts with ratio/deficit/clearance derived numbers\) and) Tj T* (  multi-group-claims operator \(group parsing, period window,) Tj T* (  priority detection, lexicographic/equal-fill allocation\).) Tj T* (  Both carry derived numbers, so Tier 0 can headline them in) Tj T* (  milliseconds instead of 7-14s deliberation ending in) Tj T* (  abstention.) Tj T* (- Tests: aperture impossible named \(72 vs 68, deficit 4\),) Tj T* (  aperture orientation \(60 cm face through 82 cm doorway\),) Tj T* (  aperture abstains without dimensions, multi-group priority) Tj T* (  \(need 1440, allocation_sum 900, infants 3.0, adults 0.875\).) Tj T* () Tj T* (## Still open \(honest\)) Tj T* () Tj T* (- Imagine scene binding: seed constraint ledger + construction) Tj T* (  pre-pass incumbent + fast labelled schematic are briefed) Tj T* ET
+endstream
+endobj
+5 0 obj
+<< /Length 471 >>
+stream
+BT /F1 10 Tf 48 780 Td 13 TL (  \(scene-binding-aperture-brief.md\) but not built; imagine) Tj T* (  still silent-without-scene at ~7-13s.) Tj T* (- Latency: non-operator tasks still take 7-14s; the 2.5s) Tj T* (  deadline is not enforced on the deliberation path.) Tj T* (- Values-tradeoff tasks abstain with word-coverage reasons;) Tj T* (  tradeoff-ledger operator briefed, not built.) Tj T* (- Strict grade stays ~60-63/100. Not 99; loop continues.) Tj T* () Tj T* ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 3 0 R /Resources << /Font << /F1 9 0 R >> >> >>
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 10 0 R >> >> >>
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 11 0 R >> >> >>
+endobj
+9 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000003297 00000 n 
+0000006315 00000 n 
+0000006837 00000 n 
+0000006963 00000 n 
+0000007090 00000 n 
+0000007217 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+7287
+%%EOF

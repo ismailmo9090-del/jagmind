@@ -6208,7 +6208,9 @@ def operator_candidates(task, root, words, associations,
     # missing anchors are woven in as the opening circumstance
     _frame={"imagine","give","concrete","mechanism","way","new",
             "small","without","describe","scene","one","reduce",
-            "avoid","loss","waiting","regular","usual"}
+            "avoid","loss","waiting","regular","usual","deep",
+            "wide","tall","high","long","thick","width","depth",
+            "height","length","problem","plan","question"}
     _anchors=[w for w in dict.fromkeys(
         re.findall(r"[a-z][a-z-]{2,}",low))
         if w not in _frame and w not in _UNITS
@@ -6227,7 +6229,7 @@ def operator_candidates(task, root, words, associations,
         _tl0=text.lower()
         _missing=[a for a in _anchors
                   if a not in _verbish
-                  and a.rstrip("s") not in _tl0][:2]
+                  and a.rstrip("s") not in _tl0][:3]
         _present=[a for a in _anchors if a not in _verbish
                   and a.rstrip("s") in _tl0]
         if _missing:  # anchor gate needs setting nouns named
@@ -6235,8 +6237,16 @@ def operator_candidates(task, root, words, associations,
             text=text.rstrip(".")+(f", worked around the "
                                    f"{_who} already there.")
         for _wall in walls:
+            # function words do not name a wall: "only one
+            # helper can" counted as named because the text
+            # said "only 40 bun is exposed", so the helper
+            # wall never got named and the anchor gate
+            # abstained on a solved batch task
             _ww=[w for w in re.findall(r"[a-z]+|\d+",_wall)
-                 if len(w)>2 or w.isdigit()]
+                 if (len(w)>2 or w.isdigit()) and w not in (
+                     "only","one","can","cannot","without",
+                     "with","from","that","more","another",
+                     "must","will","than","then","each")]
             if _ww and not any(w in text.lower() for w in _ww):
                 text=text.rstrip(".")+f", inside {_wall}."
                 break
@@ -6834,6 +6844,301 @@ def operator_candidates(task, root, words, associations,
                     f"another got more than "
                     f"{_fmt(round(_share,1))} means the ration "
                     f"leaked")
+    # 16. multi-group claims: two or more recipient groups
+    # with different per-head claims on one stated supply,
+    # optionally with a stated priority. Homogeneous
+    # equal-share (block 15) cannot see this shape; live
+    # defect 2026-12-27 abstained on a fully determined
+    # priority allocation. Claims theory (O'Neill 1982):
+    # priority claims are paid first (lexicographic), the
+    # remainder is shared at an equal fill rate; without a
+    # stated priority every claim fills at the same rate.
+    _groups=[]
+    for _gm in re.finditer(
+            r"\b(\d+(?:\.\d+)?)\s+([a-z]+)\b[^.;]{0,32}?"
+            r"\b(?:needs?|requires?|uses?|gets?|receives?|"
+            r"is promised|are promised|drinks?|eats?)\s+"
+            r"(\d+(?:\.\d+)?)\s+([a-z]+)",low):
+        _g={"count":float(_gm.group(1)),"who":_gm.group(2),
+            "per":float(_gm.group(3)),
+            "unit":_gm.group(4).rstrip("s"),"at":_gm.start()}
+        if _sing(_g["who"]) not in ("day","hour","morning",
+                "evening","week","night") and _g["count"]>=2:
+            _groups.append(_g)
+    _units={g["unit"] for g in _groups}
+    if len(_groups)>=2 and len(_units)==1:
+        _unit=_groups[0]["unit"]
+        _seen=set(); _uniq=[]
+        for g in _groups:
+            if _sing(g["who"]) not in _seen:
+                _seen.add(_sing(g["who"])); _uniq.append(g)
+        _groups=_uniq
+        _per_word=""; _periods=1
+        _pm=re.search(r"\b(?:a|per|every|each)\s+"
+                      r"(day|morning|evening|night|week|hour)\b",
+                      low)
+        if _pm:
+            _per_word=_pm.group(1)
+            _wm=re.search(r"\b(?:for|in|over|next|last|"
+                          r"coming)\b[^.]{0,30}?"
+                          r"(\d+(?:\.\d+)?)\s+"
+                          +_per_word+r"s?\b",low) or \
+                re.search(r"\b(\d+(?:\.\d+)?)\s+"
+                          +_per_word+r"s\b",low)
+            if _wm and float(_wm.group(1))>=2:
+                _periods=float(_wm.group(1))
+        _supply=None
+        for q in qs:
+            if _sing(q["unit"] or q["noun"])==_sing(_unit) \
+                    and all(abs(q["value"]-g["per"])>1e-9
+                            for g in _groups):
+                if _supply is None or q["value"]>_supply:
+                    _supply=q["value"]
+        _need_total=sum(g["count"]*g["per"] for g in _groups) \
+            *_periods
+        if _supply and _supply<_need_total and len(_groups)>=2:
+            _prio=None
+            for g in _groups:
+                _w=_sing(g["who"])
+                if re.search(r"\b"+re.escape(g["who"])+
+                        r"\b[^.]{0,40}\b(first|priority|"
+                        r"before|ahead)\b",low) or re.search(
+                        r"\b(first|priority)\b[^.]{0,24}\b"
+                        +re.escape(g["who"])+r"\b",low):
+                    _prio=g; break
+            _alloc={}; _left=_supply
+            if _prio:
+                _pneed=_prio["count"]*_prio["per"]*_periods
+                _pgive=min(_pneed,_left); _left-=_pgive
+                _alloc[_prio["who"]]=round(
+                    _pgive/(_prio["count"]*_periods),3)
+                _rest=[g for g in _groups if g is not _prio]
+                _rneed=sum(g["count"]*g["per"]
+                           for g in _rest)*_periods
+                _rate=(_left/_rneed) if _rneed else 0
+                for g in _rest:
+                    _alloc[g["who"]]=round(g["per"]*_rate,3)
+            else:
+                _rate=_supply/_need_total
+                for g in _groups:
+                    _alloc[g["who"]]=round(g["per"]*_rate,3)
+            def _plur2(w):
+                _irr={"child":"children","person":"people",
+                      "man":"men","woman":"women"}
+                if w in _irr: return _irr[w]
+                if w.endswith("s"): return w
+                return w[:-1]+"ies" if w.endswith("y") \
+                    else w+"s"
+            _claim_txt="; ".join(
+                f"{_fmt(g['count'])} {_plur2(g['who'])} at "
+                f"{_fmt(g['per'])} {_unit} each"
+                for g in _groups)
+            _alloc_txt="; ".join(
+                f"{_plur2(g['who'])} get "
+                f"{_fmt(_alloc[g['who']])} {_unit} each"
+                for g in _groups)
+            _win=(f" over {_fmt(_periods)} {_per_word}s"
+                  if _periods>1 else "")
+            _per_txt=(f" per {_per_word}" if _per_word else "")
+            _rule=(f"{_plur2(_prio['who'])} are served "
+                   f"first in full, as stated, and the "
+                   f"remaining {_fmt(round(_left,1))} "
+                   f"{_unit} is shared at one equal fill "
+                   f"rate" if _prio else
+                   "no priority is stated, so every claim "
+                   "fills at the same rate rather than "
+                   "first-come emptying the supply")
+            add("multi-group-claims",
+                f"The claims together outrun the supply: "
+                f"{_claim_txt}{_per_txt} need "
+                f"{_fmt(_need_total)} {_unit}{_win}, but "
+                f"only {_fmt(_supply)} {_unit} exist. "
+                f"Declare the shortage and allocate by "
+                f"rule: {_rule} -- {_alloc_txt}{_per_txt}. "
+                f"That spends the whole "
+                f"{_fmt(_supply)} {_unit} with nobody "
+                f"silently promised the full claim and "
+                f"then given nothing.",
+                {"groups":min(1,len(_groups)/3),
+                 "supply":1,"deficit":1,
+                 "priority":1 if _prio else 0,
+                 "periods":1 if _periods>1 else 0},
+                {"groups":[{**{k:g[k] for k in
+                               ("count","who","per")},
+                            "allocated_each":
+                                _alloc[g["who"]]}
+                           for g in _groups],
+                 "unit":_unit,"periods":_periods,
+                 "per_word":_per_word,
+                 "need_total":_need_total,"supply":_supply,
+                 "shortfall":round(_need_total-_supply,2),
+                 "priority":(_prio["who"] if _prio else ""),
+                 "allocation_sum":round(sum(
+                     _alloc[g["who"]]*g["count"]*_periods
+                     for g in _groups),2),
+                 "rule":("priority-then-equal-fill"
+                         if _prio else "equal-fill-rate")},
+                f"record {_unit} actually received per "
+                f"group{_per_txt}; a group below its "
+                f"allocated share while another is above "
+                f"means the allocation leaked")
+    # 12. aperture-fit: stated object dimension(s) vs stated
+    # opening dimension. Passability is a ratio judgement
+    # (Warren & Whang 1987: critical aperture/body-width
+    # ratio, rotation below it, no passage below the
+    # narrowest horizontal dimension); for a rigid object
+    # the maximal cross-section silhouette in the chosen
+    # orientation must clear the opening. Live defect
+    # 2026-12-27: 72 cm deep freezer vs 68 cm stair turn,
+    # upright-only, abstained without naming the geometric
+    # wall. This operator compares the task's own numbers,
+    # names the binding pair and deficit/clearance, and
+    # never relaxes a stated prohibition.
+    _dim_unit={"mm":0.1,"cm":1.0,"m":100.0,"metre":100.0,
+               "metres":100.0,"meter":100.0,"meters":100.0,
+               "inch":2.54,"inches":2.54,"ft":30.48,
+               "foot":30.48,"feet":30.48}
+    _ap_words={"door","doorway","gate","opening","turn",
+               "stair","stairs","stairwell","frame","passage",
+               "corridor","hatch","window","gap","entrance",
+               "arch","tunnel","lift","elevator","landing",
+               "hallway","aisle","slot","mouth"}
+    _dim_words={"wide","deep","tall","high","long","thick",
+                "width","depth","height","length","across",
+                "diameter"}
+    _obj_dims=[]; _ap_dims=[]
+    for _m in re.finditer(
+            r"(\d+(?:\.\d+)?)\s*(mm|cm|metres?|meters?|m|"
+            r"inches|inch|ft|feet|foot)\b\s*([a-z]+)?",low):
+        _val=float(_m.group(1))*_dim_unit[_m.group(2)]
+        if not (1<=_val<=2000):
+            continue
+        _after=_m.group(3) or ""
+        _win=low[max(0,_m.start()-64):_m.start()]
+        _clause=_win.rsplit(".",1)[-1].rsplit(";",1)[-1]
+        _near_ap=[w for w in sorted(
+                      _ap_words,
+                      key=lambda w: max(
+                          (m.start() for m in re.finditer(
+                              r"\b"+w+r"\b",_clause)),
+                          default=-1))
+                  if re.search(r"\b"+w+r"\b",_clause)]
+        _entry={"cm":round(_val,1),"after":_after,
+                "ap":_near_ap[-1] if _near_ap else ""}
+        if _near_ap and _after not in (
+                "deep","long","thick"):
+            _ap_dims.append(_entry)
+        elif _after in _dim_words or not _near_ap:
+            _obj_dims.append(_entry)
+    if _obj_dims and _ap_dims:
+        _ap=min(_ap_dims,key=lambda d:d["cm"])
+        _upright=bool(re.search(
+            r"\b(upright|vertical|standing)\b[^.]{0,40}"
+            r"\b(only|must|keep|stay)\b|\b(cannot|can't|"
+            r"must not|never)\b[^.]{0,30}\b(tip\w*|tilt\w*|lay|"
+            r"lie|turn on|rotate)\b",low))
+        # orientation set: upright-only keeps the stated
+        # horizontal faces; free rotation may present the
+        # smallest stated dimension to the opening
+        _faces=sorted(d["cm"] for d in _obj_dims)
+        _present=_faces[0]
+        _ratio=round(_ap["cm"]/_present,3) if _present else 0
+        _prohib=[]
+        for _pm in re.finditer(
+                r"\b(?:cannot|can't|must not|never|no|"
+                r"forbids?|forbidden|not allowed)\b[^.;]{0,90}",
+                low):
+            _p=_pm.group(0).strip(" ,")
+            if len(_p)>=88:
+                _p=_p.rsplit(" ",1)[0]
+            if len(_p)>8 and _p not in _prohib:
+                _prohib.append(_p)
+        _prohib=_prohib[:3]
+        _obj_noun=""
+        _on=re.search(r"\b(?:the|a|an|this|that)\s+"
+                      r"(?:\d+(?:\.\d+)?\s*(?:kg|kilograms?)\s+)?"
+                      r"(?:upright\s+|old\s+|new\s+|big\s+|"
+                      r"large\s+|heavy\s+|glass\s+|wooden\s+|"
+                      r"metal\s+|steel\s+|iron\s+)*"
+                      r"([a-z]{3,})\b",low)
+        if _on and _on.group(1) not in _ap_words:
+            _obj_noun=_on.group(1)
+        _ap_name=_ap["ap"] or "opening"
+        _walls_txt=("; the stated limits stay untouched: "
+                    +"; ".join(_prohib) if _prohib else "")
+        if _present>_ap["cm"]:
+            _deficit=round(_present-_ap["cm"],1)
+            _text=(f"The geometry itself is the wall: the "
+                   f"narrowest stated face of the "
+                   f"{_obj_noun or 'object'} is "
+                   f"{_fmt(_present)} cm"
+                   +(" and it must stay upright, so no "
+                     "smaller face can be presented"
+                     if _upright else "")
+                   +f", but the {_ap_name} gives only "
+                   f"{_fmt(_ap['cm'])} cm -- "
+                   f"{_fmt(_deficit)} cm short, ratio "
+                   f"{_ratio}. No pushing, angle or order of "
+                   f"moves changes a rigid cross-section "
+                   f"larger than the opening it must clear, "
+                   f"so this route cannot work as stated. "
+                   f"What would have to change is exact: a "
+                   f"route whose narrowest point is at least "
+                   f"{_fmt(_present)} cm, or the "
+                   f"{_obj_noun or 'object'} reduced below "
+                   f"{_fmt(_ap['cm'])} cm on its narrowest "
+                   f"face; measure any other route's "
+                   f"narrowest point first and compare it "
+                   f"against {_fmt(_present)} cm before "
+                   f"moving anything{_walls_txt}.")
+            _verdict="impossible-as-stated"
+        elif _faces[-1]>_ap["cm"]:
+            _clear=round(_ap["cm"]-_present,1)
+            _text=(f"Orientation decides it: the widest "
+                   f"stated face, {_fmt(_faces[-1])} cm, "
+                   f"cannot clear the {_ap_name} at "
+                   f"{_fmt(_ap['cm'])} cm, but the narrowest "
+                   f"face, {_fmt(_present)} cm, clears it "
+                   f"with {_fmt(_clear)} cm to spare (ratio "
+                   f"{_ratio}). Present that narrow face to "
+                   f"the {_ap_name} before entering and hold "
+                   f"the orientation through the tight "
+                   f"point; the unmeasured risk is the sweep "
+                   f"while turning, so check the diagonal "
+                   f"and the second dimension of the "
+                   f"{_ap_name} before committing the "
+                   f"{_obj_noun or 'object'}{_walls_txt}.")
+            _verdict="orientation-dependent"
+        else:
+            _clear=round(_ap["cm"]-_faces[-1],1)
+            _text=(f"It fits on the stated numbers: the "
+                   f"widest stated face of the "
+                   f"{_obj_noun or 'object'}, "
+                   f"{_fmt(_faces[-1])} cm, clears the "
+                   f"{_ap_name} at {_fmt(_ap['cm'])} cm with "
+                   f"{_fmt(_clear)} cm to spare. Keep the "
+                   f"widest face square to the {_ap_name} so "
+                   f"the clearance is not spent on an angle, "
+                   f"and re-measure the narrowest point of "
+                   f"the whole route, not just the "
+                   f"{_ap_name}, before moving"
+                   f"{_walls_txt}.")
+            _verdict="fits"
+        add("aperture-fit",_text,
+            {"object_dimension":1,"aperture_dimension":1,
+             "prohibitions":min(1,len(_prohib)/2),
+             "upright_only":1 if _upright else 0},
+            {"object_faces_cm":_faces,
+             "aperture_cm":_ap["cm"],"aperture":_ap_name,
+             "presented_cm":_present,"ratio":_ratio,
+             "deficit_cm":round(max(0.0,_present-_ap["cm"]),1),
+             "clearance_cm":round(_ap["cm"]-_present,1),
+             "verdict":_verdict},
+            f"measure the {_ap_name} narrowest point and "
+            f"the {_obj_noun or 'object'} narrowest face "
+            f"with a tape; if either differs from "
+            f"{_fmt(_ap['cm'])} cm / {_fmt(_present)} cm "
+            f"the verdict must be recomputed")
     # ranking: precondition completeness in the stated task
     for c in cands:
         score=1.0+sum(float(v) for v in c["features"].values())

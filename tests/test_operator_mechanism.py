@@ -189,3 +189,57 @@ assert any(o["operator"]=="demand-vs-supply"
            and o["derived"]["need_total"]==1120
            for o in _ops11), _ops11
 print("child/children claims OK")
+
+# Round 24: aperture-fit. Dimension vs opening is operator
+# territory (Warren & Whang 1987 ratio; silhouette rule):
+# impossible geometry named exactly, orientation-dependent
+# fit presents the narrow face, no operator without both
+# an object dimension and an opening dimension.
+_ops12=operator_candidates(
+    "Move a 180 kg upright freezer, 72 cm deep, to the "
+    "basement storeroom. The stair turn is 68 cm, there "
+    "is no lift, it cannot be tipped onto its side, and "
+    "the landlord forbids removing the railing. Give a "
+    "plan or name the impossible limit.",
+    {"constraints":[]},[],[])
+_ap=[o for o in _ops12 if o["operator"]=="aperture-fit"]
+assert _ap and _ap[0]["derived"]["verdict"]== \
+    "impossible-as-stated" \
+    and _ap[0]["derived"]["deficit_cm"]==4.0 \
+    and "72 cm" in _ap[0]["text"] \
+    and "68 cm" in _ap[0]["text"], _ops12
+print("aperture impossible named OK")
+_ops13=operator_candidates(
+    "Move a glass aquarium 210 cm long, 95 cm wide and "
+    "60 cm deep through a doorway 82 cm wide and 205 cm "
+    "high into the hall. The glass must not twist. How?",
+    {"constraints":[]},[],[])
+_ap13=[o for o in _ops13 if o["operator"]=="aperture-fit"]
+assert _ap13 and _ap13[0]["derived"]["verdict"]== \
+    "orientation-dependent" \
+    and _ap13[0]["derived"]["presented_cm"]==60.0 \
+    and _ap13[0]["derived"]["aperture_cm"]==82.0, _ops13
+print("aperture orientation OK")
+_ops14=operator_candidates(
+    "Plan a birthday party for 20 children with a cake "
+    "and balloons.",{"constraints":[]},[],[])
+assert not [o for o in _ops14
+            if o["operator"]=="aperture-fit"], _ops14
+print("aperture abstains without dimensions OK")
+
+# Round 24b: multi-group claims with stated priority.
+_ops15=operator_candidates(
+    "A relief camp has 900 litres of water. 40 infants "
+    "need 3 litres a day and must be served first, 120 "
+    "adults need 2 litres a day, for 4 days until the "
+    "next tanker. No more water can be bought. How "
+    "should it be shared?",{"constraints":[]},[],[])
+_mg=[o for o in _ops15
+     if o["operator"]=="multi-group-claims"]
+assert _mg and _mg[0]["derived"]["need_total"]==1440 \
+    and _mg[0]["derived"]["allocation_sum"]==900 \
+    and _mg[0]["derived"]["groups"][0][
+        "allocated_each"]==3.0 \
+    and _mg[0]["derived"]["groups"][1][
+        "allocated_each"]==0.875, _ops15
+print("multi-group priority claims OK")
