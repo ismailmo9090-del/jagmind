@@ -6942,8 +6942,10 @@ def operator_candidates(task, root, words, associations,
                 for g in _groups:
                     _alloc[g["who"]]=round(g["per"]*_rate,3)
             def _plur2(w):
-                _irr={"child":"children","person":"people",
-                      "man":"men","woman":"women"}
+                _irr={"child":"children","children":"children",
+                      "person":"people","people":"people",
+                      "man":"men","men":"men",
+                      "woman":"women","women":"women"}
                 if w in _irr: return _irr[w]
                 if w.endswith("s"): return w
                 return w[:-1]+"ies" if w.endswith("y") \
