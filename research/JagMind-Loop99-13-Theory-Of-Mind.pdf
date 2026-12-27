@@ -1,0 +1,43 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 2748 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL (# Loop 99, round 13 ? theory of mind / social understanding) Tj T* () Tj T* (Date: 2026-12-27. State in rotation: theory of mind) Tj T* (\(next: language / inner speech\). Files: `task_engine.py`) Tj T* (\(`_belief_files` wired into the task path\),) Tj T* (`tests/test_theory_of_mind.py`.) Tj T* () Tj T* (## Research \(this round, verified sources\)) Tj T* () Tj T* (- Apperly, I. A. & Butterfill, S. A. \(2009\), "Do humans) Tj T* (  have two systems to track beliefs and belief-like) Tj T* (  states?", *Psychological Review* 116:953-970. A fast,) Tj T* (  efficient system tracks belief-like "registrations":) Tj T* (  agent-object-property links \(e.g. location\) that stay) Tj T* (  valid until the agent encounters the object in a new) Tj T* (  state. Registrations have signature limits ? they do) Tj T* (  not cover Level-2 perspective \(how the object appears) Tj T* (  to the agent\), identity/aspectuality, or beliefs about) Tj T* (  mental states; a slower flexible system handles those.) Tj T* (  Engineering implication: the minimal honest unit is a) Tj T* (  per-agent registration with an update rule keyed to) Tj T* (  that agent's access, not a global world model read) Tj T* (  out as everyone's belief. JagMind had role seats) Tj T* (  \(beneficiary/payer/sceptic\) but no per-agent file at) Tj T* (  all, so a task whose point was another mind's outdated) Tj T* (  belief abstained identically whether the agent was) Tj T* (  absent or watching \(live probes 2026-12-27 12:50,) Tj T* (  13:05, 13:20 IST\).) Tj T* (- Birch, S. A. J. & Bloom, P. \(2007\), curse of) Tj T* (  knowledge in false-belief reasoning; Ryskin, R. A. &) Tj T* (  Brown-Schmidt, S. \(2014\), *PLoS ONE* 9\(3\):e92406 ?) Tj T* (  seven large experiments put the adult effect at less) Tj T* (  than half the original size, same direction. Debska &) Tj T* (  Komorowska \(2013\), *Psychology of Language and) Tj T* (  Communication* 17:269-284: controlling for priming,) Tj T* (  only knowledge of reality shifted judgements.) Tj T* (  Engineering implication: privileged facts must be) Tj T* (  quarantined structurally from another agent's belief) Tj T* (  file, not discounted after the fact ? and evaluation) Tj T* (  needs paired access variants \(absent vs present vs) Tj T* (  told\) scored as discrimination, because a single) Tj T* (  canonical probe can pass by outcome-knowledge) Tj T* (  contamination.) Tj T* (- Baker, C. L., Saxe, R. & Tenenbaum, J. B. \(2009\),) Tj T* (  "Action understanding as inverse planning",) Tj T* (  *Cognition* 113:329-352. Observers invert a rational) Tj T* (  planner: goals and beliefs are inferred jointly,) Tj T* (  because the same action is rational under one belief) Tj T* ET
+endstream
+endobj
+3 0 obj
+<< /Length 2340 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL (  and irrational under another. Engineering implication:) Tj T* (  predicted first action is computed under the agent's) Tj T* (  believed state plus their goal \(find the object\),) Tj T* (  never under the world state; belief and desire are) Tj T* (  one file, not separate modules.) Tj T* () Tj T* (## Gap closed) Tj T* () Tj T* (`perspective_state` seats wants/fears/objections from) Tj T* (task words but records nothing about who saw what.) Tj T* (Live, the absent-helper, told-then-moved, and) Tj T* (present-helper probes all returned the same honest) Tj T* (low_confidence shape with lexical coverage 1.0 ? zero) Tj T* (belief signal, zero discrimination between access) Tj T* (conditions.) Tj T* () Tj T* (## Mechanism implemented) Tj T* () Tj T* (`_belief_files\(task\)` in `task_engine.py` parses) Tj T* (task-stated events in order \(moves, placements,) Tj T* (testimony, stated locations\) and builds one file per) Tj T* (named/role agent: believed location, world location,) Tj T* (access \(saw / absent / told / unstated\), belief source,) Tj T* (false-belief flag, privileged fact, predicted first) Tj T* (search, completeness. Registrations persist across a) Tj T* (move the agent was absent for; witnessing or later) Tj T* (testimony updates them; testimony creates a belief) Tj T* (that an unseen move leaves stale. Unstated access) Tj T* (yields an incomplete file ? the loop asks the access) Tj T* (question instead of guessing. On a mental-state) Tj T* (question with a complete focal file, the task path) Tj T* (answers done from the believed state, names the) Tj T* (privileged fact only as what to tell the agent, and) Tj T* (publishes a compact additive `theory_of_mind` field.) Tj T* (Belief content is composed only from task clauses;) Tj T* (nothing is seeded.) Tj T* () Tj T* (## Honest limits) Tj T* () Tj T* (Location registrations only \(the signature-limit) Tj T* (system, deliberately\): no Level-2/aspectual beliefs,) Tj T* (no second-order nesting yet, no desire inference) Tj T* (beyond search-for-object, clause parsing is lexical) Tj T* (and will miss paraphrases ? those abstain rather than) Tj T* (confabulate. Strict grade unchanged ~60-63/100,) Tj T* (human-like thinking ~40%. Not 99; loop continues.) Tj T* (Next state: language / inner speech.) Tj T* () Tj T* ET
+endstream
+endobj
+4 0 obj
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 612 792] /Contents 2 0 R /Resources << /Font << /F1 1 0 R >> >> >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 612 792] /Contents 3 0 R /Resources << /Font << /F1 1 0 R >> >> >>
+endobj
+6 0 obj
+<< /Type /Pages /Kids [4 0 R 5 0 R] /Count 2 >>
+endobj
+7 0 obj
+<< /Type /Catalog /Pages 6 0 R >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000079 00000 n 
+0000002879 00000 n 
+0000005271 00000 n 
+0000005397 00000 n 
+0000005523 00000 n 
+0000005586 00000 n 
+trailer
+<< /Size 8 /Root 7 0 R >>
+startxref
+5635
+%%EOF

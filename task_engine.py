@@ -7148,6 +7148,171 @@ def _calibrated_confidence(calibration, status, hypothesis,
         conf = min(conf, 0.1)
     return round(min(0.97, max(0.0, conf)), 3)
 
+_PERSON_ROLES = {"helper","shopkeeper","owner","keeper","clerk",
+    "assistant","manager","worker","customer","friend","sister",
+    "brother","mother","father","teacher","student","child",
+    "girl","boy","woman","man","neighbour","neighbor","partner",
+    "colleague","guard","driver","cook","baker","farmer"}
+
+def _belief_files(task):
+    """Per-agent belief files from task-stated events (ToM).
+
+    Apperly & Butterfill registrations: an agent-object-location
+    link persists until that agent encounters/told of a change.
+    Privileged world facts are quarantined (curse of knowledge:
+    Birch & Bloom 2007; Ryskin & Brown-Schmidt 2014) -- a fact
+    the agent never accessed cannot enter their file, even as a
+    prior. Belief+desire jointly predict first action (Baker,
+    Saxe & Tenenbaum 2009 inverse planning): search where the
+    believed state says the wanted object is, never where the
+    world state says. Content comes only from task clauses;
+    unstated access yields an incomplete file, not a guess.
+    """
+    import re as _re
+    text = " " + (task or "").strip() + " "
+    low = text.lower()
+    # agents: capitalised names + person-role phrases
+    names = []
+    for m in _re.finditer(r"\b([A-Z][a-z]{2,})\b", text):
+        w = m.group(1)
+        if w.lower() not in ("where","what","when","while","then",
+                "the","after","before","later","now") and w not in names:
+            names.append(w)
+    roles = []
+    for m in _re.finditer(r"\bthe ([a-z]+)\b", low):
+        if m.group(1) in _PERSON_ROLES and m.group(1) not in roles:
+            roles.append(m.group(1))
+    agents = names + [r for r in roles if r not in names]
+    if not agents:
+        return None
+    def _loc(raw):
+        raw = _re.split(r"\b(?:while|when|before|after|unseen|"
+                        r"without|and then|then|so that|because)\b",
+                        raw.strip(" .,;?"))[0].strip(" .,;?")
+        raw = _re.sub(r"^(?:the|a|an)\s+", "", raw)
+        return raw[:48] if 1 < len(raw) <= 48 else ""
+    # ordered location events: (pos, object, from_loc, to_loc, kind, actor, told_agent)
+    events = []
+    for m in _re.finditer(
+            r"\b(?:moved|moves|shifted|shifts|transferred|took|takes|carried|carries|put|puts|"
+            r"placed|hid|stored|kept)\s+(?:the\s+|a\s+|an\s+)?"
+            r"([a-z][a-z ]{1,30}?)\s+from\s+(?:the\s+)?"
+            r"([a-z][a-z ]{1,30}?)\s+to\s+(?:the\s+)?"
+            r"([a-z][a-z ]{1,40}?)(?=[.,;?]|\s+(?:while|when|"
+            r"before|after|unseen)\b|$)", low):
+        events.append((m.start(), m.group(1).strip(),
+                       _loc(m.group(2)), _loc(m.group(3)),
+                       "move", None, None))
+    for m in _re.finditer(
+            r"\b(?:put|puts|placed|places|hid|hides|stored|stores|kept|keeps|left|leaves)\s+"
+            r"(?:the\s+|a\s+|an\s+)?([a-z][a-z ]{1,30}?)\s+"
+            r"(?:in|on|inside|under|behind)\s+(?:the\s+)?"
+            r"([a-z][a-z ]{1,40}?)(?=[.,;?]|\s+(?:while|when|"
+            r"before|after|unseen)\b|$)", low):
+        if not any(abs(m.start()-e[0]) < 3 for e in events):
+            events.append((m.start(), m.group(1).strip(), "",
+                           _loc(m.group(2)), "place", None, None))
+    for m in _re.finditer(
+            r"\btold\s+([A-Za-z]+|the\s+[a-z]+)\b[^.;?]*?"
+            r"\b(?:in|on|inside)\s+(?:the\s+)?"
+            r"([a-z][a-z ]{1,40}?)(?=[.,;?]|\s+(?:while|when|"
+            r"before|after|then)\b|$)", text):
+        who = m.group(1).lower().replace("the ", "").strip()
+        events.append((m.start(), "", "", _loc(m.group(2)),
+                       "told", None, who))
+    for m in _re.finditer(
+            r"\b(?:is|are|was|were)\s+(?:in|on|inside)\s+"
+            r"(?:the\s+)?([a-z][a-z ]{1,40}?)"
+            r"(?=[.,;?]|\s+(?:while|when|before|after)\b|$)",
+            low):
+        if not any(abs(m.start()-e[0]) < 25 for e in events):
+            events.append((m.start(), "", "", _loc(m.group(1)),
+                           "state", None, None))
+    events = [e for e in sorted(events) if e[3]]
+    if not events:
+        return None
+    obj = next((e[1] for e in events if e[1]), "")
+    world = events[-1][3]
+    # access evidence per agent, relative to the last move/place
+    last_change = max((e[0] for e in events
+                       if e[4] in ("move", "place")), default=-1)
+    files = []
+    for agent in agents[:4]:
+        a = agent.lower()
+        believed, access, source = "", "unstated", ""
+        for pos, o, frm, to, kind, _actor, told in events:
+            if kind == "told" and told == a:
+                believed, access, source = to, "told", "testimony"
+            elif kind in ("move", "place"):
+                if frm and not believed:
+                    believed, source = frm, "prior-registration"
+                # witnessed? access words naming this agent near/after
+                window = low[max(0, pos-90):pos+220]
+                if _re.search(r"\b" + a + r"\b[^.;?]{0,40}\b"
+                              r"(?:watched|watching|saw|sees|present|"
+                              r"stood|nods|nodded|looked on)\b",
+                              window) or _re.search(
+                        r"\b(?:watched|saw)\b[^.;?]{0,30}\b" + a
+                        + r"\b", window):
+                    believed, access, source = to, "saw", "witnessed"
+                elif _re.search(r"\b(?:unseen by|without)\s+"
+                                r"(?:the\s+)?" + a + r"\b", window) \
+                        or _re.search(
+                        r"\b" + a + r"\b[^.;?]{0,40}\b"
+                        r"(?:was out|was away|was absent|had left|"
+                        r"did not see|didn't see|never saw|"
+                        r"was not there|wasn't there)\b", window) \
+                        or _re.search(
+                        r"\bwhile\s+(?:the\s+)?" + a +
+                        r"\b[^.;?]{0,30}\b(?:out|away|absent|gone)\b",
+                        window):
+                    access = "absent"
+                    if frm:
+                        believed, source = frm, "prior-registration"
+            elif kind == "state" and not believed:
+                believed, source = to, "stated"
+        # told after the change updates even an absent agent
+        for pos, o, frm, to, kind, _actor, told in events:
+            if kind == "told" and told == a and pos > last_change:
+                believed, access, source = to, "told", "testimony"
+        if not believed and access == "saw":
+            believed = world
+        privileged = world if (believed and believed != world) else ""
+        files.append({
+            "agent": agent, "object": obj,
+            "believed_location": believed,
+            "world_location": world, "access": access,
+            "belief_source": source,
+            "false_belief": bool(privileged),
+            "privileged_fact": (f"{obj or 'it'} is in {world}"
+                                if privileged else ""),
+            "predicted_first_search": believed,
+            "complete": bool(believed and world
+                             and access != "unstated"),
+        })
+    question = bool(_re.search(
+        r"\b(?:where|what)\b[^?]{0,80}\b(?:look|search|find|"
+        r"tell|believe|believes|think|thinks|know|knows)\b|"
+        r"\bwhat (?:should|do|does)\b[^?]{0,60}\btell\b", low))
+    # focal agent: named in the question clause, else first
+    focal = files[0]
+    qpos = low.rfind("?")
+    qclause = low[max(0, qpos-160):qpos+1] if qpos >= 0 else ""
+    _vm = _re.search(r"\b(?:look|search)\b", qclause)
+    if _vm:
+        _before = [f for f in files
+                   if f["agent"].lower() in qclause[:_vm.start()]]
+        if _before:
+            focal = max(_before, key=lambda f: qclause.rfind(
+                f["agent"].lower(), 0, _vm.start()))
+    else:
+        for f in files:
+            if f["agent"].lower() in qclause:
+                focal = f
+    return {"files": files, "focal": focal,
+            "mental_state_question": question,
+            "object": obj, "world_location": world}
+
 def _metacognitive_monitor(*, status, named, hypothesis,
                            evidence, relevant, irrelevant,
                            grounded_ev, book, sceptic,
@@ -10146,6 +10311,53 @@ def think_task_fast(mind, agent, task, gateway=None):
             _final_confidence=min(_final_confidence,0.45)
     except Exception:
         _meta=None
+    # Theory of mind: belief files from task-stated events.
+    # A complete file (agent, access, believed vs world state)
+    # is grounded in the task itself, so a mental-state
+    # question is answered from the focal agent's believed
+    # state -- privileged world facts stay quarantined out of
+    # their predicted search and surface only as the fact to
+    # tell them. Incomplete access never guesses: it asks.
+    _tom=None
+    try:
+        _tom=_belief_files(task)
+    except Exception:
+        _tom=None
+    if _tom and _tom["mental_state_question"]:
+        _f=_tom["focal"]
+        if _f["complete"]:
+            _who=("the "+_f["agent"] if _f["agent"].islower()
+                  else _f["agent"])
+            _obj=_f["object"] or "it"
+            if _f["false_belief"]:
+                _idea=(f"{_who} will look in the "
+                       f"{_f['believed_location']} first: "
+                       f"{_f['access']} access left that "
+                       f"registration standing, while the "
+                       f"{_obj} is actually in the "
+                       f"{_f['world_location']} -- tell "
+                       f"{_who} that before the search starts.")
+            else:
+                _idea=(f"{_who} will look in the "
+                       f"{_f['believed_location']} first: "
+                       f"{_f['access']} access updated the "
+                       f"registration to where the {_obj} "
+                       f"actually is.")
+            status="done"; low_reason=None
+            _new_idea=_idea; candidates=[_idea]
+            candidate_ranking=[{"kind":"belief-file",
+                "score":0.74,"task_words":[],
+                "grounded_neighbours":[]}]
+            _hypothesis=False
+            _final_confidence=max(_final_confidence,0.74)
+            curiosity_question=""
+        elif status!="done":
+            curiosity_question=(
+                f"Did {_f['agent']} see the "
+                f"{_f['object'] or 'object'} move, or was "
+                f"{_f['agent']} told where it went? Without "
+                "that access fact I cannot separate what "
+                f"{_f['agent']} believes from where it is.")
     if provenance_id:
         try:
             store.update_provenance_confidence(
@@ -10186,6 +10398,18 @@ def think_task_fast(mind, agent, task, gateway=None):
             "control":_meta["control"]}.items()
             if v not in (None,0,0.0,[])}
             if _meta else None),
+        **({"theory_of_mind":{
+             "agent":_tom["focal"]["agent"],
+             "object":_tom["focal"]["object"],
+             "believed":_tom["focal"]["believed_location"],
+             "world":_tom["focal"]["world_location"],
+             "access":_tom["focal"]["access"],
+             "false_belief":_tom["focal"]["false_belief"],
+             "search_first":
+                 _tom["focal"]["predicted_first_search"],
+             "tell_them":_tom["focal"]["privileged_fact"],
+             "complete":_tom["focal"]["complete"]}}
+           if _tom else {}),
         "low_confidence_reason":low_reason,
         "curiosity_question":curiosity_question,
         "language":lang,
@@ -10235,11 +10459,11 @@ def think_task_fast(mind, agent, task, gateway=None):
             "problem_root":root,
             "evidence":{**evidence,"cases":[{**c,"text":whole_clause(c.get("text") or "",170)} for c in evidence["cases"][:3]],"book_facts":evidence["book_facts"][:4],"analogies":evidence["analogies"][:2]},
             "activated_memories":memories,
-            "associations":[{k:v for k,v in a.items() if k not in ("why_kind","anchor")} | {"why":_clip_words(a.get("why",""),40)} for a in associations],
+            "associations":[{k:v for k,v in a.items() if k not in ("why_kind","anchor")} | {"why":_clip_words(a.get("why",""),34)} for a in associations],
             "counterfactuals":counterfactuals,
             "slate_quality":slate_quality,
             "idea_skeletons":public_skeletons,
-            "feelings_deep":{**feelings_deep,"mind_wants":_clip_words(feelings_deep.get("mind_wants",""),90),"mind_fears":_clip_words(feelings_deep.get("mind_fears",""),100),"tone_for_agent":_clip_words(feelings_deep.get("tone_for_agent",""),100)},
+            "feelings_deep":{**feelings_deep,"mind_wants":_clip_words(feelings_deep.get("mind_wants",""),80),"mind_fears":_clip_words(feelings_deep.get("mind_fears",""),88),"tone_for_agent":_clip_words(feelings_deep.get("tone_for_agent",""),88)},
             "perspectives":_persp["perspectives"],
             "counter_evidence":_persp["counter_evidence"],
             "bias_flags":_persp["bias_flags"],

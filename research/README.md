@@ -151,6 +151,13 @@ folder with a PDF does not count as done.
   bias read back from scored feedback, post-error caution.
   PDF: `JagMind-Loop99-12-Metacognition.pdf`.
 
+- [loop99-13-theory-of-mind.md](loop99-13-theory-of-mind.md) — loop 99
+  round 13, theory of mind: per-agent belief files
+  (registrations persist until access updates them),
+  privileged-fact quarantine, belief+access predicted
+  first search, paired access-variant discrimination.
+  PDF: `JagMind-Loop99-13-Theory-Of-Mind.pdf`.
+
 ## Honesty rules for this research
 
 - Citations are real and were verified by opening/searching the source.
