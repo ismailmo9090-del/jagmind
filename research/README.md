@@ -301,3 +301,10 @@ folder with a PDF does not count as done.
   completeness/confidence, assertion-only and same-rank-conflict
   abstentions).
   PDF: `JagMind-Loop99-32-Proposition-Ledger-Source-Ranking.pdf`.
+- [loop99-33-aggregate-decomposition.md](loop99-33-aggregate-decomposition.md)
+  — loop 99 round 33, aggregate decomposition ledger (HTN/unpacking:
+  sub-demand rows with status, shared people/money sums and unit
+  bounds, labelled dependencies, conditional triggers, multi-asked
+  container-chain composition, 100%-coverage done rule, Tier-0 route,
+  bare-numeral gate reason fixed).
+  PDF: `JagMind-Loop99-33-Aggregate-Decomposition.pdf`.

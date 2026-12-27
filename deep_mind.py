@@ -6261,6 +6261,547 @@ def asked_quantity(task):
                 "direction":"exact"}
     return None
 
+# --- aggregate decomposition: sub-demand ledger.
+# Research basis (research/loop99-33): HTN planning decomposes
+# a compound task into partially ordered subtasks with
+# preconditions (Nau et al. 2003, SHOP2, JAIR 20:379-404);
+# unpacking a multifaceted task into enumerated subcomponents
+# de-biases estimates, more so as complexity grows (Kruger &
+# Evans 2004, JESP 40:586-598); a work breakdown's children
+# must sum to the parent's scope (100% rule) -- here every
+# stated sub-demand and numeral lands in exactly one ledger
+# row, shared resources are summed across rows, and done
+# requires full coverage. The user supplied the decomposition
+# in the list; discarding it and abstaining wholesale after
+# seconds of association was the defect. Wording is rendered
+# from the ledger actually computed (sums, bounds, missing
+# inputs), never a fixed frame.
+_PEOPLE_ROLES={"nurse","helper","volunteer","worker","teacher",
+    "doctor","driver","cook","seller","student","person",
+    "people","staff","mentor","guard","operator","assistant",
+    "trainee","member","organiser","organizer","attendant"}
+_MONEY_WORDS=("rupees","rupee","rs","dollars","dollar",
+              "pounds","pound","euros","euro")
+
+def asked_quantities(task):
+    """Every asked unknown, in text order (the singular
+    asked_quantity registers only the first; a multi-part
+    question must hold all of them or coverage lies)."""
+    low=str(task or "").lower().replace(",","")
+    out=[]
+    for m in re.finditer(
+            r"\bhow (many|much|long)\s+"
+            r"(?:more\s+)?(?:good\s+|finished\s+|new\s+|"
+            r"extra\s+)?([a-z][a-z-]{2,})?\b", low):
+        kind={"many":"count_needed","much":"amount",
+              "long":"duration"}[m.group(1)]
+        noun=_sing_word(m.group(2)) if m.group(2) else ""
+        if kind=="duration":
+            noun="time"
+        if noun and noun not in _ASKED_ABSTRACT:
+            rec={"kind":kind,"noun":noun,
+                 "direction":"exact","at":m.start()}
+            if rec not in out:
+                out.append(rec)
+    return out
+
+def _money_in(text):
+    m=re.search(r"(\d+(?:\.\d+)?)\s*("
+                +"|".join(_MONEY_WORDS)+r")\b", text)
+    if not m:
+        return None
+    return {"value":float(m.group(1)),
+            "unit":_sing_word(m.group(2))}
+
+def _decomp_chain(task):
+    """Multi-asked container chain: A items packed k to a
+    container, r containers reserved, the rest split equally
+    among v groups. Operators compose across held parts;
+    every asked quantity must be derived or named missing.
+    Generic nouns come from the text; nothing is seeded."""
+    low=str(task or "").lower().replace(",","")
+    asked=asked_quantities(task)
+    if len(asked)<2:
+        return None
+    m=re.search(r"(\d+(?:\.\d+)?)\s+([a-z]+)\b[^.]{0,60}?"
+                r"\b(?:packed|put|divided|split|loaded)\s+"
+                r"into\s+([a-z]+)\s+of\s+(\d+(?:\.\d+)?)\s+"
+                r"\2\s+each\b", low)
+    if not m:
+        return None
+    total_items=float(m.group(1)); item=_sing_word(m.group(2))
+    container=_sing_word(m.group(3)); per=float(m.group(4))
+    if per<=0 or total_items<=0:
+        return None
+    steps=[]; derived={}
+    if total_items % per:
+        full=int(total_items//per); left=total_items-full*per
+        steps.append({"id":1,"span_text":m.group(0),
+            "verb":"pack","object":container,
+            "quantities":[{"value":total_items,"noun":item},
+                          {"value":per,"noun":item}],
+            "status":"conflict","depends_on":[],
+            "solution":(f"{_fmt(total_items)} {item}s at "
+                f"{_fmt(per)} to a {container} fill "
+                f"{full} {container}s and leave "
+                f"{_fmt(left)} {item}s unpacked"),
+            "missing":(f"what happens to the remaining "
+                f"{_fmt(left)} {item}s")})
+        cov={"solved":0,"conditional":0,"missing":0,
+             "conflict":1,"total":1}
+        return {"status":"low_confidence","confidence":0.35,
+            "text":"","reason":steps[0]["solution"]
+                +"; I would rather name that remainder "
+                "than split a part-filled "+container,
+            "curiosity":("Should the remaining "
+                f"{_fmt(left)} {item}s travel in a "
+                f"part-filled {container}, or stay behind?"),
+            "decomposition":{"sub_demands":steps,
+                "shared_resources":[],"dependencies":[],
+                "coverage":cov,"unassigned_quantities":[],
+                "asked_quantities":asked}}
+    n_cont=total_items/per
+    derived[container]=n_cont
+    steps.append({"id":1,"span_text":m.group(0),
+        "verb":"pack","object":container,
+        "quantities":[{"value":total_items,"noun":item},
+                      {"value":per,"noun":item}],
+        "status":"solved","depends_on":[],
+        "solution":(f"{_fmt(total_items)} {item}s at "
+            f"{_fmt(per)} to a {container} make "
+            f"{_fmt(n_cont)} {container}s in total"),
+        "missing":""})
+    reserved=0.0
+    mr=re.search(r"(\d+(?:\.\d+)?)\s+(?:full\s+)?"
+                 +re.escape(m.group(3))+r"\b[^.]{0,40}?"
+                 r"\b(?:reserved|kept|set aside|held)\b", low)
+    if mr:
+        reserved=float(mr.group(1))
+        steps.append({"id":len(steps)+1,
+            "span_text":mr.group(0),"verb":"reserve",
+            "object":container,
+            "quantities":[{"value":reserved,
+                           "noun":container}],
+            "status":"solved",
+            "depends_on":[1],
+            "solution":(f"reserving {_fmt(reserved)} "
+                f"leaves {_fmt(n_cont-reserved)} "
+                f"{container}s to split"),
+            "missing":""})
+    remaining=n_cont-reserved
+    ms=re.search(r"\b(?:split|shared|divided)\s+equally\s+"
+                 r"among\s+(\d+(?:\.\d+)?)\s+([a-z]+)"
+                 r"(?:\s+([a-z]+s)\b)?", low)
+    group=""
+    if ms:
+        groups=float(ms.group(1))
+        group=_sing_word(ms.group(3) or ms.group(2))
+        if groups<=0:
+            return None
+        per_group=remaining/groups
+        if remaining % groups:
+            steps.append({"id":len(steps)+1,
+                "span_text":ms.group(0),"verb":"split",
+                "object":group,
+                "quantities":[{"value":groups,
+                               "noun":group}],
+                "status":"conflict",
+                "depends_on":[len(steps)],
+                "solution":(f"{_fmt(remaining)} "
+                    f"{container}s do not split equally "
+                    f"among {_fmt(groups)} {group}s"),
+                "missing":(f"which {group} takes the "
+                    "extra "+container)})
+            cov={"solved":len(steps)-1,"conditional":0,
+                 "missing":0,"conflict":1,
+                 "total":len(steps)}
+            return {"status":"low_confidence",
+                "confidence":0.35,"text":"",
+                "reason":"; ".join(s["solution"]
+                                    for s in steps),
+                "curiosity":(f"Which {group} should take "
+                    f"the extra {container}, or should one "
+                    "stay back?"),
+                "decomposition":{"sub_demands":steps,
+                    "shared_resources":[],"dependencies":[],
+                    "coverage":cov,
+                    "unassigned_quantities":[],
+                    "asked_quantities":asked}}
+        derived[container+"_per_"+group]=per_group
+        derived[item+"_per_"+group]=per_group*per
+        steps.append({"id":len(steps)+1,
+            "span_text":ms.group(0),"verb":"split",
+            "object":group,
+            "quantities":[{"value":groups,"noun":group}],
+            "status":"solved","depends_on":[len(steps)],
+            "solution":(f"each {group} carries "
+                f"{_fmt(per_group)} {container}s, which is "
+                f"{_fmt(per_group*per)} {item}s"),
+            "missing":""})
+    # coverage: every asked noun must be derived
+    answered=[]
+    for a in asked:
+        noun=a["noun"]
+        if noun==container and container in derived:
+            answered.append(a)
+        elif group and noun in (container, item):
+            answered.append(a)
+    unanswered=[a for a in asked if a not in answered]
+    cov={"solved":len(steps),"conditional":0,
+         "missing":len(unanswered),"conflict":0,
+         "total":len(steps)}
+    text="; ".join(s["solution"] for s in steps)+"."
+    if unanswered:
+        names=", ".join(a["noun"] for a in unanswered)
+        return {"status":"low_confidence","confidence":0.35,
+            "text":"",
+            "reason":text.rstrip(".")
+                +f"; the asked {names} is not derived "
+                "from the stated packing, reserve and split",
+            "curiosity":(f"What stated relation fixes the "
+                f"{names} you asked for?"),
+            "decomposition":{"sub_demands":steps,
+                "shared_resources":[],"dependencies":[],
+                "coverage":cov,"unassigned_quantities":[],
+                "asked_quantities":asked,
+                "derived":derived}}
+    return {"status":"done","confidence":0.68,"text":text,
+        "reason":None,"curiosity":"",
+        "decomposition":{"sub_demands":steps,
+            "shared_resources":[],"dependencies":[],
+            "coverage":cov,"unassigned_quantities":[],
+            "asked_quantities":asked,"derived":derived}}
+
+def decompose_task(task):
+    """Aggregate demand -> sub-demand ledger, or None when
+    the task states no list decomposition (existing paths
+    unchanged). Done only at full coverage; otherwise a
+    partial plan with the uncovered remainder named."""
+    chain=_decomp_chain(task)
+    if chain:
+        return chain
+    t=str(task or "").strip()
+    if ":" not in t:
+        return None
+    head, rest=t.split(":",1)
+    if len(head.split())>12:
+        return None
+    # list lives in the first sentence after the colon
+    rest=rest.strip()
+    first=re.split(r"\.\s+", rest)[0].rstrip(".")
+    raw=[p.strip(" .") for p in re.split(r";|,", first)]
+    parts=[]
+    for p in raw:
+        p=re.sub(r"^and\s+","",p).strip()
+        if len(p.split())>=2:
+            parts.append(p)
+    if len(parts)<3:
+        return None
+    qty_parts=sum(1 for p in parts
+                  if re.search(r"\d", p))
+    if qty_parts<2:
+        return None
+    head_q=_quantities(head)
+    head_qty=None
+    if head_q:
+        hq=head_q[0]
+        noun=_sing_word(hq.get("noun") or hq.get("unit")
+                        or "")
+        if noun:
+            head_qty={"value":hq["value"],"noun":noun}
+    budget=None
+    mb=re.search(r"\bbudget\s+(?:of\s+)?(\d+(?:\.\d+)?)\s*("
+                 +"|".join(_MONEY_WORDS)+r")\b",
+                 t.lower())
+    if mb:
+        budget={"value":float(mb.group(1)),
+                "unit":_sing_word(mb.group(2))}
+    rows=[]; people={}; known_costs=[]; bounds=[]
+    unassigned=[]
+    for i,part in enumerate(parts):
+        low=part.lower()
+        qs=_quantities(part)
+        verb=(re.findall(r"[a-z]+",low) or [""])[0]
+        row={"id":i+1,"span_text":part,"verb":verb,
+             "object":"","quantities":[
+                 {"value":q["value"],
+                  "noun":_sing_word(q.get("noun")
+                                     or q.get("unit")
+                                     or "")}
+                 for q in qs],
+             "status":"missing_info","depends_on":[],
+             "solution":"","missing":""}
+        nums=[float(x) for x in
+              re.findall(r"\d+(?:\.\d+)?", part)]
+        held=[q["value"] for q in qs]
+        for n in nums:
+            if n in held:
+                held.remove(n)
+            elif n!=1:
+                unassigned.append({"value":n,"part":i+1})
+        # people by role, summed across parts
+        for q in row["quantities"]:
+            if q["noun"] in _PEOPLE_ROLES:
+                people[q["noun"]]=people.get(q["noun"],0) \
+                    +q["value"]
+        cond=re.search(r"\bif\s+(.+)$", low)
+        if cond or "backup" in low or "in case" in low:
+            row["status"]="conditional"
+            row["condition"]=(cond.group(1).strip()
+                              if cond else "backup needed")
+            row["solution"]=(f"{part} -- held as the "
+                f"conditional part, triggered only if "
+                f"{row['condition']}")
+            rows.append(row); continue
+        # rate part: N workers at R noun per hour each
+        mr=re.search(r"(\d+(?:\.\d+)?)\s+([a-z]+)\b[^,]{0,40}?"
+                     r"(\d+(?:\.\d+)?)\s+([a-z]+)\s+"
+                     r"(?:per|an|a|every)\s+"
+                     r"(hour|day|minute)\b(\s+each)?", low)
+        if mr and head_qty and _sing_word(mr.group(4)) \
+                ==head_qty["noun"]:
+            workers=float(mr.group(1)); rate=float(mr.group(3))
+            each=bool(mr.group(6))
+            total_rate=workers*rate if each else rate
+            if total_rate>0:
+                dur=head_qty["value"]/total_rate
+                row["status"]="solved"
+                row["object"]=head_qty["noun"]
+                row["derived"]={"duration_"+mr.group(5):dur}
+                row["solution"]=(f"{_fmt(workers)} "
+                    f"{mr.group(2)} at {_fmt(rate)} "
+                    f"{mr.group(4)} "
+                    f"{'an' if mr.group(5)=='hour' else 'a'} "
+                    f"{mr.group(5)}"
+                    +(" each" if each else "")
+                    +f" finish the {_fmt(head_qty['value'])} "
+                    f"{head_qty['noun']}s in {_fmt(dur)} "
+                    f"{mr.group(5)}s")
+                rows.append(row); continue
+        # per-unit cost part
+        mc=re.search(r"([a-z]+)\s+costs?\s+"
+                     r"(\d+(?:\.\d+)?)\s*("
+                     +"|".join(_MONEY_WORDS)+r")\s+"
+                     r"(?:a|per|each)\s+([a-z]+)", low)
+        if mc and head_qty and _sing_word(mc.group(4)) \
+                ==head_qty["noun"]:
+            unit_cost=float(mc.group(2))
+            total=unit_cost*head_qty["value"]
+            known_costs.append({"item":mc.group(1),
+                "value":total,"unit":_sing_word(mc.group(3))})
+            row["status"]="solved"; row["object"]=mc.group(1)
+            row["derived"]={"cost":total}
+            row["solution"]=(f"{mc.group(1)} at "
+                f"{_fmt(unit_cost)} {mc.group(3)} a "
+                f"{mc.group(4)} come to {_fmt(total)} "
+                f"{mc.group(3)} for the "
+                f"{_fmt(head_qty['value'])} "
+                f"{head_qty['noun']}s")
+            rows.append(row); continue
+        # budget part itself
+        if re.search(r"\bbudget\b", low) and _money_in(low):
+            row["status"]="solved"; row["object"]="budget"
+            row["solution"]=""  # rendered with shared money
+            rows.append(row); continue
+        # buy N noun within B money: bound, price missing
+        mbuy=re.search(r"\b(?:buy|purchase|order)\b[^,]{0,30}?"
+                       r"(\d+(?:\.\d+)?)\s+([a-z]+)\b[^,]{0,30}?"
+                       r"\bwithin\s+(\d+(?:\.\d+)?)\s*("
+                       +"|".join(_MONEY_WORDS)+r")\b", low)
+        if mbuy:
+            count=float(mbuy.group(1)); noun=mbuy.group(2)
+            cap=float(mbuy.group(3))
+            bound=cap/count if count else 0
+            bounds.append({"item":_sing_word(noun),
+                "bound":bound,"unit":_sing_word(mbuy.group(4)),
+                "cap":cap,"count":count})
+            row["object"]=_sing_word(noun)
+            row["derived"]={"unit_bound":bound}
+            row["missing"]=(f"the actual unit price of the "
+                f"{noun} (the stated cap allows at most "
+                f"{_fmt(bound)} {mbuy.group(4)} a "
+                f"{_sing_word(noun)} if nothing else "
+                "spends from it)")
+            row["solution"]=(f"{_fmt(count)} {noun} inside "
+                f"{_fmt(cap)} {mbuy.group(4)} bounds each "
+                f"{_sing_word(noun)} at {_fmt(bound)} "
+                f"{mbuy.group(4)} at most, and that bound "
+                "is not a price")
+            rows.append(row); continue
+        # venue / booking part
+        if verb in ("book","reserve","hire","rent") or \
+                re.search(r"\b(hall|venue|room|ground|tent|"
+                          r"space)\b", low) and verb in (
+                    "arrange","secure","find","get"):
+            mv=re.search(r"\b(hall|venue|room|ground|tent|"
+                         r"space)\b", low)
+            row["object"]=mv.group(1) if mv else ""
+            row["missing"]=(f"which {row['object'] or 'place'}"
+                ", its cost and whether it is free on the "
+                "day")
+            row["solution"]=(f"{part} -- nothing stated "
+                "fixes the place, its cost or its "
+                "availability yet")
+            rows.append(row); continue
+        # publicity part
+        if verb in ("announce","publicise","publicize",
+                    "advertise","invite","promote"):
+            row["missing"]=("the confirmed place and time "
+                "the announcement must name")
+            row["solution"]=(f"{part} -- the announcement "
+                "cannot name a place or time that is not "
+                "confirmed yet")
+            rows.append(row); continue
+        # people-arranging part
+        role_qs=[q for q in row["quantities"]
+                 if q["noun"] in _PEOPLE_ROLES]
+        if role_qs and verb in ("arrange","recruit","bring",
+                                "assign","gather","need"):
+            row["object"]=role_qs[0]["noun"]
+            row["missing"]=("confirmation that the named "
+                "people are actually available")
+            row["solution"]=(f"{part} -- the headcount is "
+                "stated, availability is not")
+            rows.append(row); continue
+        # generic stated part: try existing operators on the
+        # clause alone (recursion depth 1)
+        solved=False
+        try:
+            root=problem_root(part, [], [])
+            for op in operator_candidates(part, root, [], []):
+                if any(isinstance(v,(int,float)) for v in
+                       (op.get("derived") or {}).values()) \
+                        and op.get("check"):
+                    row["status"]="solved"
+                    row["solution"]=op["text"].rstrip(".")
+                    row["derived"]=op.get("derived") or {}
+                    solved=True
+                    break
+        except Exception:
+            solved=False
+        if not solved:
+            row["missing"]=("the concrete input that settles "
+                f"'{part}' (price, person, place or time, "
+                "whichever binds it)")
+            row["solution"]=(f"{part} -- stated as a part, "
+                "but no stated quantity or input settles it")
+        rows.append(row)
+    # dependencies: precondition edges, labelled
+    deps=[]
+    venue_ids=[r["id"] for r in rows if r["object"] in (
+        "hall","venue","room","ground","tent","space")]
+    for r in rows:
+        if r["verb"] in ("announce","publicise","publicize",
+                         "advertise","invite","promote"):
+            for vid in venue_ids:
+                if vid!=r["id"]:
+                    r["depends_on"].append(vid)
+                    deps.append({"from":vid,"to":r["id"],
+                                 "kind":"precondition"})
+        if re.search(r"\b(after|once|then)\b",
+                     r["span_text"].lower()) and r["id"]>1:
+            deps.append({"from":r["id"]-1,"to":r["id"],
+                         "kind":"stated"})
+            if r["id"]-1 not in r["depends_on"]:
+                r["depends_on"].append(r["id"]-1)
+    # shared resources
+    shared=[]
+    if people:
+        shared.append({"kind":"people",
+            "total":sum(people.values()),"roles":people})
+    money_conflict=None; money_note=""
+    if budget and known_costs:
+        spent=sum(c["value"] for c in known_costs)
+        unit=budget["unit"]+"s"
+        if spent>budget["value"]:
+            money_conflict=spent-budget["value"]
+            money_note=(f"the stated costs add to "
+                f"{_fmt(spent)} {unit}, which is "
+                f"{_fmt(money_conflict)} {unit} over the "
+                f"{_fmt(budget['value'])} {unit} budget")
+        else:
+            money_note=(f"the stated costs add to "
+                f"{_fmt(spent)} {unit} inside the "
+                f"{_fmt(budget['value'])} {unit} budget, "
+                f"leaving {_fmt(budget['value']-spent)} "
+                f"{unit}")
+        shared.append({"kind":"money","budget":budget,
+            "known_costs":known_costs,"spent":spent,
+            "remainder":budget["value"]-spent})
+    elif budget:
+        shared.append({"kind":"money","budget":budget,
+            "known_costs":[],"spent":0,
+            "remainder":budget["value"]})
+    for b in bounds:
+        shared.append({"kind":"unit_bound",**b})
+    # budget row solution rendered from shared money
+    for r in rows:
+        if r["object"]=="budget" and not r["solution"]:
+            r["solution"]=money_note or (
+                f"the budget is {_fmt(budget['value'])} "
+                f"{budget['unit']}s and no part states a "
+                "cost against it yet" if budget else
+                "the budget part states no amount")
+            if money_conflict is not None:
+                r["status"]="conflict"
+                r["missing"]=("which part gives up "
+                    f"{_fmt(money_conflict)} "
+                    f"{budget['unit']}s, since the budget "
+                    "itself does not move")
+    cov={"solved":sum(1 for r in rows
+                      if r["status"]=="solved"),
+         "conditional":sum(1 for r in rows
+                           if r["status"]=="conditional"),
+         "missing":sum(1 for r in rows
+                       if r["status"]=="missing_info"),
+         "conflict":sum(1 for r in rows
+                        if r["status"]=="conflict"),
+         "total":len(rows)}
+    # dependency order for rendering (stable)
+    ordered=[]; seen=set()
+    def visit(r, stack=()):
+        if r["id"] in seen or r["id"] in stack:
+            return
+        for d in r["depends_on"]:
+            dep=next((x for x in rows if x["id"]==d), None)
+            if dep:
+                visit(dep, stack+(r["id"],))
+        seen.add(r["id"]); ordered.append(r)
+    for r in rows:
+        visit(r)
+    clauses=[r["solution"] for r in ordered if r["solution"]]
+    if people and len(people)>1:
+        roles=", ".join(f"{_fmt(v)} {k}s"
+                        for k,v in people.items())
+        clauses.append(f"together that is "
+            f"{_fmt(sum(people.values()))} people "
+            f"({roles}), roles kept distinct")
+    text="; ".join(clauses)+"."
+    decomp={"sub_demands":rows,"shared_resources":shared,
+            "dependencies":deps,"coverage":cov,
+            "unassigned_quantities":unassigned,
+            "asked_quantities":asked_quantities(task)}
+    if cov["missing"]==0 and cov["conflict"]==0 \
+            and not unassigned:
+        return {"status":"done","confidence":0.68,
+                "text":text,"reason":None,"curiosity":"",
+                "decomposition":decomp}
+    first_missing=next((r for r in ordered
+                        if r["missing"]), None)
+    reason=text.rstrip(".")
+    if first_missing:
+        reason+=(f"; what is not settled is "
+                 f"{first_missing['missing']}")
+    curiosity=""
+    if first_missing:
+        curiosity=(f"What settles {first_missing['missing']}"
+                   "? That is the first uncovered part; "
+                   "the rest of the ledger stands as "
+                   "stated.")
+    return {"status":"low_confidence","confidence":0.35,
+            "text":"","reason":reason,
+            "curiosity":curiosity,"decomposition":decomp}
+
 def operator_candidates(task, root, words, associations,
                         weights=None):
     """Mechanism candidates from task structure alone.

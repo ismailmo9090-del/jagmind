@@ -691,6 +691,9 @@ def _plain_gate_missing(missing):
                    "limit it respects")
         elif "-" in tag or ":" in tag:
             txt = "it did not clear the grounding check"
+        elif tag.replace(".","",1).isdigit():
+            txt = ("a stated quantity was not answered "
+                   "in its own terms")
         else:
             txt = f"it did not name {tag}"
         if txt not in out:
@@ -8718,7 +8721,7 @@ def _epistemic_access(task):
 def _tier0_text_result(mind, agent, task, words, text, conf,
                        kind, deadline, gateway=None,
                        status="done", reason=None, curiosity="",
-                       extra=None):
+                       extra=None, inner_extra=None):
     """Cheap incumbent/abstention result, same shape family as
     _tier0_result: the answer (or the exact missing piece) is
     decided by the task text alone, so associative stages are
@@ -8791,6 +8794,8 @@ def _tier0_text_result(mind, agent, task, words, text, conf,
         "plan":["A readings, D 15 from evidence, E criticise, "
                 "F retry/low_confidence, G report."],
     }
+    if inner_extra:
+        result["inner_state"].update(inner_extra)
     if extra:
         result.update(extra)
     lat=deadline.publish()
@@ -8982,6 +8987,7 @@ def _tier0_result(mind, agent, task, words, op, root, ops,
                              "abstained":False},
             "idea_skeletons":[],
             "asked_quantity":deep_mind.asked_quantity(task),
+            "asked_quantities":deep_mind.asked_quantities(task),
             "operators":[{k:o.get(k) for k in
                 ("operator","text","derived","check",
                  "score")} for o in ops[:3]],
@@ -9270,6 +9276,29 @@ def think_task_fast(mind, agent, task, gateway=None):
                     "moment would let the register hold it "
                     "intact."),
                 extra=_extra_i)
+    # Tier 0 decomposition: an aggregate demand states its
+    # own sub-demands (HTN/unpacking, research/loop99-33);
+    # the ledger is decidable from the text, so partial
+    # coverage answers cheaply instead of wholesale
+    # abstention after the full pipeline. Done only at
+    # full coverage, computed in decompose_task.
+    try:
+        _dec0=deep_mind.decompose_task(task)
+    except Exception:
+        _dec0=None
+    if _dec0:
+        _dl.incumbent_at_s=_dl.elapsed()
+        return _tier0_text_result(
+            mind, agent, task, words, _dec0["text"],
+            _dec0["confidence"], "decomposition", _dl,
+            gateway=gateway, status=_dec0["status"],
+            reason=_dec0["reason"],
+            curiosity=_dec0["curiosity"],
+            inner_extra={"decomposition":
+                         _dec0["decomposition"],
+                         "asked_quantities":
+                         _dec0["decomposition"].get(
+                             "asked_quantities",[])})
     _op0,_root0,_ops0=_tier0_operator(task, words, _negated)
     if _op0 is not None:
         _dl.incumbent_at_s=_dl.elapsed()
@@ -12508,6 +12537,7 @@ def think_task_fast(mind, agent, task, gateway=None):
             "slate_quality":slate_quality,
             "idea_skeletons":public_skeletons,
             "asked_quantity":deep_mind.asked_quantity(task),
+            "asked_quantities":deep_mind.asked_quantities(task),
             "operators":[{k:o.get(k) for k in
                 ("operator","text","derived","check","score")}
                 for o in _operators[:3]],

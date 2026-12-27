@@ -7441,4 +7441,64 @@ assert _after_v.get("rain",0)==_before_v.get("rain",0)+1
 assert _after_v.get("crops",0)==_before_v.get("crops",0)+1
 print("latency tier0 operator incumbent + paired control OK")
 
+
+# aggregate decomposition ledger (loop99-33): structure only,
+# fresh numbers/nouns, sums recompute, coverage gates done
+import deep_mind as _dm_dec
+_camp=_dm_dec.decompose_task(
+    "Plan a health camp: book a hall, arrange 5 nurses and "
+    "3 helpers, announce in 4 streets, buy 150 kits within "
+    "9000 rupees, and keep a tent ready if it rains.")
+assert _camp["status"]=="low_confidence", _camp
+_cov=_camp["decomposition"]["coverage"]
+assert _cov["total"]==5 and _cov["conditional"]==1, _cov
+_people=[s for s in _camp["decomposition"]["shared_resources"]
+         if s["kind"]=="people"][0]
+assert _people["total"]==8 and _people["roles"]=={
+    "nurse":5.0,"helper":3.0}, _people
+_bound=[s for s in _camp["decomposition"]["shared_resources"]
+        if s["kind"]=="unit_bound"][0]
+assert _bound["bound"]==60.0, _bound
+assert "did not name" not in _camp["reason"]
+assert _camp["decomposition"]["dependencies"], _camp
+_gift=_dm_dec.decompose_task(
+    "Prepare 40 gift packs: 2 workers pack 10 packs an hour "
+    "each, ribbons cost 5 rupees a pack, boxes cost 15 "
+    "rupees a pack, budget 1000 rupees.")
+assert _gift["status"]=="done", _gift
+assert _gift["decomposition"]["coverage"]["solved"]==4
+_money=[s for s in _gift["decomposition"]["shared_resources"]
+        if s["kind"]=="money"][0]
+assert _money["spent"]==800.0 and _money["remainder"]==200.0
+_over=_dm_dec.decompose_task(
+    "Prepare 40 gift packs: 2 workers pack 10 packs an hour "
+    "each, ribbons cost 5 rupees a pack, boxes cost 25 "
+    "rupees a pack, budget 1000 rupees.")
+assert _over["status"]=="low_confidence"
+assert _over["decomposition"]["coverage"]["conflict"]==1
+_chain=_dm_dec.decompose_task(
+    "96 bottles are packed into crates of 8 bottles each, "
+    "3 full crates are reserved for the shop counter, and "
+    "the remaining crates are split equally among 3 "
+    "delivery vans. How many crates are there in total, "
+    "how many crates does each van carry, and how many "
+    "bottles does each van carry?")
+assert _chain["status"]=="done", _chain
+assert len(_chain["decomposition"]["asked_quantities"])==3
+assert _chain["decomposition"]["derived"]=={
+    "crate":12.0,"crate_per_van":3.0,"bottle_per_van":24.0}
+assert _dm_dec.decompose_task(
+    "Design a way to reduce missed appointments without "
+    "discounts") is None
+# end-to-end tier0 route: partial plan cheap, ledger attached
+_r_dec=think_task_fast(_fresh_lat(),"test",
+    "Plan a health camp: book a hall, arrange 5 nurses and "
+    "3 helpers, announce in 4 streets, buy 150 kits within "
+    "9000 rupees, and keep a tent ready if it rains.")
+assert _r_dec["status"]=="low_confidence", _r_dec
+assert _r_dec["inner_state"]["decomposition"][
+    "coverage"]["total"]==5
+assert _r_dec["thought_ms"]<2500, _r_dec["thought_ms"]
+print("aggregate decomposition ledger OK")
+
 print("ALL OK")

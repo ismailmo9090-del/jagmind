@@ -1,0 +1,199 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 2898 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL
+() Tj T*
+(LOOP 99 ROUND 33 — AGGREGATE DECOMPOSITION LEDGER) Tj T*
+() Tj T*
+() Tj T*
+(Date: 2026-12-28. Core-generation round, implementing steps 4-5 of the) Tj T*
+(epistemic-aggregate decomposition brief \(sub-demand ledger, numeral) Tj T*
+(assignment, shared-resource sums/bounds, dependency order, per-part) Tj T*
+(solving, 100%-coverage done rule\), plus multi-asked-quantity) Tj T*
+(registration and container-chain composition. Capacity/rotation,) Tj T*
+(unlabelled tradeoff binding and the underdetermination fast path are) Tj T*
+(researched in the parallel brief for the next round, not built here.) Tj T*
+() Tj T*
+() Tj T*
+(DEFECT) Tj T*
+() Tj T*
+() Tj T*
+(An aggregate demand states its own decomposition as a list, and) Tj T*
+(JagMind discarded it. Verified live before this round: an eight-part) Tj T*
+(festival plan returned low_confidence after 8.04 s with zero parts) Tj T*
+(listed; a camp-shaped plan \(venue, 6+4 volunteers, publicity, 200) Tj T*
+(kits inside a budget, rain backup\) abstained after 8.72 s with a) Tj T*
+(reason listing bare numerals \("it did not name 3; it did not name) Tj T*
+(4..."\). problem_root kept one constraint and one object; the other) Tj T*
+(sub-demands were gone before any operator saw them, and a) Tj T*
+(three-quantity question \(total crates, crates per van, bottles per) Tj T*
+(van\) registered only the first asked quantity. Abstention was honest) Tj T*
+(in status, useless in content, and the most expensive path in the) Tj T*
+(system — the exact inversion of cheap abstention.) Tj T*
+() Tj T*
+() Tj T*
+(RESEARCH) Tj T*
+() Tj T*
+() Tj T*
+(- Hierarchical task network planning \(Nau, Au, Ilghami, Kuter,) Tj T*
+(Murdock, Wu & Yaman 2003, SHOP2, JAIR 20:379-404\). A compound) Tj T*
+(task decomposes by methods into subtasks with preconditions;) Tj T*
+(SHOP2 allows the subtasks of a method to be partially ordered, so) Tj T*
+(plans interleave, and it handles temporal/metric bookkeeping in) Tj T*
+(the state. Verified this round by web search.) Tj T*
+(http://www.cs.cmu.edu/afs/cs/project/jair/pub/volume20/nau03a.pdf) Tj T*
+(Design rule: the aggregate's method is already stated in the task) Tj T*
+(text \(the list\). Parse the stated subtasks, attach each one's) Tj T*
+(quantities, order by stated and precondition dependencies as a) Tj T*
+(partial order, solve or flag each, compose. No domain method) Tj T*
+(library is needed; JagMind must not discard the user's own) Tj T*
+(decomposition.) Tj T*
+(- Unpacking \(Kruger & Evans 2004, Journal of Experimental Social) Tj T*
+(Psychology 40\(5\):586-598\). People underestimate multifaceted) Tj T*
+(tasks because they do not naturally unpack them into) Tj T*
+(subcomponents; prompting enumeration lengthens and, in the later) Tj T*
+(experiments, de-biases estimates, with the effect growing with) Tj T*
+(task complexity. Verified this round by web search.) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 3141 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL
+(https://psycnet.apa.org/record/2004-17814-002) Tj T*
+(Design rule: surfacing the sub-demand ledger is itself the) Tj T*
+(mechanism — shared-resource sums \(people by role, money across) Tj T*
+(parts\) and dependency order only become visible once unpacked,) Tj T*
+(and unmet preconditions become named missing pieces, not silent) Tj T*
+(gaps.) Tj T*
+(- Work breakdown 100% rule. A breakdown's children must sum to) Tj T*
+(exactly the parent's scope: nothing missing, nothing added, leaves) Tj T*
+(small enough to own and track. Design rule: every stated) Tj T*
+(sub-demand appears exactly once in the ledger with a status, every) Tj T*
+(stated numeral lands in exactly one row or a shared wall, and) Tj T*
+(done requires every part solved or explicitly conditional with no) Tj T*
+(conflict; anything less is a partial plan with the uncovered) Tj T*
+(remainder named.) Tj T*
+(- Means-ends subgoaling \(Newell & Simon\). An unmet operator) Tj T*
+(precondition becomes a subgoal. Design rule: a part needing an) Tj T*
+(unstated input \(venue cost, kit unit price, people's availability,) Tj T*
+(the place an announcement must name\) is missing_info naming that) Tj T*
+(exact input; parts are never solved by inventing prices, people) Tj T*
+(or dates. A derived bound \(200 kits inside a total budget allows) Tj T*
+(at most a per-kit ceiling\) is labelled an upper bound, never a) Tj T*
+(price.) Tj T*
+() Tj T*
+() Tj T*
+(MECHANISM) Tj T*
+() Tj T*
+() Tj T*
+(deep_mind.decompose_task \(existing file; root .py count stays) Tj T*
+(25\), routed at Tier-0 in task_engine.think_task_fast after the) Tj T*
+(epistemic/rehearsal routes and before the operator incumbent, so a) Tj T*
+(list-structured task is decided from its text in milliseconds.) Tj T*
+() Tj T*
+(- Detection is narrow: a colon-introduced list of at least three) Tj T*
+(parts with at least two quantity-bearing parts, or a multi-asked) Tj T*
+(container chain. Anything else falls through unchanged.) Tj T*
+(- Each part becomes a ledger row: span, verb, object, typed) Tj T*
+(quantities, status \(solved | conditional | missing_info |) Tj T*
+(conflict\), dependencies, solution clause, exact missing input.) Tj T*
+(Conditional parts \(if it rains, backup\) keep their trigger and) Tj T*
+(are never sequenced as unconditional work.) Tj T*
+(- Per-part solving reuses stated arithmetic: rate parts \(workers at) Tj T*
+(a per-hour rate against the head quantity give duration\),) Tj T*
+(per-unit cost parts \(unit cost times head quantity\), buy-within-) Tj T*
+(cap parts \(unit bound computed, price still missing\), venue /) Tj T*
+(publicity / people-arranging parts \(missing input named\), and a) Tj T*
+(depth-1 call into the existing operator_candidates for generic) Tj T*
+(quantity clauses.) Tj T*
+(- Shared-resource ledger: people summed by role across parts with) Tj T*
+(roles kept distinct; money summed against a stated budget with) Tj T*
+(remainder, or a conflict naming the exact excess — the budget is) Tj T*
+(never silently relaxed and no part is silently dropped.) Tj T*
+(- Dependencies are labelled precondition \(venue before publicity) Tj T*
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 2288 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL
+(that must name it\) or stated \(after/once/then markers\); the) Tj T*
+(headline renders rows in dependency order.) Tj T*
+(- Multi-asked chain: asked_quantities registers every asked) Tj T*
+(unknown \(the singular asked_quantity kept only the first\).) Tj T*
+(Packing into containers, reserving some, and splitting the rest) Tj T*
+(equally composes across held parts; a non-divisible packing or) Tj T*
+(split is a conflict naming the remainder, and an asked quantity) Tj T*
+(the chain cannot derive is named missing. Done requires every) Tj T*
+(asked quantity derived.) Tj T*
+(- Gate-reason fix: a bare numeral in the anchor gate's missing list) Tj T*
+(now renders as "a stated quantity was not answered in its own) Tj T*
+(terms", never "it did not name 200".) Tj T*
+(- API is additive only: inner_state.decomposition \(sub_demands,) Tj T*
+(shared_resources, dependencies, coverage, unassigned_quantities,) Tj T*
+(asked_quantities\) and inner_state.asked_quantities beside the) Tj T*
+(existing asked_quantity. No field removed or retyped.) Tj T*
+() Tj T*
+(Anti-template discipline: headline clauses are the ledger rows) Tj T*
+(rendered in dependency order with computed sums, bounds and missing) Tj T*
+(inputs; a camp plan, a gift-pack plan and a container chain share no) Tj T*
+(fixed frame beyond grammar because different rows, statuses and) Tj T*
+(arithmetic fired. Tests assert structure \(coverage counts, sums) Tj T*
+(recompute, derived values, conflict on over-subscription\), never) Tj T*
+(specific sentences. No probe nouns or numbers are seeded; role and) Tj T*
+(verb sets are generic English vocabulary.) Tj T*
+() Tj T*
+() Tj T*
+(VERIFICATION) Tj T*
+() Tj T*
+() Tj T*
+(Filled in after the round's test/bench/live probes; see the round) Tj T*
+(log. Honest strict grade stays ~60-63/100, human-like ~40%, until) Tj T*
+(live fresh probes plus bench plus a blind eval move it. Aggregate) Tj T*
+(demand moving from expensive wholesale abstention to structured) Tj T*
+(partial/full coverage is a grounded-mechanism and latency gain, but) Tj T*
+(capacity/rotation, unlabelled tradeoff binding, underdetermination) Tj T*
+(naming, imagine fragment binding and abstention latency on) Tj T*
+(non-list shapes remain open. Not 99; the loop continues.) Tj T*
+ET
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000197 00000 n 
+0000000323 00000 n 
+0000003277 00000 n 
+0000003403 00000 n 
+0000006600 00000 n 
+0000006726 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+9066
+%%EOF
