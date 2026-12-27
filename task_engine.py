@@ -9414,6 +9414,18 @@ def think_task_fast(mind, agent, task, gateway=None):
                 "kind":_kind,"score":round(_score,3),
                 "task_words":_th[:3],"grounded_neighbours":_gh[:2]})
             if len(candidates)>=3: break
+    # Operator mechanism (core generation): composed from the
+    # task's own quantities/resources/walls by means-ends
+    # operators, ranked by precondition completeness.
+    _operators=[]
+    try:
+        _operators=deep_mind.operator_candidates(
+            task,root,words,associations)
+        _operators=[o for o in _operators
+                    if _candidate_clean(o["text"],task)]
+    except Exception:
+        _operators=[]
+    _operator_used=None
     # new_idea is the highest grounded candidate when done;
     # an empty headline on a done task hid the answer in
     # inner_state. Low confidence stays empty, honestly.
@@ -9482,10 +9494,24 @@ def think_task_fast(mind, agent, task, gateway=None):
                         f"hypothesis ({_hyp_prov.get('move', 'associates')}) "
                         f"from {', '.join(_hyp_prov.get('words', [])[:3])}, "
                         f"not a lived fact"]
+        # An operator mechanism outranks a labelled hypothesis
+        # and an empty synthesis: it names lever, derived
+        # numbers and check from the task itself.
+        if _operators and (_hypothesis or not _new_idea):
+            _operator_used=_operators[0]
+            _new_idea=_operator_used["text"]
+            _idea_prov={"sources":["operator:"
+                                   +_operator_used["operator"]],
+                        "facts":[_operator_used["check"]],
+                        "words":words[:4]}
+            _hypothesis=False
+            candidates=[]; candidate_ranking=[]
         if _new_idea and _idea_prov.get("facts"):
             # synthesis of >=1 facts headlines; fact echoes stay
             # below it as evidence candidates
-            _kind=("hypothesis:associates" if _hypothesis
+            _kind=(("operator:"+_operator_used["operator"])
+                   if _operator_used else
+                   "hypothesis:associates" if _hypothesis
                    else "synthesis:"+"+".join(
                 "episode" if ":" in src or src=="case"
                 else "arrow" for src in _idea_prov["sources"]))
@@ -9591,6 +9617,27 @@ def think_task_fast(mind, agent, task, gateway=None):
                         _new_idea=""
                         candidates=[]; candidate_ranking=[]
                         _hypothesis=False
+        if not _new_idea and _operators and not _hard_low:
+            # Operator fallback: synthesis/hypothesis failed
+            # the anchor gate, but a mechanism composed from
+            # the task's own quantities/walls may pass it.
+            for _op in _operators:
+                if _idea_anchor_gate(_op["text"],task,words,
+                                     root)[0]:
+                    _operator_used=_op
+                    _new_idea=_op["text"]
+                    _idea_prov={"sources":["operator:"
+                                           +_op["operator"]],
+                                "facts":[_op["check"]],
+                                "words":words[:4]}
+                    candidates=[_new_idea]
+                    candidate_ranking=[{
+                        "kind":"operator:"+_op["operator"],
+                        "score":30.0,
+                        "task_words":words[:3],
+                        "grounded_neighbours":[]}]
+                    _gate_missing=[]
+                    break
         if not _new_idea and not _hard_low:
             # Over-abstention guard: typed relations plus
             # anchors exist (physics/tap/UPI shape) -- compose
@@ -10634,7 +10681,11 @@ def think_task_fast(mind, agent, task, gateway=None):
             store.update_provenance_confidence(
                 provenance_id,_final_confidence,
                 {**calibration,"hypothesis":bool(_hypothesis),
-                 "status":status,"runner_up":_runner_up})
+                 "status":status,"runner_up":_runner_up,
+                 "operator":(_operator_used or {}).get(
+                     "operator"),
+                 "operator_features":(_operator_used or {}
+                     ).get("features")})
         except Exception:
             pass
     # Final candidate sweep, defence in depth behind the
@@ -10776,6 +10827,7 @@ def think_task_fast(mind, agent, task, gateway=None):
             "counterfactuals":counterfactuals,
             "slate_quality":slate_quality,
             "idea_skeletons":public_skeletons,
+            "operators":_operators[:3],
             "feelings_deep":{**feelings_deep,"mind_wants":_clip_words(feelings_deep.get("mind_wants",""),80),"mind_fears":_clip_words(feelings_deep.get("mind_fears",""),88),"tone_for_agent":_clip_words(feelings_deep.get("tone_for_agent",""),88)},
             "perspectives":_persp["perspectives"],
             "counter_evidence":_persp["counter_evidence"],

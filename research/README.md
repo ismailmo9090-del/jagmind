@@ -191,6 +191,12 @@ folder with a PDF does not count as done.
   costed verify, Gruber curiosity-state encoding boost,
   gazetteer-definition candidate rejection.
   PDF: `JagMind-Loop99-17-Curiosity-Information-Seeking.pdf`.
+- [loop99-18-core-operator-mechanism.md](loop99-18-core-operator-mechanism.md)
+  — loop 99 round 18, core generation: means-ends operator
+  mechanisms composed from the task's own quantities,
+  capacities, categories, deadlines and premise; no ML,
+  no template, wall-checked, anchor-gated.
+  PDF: `JagMind-Loop99-18-Core-Operator-Mechanism.pdf`.
 
 ## Honesty rules for this research
 

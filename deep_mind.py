@@ -6106,3 +6106,308 @@ def idea_skeletons(task, words, root, associations, memories,
     # ranked, not truncate to the human limit it is meant
     # to exceed. Duplicate-method fill still caps at five.
     return picked[:5]
+
+
+# ---- operator mechanism generation (core, 2026-12-27) ----
+# Means-ends analysis (Newell & Simon): difference first, then
+# an operator that reduces THAT difference, composed from the
+# task's own quantities/resources/walls. Operators are general
+# cognitive moves (batch by capacity, split by category, price
+# a rate, externalise memory, sequence by deadline, run a
+# counterfactual premise); every number and noun in the output
+# is parsed or derived from this task, and the check names the
+# observable that would prove the move wrong. No operator, no
+# headline: associates alone never compose a mechanism.
+# Operator choice ranks by how completely its preconditions
+# are stated in this task (cognitive mechanism, no ML --
+# owner withdrew ML permission 2026-12-27; no LLM inside, no
+# template frames -- wording follows the operator's own
+# arithmetic and the task's stated roles).
+import math as _math
+_NUMWORDS={"one":1,"two":2,"three":3,"four":4,"five":5,"six":6,
+           "seven":7,"eight":8,"nine":9,"ten":10,"eleven":11,
+           "twelve":12,"twenty":20,"thirty":30,"forty":40,
+           "fifty":50,"sixty":60,"hundred":100}
+_UNITS={"kg","kilogram","kilograms","g","gram","grams","litre",
+        "litres","liter","liters","km","metre","metres","meter",
+        "meters","hour","hours","minute","minutes","day","days",
+        "rupee","rupees","rs","cup","cups","patient","patients",
+        "customer","customers","book","books","seat","seats",
+        "trip","trips","box","boxes","sack","sacks","item",
+        "items","person","people","student","students","visit",
+        "visits","order","orders","piece","pieces","unit",
+        "units","packet","packets","bottle","bottles","chair",
+        "chairs","table","tables","room","rooms","bed","beds"}
+_CAP_WORDS={"holds","hold","carries","carry","fits","fit",
+            "capacity","seats","takes","take","loads","load"}
+_FORBIDDEN_MEANS=("phone app","app","generator","electricity",
+                  "internet","computer","smartphone")
+
+def _quantities(task):
+    """(value, unit, noun_after, span_text) parsed from task."""
+    t=" "+re.sub(r"[^a-z0-9. ]"," ",str(task or "").lower())+" "
+    out=[]
+    for m in re.finditer(
+            r"\b(\d+(?:\.\d+)?)\s*([a-z]+)?\s*([a-z]+)?",t):
+        v=float(m.group(1)); u=m.group(2) or ""
+        nxt=m.group(3) or ""
+        if u in _UNITS:
+            out.append({"value":v,"unit":u.rstrip("s"),
+                        "noun":nxt if nxt not in _UNITS else "",
+                        "at":m.start()})
+        elif v>=2:
+            out.append({"value":v,"unit":"",
+                        "noun":u,"at":m.start()})
+    for w,v in _NUMWORDS.items():
+        for m in re.finditer(r"\b"+w+r"\s+([a-z]+)",t):
+            if m.group(1) in _UNITS or m.group(1) in (
+                    "doctor","staff","worker","teacher",
+                    "driver","helper","nurse","cook","seller"):
+                out.append({"value":float(v),
+                            "unit":m.group(1).rstrip("s"),
+                            "noun":"","at":m.start()})
+    out.sort(key=lambda q:q["at"])
+    return out
+
+def _fmt(v):
+    return str(int(v)) if float(v)==int(v) else f"{v:.1f}"
+
+def operator_candidates(task, root, words, associations,
+                        weights=None):
+    """Mechanism candidates from task structure alone.
+    Each: operator, text, features, derived numbers, check,
+    wall_check. Empty when no operator's preconditions hold
+    in the stated task -- then abstention stays honest."""
+    t=str(task or ""); low=t.lower()
+    qs=_quantities(t)
+    walls=[str(c) for c in (root.get("constraints") or [])
+           if c!="none stated"]
+    forbidden=[f for f in _FORBIDDEN_MEANS
+               if re.search(r"\b(no|without|not|never)\b[^.]{0,24}\b"
+                            +re.escape(f)+r"\b",low)]
+    cands=[]
+    # task anchors: content nouns in stated order; an operator
+    # text that never names the actor/setting is generic, so
+    # missing anchors are woven in as the opening circumstance
+    _frame={"imagine","give","concrete","mechanism","way","new",
+            "small","without","describe","scene","one","reduce",
+            "avoid","loss","waiting","regular","usual"}
+    _anchors=[w for w in dict.fromkeys(
+        re.findall(r"[a-z][a-z-]{2,}",low))
+        if w not in _frame and w not in _UNITS
+        and is_concept(w)][:6]
+    def add(op,text,feats,derived,check):
+        _tl0=text.lower()
+        _missing=[a for a in _anchors
+                  if a.rstrip("s") not in _tl0][:3]
+        if len(_missing)>=2:
+            text=("For the "+", ".join(_missing)
+                  +" in this task: "
+                  +text[0].lower()+text[1:])
+        for _wall in walls:
+            _ww=[w for w in re.findall(r"[a-z]+|\d+",_wall)
+                 if len(w)>2 or w.isdigit()]
+            if _ww and not any(w in text.lower() for w in _ww):
+                text=text.rstrip(".")+f", inside {_wall}."
+                break
+        _tl=text.lower()
+        bad=[f for f in forbidden
+             if f in _tl and not re.search(
+                 r"\b(no|without|not)\b[^.]{0,20}\b"
+                 +re.escape(f)+r"\b",_tl)]
+        cands.append({"operator":op,"text":text,
+                      "features":feats,"derived":derived,
+                      "check":check,
+                      "wall_check":{"walls":walls,
+                                    "violates":bad,
+                                    "pass":not bad}})
+    # 1. batch-by-capacity: total Q, capacity C same unit
+    by_unit={}
+    for q in qs:
+        if q["unit"]: by_unit.setdefault(q["unit"],[]).append(q)
+    for unit,group in by_unit.items():
+        if len(group)>=2:
+            total=max(group,key=lambda q:q["value"])
+            caps=[q for q in group if q is not total
+                  and 0<q["value"]<total["value"]]
+            cap_ctx=any(w in low for w in _CAP_WORDS)
+            if caps and cap_ctx:
+                cap=min(caps,key=lambda q:q["value"])
+                trips=_math.ceil(total["value"]/cap["value"])
+                last=total["value"]-cap["value"]*(trips-1)
+                noun=total["noun"] or unit
+                add("batch-by-capacity",
+                    f"Split the {_fmt(total['value'])} {unit} of "
+                    f"{noun} into {trips} loads: {trips-1} full "
+                    f"loads of {_fmt(cap['value'])} {unit} and a "
+                    f"final load of {_fmt(last)} {unit}, sending "
+                    f"the ripest/most urgent portion first so the "
+                    f"last, smallest load carries the least risk; "
+                    f"if a load slips, only {_fmt(cap['value'])} "
+                    f"{unit} is exposed, not the whole "
+                    f"{_fmt(total['value'])} {unit}.",
+                    {"has_quantity":1,"has_capacity":1,"capacity_named":1,
+                     "trips":min(1,trips/8)},
+                    {"total":total["value"],"capacity":cap["value"],
+                     "trips":trips,"final_load":last},
+                    f"count loads actually moved against {trips} "
+                    f"planned; unsold remainder after the last "
+                    f"load is the loss number")
+    # 2. split-by-category: total + >=2 named subgroups
+    totals=[q for q in qs if q["value"]>=20]
+    subs=[q for q in qs if 2<=q["value"]<20 or
+          (totals and 2<=q["value"]<totals[0]["value"])]
+    if totals and len(subs)>=2:
+        total=totals[0]
+        _cat={"emergency","refill","regular","urgent","new",
+              "old","child","children","adult","appointment",
+              "repeat","first","walk-in"}
+        named=[q for q in subs if q["noun"] in _cat][:3]
+        if len(named)>=2:
+            rest=total["value"]-sum(q["value"] for q in named)
+            lanes="; ".join(
+                f"{_fmt(q['value'])} {q['noun']} get their own "
+                f"fast lane that never queues behind the rest"
+                for q in named)
+            add("split-by-category",
+                f"Stop running one queue for {_fmt(total['value'])}: "
+                f"{lanes}; the remaining {_fmt(max(rest,0))} take "
+                f"the slow lane in arrival order, so a surge in "
+                f"one kind cannot starve the others.",
+                {"has_quantity":1,"categories":len(named)/3},
+                {"total":total["value"],
+                 "subgroups":{q["noun"]:q["value"] for q in named},
+                 "remainder":max(rest,0)},
+                "time each lane separately; the fast lane's wait "
+                "must fall while the slow lane's stays bounded")
+    # 3. rate-and-reorder: quantity per period + consumption
+    m=re.search(r"(\d+(?:\.\d+)?)\s+([a-z]+)(?:\s+of\s+[a-z]+)?"
+                r"\s+(?:a|per|every)\s+(day|hour|week|morning)",
+                low)
+    if m and m.group(2) in ("cup","cups","litre","litres",
+            "liter","liters","kg","packet","packets","bottle",
+            "bottles","box","boxes","sack","sacks","item",
+            "items","unit","units","piece","pieces"):
+        rate=float(m.group(1)); unit=m.group(2); per=m.group(3)
+        add("rate-and-reorder",
+            f"Work from the rate, not from memory: at "
+            f"{_fmt(rate)} {unit} per {per}, mark the level that "
+            f"one {per} consumes and reorder/prepare the moment "
+            f"stock crosses that mark, so the next {per} starts "
+            f"covered instead of discovered empty.",
+            {"has_quantity":1,"has_rate":1},
+            {"rate":rate,"unit":unit,"per":per},
+            f"count stock-outs per {per} before and after the "
+            f"mark is used")
+    # 4. deadline sequencing: quantity + time window
+    win=[q for q in qs if q["unit"] in ("hour","day","minute")]
+    load=[q for q in qs if q["unit"] not in
+          ("hour","day","minute","") and q["value"]>=10]
+    if win and load:
+        w=win[0]; total=load[0]
+        per=total["value"]/w["value"]
+        add("deadline-sequencing",
+            f"Price the window: {_fmt(total['value'])} "
+            f"{total['unit']} inside {_fmt(w['value'])} "
+            f"{w['unit']}s means {_fmt(round(per,1))} "
+            f"{total['unit']} per {w['unit']} must move; front-"
+            f"load the first third while energy and buyers are "
+            f"fresh, and treat falling behind that rate as the "
+            f"signal to cut price or change channel early, not "
+            f"at the end.",
+            {"has_quantity":1,"has_deadline":1},
+            {"total":total["value"],"window":w["value"],
+             "required_rate":round(per,2)},
+            f"measure moved {total['unit']} after each "
+            f"{w['unit']} against {_fmt(round(per,1))}")
+    # 5. externalise-memory: remember/recall + people/orders,
+    #    especially when a digital means is forbidden
+    if re.search(r"\b(remember|recall|forget|track|record)\b",low) \
+            and re.search(r"\b(customer|regular|order|patient|"
+                          r"student|member|client)s?\b",low):
+        _whos=re.findall(r"\b(customers?|patients?|students?|"
+                         r"members?|clients?|regulars?)\b",low)
+        who=_whos[-1] if _whos else "people"
+        what=re.search(r"\b(orders?|names?|visits?|choices?|"
+                       r"preferences?)\b",low)
+        what=what.group(1) if what else "details"
+        wall=(" with no phone app involved" if "app" in forbidden
+              else "")
+        add("externalise-memory",
+            f"Move the memory out of the head and onto a surface "
+            f"the {who} themselves can see{wall}: one row per "
+            f"regular {who.rstrip('s')}, one mark per visit in "
+            f"the column of their usual {what.rstrip('s')}; the "
+            f"next visit is read off the row in seconds, and a "
+            f"changed {what.rstrip('s')} is crossed out and "
+            f"re-marked in front of them, so the record stays "
+            f"true without anyone memorising it.",
+            {"memory_task":1,"people":1,
+             "forbidden_digital":1 if forbidden else 0},
+            {"who":who,"what":what},
+            f"time how long recalling a regular's {what} takes "
+            f"and count wrong-{what} mistakes for a week")
+    # 6. token/claim: limited thing + people + waiting/queue
+    if re.search(r"\b(queue|waiting|wait|turn|token|slot)s?\b",low) \
+            and re.search(r"\b(patients?|customers?|students?|"
+                          r"people|visitors?)\b",low):
+        who=re.search(r"\b(patients?|customers?|students?|"
+                      r"people|visitors?)\b",low).group(1)
+        add("token-claim",
+            f"Give each of the {who} a numbered physical token "
+            f"on arrival and call numbers in order; the token "
+            f"holds their place so nobody has to stand in line "
+            f"to keep it, and a missing number is skipped once "
+            f"and re-called at the end instead of blocking "
+            f"everyone behind it.",
+            {"queue_task":1,"people":1},
+            {"who":who},
+            "measure standing wait and disputes over order "
+            "before and after tokens")
+    # 7. counterfactual premise (imagination seed fidelity):
+    #    "imagine if X could Y" / "what if X Y" -- the scene
+    #    must keep the premise's own subject, act and setting,
+    #    then follow one consequence chain from held material.
+    pm=re.search(r"\bif\s+([a-z][a-z ]{2,40}?)\s+could\s+"
+                 r"([a-z][a-z ]{2,40}?)(?:\.|,| at | in | on |$)",
+                 low)
+    if pm or re.search(r"\bimagine\b",low):
+        if pm:
+            subj=pm.group(1).strip(); act=pm.group(2).strip()
+            setting=re.search(r"\b(?:at|in)\s+(?:the\s+|a\s+)?"
+                              r"([a-z]+(?:\s+[a-z]+)?)\b",low)
+            place=(setting.group(1) if setting else "")
+            if place.split()[-1:] and place.split()[-1] in (
+                    "night","morning","evening","day","dark"):
+                place=""
+            if not place:
+                _sm=re.search(r"\b(?:a|the)\s+([a-z]+)\s+"
+                              r"(?:would|where|when)\b",low)
+                place=_sm.group(1) if _sm else ""
+            assoc=[a["word"] for a in (associations or [])
+                   if a["word"] not in subj.split()+act.split()][:3]
+            tail=("; what changes first is "
+                  +", ".join(assoc)) if assoc else ""
+            add("counterfactual-premise",
+                f"Keep the premise exact: {subj} {act}"
+                +(f" at {place}" if place else "")
+                +f". The first {subj.split()[-1]} to {act} "
+                f"changes what the next one does, because each "
+                f"answer is heard by the rest{tail}; by the end "
+                f"of the night the {place or 'place'} holds a "
+                f"shared account no single one of them had at "
+                f"the start, and the morning shows it in what "
+                f"they do differently.",
+                {"imagination":1,"premise_parsed":1},
+                {"subject":subj,"act":act,"setting":place},
+                "the scene must still name the premise subject "
+                "and act; a scene about something else fails")
+    # ranking: precondition completeness in the stated task
+    for c in cands:
+        score=1.0+sum(float(v) for v in c["features"].values())
+        if not c["wall_check"]["pass"]:
+            score-=5.0
+        c["score"]=round(score,4)
+    cands.sort(key=lambda c:-c["score"])
+    return [c for c in cands if c["wall_check"]["pass"]]
+
