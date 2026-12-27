@@ -1495,6 +1495,7 @@ class Mind:
             # the habit's home context it simply runs.
             bias,_arbitration=self.habit_goal_bias(
                 need,list(seeds)+list(goal_words))
+            self._last_arbitration=_arbitration
             _load=self.homeo.cognitive_load()
             _meta_waves=[]  # per-wave slate + control decision
             # method fatigue + activity match + skeleton exploration:
@@ -3318,6 +3319,8 @@ class Mind:
                 "recent_thoughts":self.store.recent_thoughts(10),
                 "predictor":self.predictor.stats(),
                 "method_stats":self.method_stats(),
+                "habit_arbitration":getattr(
+                    self,"_last_arbitration",None),
                 "cognitive_load":self.homeo.cognitive_load(),
                 "metacognition_log":self.metacognition_log[-5:],
                 "open_questions":self._rank_open_questions()[:5],
