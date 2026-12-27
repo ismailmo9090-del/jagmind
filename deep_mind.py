@@ -6196,7 +6196,12 @@ def operator_candidates(task, root, words, associations,
                             +re.escape(f)+r"\b",low)]
     cands=[]
     def _sing(w):
-        w=str(w).rstrip("s")
+        w=str(w)
+        _irr={"children":"child","people":"person",
+              "men":"man","women":"woman","feet":"foot",
+              "teeth":"tooth"}
+        if w in _irr: return _irr[w]
+        w=w.rstrip("s")
         return w[:-2]+"y" if w.endswith("ie") else w
     # task anchors: content nouns in stated order; an operator
     # text that never names the actor/setting is generic, so
@@ -6225,7 +6230,7 @@ def operator_candidates(task, root, words, associations,
                   and a.rstrip("s") not in _tl0][:2]
         _present=[a for a in _anchors if a not in _verbish
                   and a.rstrip("s") in _tl0]
-        if _missing and len(_present)<2:
+        if _missing:  # anchor gate needs setting nouns named
             _who=" and the ".join(_missing)
             text=text.rstrip(".")+(f", worked around the "
                                    f"{_who} already there.")
@@ -6762,11 +6767,11 @@ def operator_candidates(task, root, words, associations,
                 _periods=float(_wm.group(1))
         _recip=None; _supply=None
         def _plur(w):
+            _irr={"child":"children","person":"people",
+                  "man":"men","woman":"women"}
+            if w in _irr: return _irr[w]
             if w.endswith("s"): return w
             return w[:-1]+"ies" if w.endswith("y") else w+"s"
-        def _sing(w):
-            w=w.rstrip("s")
-            return w[:-2]+"y" if w.endswith("ie") else w
         for q in qs:
             _key=_sing(q["unit"] or q["noun"])
             if _key==_sing(_who) and q["value"]>=2:

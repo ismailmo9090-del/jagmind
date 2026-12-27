@@ -180,3 +180,12 @@ _dl=[o for o in _ops10
 assert _dl and "price" not in _dl[0]["text"] \
     and "buyers" not in _dl[0]["text"], _ops10
 print("deadline sales-vocab gate OK")
+_ops11=operator_candidates(
+    "A school kitchen has 900 bananas. Each child is "
+    "promised 1 banana every morning for 4 mornings, and "
+    "there are 280 children. No more bananas are coming. "
+    "What should the kitchen do?",{"constraints":[]},[],[])
+assert any(o["operator"]=="demand-vs-supply"
+           and o["derived"]["need_total"]==1120
+           for o in _ops11), _ops11
+print("child/children claims OK")

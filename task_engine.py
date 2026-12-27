@@ -162,6 +162,13 @@ def _negated_terms(task):
         if t == "no" and i + 1 < len(toks) \
                 and toks[i + 1] in _hyphen_no:
             continue
+        # "no more/second/extra X" is a resupply wall, not
+        # a ban on X: rationing the bananas already held
+        # does not contradict "no more bananas are coming"
+        if t == "no" and i + 1 < len(toks) and toks[i + 1] \
+                in ("more", "second", "extra", "additional",
+                    "further", "another"):
+            continue
         if t in ("without", "avoid", "avoiding", "no"):
             start = i + 1
         elif t in ("not", "don't", "dont", "stop", "quit",
