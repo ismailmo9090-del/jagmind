@@ -6711,6 +6711,7 @@ _MECHANISM_WORDS = {
     "triggers", "loop", "opposite", "capable", "entails",
     "enables", "enable", "leads", "results", "depends",
     "mechanism", "arrow", "desires", "symbol", "part",
+    "split", "splits", "divide", "queue", "token", "loads",
     "absorbs", "reflects", "attracts", "releases", "bounces",
     "melts", "floats", "preserves", "suffers", "grows",
     "improves", "reduces", "increases", "protects", "helps",

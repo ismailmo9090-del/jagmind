@@ -6198,11 +6198,11 @@ def operator_candidates(task, root, words, associations,
     _anchors=[w for w in dict.fromkeys(
         re.findall(r"[a-z][a-z-]{2,}",low))
         if w not in _frame and w not in _UNITS
-        and is_concept(w)][:6]
+        and (is_concept(w) or w in _CAP_WORDS)][:8]
     def add(op,text,feats,derived,check):
         _tl0=text.lower()
         _missing=[a for a in _anchors
-                  if a.rstrip("s") not in _tl0][:3]
+                  if a.rstrip("s") not in _tl0][:4]
         if len(_missing)>=2:
             text=("For the "+", ".join(_missing)
                   +" in this task: "
@@ -6238,7 +6238,8 @@ def operator_candidates(task, root, words, associations,
                 cap=min(caps,key=lambda q:q["value"])
                 trips=_math.ceil(total["value"]/cap["value"])
                 last=total["value"]-cap["value"]*(trips-1)
-                noun=total["noun"] or unit
+                noun=total["noun"] if total["noun"] not in (
+                    "",unit,unit+"s") else ""
                 _perish=any(w in low for w in
                             ("ripe","ripening","spoil","melt",
                              "expire","perish","fresh"))
@@ -6249,7 +6250,7 @@ def operator_candidates(task, root, words, associations,
                         "the final load still has slack")
                 add("batch-by-capacity",
                     f"Split the {_fmt(total['value'])} {unit} "
-                    f"{noun} into {trips} loads: {trips-1} full "
+                    f"{noun+' ' if noun else ''}into {trips} loads: {trips-1} full "
                     f"loads of {_fmt(cap['value'])} {unit} and a "
                     f"final load of {_fmt(last)} {unit}, "
                     f"{_order}; "
