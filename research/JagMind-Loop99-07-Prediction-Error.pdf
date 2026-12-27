@@ -1,0 +1,177 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 3083 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL
+(# Loop 99, round 7 ? prediction / prediction error) Tj T*
+() Tj T*
+(Date: 2026-12-27. State in rotation: prediction/prediction-error) Tj T*
+(\(next: emotion/feelings\). Files: predict.py \(surprise,) Tj T*
+(associability, update_associability\), mind.py) Tj T*
+(\(observe learning-rate modulation, status\),) Tj T*
+(tests/test_prediction_error.py.) Tj T*
+() Tj T*
+(## Research \(this round, verified sources\)) Tj T*
+() Tj T*
+(- Rescorla, R. A. & Wagner, A. R. \(1972\) vs Pearce, J. M. &) Tj T*
+(  Hall, G. \(1980\), as reviewed in Roesch, M. R. et al.) Tj T*
+(  \(2012\), "Surprise! Neural correlates of Pearce-Hall and) Tj T*
+(  Rescorla-Wagner coexist within the brain", *European) Tj T*
+(  Journal of Neuroscience* 35, 1190-1200) Tj T*
+(  \(doi:10.1111/j.1460-9568.2011.07986.x; PMC3325511\).) Tj T*
+(  Rescorla-Wagner error is signed: it directly moves) Tj T*
+(  associative strength up when the outcome beats expectation) Tj T*
+(  and down when it falls short. Pearce-Hall error is) Tj T*
+(  unsigned: a cue whose outcome differed from prediction in) Tj T*
+(  either direction gets more attention/processing on) Tj T*
+(  subsequent trials, which raises how much is learned about) Tj T*
+(  it next; a well-predicted cue loses that attention. Both) Tj T*
+(  signals coexist in the brain \(dopamine signed error;) Tj T*
+(  amygdala/ACC attentional unsigned error\), so a mind with) Tj T*
+(  only one of them is missing half the mechanism.) Tj T*
+(  Engineering implication: JagMind had a single unsigned) Tj T*
+(  surprise number driving the current learning rate, but no) Tj T*
+(  per-cue associability carried into the next encounter, and) Tj T*
+(  no signed omission signal for an expected-but-absent) Tj T*
+(  continuation.) Tj T*
+(- Nassar, M. R., Wilson, R. C., Heasly, B. & Gold, J. I.) Tj T*
+(  \(2010\), "An approximately Bayesian delta-rule model) Tj T*
+(  explains the dynamics of belief updating in a changing) Tj T*
+(  environment", *Journal of Neuroscience* 30\(37\),) Tj T*
+(  12366-12378 \(doi:10.1523/JNEUROSCI.0822-10.2010\).) Tj T*
+(  Outcomes unexpected because the environment fundamentally) Tj T*
+(  changed \(a change point\) should influence beliefs far) Tj T*
+(  more than outcomes unexpected because of persistent) Tj T*
+(  noise; human learning rates rise after change points and) Tj T*
+(  decay slowly afterwards, and an approximately Bayesian) Tj T*
+(  model that estimates change-point probability plus) Tj T*
+(  uncertainty explains the trial-by-trial rates. Behrens,) Tj T*
+(  Woolrich, Walton & Rushworth \(2007\) similarly showed) Tj T*
+(  learning rates elevate in volatile periods.) Tj T*
+(  Engineering implication: the same large prediction error) Tj T*
+(  must not move learning identically after a stable run and) Tj T*
+(  amid known noise; the recent error history has to gate) Tj T*
+(  the learning rate.) Tj T*
+(- Shannon surprise / probabilistic prediction error: in) Tj T*
+(  predictive-processing accounts \(Rao & Ballard 1999;) Tj T*
+(  Friston's free-energy formulation\), error is graded by) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 2738 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL
+(  how improbable the actual input was under the prediction,) Tj T*
+(  precision-weighted, not by a binary seen/unseen count.) Tj T*
+(  Engineering implication: a seen-but-rare continuation) Tj T*
+(  \(p = 0.01\) and a seen common one \(p = 0.49\) are very) Tj T*
+(  different events; scoring both as "seen" throws away the) Tj T*
+(  magnitude of the misprediction.) Tj T*
+() Tj T*
+(## Gap found in JagMind) Tj T*
+() Tj T*
+(Predictor.surprise was a crude unsigned ratio) Tj T*
+(\(0.55 unknown-word ratio + 0.45 unseen-pair ratio\):) Tj T*
+(probability magnitude was ignored, expected-but-absent) Tj T*
+(words produced no signed error, no per-cue Pearce-Hall) Tj T*
+(associability existed, and no volatility/change-point) Tj T*
+(estimate modulated learning. Precision-weighted inverted-U) Tj T*
+(learning gain already existed in observe.) Tj T*
+() Tj T*
+(## Mechanism implemented) Tj T*
+() Tj T*
+(- Probabilistic surprise in predict.py: each actual) Tj T*
+(  transition is scored by -log2 p\(next|prev\) under the) Tj T*
+(  learned transitions \(smoothed\), mapped so p = 0.5 is) Tj T*
+(  barely news and p = 0.01 is a genuine misprediction,) Tj T*
+(  blended with the unknown-word ratio. Pair probabilities) Tj T*
+(  are exposed in the detail record.) Tj T*
+(- Signed omission error: when the strongly predicted) Tj T*
+(  continuation does not arrive, omission_error carries) Tj T*
+(  the missing probability mass; signed_error reports) Tj T*
+(  surprise minus omission.) Tj T*
+(- Pearce-Hall associability: a persisted per-cue alpha) Tj T*
+(  \(table cue_associability, same Store connection\),) Tj T*
+(  updated alpha <- 0.6*alpha + 0.4*|error| after each) Tj T*
+(  observation and read before updating, so surprise steers) Tj T*
+(  the next encounter with that cue. Well-predicted cues) Tj T*
+(  decay toward zero associability.) Tj T*
+(- Change-point reading: recent prediction errors \(last 12\)) Tj T*
+(  give a prior error mean; a large current error after a) Tj T*
+(  stable run yields high change_point_probability, the) Tj T*
+(  same error amid recent noise yields near zero.) Tj T*
+(- Integration in mind.observe: the existing) Tj T*
+(  precision-weighted learning rate is multiplied by) Tj T*
+(  \(0.75 + 0.5*associability_before\) and) Tj T*
+(  \(0.85 + 0.45*change_point_probability\), capped at 1.) Tj T*
+(  prediction_detail is added to the observe response and) Tj T*
+(  prediction to /status \(fields only added, API) Tj T*
+(  backward compatible\).) Tj T*
+() Tj T*
+(## Verification) Tj T*
+() Tj T*
+(tests/test_prediction_error.py: common continuation) Tj T*
+(surprise 0.0 vs rare 0.537 \(p 0.9618 vs 0.0206\), omission) Tj T*
+(0.0 vs 0.96, associability 0.25 -> 0.53 after a large) Tj T*
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 863 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL
+(unsigned error -> 0.0687 after four good predictions,) Tj T*
+(change-point probability 1.0 after a stable history vs) Tj T*
+(0.0 amid noise for the same input, integrated learning) Tj T*
+(rate new 0.6108 vs repeat 0.0944 with associability before) Tj T*
+(the repeat raised to 0.55. Full test_mind and bench200) Tj T*
+(results are recorded in the loop progress log.) Tj T*
+() Tj T*
+(## Honest limits) Tj T*
+() Tj T*
+(Associability is per word, not per cue-in-context; the) Tj T*
+(change-point estimate is a two-statistic approximation of) Tj T*
+(Nassar's Bayesian run-length posterior, not the full) Tj T*
+(model; prediction is still word-transition level, with no) Tj T*
+(hierarchical \(phrase/event\) predictions. This round does) Tj T*
+(not close the largest known gap, grounded mechanism) Tj T*
+(generation on task asks.) Tj T*
+ET
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000197 00000 n 
+0000000323 00000 n 
+0000003458 00000 n 
+0000003584 00000 n 
+0000006374 00000 n 
+0000006500 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+7414
+%%EOF

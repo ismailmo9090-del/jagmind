@@ -109,6 +109,12 @@ folder with a PDF does not count as done.
   decay, sequence chunking that primes the fused successor.
   PDF: `JagMind-Loop99-06-Procedural-Memory.pdf`.
 
+- [loop99-07-prediction-error.md](loop99-07-prediction-error.md) — loop 99
+  round 7, prediction/prediction-error: probabilistic (Shannon)
+  surprise, signed omission error, Pearce-Hall cue associability,
+  change-point reading of large errors after stability.
+  PDF: `JagMind-Loop99-07-Prediction-Error.pdf`.
+
 ## Honesty rules for this research
 
 - Citations are real and were verified by opening/searching the source.

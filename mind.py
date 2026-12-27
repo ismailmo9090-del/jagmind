@@ -1129,6 +1129,29 @@ class Mind:
             learning_rate = round(
                 (0.12 + 0.88 * _gain)
                 * (0.35 + 0.65 * precision), 4)
+            # Pearce-Hall + change-point modulation: a cue that
+            # mispredicted recently carries raised associability
+            # into THIS observation, and a large error after a
+            # stable run (probable change point, Nassar 2010)
+            # earns more learning than the same error amid
+            # noise. Associability is read before it is updated
+            # with this error, so surprise steers the NEXT
+            # encounter, not only the current one.
+            _pdetail = getattr(self.predictor, "last_detail",
+                               None) or {}
+            _alpha = float(_pdetail.get(
+                "associability_before", 0.25))
+            _cp = float(_pdetail.get(
+                "change_point_probability", 0.0))
+            learning_rate = round(min(1.0, learning_rate
+                * (0.75 + 0.5 * _alpha)
+                * (0.85 + 0.45 * _cp)), 4)
+            try:
+                self.predictor.update_associability(
+                    words, max(surprise, float(_pdetail.get(
+                        "omission_error", 0.0))))
+            except Exception:
+                pass
             curiosity_open = None
             if surprise > 0.65 and precision < 0.45:
                 _uncertain = [w for w in words
@@ -1270,6 +1293,7 @@ class Mind:
                                      "source_ceiling":round(
                                          _ceiling,4)},
                     "learning_rate":learning_rate,
+                    "prediction_detail":_pdetail,
                     "curiosity_open":curiosity_open,
                     "expected":expected[:6],
                     "learned_words":learned,"words":words,
@@ -3318,6 +3342,8 @@ class Mind:
                 "workspace":self._public_workspace(),
                 "recent_thoughts":self.store.recent_thoughts(10),
                 "predictor":self.predictor.stats(),
+                "prediction":getattr(self.predictor,
+                                     "last_detail",None),
                 "method_stats":self.method_stats(),
                 "habit_arbitration":getattr(
                     self,"_last_arbitration",None),
