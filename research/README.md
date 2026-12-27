@@ -257,3 +257,8 @@ folder with a PDF does not count as done.
   — loop 99 round 25, seed constraint ledger, construction
   pre-pass, fast labelled schematic imagine return, fragment
   scoring caps. PDF: `JagMind-Loop99-25-Scene-Binding.pdf`.
+- [loop99-26-values-tradeoff-fok-gate.md](loop99-26-values-tradeoff-fok-gate.md)
+  — loop 99 round 26, values-tradeoff operator (Tversky EBA/lexicographic,
+  Pareto dominance, stated-weights-only MAUT, protected values, named
+  sacrifice) and binding FOK report criterion.
+  PDF: `JagMind-Loop99-26-Values-Tradeoff-Fok-Gate.pdf`.

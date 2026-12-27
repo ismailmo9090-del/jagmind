@@ -111,3 +111,22 @@ assert ask["control"] == "ask", ask
 assert blank["control"] == "abstain", blank
 
 print("ALL OK")
+
+# Round 26 binding report criterion: done with FOK clearly
+# below abstain_at and thin grounding abstains even when
+# constraint coverage is full (echoed words); full
+# grounding (operator/lived) is not second-guessed.
+salad = _metacognitive_monitor(**{**BASE,
+    "hypothesis": False,
+    "addressed_terms": ["generator"], "known_ratio": 0.55,
+    "relevant": ["minute"], "irrelevant": ["second"]})
+print("salad", salad["feeling_of_knowing"],
+      salad["abstain_at"], salad["control"])
+assert salad["control"] == "abstain", salad
+backed = _metacognitive_monitor(**{**BASE,
+    "hypothesis": False,
+    "addressed_terms": ["generator"], "known_ratio": 0.55,
+    "relevant": ["minute"], "irrelevant": ["second"],
+    "grounded_ev": 1.2})
+assert backed["control"] != "abstain", backed
+print("binding FOK gate OK")

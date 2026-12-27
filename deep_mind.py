@@ -6210,7 +6210,9 @@ def operator_candidates(task, root, words, associations,
             "small","without","describe","scene","one","reduce",
             "avoid","loss","waiting","regular","usual","deep",
             "wide","tall","high","long","thick","width","depth",
-            "height","length","problem","plan","question"}
+            "height","length","problem","plan","question",
+            "matters","counts","choose","choice","option",
+            "options","trade","first","then","most"}
     _anchors=[w for w in dict.fromkeys(
         re.findall(r"[a-z][a-z-]{2,}",low))
         if w not in _frame and w not in _UNITS
@@ -7167,6 +7169,441 @@ def operator_candidates(task, root, words, associations,
             f"with a tape; if either differs from "
             f"{_fmt(_ap['cm'])} cm / {_fmt(_present)} cm "
             f"the verdict must be recomputed")
+
+    # 13. values-tradeoff: judgement under conflicting
+    # criteria, decided only by what the task states.
+    # Literature (round 26 research): elimination-by-
+    # aspects / lexicographic (Tversky 1972) -- thresholds
+    # eliminate, most important attribute decides, no
+    # compensation across a failed aspect; satisficing
+    # aspiration levels (Simon 1955); Pareto dominance;
+    # MAUT weighted sum only with stated weights (Keeney
+    # & Raiffa 1976 -- weights are the decider's, never
+    # invented); protected/sacred values (Tetlock) only
+    # when stated non-negotiable, never inferred from
+    # topic; regret = the sacrifice named against each
+    # loser (Loomes & Sugden 1982). No stated priority,
+    # weights, dominance or threshold => no candidate:
+    # counting criterion wins would invent equal weights.
+    _crit_def={
+        "cost":(-1,("cost","costs","price","priced")),
+        "life":(1,("life","lifespan","lasts","durability",
+                   "warranty")),
+        "speed":(1,("speed",)),
+        "duration":(-1,("duration","takes","delivery")),
+        "reliability":(1,("reliability","reliable")),
+        "safety":(1,("safety","safe")),
+        "quality":(1,("quality",)),
+        "weight":(-1,("weight","weighs")),
+        "noise":(-1,("noise","loudness")),
+        "capacity":(1,("capacity","holds","carries")),
+        "range":(1,("range",)),
+        "efficiency":(1,("efficiency",)),
+        "comfort":(1,("comfort",)),
+        "risk":(-1,("risk",)),
+        "maintenance":(-1,("maintenance","upkeep")),
+        "strength":(1,("strength",)),
+        "battery":(1,("battery",)),
+        "power":(1,("power",)),
+    }
+    _crit_syn={"price":"cost","lifespan":"life",
+               "durability":"life","warranty":"life",
+               "quietness":"noise","loudness":"noise",
+               "upkeep":"maintenance","time":"duration",
+               "schedule":"duration","fast":"speed"}
+    for _cn in _crit_def: _crit_syn.setdefault(_cn,_cn)
+    _comp_map={
+        "cheaper":("cost",1),"more expensive":("cost",-1),
+        "pricier":("cost",-1),"faster":("speed",1),
+        "slower":("speed",-1),"safer":("safety",1),
+        "less safe":("safety",-1),
+        "more reliable":("reliability",1),
+        "less reliable":("reliability",-1),
+        "stronger":("strength",1),"weaker":("strength",-1),
+        "lighter":("weight",1),"heavier":("weight",-1),
+        "quieter":("noise",1),"louder":("noise",-1),
+        "more efficient":("efficiency",1),
+        "less efficient":("efficiency",-1),
+        "riskier":("risk",-1),"more comfortable":("comfort",1),
+        "longer lasting":("life",1),
+        "longer-lasting":("life",1),
+    }
+    _opt_marks=[(m.start(),m.end(),m.group(1))
+                for m in re.finditer(
+                    r"\boption\s+([a-z0-9]+)\b",low)]
+    _opt_names=[]
+    for _s0,_e0,_nm in _opt_marks:
+        if _nm not in _opt_names: _opt_names.append(_nm)
+    if len(_opt_names)>=2:
+        _opts={}
+        for _i,(_s0,_e0,_nm) in enumerate(_opt_marks):
+            if _nm in _opts: continue
+            _end=(_opt_marks[_i+1][0]
+                  if _i+1<len(_opt_marks) else len(low))
+            _seg=low[_e0:min(_end,_e0+260)]
+            _vals={}; _ord={}
+            for _cn,(_dir,_aliases) in _crit_def.items():
+                for _al in _aliases:
+                    _vm=re.search(r"\b"+_al+r"\b[^0-9.;]{0,14}"
+                                  r"(\d+(?:\.\d+)?)(?![\d%]|\s*%)",_seg)
+                    if _vm:
+                        _vals[_cn]=float(_vm.group(1)); break
+            for _phrase,(_cn,_better) in _comp_map.items():
+                if re.search(r"\b"+re.escape(_phrase)+r"\b",
+                             _seg):
+                    _ord[_cn]=_better
+            _opts[_nm]={"values":_vals,"ordinal":_ord}
+        _comparable=[_cn for _cn in _crit_def
+                     if sum(1 for _o in _opts.values()
+                            if _cn in _o["values"])>=2
+                     or (len(_opts)==2 and any(
+                         _cn in _o["ordinal"]
+                         for _o in _opts.values()))]
+        def _better(_a,_b,_cn):
+            # +1 a better, -1 b better, 0 tie/unknown
+            _va=_opts[_a]["values"].get(_cn)
+            _vb=_opts[_b]["values"].get(_cn)
+            if _va is not None and _vb is not None:
+                _d=_crit_def[_cn][0]*(_va-_vb)
+                return 1 if _d>1e-9 else -1 if _d<-1e-9 else 0
+            _oa=_opts[_a]["ordinal"].get(_cn)
+            _ob=_opts[_b]["ordinal"].get(_cn)
+            if _oa is not None: return _oa
+            if _ob is not None: return -_ob
+            return 0
+        def _crit_txt(_nm,_cn):
+            _v=_opts[_nm]["values"].get(_cn)
+            return (f"{_cn} {_fmt(_v)}" if _v is not None
+                    else _cn)
+        # stated priority order (ordinal only, never
+        # converted to numeric weights)
+        _priority=[]
+        for _pat in (r"\b([a-z]+)\s+matters most\b",
+                     r"\bmost important is\s+([a-z]+)\b",
+                     r"\bpriorit\w*\s+([a-z]+)\b",
+                     r"\b([a-z]+)\s+first\s*(?:,|then\b)"):
+            _pm=re.search(_pat,low)
+            if _pm and _pm.group(1) in _crit_syn:
+                _c=_crit_syn[_pm.group(1)]
+                if _c not in _priority: _priority.append(_c)
+        _pm=re.search(r"\b([a-z]+)\s+then\s+([a-z]+)\b",low)
+        if _pm:
+            for _g in _pm.groups():
+                if _g in _crit_syn:
+                    _c=_crit_syn[_g]
+                    if _c not in _priority:
+                        _priority.append(_c)
+        _pm=re.search(r"\b([a-z]+)\s+over\s+([a-z]+)\b",low)
+        if (_pm and _pm.group(1) in _crit_syn
+                and _pm.group(2) in _crit_syn
+                and re.search(r"\b(priorit|prefer|matters|"
+                              r"important|first)\b",low)):
+            for _g in _pm.groups():
+                _c=_crit_syn[_g]
+                if _c not in _priority: _priority.append(_c)
+        # stated weights only
+        _weights={}
+        for _wm in re.finditer(
+                r"\b([a-z]+)\b[^.;]{0,24}?"
+                r"(\d+(?:\.\d+)?)\s*%",low):
+            if _wm.group(1) in _crit_syn:
+                _weights[_crit_syn[_wm.group(1)]]=float(
+                    _wm.group(2))
+        for _wm in re.finditer(
+                r"(\d+(?:\.\d+)?)\s*%[^.;]{0,16}?\b([a-z]+)\b",
+                low):
+            if _wm.group(2) in _crit_syn:
+                _weights.setdefault(
+                    _crit_syn[_wm.group(2)],
+                    float(_wm.group(1)))
+        for _wm in re.finditer(
+                r"\b([a-z]+)\b[^.;]{0,20}?\b(twice|double|"
+                r"half)\b[^.;]{0,16}?\bimportant\b",low):
+            if _wm.group(1) in _crit_syn:
+                _weights[_crit_syn[_wm.group(1)]]=(
+                    2.0 if _wm.group(2) in ("twice","double")
+                    else 0.5)
+        # thresholds are gates, never weighted terms
+        _thresh={}
+        _bm=re.search(r"\b(?:budget|cap|spend|spending)\b"
+                      r"[^0-9.;]{0,20}(\d+(?:\.\d+)?)",low)
+        if _bm: _thresh["cost"]=("<=",float(_bm.group(1)))
+        for _tm in re.finditer(
+                r"\b([a-z]+)\b[^.;]{0,16}?\b(at least|"
+                r"minimum of|no less than)\s+"
+                r"(\d+(?:\.\d+)?)",low):
+            if _tm.group(1) in _crit_syn:
+                _thresh[_crit_syn[_tm.group(1)]]=(
+                    ">=",float(_tm.group(3)))
+        for _tm in re.finditer(
+                r"\b([a-z]+)\b[^.;]{0,16}?\b(at most|"
+                r"no more than|under|below)\s+"
+                r"(\d+(?:\.\d+)?)",low):
+            if _tm.group(1) in _crit_syn:
+                _thresh[_crit_syn[_tm.group(1)]]=(
+                    "<=",float(_tm.group(3)))
+        _lm=re.search(r"\bat least\s+(\d+(?:\.\d+)?)\s+"
+                      r"(?:years?|months?)\b",low)
+        if _lm and "life" not in _thresh:
+            _thresh["life"]=(">=",float(_lm.group(1)))
+        # protected only when stated non-negotiable
+        _protected=[]
+        for _pat in (r"\bnever\s+(?:trade|sacrifice|"
+                     r"compromise)\s+(?:[a-z]+\s+)?([a-z]+)\b",
+                     r"\bmust not compromise\s+"
+                     r"(?:[a-z]+\s+)?([a-z]+)\b",
+                     r"\b([a-z]+)\s+is non-?negotiable\b",
+                     r"\bnon-?negotiable\s+(?:[a-z]+\s+)?"
+                     r"([a-z]+)\b"):
+            for _pm2 in re.finditer(_pat,low):
+                if _pm2.group(1) in _crit_syn:
+                    _c=_crit_syn[_pm2.group(1)]
+                    if _c not in _protected:
+                        _protected.append(_c)
+        if _comparable:
+            _viol={}
+            for _nm in _opt_names:
+                _v=[]
+                for _cn,(_op,_lim) in _thresh.items():
+                    _val=_opts[_nm]["values"].get(_cn)
+                    if _val is None: continue
+                    if ((_op=="<=" and _val>_lim)
+                            or (_op==">=" and _val<_lim)):
+                        _v.append(f"{_cn} {_fmt(_val)} "
+                                  f"against the stated "
+                                  f"{_op} {_fmt(_lim)}")
+                if _v: _viol[_nm]=_v
+            _survivors=[n for n in _opt_names
+                        if n not in _viol]
+            _winner=None; _rule=""; _decisive=""
+            _scores={}; _margin=0.0
+            if _thresh and not _survivors:
+                _rule="all-walls-violated"
+                _parts="; ".join(
+                    f"option {n} breaks "+", ".join(_viol[n])
+                    for n in _opt_names if n in _viol)
+                _text=(f"No option survives the stated "
+                       f"limits, and no limit gets relaxed "
+                       f"to force a winner: {_parts}. The "
+                       f"choice cannot be made as stated -- "
+                       f"the exact missing piece is which "
+                       f"of those stated limits may move, "
+                       f"and by how much.")
+                add("values-tradeoff",_text,
+                    {"options":min(1,len(_opt_names)/3),
+                     "criteria":min(1,len(_comparable)/3),
+                     "thresholds":1,"conflict_named":1},
+                    {"rule":_rule,
+                     "options":len(_opt_names),
+                     "criteria":len(_comparable),
+                     "margin":0,
+                     "violations":{n:_viol[n]
+                                   for n in _viol}},
+                    "recheck each option against the "
+                    "stated limits; a winner appears only "
+                    "when a limit is explicitly moved")
+            else:
+                _pool=_survivors or list(_opt_names)
+                if len(_pool)==1 and _viol:
+                    _winner=_pool[0]; _rule="sole-survivor"
+                    _decisive=("the only option inside "
+                               "every stated limit")
+                if _winner is None and _protected:
+                    _alive=list(_pool)
+                    for _cn in _protected:
+                        _best=[n for n in _alive
+                               if all(_better(n,m,_cn)>=0
+                                      for m in _alive
+                                      if m!=n)]
+                        _worse=[n for n in _alive
+                                if any(_better(m,n,_cn)>0
+                                       for m in _alive
+                                       if m!=n)]
+                        if _best and _worse:
+                            _alive=[n for n in _alive
+                                    if n not in _worse]
+                            _decisive=(
+                                f"{_cn} was stated "
+                                f"non-negotiable, so no "
+                                f"gain elsewhere compensates "
+                                f"for losing on it")
+                            _rule="protected-value"
+                    if len(_alive)==1:
+                        _winner=_alive[0]
+                    elif _rule:
+                        _pool=_alive
+                if _winner is None:
+                    for _n in _pool:
+                        _others=[m for m in _pool if m!=_n]
+                        if _others and all(
+                                all(_better(_n,m,_cn)>=0
+                                    for _cn in _comparable)
+                                and any(_better(_n,m,_cn)>0
+                                        for _cn in _comparable)
+                                for m in _others):
+                            _winner=_n; _rule="dominance"
+                            _decisive=(
+                                "no worse on any compared "
+                                "criterion and better on "
+                                "at least one")
+                            break
+                if _winner is None and _priority:
+                    _alive=list(_pool)
+                    for _cn in _priority:
+                        if _cn not in _comparable:
+                            continue
+                        _best=[n for n in _alive
+                               if all(_better(n,m,_cn)>=0
+                                      for m in _alive
+                                      if m!=n)
+                               and any(_better(n,m,_cn)>0
+                                       for m in _alive
+                                       if m!=n)]
+                        if _best and len(_best)<len(_alive):
+                            _alive=_best
+                            _rule="lexicographic"
+                            _decisive=(
+                                f"{_cn} was stated to "
+                                f"come first, and it "
+                                f"separates the options "
+                                f"before any later "
+                                f"criterion is consulted")
+                            if len(_alive)==1:
+                                break
+                    if len(_alive)==1 and _rule:
+                        _winner=_alive[0]
+                if (_winner is None and _weights
+                        and all(_cn in _weights
+                                for _cn in _comparable)
+                        and all(_cn in _opts[n]["values"]
+                                for n in _pool
+                                for _cn in _comparable)):
+                    _wsum=sum(_weights[_cn]
+                              for _cn in _comparable) or 1.0
+                    for _n in _pool:
+                        _sc=0.0
+                        for _cn in _comparable:
+                            _vs=[_opts[m]["values"][_cn]
+                                 for m in _pool]
+                            _lo,_hi=min(_vs),max(_vs)
+                            _norm=(0.5 if _hi==_lo else
+                                   (_opts[_n]["values"][_cn]
+                                    -_lo)/(_hi-_lo))
+                            if _crit_def[_cn][0]<0:
+                                _norm=1.0-_norm
+                            _sc+=(_weights[_cn]/_wsum)*_norm
+                        _scores[_n]=round(_sc,4)
+                    _ranked=sorted(_scores.items(),
+                                   key=lambda kv:-kv[1])
+                    if (len(_ranked)>=2
+                            and _ranked[0][1]>_ranked[1][1]):
+                        _winner=_ranked[0][0]
+                        _margin=round(_ranked[0][1]
+                                      -_ranked[1][1],4)
+                        _rule="weighted-stated"
+                        _decisive=(
+                            "the stated weights, applied "
+                            "to each criterion scaled "
+                            "between the options' own "
+                            "stated values, put it ahead "
+                            f"by {_fmt(_margin)}")
+                if _winner is not None:
+                    _losers=[n for n in _opt_names
+                             if n!=_winner]
+                    _sac=[]
+                    for _cn in _comparable:
+                        for _m in _losers:
+                            if _better(_m,_winner,_cn)>0:
+                                if (_cn in _opts[_m]["values"]
+                                        and _cn in _opts[
+                                            _winner]["values"]):
+                                    _sac.append(
+                                        f"option {_m} beats "
+                                        f"it on "
+                                        f"{_crit_txt(_m,_cn)}"
+                                        f" against "
+                                        f"{_crit_txt(_winner,_cn)}")
+                                else:
+                                    _sac.append(
+                                        f"option {_m} beats "
+                                        f"it on {_cn}, stated "
+                                        f"only as a comparison "
+                                        f"with no magnitude")
+                                break
+                    _win_vals=", ".join(
+                        _crit_txt(_winner,_cn)
+                        for _cn in _comparable
+                        if _cn in _opts[_winner]["values"])
+                    _sac_txt=(
+                        "; what is given up is exact: "
+                        +"; ".join(_sac) if _sac else
+                        "; nothing compared is given up, "
+                        "the losers win on no stated "
+                        "criterion")
+                    _elim_txt=(
+                        "; eliminated by the stated "
+                        "limits: "+", ".join(
+                            f"option {n} ({'; '.join(_viol[n])})"
+                            for n in _viol)
+                        if _viol and _rule!="sole-survivor"
+                        else "")
+                    if _rule=="sole-survivor":
+                        _text=(
+                            f"Option {_winner} is the "
+                            f"choice because it is "
+                            f"{_decisive}"
+                            + (f" ({_win_vals})"
+                               if _win_vals else "")
+                            + "; eliminated: "
+                            + ", ".join(
+                                f"option {n} ({'; '.join(_viol[n])})"
+                                for n in _viol)
+                            + _sac_txt + ".")
+                    elif _rule=="weighted-stated":
+                        _score_txt=", ".join(
+                            f"option {n} {_fmt(_scores[n])}"
+                            for n in _pool)
+                        _text=(
+                            f"Option {_winner} wins on "
+                            f"the stated weights "
+                            f"({_score_txt}): {_decisive}"
+                            + _sac_txt + _elim_txt + ".")
+                    else:
+                        _text=(
+                            f"Choose option {_winner}: "
+                            f"{_decisive}"
+                            + (f"; its stated figures are "
+                               f"{_win_vals}"
+                               if _win_vals else "")
+                            + _sac_txt + _elim_txt + ".")
+                    add("values-tradeoff",_text,
+                        {"options":min(1,len(_opt_names)/3),
+                         "criteria":min(1,
+                                        len(_comparable)/3),
+                         "rule_decisive":1,
+                         "sacrifice_named":1,
+                         "priority_stated":1 if _priority
+                         else 0,
+                         "weights_stated":1 if _weights
+                         else 0,
+                         "protected_stated":1 if _protected
+                         else 0},
+                        {"rule":_rule,"winner":_winner,
+                         "options":len(_opt_names),
+                         "criteria":len(_comparable),
+                         "margin":_margin,
+                         "scores":_scores,
+                         "sacrifice":_sac,
+                         "priority":_priority,
+                         "weights":_weights,
+                         "protected":_protected},
+                        f"verify option {_winner} against "
+                        f"every stated limit and the "
+                        f"decisive comparison; if any "
+                        f"stated figure changes, the "
+                        f"{_rule} verdict must be "
+                        f"recomputed, not carried over")
+
     # ranking: precondition completeness in the stated task
     for c in cands:
         score=1.0+sum(float(v) for v in c["features"].values())

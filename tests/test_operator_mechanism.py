@@ -271,3 +271,56 @@ assert _ops25[0]["derived"]["need_total"]==1680
 assert _ops25[0]["derived"]["share_each"]==1.88
 assert all(o["operator"]!="rate-and-reorder" for o in _ops25)
 print("claims each-of-N + no-resupply reorder ban OK")
+
+# round 26 values-tradeoff: decided only by stated facts.
+# Dominance / lexicographic / stated weights / threshold
+# sole-survivor / protected value / all-walls conflict;
+# conflicting criteria with no stated priority or weights
+# must NOT invent a winner (equal-weight win counting is
+# an invented weight).
+def _trade(t):
+    return [o for o in operator_candidates(
+        t, {"constraints": []}, [], [])
+        if o["operator"] == "values-tradeoff"]
+_t = _trade("Choose a pump. Option A costs 400, speed 90, "
+            "noise 60. Option B costs 550, speed 70, "
+            "noise 75. Which should we buy?")
+assert _t and _t[0]["derived"]["rule"] == "dominance" \
+    and _t[0]["derived"]["winner"] == "a" \
+    and _t[0]["derived"]["sacrifice"] == [], _t
+_t = _trade("Option A costs 300 and reliability 80. "
+            "Option B costs 520 and reliability 95. "
+            "Reliability matters most, then cost. Which?")
+assert _t and _t[0]["derived"]["rule"] == "lexicographic" \
+    and _t[0]["derived"]["winner"] == "b" \
+    and any("cost 300" in s
+            for s in _t[0]["derived"]["sacrifice"]), _t
+_t = _trade("Option A costs 200, quality 60, speed 50. "
+            "Option B costs 400, quality 90, speed 80. "
+            "Cost counts 40%, quality 35%, speed 25%. "
+            "Choose.")
+assert _t and _t[0]["derived"]["rule"] == "weighted-stated" \
+    and _t[0]["derived"]["winner"] == "b" \
+    and _t[0]["derived"]["scores"] == {"a": 0.4, "b": 0.6}, _t
+_t = _trade("Budget cap 500. Option A costs 650, quality 95. "
+            "Option B costs 450, quality 70. Which?")
+assert _t and _t[0]["derived"]["rule"] == "sole-survivor" \
+    and _t[0]["derived"]["winner"] == "b", _t
+_t = _trade("Never trade crew safety for schedule. "
+            "Option A safety 60, duration 3. "
+            "Option B safety 90, duration 6. Choose.")
+assert _t and _t[0]["derived"]["rule"] == "protected-value" \
+    and _t[0]["derived"]["winner"] == "b", _t
+_t = _trade("Option A is cheaper but slower than option B. "
+            "Option B is pricier but faster. Which?")
+assert _t == [], _t
+_t = _trade("Budget cap 300. Option A costs 450, quality 80. "
+            "Option B costs 520, quality 90. Choose one.")
+assert _t and _t[0]["derived"]["rule"] == \
+    "all-walls-violated" and "which" in _t[0]["text"], _t
+_t = _trade("Option A is lighter but weaker. Option B is "
+            "heavier but stronger. Strength matters most. "
+            "Which?")
+assert _t and _t[0]["derived"]["winner"] == "b" \
+    and "no magnitude" in _t[0]["text"], _t
+print("values-tradeoff rules OK")

@@ -7705,7 +7705,26 @@ def _metacognitive_monitor(*, status, named, hypothesis,
     abstain_at = round(0.62 - 0.20 * caution
                        - 0.16 * stakes
                        + 0.04 * (1.0 - stakes), 4)
-    if (status == "done" and uncertainty >= abstain_at
+    # Binding report criterion (Chow 1970 selective
+    # prediction; Nelson & Narens control must act on
+    # monitoring): a done whose feeling-of-knowing sits
+    # clearly below the abstention bar (0.08 band so
+    # borderline monitoring does not flip on noise)
+    # and thin grounding, is not presented as done however many
+    # constraint words the headline echoes -- live
+    # 2026-12-27 a who-knows task headlined polysemy
+    # word salad at fok 0.55 against abstain_at 0.66
+    # with coverage 1.0 from echoed words. Operator
+    # mechanisms and lived grounding carry grounded_ev
+    # >= 1 and are not second-guessed here; a labelled
+    # hypothesis is already confidence-capped and stays
+    # the caller's to judge, so the gate binds only
+    # unlabelled synthesis presenting as done.
+    if (status == "done" and not hypothesis
+            and fok < abstain_at - 0.08
+            and grounded_ev < 0.5):
+        control = "abstain"
+    elif (status == "done" and uncertainty >= abstain_at
             and coverage < 0.5 and grounded_ev < 0.5):
         control = "abstain"
     elif status == "done" and uncertainty >= 0.55:
@@ -10938,17 +10957,20 @@ def think_task_fast(mind, agent, task, gateway=None):
         if status=="done" and _meta["control"]=="abstain":
             status="low_confidence"
             low_reason=(
-                "my own monitor does not trust the idea I "
-                "composed: it never addresses "
-                +(", ".join(_meta["missed_terms"])
-                  or "the stated constraint")
-                +f", lived grounding beside "
+                "monitor does not trust the composed "
+                "idea: "
+                +(("it never addresses "
+                   +", ".join(_meta["missed_terms"]))
+                  if _meta["missed_terms"] else
+                  "feeling-of-knowing below the "
+                  "abstention bar")
+                +f"; grounding beside "
                 f"{', '.join(_domain[:3])} is "
-                f"{_grounded_all:.2f}, and "
-                f"{len(_irrelevant)} of "
-                f"{len(_relevant)+len(_irrelevant)} lit "
-                "associates were irrelevant; I would "
-                "rather ask than present it as done")
+                f"{_grounded_all:.2f}, "
+                f"{len(_irrelevant)}/"
+                f"{len(_relevant)+len(_irrelevant)} "
+                "associates irrelevant; asking beats "
+                "presenting it as done")
             _new_idea=""; candidates=[]
             candidate_ranking=[]; _hypotheses=[]
             public_skeletons=[]; _hypothesis=False
