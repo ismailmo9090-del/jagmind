@@ -158,6 +158,14 @@ folder with a PDF does not count as done.
   first search, paired access-variant discrimination.
   PDF: `JagMind-Loop99-13-Theory-Of-Mind.pdf`.
 
+- [loop99-14-language-inner-speech.md](loop99-14-language-inner-speech.md)
+  — loop 99 round 14, language / inner speech: verbatim
+  rehearsal register priced by articulation time,
+  chunking by the task's own separators, verbal-load and
+  articulatory-suppression decay with a floor, rehearsal
+  gated down during insight work.
+  PDF: `JagMind-Loop99-14-Language-Inner-Speech.pdf`.
+
 ## Honesty rules for this research
 
 - Citations are real and were verified by opening/searching the source.

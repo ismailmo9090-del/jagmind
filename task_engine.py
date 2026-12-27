@@ -7313,6 +7313,162 @@ def _belief_files(task):
             "mental_state_question": question,
             "object": obj, "world_location": world}
 
+def _rehearsal_register(task):
+    """Verbatim rehearsal register (language / inner speech).
+
+    Baddeley & Hitch's phonological loop: a passive store
+    whose trace decays in ~2s plus an articulatory process
+    that refreshes it by subvocal rehearsal. Capacity is
+    priced by articulation time, not item count -- the
+    word-length effect (Baddeley, Thomson & Buchanan 1975:
+    span is roughly what can be said in ~2 seconds), and
+    articulatory suppression (repeating an irrelevant word)
+    abolishes that effect and cuts span because rehearsal
+    itself is blocked, while recall keeps a floor because
+    heard material still reaches the store (Baddeley,
+    Lewis & Vallar 1984). Chunking by the task's own
+    separators (hyphens, steps, digit groups) lowers the
+    effective articulation load because chunks refresh in
+    sequence. Forced verbalisation also impairs insight
+    restructuring (Schooler, Ohlsson & Brooks 1993), so
+    rehearsal is gated down while insight search is the
+    stated work. The exact item comes only from the task;
+    when decay/suppression leave the register below the
+    intact threshold the mind must not reproduce it from
+    the prompt text -- it asks for a repeat or a written
+    copy, which is the honest human move too."""
+    import re as _re
+    text = (task or "").strip()
+    low = text.lower()
+    if not _re.search(
+            r"\b(?:remember|hold|keep in mind|repeat|recall)\b"
+            r"[^.;?]{0,60}\b(?:exactly|exact|word for word|"
+            r"verbatim|code|digit|number|instruction|steps?)\b"
+            r"|\b(?:exactly|word for word|verbatim)\b", low):
+        return None
+    item = ""
+    m = _re.search(r"[\"“]([^\"”]{3,160})[\"”]", text)
+    if m:
+        item = m.group(1).strip()
+    if not item:
+        cands = _re.findall(
+            r"\b(?=[A-Za-z0-9-]*\d)[A-Za-z]{1,4}"
+            r"(?:-[A-Za-z0-9]+){1,4}\b|\b\d{4,}\b", text)
+        cands = [c for c in cands
+                 if any(ch.isdigit() for ch in c)]
+        if cands:
+            item = max(cands, key=len)
+    if not item:
+        m = _re.search(
+            r"\b(first\b[^.;?]{5,140}?\bthen\b[^.;?]{3,120})",
+            low)
+        if m:
+            item = m.group(1).strip()
+    if not item:
+        return None
+    # chunk by the task's own separators first
+    if _re.search(r"\bthen\b|;", item.lower()):
+        chunks = [c.strip(" ,") for c in _re.split(
+            r",?\s+then\s+|;\s*", item) if c.strip(" ,")]
+    elif "-" in item:
+        chunks = [c for c in item.split("-") if c]
+    elif item.isdigit():
+        chunks = [item[i:i+3] for i in range(0, len(item), 3)]
+    else:
+        chunks = []
+    _digit_syll = {"0": 2, "1": 1, "2": 1, "3": 1, "4": 1,
+                   "5": 1, "6": 1, "7": 2, "8": 1, "9": 1}
+    def _syll(word):
+        total = 0
+        for ch in word:
+            if ch.isdigit():
+                total += _digit_syll[ch]
+            elif ch.isalpha() and len(word) <= 4 \
+                    and word.isupper():
+                total += 3 if ch in "Ww" else 1
+        if total:
+            return total
+        groups = _re.findall(r"[aeiouy]+", word.lower())
+        n = len(groups)
+        if word.lower().endswith("e") and n > 1:
+            n -= 1
+        return max(1, n)
+    if not chunks:
+        cur, cur_syll = [], 0
+        for w in item.split():
+            s = _syll(w)
+            if cur and cur_syll + s > 4:
+                chunks.append(" ".join(cur))
+                cur, cur_syll = [], 0
+            cur.append(w)
+            cur_syll += s
+        if cur:
+            chunks.append(" ".join(cur))
+    chunk_syll = [sum(_syll(w) for w in c.split())
+                  for c in chunks]
+    syllables = sum(chunk_syll)
+    articulation = syllables / 4.5
+    # chunks refresh in sequence: effective load is the
+    # longest chunk plus a discounted remainder, not the
+    # whole string said in one breath
+    longest = (max(chunk_syll) / 4.5) if chunk_syll else 0.0
+    effective = longest + 0.35 * max(0.0, articulation - longest)
+    # concurrent verbal load / articulatory suppression
+    load = 0.0
+    suppression = False
+    if _re.search(r"\b(?:repeat|say|chant|count\w*)\b"
+                  r"[^.;?]{0,40}\baloud\b|\bcontinuously\b"
+                  r"[^.;?]{0,30}\b(?:repeat|say)\b", low):
+        load, suppression = 0.9, True
+    m = _re.search(r"answer\w*\s+(\d+)\s+[^.;?]{0,20}question",
+                   low)
+    if m:
+        load = max(load, min(0.65, 0.25 + 0.12 * int(m.group(1))))
+    elif _re.search(r"\b(?:answering|talking|conversation|"
+                    r"customer questions|phone call)\b", low):
+        load = max(load, 0.45)
+    elif _re.search(r"\b(?:busy|planning|while you work)\b", low):
+        load = max(load, 0.2)
+    if _re.search(r"\b(?:quiet|no interruption|nothing else)\b",
+                  low):
+        load = 0.0
+        suppression = False
+    insight = bool(_re.search(
+        r"\b(?:insight|puzzle|creative leap|restructur\w*)\b",
+        low))
+    gate = "open"
+    if insight:
+        # verbalisation gate: rehearsal pauses while
+        # non-verbal restructuring is the stated work
+        gate = "suppressed_during_insight"
+        load = min(1.0, load + 0.35)
+    # phonological similarity among chunks costs accuracy
+    endings = [c.lower()[-2:] for c in chunks if len(c) >= 2]
+    similarity = (1.0 - len(set(endings)) / len(endings)
+                  if len(endings) > 1 else 0.0)
+    decay = (0.18 * max(0.0, effective - 1.2)
+             + 0.38 * load * (effective / 2.0)
+             + 0.15 * similarity
+             + (0.28 if suppression else 0.0))
+    # decay has a floor, not a cliff: heard material reaches
+    # the store even when rehearsal is blocked
+    strength = round(max(0.32, 1.0 - decay), 4)
+    refresh = len(chunks) * (2 if load < 0.3 else
+                             1 if load < 0.7 else 0)
+    return {
+        "item": item, "chunks": chunks,
+        "syllables": syllables,
+        "articulation_seconds": round(articulation, 3),
+        "effective_seconds": round(effective, 3),
+        "verbal_load": round(load, 3),
+        "suppression": suppression,
+        "similarity": round(similarity, 3),
+        "strength": strength,
+        "intact": strength >= 0.62,
+        "refresh_ticks": refresh,
+        "verbalisation_gate": gate,
+    }
+
 def _metacognitive_monitor(*, status, named, hypothesis,
                            evidence, relevant, irrelevant,
                            grounded_ev, book, sceptic,
@@ -10358,6 +10514,61 @@ def think_task_fast(mind, agent, task, gateway=None):
                 f"{_f['agent']} told where it went? Without "
                 "that access fact I cannot separate what "
                 f"{_f['agent']} believes from where it is.")
+    # Inner speech: verbatim rehearsal register. An intact
+    # register answers with the exact item and the chunk
+    # refresh that held it; a decayed/suppressed register
+    # must not echo the item back from the prompt text --
+    # it abstains and asks for a repeat or written copy.
+    _inner=None
+    try:
+        _inner=_rehearsal_register(task)
+    except Exception:
+        _inner=None
+    if _inner:
+        if _inner["intact"]:
+            _held=(f"{_inner['item']} -- held as "
+                   f"{' / '.join(_inner['chunks'])} "
+                   f"({_inner['syllables']} syllables, "
+                   f"~{_inner['effective_seconds']}s effective "
+                   f"articulation, verbal load "
+                   f"{_inner['verbal_load']}, register strength "
+                   f"{_inner['strength']}); refresh each chunk "
+                   "in order between interruptions rather than "
+                   "repeating the whole string.")
+            if status=="done" and _new_idea \
+                    and _inner["item"] not in _new_idea:
+                _held=_held+" "+_new_idea
+            status="done"; low_reason=None
+            _new_idea=_held; candidates=[_held]
+            candidate_ranking=[{"kind":"rehearsal-register",
+                "score":round(0.55+0.3*_inner["strength"],3),
+                "task_words":[],"grounded_neighbours":[]}]
+            _hypothesis=False
+            _final_confidence=max(_final_confidence,
+                round(0.55+0.3*_inner["strength"],3))
+            curiosity_question=""
+        else:
+            status="low_confidence"
+            low_reason=(
+                "the exact item decayed in my rehearsal "
+                f"register: ~{_inner['effective_seconds']}s "
+                "effective articulation against verbal load "
+                f"{_inner['verbal_load']}"
+                +(" with articulatory suppression blocking "
+                  "refresh" if _inner["suppression"] else "")
+                +f" left strength {_inner['strength']}, "
+                "below intact; reproducing it from the "
+                "prompt would be cheating the hold, so I "
+                "would rather ask")
+            _new_idea=""; candidates=[]
+            candidate_ranking=[]; _hypotheses=[]
+            public_skeletons=[]; _hypothesis=False
+            _final_confidence=min(_final_confidence,0.35)
+            curiosity_question=(
+                "Can you repeat the exact item once, or "
+                "leave it written where I can check it? "
+                "Shorter chunks or a quieter moment would "
+                "let the register hold it intact.")
     if provenance_id:
         try:
             store.update_provenance_confidence(
@@ -10410,6 +10621,24 @@ def think_task_fast(mind, agent, task, gateway=None):
              "tell_them":_tom["focal"]["privileged_fact"],
              "complete":_tom["focal"]["complete"]}}
            if _tom else {}),
+        # compact rehearsal reading; the exact item/chunks
+        # are published only when the register is intact --
+        # a decayed register must not leak the answer it
+        # honestly lost
+        **({"inner_speech":{
+             **({"item":_inner["item"],
+                 "chunks":_inner["chunks"]}
+                if _inner["intact"] else {}),
+             "syllables":_inner["syllables"],
+             "effective_seconds":_inner["effective_seconds"],
+             "verbal_load":_inner["verbal_load"],
+             "suppression":_inner["suppression"],
+             "strength":_inner["strength"],
+             "intact":_inner["intact"],
+             "refresh_ticks":_inner["refresh_ticks"],
+             "verbalisation_gate":
+                 _inner["verbalisation_gate"]}}
+           if _inner else {}),
         "low_confidence_reason":low_reason,
         "curiosity_question":curiosity_question,
         "language":lang,
