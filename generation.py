@@ -2365,6 +2365,20 @@ class Generator:
                                        "likelihood": 0.0,
                                        "uncertainty": 1.0,
                                        "steering_value": 0.0}}}
+        # Construction budget (round 25): score only the
+        # top-12 fragments by cheap contact/need overlap.
+        # Scoring every statement episode, then up to 64
+        # edge lookups per fragment pair, made seeded
+        # imagine seconds-scale before any scene existed
+        # (Addis et al. 2007: construction is the cheap
+        # phase, elaboration the optional one).
+        if len(eps) > 12:
+            _need_set = set(need_words)
+            eps = sorted(eps, key=lambda e: -(
+                2 * len(set(e.get("words") or []) & _contact)
+                + len(set(e.get("words") or []) & _need_set)
+                - 1.6 * self._fatigue(
+                    "ep:" + str(e.get("text", ""))[:60])))[:12]
         prefer = set(need_words) | ({anchor} if anchor else set())
         def _frag_score(e, other_words=()):
             words = set(e.get("words") or [])
@@ -2380,6 +2394,7 @@ class Generator:
                     - 1.6 * self._fatigue(
                         "ep:" + str(e.get("text", ""))[:60])
                     + self.rng.uniform(0, 0.5))
+        _edge_memo = {}
         frag_a = max(eps, key=lambda e: _frag_score(e))
         rest = [e for e in eps if e is not frag_a
                 and e.get("id") != frag_a.get("id")]
@@ -2397,16 +2412,20 @@ class Generator:
                 # real edge coheres, across nothing it is
                 # juxtaposition the gate rightly refuses
                 bridge = 0.0
-                for x in (frag_a.get("words") or [])[:8]:
-                    for y in (e.get("words") or [])[:8]:
+                for x in (frag_a.get("words") or [])[:6]:
+                    for y in (e.get("words") or [])[:6]:
                         if x == y:
                             bridge = max(bridge, 0.6)
                             continue
-                        try:
-                            _e = (self.store.edge_weight(x, y)
-                                  or self.store.edge_weight(y, x))
-                        except Exception:
-                            _e = None
+                        _key = (x, y)
+                        if _key not in _edge_memo:
+                            try:
+                                _edge_memo[_key] = (
+                                    self.store.edge_weight(x, y)
+                                    or self.store.edge_weight(y, x))
+                            except Exception:
+                                _edge_memo[_key] = None
+                        _e = _edge_memo[_key]
                         if _e:
                             bridge = max(
                                 bridge,
@@ -2465,9 +2484,11 @@ class Generator:
         # cover the whole neighbourhood, the counterfactual
         # branch lives beside a neighbour, still absent
         # from every fragment episode
+        _branch_srcs = list(dict.fromkeys(_branch_srcs))[:24]
         _branch_srcs += [nb["name"] for src in list(_branch_srcs)
                          for nb in self._neighbours(src, limit=8)
                          if " " not in nb["name"]]
+        _branch_srcs = list(dict.fromkeys(_branch_srcs))[:64]
         for src in list(dict.fromkeys(_branch_srcs)):
             for nb in self._neighbours(src, limit=16):
                 w = nb["name"]

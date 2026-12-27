@@ -1,0 +1,50 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 5 0 R 7 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>
+endobj
+4 0 obj
+<< /Length 2772 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL (Loop 99 Round 25 ? Scene Binding: Seed Ledger, Construction Pre-Pass, Fast Schematic) Tj T* () Tj T* (Date: 2026-12-27. Core-generation round \(owner priority override) Tj T* (16:59 IST\): grounded mechanism + imagination seed fidelity +) Tj T* (latency first; state rotation in research briefs only. Research) Tj T* (and upgrade ran in parallel \(Track B values-tradeoff brief,) Tj T* (Track C defect hunt 21:20 IST\).) Tj T* () Tj T* (Verified live defects driving this round) Tj T* () Tj T* (- Imagine \(defect hunt 21:20, live 6c17caf\): beekeeper/lantern/) Tj T* (flooded-orchard seed returned honest silence after 2.13s,) Tj T* (seed_fidelity 0.25, drift true, simulation_present false,) Tj T* (chain beekeeper->farmer->crops->rain ? yet score 0.778,) Tj T* (coherence 0.817, gate.ok=true claimed success on a failed) Tj T* (scene. Earlier rounds: silence after 7-13s, fidelity measured) Tj T* (as bare word presence.) Tj T* (- Grounded rate task \(same hunt\): clinic generator 18L/10h) Tj T* (returned false done 0.484 after 13.62s, headline led by a) Tj T* (weather leak, no schedule arithmetic. Values tradeoff) Tj T* (abstained honestly but took 10.98s and misread the wall.) Tj T* (Epistemic-access task \(untold stranger's dream\) returned) Tj T* (false done with shop/offer template residue. Declared 2.5s) Tj T* (latency budget still unenforced on the full tier. These) Tj T* (remain open; this round fixes the imagine half.) Tj T* () Tj T* (Mechanisms with evidence) Tj T* () Tj T* (Scene construction is binding, not element retrieval) Tj T* () Tj T* (Hassabis, Kumaran, Vann & Maguire \(2007, PNAS 104:1726-1731,) Tj T* (PMC1773058\): hippocampal amnesic patients asked to imagine new) Tj T* (experiences produced fragmented images lacking spatial) Tj T* (coherence; the hippocampus provides "the spatial context into) Tj T* (which the disparate elements of an experience can be bound.") Tj T* (Hassabis, Kumaran & Maguire \(2007, J Neurosci 27:14365-14374\)) Tj T* (define scene construction as generation, maintenance and) Tj T* (visualization of complex spatial contexts, distinct from) Tj T* (imagining single objects. Consequence: the seed phrase supplies) Tj T* (elements AND their intended binding; fidelity must measure) Tj T* (bound seed elements \(place/entity/objects in one scene\), not) Tj T* (word presence in a chain. JagMind now parses a seed constraint) Tj T* (ledger \(place/entity/objects/goal/time/walls from node fields) Tj T* (and stated constraint phrases\) and reports seed_coverage,) Tj T* (internal_boundaries, continuity_dims, unbound_seed,) Tj T* (wall_violations and broken_dimension separately, never blended.) Tj T* () Tj T* (Construction precedes elaboration, and is the cheap phase) Tj T* ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>
+endobj
+6 0 obj
+<< /Length 2781 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL () Tj T* (Addis, Wong & Schacter \(2007, Neuropsychologia 45:1363-1377\):) Tj T* (event simulation splits into a construction phase \(event in) Tj T* (mind, button press\) then elaboration \(detail filling\);) Tj T* (hippocampal recombination signal concentrates in construction.) Tj T* (JagMind previously did the reverse: up to two full gated ticks,) Tj T* (drift checked afterwards, hence seconds to silence. Now a) Tj T* (bounded construction pre-pass runs first \(fragment preselection) Tj T* (capped at top-12 by contact/need overlap, bridge checks 6x6) Tj T* (with memoised edge lookups, counterfactual branch sources) Tj T* (capped\). If no lived fragment touches the seed, the labelled) Tj T* (schematic returns at once; if the seed is absent from the) Tj T* (graph, honest silence names the missing piece immediately.) Tj T* (One gated tick maximum when seeded.) Tj T* () Tj T* (Semantic scaffold simulation, honestly labelled) Tj T* () Tj T* (Schacter & Addis \(2007, Phil Trans R Soc B 362:773-786\):) Tj T* (constructive episodic simulation recombines retrieved details;) Tj T* (semantic/general knowledge also contributes to simulation. A) Tj T* (scene built from the seed ledger plus held semantic neighbours) Tj T* (is legitimate if labelled schematic and never lived. The) Tj T* (schematic return composes its wording from the ledger and the) Tj T* (held neighbours actually found, names why no lived fragment) Tj T* (bound, keeps ledger wall tokens out of the chain, carries) Tj T* (fragments=[] and lived=False, and ranks below any bound lived) Tj T* (scene. Silence remains only when the seed has no graph node.) Tj T* () Tj T* (Event boundaries as drift detector) Tj T* () Tj T* (Zwaan's event-indexing model \(time, space, entity, causation,) Tj T* (intentionality\) and event segmentation \(Zacks et al.\): a) Tj T* (transition where space/entity/goal all change with no held) Tj T* (relation bridging is a boundary ? two events juxtaposed, not) Tj T* (one scene. Internal boundary count \(consecutive chain pairs) Tj T* (with no held edge\) is now reported in fidelity.) Tj T* () Tj T* (Implementation) Tj T* () Tj T* (- mind.imagine: seed ledger parse, construction pre-pass via) Tj T* (generator._imagine_cand, fast schematic return, fast honest) Tj T* (abstain for absent seed, drifted tick falls back to the) Tj T* (constructed schematic instead of silence, additive fields) Tj T* (seed_ledger/fidelity/thought_ms \(API backward compatible\).) Tj T* (- generation._imagine_cand: top-12 fragment preselection,) Tj T* (6x6 memoised bridge checks, branch source caps \(24/64\).) Tj T* (- No LLM inside, no new ML component, no templates: schematic) Tj T* (wording composes from that seed's ledger and held neighbours.) Tj T* ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 8 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>
+endobj
+8 0 obj
+<< /Length 410 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL () Tj T* (Honest limits) Tj T* () Tj T* (Schematic scenes are word-level, not rich simulation; bound) Tj T* (lived scenes still depend on fragment contact. Grounded) Tj T* (false-done \(rate/schedule shape\), epistemic-access gate,) Tj T* (values-tradeoff operator \(brief ready\) and full-tier deadline) Tj T* (enforcement remain open. Strict grade unchanged ~60-63/100.) Tj T* ET
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000302 00000 n 
+0000003126 00000 n 
+0000003301 00000 n 
+0000006134 00000 n 
+0000006309 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+6770
+%%EOF

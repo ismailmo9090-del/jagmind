@@ -3253,6 +3253,141 @@ class Mind:
                     _seed_words.append(_w)
             _seed_words=_seed_words[:4]
             _seed=_seed_words[0] if _seed_words else None
+        # Seed constraint ledger (round 25): the seed phrase
+        # supplies elements AND their intended binding
+        # (Hassabis & Maguire 2007 scene construction: the
+        # deficit is integrating elements into one spatial
+        # context, not retrieving them). Fidelity is
+        # measured against this ledger -- place/entity/
+        # objects/goal/time/walls -- not bare word presence.
+        _ledger=None; _walls=[]
+        if _seed_words:
+            _raw=str(seed).lower()
+            for _m in re.finditer(
+                    r"\b(?:without|no|never|only)\s+"
+                    r"(?:a\s+|an\s+|the\s+)?([a-z]{3,})",_raw):
+                if _m.group(1) not in _walls:
+                    _walls.append(_m.group(1))
+            _place=_entity=None; _objects=[]
+            for _w in _seed_words:
+                _field=(self.store.node(_w) or {}).get(
+                    "field","general")
+                if _place is None and _field in (
+                        "place","location","world"):
+                    _place=_w
+                elif _entity is None and _field in (
+                        "person","people","human","social"):
+                    _entity=_w
+                else:
+                    _objects.append(_w)
+            _time_words={"morning","evening","night","dawn",
+                         "dusk","midnight","tomorrow","winter",
+                         "summer","monsoon","future","past"}
+            _ledger={"place":_place,"entity":_entity,
+                     "objects":_objects,"goal":None,
+                     "time":next((w for w in _seed_words
+                                  if w in _time_words),
+                                 horizon_days),
+                     "walls":_walls,
+                     "seed_words":list(_seed_words)}
+        _t0=time.time()
+        def _fidelity(chain,text=""):
+            if not _seed_words:
+                return None
+            _present=[w for w in _seed_words
+                      if w in chain or w in text.lower()]
+            _boundaries=0
+            for _x,_y in zip(chain,chain[1:]):
+                try:
+                    _e=(self.store.edge_weight(_x,_y)
+                        or self.store.edge_weight(_y,_x))
+                except Exception:
+                    _e=None
+                if not _e:
+                    _boundaries+=1
+            _dims=[]
+            if _ledger and _ledger["place"] in _present:
+                _dims.append("space")
+            if _ledger and _ledger["entity"] in _present:
+                _dims.append("entity")
+            if _ledger and _ledger["time"] is not None:
+                _dims.append("time")
+            if len(_present)>=2:
+                _dims.append("causation")
+            _unbound=[w for w in _seed_words
+                      if w not in _present]
+            return {"seed_coverage":round(
+                        len(_present)/len(_seed_words),4),
+                    "internal_boundaries":_boundaries,
+                    "continuity_dims":_dims,
+                    "unbound_seed":_unbound,
+                    "wall_violations":[w for w in _walls
+                                       if w in chain],
+                    "broken_dimension":(
+                        "space" if _ledger
+                        and _ledger["place"]
+                        and _ledger["place"] in _unbound
+                        else "entity" if _ledger
+                        and _ledger["entity"]
+                        and _ledger["entity"] in _unbound
+                        else None)}
+        def _schematic(cand,reason):
+            # Fast schematic return: semantic-scaffold scene
+            # from the seed ledger + held neighbours, honestly
+            # labelled not lived (Schacter & Addis 2007:
+            # semantic knowledge contributes to simulation).
+            # Silence after seconds was the defect; claiming
+            # lived detail would be worse.
+            _chain=[w for w in (cand.get("chain") or [])
+                    if w not in _walls]
+            for _w in _seed_words:
+                if _w not in _chain and _w not in _walls:
+                    _chain.insert(0,_w)
+            _chain=_chain[:5]
+            _sim=dict(cand.get("simulation") or {})
+            _sim.update({"label":"simulated","lived":False,
+                         "schematic":True,
+                         "seed_ledger":_ledger,
+                         "fidelity":_fidelity(_chain)})
+            _sim.setdefault("fragments",[])
+            _parts=[]
+            _held=[w for w in _chain if w not in _seed_words]
+            _scene=", ".join(_seed_words)
+            _parts.append(
+                "Schematic scene, not a lived memory: "
+                +_scene+".")
+            if _held:
+                _parts.append(
+                    "Held beside it in my graph: "
+                    +", ".join(_held)+".")
+            _parts.append(reason)
+            _text=" ".join(_parts)
+            return {"idea":_text,"thought":_text,
+                    "fields":sorted({
+                        (self.store.node(w) or {}).get(
+                            "field","general") for w in _chain}),
+                    "score":0.3,"chain":_chain,
+                    "sentence_chain":_chain,"coherence":0,
+                    "evidence":None,"connection":None,
+                    "form":"schematic","method":"imagine",
+                    "activity":"imagine","gate":None,
+                    "silent_reason":None,"consequence":None,
+                    "seed":_seed,"seed_words":_seed_words,
+                    "seed_drift":False,
+                    "simulation_present":True,
+                    "seed_fidelity":round(
+                        len([w for w in _seed_words
+                             if w in _chain])
+                        /len(_seed_words),4),
+                    "simulation":_sim,"person_model":None,
+                    "seed_ledger":_ledger,
+                    "fidelity":_sim["fidelity"],
+                    "thought_ms":round(
+                        (time.time()-_t0)*1000),
+                    "feelings":self.feelings.express(
+                        {"activity":"imagine",
+                         "focus":_chain[0] if _chain else None}),
+                    "silent":False}
         def _rotate(_attempt=0,_failures=()):
             if _seed:
                 _avoid={w for f in _failures
@@ -3273,6 +3408,60 @@ class Mind:
                 if _fresh:
                     return _seeds[:2]+_fresh
             return _seeds[:3]
+        # Construction pre-pass (round 25, Addis, Wong &
+        # Schacter 2007): construction precedes elaboration
+        # and is the cheap phase. Bind first; if no lived
+        # fragment touches the seed, return the labelled
+        # schematic at once instead of burning gated ticks
+        # to silence. Seed absent from the graph abstains
+        # fast, naming the missing piece.
+        _pre=None
+        if _seed_words:
+            _prev_horizon0=getattr(self.generator,
+                                   "sim_horizon_days",None)
+            self.generator.sim_horizon_days=horizon_days
+            try:
+                _pre=self.generator._imagine_cand(
+                    {},"play",list(_seed_words),
+                    anchor=_seed,anchor_words=list(_seed_words))
+            except Exception:
+                _pre=None
+            finally:
+                self.generator.sim_horizon_days=_prev_horizon0
+            if _pre is None:
+                _reason=("seed not held: "
+                         +", ".join(_seed_words)
+                         +" is not in my graph, so no scene "
+                         "can bind to it")
+                return {"idea":"","thought":"",
+                        "fields":[],"score":0,"chain":[],
+                        "sentence_chain":[],"coherence":0,
+                        "evidence":None,"connection":None,
+                        "form":None,"method":"imagine",
+                        "activity":"imagine","gate":None,
+                        "silent_reason":_reason,
+                        "consequence":None,"seed":_seed,
+                        "seed_words":_seed_words,
+                        "seed_drift":True,
+                        "simulation_present":False,
+                        "seed_fidelity":0.0,
+                        "simulation":None,
+                        "person_model":None,
+                        "seed_ledger":_ledger,
+                        "fidelity":_fidelity([]),
+                        "thought_ms":round(
+                            (time.time()-_t0)*1000),
+                        "feelings":self.feelings.express(
+                            {"activity":"imagine",
+                             "focus":_seed}),
+                        "silent":True}
+            _psim=_pre.get("simulation") or {}
+            if not _psim.get("fragments"):
+                _where=(_ledger or {}).get("place") or _seed
+                return _schematic(
+                    _pre,"No lived fragment binds to "
+                    +str(_where)+"; this scene is built from "
+                    "the seed and its held neighbours only.")
         _prev_horizon=getattr(self.generator,
                               "sim_horizon_days",None)
         self.generator.sim_horizon_days=horizon_days
@@ -3285,7 +3474,7 @@ class Mind:
                 initial_seeds=_rotate(),
                 anchor=_seed_words[:2],rotate=_rotate,
                 prefer_method="imagine",
-                tries=2 if _seed else 4)
+                tries=1 if _seed else 4)
         finally:
             self.generator.sim_horizon_days=_prev_horizon
         t=r["thought"] or {}
@@ -3301,6 +3490,12 @@ class Mind:
                  or w in (t.get("text") or "").lower()])
             < max(1,len(_seed_words)//2))
         if _seed_words and _drift and not t.get("simulation"):
+            if _pre is not None:
+                return _schematic(
+                    _pre,"The elaborated thought drifted "
+                    "from "+", ".join(_seed_words)
+                    +", so the constructed seed scene is "
+                    "returned instead of the drifted walk.")
             t=dict(t); t["text"]=""; t["silent"]=True
             t["silent_reason"]=(
                 "seed scene not held: chain drifted from "
@@ -3331,6 +3526,9 @@ class Mind:
                     if _seed_words else None),
                 "simulation":t.get("simulation"),
                 "person_model":t.get("person_model"),
+                "seed_ledger":_ledger,
+                "fidelity":_fidelity(chain,t.get("text") or ""),
+                "thought_ms":round((time.time()-_t0)*1000),
                 "feelings":self.feelings.express(
                     {"activity":"imagine",
                      "focus":chain[0] if chain else None}),

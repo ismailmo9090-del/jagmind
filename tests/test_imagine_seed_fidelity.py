@@ -63,3 +63,39 @@ assert c3["simulation"]["fragments"]
 assert g2._imagine_cand({}, "play", ["harbor"], anchor=None,
                         anchor_words=["zxqwkj"]) is None
 print("anchor-contact OK")
+
+# Round 25: seed ledger + construction pre-pass + fast
+# schematic. Seed in graph but no lived fragment binds:
+# labelled schematic scene naming seed, never silence,
+# never lived. Seed absent from graph: fast honest silent
+# naming missing piece. Wall token kept out of scene.
+import time as _time
+fd3, path3 = tempfile.mkstemp(suffix=".db"); os.close(fd3)
+s3 = Store(path3)
+for w in ("harbor lantern river boats keeper dawn "
+          "garden music friends picnic").split():
+    s3.add_node(w, "place" if w in ("harbor", "river")
+                else "general")
+s3.link("harbor", "river", 0.8); s3.link("harbor", "boats", 0.7)
+s3.save_episode("lived", "garden music friends picnic",
+                ["garden", "music", "friends", "picnic"],
+                emotion="joy")
+m3 = Mind(s3)
+_t = _time.time()
+r3 = m3.imagine(seed="harbor keeper lantern at dawn without boats")
+print("schematic", r3["chain"], r3["silent"],
+      r3["simulation"].get("schematic"),
+      r3["seed_ledger"], round(_time.time() - _t, 2))
+assert not r3["silent"] and r3["idea"]
+assert r3["simulation"]["schematic"] is True
+assert r3["simulation"]["lived"] is False
+assert r3["simulation"]["fragments"] == []
+assert "harbor" in r3["chain"] and "boats" not in r3["chain"]
+assert r3["seed_ledger"]["place"] == "harbor"
+assert "boats" in r3["seed_ledger"]["walls"]
+assert r3["fidelity"]["seed_coverage"] >= 0.5
+assert r3["thought_ms"] is not None
+r4 = m3.imagine(seed="zxqwkj vbnmqw")
+print("absent", r4["silent"], r4["silent_reason"])
+assert r4["silent"] and "not in my graph" in r4["silent_reason"]
+print("scene-binding OK")

@@ -253,3 +253,7 @@ folder with a PDF does not count as done.
   ratio, silhouette rule, named geometric wall) and
   multi-group priority claims (lexicographic then equal fill).
   PDF: `JagMind-Loop99-24-Aperture-MultiGroup.pdf`.
+- [loop99-25-scene-binding.md](loop99-25-scene-binding.md)
+  — loop 99 round 25, seed constraint ledger, construction
+  pre-pass, fast labelled schematic imagine return, fragment
+  scoring caps. PDF: `JagMind-Loop99-25-Scene-Binding.pdf`.
