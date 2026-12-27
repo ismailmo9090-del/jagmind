@@ -3465,7 +3465,6 @@ class Mind:
             _psim=_pre.get("simulation") or {}
             _pchain=_pre.get("chain") or []
             if (_psim.get("fragments")
-                    and _psim.get("anchor_contact")
                     and len([w for w in _seed_words
                              if w in _pchain])
                     >= max(1,len(_seed_words)//2)):
@@ -3491,6 +3490,17 @@ class Mind:
                     _pre,"No lived fragment binds to "
                     +str(_where)+"; this scene is built from "
                     "the seed and its held neighbours only.")
+            if len(_pchain)>=2:
+                # Fragments exist but bind weakly to the
+                # seed: return the constructed scene
+                # labelled schematic instead of burning a
+                # gated tick that live repeatedly drifted
+                # back to this same scene after seconds.
+                return _schematic(
+                    _pre,"Lived fragments touch this seed "
+                    "only weakly, so the scene stays "
+                    "schematic rather than claiming a bound "
+                    "simulation.")
         _prev_horizon=getattr(self.generator,
                               "sim_horizon_days",None)
         self.generator.sim_horizon_days=horizon_days
