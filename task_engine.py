@@ -10643,6 +10643,8 @@ def think_task_fast(mind, agent, task, gateway=None):
             "correction":_meta["bias_correction"],
             "caution":_meta["caution"],
             "abstain_at":_meta["abstain_at"],
+            "decision_stakes":_meta.get("decision_stakes"),
+            "loss_ratio":_meta.get("loss_ratio"),
             "control":_meta["control"]}.items()
             if v not in (None,0,0.0,[])}
             if _meta else None),
