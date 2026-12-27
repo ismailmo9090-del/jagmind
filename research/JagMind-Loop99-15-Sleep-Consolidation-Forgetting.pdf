@@ -1,0 +1,166 @@
+%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[4 0 R 6 0 R 8 0 R]/Count 3>>endobj
+3 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
+4 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 842]/Resources<</Font<</F1 3 0 R>>>>/Contents 5 0 R>>endobj
+5 0 obj<</Length 3034>>stream
+BT /F1 10 Tf 48 792 Td 13 TL
+(Loop 99, round 15 ? sleep / consolidation / forgetting) Tj T*
+() Tj T*
+(Date: 2026-12-27. State in rotation: sleep / consolidation /) Tj T*
+(forgetting \(next: decision-making\). Files: store.py) Tj T*
+(\(consolidation selectivity, sleep pressure, targeted) Tj T*
+(reactivation, REM recombination\), mind.py \(dream cue from) Tj T*
+(open questions, REM pairs into incubation\), api.py) Tj T*
+(\(optional /dream?cue=\), tests/test_sleep_consolidation.py,) Tj T*
+(tests/test_night4_sleep.py \(nights now spaced, because) Tj T*
+(instant repeats are refractory\).) Tj T*
+() Tj T*
+(Research \(this round, verified sources\)) Tj T*
+() Tj T*
+(- Wilhelm, I., Diekelmann, S., Molzow, I., Ayoub, A.,) Tj T*
+(Mölle, M. & Born, J. \(2011\), "Sleep selectively enhances) Tj T*
+(memory expected to be of future relevance", Journal of) Tj T*
+(Neuroscience 31\(5\):1563-1569. Post-learning sleep) Tj T*
+(improved delayed retrieval only when subjects expected a) Tj T*
+(future test; the effect covered declarative, visuospatial) Tj T*
+(and procedural material and correlated with slow) Tj T*
+(oscillation activity and spindle count in slow-wave sleep) Tj T*
+(only in the expected group. Engineering implication:) Tj T*
+(consolidation selectivity should include a future-use tag,) Tj T*
+(not only corroboration. Honest counterweight, also) Tj T*
+(verified this round: a later online replication) Tj T*
+(\("Future-relevant memories are not selectively) Tj T*
+(strengthened during sleep", PubMed 34735464\) found a) Tj T*
+(robust overnight benefit but no effect of test expectancy) Tj T*
+(in either experiment, alongside other failed attempts.) Tj T*
+(The future-relevance weight in JagMind is therefore) Tj T*
+(deliberately small \(a nudge to utility, never an override) Tj T*
+(of corroboration\) and labelled contested in code.) Tj T*
+(- Hu, X., Cheng, L. Y., Chiu, M. H. & Paller, K. A. \(2020\),) Tj T*
+("Promoting memory consolidation during sleep: a) Tj T*
+(meta-analysis of targeted memory reactivation",) Tj T*
+(Psychological Bulletin 146:218-244. 91 experiments,) Tj T*
+(212 effect sizes, N=2,004: overall Hedges' g=0.29;) Tj T*
+(effective in NREM stage 2 \(g=0.32\) and slow-wave sleep) Tj T*
+(\(g=0.27\), not effective in REM or wakefulness.) Tj T*
+(Engineering implication: a cue bound to an episode may) Tj T*
+(bias its replay, with a capped modest boost, and only in) Tj T*
+(the NREM-like consolidation phase ? the REM-like) Tj T*
+(recombination phase must ignore the cue. Competition) Tj T*
+(between memories is a known moderator, so cueing should) Tj T*
+(sharpen: competitors sharing the cued episode's words) Tj T*
+(without the cue replay weaker, not merely leave the) Tj T*
+(cued one stronger.) Tj T*
+(- Born, J. & Wilhelm, I. \(2012\), "System consolidation of) Tj T*
+(memory during sleep", Psychological Research) Tj T*
+(76:192-203, and Diekelmann, S. & Born, J. \(2010\),) Tj T*
+(Nature Reviews Neuroscience 11:114-126 \(carried from) Tj T*
+(the 15:04 audit, re-verified in search results this) Tj T*
+ET
+endstream endobj
+6 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 842]/Resources<</Font<</F1 3 0 R>>>>/Contents 7 0 R>>endobj
+7 0 obj<</Length 3002>>stream
+BT /F1 10 Tf 48 792 Td 13 TL
+(round\): active system consolidation is reactivation-) Tj T*
+(driven, selective, and qualitatively transforming;) Tj T*
+(Rasch et al. \(2007\) odour cueing helped only in slow-wave) Tj T*
+(sleep, and wake reactivation can destabilise where sleep) Tj T*
+(reactivation stabilises. Tononi & Cirelli's synaptic) Tj T*
+(homeostasis / down-selection account \(via Nere et al.) Tj T*
+(2013\) says the benefit can come from competitive) Tj T*
+(down-selection raising signal-to-noise and extracting) Tj T*
+(gist, sparing large stable synapses, rather than blanket) Tj T*
+(strengthening. JagMind's existing downscale) Tj T*
+(\(1 - 0.04exp\(-weight\)\) already has that proportional) Tj T*
+(shape; this round scales it by sleep dose.) Tj T*
+() Tj T*
+(Gap found \(audits 15:04/15:06/15:20, re-verified\)) Tj T*
+() Tj T*
+(The base was genuinely strong: utility-weighted replay,) Tj T*
+(spacing gain, gist extraction, selective downscale,) Tj T*
+(faded-not-deleted provenance. Four gaps: \(1\) no) Tj T*
+(future-relevance selectivity in replay utility; \(2\)) Tj T*
+(rem_recombinations was literally the gist list aliased ?) Tj T*
+(a decorative label, no distinct REM phase; \(3\) no targeted) Tj T*
+(reactivation ? no cue could bias replay, and replay never) Tj T*
+(weakened competitors; \(4\) no sleep pressure ? consolidation) Tj T*
+(downscaled unconditionally per call, and POST /dream is) Tj T*
+(keyless, so repeated external calls faded weak lived edges) Tj T*
+(~4% per call with no wake-learning gate.) Tj T*
+() Tj T*
+(Mechanism implemented) Tj T*
+() Tj T*
+(- Sleep pressure / refractory: consolidation dose scales) Tj T*
+(with new episodes since the last sleep \(full dose at 12\)) Tj T*
+(and elapsed time \(full dose at 20 hours\). Dose below) Tj T*
+(0.05 ? no wake learning, no time ? returns refractory:) Tj T*
+(zero replay, zero downscale, edges untouched. Downscale) Tj T*
+(magnitude scales with dose, so a one-episode nap fades) Tj T*
+(almost nothing. State persisted in the state table) Tj T*
+(\(last sleep time, episode watermark, count\).) Tj T*
+(- Future-relevance tag: prospective language in the) Tj T*
+(episode's own text \(tomorrow, deadline, exam, remember,) Tj T*
+(will need, ...\) plus its measured recall history, stored) Tj T*
+(in a new additive future_relevance column, nudging) Tj T*
+(replay utility by at most 0.10 of the remaining headroom.) Tj T*
+(- Targeted reactivation: consolidate\(cue_words=...\);) Tj T*
+(Mind.dream cues from its own unresolved open questions) Tj T*
+(when no cue is given, and /dream?cue=a,b accepts an) Tj T*
+(explicit cue. Cued episodes gain x1.30 replay;) Tj T*
+(competitors sharing cued words without the cue gain) Tj T*
+(x0.80. Counts reported in the response.) Tj T*
+(- REM recombination, now distinct: corroborated gist words) Tj T*
+(from different replayed episodes, field-compatible, not) Tj T*
+(already linked, paired as incubation candidates \(top 6) Tj T*
+(by corroboration\), stored in state and fed into the) Tj T*
+ET
+endstream endobj
+8 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 842]/Resources<</Font<</F1 3 0 R>>>>/Contents 9 0 R>>endobj
+9 0 obj<</Length 1443>>stream
+BT /F1 10 Tf 48 792 Td 13 TL
+(mind's incubation pool so waking generation can test) Tj T*
+(them. No edge is welded; the cue plays no part; source) Tj T*
+(emotion tags are stripped, only gist words carry over.) Tj T*
+() Tj T*
+(Paired-control evidence \(tests/test_sleep_consolidation.py\)) Tj T*
+() Tj T*
+(- Future-tagged vs neutral equal episodes: stability) Tj T*
+(16.78 vs 16.20 after one sleep; tag persisted.) Tj T*
+(- Cued vs control vs competitor: 17.47 vs 16.20 vs 15.36.) Tj T*
+(- Refractory repeat: refractory: true, dose 0, edge) Tj T*
+(weight bit-identical; a day later dose returns to 1.0.) Tj T*
+(- REM pairs are cross-episode, disjoint from gist links,) Tj T*
+(and edge_weight for each pair is still None.) Tj T*
+() Tj T*
+(Honest limits) Tj T*
+() Tj T*
+(The future-relevance effect is contested in humans and the) Tj T*
+(weight here is a design choice, not a measured human) Tj T*
+(constant. Cueing is word-identity, not a sensory cue bound) Tj T*
+(at encoding. REM recombination pairs gist words by) Tj T*
+(corroboration and field compatibility only ? no dream) Tj T*
+(narrative, no emotional processing claim. Sleep pressure) Tj T*
+(counts episodes and hours, not homeostatic markers.) Tj T*
+(Strict grade unchanged ~60-63/100, human-like ~40%; this) Tj T*
+(round closes a real selectivity/refractory defect, it does) Tj T*
+(not move the rubric materially. Not 99; loop continues.) Tj T*
+(Next state: decision-making.) Tj T*
+ET
+endstream endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000052 00000 n 
+0000000113 00000 n 
+0000000174 00000 n 
+0000000284 00000 n 
+0000003366 00000 n 
+0000003476 00000 n 
+0000006526 00000 n 
+0000006636 00000 n 
+trailer<</Size 10/Root 1 0 R>>
+startxref
+8127
+%%EOF

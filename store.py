@@ -196,6 +196,7 @@ class Store:
                             ("gist_words", "TEXT"),
                             ("faded", "INTEGER DEFAULT 0"),
                             ("recalls", "INTEGER DEFAULT 0"),
+                            ("future_relevance", "REAL"),
                             ("last_access", "REAL")):
             if _col not in _ecols:
                 self.db.execute(
@@ -1586,10 +1587,39 @@ class Store:
                 "stability_after": round(new_stab, 3),
                 "revived": revived}
 
-    def consolidate(self, limit=30, now=None):
+    # Prospective markers: words in the episode's own text
+    # stating it will be needed again. Evidence in the
+    # record, not a seeded example.
+    _FUTURE_MARKERS = (
+        "tomorrow", "later", "remind", "remember", "deadline",
+        "appointment", "exam", "interview", "scheduled",
+        "schedule", "planned", "upcoming", "prospective",
+        "next week", "next month", "will need",
+        "must not forget", "do not forget")
+
+    @classmethod
+    def future_relevance_of(cls, e):
+        """How strongly this episode is tagged for future use.
+
+        Two measured sources: prospective language in its own
+        text (an explicit statement it will be needed again)
+        and its recall history (material actually retrieved
+        before predicts retrieval again). The sleep benefit
+        of expected retrieval is contested in humans (Wilhelm
+        et al. 2011 vs later failed replications), so the
+        weight this tag carries in consolidation is small.
+        """
+        text = (e.get("text") or "").lower()
+        hits = sum(1 for m in cls._FUTURE_MARKERS if m in text)
+        stated = min(1.0, 0.5 + 0.5 * (hits - 1)) if hits else 0.0
+        recalled = min(1.0, (e.get("recalls") or 0) / 2.0) * 0.6
+        return round(max(stated, recalled), 4)
+
+    def consolidate(self, limit=30, now=None, cue_words=None):
         with self.lock:
-            return self._consolidate(limit, now=now)
-    def _consolidate(self, limit=30, now=None):
+            return self._consolidate(limit, now=now,
+                                     cue_words=cue_words)
+    def _consolidate(self, limit=30, now=None, cue_words=None):
         """Sleep: selective consolidation, not uniform decay.
 
         Replay is chosen and weighted by measured utility --
@@ -1605,8 +1635,61 @@ class Store:
         (weak edges fade fast, strong ones barely move) and
         renormalise above a soft cap; edges/episodes that
         fade are flagged, never deleted, so provenance
-        survives forgetting."""
+        survives forgetting.
+
+        Sleep also needs pressure: consolidation dose scales
+        with wake learning since the last sleep (new
+        episodes) and elapsed time, and a repeat call with
+        neither is refractory -- a no-op, not another round
+        of downscaling. Replay selectivity adds a small
+        future-relevance tag and, when cue words are given,
+        targeted reactivation: cued episodes replay stronger
+        in this NREM-like phase, competitors sharing their
+        words but not the cue replay weaker. REM-like
+        recombination afterwards pairs corroborated gist
+        words across different episodes into incubation
+        candidates; it welds no edge and ignores the cue
+        (targeted reactivation is an NREM effect)."""
         now = time.time() if now is None else float(now)
+        cue = {str(w).strip().lower() for w in (cue_words or [])
+               if str(w).strip()}
+        _max_row = self.db.execute(
+            "SELECT MAX(id) AS m FROM episodes").fetchone()
+        max_ep_id = int(_max_row["m"] or 0) if _max_row else 0
+        _sleep = self.get_state("sleep_consolidation", None)
+        if _sleep:
+            new_eps = max(0, max_ep_id - int(
+                _sleep.get("episode_watermark") or 0))
+            elapsed_h = max(0.0, (now - float(
+                _sleep.get("last_ts") or now)) / 3600.0)
+            dose = max(min(1.0, new_eps / 12.0),
+                       min(1.0, elapsed_h / 20.0))
+        else:
+            new_eps, elapsed_h, dose = max_ep_id, None, 1.0
+        pressure = {"dose": round(dose, 4),
+                    "new_episodes": new_eps,
+                    "elapsed_hours": (round(elapsed_h, 3)
+                                      if elapsed_h is not None
+                                      else None),
+                    "sleeps": int((_sleep or {}).get("count")
+                                  or 0)}
+        if dose < 0.05:
+            # No wake learning and no time since the last
+            # sleep: nothing new to consolidate, and repeated
+            # calls must not keep fading lived edges.
+            return {"replayed_episodes": 0, "replayed_links": 0,
+                    "downscale": "none: refractory, no sleep "
+                                 "pressure",
+                    "pruned": 0, "faded_edges": 0,
+                    "faded_episodes": 0, "gist_links": [],
+                    "rem_recombinations": [], "rem_detail": [],
+                    "mean_utility": None, "junk_demoted": 0,
+                    "rare_demoted": 0, "refractory": True,
+                    "sleep_pressure": pressure,
+                    "future_tagged": 0,
+                    "mean_future_relevance": None,
+                    "cue_words": sorted(cue), "cued_episodes": 0,
+                    "competitor_episodes": 0}
         from meaning import (REQUEST_SOURCES, request_weight,
                              pair_compatible)
         # bounded corroboration scan: pair/word counts over
@@ -1700,8 +1783,9 @@ class Store:
         # no link can sit at 96 while meaning 8
         self.db.execute(
             "UPDATE edges SET weight=weight*"
-            "(1-0.04*exp(-weight)) "
-            "WHERE lived=1 AND COALESCE(faded,0)=0")
+            "(1-?*exp(-weight)) "
+            "WHERE lived=1 AND COALESCE(faded,0)=0",
+            (0.04 * dose,))
         self.db.execute(
             "UPDATE edges SET weight=8+(weight-8)*0.5 "
             "WHERE lived=1 AND weight>8")
@@ -1717,12 +1801,32 @@ class Store:
         self.db.commit()
 
         replayed = 0; gist_links = []; faded_eps = 0
-        utilities = []
+        utilities = []; futures = []
+        future_tagged = 0; cued_eps = 0; competitor_eps = 0
+        replayed_gist = []  # (episode_id, gist words)
+        # targeted reactivation targets, decided before replay:
+        # an episode holding a cue word is cued; one sharing
+        # words with a cued episode but holding no cue itself
+        # is its competitor
+        cued_ids = {e["id"] for e in eps
+                    if cue & set(e.get("words") or [])}
+        cued_words = set()
+        for e in eps:
+            if e["id"] in cued_ids:
+                cued_words |= set(e.get("words") or [])
         for e in eps:
             ws = e.get("words") or []
             if not ws:
                 continue
+            future = self.future_relevance_of(e)
+            futures.append(future)
+            if future >= 0.5:
+                future_tagged += 1
+            # small, contested-effect weight: the tag nudges
+            # selectivity, it never overrides corroboration
             utility = utility_of(e)
+            utility = min(1.0, utility
+                          + 0.10 * future * (1.0 - utility))
             utilities.append(utility)
             retr = self.retrievability(e, now)
             spacing = 1.0 - retr
@@ -1739,8 +1843,10 @@ class Store:
                 # surfacing it and generation stops quoting it
                 self.db.execute(
                     "UPDATE episodes SET faded=1, utility=?, "
-                    "gist_words=? WHERE id=?",
-                    (utility, json.dumps(gist), e["id"]))
+                    "gist_words=?, future_relevance=? "
+                    "WHERE id=?",
+                    (utility, json.dumps(gist), future,
+                     e["id"]))
                 if not e.get("faded"):
                     faded_eps += 1
                 continue
@@ -1752,8 +1858,10 @@ class Store:
                 # retrievability 0.5, whatever its utility)
                 self.db.execute(
                     "UPDATE episodes SET utility=?, "
-                    "gist_words=? WHERE id=?",
-                    (utility, json.dumps(gist), e["id"]))
+                    "gist_words=?, future_relevance=? "
+                    "WHERE id=?",
+                    (utility, json.dumps(gist), future,
+                     e["id"]))
                 continue
             # replay gain: utility^2 (junk barely moves) x
             # spacing (fresh memories gain ~nothing, so
@@ -1766,13 +1874,29 @@ class Store:
             spacing_eff = max(
                 spacing, 0.3 if not e.get("replays") else 0.0)
             gain = utility * utility * spacing_eff
+            # targeted reactivation, NREM phase only: a cue
+            # bound to this episode strengthens its replay by
+            # a capped, meta-analytic-scale amount; a
+            # competitor sharing its words without the cue
+            # replays weaker, so cueing sharpens rather than
+            # merely amplifies
+            if e["id"] in cued_ids:
+                gain *= 1.30
+                cued_eps += 1
+            elif cue and cued_words & set(ws):
+                gain *= 0.80
+                competitor_eps += 1
+            if gist:
+                replayed_gist.append((e["id"], gist))
             new_stab = min(365.0, stab * (1.0 + 1.2 * gain))
             rc = (e.get("replays") or 0) + 1
             self.db.execute(
                 "UPDATE episodes SET fragile=0, replays=?, "
                 "stability=?, utility=?, gist_words=?, "
+                "future_relevance=?, "
                 "last_access=? WHERE id=?",
                 (rc, new_stab, utility, json.dumps(gist),
+                 future,
                  now if gain > 0.05 else e.get("last_access"),
                  e["id"]))
             pairs = list(zip(ws, ws[1:]))
@@ -1801,26 +1925,89 @@ class Store:
             rare_demoted = self.demote_rare_name_nodes()
         except Exception:
             rare_demoted = 0
+        # REM-like recombination, distinct from gist replay:
+        # corroborated gist words from DIFFERENT episodes,
+        # field-compatible, not already linked, paired as
+        # incubation candidates. No edge is welded -- a
+        # recombination is a candidate for waking thought to
+        # test, not a memory. The cue plays no part here:
+        # targeted reactivation is an NREM effect, and the
+        # emotional tag of the source episodes is stripped,
+        # only the gist words carry over.
+        gist_set = {tuple(sorted(x)) for x in gist_links}
+        rem_candidates = []
+        for i, (id_a, gist_a) in enumerate(replayed_gist):
+            for id_b, gist_b in replayed_gist[i + 1:]:
+                for a in gist_a:
+                    for b in gist_b:
+                        if a == b or a in gist_b or b in gist_a:
+                            continue
+                        pair = tuple(sorted((a, b)))
+                        if pair in gist_set:
+                            continue
+                        if not pair_compatible(
+                                fields.get(a, "general"),
+                                fields.get(b, "general")):
+                            continue
+                        row = self.db.execute(
+                            "SELECT weight FROM edges "
+                            "WHERE a=? AND b=?",
+                            (a, b)).fetchone()
+                        if row and row["weight"]:
+                            continue
+                        score = (word_eps.get(a, 0)
+                                 * word_eps.get(b, 0))
+                        rem_candidates.append(
+                            (score, pair, (id_a, id_b)))
+        rem_candidates.sort(key=lambda x: (-x[0], x[1]))
+        rem_detail, rem_seen = [], set()
+        for score, pair, ep_ids in rem_candidates:
+            if pair in rem_seen:
+                continue
+            rem_seen.add(pair)
+            rem_detail.append(
+                {"pair": list(pair),
+                 "from_episodes": list(ep_ids),
+                 "corroboration": score})
+            if len(rem_detail) >= 6:
+                break
+        if rem_detail:
+            self.set_state("rem_recombinations",
+                           {"ts": now, "pairs": rem_detail})
+        self.set_state("sleep_consolidation",
+                       {"last_ts": now,
+                        "episode_watermark": max_ep_id,
+                        "count": pressure["sleeps"] + 1})
         cache = getattr(self, "_recall_cache", None)
         if cache:
             cache.clear()
         return {"replayed_episodes": len(eps),
                 "replayed_links": replayed,
-                "downscale": "selective: 1-0.04*exp(-weight)",
+                "downscale": "selective: 1-"
+                             f"{0.04 * dose:.4f}*exp(-weight)",
                 "pruned": 0,
                 "faded_edges": faded_edges,
                 "faded_episodes": faded_eps,
                 "gist_links": [list(x) for x in
                                dict.fromkeys(map(tuple,
                                                  gist_links))][:12],
-                "rem_recombinations": [list(x) for x in
-                               dict.fromkeys(map(tuple,
-                                                 gist_links))][:12],
+                "rem_recombinations": [d["pair"]
+                                       for d in rem_detail],
+                "rem_detail": rem_detail,
                 "mean_utility": round(
                     sum(utilities) / len(utilities), 4)
                 if utilities else None,
                 "junk_demoted": junk_demoted,
-                "rare_demoted": rare_demoted}
+                "rare_demoted": rare_demoted,
+                "refractory": False,
+                "sleep_pressure": pressure,
+                "future_tagged": future_tagged,
+                "mean_future_relevance": round(
+                    sum(futures) / len(futures), 4)
+                if futures else None,
+                "cue_words": sorted(cue),
+                "cued_episodes": cued_eps,
+                "competitor_episodes": competitor_eps}
     @_locked
     def add_marker(self,thought,chain,need,outcome):
         self.db.execute("INSERT INTO somatic_markers(ts,thought,chain,need,outcome) VALUES(?,?,?,?,?)",

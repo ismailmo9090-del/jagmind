@@ -58,8 +58,10 @@ print("before sleep recall useful/junk",
 assert abs(before_u["recall_score"]
            - before_j["recall_score"]) < 0.03
 
-for _ in range(10):
-    r = s.consolidate(30, now=NOW)
+# ten nights: sleep needs pressure (wake time between
+# consolidations), an instant repeat is refractory
+for _night in range(10):
+    r = s.consolidate(30, now=NOW + _night * DAY)
 after_u = s.recall("reservoir water village", now=NOW)[0]
 junk_hits = s.recall("kettle banana trumpet", now=NOW)
 after_j = junk_hits[0]
@@ -93,8 +95,8 @@ wu = s.edge_weight("fills", "reservoir")["weight"]
 wj = s.edge_weight("kettle", "banana")["weight"]
 print("edge fills-reservoir vs kettle-banana", wu, wj)
 assert wu > wj
-for _ in range(40):
-    s.consolidate(30, now=NOW)
+for _night in range(40):
+    s.consolidate(30, now=NOW + (10 + _night) * DAY)
 assert s.edge_weight("reservoir", "water")["weight"] < 8.5
 assert s.edge_weight("kettle", "banana")["weight"] < wj
 
@@ -119,8 +121,8 @@ assert gist_curve[3] > curve[3]
 # kept, and relearning revives it
 s.add_node("quill", "general"); s.add_node("anvil", "general")
 s.link("quill", "anvil", 0.1)
-for _ in range(30):
-    s.consolidate(30, now=NOW)
+for _night in range(30):
+    s.consolidate(30, now=NOW + (50 + _night) * DAY)
 assert s.edge_weight("quill", "anvil") is None
 assert all(n["name"] != "anvil"
            for n in s.neighbours("quill", 10))
@@ -135,14 +137,19 @@ print("weak edge faded with provenance, revived by relearning")
 
 # renormalisation: a runaway 96.0 link comes back to scale
 s.link("reservoir", "water", 93.0)
-for _ in range(12):
-    s.consolidate(30, now=NOW)
+for _night in range(12):
+    s.consolidate(30, now=NOW + (80 + _night) * DAY)
 w = s.edge_weight("reservoir", "water")["weight"]
 print("renormalised reservoir-water", round(w, 3))
 assert w < 9.0
 
 # reconsolidation: inverted-U over prediction error
 eid = after_u["id"]
+# ninety nights saturated stability at the 365 cap; reset
+# to a known value so reconsolidation gain is measurable
+s.db.execute("UPDATE episodes SET stability=30 WHERE id=?",
+             (eid,))
+s.db.commit()
 base = s.db.execute("SELECT stability FROM episodes WHERE id=?",
                     (eid,)).fetchone()["stability"]
 r0 = s.reconsolidate(eid, 0.0, now=NOW)

@@ -166,6 +166,15 @@ folder with a PDF does not count as done.
   gated down during insight work.
   PDF: `JagMind-Loop99-14-Language-Inner-Speech.pdf`.
 
+- [loop99-15-sleep-consolidation-forgetting.md](loop99-15-sleep-consolidation-forgetting.md)
+  — loop 99 round 15, sleep / consolidation / forgetting:
+  sleep-pressure dose with refractory repeats, small
+  contested future-relevance tag in replay utility,
+  NREM-only cue-biased targeted reactivation with
+  competitor weakening, REM recombination distinct from
+  gist (cross-episode incubation candidates, no weld).
+  PDF: `JagMind-Loop99-15-Sleep-Consolidation-Forgetting.pdf`.
+
 ## Honesty rules for this research
 
 - Citations are real and were verified by opening/searching the source.

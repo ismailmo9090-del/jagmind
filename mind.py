@@ -3220,9 +3220,28 @@ class Mind:
                          "focus":path[-1]["node"]
                                  if path else None})}
     # ---- sleep: replay + prune + recombine ----
-    def dream(self,now=None):
+    def dream(self,now=None,cue_words=None):
         with self.lock:
-            r=self.store.consolidate(30,now=now)
+            if cue_words is None:
+                # targeted reactivation cue: what the mind is
+                # still trying to resolve when it sleeps
+                pending=[q for q in self.open_questions
+                         if not q.get("verified")]
+                cue_words=[]
+                for q in pending[:2]:
+                    for w in (q.get("chain") or []):
+                        if w not in cue_words:
+                            cue_words.append(w)
+                cue_words=cue_words[:4]
+            r=self.store.consolidate(30,now=now,
+                                     cue_words=cue_words)
+            # REM recombinations enter the incubation pool as
+            # candidates waking thought can test; refractory
+            # sleep produces none
+            for pair in r.get("rem_recombinations") or []:
+                if pair not in self.incubation:
+                    self.incubation=(self.incubation
+                                     +[list(pair)])[-10:]
             r["embeddings"]=self.store.rebuild_embeddings()
             self.homeo.adjust(calm=.3,safety=.05); self._save_homeo()
             return {**r,"feelings":self.feelings.express({"activity":"reflect"})}

@@ -632,8 +632,12 @@ def sense():
     return mind.sense_once()
 
 @app.post("/dream")
-def dream():
-    return mind.dream()
+def dream(cue: str = ""):
+    # optional targeted-reactivation cue, comma-separated;
+    # sleep-pressure refractory inside consolidation keeps
+    # repeated calls from downscaling without wake learning
+    words = [w.strip() for w in cue.split(",") if w.strip()]
+    return mind.dream(cue_words=words or None)
 
 @app.get("/feelings")
 def feelings(request: Request, key: str = ""):
