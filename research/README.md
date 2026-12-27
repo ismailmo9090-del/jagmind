@@ -274,3 +274,8 @@ folder with a PDF does not count as done.
   schedule solved exactly, required rate with cumulative checkpoints
   and pooled slack buffer, infeasible as exact impossibility).
   PDF: `JagMind-Loop99-28-Rate-Schedule.pdf`.
+- [loop99-29-deception-source-monitoring.md](loop99-29-deception-source-monitoring.md)
+  — loop 99 round 28b, deception/source monitoring in epistemic
+  access (evidence outranks asserted claim, knower-deceiver,
+  downstream false believers, deception without evidence abstains).
+  PDF: `JagMind-Loop99-29-Deception-Source-Monitoring.pdf`.

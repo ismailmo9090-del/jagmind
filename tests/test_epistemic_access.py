@@ -80,3 +80,22 @@ assert _epistemic_access(
     "without discounts.") is None
 print("OK ordinary task -> no epistemic access")
 print("ALL OK")
+
+# deception: evidence outranks asserted claim (round 28b)
+from task_engine import _epistemic_access as _ea
+_r=_ea("Ravi read the lab report showing the water has high "
+       "bacteria, but he told Sana that the water is safe. "
+       "Sana told the sarpanch that the water is safe. Who "
+       "knows the truth and who holds a false belief?")
+assert _r["knowers"]==["Ravi"], _r
+assert "Sana" in _r["false_believers"], _r
+assert "sarpanch" in _r["false_believers"], _r
+assert "bacteria" in _r["fact"], _r
+_r=_ea("Meena saw the meter reading showing the tank is "
+       "nearly empty, but she lied to Arun that the tank "
+       "is full. Who knows the truth?")
+assert _r["knowers"]==["Meena"] and _r["false_believers"]==["Arun"], _r
+_r=_ea("Kiran hid something and told Dev that the bridge "
+       "is open. Who knows the truth?")
+assert not _r["complete"] and _r["confidence"]<=0.35, _r
+print("OK deception evidence outranks asserted claim")

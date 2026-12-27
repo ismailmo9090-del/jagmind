@@ -7792,7 +7792,8 @@ def _epistemic_access(task):
     if not _re.search(r"\b(?:told|announced|announce|knows|know|"
             r"finding out|find out|secret|overheard|not told|"
             r"never told|common ground|changed from|new \w+ is|"
-            r"was away|was absent|was out)\b", low):
+            r"was away|was absent|was out|lied|lying|hid|"
+            r"concealed|covered up)\b", low):
         return None
     names=[]
     for m in _re.finditer(r"\b([A-Z][a-z]{2,})\b", text):
@@ -7908,6 +7909,127 @@ def _epistemic_access(task):
             r"(?:tell|announce|inform|keep|make sure)\b", low))
     if not (question or design):
         return None
+    # Deception: an asserted claim contradicted by stated
+    # evidence is not the fact. Source monitoring (Johnson
+    # et al.): what an agent saw/read outranks what that
+    # agent told others; the teller who saw the evidence
+    # and asserted the opposite is a knower-deceiver, and
+    # hearers hold a false belief, including downstream
+    # hearers told by a false believer. Deception stated
+    # with no parseable evidence abstains: completeness of
+    # structured fields is not correctness.
+    _dec=_re.search(r"\b(lied|lying|hid|concealed|covered "
+                    r"up|false claim)\b", low)
+    if not _dec:
+        # contradiction without a deception verb: stated
+        # evidence and a told claim carrying opposite poles
+        # of one dimension (safe/unsafe, full/empty...)
+        _ant=[("safe","unsafe"),("open","closed"),
+              ("full","empty"),("high","low"),
+              ("present","absent"),("clean","dirty"),
+              ("ready","not ready"),("working","broken"),
+              ("alive","dead"),("passed","failed"),
+              ("increased","decreased"),("more","less")]
+        _ev0=_re.search(r"\b(?:showing|showed|shows)\s+"
+                        r"(?:that\s+)?([^.;?]+)", low)
+        _cl0=" ".join(c for _,_,c in told)
+        _hazard=("bacteria","contaminat","leak","crack",
+                 "shortage","fever","debt","damage","broken",
+                 "empty","unsafe","dirty","failed","loss",
+                 "danger","risk","spoiled","rotten")
+        _reassure=("safe","fine","normal","ready","open",
+                   "full","clean","healthy","okay","no problem")
+        if _ev0 and _cl0 and (any(
+                (a in _ev0.group(1) and b in _cl0) or
+                (b in _ev0.group(1) and a in _cl0)
+                for a,b in _ant) or (
+                any(h in _ev0.group(1) for h in _hazard)
+                and any(r in _cl0 for r in _reassure)
+                and not any(h in _cl0 for h in _hazard))):
+            _dec=True
+    if _dec and (question or design or _re.search(
+            r"\bwho\b|\bwhat should\b", low)):
+        _ev=(_re.search(r"\b([A-Z][a-z]+) (?:saw|read|"
+                r"checked|noticed)\b[^.;?]{0,60}?\b"
+                r"(?:showing|that)\s+([^.;?]+)", text)
+             or _re.search(r"\b(?:report|result|reading|"
+                r"test|record)\b[^.;?]{0,40}?\b(?:showed|"
+                r"shows|showing|said|says)\s+(?:that\s+)?"
+                r"([^.;?]+)", low))
+        _teller_m=_re.search(r"\b([A-Z][a-z]+)\b[^.;?]{0,40}?"
+                r"\b(?:lied|hid|concealed)\b", text)
+        _deceiver=(_ev.group(1) if _ev and _ev.lastindex
+                   and _ev.lastindex>=2 else
+                   (_teller_m.group(1) if _teller_m else ""))
+        _evidence=(_ev.group(_ev.lastindex).strip(" .,")
+                   if _ev else "")
+        _evidence=_re.split(r",?\s+but\b", _evidence)[0]
+        if not _evidence or not _deceiver:
+            return {"complete":False,"fact":"","topic":"",
+                "knowers":[],"false_believers":[],
+                "ignorant":[],"unstated":agents,
+                "common_ground":[],"text":"",
+                "confidence":0.35,
+                "missing":("The task states a deception but "
+                    "not what the evidence actually showed; "
+                    "without the evidence content I cannot "
+                    "separate the true fact from the asserted "
+                    "claim."),
+                "reason":("asserted claim contradicted by "
+                    "unstated evidence; taking the claim as "
+                    "fact would invert who knows")}
+        _claim=""
+        _false=[]
+        for _lm in _re.finditer(r"\blied to (?:the )?"
+                r"([A-Za-z]+)(?: that)? ([^.;?]+)", text):
+            told.append((_lm.start(), _lm.group(1).lower(),
+                         _lm.group(2).lower()))
+        for _pos,_who,_clause in told:
+            if _who!=_deceiver.lower() and _clause.strip():
+                _claim=_clause.strip(" .,")
+                _disp_who=next((a for a in agents
+                    if a.lower()==_who), _who)
+                if _disp_who not in _false:
+                    _false.append(_disp_who)
+        # downstream: told by a false believer
+        for _m2 in _re.finditer(r"\b([A-Z][a-z]+) told "
+                r"(?:the )?([A-Za-z]+)\b", text):
+            if _m2.group(1) in _false:
+                _down=next((a for a in agents
+                    if a.lower()==_m2.group(2).lower()),
+                    _m2.group(2))
+                if _down not in _false and \
+                        _down!=_deceiver:
+                    _false.append(_down)
+        _disp2=lambda a: ("the "+a if a.islower() else a)
+        _fn=", ".join(_disp2(x) for x in _false)
+        _text=(f"{_deceiver} knows the evidence: "
+               f"{_evidence}. The claim told onward"
+               + (f" ({_claim})" if _claim else "")
+               + f" contradicts that evidence, so "
+               + (f"{_fn} hold"
+                  f"{'s' if len(_false)==1 else ''} a false "
+                  f"belief, not knowledge; correcting only "
+                  f"{_fn} with the evidence itself, and "
+                  f"getting an acknowledgement, is the "
+                  f"repair, because the false version is "
+                  f"already travelling through them. Check "
+                  f"by asking {_fn} what the evidence "
+                  f"showed; the asserted claim should no "
+                  f"longer be reported."
+                  if _false else
+                  "no hearer of the false claim is named, "
+                  "so who holds the false belief is "
+                  "unstated."))
+        return {"complete":bool(_false),"fact":_evidence,
+            "topic":_evidence.split()[0] if _evidence
+                    else "",
+            "knowers":[_deceiver],"false_believers":_false,
+            "ignorant":[],"unstated":[a for a in agents
+                if a!=_deceiver and a not in _false],
+            "common_ground":[],"text":_text,
+            "confidence":0.74 if _false else 0.5,
+            "missing":"","reason":""}
     if not fact:
         # fact from a told/announced clause, as stated
         clauses=[c for _,_,c in told if len(c.split())>=3]
