@@ -182,7 +182,8 @@ class Predictor:
         """
         actual = words_of(text)
         if not actual:
-            self.last_detail = None
+            # keep the last meaningful detail: empty sensing
+            # ticks must not blank the live prediction record
             return 0.0, []
         with self._db() as db:
             known = {r[0] for r in db.execute(
