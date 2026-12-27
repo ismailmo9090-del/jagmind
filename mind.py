@@ -1541,7 +1541,10 @@ class Mind:
             _prefer=prefer_method or getattr(
                 self,"_surface_prefer",None)
             if _prefer:
-                bias[_prefer]=bias.get(_prefer,0)+.35
+                # explicit surface mode request outbids
+                # ordinary method competition; the emit
+                # gate still decides honesty
+                bias[_prefer]=bias.get(_prefer,0)+1.0
             for _m in ("bisociation","inversion","constraint-relax","recombination"):
                 if self.method_stats().get(_m,{}).get("tried",0)<5:
                     bias[_m]=bias.get(_m,0)+.05

@@ -2094,6 +2094,7 @@ class Generator:
         words = [w for w in self._clean_chain(
                     episode.get("words") or [], allow)
                  if self.store.node(w)
+                 and " " not in w
                  and w not in _NON_ENGLISH_STRONG]
         if not words:
             return []
@@ -2384,7 +2385,7 @@ class Generator:
             for nb in self._neighbours(src, limit=16):
                 w = nb["name"]
                 if w in episode_words or w in frag_words \
-                        or w == need_word \
+                        or " " in w or w == need_word \
                         or w in _NON_ENGLISH_STRONG \
                         or self._is_name_word(w, [anchor] if anchor else ()) \
                         or not self.store.node(w):
@@ -2468,9 +2469,10 @@ class Generator:
                     continue
                 if words_b and not set(_subset) & set(words_b):
                     continue
-                if not set(_subset) & {need_word,
-                                        _branch_word} - {None}:
-                    continue
+                # need/branch words are a bonus, not a
+                # requirement: forcing an unrouted steering
+                # word into the chain collapsed coherence
+                # and the emit gate rejected every scene
                 _rest = [w for w in _subset if w != anchor]
                 for _perm in _it.permutations(_rest):
                     _cand_chain = (([anchor] if anchor else [])
@@ -2479,10 +2481,10 @@ class Generator:
                                 zip(_cand_chain,
                                     _cand_chain[1:]))
                             / max(1, len(_cand_chain) - 1))
-                    _score = (_avg + 0.02 * _size
-                              + (0.04 if need_word in _subset
+                    _score = (2.0 * _avg + 0.02 * _size
+                              + (0.08 if need_word in _subset
                                  else 0.0)
-                              + (0.04 if _branch_word in _subset
+                              + (0.08 if _branch_word in _subset
                                  else 0.0)
                               - 0.02 * sum(
                                   self._fatigue(w)
