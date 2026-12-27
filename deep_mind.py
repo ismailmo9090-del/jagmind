@@ -4400,12 +4400,41 @@ def _creativity(a, rels, memories, context, root,
     source = (rel_source(usable[0]) if usable else
               "memory" if mem else "field-prior")
     if task_fields:
-        novelty = (0.15 if f in task_fields else
-                   0.45 if f in _GLUE_FIELDS else 1.0)
+        bucket = (0.15 if f in task_fields else
+                  0.45 if f in _GLUE_FIELDS else 1.0)
     else:
-        novelty = {"distant": 0.9, "bridge": 0.7,
-                   "companion": 0.55, "remote": 0.95}.get(
-                       a.get("why_kind"), 0.4)
+        bucket = {"distant": 0.9, "bridge": 0.7,
+                  "companion": 0.55, "remote": 0.95}.get(
+                      a.get("why_kind"), 0.4)
+    # Measured semantic distance (loop99 round 11): the field
+    # bucket alone called every distant-field word equally
+    # novel and every same-field word equally obvious. Human
+    # originality tracks measured distance/uncommonness of the
+    # associate for its cue (Mednick 1962; Benedek et al. 2013:
+    # uncommon responses, not hierarchy shape, separated high
+    # creatives; Beaty et al. SemDis: semantic distance
+    # predicts human creativity ratings). So novelty blends
+    # the bucket with distance measured in this mind's own
+    # graph: how much of the candidate's held neighbourhood
+    # already touches the task context (direct links = common
+    # associate) and how hub-like the candidate is (a word
+    # linked to everything is nobody's remote leap). A
+    # same-field word whose arrow lands wholly outside the
+    # context can now outrank a distant-field hub wired
+    # straight into the task.
+    _ctx = {str(c).lower() for c in context or ()}
+    _ends = set()
+    for _r in rels or []:
+        _ends.add(str(_r.get("a", "")).lower())
+        _ends.add(str(_r.get("b", "")).lower())
+    _ends.discard(w.lower()); _ends.discard("")
+    _direct = (len(_ends & _ctx) / len(_ends)) if _ends else 0.5
+    _degree = len(rels or [])
+    _hub = _degree / (_degree + 8.0)
+    measured = max(0.1, min(1.0, 0.15 + 0.85
+                            * (1.0 - _direct)
+                            * (1.0 - 0.5 * _hub)))
+    novelty = 0.55 * bucket + 0.45 * measured
     rank = _structure_rank(w, {w: rels or []}, memories, context, domain=domain)
     grounded = max(0.03, min(1.0, rank / 3.0)
                    * _TIER_W.get(source, 0.5)
@@ -4424,7 +4453,19 @@ def _creativity(a, rels, memories, context, root,
         rel = usable[0]["rel"] if usable else ""
         respect = 1.0 if rel in _WALL_ANSWERING.get(
             kind, set()) else 0.75
+    # Novelty and feasibility stay separate heads (Mueller,
+    # Melwani & Goncalo 2012: under uncertainty, novelty and
+    # feasibility are judged as inversely related and creative
+    # ideas get rejected unseen). The product still ranks for
+    # compatibility, but callers can hold a high-novelty,
+    # low-feasibility candidate as a preinventive structure
+    # (Geneplore) instead of letting one multiplied gate veto
+    # it silently.
     return {"novelty": round(novelty, 3),
+            "measured_distance": round(measured, 3),
+            "direct_link_share": round(_direct, 3),
+            "associative_degree": _degree,
+            "feasibility": round(min(1.0, grounded) * respect, 3),
             "groundedness": round(min(1.0, grounded), 3),
             "constraint_respect": round(respect, 3),
             "product": round(novelty * grounded * respect, 4),
@@ -4495,8 +4536,10 @@ def incubated_skeleton(deferred, words, root, tick,
                         "request-relation" else "lived")}],
             [], list(words), root, task_fields=task_fields,
             negated=negated)
-        if creat["product"] < 0.08:
-            continue
+        if creat["product"] < 0.08 and not (
+                creat["novelty"] >= 0.75
+                and creat["constraint_respect"] > 0):
+            continue  # weak and not even novel: stays deferred
         if best is None or creat["product"] > best[0]:
             best = (creat["product"], d, creat)
     if best is None:
@@ -4917,7 +4960,10 @@ def idea_skeletons(task, words, root, associations, memories,
             if deferred_out is not None:
                 for _d in _ranked_cand:
                     _dc = _creat[_d["word"]]
-                    if _dc["arrow"] and _dc["product"] >= 0.08 \
+                    if _dc["arrow"] and (
+                            _dc["product"] >= 0.08 or (
+                                _dc["novelty"] >= 0.75
+                                and _dc["constraint_respect"] > 0)) \
                             and _d["word"] not in {
                                 s["provenance_words"][-1]
                                 for s in out
@@ -4928,6 +4974,9 @@ def idea_skeletons(task, words, root, associations, memories,
                             "arrow": _dc["arrow"],
                             "source": _dc["source"],
                             "product": _dc["product"],
+                            "novelty": _dc["novelty"],
+                            "feasibility": _dc["feasibility"],
+                            "preinventive": True,
                             "domain": list(_domain)})
             break
         if a["word"] in echo:

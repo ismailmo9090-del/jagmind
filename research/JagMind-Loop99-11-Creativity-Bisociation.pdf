@@ -1,0 +1,54 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 3085 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL (Loop 99, round 11 ? creativity / bisociation) Tj T* () Tj T* (Date: 2026-12-27. State in rotation:) Tj T* (creativity/bisociation \(next: metacognition\). Files:) Tj T* (`deep_mind.py` \(measured semantic distance in `_creativity`,) Tj T* (novelty/feasibility separate heads, preinventive hold in the) Tj T* (incubation pool\), `tests/test_creativity_bisociation.py`.) Tj T* () Tj T* (Research \(this round, verified sources\)) Tj T* () Tj T* (- Mednick, S. \(1962\), "The associative basis of the creative) Tj T* (process", *Psychological Review* 69:220-232. Creative) Tj T* (thinking combines associative elements that meet specified) Tj T* (requirements; the more mutually remote the elements, the) Tj T* (more creative the combination. Koestler's bisociation) Tj T* (\(1964\) is the frame-level cousin: two self-consistent,) Tj T* (habitually incompatible matrices perceived together.) Tj T* (- Benedek, M. et al. \(2013\), revisiting Mednick,) Tj T* (*Journal of Creative Behavior* 47:273-289 \(PMC3924568\).) Tj T* (Associative hierarchies did not differ between high- and) Tj T* (low-creative people; associative fluency and uncommon) Tj T* (responses did. Engineering implication: what separates) Tj T* (creative reach is effective access to uncommon associates,) Tj T* (not a special memory organisation ? so novelty should be) Tj T* (measured as uncommonness of the associate for its cue,) Tj T* (not read off a field label.) Tj T* (- Beaty, R. E. et al. \(2021\), "Automating creativity) Tj T* (assessment with SemDis", *Behavior Research Methods*) Tj T* (\(PubMed 32869137\); Patterson, J. D. et al. \(2023\),) Tj T* (multilingual semantic distance, *Psychology of Aesthetics,) Tj T* (Creativity, and the Arts* 17:495-507 \(N=6,522, 12) Tj T* (languages\). Computational semantic distance between cue) Tj T* (and response reliably predicts human creativity/novelty) Tj T* (ratings across divergent-thinking tasks. Engineering) Tj T* (implication: a mind with its own graph should measure) Tj T* (distance in that graph \(direct links into the task) Tj T* (context, hub-ness of the candidate\) instead of assigning) Tj T* (every distant-field word the same novelty.) Tj T* (- Finke, R. A., Ward, T. B. & Smith, S. M. \(1992\),) Tj T* (*Creative Cognition* \(Geneplore model\); *Principles of) Tj T* (Creative Cognition* \(2003\). Generation produces) Tj T* (preinventive structures ? novel, ambiguous, not yet) Tj T* (interpreted ? which exploration then interprets under) Tj T* (product constraints, in cycles. Constraints during) Tj T* (generation can raise creativity. Engineering implication:) Tj T* (a candidate that is novel but not yet feasible is not) Tj T* (waste; it is a preinventive structure to hold and) Tj T* (re-explore in a changed context \(JagMind's incubation) Tj T* (pool\), not a candidate for one multiplied gate to drop.) Tj T* (- Mueller, J. S., Melwani, S. & Goncalo, J. A. \(2012\),) Tj T* ("The bias against creativity", *Psychological Science*) Tj T* (23:13-17. An uncertainty motive activates an implicit) Tj T* ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 2736 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL (bias against creativity relative to practicality and) Tj T* (impairs recognition of creative ideas; novelty and) Tj T* (feasibility are judged as inversely related. Engineering) Tj T* (implication: novelty and feasibility must be scored on) Tj T* (separate heads, and a high-novelty candidate must not be) Tj T* (silently vetoed by a single product threshold.) Tj T* (- Carried from the 10:35/10:50/11:05 audits \(verified) Tj T* (then\): Nijstad et al. \(2010\) dual pathway ? originality) Tj T* (via flexibility \(category switching\) or persistence) Tj T* (\(within-category depth\), mood-steered; Sio & Ormerod) Tj T* (\(2009\) incubation meta-analysis ? benefit largest for) Tj T* (divergent tasks, problem-specific, fixation-forgetting) Tj T* (and opportunistic assimilation among the mechanisms.) Tj T* () Tj T* (Gap found in JagMind) Tj T* () Tj T* (`_creativity` novelty was a coarse field bucket) Tj T* (\(0.15 same-field / 0.45 glue / 1.0 distant\): every) Tj T* (distant-field word was equally novel even if it was a hub) Tj T* (wired straight into the task, and every same-field word) Tj T* (equally obvious even if its held arrow landed wholly) Tj T* (outside the task context. The incubation pool admitted) Tj T* (only product >= 0.08, so a genuinely novel but) Tj T* (not-yet-feasible arrow was dropped instead of held as a) Tj T* (preinventive structure ? exactly the silent veto Mueller) Tj T* (et al. describe.) Tj T* () Tj T* (Mechanism implemented) Tj T* () Tj T* (- Measured distance: from the candidate's held relations,) Tj T* (`direct_link_share` = share of its neighbourhood already) Tj T* (touching the task context; hub factor from associative) Tj T* (degree. `measured_distance = 0.15 + 0.85 * \(1 - direct\)) Tj T* (* \(1 - 0.5 * hub\)`, clipped to [0.1, 1]. Novelty =) Tj T* (0.55 * field bucket + 0.45 * measured distance, so) Tj T* (ranking inside the bisociation pool changes with the) Tj T* (graph, not only the label.) Tj T* (- Separate heads: `feasibility = groundedness *) Tj T* (constraint_respect` reported beside `novelty`;) Tj T* (`product` kept for API/ranking compatibility \(fields) Tj T* (only added\).) Tj T* (- Preinventive hold: the deferred/incubation pool now also) Tj T* (admits arrow-holding candidates with novelty >= 0.75 and) Tj T* (respect > 0 even when product < 0.08, stored with their) Tj T* (novelty/feasibility heads and `preinventive: true`;) Tj T* (`incubated_skeleton` may resurface such a candidate in a) Tj T* (changed context under the same guard. Forbidden-endpoint) Tj T* (candidates \(respect 0\) are still never held.) Tj T* () Tj T* (Honest limits) Tj T* () Tj T* (Distance is measured on held relations only \(no embedding) Tj T* ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 346 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL (space, no multi-hop path length yet\); degree is the) Tj T* (candidate's local relation count, not global graph degree;) Tj T* (dual-pathway mood-steered search modes \(flexibility vs) Tj T* (persistence\) and constraint-shaped generation are not yet) Tj T* (implemented. Strict grade unchanged ~60-63/100.) Tj T* ET
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000197 00000 n 
+0000000323 00000 n 
+0000003460 00000 n 
+0000003586 00000 n 
+0000006374 00000 n 
+0000006500 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+6897
+%%EOF

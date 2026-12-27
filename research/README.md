@@ -138,6 +138,12 @@ folder with a PDF does not count as done.
   simulation value pricing candidate ranking.
   PDF: `JagMind-Loop99-10-Imagination-Simulation.pdf`.
 
+- [loop99-11-creativity-bisociation.md](loop99-11-creativity-bisociation.md) — loop 99
+  round 11, creativity/bisociation: measured semantic
+  distance/uncommonness in novelty, novelty and feasibility
+  as separate heads, preinventive hold in the incubation pool.
+  PDF: `JagMind-Loop99-11-Creativity-Bisociation.pdf`.
+
 ## Honesty rules for this research
 
 - Citations are real and were verified by opening/searching the source.
