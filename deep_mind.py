@@ -7563,10 +7563,17 @@ def operator_candidates(task, root, words, associations,
                         _score_txt=", ".join(
                             f"option {n} {_fmt(_scores[n])}"
                             for n in _pool)
+                        _weight_txt=", ".join(
+                            f"{_cn} counts "
+                            f"{_fmt(_weights[_cn])}"
+                            +("%" if _weights[_cn]>2
+                              else "x")
+                            for _cn in _comparable)
                         _text=(
-                            f"Option {_winner} wins on "
-                            f"the stated weights "
-                            f"({_score_txt}): {_decisive}"
+                            f"Choose option {_winner}: "
+                            f"{_weight_txt}; weighing the "
+                            f"stated figures gives "
+                            f"{_score_txt}, and {_decisive}"
                             + _sac_txt + _elim_txt + ".")
                     else:
                         _text=(

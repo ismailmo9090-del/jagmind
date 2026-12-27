@@ -6807,6 +6807,10 @@ _MECHANISM_WORDS = {
     # allocation relations: a ration/priority headline
     # states its mechanism as who gets what share by rule
     "allocate", "allocates", "allocated", "ration",
+    # decision relations: a tradeoff headline states its
+    # mechanism as the rule that eliminates/weighs options
+    "choose", "chooses", "eliminate", "eliminates",
+    "decide", "decides", "weigh", "weighs", "dominates",
     "rations", "rationed", "share", "shared", "served",
     "clear", "clears", "fit", "fits", "cleared",
     "absorbs", "reflects", "attracts", "releases", "bounces",
