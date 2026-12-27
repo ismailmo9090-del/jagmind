@@ -6153,7 +6153,10 @@ def _quantities(task):
         nxt=m.group(3) or ""
         if u in _UNITS:
             out.append({"value":v,"unit":u.rstrip("s"),
-                        "noun":nxt if nxt not in _UNITS else "",
+                        "noun":(nxt if nxt not in _UNITS and nxt
+                                not in ("and","or","with","in",
+                                        "on","a","the","per",
+                                        "each","away") else ""),
                         "at":m.start()})
         elif v>=2:
             out.append({"value":v,"unit":"",
@@ -6236,13 +6239,20 @@ def operator_candidates(task, root, words, associations,
                 trips=_math.ceil(total["value"]/cap["value"])
                 last=total["value"]-cap["value"]*(trips-1)
                 noun=total["noun"] or unit
+                _perish=any(w in low for w in
+                            ("ripe","ripening","spoil","melt",
+                             "expire","perish","fresh"))
+                _order=("sending the ripest portion first so "
+                        "the last, smallest load carries the "
+                        "least spoilage risk" if _perish else
+                        "sending the first loads earliest so "
+                        "the final load still has slack")
                 add("batch-by-capacity",
-                    f"Split the {_fmt(total['value'])} {unit} of "
+                    f"Split the {_fmt(total['value'])} {unit} "
                     f"{noun} into {trips} loads: {trips-1} full "
                     f"loads of {_fmt(cap['value'])} {unit} and a "
-                    f"final load of {_fmt(last)} {unit}, sending "
-                    f"the ripest/most urgent portion first so the "
-                    f"last, smallest load carries the least risk; "
+                    f"final load of {_fmt(last)} {unit}, "
+                    f"{_order}; "
                     f"if a load slips, only {_fmt(cap['value'])} "
                     f"{unit} is exposed, not the whole "
                     f"{_fmt(total['value'])} {unit}.",
