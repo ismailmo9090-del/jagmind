@@ -340,3 +340,13 @@ folder with a PDF does not count as done.
   operand), tier-0 before decomposition; asked_quantity
   generic feasibility forms; rate veto in batch capacity.
   PDF: `JagMind-Loop99-38-Stated-Quantity-Ledger.pdf`.
+- Loop99 round 39 (`loop99-39-imagine-scene-construction.md`):
+  imagine scene construction — wall clauses with conditions,
+  role-chosen anchors beyond first-4, stated-in-seed
+  provenance, cue-driven fragment recall over all episodes,
+  distinct ledger-role coverage selection, detail budget/
+  trim protecting fragment internals, fragments verbalised
+  from episode gist windows, novel seed staged schematic
+  instead of silence, `simulation_present` gated on bound
+  coverage with distinct lived episodes.
+  PDF: `JagMind-Loop99-39-Imagine-Scene-Construction.pdf`.

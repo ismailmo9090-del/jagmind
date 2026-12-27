@@ -1,0 +1,61 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 5 0 R 7 0 R 9 0 R] /Count 4 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>
+endobj
+4 0 obj
+<< /Length 3010 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL (Loop99 round 39 — imagine scene construction) Tj T* () Tj T* (Date: 2026-12-28. Core-generation round \(owner priority:) Tj T* (imagination must visibly use the seed and its constraints\).) Tj T* (The round-30 honesty layer measured fidelity correctly but) Tj T* (the construction layer underneath it could not bind: seed) Tj T* (anchors were the first four content words in surface order,) Tj T* (walls were parsed as one word with their condition) Tj T* (discarded, a novel seed returned silence, fragment material) Tj T* (came only from the 30 most recent episodes, only the first) Tj T* (anchor steered fragment choice, the detail budget and chain) Tj T* (trim ate fragment internal words, fragments were never) Tj T* (verbalised from their episode evidence, and) Tj T* (simulation_present was true whenever the fragments list) Tj T* (was non-empty, including bound coverage 0.0. This round) Tj T* (fixes construction; the fidelity formula and its ceilings) Tj T* (are unchanged. No LLM inside, no new ML component, no) Tj T* (template generation: wording composes from seed-ledger) Tj T* (facts and each fragment episode's own gist window, or the) Tj T* (scene is an honest staged schematic naming what is unbound.) Tj T* () Tj T* (Literature basis) Tj T* () Tj T* (Scene construction is binding into a spatial context,) Tj T* (not retrieval \(Hassabis, Kumaran, Vann & Maguire 2007\).) Tj T* ("Patients with hippocampal amnesia cannot imagine new) Tj T* (experiences", *PNAS* 104:1726-1731 \(verified this round,) Tj T* (PMC1773058\): patients imagining from verbal cues produced) Tj T* (fragmented images lacking spatial coherence — elements) Tj T* (retrieved, no holistic setting to bind them into. The) Tj T* (hippocampus provides "the spatial context into which the) Tj T* (disparate elements of an experience can be bound". Design) Tj T* (consequence: the seed ledger \(place/entity/objects/time/) Tj T* (walls\) is the scaffold, and fragments must be bound into) Tj T* (it role by role; word presence beside the seed is the) Tj T* (amnesic pattern, not the fix.) Tj T* () Tj T* (Construction precedes elaboration \(Addis, Wong &) Tj T* (Schacter 2007\). Event construction \(getting a specific) Tj T* (event in mind\) and elaboration \(filling detail\) are) Tj T* (separable phases. JagMind already returned the construction) Tj T* (incumbent; the gap was that construction bound seed words,) Tj T* (not fragment detail. Cut elaboration under latency, never) Tj T* (construction — the pre-pass still returns directly.) Tj T* () Tj T* (Constructive episodic simulation \(Schacter & Addis) Tj T* (2007; Madore & Schacter 2014, verified this round,) Tj T* (PMC4006318\). Future simulation extracts details from) Tj T* (distinct past episodes and recombines them flexibly;) Tj T* (access alone is insufficient, recombination into a coherent) Tj T* (spatiotemporal context is the further step. Two fragments) Tj T* (from one moment restaged is not simulation: the) Tj T* ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 6 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>
+endobj
+6 0 obj
+<< /Length 2848 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL (simulation_present gate now requires at least two lived) Tj T* (fragments from distinct episode ids, bound coverage > 0,) Tj T* (at least two ledger roles bound, and a fragment internal) Tj T* (word present in the emitted text.) Tj T* () Tj T* (Internal vs external detail is the honest metric) Tj T* (\(Levine et al. 2002; Addis et al. 2008\). Internal details) Tj T* (are episodic \(event/place/time/perceptual specific to the) Tj T* (event\); external are semantic/off-event. A schematic scene) Tj T* (is external-only by construction and keeps its 0.45) Tj T* (ceiling; fidelity rises only when internal detail enters) Tj T* (chain and text. Fragment verbalisation uses each episode's) Tj T* (own gist window centred on the role word it binds.) Tj T* () Tj T* (Event indexing \(Zwaan, Langston & Graesser 1995; Zwaan &) Tj T* (Radvansky 1998\). Events cohere along time, space,) Tj T* (protagonist/entity, causation and intentionality, tracked) Tj T* (separately; a break on a dimension is an event boundary.) Tj T* (Fragment selection now scores newly covered ledger roles) Tj T* (first, then shared continuity dimensions, so a fragment) Tj T* (sharing no dimension with the ledger is priced as) Tj T* (juxtaposition however vivid.) Tj T* () Tj T* (Specificity induction \(Madore & Schacter 2014; Madore,) Tj T* (Jing & Schacter 2019\). Brief detailed recollection) Tj T* (selectively raises internal \(not external\) details in later) Tj T* (memory and imagination. An imagine emission that bound) Tj T* (lived fragments now credits the specificity carryover in) Tj T* (note_emitted, like recall/scene; a schematic imagine does) Tj T* (not.) Tj T* () Tj T* (Source monitoring \(Johnson, Hashtroudi & Lindsay 1993\).) Tj T* (Origin is attributed from qualitative characteristics;) Tj T* (externalisation bias is the standing error. Every staged) Tj T* (element carries provenance \(held, stated-in-seed, lived) Tj T* (fragment, book scaffold\) in the payload and, where claimed) Tj T* (in text, labelled — stated seed material never reads as) Tj T* (lived memory, and book fragments are labelled read/not) Tj T* (lived and never count toward simulation.) Tj T* () Tj T* (Mechanism implemented) Tj T* () Tj T* (1. Seed ledger v2 \(mind.py\). Wall clauses are parsed) Tj T* (before word selection: without/no <noun phrase>,) Tj T* (never <verb phrase>, only <prep> <noun phrase>) Tj T* (\(who/that/when clause\), only when/if <clause>. Each) Tj T* (wall record keeps kind, exact span, head and condition;) Tj T* (wall span words leave the fidelity denominator as a) Tj T* (clause. Working anchors are role-chosen \(entity + place) Tj T* (+ objects in seed order + time, cap 6\), never first-4) Tj T* (truncation; place is also read from a locative) Tj T* (preposition phrase, entity from graph field or an) Tj T* ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 8 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>
+endobj
+8 0 obj
+<< /Length 3065 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL (actor-before-action shape. The denominator stays every) Tj T* (content word outside wall spans; dropped_seed names) Tj T* (denominator words not anchored. Each anchor carries) Tj T* (provenance held or stated-in-seed.) Tj T* (2. Cue-driven fragment retrieval \(generation.py\).) Tj T* (_imagine_cand accepts an internal seed_ledger; a) Tj T* (seeded imagine retrieves via store.recall over all) Tj T* (episodes \(one ledger cue, at most three per-uncovered-) Tj T* (role cues\), merged and deduped with the recent pool.) Tj T* (construction.retrieval reports cue/recent/none.) Tj T* (Request-source episodes \(agent-task/agent-ask\) are) Tj T* (excluded from fragment material; fragments are tagged) Tj T* (source_kind lived/book/asked; wall-violating fragments) Tj T* (are excluded at retrieval, including conditional walls) Tj T* (whose head appears without its condition.) Tj T* (3. Role-coverage selection. On the seeded path,) Tj T* (fragments are chosen greedily: 2.0 per newly covered) Tj T* (ledger role \(role word in the episode, or one held edge) Tj T* (away\) + continuity dimensions + cue diagnosticity) Tj T* (\(recall score where present\) + bridge to chosen) Tj T* (fragments - fatigue - book penalty. Two fragments) Tj T* (minimum for a simulation claim, up to three while roles) Tj T* (remain uncovered. prefer for fragment words is all) Tj T* (anchors + shared + role words. Detail budget 3-5 words) Tj T* (per fragment on the seeded path \(temporal distance and) Tj T* (specificity carryover still scale it\); seeded chain cap) Tj T* (7 with trim protecting bound seed words and fragment) Tj T* (internal words before need/branch steering words;) Tj T* (ordering beyond five words is a greedy adjacency walk) Tj T* (instead of subset search that dropped internals.) Tj T* (Fragment records gain additive roles_bound,) Tj T* (internal_words, source_kind, continuity and) Tj T* (atom \(the episode gist window\); scene_slots fill) Tj T* (from roles actually bound.) Tj T* (4. Staged schematic for novel/stated seeds. A) Tj T* (content-bearing seed with no lived fragment binding —) Tj T* (including a seed the graph does not hold at all — stages) Tj T* (its ledger in role order with held neighbours of held) Tj T* (anchors, quotes each wall span, names stated elements) Tj T* (and unbound elements, and claims no invented detail:) Tj T* (form: schematic, simulation_present: false, fidelity) Tj T* (as measured under the 0.45 ceiling. Silence remains only) Tj T* (for empty/stopword/non-English seeds.) Tj T* (5. Verbalisation + flag gate. Bound fragments are) Tj T* (verbalised per fragment from their own gist window,) Tj T* (place-setting first, labelled by source kind and the) Tj T* (role each supplies; the counterfactual branch and) Tj T* (unbound elements are stated from measured facts.) Tj T* (simulation_present is gated as above on both the) Tj T* (construction and elaboration paths, with) Tj T* (simulation_missing naming the missing piece;) Tj T* (fidelity_detail gains additive roles_bound,) Tj T* ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 10 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>
+endobj
+10 0 obj
+<< /Length 820 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL (internal_detail_count and wall_clauses \(span, head,) Tj T* (condition, respected\). A wall-clause violation caps) Tj T* (fidelity at 0.35 as word violations did.) Tj T* () Tj T* (Honest limits) Tj T* () Tj T* (Rich human-like simulation \(sensory elaboration beyond) Tj T* (episode gist windows\) is not claimed: with no LLM inside,) Tj T* (elaboration is bounded by lived material, and the honest) Tj T* (staged schematic is the floor, now staged instead of) Tj T* (silent. Role assignment for unheld seed words is syntactic) Tj T* (heuristic \(locative phrase, actor-before-action\), not) Tj T* (understanding. Conditional-wall respect is checked as) Tj T* (head-without-condition in fragment material; the mind does) Tj T* (not evaluate whether a condition holds in the world.) Tj T* ET
+endstream
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000133 00000 n 
+0000000308 00000 n 
+0000003376 00000 n 
+0000003551 00000 n 
+0000006453 00000 n 
+0000006628 00000 n 
+0000009749 00000 n 
+0000009925 00000 n 
+trailer
+<< /Size 11 /Root 1 0 R >>
+startxref
+10797
+%%EOF
