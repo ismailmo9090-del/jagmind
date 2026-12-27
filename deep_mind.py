@@ -6177,7 +6177,9 @@ def _quantities(task):
     return out
 
 def _fmt(v):
-    return str(int(v)) if float(v)==int(v) else f"{v:.1f}"
+    if float(v)==int(v): return str(int(v))
+    return (f"{v:.1f}" if abs(v*10-round(v*10))<1e-9
+            else f"{v:.2f}".rstrip("0"))
 
 def operator_candidates(task, root, words, associations,
                         weights=None):
@@ -6193,6 +6195,9 @@ def operator_candidates(task, root, words, associations,
                if re.search(r"\b(no|without|not|never)\b[^.]{0,24}\b"
                             +re.escape(f)+r"\b",low)]
     cands=[]
+    def _sing(w):
+        w=str(w).rstrip("s")
+        return w[:-2]+"y" if w.endswith("ie") else w
     # task anchors: content nouns in stated order; an operator
     # text that never names the actor/setting is generic, so
     # missing anchors are woven in as the opening circumstance
@@ -6366,20 +6371,45 @@ def operator_candidates(task, root, words, associations,
             f"mark is used")
     # 4. deadline sequencing: quantity + time window
     win=[q for q in qs if q["unit"] in ("hour","day","minute")]
-    load=[q for q in qs if q["unit"] not in
-          ("hour","day","minute","") and q["value"]>=10]
+    load=[q for q in qs if q["value"]>=10 and
+          (q["unit"] not in ("hour","day","minute","")
+           or (q["noun"] and _sing(q["noun"]) not in
+               ("student","family","house","patient",
+                "customer","people","person","worker")))]
+    load=[dict(q,unit=q["unit"] or q["noun"].rstrip("s"))
+          for q in load]
     if win and load:
         w=win[0]; total=load[0]
         per=total["value"]/w["value"]
-        add("deadline-sequencing",
-            f"Price the window: {_fmt(total['value'])} "
+        # Sales vocabulary only when a selling context is
+        # actually stated. Live defect 2026-12-27: a relief
+        # camp rationing task headlined "cut price or change
+        # channel" -- no buyers existed. Without selling
+        # words the mechanism is plain rate sequencing
+        # against checkpoints, composed from the numbers.
+        _selling=bool(re.search(
+            r"\b(sell|sells|selling|sale|price|buyer|buyers|"
+            r"market|shop|stall|customers?|revenue)\b",low))
+        if _selling:
+            _dtext=(f"Price the window: {_fmt(total['value'])} "
             f"{total['unit']} inside {_fmt(w['value'])} "
             f"{w['unit']}s means {_fmt(round(per,1))} "
             f"{total['unit']} per {w['unit']} must move; front-"
             f"load the first third while energy and buyers are "
             f"fresh, and treat falling behind that rate as the "
             f"signal to cut price or change channel early, not "
-            f"at the end.",
+            f"at the end.")
+        else:
+            _dtext=(f"Sequence against the window: "
+            f"{_fmt(total['value'])} {total['unit']} inside "
+            f"{_fmt(w['value'])} {w['unit']}s means "
+            f"{_fmt(round(per,1))} {total['unit']} per "
+            f"{w['unit']} must be cleared; check the cleared "
+            f"amount at each {w['unit']} boundary against that "
+            f"rate and pull the next portion forward the "
+            f"moment a boundary is missed, while there is "
+            f"still window left to recover in.")
+        add("deadline-sequencing",_dtext,
             {"has_quantity":1,"has_deadline":1},
             {"total":total["value"],"window":w["value"],
              "required_rate":round(per,2)},
@@ -6513,7 +6543,11 @@ def operator_candidates(task, root, words, associations,
             f"ages unused.",
             {"variability_named":1,"consumable":1,
              "rate_stated":1 if _rate else 0},
-            {"thing":_thing},
+            {"thing":_thing,
+             **({"buffer_size":float(_rate.group(1)),
+                 "buffer_unit":_rate.group(2),
+                 "buffer_per":_rate.group(3)}
+                if _rate else {})},
             f"count days the {_thing} ran out and days buffer "
             f"stock expired unused; both must stay near zero")
     # 10. pre-commit: bookings + no-show/cancellation loss.
@@ -6677,15 +6711,55 @@ def operator_candidates(task, root, words, associations,
     #     recipient, essential floor first, remainder by
     #     stated priority -- derived from the task's own
     #     numbers, never invented supply.
-    _dem=re.search(r"\b(?:each|every)\s+([a-z]+)\b[^.]{0,40}?"
-                   r"\b(?:needs?|wants?|uses?|requires?|takes?|"
-                   r"costs?|gets?)\s+"
+    # Claims shapes (round 23 generalisation; live misses:
+    # "320 families need 4 litres each a day, next tanker
+    # in 2 days" and "each student is promised 2 eggs
+    # every morning for 5 mornings" both escaped the one
+    # each-X-needs pattern, and periods were never
+    # multiplied -- stock compared against one period's
+    # flow, the stock-flow error). Parse the claim, its
+    # period, and the stated window separately.
+    _verbs=(r"needs?|wants?|uses?|requires?|takes?|costs?|"
+            r"gets?|is promised|are promised|is given|"
+            r"are given|receives?|drinks?|eats?")
+    _dem=re.search(r"\b(?:each|every)\s+(?:of\s+the\s+"
+                   r"\d+\s+)?([a-z]+)\b[^.]{0,40}?"
+                   r"\b(?:"+_verbs+r")\s+"
                    r"(\d+(?:\.\d+)?)\s+([a-z]+)",low) or \
+        re.search(r"\b([a-z]+)\s+(?:"+_verbs+r")\s+"
+                  r"(\d+(?:\.\d+)?)\s+([a-z]+)\s+each\b",low) or \
+        re.search(r"\b(\d+(?:\.\d+)?)\s+([a-z]+)\s+per\s+"
+                  r"([a-z]+)\b",low) or \
         re.search(r"\b(?:each|every)\s+([a-z]+)\s+"
                   r"(\d+(?:\.\d+)?)\s+([a-z]+)",low)
-    if _dem:
+    if _dem and _dem.re.pattern.startswith(r"\b(\d"):
+        _who=_dem.group(3); _per=float(_dem.group(1))
+        _unit=_dem.group(2).rstrip("s")
+    elif _dem:
         _who=_dem.group(1); _per=float(_dem.group(2))
         _unit=_dem.group(3).rstrip("s")
+    if _dem and _sing(_who) in ("hour","day","minute",
+            "week","morning","evening","night","second"):
+        _dem=None  # a rate ("2 acres per hour"), not a claim
+    if _dem:
+        # period + window: "4 litres a day ... in 2 days",
+        # "2 eggs every morning for 5 mornings". Only
+        # multiply when both a per-period marker near the
+        # claim and a matching window count are stated.
+        _periods=1; _per_word=""
+        _pm=re.search(r"\b(?:a|per|every|each)\s+"
+                      r"(day|morning|evening|night|week|hour)\b",
+                      low[_dem.start():_dem.end()+40])
+        if _pm:
+            _per_word=_pm.group(1)
+            _wm=re.search(r"\b(?:for|in|over|next|last|"
+                          r"coming)\b[^.]{0,30}?"
+                          r"(\d+(?:\.\d+)?)\s+"
+                          +_per_word+r"s?\b",low) or \
+                re.search(r"\b(\d+(?:\.\d+)?)\s+"
+                          +_per_word+r"s\b",low)
+            if _wm and float(_wm.group(1))>=2:
+                _periods=float(_wm.group(1))
         _recip=None; _supply=None
         def _plur(w):
             if w.endswith("s"): return w
@@ -6697,43 +6771,61 @@ def operator_candidates(task, root, words, associations,
             _key=_sing(q["unit"] or q["noun"])
             if _key==_sing(_who) and q["value"]>=2:
                 _recip=q["value"]
-            if q["unit"]==_unit and q["value"]>_per:
+            if _sing(q["unit"] or q["noun"])==_sing(_unit) \
+                    and q["value"]>_per:
                 if _supply is None or q["value"]>_supply:
                     _supply=q["value"]
         if _recip and _supply:
-            _need_total=_per*_recip
+            # Claims problem (O'Neill 1982): estate E,
+            # claims c_i, allocation x_i<=c_i, sum x_i=E.
+            # Homogeneous claims: equal share = proportional
+            # = constrained equal awards; name the rule so
+            # the choice is explicit, verify invariants.
+            _need_total=_per*_recip*_periods
             if _supply<_need_total:
-                _share=_supply/_recip
+                _share=_supply/(_recip*_periods)
                 _cover=round(100*_supply/_need_total)
                 _short=_need_total-_supply
+                _win_txt=(f" over {_fmt(_periods)} "
+                          f"{_per_word}s" if _periods>1 else "")
+                _per_txt=(f" per {_per_word}"
+                          if _periods>1 else "")
                 add("demand-vs-supply",
                     f"Demand outruns supply: {_fmt(_recip)} "
-                    f"{_plur(_who)} at {_fmt(_per)} {_unit} each "
-                    f"need {_fmt(_need_total)} {_unit}, but "
+                    f"{_plur(_who)} at {_fmt(_per)} {_unit} each"
+                    f"{_per_txt} need {_fmt(_need_total)} "
+                    f"{_unit}{_win_txt}, but "
                     f"only {_fmt(_supply)} {_unit} exist -- "
                     f"{_cover}% cover, {_fmt(_short)} "
                     f"{_unit} short. Do not serve first-come "
                     f"until it runs dry: declare the shortage "
-                    f"and ration {_fmt(round(_share,1))} "
-                    f"{_unit} to every {_who.rstrip('s')} "
-                    f"first, then spend any remainder only "
-                    f"where the need is essential, so the "
+                    f"and ration an equal "
+                    f"{_fmt(round(_share,2))} "
+                    f"{_unit} to every {_sing(_who)}"
+                    f"{_per_txt} first (equal fill rate for "
+                    f"every claim), then spend any remainder "
+                    f"only where the need is essential, so the "
                     f"shortfall is shared by rule instead of "
                     f"landing whole on whoever comes last. "
                     f"If partial shares are useless, that is "
-                    f"{int(_supply//_per)} full "
+                    f"{int(_supply//(_per*_periods))} full "
                     f"{_plur(_who)} "
                     f"and the rest must shrink, wait, or be "
                     f"renegotiated -- not silently promised.",
                     {"demand":1,"supply":1,"recipients":1,
-                     "deficit":1},
+                     "deficit":1,
+                     "periods":1 if _periods>1 else 0},
                     {"recipients":_recip,"per_recipient":_per,
+                     "periods":_periods,"per_word":_per_word,
                      "need_total":_need_total,
                      "supply":_supply,"shortfall":_short,
                      "cover_percent":_cover,
-                     "share_each":round(_share,2)},
+                     "share_each":round(_share,2),
+                     "allocation_sum":round(
+                         _share*_recip*_periods,2),
+                     "rule":"equal-share"},
                     f"record {_unit} actually received per "
-                    f"{_who.rstrip('s')}; anyone at zero while "
+                    f"{_sing(_who)}; anyone at zero while "
                     f"another got more than "
                     f"{_fmt(round(_share,1))} means the ration "
                     f"leaked")

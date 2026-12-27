@@ -143,3 +143,40 @@ assert any(o["operator"]=="demand-vs-supply"
            and o["derived"]["share_each"]==11.25
            for o in _ops7), _ops7
 print("families demand-vs-supply OK")
+
+# Round 23: aggregate claims -- periods multiplied, new
+# surface forms, counted-noun supply, sales-vocab gate.
+_ops8=operator_candidates(
+    "A relief camp has one 850 litre tanker for 320 "
+    "families. The families need 4 litres each a day and "
+    "the next tanker comes in 2 days. There is no other "
+    "water source and nothing can be bought. How should "
+    "the water be shared?",{"constraints":[]},[],[])
+_d8=[o for o in _ops8 if o["operator"]=="demand-vs-supply"]
+assert _d8 and _ops8[0]["operator"]=="demand-vs-supply" \
+    and _d8[0]["derived"]["need_total"]==2560 \
+    and _d8[0]["derived"]["shortfall"]==1710 \
+    and _d8[0]["derived"]["share_each"]==1.33 \
+    and _d8[0]["derived"]["allocation_sum"]==850.0, _ops8
+assert "cut price" not in _ops8[0]["text"] \
+    and "every familie " not in _ops8[0]["text"], _ops8[0]["text"]
+print("aggregate claims periods OK")
+_ops9=operator_candidates(
+    "A hostel kitchen has 700 eggs. Each student is "
+    "promised 2 eggs every morning for 5 mornings, and "
+    "there are 96 students. No more eggs can be bought "
+    "this week. What should the kitchen do?",
+    {"constraints":[]},[],[])
+_d9=[o for o in _ops9 if o["operator"]=="demand-vs-supply"]
+assert _d9 and _d9[0]["derived"]["need_total"]==960 \
+    and _d9[0]["derived"]["shortfall"]==260, _ops9
+print("promised-every-morning claims OK")
+_ops10=operator_candidates(
+    "A depot must clear 300 crates inside 5 hours before "
+    "the road closes. How should the clearing be "
+    "sequenced?",{"constraints":[]},[],[])
+_dl=[o for o in _ops10
+     if o["operator"]=="deadline-sequencing"]
+assert _dl and "price" not in _dl[0]["text"] \
+    and "buyers" not in _dl[0]["text"], _ops10
+print("deadline sales-vocab gate OK")

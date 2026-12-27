@@ -241,3 +241,10 @@ folder with a PDF does not count as done.
 - No template-based thinking: fixed sentence frames with swapped nouns are a
   failure mode, in research conclusions and in the mind itself.
 
+
+- [loop99-23-aggregate-claims.md](loop99-23-aggregate-claims.md)
+  — loop 99 round 23, aggregate claims: period+window
+  multiplication (stock vs flow), claim surface forms,
+  equal-share rule named with allocation invariant,
+  deadline sales-vocabulary gate, hedge-buffer sizing.
+  PDF: `JagMind-Loop99-23-Aggregate-Claims.pdf`.

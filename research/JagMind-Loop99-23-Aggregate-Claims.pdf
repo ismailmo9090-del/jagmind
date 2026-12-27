@@ -1,0 +1,49 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 5 0 R 7 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>
+endobj
+4 0 obj
+<< /Length 2988 >>
+stream
+BT /F1 10 Tf 40 800 Td 14 TL (# Loop 99 Round 23 ? Aggregate Claims, Stock vs Flow, Sales-Vocabulary Gate) Tj T* () Tj T* (Date: 2026-12-27. Core-generation round \(owner priority override 16:59 IST\):) Tj T* (grounded mechanism first, state rotation in research briefs only.) Tj T* () Tj T* (## Verified live defects driving this round) Tj T* () Tj T* (- Relief-camp shape \(defect hunt 19:50, live ea59c9c\): 850 litres, 320) Tj T* (  families at 4 litres a day, next tanker in 2 days. Aggregate demand) Tj T* (  \(320 x 4 x 2 = 2,560\) was never computed; a deadline-sequencing frame) Tj T* (  headlined "cut price or change channel" in a no-buy camp, done at) Tj T* (  fok 0.75.) Tj T* (- Hostel-eggs shape \(defect hunt 20:20, live 8671bdf\): 700 eggs, each of) Tj T* (  96 students promised 2 eggs every morning for 5 mornings \(960 claim,) Tj T* (  260 short\). The demand operator missed the surface form entirely and) Tj T* (  a garbled skeleton headlined done at fok 0.9375.) Tj T* (- Hedge-buffer pre-emption \(found by test this round, pre-existing on) Tj T* (  HEAD\): hedge-buffer derived carried no number, so the Tier 0 numeric) Tj T* (  gate skipped it and rate-and-reorder headlined an unpredictable-supply) Tj T* (  task the buffer operator had already solved better.) Tj T* () Tj T* (## Mechanisms with evidence) Tj T* () Tj T* (### Claims problem \(O'Neill 1982; Thomson survey\)) Tj T* () Tj T* (When aggregate claims exceed the estate, allocation is the formal) Tj T* (claims/bankruptcy problem: estate E, claims c_i, allocation x_i with) Tj T* (sum x_i = E and 0 <= x_i <= c_i. Proportional \(equal fill rate\),) Tj T* (constrained equal awards \(equal amounts, favouring small claimants\) and) Tj T* (constrained equal losses \(equal shortfall, favouring large claimants\)) Tj T* (are different fairness semantics; the mechanism must name its rule) Tj T* (instead of hiding it inside first-come serving, which is itself an) Tj T* (implicit ration privileging arrival. For homogeneous claims the three) Tj T* (rules coincide at the equal share, so the operator now states "equal) Tj T* (fill rate for every claim" and publishes rule + allocation_sum) Tj T* (invariant \(share x recipients x periods = supply\) in derived.) Tj T* () Tj T* (Sources verified this round: bankruptcy/claims problem definitions and) Tj T* (rule formulas \(PROP, CEA, CEL, Talmud, adjusted proportional with) Tj T* (minimal rights\); O'Neill \(1982\) as origin, Thomson \(2019\) survey.) Tj T* () Tj T* (### Stock vs flow \(Booth Sweeney & Sterman 2000; Cronin, Gonzalez & Sterman 2009\)) Tj T* () Tj T* (Educated adults systematically fail stock-flow tasks via the correlation) Tj T* (heuristic: expecting the stock to look like the flow. A per-period) Tj T* (claim is a flow; the tanker/kitchen stock must be compared against) Tj T* (flow x periods, never against one period. The old operator compared) Tj T* (supply against per-recipient x recipients only, so a 2-day window) Tj T* ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 6 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>
+endobj
+6 0 obj
+<< /Length 2676 >>
+stream
+BT /F1 10 Tf 40 800 Td 14 TL (halved the true claim. Fix: parse claim, period word and stated window) Tj T* (separately; multiply only when both a per-period marker near the claim) Tj T* (and a matching window count are stated \(no window stated = one period,) Tj T* (unchanged behaviour for the round-21 shapes\).) Tj T* () Tj T* (### Surface forms of a claim) Tj T* () Tj T* (Claims arrive as "each X needs N", "Xs need N each", "N per X",) Tj T* ("each X is promised/given N every morning". The parser now covers) Tj T* (these, rejects time words as recipients \("2 acres per hour" is a rate,) Tj T* (not a claim ? caught by the shared-rotation test\), and accepts) Tj T* (counted-noun supply \("700 eggs", unit carried by the noun, not only) Tj T* (_UNITS words\).) Tj T* () Tj T* (### Context-gated vocabulary) Tj T* () Tj T* (Deadline sequencing used sales vocabulary unconditionally. Mechanism) Tj T* (wording must compose from the task's own situation: price/buyers/) Tj T* (channel language only when a selling context is stated \(sell, price,) Tj T* (market, shop, stall, customer...\); otherwise plain rate sequencing) Tj T* (against window boundaries. Counted-noun loads \("300 crates inside) Tj T* (5 hours"\) now also reach the deadline operator, with people nouns) Tj T* (excluded so recipients are never read as the load.) Tj T* () Tj T* (## Implementation) Tj T* () Tj T* (- deep_mind.operator_candidates: claims parser generalised \(verbs) Tj T* (  promised/given/receives/drinks/eats, each-of-the-N, Xs-need-N-each,) Tj T* (  N-per-X\), period+window multiplication, equal-share rule named,) Tj T* (  allocation_sum invariant, ies-singular fix \("family", not "familie"\),) Tj T* (  _fmt keeps two decimals when the share needs them \(1.33, not 1.3\).) Tj T* (- deadline-sequencing: selling-context gate; counted-noun loads.) Tj T* (- hedge-buffer: derived now carries buffer_size/unit/per when a rate) Tj T* (  is stated, so Tier 0 ranking sees the sized buffer.) Tj T* () Tj T* (## Tests) Tj T* () Tj T* (tests/test_operator_mechanism.py: aggregate periods \(2560 need, 1710) Tj T* (short, 1.33 share, allocation_sum 850, no sales vocabulary\),) Tj T* (promised-every-morning \(960/260\), deadline sales gate; hedge-buffer) Tj T* (headline restored. Full test_mind + bench200 in the round log.) Tj T* () Tj T* (## Honest limits) Tj T* () Tj T* (Homogeneous claims only: heterogeneous claim sizes, priority tiers,) Tj T* (essential floors stated as numbers, and sequential arrivals \(projected) Tj T* (proportional allocation, Manshadi et al.\) are briefed, not built.) Tj T* (Imagine still emits on drift with cross-probe fragments \(defect hunt) Tj T* ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 8 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>
+endobj
+8 0 obj
+<< /Length 110 >>
+stream
+BT /F1 10 Tf 40 800 Td 14 TL (20:20\) ? next core round. Grade unchanged ~60-63/100 strict.) Tj T* () Tj T* ET
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000302 00000 n 
+0000003342 00000 n 
+0000003517 00000 n 
+0000006245 00000 n 
+0000006420 00000 n 
+trailer << /Size 9 /Root 1 0 R >>
+startxref
+6581
+%%EOF
