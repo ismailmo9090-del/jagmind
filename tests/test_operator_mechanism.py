@@ -256,3 +256,18 @@ assert _mg16 and _mg16[0]["derived"]["priority"]== \
         "allocated_each"]==1.0 \
     and "elderlies" not in _mg16[0]["text"], _ops16
 print("multi-group priority binds to served group OK")
+
+# round 25 live miss: "each of 140 families needs 3 kg per
+# week for 4 weeks, no more flour will arrive" -- claims
+# parse (of-the optional, recipient in adj slot) and
+# rate-reorder suppressed on no-resupply wall
+_t25=("A relief kitchen has 1050 kg of flour. Each of 140 "
+      "families needs 3 kg per week for 4 weeks, and no "
+      "more flour will arrive. How should the flour be "
+      "shared so every family gets the same each week?")
+_ops25=operator_candidates(_t25,{"constraints":[]},[],[])
+assert _ops25 and _ops25[0]["operator"]=="demand-vs-supply", _ops25
+assert _ops25[0]["derived"]["need_total"]==1680
+assert _ops25[0]["derived"]["share_each"]==1.88
+assert all(o["operator"]!="rate-and-reorder" for o in _ops25)
+print("claims each-of-N + no-resupply reorder ban OK")

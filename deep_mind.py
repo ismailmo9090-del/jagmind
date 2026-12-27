@@ -6368,7 +6368,10 @@ def operator_candidates(task, root, words, associations,
                 low)
     _no_resupply=bool(re.search(
         r"\bno (?:second |more |extra )?(?:supply|money|"
-        r"budget|delivery)\b",low))
+        r"budget|delivery)\b",low) or re.search(
+        r"\bno (?:more|second|extra)\b[^.]{0,40}?"
+        r"\b(?:arrive|arrives|come|comes|delivery|"
+        r"supply|refill)\b",low))
     if m and not _no_resupply and m.group(2) in ("cup","cups","litre","litres",
             "liter","liters","kg","packet","packets","bottle",
             "bottles","box","boxes","sack","sacks","item",
@@ -6737,7 +6740,7 @@ def operator_candidates(task, root, words, associations,
     _verbs=(r"needs?|wants?|uses?|requires?|takes?|costs?|"
             r"gets?|is promised|are promised|is given|"
             r"are given|receives?|drinks?|eats?")
-    _dem=re.search(r"\b(?:each|every)\s+(?:of\s+the\s+"
+    _dem=re.search(r"\b(?:each|every)\s+(?:of\s+(?:the\s+)?"
                    r"\d+\s+)?([a-z]+)\b[^.]{0,40}?"
                    r"\b(?:"+_verbs+r")\s+"
                    r"(\d+(?:\.\d+)?)\s+([a-z]+)",low) or \
@@ -6783,8 +6786,12 @@ def operator_candidates(task, root, words, associations,
             if w.endswith("s"): return w
             return w[:-1]+"ies" if w.endswith("y") else w+"s"
         for q in qs:
+            # recipient count may sit in adj ("140 families
+            # needs": noun slot took the verb)
             _key=_sing(q["unit"] or q["noun"])
-            if _key==_sing(_who) and q["value"]>=2:
+            if (_key==_sing(_who)
+                    or _sing(q.get("adj") or "")==_sing(_who)) \
+                    and q["value"]>=2:
                 _recip=q["value"]
             if _sing(q["unit"] or q["noun"])==_sing(_unit) \
                     and q["value"]>_per:

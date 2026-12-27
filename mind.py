@@ -3265,7 +3265,8 @@ class Mind:
             _raw=str(seed).lower()
             for _m in re.finditer(
                     r"\b(?:without|no|never|only)\s+"
-                    r"(?:a\s+|an\s+|the\s+)?([a-z]{3,})",_raw):
+                    r"(?:a\s+|an\s+|the\s+|any\s+|some\s+)?"
+                    r"([a-z]{3,})",_raw):
                 if _m.group(1) not in _walls:
                     _walls.append(_m.group(1))
             _place=_entity=None; _objects=[]
@@ -3370,7 +3371,9 @@ class Mind:
                     "sentence_chain":_chain,"coherence":0,
                     "evidence":None,"connection":None,
                     "form":"schematic","method":"imagine",
-                    "activity":"imagine","gate":None,
+                    "activity":"imagine",
+                    "gate":{"ok":True,"reasons":[],
+                            "schematic":True},
                     "silent_reason":None,"consequence":None,
                     "seed":_seed,"seed_words":_seed_words,
                     "seed_drift":False,
