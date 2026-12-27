@@ -115,6 +115,15 @@ folder with a PDF does not count as done.
   change-point reading of large errors after stability.
   PDF: `JagMind-Loop99-07-Prediction-Error.pdf`.
 
+- [loop99-08-emotion-feelings.md](loop99-08-emotion-feelings.md) — loop 99
+  round 8, emotion/feelings: Scherer appraisal checks
+  (goal relevance, conduciveness, coping potential, causal
+  attribution) scaling how input moves the needs, Gross
+  reappraisal shrinking the felt move under high coping
+  with counter-evidence, Schwarz & Clore attribution
+  discounting of incidental mood in steering.
+  PDF: `JagMind-Loop99-08-Emotion-Feelings.pdf`.
+
 ## Honesty rules for this research
 
 - Citations are real and were verified by opening/searching the source.

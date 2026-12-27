@@ -7830,7 +7830,10 @@ def think_task_fast(mind, agent, task, gateway=None):
     # derive deficit steering, bias associates + skeleton ranking.
     # (The task is felt/observed after thinking, so no double count.)
     appraisal=mind.homeo.appraise(words)
-    steering=mind.homeo.steering()
+    # attribution discount: mood sourced from words this
+    # task shares nothing with is incidental affect and
+    # steers this task less (Schwarz & Clore)
+    steering=mind.homeo.steering(words)
     # The task's own words are not its remote associates. Lit
     # already excludes them, but fill drew from all graph nodes
     # with seed activation 1.0 as "relevance", so shop/tea/

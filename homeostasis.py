@@ -26,11 +26,24 @@ class Homeostasis:
         # ticks since the stored appraisal was felt: an old
         # input's words are memory, not a current feeling
         self._appraisal_age=999
+        # causal attribution of the current mood: which input
+        # words moved which need, and how much of that need's
+        # deficit they account for. Affect-as-information
+        # (Schwarz & Clore 1983): a feeling steers judgment of
+        # a target only while it seems to be ABOUT that
+        # target; naming an irrelevant source discounts its
+        # informational value without erasing the feeling.
+        # steering(context_words) reads this; without a
+        # context nothing is discounted (old behaviour).
+        self._mood_source={}
     def _record(self):
         self._history=(self._history
                        +[{k:round(x,4) for k,x in self.v.items()}])[-24:]
     def tick(self,dt=1.0):
         self._appraisal_age=min(999,self._appraisal_age+1)
+        for _src in self._mood_source.values():
+            _src["age"]=min(999,_src.get("age",0)+1)
+            _src["share"]=round(_src.get("share",0)*0.94,4)
         self._record()
         # Satiation decays: satisfaction above baseline is spent
         # proportionally (a full need empties faster than a low
@@ -131,7 +144,21 @@ class Homeostasis:
                 # say so instead of implying a need presses
                 "top_deficit":_d[_top],
                 "pressing":_d[_top]>=self.PRESSING,
-                "steer":self.steer(),"served":dict(self.served)}
+                "steer":self.steer(),"served":dict(self.served),
+                # additive: the appraisal checks behind the
+                # last felt input and where the current mood
+                # is attributed, so callers can see WHY a
+                # feeling steers (or is discounted) instead
+                # of trusting a bare deficit number
+                "appraisal_checks":dict(
+                    (self._last_appraisal or {}).get(
+                        "checks") or {}),
+                "mood_source":{k:{"words":list(v.get(
+                                       "words") or []),
+                                   "share":v.get("share",0),
+                                   "age":v.get("age",0)}
+                               for k,v in
+                               self._mood_source.items()}}
     # ---- appraisal: what the input is ABOUT moves the needs ----
     APPRAISAL={
       "threat":"fear scared afraid anxiety anxious danger dangerous "
@@ -175,25 +202,97 @@ class Homeostasis:
             if seen: hit_words[dim]=seen[:4]
         return hit_words
     def feel(self,words,surprise=0.0,person=False):
-        """Appraise input and move the needs it touches. Safe,
-        threat-free exposure habituates (+safety); threat does the
-        opposite. Returns the appraisal for transparency."""
+        """Appraise input and move the needs it touches.
+
+        Scherer's Component Process Model: the same words do
+        not move every mind the same way, because appraisal
+        runs checks before emotion -- novelty, goal relevance
+        (is this about a need that is actually pressing?),
+        goal conduciveness (does it help or obstruct that
+        need?), coping potential (are held resources enough
+        to handle it?) and causal attribution (which words
+        caused this?). Lexicon counting alone skipped all of
+        that: threat words lowered safety by the same amount
+        whether safety was already deep in deficit or fully
+        settled, and whether calm resources were high or
+        exhausted. Now relevance amplifies, coping buffers
+        the negative side, and a second pass can REAPPRAISE
+        (Gross 2002): when coping is high and the same input
+        carries success/connection evidence, threat/blockage
+        is re-construed as challenge -- the felt move itself
+        shrinks and seek rises, instead of suppressing the
+        expression while the feeling runs on underneath.
+        With no counter-evidence or low coping there is no
+        reappraisal: genuine threat still lands."""
         a=self.appraise(words)
-        self.adjust(
-            seek=.12*surprise+.05*a["success"]-.04*a["threat"],
-            safety=(.01 if a["threat"]==0 else -.10*a["threat"]),
-            calm=-.08*a["threat"]-.04*a["blockage"]+.03*a["success"],
-            grief=-.10*a["loss"],
-            rage=-.08*a["blockage"],
-            care=.08*a["connection"]-.05*a["loss"]+(.05 if person else 0),
-            play=.06*a["play"]+.03*surprise)
-        # keep the actual words that appraised, per dimension:
-        # they are the evidence atoms expression may name, so
-        # two inputs that move the needs by the same amount
-        # still read differently when different words moved
-        # them. Kept out of appraise()'s return (its numeric
-        # shape is consumed elsewhere); additive in snapshot.
         hit_words=self._hit_words(words)
+        d=self.deficits()
+        # goal relevance: appraisal dimensions weighted by how
+        # pressing the need each dimension is about already is
+        _dim_need={"threat":"safety","loss":"grief",
+                   "blockage":"rage","connection":"care",
+                   "success":"seek","play":"play"}
+        _w=sum(a[k] for k in _dim_need)
+        relevance=(sum(a[k]*min(1.0,d[_dim_need[k]]/0.25)
+                       for k in _dim_need)/_w) if _w else 0.0
+        # coping potential from resources actually held now
+        coping=max(0.0,min(1.0,0.5*(self.v["safety"]
+                                    +self.v["calm"])))
+        neg=a["threat"]+a["loss"]+a["blockage"]
+        counter=a["success"]+a["connection"]
+        # reappraisal second pass (antecedent-focused: it
+        # changes the construal before the move is applied)
+        reappraise=0.0
+        if neg>0 and coping>=0.6 and counter>=0.25:
+            reappraise=min(0.45,0.6*coping*counter)
+        neg_scale=(0.9+0.5*relevance)*(1.3-0.5*coping)
+        pos_scale=0.9+0.5*relevance
+        threat=a["threat"]*(1-reappraise)
+        blockage=a["blockage"]*(1-reappraise)
+        before=dict(self.v)
+        self.adjust(
+            seek=.12*surprise+.05*a["success"]*pos_scale
+                 -.04*threat*neg_scale
+                 +.05*reappraise*neg,
+            safety=(.01 if a["threat"]==0
+                    else -.10*threat*neg_scale),
+            calm=-.08*threat*neg_scale
+                 -.04*blockage*neg_scale
+                 +.03*a["success"]*pos_scale,
+            grief=-.10*a["loss"]*neg_scale,
+            rage=-.08*blockage*neg_scale,
+            care=.08*a["connection"]*pos_scale
+                 -.05*a["loss"]*neg_scale
+                 +(.05 if person else 0),
+            play=.06*a["play"]*pos_scale+.03*surprise)
+        # causal attribution: record which words moved which
+        # need down, and what share of the resulting deficit
+        # they account for, so steering() can discount this
+        # mood when the next target is not what caused it
+        flat=[w for ws in hit_words.values() for w in ws][:8]
+        if flat:
+            after_d=self.deficits()
+            for k in NEEDS:
+                drop=before[k]-self.v[k]
+                if drop>0.005 and after_d[k]>0:
+                    share=min(0.85,drop/max(after_d[k],0.01))
+                    old=self._mood_source.get(k) or {}
+                    merged=list(dict.fromkeys(
+                        (old.get("words") or [])+flat))[:8]
+                    self._mood_source[k]={
+                        "words":merged,
+                        "share":round(max(
+                            share,old.get("share",0)
+                            if old.get("age",99)<=2 else 0),4),
+                        "age":0}
+        checks={"novelty":round(float(surprise or 0),3),
+                "goal_relevance":round(relevance,3),
+                "goal_conduciveness":a["valence"],
+                "coping_potential":round(coping,3),
+                "attribution_words":flat,
+                "reappraisal":{"applied":reappraise>0,
+                               "factor":round(reappraise,3)}}
+        a=dict(a); a["checks"]=checks
         self._last_appraisal=dict(a); self._appraisal_age=0
         if hit_words: self._last_appraisal["words"]=hit_words
         self._record()
@@ -232,8 +331,33 @@ class Homeostasis:
                           "inversion":.2},
                   "grief":{"recall":.6,"inversion":.2,
                            "bisociation":-.1}}
-    def steering(self):
+    def steering(self,context_words=None):
+        """Deficit steering, with affect-as-information
+        discounting when the target is known: a deficit
+        whose mood is attributed to words that share nothing
+        with the task in front is incidental affect, and its
+        steering weight is discounted by the attributed
+        share (the feeling itself is untouched -- Schwarz &
+        Clore's discounting removes informational value, not
+        mood). A task that shares the source words keeps the
+        full weight: that feeling is integral to it. No
+        context given = no discount, the old behaviour."""
         d=self.deficits()
+        discount={}
+        if context_words:
+            ctx={str(w).lower().strip(".,!?;:'\"()").rstrip("s")
+                 for w in context_words}
+            for k,src in self._mood_source.items():
+                if d.get(k,0)<=0 or src.get("age",99)>6:
+                    continue
+                src_words={w.rstrip("s") for w in
+                           src.get("words") or []}
+                if src_words and not (ctx & src_words):
+                    discount[k]=round(0.65*src.get("share",0)
+                                      *(0.94**src.get("age",0)),4)
+            if discount:
+                d={k:round(v*(1-discount.get(k,0)),4)
+                   for k,v in d.items()}
         field={}; method={}
         for need,deficit in d.items():
             if deficit<=0: continue
@@ -244,6 +368,8 @@ class Homeostasis:
                 method[m]=round(max(-.3,min(.3,
                     method.get(m,0)+deficit*w)),3)
         return {"field_bias":field,"method_bias":method,
+                "attribution_discount":discount,
+                "effective_deficits":d,
                 "top_deficit":self.top_need(),
                 "risk_appetite":round(max(0.0,min(1.0,
                     .5+d.get("play",0)+d.get("seek",0)
@@ -295,7 +421,9 @@ class Homeostasis:
                 "served":dict(self.served),
                 "history":self._history[-12:],
                 "last_appraisal":dict(self._last_appraisal),
-                "appraisal_age":self._appraisal_age}
+                "appraisal_age":self._appraisal_age,
+                "mood_source":{k:dict(v) for k,v in
+                               self._mood_source.items()}}
     def restore(self,snap):
         if not isinstance(snap,dict): return False
         v=snap.get("v") or {}
@@ -317,6 +445,17 @@ class Homeostasis:
             self._appraisal_age=(min(999,max(0,int(age)))
                                  if isinstance(age,(int,float))
                                  else 999)
+        ms=snap.get("mood_source")
+        if isinstance(ms,dict):
+            self._mood_source={
+                k:{"words":[str(w) for w in
+                            (v.get("words") or [])][:8],
+                   "share":max(0.0,min(0.85,float(
+                       v.get("share",0) or 0))),
+                   "age":min(999,max(0,int(
+                       v.get("age",0) or 0)))}
+                for k,v in ms.items()
+                if k in NEEDS and isinstance(v,dict)}
         return ok
     # ---- expression: a mind noticing its own state ----
     # Plain words only. The numeric state stays in state()'s

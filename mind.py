@@ -798,7 +798,7 @@ class Mind:
         home context with no pressing need, the cached
         method simply runs, which is what habit is for."""
         context=self._context_tokens(need,words)
-        steering=self.homeo.steering()["method_bias"]
+        steering=self.homeo.steering(words)["method_bias"]
         d=self.homeo.deficits()
         ranked=sorted(d.values(),reverse=True)
         clarity=(ranked[0]-ranked[1]) if len(ranked)>1 else ranked[0]

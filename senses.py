@@ -184,8 +184,11 @@ def _digest(mind, name, items, results):
     except Exception:
         top_need, emotion = "", ""
     appraisal = lead_r.get("appraisal") or {}
+    # appraisal also carries a nested "checks" record now;
+    # only numeric dimensions compete for dominant dim
     dim = max((k for k in appraisal
-               if k not in ("valence", "arousal")),
+               if k not in ("valence", "arousal")
+               and isinstance(appraisal.get(k), (int, float))),
               key=lambda k: appraisal.get(k, 0), default="")
     # a named count must match the words actually listed:
     # any remainder is stated from the real numbers, never

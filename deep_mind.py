@@ -1802,7 +1802,8 @@ def feelings_deep(mind, root, words, appraisal=None, steering=None):
     dom = _domain_words(words, root, limit=4)
     who = _beneficiary(words)
     dims = sorted(((k, v) for k, v in appraisal.items()
-                   if k not in ("valence", "arousal") and v > 0),
+                   if k not in ("valence", "arousal")
+                   and isinstance(v, (int, float)) and v > 0),
                   key=lambda kv: -kv[1])
     valence = appraisal.get("valence", 0)
     arousal = appraisal.get("arousal", 0)
