@@ -308,3 +308,8 @@ folder with a PDF does not count as done.
   container-chain composition, 100%-coverage done rule, Tier-0 route,
   bare-numeral gate reason fixed).
   PDF: `JagMind-Loop99-33-Aggregate-Decomposition.pdf`.
+- Loop99 round 34 (`loop99-34-capacity-rotation.md`): capacity-rotation
+  operator (four-role bind, slot vs energy bound, list-scheduling rounds,
+  infeasibility certificates, role vetoes on deadline/checkpoint,
+  asked-quantity feasibility extension, definitional appositive gate).
+  PDF: `JagMind-Loop99-34-Capacity-Rotation.pdf`.

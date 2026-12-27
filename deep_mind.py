@@ -6253,6 +6253,18 @@ def asked_quantity(task):
                 "noun":_sing_word(m.group(2)),
                 "direction":"at_least",
                 "target":float(m.group(1))}
+    m=re.search(r"\bcan\s+(?:every|each|all)\b[^?]{0,60}?"
+                r"\b(?:get|have|fit|be given|finish)\b",low)
+    if m:
+        return {"kind":"feasibility","noun":"",
+                "direction":"at_least"}
+    m=re.search(r"\bis there\s+(?:room|time|space)\s+for\s+"
+                r"(\d+(?:\.\d+)?)\s+([a-z][a-z-]{2,})",low)
+    if m and m.group(2) not in _ASKED_ABSTRACT:
+        return {"kind":"feasibility",
+                "noun":_sing_word(m.group(2)),
+                "direction":"at_least",
+                "target":float(m.group(1))}
     m=re.search(r"\bhow much\s+(?:good\s+)?"
                 r"([a-z][a-z-]{2,})\b",low)
     if m and m.group(1) not in _ASKED_ABSTRACT:
@@ -6839,7 +6851,8 @@ def operator_candidates(task, root, words, associations,
             "small","without","describe","scene","one","reduce",
             "avoid","loss","waiting","regular","usual","deep",
             "wide","tall","high","long","thick","width","depth",
-            "height","length","problem","plan","question",
+            "height","length","problem","plan","question","cannot",
+            "lasts","need","needs","must","every","each","seen",
             "matters","counts","choose","choice","option",
             "options","trade","first","then","most"}
     _anchors=[w for w in dict.fromkeys(
@@ -7334,16 +7347,238 @@ def operator_candidates(task, root, words, associations,
             {"rate":rate,"unit":unit,"per":per},
             f"count stock-outs per {per} before and after the "
             f"mark is used")
+    # 3b. capacity-rotation: R identical resources, window W,
+    #     D demand units each needing a turn of length p.
+    #     Research basis (research/loop99-34): identical
+    #     parallel machines P||Cmax; feasibility needs every
+    #     counting bound -- average load and longest job
+    #     (Graham 1966 list-scheduling bound) -- and, when
+    #     turns are indivisible, whole slots per resource
+    #     floor(W/p), because the energy bound D*p<=R*W
+    #     assumes splitting (bin-packing volume bound L1,
+    #     Martello & Toth 1990). Construction is list
+    #     scheduling in rounds. Every derived number traces
+    #     to a quantity with a bound role (resource, demand,
+    #     window, turn); a number with no role vetoes its
+    #     candidate. All four roles must bind or no candidate.
+    _cap_fires=False
+    _durs=[]
+    for _dm in re.finditer(
+            r"(\d+(?:\.\d+)?)\s*-?\s*(minutes?|hours?|mins?|hrs?)\b",
+            low):
+        _dv=float(_dm.group(1))*(60 if _dm.group(2).startswith(
+            ("hour","hr")) else 1)
+        _durs.append({"min":_dv,"at":_dm.start(),
+                      "ctx":low[max(0,_dm.start()-64):
+                                _dm.end()+64]})
+    # classify by local syntax only: a wide context window
+    # let the window duration borrow the turn's "each" and
+    # vice versa (45-min workshop read as the turn)
+    for _d in _durs:
+        _pre=low[max(0,_d["at"]-44):_d["at"]]
+        _post=low[_d["at"]:_d["at"]+56]
+        _d["is_turn"]=bool(
+            re.search(r"^\d+(?:\.\d+)?\s*-\s*(?:minute|hour)"
+                      r"\s+(?:uninterrupted\s+)?(?:turn|slot)\b",
+                      _post)
+            or re.search(r"^\d+(?:\.\d+)?\s+(?:minutes?|hours?)"
+                         r"\s+(?:each|per person|at a|on a|in a|"
+                         r"in the|at the|on the)\b",_post)
+            or re.search(r"\b(?:each|every)\b[^.]{0,36}?"
+                         r"\b(?:need|needs|must|get|gets|have|"
+                         r"require|requires)\b[^.]{0,24}$",_pre)
+            or re.search(r"\bturn of\s*$",_pre))
+        _d["is_win"]=bool(
+            re.search(r"\b(?:lasts?|lasting|runs? for|over|"
+                      r"within|during|available for)\s*$",_pre)
+            or re.search(r"^\d+(?:\.\d+)?\s*-\s*(?:minute|"
+                         r"hour)\s+(?:session|workshop|block|"
+                         r"window|class|period)\b",_post)
+            or re.search(r"\b(?:session|workshop|block|window|"
+                         r"class)\b[^.]{0,24}$",_pre))
+    _turns=[_d for _d in _durs if _d["is_turn"]
+            and not _d["is_win"]]
+    _wins=[_d for _d in _durs if _d["is_win"]
+           and not _d["is_turn"]]
+    _turn=_turns[0] if _turns else None
+    _win=_wins[0] if _wins else None
+    if _turn is not None and _win is None:
+        _rest=[_d for _d in _durs if _d is not _turn]
+        _win=_rest[0] if len(_rest)==1 else None
+    _counts=[]
+    for _cm in re.finditer(
+            r"\b(\d+|"+"|".join(_NUMWORDS)+r")\s+([a-z][a-z-]{2,})"
+            r"(?:\s+([a-z][a-z-]{2,}))?\b",
+            low):
+        _cv=float(_NUMWORDS[_cm.group(1)]) \
+            if _cm.group(1) in _NUMWORDS else float(_cm.group(1))
+        # "2 practice rooms": counted head noun is the plural
+        # second word, not the modifier before it
+        _head=_cm.group(2)
+        if _cm.group(3) and _cm.group(3).endswith("s") \
+                and not _cm.group(2).endswith("s") \
+                and _cm.group(3) not in ("this","glass"):
+            _head=_cm.group(3)
+        _cn=_sing(_head)
+        if _cn in ("minute","hour","day","rupee","percent") \
+                or _cm.group(2) in ("minutes","hours","days"):
+            continue
+        _counts.append({"value":_cv,"noun":_cn,
+                        "plural":_head,"at":_cm.start(),
+                        "ctx":low[max(0,_cm.start()-48):
+                                  _cm.end()+72]})
+    _demand=None; _resource=None
+    for _c in _counts:
+        # demand cue must follow this count closely; a wide
+        # window let the resource count borrow the demand's
+        # "each need" from the next sentence
+        _after=low[_c["at"]:_c["at"]+64]
+        _before=low[max(0,_c["at"]-32):_c["at"]]
+        if re.search(r"^\S+\s+\S+\s+(?:each|every)\b[^.]{0,32}?"
+                     r"\b(need|needs|must|get|gets|have|"
+                     r"require|requires)\b",_after) \
+                or re.search(r"\b(?:each|every|all) of the\s*$",
+                             _before):
+            if _demand is None:
+                _demand=_c
+    if _demand is not None:
+        _turn_nouns=set()
+        if _turn is not None:
+            _turn_nouns={_sing(_w) for _w in re.findall(
+                r"\b(?:at|on)\s+(?:a|an|the)\s+([a-z]+)\b",
+                _turn["ctx"])}
+        _cands_r=[_c for _c in _counts
+                  if _c["noun"]!=_demand["noun"]]
+        _cands_r.sort(key=lambda _c:(
+            0 if _c["noun"] in _turn_nouns else
+            1 if re.search(r"\b(cannot be shared|not be shared|"
+                           r"no sharing|each at|one at a time)\b",
+                           _c["ctx"]) else 2, _c["at"]))
+        if _cands_r and (_cands_r[0]["noun"] in _turn_nouns
+                or re.search(r"\b(cannot be shared|not be shared|"
+                             r"no sharing|share|shared|each at|"
+                             r"one at a time|available|has|have|"
+                             r"there are)\b",_cands_r[0]["ctx"])):
+            _resource=_cands_r[0]
+    if _turn is not None and _win is not None \
+            and _demand is not None and _resource is not None:
+        _R=int(_resource["value"]); _D=int(_demand["value"])
+        _W=_win["min"]; _p=_turn["min"]
+        _indiv=not re.search(
+            r"\b(can be split|may be split|split into|"
+            r"in two halves|in halves|split across|"
+            r"broken into parts)\b",low)
+        _setup_m=re.search(
+            r"(\d+(?:\.\d+)?)\s*minutes?\s+(?:to\s+)?"
+            r"(?:change|changeover|setup|set up|swap|clean)",
+            low)
+        _setup=float(_setup_m.group(1)) if _setup_m else 0.0
+        _rn=_resource["plural"]; _dn=_demand["plural"]
+        _energy_ok=_D*_p<=_R*_W
+        if _indiv:
+            _slots=int((_W+_setup)//(_p+_setup)) if _p>0 else 0
+            _cap=_R*_slots
+            _feasible=_D<=_cap
+        else:
+            _slots=None; _cap=None; _feasible=_energy_ok
+        _rounds=-(-_D//_R) if _R else 0
+        _makespan=_rounds*_p+max(0,_rounds-1)*_setup
+        _derived={"resources":_R,"resource_noun":_rn,
+                  "demand":_D,"demand_noun":_dn,
+                  "window_min":_W,"turn_min":_p,
+                  "slots_per_resource":_slots,
+                  "capacity_turns":_cap,
+                  "feasible":1 if _feasible else 0,
+                  "rounds":_rounds,"makespan_min":_makespan,
+                  "energy_ok":1 if _energy_ok else 0,
+                  "indivisible":1 if _indiv else 0,
+                  "asked_rule":"capacity_rotation"}
+        if _feasible and _indiv:
+            _per_round=[min(_R,_D-_k*_R)
+                        for _k in range(_rounds)]
+            _round_txt=", then ".join(
+                f"{_n} {_dn if _n!=1 else _sing(_dn)}"
+                for _n in _per_round)
+            _slack=_cap-_D
+            _text=(f"Yes: {_R} {_rn} over {_fmt(_W)} minutes "
+                   f"hold {_slots} whole {_fmt(_p)}-minute "
+                   f"turns each, {_cap} turns against {_D} "
+                   f"{_dn}. Rotate in {_rounds} rounds "
+                   f"({_round_txt}), finishing in "
+                   f"{_fmt(_makespan)} of the {_fmt(_W)} "
+                   f"minutes"
+                   +(f" with {_slack} turn"
+                     f"{'s' if _slack!=1 else ''} to spare."
+                     if _slack else ", exactly full."))
+            _check=(f"count finished turns per round; all "
+                    f"{_D} {_dn} must complete inside "
+                    f"{_fmt(_W)} minutes with no {_rn.rstrip('s')} "
+                    f"double-booked")
+        elif _feasible:
+            _text=(f"Yes, because the turns may be split: "
+                   f"{_D} {_dn} need {_fmt(_D*_p)} turn-minutes "
+                   f"and {_R} {_rn} over {_fmt(_W)} minutes "
+                   f"supply {_fmt(_R*_W)}, so the total fits "
+                   f"with {_fmt(_R*_W-_D*_p)} minutes spare; "
+                   f"split only the turns that straddle a "
+                   f"round boundary and keep the rest whole.")
+            _check=(f"sum the minutes each of the {_D} {_dn} "
+                    f"actually gets; every one must reach "
+                    f"{_fmt(_p)} inside the {_fmt(_W)} minutes")
+        elif _p>_W:
+            _text=(f"No: one {_fmt(_p)}-minute turn is longer "
+                   f"than the whole {_fmt(_W)}-minute window, "
+                   f"so not even one of the {_D} {_dn} can "
+                   f"finish a turn on the {_R} {_rn} inside "
+                   f"the stated walls.")
+            _check=(f"the longest single turn against the "
+                    f"{_fmt(_W)}-minute window decides it")
+        elif _indiv and _energy_ok:
+            _text=(f"No, and the gap is indivisibility: "
+                   f"{_D} turns of {_fmt(_p)} minutes total "
+                   f"{_fmt(_D*_p)} minutes against "
+                   f"{_fmt(_R*_W)} supplied by {_R} {_rn} over "
+                   f"{_fmt(_W)} minutes, so the total fits, but "
+                   f"each {_rn.rstrip('s')} holds only {_slots} "
+                   f"whole turn{'s' if _slots!=1 else ''} -- "
+                   f"{_cap} whole turns for {_D} {_dn}, "
+                   f"{_D-_cap} short inside the stated walls.")
+            _check=(f"count whole {_fmt(_p)}-minute turns per "
+                    f"{_rn.rstrip('s')} inside {_fmt(_W)} minutes; "
+                    f"the slot count, not the minute total, "
+                    f"decides it")
+        else:
+            _text=(f"No: {_D} {_dn} need {_fmt(_D*_p)} "
+                   f"turn-minutes but {_R} {_rn} over "
+                   f"{_fmt(_W)} minutes supply only "
+                   f"{_fmt(_R*_W)}"
+                   +(f", {_cap} whole turns against {_D} "
+                     f"needed, {_D-_cap} short" if _indiv
+                     else "")
+                   +", inside the stated walls.")
+            _check=(f"total turn-minutes needed against "
+                    f"{_R} {_rn} times {_fmt(_W)} minutes "
+                    f"decides it")
+        add("capacity-rotation",_text,
+            {"has_quantity":1,"capacity_roles":4,
+             "feasible":1 if _feasible else 0},
+            _derived,_check)
+        _cap_fires=True
     # 4. deadline sequencing: quantity + time window
     win=[q for q in qs if q["unit"] in ("hour","day","minute")]
-    load=[q for q in qs if q["value"]>=10 and
-          (q["unit"] not in ("hour","day","minute","")
-           or (q["noun"] and _sing(q["noun"]) not in
-               ("student","family","house","patient",
-                "customer","people","person","worker")))]
+    # role veto: a duration quantity is a window or a turn,
+    # never a workload -- "90 minutes session" as load made
+    # deadline/checkpoint garble capacity tasks (loop99-34)
+    load=[q for q in qs if q["value"]>=10
+          and q["unit"] not in ("hour","day","minute")
+          and (q["unit"]!=""
+               or (q["noun"] and _sing(q["noun"]) not in
+                   ("student","family","house","patient",
+                    "customer","people","person","worker")
+                   and _sing(q["noun"]) not in _PEOPLE_ROLES))]
     load=[dict(q,unit=q["unit"] or q["noun"].rstrip("s"))
           for q in load]
-    if win and load and not _rs_fires and not _mode_rates:
+    if win and load and not _rs_fires and not _mode_rates and not _cap_fires:
         w=win[0]; total=load[0]
         per=total["value"]/w["value"]
         # Sales vocabulary only when a selling context is
@@ -7545,7 +7780,7 @@ def operator_candidates(task, root, words, associations,
     # 11. checkpoint-feedback: long stated window + a total;
     #     fixed checkpoints with a pre-agreed correction,
     #     instead of discovering drift at the deadline.
-    if win and load and not _rs_fires and not _mode_rates and w["value"]>=4:
+    if win and load and not _rs_fires and not _mode_rates and not _cap_fires and w["value"]>=4:
         _chk=max(1,int(w["value"]//4))
         add("checkpoint-feedback",
             f"Divide the {_fmt(w['value'])} {w['unit']}s into "

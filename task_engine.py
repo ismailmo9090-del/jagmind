@@ -751,6 +751,21 @@ def _definitional_gazetteer(text, task):
     if _title and _title.group(1).lower() not in \
             (task or "").lower():
         return True
+    # appositive variant (live false-done 2026-12-28:
+    # "Saimbeyli: Saimbeyli, historically known as Hadjin,
+    # is a town and district of Adana Province..." headlined
+    # a nurse-rotation task done 0.45): capitalised prefix
+    # absent from the task, repeated right after the colon
+    # with a copula definition following, is encyclopedia
+    # filler however the appositive is phrased.
+    _app=_re_def.match(
+        r"^([A-Z][\w' -]{2,48}):\s+\1\b[^.]{0,90}?"
+        r"\bis an?\b",_t)
+    if _app and _app.group(1).lower() not in \
+            (task or "").lower() and _app.group(1).lower() \
+            not in ("plan","note","result","answer","idea",
+                    "mechanism","summary","check"):
+        return True
     if _re_def.search(
             r"\bis an? (?:[a-z]+ ){0,4}(?:album|song|single|"
             r"film|movie|novel|book|band|group|company|"
@@ -767,7 +782,7 @@ def _definitional_gazetteer(text, task):
         r"village|district|municipality|commune|resort|"
         r"hotel|university|river|mountain|lake|museum|"
         r"castle|palace|stadium|airport)\b[^.]{0,60}"
-        r"\bin [A-Z]",_t))
+        r"\b(?:in|of) [A-Z]",_t))
 
 def _candidate_clean(text, task):
     """A candidate an agent may pick: no splice, no wall
