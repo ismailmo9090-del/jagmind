@@ -740,6 +740,28 @@ def _definitional_gazetteer(text, task):
     if _pre and _pre.group(1).split(",")[0].lower() not in \
             (task or "").lower():
         return True
+    # title-definition shape (live false-done 2026-12-28:
+    # "Keep It Hot: Keep It Hot is a live album released
+    # by..." headlined a capacity task at 0.757): a
+    # capitalised title prefix absent from the task,
+    # repeated with a copula category definition, is
+    # encyclopedia filler whatever the category noun.
+    _title=_re_def.match(r"^([A-Z][\w' -]{2,48}):\s+\1\s+"
+                         r"is an?\b",_t)
+    if _title and _title.group(1).lower() not in \
+            (task or "").lower():
+        return True
+    if _re_def.search(
+            r"\bis an? (?:[a-z]+ ){0,4}(?:album|song|single|"
+            r"film|movie|novel|book|band|group|company|"
+            r"organisation|organization|footballer|cricketer|"
+            r"actor|singer|politician)\b[^.]{0,60}"
+            r"\b(?:released|published|founded|formed|born|"
+            r"directed|written) (?:by|in)\b",_t) and \
+            not _re_def.search(
+            r"\b(?:album|song|film|novel|book|band)\b",
+            (task or "").lower()):
+        return True
     return bool(_re_def.search(
         r"\bis an? (?:[a-z]+ ){0,5}(?:estate|town|city|"
         r"village|district|municipality|commune|resort|"

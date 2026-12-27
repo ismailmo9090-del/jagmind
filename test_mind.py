@@ -7501,4 +7501,17 @@ assert _r_dec["inner_state"]["decomposition"][
 assert _r_dec["thought_ms"]<2500, _r_dec["thought_ms"]
 print("aggregate decomposition ledger OK")
 
+
+# definitional title filler never headlines (loop99-33)
+import task_engine as _te_def
+assert _te_def._definitional_gazetteer(
+    "Keep It Hot: Keep It Hot is a live album released by "
+    "the funk group Cameo in 2007. 90 shirts is the scale.",
+    "A tailoring unit must finish 90 shirts in 6 hours")
+assert not _te_def._definitional_gazetteer(
+    "Two machines at 5 shirts an hour make 60 shirts in "
+    "6 hours, short of the 90 needed",
+    "A tailoring unit must finish 90 shirts in 6 hours")
+print("definitional title gate OK")
+
 print("ALL OK")
