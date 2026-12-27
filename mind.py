@@ -117,6 +117,8 @@ class Mind:
         self._dream_due=False
         self._rival_cache={}
         self._method_stats=self._load_json_state("method_stats",{})
+        self._method_sequence=self._load_json_state(
+            "method_sequence",{"last":None,"pairs":{}})
         # attention selection history survives redeploys: what
         # captured the workspace and paid (or failed) is lived
         # history, not process state
@@ -683,6 +685,26 @@ class Mind:
                 for k in sorted(contexts,
                         key=lambda k:contexts[k].get("tried",0))[:-12]:
                     del contexts[k]
+        # sequence chunking (Graybiel): a method pair that
+        # repeatedly runs back-to-back and succeeds fuses
+        # into one performance unit; the first method then
+        # primes the second without deliberation
+        seq=getattr(self,"_method_sequence",None)
+        if isinstance(seq,dict):
+            last=seq.get("last")
+            if last and last!=method:
+                pairs=seq.setdefault("pairs",{})
+                pr=pairs.setdefault(last+">"+str(method),
+                    {"tried":0,"success":0.0})
+                pr["tried"]=int(pr.get("tried",0))+1
+                pr["success"]=float(pr.get("success",0))+float(success)
+                pr["last_tick"]=self.tick_count
+                if len(pairs)>24:
+                    for k in sorted(pairs,key=lambda k:
+                            pairs[k].get("tried",0))[:-24]:
+                        del pairs[k]
+            seq["last"]=method
+            self._save_json_state("method_sequence",seq)
         self._save_json_state("method_stats",self._method_stats)
     def habit_strength(self,method,context=()):
         """Cached value of a method in this context, in
@@ -699,22 +721,40 @@ class Mind:
         tried=int(st.get("tried",0)); succ=float(st.get("success",0))
         if tried<2:
             return {"strength":0.0,"reliability":0.0,
-                    "context_match":0.0,"tried":tried}
+                    "context_match":0.0,"tried":tried,
+                    "matched_tried":0.0,"matched_success":0.0,
+                    "outcome_need":None,"recency":0.0,
+                    "devaluation_sensitivity":1.0}
         import math
         ctx=set(context or ())
         best_match=0.0; matched_tried=0.0; matched_succ=0.0
+        outcome_need=None; recency_num=0.0; recency_den=0.0
         for key,c in (st.get("contexts") or {}).items():
             toks=set(key.split("|")) if key else set()
             if not toks or not ctx:
                 continue
             match=len(toks&ctx)/max(1,len(toks|ctx))
+            # recency: procedural traces are durable, so decay
+            # is slow (half-life ~2000 ticks), but a habit not
+            # run for a very long stretch no longer bids at
+            # full strength -- extinction by disuse, read off
+            # the last_tick that was stored and never used
+            _lt=c.get("last_tick")
+            age=max(0,self.tick_count-int(
+                self.tick_count if _lt is None else _lt))
+            recency=0.5**(age/2000.0)
             if match>best_match:
                 best_match=match
+                needs=[t[5:] for t in toks
+                       if t.startswith("need:")]
+                outcome_need=needs[0] if needs else None
             # evidence weighted by resemblance: successes in a
             # near context count almost fully, in a far one
             # barely -- devaluation by context change
-            matched_tried+=match*int(c.get("tried",0))
-            matched_succ+=match*float(c.get("success",0))
+            matched_tried+=match*recency*int(c.get("tried",0))
+            matched_succ+=match*recency*float(c.get("success",0))
+            recency_num+=match*recency*int(c.get("tried",0))
+            recency_den+=match*int(c.get("tried",0))
         if st.get("contexts"):
             rate=((matched_succ+1)/(matched_tried+2)
                   if matched_tried else 0.5)
@@ -729,10 +769,20 @@ class Mind:
                 repetition*max(0.0,(rate-0.35)/0.65)))
             reliability=0.3*min(1.0,tried/8.0)
             best_match=0.0
+        # devaluation sensitivity falls with overtraining
+        # (Dickinson assay): a moderately trained method
+        # still tracks its outcome's current value, an
+        # overtrained one slips through satiation
+        sensitivity=1.0/(1.0+matched_succ/6.0)
         return {"strength":round(strength,3),
                 "reliability":round(reliability,3),
                 "context_match":round(best_match,3),
                 "matched_tried":round(matched_tried,2),
+                "matched_success":round(matched_succ,2),
+                "outcome_need":outcome_need,
+                "recency":round(recency_num/recency_den,3)
+                    if recency_den else 0.0,
+                "devaluation_sensitivity":round(sensitivity,3),
                 "tried":tried}
     def habit_goal_bias(self,need=None,words=()):
         """Arbitrated method bias for this tick, plus the
@@ -756,9 +806,39 @@ class Mind:
             0.35+2.2*ranked[0]+1.5*clarity))
         methods=set(self._method_stats or {})|set(steering)
         bias={}; record={}
+        seq=getattr(self,"_method_sequence",{}) or {}
+        last_method=seq.get("last"); pairs=seq.get("pairs") or {}
         for m in methods:
             h=self.habit_strength(m,context)
             habit_bid=0.30*h["strength"]
+            # outcome devaluation: if the need this habit
+            # was formed serving is now satiated (above its
+            # baseline), its outcome is worth less now.
+            # Goal-directed control would stop; habit slips
+            # through in proportion to overtraining, so the
+            # discount is scaled by devaluation sensitivity
+            # instead of applied flat.
+            satiation=0.0
+            on=h.get("outcome_need")
+            if on and on in self.homeo.v:
+                base=self.homeo.BASE.get(on,0.5)
+                satiation=max(0.0,min(1.0,
+                    (self.homeo.v[on]-base)/max(0.05,1.0-base)))
+            deval=1.0-0.85*satiation*h.get(
+                "devaluation_sensitivity",1.0)
+            habit_bid*=deval
+            # chunk priming: the previous method primes the
+            # method it has repeatedly fused with
+            chunk_strength=0.0
+            if last_method and last_method!=m:
+                pr=pairs.get(last_method+">"+str(m)) or {}
+                psucc=float(pr.get("success",0)); ptried=int(pr.get("tried",0))
+                if ptried>=3 and psucc>=2.0:
+                    import math as _m
+                    chunk_strength=min(1.0,
+                        _m.log1p(psucc)/_m.log1p(10)) * \
+                        max(0.0,(psucc/max(1,ptried)-0.35)/0.65)
+                    habit_bid+=0.15*chunk_strength
             goal_bid=float(steering.get(m,0.0))
             w_h=h["reliability"]; w_g=goal_reliability
             total=(w_h*habit_bid+w_g*goal_bid)/max(0.05,w_h+w_g) \
@@ -774,6 +854,10 @@ class Mind:
                 record[m]={"habit_strength":h["strength"],
                     "habit_reliability":h["reliability"],
                     "context_match":h["context_match"],
+                    "satiation":round(satiation,3),
+                    "devaluation_factor":round(deval,3),
+                    "chunk_from":last_method if chunk_strength else None,
+                    "chunk_strength":round(chunk_strength,3),
                     "goal_bid":round(goal_bid,3),
                     "goal_reliability":round(goal_reliability,3),
                     "bias":bias.get(m,0.0),

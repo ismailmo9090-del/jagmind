@@ -103,6 +103,12 @@ folder with a PDF does not count as done.
   be reached, else honest abstention).
   PDF: `JagMind-Loop99-05-Semantic-Memory.pdf`.
 
+- [loop99-06-procedural-memory.md](loop99-06-procedural-memory.md) — loop 99
+  round 6, procedural memory/habit: outcome devaluation whose
+  grip weakens with overtraining, slow recency/extinction
+  decay, sequence chunking that primes the fused successor.
+  PDF: `JagMind-Loop99-06-Procedural-Memory.pdf`.
+
 ## Honesty rules for this research
 
 - Citations are real and were verified by opening/searching the source.
