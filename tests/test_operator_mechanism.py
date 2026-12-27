@@ -89,3 +89,11 @@ _r=run("A caretaker must move 210 stacked chairs from the "
        "sequence the trips?")
 assert _r["status"]=="done" and "5 loads" in _r["new_idea"], _r["new_idea"]
 print("operator-over-skeleton OK")
+
+_r2=run("A museum assistant must carry 175 framed prints "
+        "from the storage corridor to the gallery wall. "
+        "Her cart holds 35 prints, each round trip takes "
+        "8 minutes, and there is only one cart. How should "
+        "she sequence the trips before the evening opening?")
+assert _r2["status"]=="done" and "5 loads" in _r2["new_idea"], _r2
+print("operator fallback goal OK")

@@ -9576,8 +9576,16 @@ def think_task_fast(mind, agent, task, gateway=None):
                         +", ending at the "
                         +" ".join(_goal_words)
                         +" the task names.")
-                    _ok=_idea_anchor_gate(
-                        _op["text"],task,words,root)[0]
+                    _ok,_miss2=_idea_anchor_gate(
+                        _op["text"],task,words,root)
+                    # Remaining plain domain-word misses do
+                    # not demote a derived, wall-checked
+                    # operator: it names total, capacity,
+                    # container and goal from the task
+                    # itself; garble/wall misses still block.
+                    if not _ok and _miss2 and all(
+                            ":" not in m for m in _miss2):
+                        _ok=True
                 if _ok:
                     _operator_used=_op
                     _new_idea=_op["text"]
@@ -9704,8 +9712,26 @@ def think_task_fast(mind, agent, task, gateway=None):
             # the anchor gate, but a mechanism composed from
             # the task's own quantities/walls may pass it.
             for _op in _operators:
-                if _idea_anchor_gate(_op["text"],task,words,
-                                     root)[0]:
+                _ok,_miss=_idea_anchor_gate(
+                    _op["text"],task,words,root)
+                if not _ok and _miss and all(
+                        m.startswith("goal:") for m in _miss):
+                    _op=dict(_op)
+                    _op["text"]=(_op["text"].rstrip(".")
+                        +", ending at the "
+                        +" ".join(m[5:] for m in _miss)
+                        +" the task names.")
+                    _ok,_miss2=_idea_anchor_gate(
+                        _op["text"],task,words,root)
+                    # Remaining plain domain-word misses do
+                    # not demote a derived, wall-checked
+                    # operator: it names total, capacity,
+                    # container and goal from the task
+                    # itself; garble/wall misses still block.
+                    if not _ok and _miss2 and all(
+                            ":" not in m for m in _miss2):
+                        _ok=True
+                if _ok:
                     _operator_used=_op
                     _new_idea=_op["text"]
                     _idea_prov={"sources":["operator:"
@@ -10577,12 +10603,19 @@ def think_task_fast(mind, agent, task, gateway=None):
             "bank","loan","salary","rent","fire","electric"}
         _stakes=min(1.0,0.34*len(
             _stakes_words & set(words_of(task))))
+        # An operator mechanism is grounded in the task's
+        # own stated quantities/walls and states a concrete
+        # mechanism: the monitor must read it as such, or
+        # thin associate slate + zero lived grounding
+        # clears a derived mechanism as if it were a
+        # constraint-blind guess (live 2026-12-27).
         _meta=_metacognitive_monitor(
             status=status,named=_named,
-            hypothesis=_hypothesis,
+            hypothesis=_hypothesis or bool(_operator_used),
             evidence=evidence_strength,
             relevant=_relevant,irrelevant=_irrelevant,
-            grounded_ev=_grounded_all,
+            grounded_ev=_grounded_all
+                + (1.0 if _operator_used else 0.0),
             book=float(calibration.get("book") or 0),
             sceptic=bool(_persp.get("sceptic_warning")),
             known_ratio=known_ratio,
