@@ -1,0 +1,240 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R] /Count 4 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 2995 >>
+stream
+BT /F1 10 Tf 14 TL 48 792 Td
+(# Loop 99, round 12 ? metacognition) Tj T*
+() Tj T*
+(Date: 2026-12-27. State in rotation:) Tj T*
+(metacognition \(next: theory of mind / social) Tj T*
+(understanding\). Files: task_engine.py) Tj T*
+(\(_metacognitive_monitor wired into the task path\),) Tj T*
+(mind.py \(post-error caution on feedback\),) Tj T*
+(tests/test_metacognition_monitor.py.) Tj T*
+() Tj T*
+(## Research \(this round, verified sources\)) Tj T*
+() Tj T*
+(- Nelson, T. O. & Narens, L. \(1990\), "Metamemory: a) Tj T*
+(  theoretical framework and new findings", Psychology of) Tj T*
+(  Learning and Motivation 26:125-173. The organising) Tj T*
+(  architecture of the field: an object level does the) Tj T*
+(  thinking, a meta level holds a model of it; information) Tj T*
+(  flows up as monitoring \(judgements of learning,) Tj T*
+(  feeling-of-knowing, confidence\) and down as control) Tj T*
+(  \(allocate more search, switch strategy, terminate,) Tj T*
+(  withhold an answer\). Monitoring that never changes) Tj T*
+(  control is not metacognition in any functional sense.) Tj T*
+(  Engineering implication: JagMind's idle tick already) Tj T*
+(  had a monitor/control pair, but the task path ? where) Tj T*
+(  users actually judge the mind ? reported a fixed-formula) Tj T*
+(  confidence with no monitor over its own output. The) Tj T*
+(  monitor belongs there, reading signals the object level) Tj T*
+(  already produced.) Tj T*
+(- Hart, J. T. \(1965\), feeling-of-knowing: people predict) Tj T*
+(  later recognition of answers they cannot currently) Tj T*
+(  recall, above chance. Prospective FOK is a real signal) Tj T*
+(  distinct from retrieval success. Koriat, A. \(1993,) Tj T*
+(  accessibility model; 1997 cue-utilization, J Exp) Tj T*
+(  Psychol Gen 126:349-370\): FOK is inferred from the) Tj T*
+(  quantity of material accessed, and the correctness of) Tj T*
+(  accessed material is not evaluated ? wrong-but-accessible) Tj T*
+(  content inflates FOK; extrinsic cues are discounted) Tj T*
+(  relative to their actual effect on recall.) Tj T*
+(  Engineering implication: familiarity \(known words, a lit) Tj T*
+(  associate slate\) must be reported as its own quantity,) Tj T*
+(  never blended into groundedness, and the gap between) Tj T*
+(  feeling-of-knowing and monitored groundedness is itself) Tj T*
+(  diagnostic ? it is exactly the state in which a mind) Tj T*
+(  confabulates fluently.) Tj T*
+(- Fleming, S. M. & Lau, H. C. \(2014\), "How to measure) Tj T*
+(  metacognition", Frontiers in Human Neuroscience) Tj T*
+(  8:443. Three separable quantities: metacognitive bias) Tj T*
+(  \(mean confidence relative to performance ? calibration\),) Tj T*
+(  sensitivity \(trial-by-trial separation of correct from) Tj T*
+(  incorrect, meta-d' / type-2 AUROC\), and efficiency) Tj T*
+(  \(sensitivity corrected for first-order performance\).) Tj T*
+(  Correlation measures confound bias with sensitivity.) Tj T*
+(  Engineering implication: JagMind already recorded scored) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 3108 >>
+stream
+BT /F1 10 Tf 14 TL 48 792 Td
+(  feedback \(confidence at prediction vs worked, Brier\) but) Tj T*
+(  never read it back ? calibration_summary was used only) Tj T*
+(  by bench/tests. Bias is the component that can be read) Tj T*
+(  back cheaply and honestly: mean confidence minus worked) Tj T*
+(  rate, shrunk by sample size, correcting the next) Tj T*
+(  reported confidence. Sensitivity \(meta-d'-like type-2) Tj T*
+(  tracking\) remains unbuilt and is named as such.) Tj T*
+(- Hampton, R. R. \(2001\), "Rhesus monkeys know when they) Tj T*
+(  remember", PNAS 98:5359-5362 \(PubMed 11274360\).) Tj T*
+(  Monkeys allowed to decline a memory test before seeing) Tj T*
+(  it decline most when memory is experimentally) Tj T*
+(  attenuated, and chosen-test accuracy exceeds forced-test) Tj T*
+(  accuracy; probe tests rule out environmental cueing,) Tj T*
+(  leaving detection of the absence of memory itself.) Tj T*
+(  Kornell, N. \(2009\), Curr Dir Psychol Sci 18:11-15:) Tj T*
+(  animals opt out, seek information, or wager by memory) Tj T*
+(  strength. Engineering implication: abstention earns its) Tj T*
+(  keep only when it is selective ? concentrated on tasks) Tj T*
+(  whose own signals say the material is absent ? and) Tj T*
+(  mid-range FOK should trigger information-seeking \(ask) Tj T*
+(  one fact\), a control move distinct from both answering) Tj T*
+(  and silent refusal. An abstention rate alone proves) Tj T*
+(  nothing; a timid mind also abstains.) Tj T*
+(- Danielmeier, C. & Ullsperger, M. \(2011\), "Post-error) Tj T*
+(  adjustments", Frontiers in Psychology 2:233) Tj T*
+(  \(PMC3173829\). Detected errors change ensuing trials:) Tj T*
+(  post-error slowing, post-error reduction of) Tj T*
+(  interference, post-error improvement in accuracy ?) Tj T*
+(  partly independent adjustments, with slowing dependent) Tj T*
+(  on the response-stimulus interval and reliable within) Tj T*
+(  subjects over months. King et al. \(2010\), J Neurosci) Tj T*
+(  30:12759: error-related medial frontal activity recruits) Tj T*
+(  prefrontal/parietal control and suppresses) Tj T*
+(  response-related activity. Engineering implication:) Tj T*
+(  a failed outcome should raise the next tasks') Tj T*
+(  abstention sensitivity and decay ? a raised threshold) Tj T*
+(  for the next trials, not a permanent personality) Tj T*
+(  change, and not merely a link-weight decrement that) Tj T*
+(  leaves the decision rule untouched.) Tj T*
+(- Carried from the 11:35/11:50/12:05 audits \(verified) Tj T*
+(  then\): Metcalfe's region-of-proximal-learning control) Tj T*
+(  \(effort allocated by monitored rate of learning, not) Tj T*
+(  hardest-first\) and the hard-easy calibration effect) Tj T*
+(  \(overconfidence on hard items, underconfidence on) Tj T*
+(  easy\). Difficulty-conditioned bias is the natural next) Tj T*
+(  refinement of the bias read-back; this round implements) Tj T*
+(  the global bias and names the limitation.) Tj T*
+() Tj T*
+(## The gap this closes) Tj T*
+() Tj T*
+(Live probe, reproduced this round on build 53912e7: the) Tj T*
+(tea-stall power-cut task returned status done at) Tj T*
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 2738 >>
+stream
+BT /F1 10 Tf 14 TL 48 792 Td
+(confidence 0.45 with an idea that never addresses the) Tj T*
+(power cut or the no-generator constraint \("put the tea) Tj T*
+(power offer where the shop already draws customers..."\).) Tj T*
+(Calibration in the same payload showed relevant) Tj T*
+(associates shop/market/cannot/money against four) Tj T*
+(irrelevant ones and no case/memory grounding. Every) Tj T*
+(signal needed to distrust that headline was already in) Tj T*
+(the output; nothing monitored it. The same probe) Tj T*
+(abstained honestly in other runs ? abstention was) Tj T*
+(state/variance-dependent, not a monitored gate.) Tj T*
+() Tj T*
+(## Mechanism implemented) Tj T*
+() Tj T*
+(_metacognitive_monitor in task_engine.py, called on) Tj T*
+(every task result before provenance is finalised:) Tj T*
+() Tj T*
+(- Monitoring: uncertainty composed from constraint) Tj T*
+(  coverage of the composed idea \(stated-wall terms) Tj T*
+(  actually addressed in idea/candidates\), lived-grounding) Tj T*
+(  gap, slate noise \(irrelevant share\), evidence gap,) Tj T*
+(  unaddressed sceptic, and candidate margin.) Tj T*
+(  Feeling-of-knowing from known-word ratio and relevant) Tj T*
+(  slate share, reported separately with its gap to) Tj T*
+(  monitored groundedness.) Tj T*
+(- Control: abstain only on the conjunction ? uncertainty) Tj T*
+(  at/above threshold AND constraint coverage below half) Tj T*
+(  AND lived grounding below 0.5 \(selective decline\);) Tj T*
+(  proceed_cautious caps confidence at 0.45; low) Tj T*
+(  confidence with partial FOK asks the curiosity) Tj T*
+(  question; otherwise proceed/abstain as before. A) Tj T*
+(  monitor-abstained result clears the headline idea,) Tj T*
+(  candidates, hypotheses and skeletons, states its reason) Tj T*
+(  from the actual missed terms and counts, and asks the) Tj T*
+(  missing-relationship question.) Tj T*
+(- Calibration bias read back: with at least 5 scored) Tj T*
+(  feedback records, correction = -\(mean confidence -) Tj T*
+(  worked rate\) shrunk by n/\(n+10\), bounded to +/-0.15,) Tj T*
+(  applied to the reported confidence. Thin history) Tj T*
+(  changes nothing.) Tj T*
+(- Post-error caution: mind.feedback raises a persisted) Tj T*
+(  caution value by 0.35 on failure and halves it on) Tj T*
+(  success; the monitor lowers its abstention threshold) Tj T*
+(  by up to 0.20 at full caution and decays caution by) Tj T*
+(  0.7 per task.) Tj T*
+(- Additive API field metacognition on task results;) Tj T*
+(  metacognitive_caution additive on feedback results.) Tj T*
+(  No fields removed or renamed.) Tj T*
+() Tj T*
+(## Honest limits) Tj T*
+() Tj T*
+(- Bias correction is global, not difficulty-conditioned) Tj T*
+(  \(hard-easy effect unmodelled\), and sensitivity) Tj T*
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 11 0 R >>
+endobj
+11 0 obj
+<< /Length 867 >>
+stream
+BT /F1 10 Tf 14 TL 48 792 Td
+(  \(meta-d'-like type-2 separation\) is not tracked in the) Tj T*
+(  loop; bench measures calibration offline only.) Tj T*
+(- Constraint coverage is lexical: an idea that addresses) Tj T*
+(  a wall in other words scores as missing it. The) Tj T*
+(  conjunction with thin grounding limits false) Tj T*
+(  abstentions, but a well-grounded paraphrase is the) Tj T*
+(  case this cannot see.) Tj T*
+(- The chosen-vs-forced audit \(Hampton's criterion) Tj T*
+(  applied to the mind itself: are abstained tasks ones) Tj T*
+(  that would have failed?\) needs scored outcomes on) Tj T*
+(  abstentions, which the feedback route does not yet) Tj T*
+(  collect. Named, not built.) Tj T*
+(- Ask-path confidence still comes from the chain) Tj T*
+(  assessor without this monitor; the task path is where) Tj T*
+(  the reproduced defect lived.) Tj T*
+ET
+endstream
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000134 00000 n 
+0000000204 00000 n 
+0000000330 00000 n 
+0000003377 00000 n 
+0000003503 00000 n 
+0000006663 00000 n 
+0000006789 00000 n 
+0000009579 00000 n 
+0000009707 00000 n 
+trailer
+<< /Size 12 /Root 1 0 R >>
+startxref
+10626
+%%EOF

@@ -3330,6 +3330,24 @@ class Mind:
                         prov.get("features"),result or ""))
             except Exception:
                 pass
+        # Post-error adjustment: a failed outcome raises
+        # metacognitive caution for the next tasks (the
+        # task-path monitor lowers its abstention threshold
+        # by it and decays it per task); success relaxes it
+        # faster than failure raised it, so caution tracks
+        # recent error, not lifetime error count.
+        try:
+            _caution=float(self.store.get_state(
+                "metacognitive_caution",0.0) or 0.0)
+        except Exception:
+            _caution=0.0
+        _caution=(min(1.0,_caution+0.35) if not worked
+                  else _caution*0.5)
+        try:
+            self.store.set_state("metacognitive_caution",
+                                 round(_caution,4))
+        except Exception:
+            pass
         self.store.save_thought("feedback",f"{thought} -> {worked}",1 if worked else 0,words)
         self.metrics.append({"tick":self.tick_count,"activity":"feedback",
             "coherence":.5,"groundedness":.5,"novelty":.5,"relational":1,"causal":1,"need":self.homeo.top_need(),
@@ -3337,6 +3355,7 @@ class Mind:
         return {"ok":True,"worked":worked,"links_adjusted":links_adjusted,"relations_adjusted":rels_adjusted,"provenance_id":prov["id"] if prov else None,
                 "intervention_edges":intervention,"facts_adjusted":facts_adjusted,
                 "calibration":_calibration,
+                "metacognitive_caution":round(_caution,4),
                 "method_stats":self.method_stats()}
     def set_character(self,name):
         if name in CHARACTERS: self.character=name

@@ -7148,6 +7148,110 @@ def _calibrated_confidence(calibration, status, hypothesis,
         conf = min(conf, 0.1)
     return round(min(0.97, max(0.0, conf)), 3)
 
+def _metacognitive_monitor(*, status, named, hypothesis,
+                           evidence, relevant, irrelevant,
+                           grounded_ev, book, sceptic,
+                           known_ratio, constraint_terms,
+                           addressed_terms, margin,
+                           calibration_summary, caution):
+    """Nelson & Narens (1990) monitor/control on the task
+    path, where users actually judge the mind. Monitoring
+    reads signals the object level already produced --
+    constraint coverage of the composed idea, lived
+    grounding, slate noise, evidence strength, an
+    unaddressed sceptic, candidate margin -- and control
+    acts on them: proceed, proceed cautiously, ask, or
+    abstain. Feeling-of-knowing (Hart 1965; Koriat 1993
+    accessibility) is kept separate from groundedness:
+    familiar words and a lit slate feel like knowing even
+    when nothing lived backs the idea, and that gap is
+    itself a signal. Calibration bias (Fleming & Lau 2014:
+    bias is separable from sensitivity) is read back from
+    scored feedback -- mean confidence minus worked rate,
+    shrunk by sample size -- so a mind that has been
+    overconfident reports less confidence next time, not
+    the same formula forever. Caution is post-error
+    adjustment (Danielmeier & Ullsperger 2011): a failed
+    outcome raises the abstention bar's sensitivity for
+    the next tasks and decays, it does not permanently
+    timidify the mind. Selective decline (Hampton 2001)
+    is the control test: abstention must concentrate on
+    tasks whose own signals say the material is absent,
+    which is why abstain requires low constraint coverage
+    AND thin grounding, never uncertainty alone."""
+    relevant = list(relevant or [])
+    irrelevant = list(irrelevant or [])
+    slate = len(relevant) + len(irrelevant)
+    slate_noise = (len(irrelevant) / slate) if slate else 0.5
+    terms = list(dict.fromkeys(constraint_terms or []))
+    addressed = [t for t in terms
+                 if t in set(addressed_terms or [])]
+    coverage = (len(addressed) / len(terms)) if terms else 1.0
+    if grounded_ev < 0.5 and book < 0.5:
+        grounding_gap = 1.0
+    elif grounded_ev < 0.5:
+        grounding_gap = 0.6
+    else:
+        grounding_gap = max(0.0, 1.0 - grounded_ev / 2.0)
+    evidence_gap = 1.0 - min(1.0, max(0.0, evidence) / 3.0)
+    margin_gap = 1.0 - min(1.0, max(0.0, margin) / 0.5)
+    uncertainty = round(min(1.0, max(0.0,
+        0.30 * (1.0 - coverage)
+        + 0.25 * grounding_gap
+        + 0.15 * slate_noise
+        + 0.15 * evidence_gap
+        + 0.10 * (1.0 if sceptic else 0.0)
+        + 0.05 * margin_gap)), 4)
+    fok = round(min(1.0, max(0.0,
+        0.5 * known_ratio
+        + 0.5 * (len(relevant) / slate if slate else 0.0))), 4)
+    summary = calibration_summary or {}
+    n = int(summary.get("n") or 0)
+    bias = None
+    correction = 0.0
+    if (n >= 5 and summary.get("mean_confidence") is not None
+            and summary.get("worked_rate") is not None):
+        bias = round(float(summary["mean_confidence"])
+                     - float(summary["worked_rate"]), 4)
+        correction = round(max(-0.15, min(0.15,
+            -bias * n / (n + 10.0))), 4)
+    caution = min(1.0, max(0.0, float(caution or 0.0)))
+    abstain_at = round(0.62 - 0.20 * caution, 4)
+    if (status == "done" and uncertainty >= abstain_at
+            and coverage < 0.5 and grounded_ev < 0.5):
+        control = "abstain"
+    elif status == "done" and uncertainty >= 0.55:
+        control = "proceed_cautious"
+    elif status == "done":
+        control = "proceed"
+    elif fok >= 0.35:
+        control = "ask"
+    else:
+        control = "abstain"
+    return {
+        "uncertainty": uncertainty,
+        "feeling_of_knowing": fok,
+        "fok_gap": round(fok - (1.0 - uncertainty), 4),
+        "constraint_coverage": round(coverage, 4),
+        "constraint_terms": terms,
+        "addressed_terms": addressed,
+        "missed_terms": [t for t in terms
+                         if t not in addressed],
+        "grounding_gap": round(grounding_gap, 4),
+        "slate_noise": round(slate_noise, 4),
+        "evidence_gap": round(evidence_gap, 4),
+        "margin": round(float(margin or 0.0), 4),
+        "hypothesis": bool(hypothesis),
+        "named": bool(named),
+        "calibration_bias": bias,
+        "calibration_n": n,
+        "bias_correction": correction,
+        "caution": round(caution, 4),
+        "abstain_at": abstain_at,
+        "control": control,
+    }
+
+
 def think_task_fast(mind, agent, task, gateway=None):
     # English gate BEFORE ingestion: no embeddings rebuild, no
     # observation, visit, provenance or association may learn
@@ -9927,6 +10031,121 @@ def think_task_fast(mind, agent, task, gateway=None):
     # not get to report the confidence of a plan that did.
     if status=="done" and _persp.get("sceptic_warning"):
         _final_confidence=min(_final_confidence,0.4)
+    # Metacognitive monitor/control (Nelson & Narens): the
+    # task path previously reported a fixed-formula
+    # confidence with no monitor over its own output -- a
+    # constraint-blind hypothesis could headline done at
+    # 0.45 while its own signals (no lived grounding, half
+    # the slate irrelevant, the stated wall never addressed)
+    # said the material was absent. Monitoring reads those
+    # signals; control abstains only on the conjunction
+    # (selective decline), asks when familiarity is partial,
+    # and reads scored-feedback bias + post-error caution
+    # back into the reported confidence and threshold.
+    _meta=None
+    try:
+        import re as _re_m
+        _grounded_all=(float(calibration.get("cases") or 0)
+                       +float(calibration.get("memories")
+                              or 0))
+        _cterms=[]
+        if not root.get("constraints_inferred"):
+            for _c in root.get("constraints") or []:
+                for _t in _re_m.findall(
+                        r"[a-z]+",str(_c).lower()):
+                    if (len(_t)>2 and _t not in (
+                            "without","with","only","small",
+                            "daily","free","empty","never",
+                            "avoid","avoiding","not","more",
+                            "any","new","less","no")
+                            and _t not in _cterms):
+                        _cterms.append(_t)
+        _addressed_text=(_new_idea+" "+" ".join(
+            candidates)).lower()
+        _addressed=[_t for _t in _cterms
+                    if _re_m.search(
+                        r"\b"+_re_m.escape(_t)+r"s?\b",
+                        _addressed_text)]
+        _scores=sorted(
+            (float(r.get("score") or 0)
+             for r in candidate_ranking),reverse=True)
+        _margin=(_scores[0]-_scores[1]
+                 if len(_scores)>1 else 0.25)
+        try:
+            _caution=float(store.get_state(
+                "metacognitive_caution",0.0) or 0.0)
+        except Exception:
+            _caution=0.0
+        try:
+            _summary=store.calibration_summary()
+        except Exception:
+            _summary={}
+        _meta=_metacognitive_monitor(
+            status=status,named=_named,
+            hypothesis=_hypothesis,
+            evidence=evidence_strength,
+            relevant=_relevant,irrelevant=_irrelevant,
+            grounded_ev=_grounded_all,
+            book=float(calibration.get("book") or 0),
+            sceptic=bool(_persp.get("sceptic_warning")),
+            known_ratio=known_ratio,
+            constraint_terms=_cterms,
+            addressed_terms=_addressed,
+            margin=_margin,
+            calibration_summary=_summary,
+            caution=_caution)
+        # caution decays per task: post-error adjustment is
+        # a raised threshold for the next trials, not a
+        # permanent personality change
+        try:
+            store.set_state("metacognitive_caution",
+                            round(_caution*0.7,4))
+        except Exception:
+            pass
+        if _meta["bias_correction"]:
+            _final_confidence=round(min(0.97,max(0.0,
+                _final_confidence
+                +_meta["bias_correction"])),3)
+        if status=="done" and _meta["control"]=="abstain":
+            status="low_confidence"
+            low_reason=(
+                "my own monitor does not trust the idea I "
+                "composed: it never addresses "
+                +(", ".join(_meta["missed_terms"])
+                  or "the stated constraint")
+                +f", lived grounding beside "
+                f"{', '.join(_domain[:3])} is "
+                f"{_grounded_all:.2f}, and "
+                f"{len(_irrelevant)} of "
+                f"{len(_relevant)+len(_irrelevant)} lit "
+                "associates were irrelevant; I would "
+                "rather ask than present it as done")
+            _new_idea=""; candidates=[]
+            candidate_ranking=[]; _hypotheses=[]
+            public_skeletons=[]; _hypothesis=False
+            _final_confidence=min(_final_confidence,0.35)
+            if not curiosity_question:
+                curiosity_question=(
+                    _missing_relationship_question(
+                        words,_grounded_task,_domain,
+                        associations,_grounded_neighbours,
+                        _seed_tail,counterfactuals,root,
+                        extras={
+                            "relevant":calibration.get(
+                                "relevant") or [],
+                            "memories":memories,
+                            "book":evidence.get(
+                                "book_facts") or [],
+                            "cases_n":len(evidence.get(
+                                "cases") or []),
+                            "ana_n":len(evidence.get(
+                                "analogies") or []),
+                            "skel":[]}))
+        elif (status=="done"
+              and _meta["control"]=="proceed_cautious"):
+            _final_confidence=min(_final_confidence,0.45)
+    except Exception:
+        _meta=None
     if provenance_id:
         try:
             store.update_provenance_confidence(
@@ -9952,6 +10171,21 @@ def think_task_fast(mind, agent, task, gateway=None):
         # honestly below a lived-fact answer, above a guess
         "confidence":_final_confidence,
         "calibration":calibration,
+        # compact published monitor reading (payload guard):
+        # the full signal set stays internal, the caller
+        # gets uncertainty/FOK/coverage/bias/caution/control
+        "metacognition":({k:v for k,v in {
+            "uncertainty":_meta["uncertainty"],
+            "fok":_meta["feeling_of_knowing"],
+            "coverage":_meta["constraint_coverage"],
+            "missed":_meta["missed_terms"],
+            "bias":_meta["calibration_bias"],
+            "correction":_meta["bias_correction"],
+            "caution":_meta["caution"],
+            "abstain_at":_meta["abstain_at"],
+            "control":_meta["control"]}.items()
+            if v not in (None,0,0.0,[])}
+            if _meta else None),
         "low_confidence_reason":low_reason,
         "curiosity_question":curiosity_question,
         "language":lang,

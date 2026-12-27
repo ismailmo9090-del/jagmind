@@ -144,6 +144,13 @@ folder with a PDF does not count as done.
   as separate heads, preinventive hold in the incubation pool.
   PDF: `JagMind-Loop99-11-Creativity-Bisociation.pdf`.
 
+- [loop99-12-metacognition.md](loop99-12-metacognition.md) — loop 99
+  round 12, metacognition: Nelson & Narens monitor/control
+  on the task path, feeling-of-knowing kept separate from
+  groundedness, selective-decline abstention, calibration
+  bias read back from scored feedback, post-error caution.
+  PDF: `JagMind-Loop99-12-Metacognition.pdf`.
+
 ## Honesty rules for this research
 
 - Citations are real and were verified by opening/searching the source.
