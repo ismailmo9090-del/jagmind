@@ -313,3 +313,8 @@ folder with a PDF does not count as done.
   infeasibility certificates, role vetoes on deadline/checkpoint,
   asked-quantity feasibility extension, definitional appositive gate).
   PDF: `JagMind-Loop99-34-Capacity-Rotation.pdf`.
+- Loop99 round 35 (`loop99-35-unlabelled-tradeoff.md`): unlabelled
+  two-course tradeoff binding (discourse pair markers, gain/risk slots,
+  wall-elimination/dominance/conditional ladder, flip facts, minimax-
+  regret default only inside a stated wall). PDF:
+  `JagMind-Loop99-35-Unlabelled-Tradeoff.pdf`.

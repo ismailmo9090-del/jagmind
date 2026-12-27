@@ -6224,6 +6224,11 @@ def asked_quantity(task):
         return {"kind":"count_needed",
                 "noun":_sing_word(m.group(1)),
                 "direction":"exact"}
+    m=re.search(r"\bwhich\s+(course|option|way|choice|plan)"
+                r"\b[^?]{0,40}?\bshould\b",low)
+    if m:
+        return {"kind":"choice","noun":m.group(1),
+                "direction":"exact"}
     if re.search(r"\bhow long\b",low):
         return {"kind":"duration","noun":"time",
                 "direction":"exact"}
@@ -8410,9 +8415,18 @@ def operator_candidates(task, root, words, associations,
     }
     _opt_marks=[(m.start(),m.end(),m.group(1))
                 for m in re.finditer(
-                    r"\boption\s+([a-z0-9]+)\b",low)]
+                    r"\boption\s+([a-z0-9]+)\b",low)
+                if m.group(1) not in (
+                    "is","should","to","the","or",
+                    "and","that","this","would","could")]
     _opt_names=[]
     for _s0,_e0,_nm in _opt_marks:
+        # "one option is to..." / "which option should"
+        # are discourse, not labels; treating is/should
+        # as option names starved the unlabelled binding
+        if _nm in ("is","should","to","the","or",
+                   "and","that","this","would","could"):
+            continue
         if _nm not in _opt_names: _opt_names.append(_nm)
     if len(_opt_names)>=2:
         _opts={}
@@ -8790,6 +8804,299 @@ def operator_candidates(task, root, words, associations,
                         f"stated figure changes, the "
                         f"{_rule} verdict must be "
                         f"recomputed, not carried over")
+
+    # 13b. unlabelled two-course tradeoff: the same
+    # decision core, bound from discourse instead of
+    # "option X" labels. Research basis (loop99-35):
+    # dominance decides without weights (Keeney & Raiffa
+    # 1976); thresholds eliminate, strengths elsewhere do
+    # not compensate (Tversky 1972 EBA); two options invite
+    # compensatory comparison, not abstention (Payne et al.
+    # 1993); a conditional recommendation is a complete
+    # answer -- the switch point, not a forced winner
+    # (Pauker & Kassirer 1980 threshold approach, NEJM
+    # 302:1109-17); information is worth naming only when
+    # it could flip the action (Howard 1966, Information
+    # Value Theory -- EVPI needs probabilities/payoffs and
+    # is never fabricated here, only the flip fact is
+    # named); minimax-regret default only when one
+    # downside is unrecoverable inside a stated wall and
+    # the other's is recoverable, rule+precondition named.
+    # Slots keep the task's own phrases; an unstated slot
+    # is said unstated, never filled from commonsense.
+    if len(_opt_names)<2:
+        _frame_m=re.search(
+            r"\bwhich\b[^?]{0,60}\bshould\b"
+            r"|\bwhat should\b[^?]{0,60}\b(?:choose|do|pick)\b"
+            r"|\bshould\b[^?]{0,90}\bor\b[^?]{0,50}\?"
+            r"|\bwhich\b[^?]{0,40}\bis better\b",low)
+        _segs=None
+        if _frame_m:
+            for _p1,_p2 in (
+                (r"\bone\s+(?:course|option|way|choice|plan|path)\b"
+                 r"[^.;]{0,24}?(?:is\s+to\s+|is\s+|:)?",
+                 r"\bthe other\b[^.;]{0,24}?(?:is\s+to\s+|is\s+|:)?"),
+                (r"\bthe first\b[^.;]{0,24}?(?:is\s+to\s+|is\s+|:)?",
+                 r"\bthe second\b[^.;]{0,24}?(?:is\s+to\s+|is\s+|:)?"),
+                (r"\beither\b",r"\bor\b")):
+                _m1=re.search(_p1,low)
+                _m2=(re.search(_p2,low[_m1.end():])
+                     if _m1 else None)
+                if _m1 and _m2:
+                    _segs=[low[_m1.end():_m1.end()+_m2.start()],
+                           low[_m1.end()+_m2.end():]]
+                    break
+        if _segs:
+            _clean=[]
+            for _s in _segs:
+                _s=re.split(
+                    r"\bwhich\b[^.]*\?|\bwhat should\b[^.]*\?"
+                    r"|\bshould\b[^.]*\?",_s)[0]
+                _s=re.sub(r"^(?:is\s+to\s+|is\s+)","",
+                          _s.strip(" .;:,-"))
+                _clean.append(_s)
+            _segs=_clean
+        if _segs and all(len(_s.split())>=3 for _s in _segs):
+            _no_borrow=bool(re.search(
+                r"\b(?:cannot|can not|no|never|must not)\b"
+                r"[^.;]{0,20}\b(?:borrow|borrowing|credit|loan)\b"
+                r"|\bonly one\s+(?:grant|loan|chance|payment)\b",
+                low))
+            _alts=[]
+            for _s in _segs:
+                _clauses=[_c.strip(" .;:,")
+                          for _c in re.split(
+                              r";|\bbut\b|,",_s)
+                          if len(_c.split())>=2]
+                _gains=[]; _risks=[]
+                for _c in _clauses:
+                    if re.search(
+                            r"\b(?:may|might|could)\b"
+                            r"|\bleaving nothing\b"
+                            r"|\bno reserve\b|\bnothing left\b"
+                            r"|\brisk\b",_c):
+                        _risks.append(_c)
+                    elif re.search(
+                            r"\b(?:keeps?|ensures?|lasts?|saves?"
+                            r"|gives?|protects?|covers?|finishes?"
+                            r"|completely|enough|reserve|will"
+                            r"|should)\b",_c):
+                        _gains.append(_c)
+                _name=" ".join(
+                    (_clauses[0] if _clauses else _s)
+                    .split()[:7]).strip(" .;:,")
+                _reserve=(1 if re.search(
+                        r"\bkeeps?\b[^.;]{0,30}\breserve\b"
+                        r"|\breserve\b[^.;]{0,20}\b(?:to|for|left)\b"
+                        r"|\bmoney left\b|\bleft over\b",_s)
+                    else -1 if re.search(
+                        r"\bleaving nothing\b|\bno reserve\b"
+                        r"|\bnothing left\b"
+                        r"|\bspends?\b[^.;]{0,16}\ball\b"
+                        r"|\buses?\b[^.;]{0,16}\ball\b",_s)
+                    else 0)
+                _cert=None
+                if _gains:
+                    _g0=" ".join(_gains)
+                    _cert=(0 if re.search(
+                               r"\b(?:may|might|could)\b",_g0)
+                           else 1 if re.search(
+                               r"\b(?:should|likely|probably)\b",
+                               _g0)
+                           else 2)
+                _ord={}
+                for _phrase,(_cn,_better) in _comp_map.items():
+                    if re.search(r"\b"+re.escape(_phrase)+r"\b",
+                                 _s):
+                        _ord[_cn]=_better
+                _wall_break=""
+                for _means,_fam in (
+                        ("borrow","borrow|credit|loan"),
+                        ("hire","hire")):
+                    _wallpat=(r"\b(?:cannot|no|never|must not)"
+                              r"\b[^.;]{0,20}\b(?:"+_fam+r")\b")
+                    if (re.search(_wallpat,low)
+                            and re.search(
+                                r"\b(?:"+_fam+r")\b",_s)
+                            and not re.search(
+                                r"\b(?:no|not|without|never)\b"
+                                r"[^.;]{0,16}\b(?:"+_fam+r")\b",
+                                _s)):
+                        _wall_break=_means
+                _alts.append({
+                    "name":_name,"seg":_s,"gains":_gains,
+                    "risks":_risks,"reserve":_reserve,
+                    "certainty":_cert,"ordinal":_ord,
+                    "wall_break":_wall_break,
+                    "terminal":bool(_reserve<0 and _no_borrow),
+                    "recoverable":bool(_reserve>0)})
+            _bound=all(_a["gains"] or _a["risks"]
+                       for _a in _alts)
+            if _bound:
+                _a0,_a1=_alts
+                def _slot_txt(_a):
+                    _parts=[]
+                    if _a["gains"]:
+                        _g=[_x[len(_a["name"]):].strip(" ,")
+                            if _x.startswith(_a["name"])
+                            else _x
+                            for _x in _a["gains"][:2]]
+                        _g=[_x for _x in _g if _x] or \
+                            _a["gains"][:1]
+                        _parts.append("gains "+"; ".join(_g))
+                    else:
+                        _parts.append(
+                            "its gain is unstated in the task")
+                    if _a["risks"]:
+                        _parts.append("risks "
+                            +"; ".join(_a["risks"][:2]))
+                    else:
+                        _parts.append(
+                            "no downside is stated for it")
+                    return (f"{_a['name']} "
+                            +" and ".join(_parts))
+                _rule=""; _default=None; _flip=[]
+                _broken=[_a for _a in _alts
+                         if _a["wall_break"]]
+                if len(_broken)==1:
+                    _rule="wall-elimination"
+                    _default=[_a for _a in _alts
+                              if not _a["wall_break"]][0]
+                if not _rule:
+                    # dominance on attributes stated for
+                    # both sides only; unstated is unknown,
+                    # never a zero that manufactures a win
+                    def _attrs(_a,_b):
+                        _d={}
+                        if (_a["certainty"] is not None
+                                and _b["certainty"] is not None):
+                            _d["gain certainty"]=_a["certainty"]
+                        if _a["reserve"] and _b["reserve"]:
+                            _d["reserve kept"]=_a["reserve"]
+                        for _cn in _crit_def:
+                            if (_cn in _a["ordinal"]
+                                    or _cn in _b["ordinal"]):
+                                _d[_cn]=_a["ordinal"].get(
+                                    _cn,-_b["ordinal"].get(
+                                        _cn,0))
+                        return _d
+                    _d0=_attrs(_a0,_a1); _d1=_attrs(_a1,_a0)
+                    for _win,_lose,_dw,_dl in (
+                            (_a0,_a1,_d0,_d1),
+                            (_a1,_a0,_d1,_d0)):
+                        # guard attributes (certainty,
+                        # reserve) can veto dominance but
+                        # never create it alone: gain
+                        # content differs in kind, so a
+                        # shared stated criterion must
+                        # separate the courses
+                        if (_dw and any(
+                                _k in _crit_def for _k in _dw)
+                                and all(
+                                _dw[_k]>=_dl[_k] for _k in _dw)
+                                and any(_dw[_k]>_dl[_k]
+                                        for _k in _dw)):
+                            _rule="dominance"; _default=_win
+                            break
+                if not _rule:
+                    _flip=[_r for _a in _alts
+                           for _r in _a["risks"]]
+                    _term=[_a for _a in _alts if _a["terminal"]]
+                    _rec=[_a for _a in _alts
+                          if _a["recoverable"]
+                          and not _a["terminal"]]
+                    if len(_term)==1 and len(_rec)==1:
+                        _rule="conditional"
+                        _default=_rec[0]
+                    elif _flip:
+                        _rule="conditional"
+                    else:
+                        _rule="gain-risk"
+                _both=(f"{_slot_txt(_a0)}; "
+                       f"{_slot_txt(_a1)}")
+                if _rule=="wall-elimination":
+                    _b=_broken[0]
+                    _text=(
+                        f"Choose {_default['name']}: "
+                        f"{_b['name']} breaks the cannot-"
+                        f"{_b['wall_break']} wall the task "
+                        f"states, and a failed wall is not "
+                        f"compensated by strengths elsewhere. "
+                        f"Stated plainly, {_both}.")
+                elif _rule=="dominance":
+                    _lose=[_a for _a in _alts
+                           if _a is not _default][0]
+                    _text=(
+                        f"Choose {_default['name']}: on every "
+                        f"attribute the task states for both "
+                        f"courses it is no worse than "
+                        f"{_lose['name']} and better on at "
+                        f"least one, so no weights need "
+                        f"inventing. Stated plainly, {_both}.")
+                elif _rule=="conditional" and _default:
+                    _term=[_a for _a in _alts
+                           if _a["terminal"]][0]
+                    _text=(
+                        f"Default to {_default['name']}, "
+                        f"conditionally: {_both}. The default "
+                        f"rests on minimax regret inside the "
+                        f"stated wall -- {_term['name']} spends "
+                        f"the reserve inside the cannot-borrow "
+                        f"wall, so its downside cannot be "
+                        f"recovered, while "
+                        f"{_default['name']} keeps a reserve. "
+                        f"The choice flips if the stated risks "
+                        f"resolve the other way: "
+                        +"; ".join(_flip[:3])+". No "
+                        f"probabilities or weights were stated, "
+                        f"so none were invented.")
+                elif _rule=="conditional":
+                    _text=(
+                        f"Neither course dominates and no "
+                        f"priority or weights are stated, so "
+                        f"the honest answer is conditional: "
+                        f"{_both}. The facts that would flip "
+                        f"the choice are exactly the stated "
+                        f"risks -- "+"; ".join(_flip[:3])
+                        +". If those risks are likely or "
+                        f"severe, favour the course that does "
+                        f"not carry them; if they are remote, "
+                        f"the stated gains decide. No default "
+                        f"is claimed without that information.")
+                else:
+                    _text=(
+                        f"Side by side, {_both}. No downside, "
+                        f"priority or weights are stated for "
+                        f"either course, so the exact missing "
+                        f"piece is what each course risks or "
+                        f"which gain matters more; naming that "
+                        f"is what would decide between them.")
+                add("values-tradeoff",_text,
+                    {"options":2/3,
+                     "gain_slots":min(1,sum(
+                         len(_a["gains"]) for _a in _alts)/3),
+                     "risk_slots":min(1,sum(
+                         len(_a["risks"]) for _a in _alts)/3),
+                     "rule_decisive":1 if _default else 0,
+                     "conditional":1 if _rule=="conditional"
+                     else 0},
+                    {"rule":_rule,
+                     "alternatives":[_a["name"]
+                                     for _a in _alts],
+                     "options":2,
+                     "gain_slots":sum(len(_a["gains"])
+                                      for _a in _alts),
+                     "risk_slots":sum(len(_a["risks"])
+                                      for _a in _alts),
+                     "flip_facts":_flip[:4],
+                     "default":(_default["name"]
+                                if _default else None),
+                     "asked_rule":"course_tradeoff"},
+                    "resolve the named flip facts or state "
+                    "a priority; if either course's stated "
+                    "gain or risk changes, the conditional "
+                    "verdict must be recomputed, not "
+                    "carried over")
 
     # 9. asked-quantity composition + mode comparison.
     # The unknown is composed from the typed quantities by
