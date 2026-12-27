@@ -3234,19 +3234,33 @@ class Mind:
         # never a returned scene. Without a seed, imagination
         # seeds rotate by recent use so anchoring every call
         # to imagine/dream/wonder does not rebuild one chain.
-        _seed=None
+        # Seed fidelity (round 20): the anchor is the seed's
+        # CONTENT words, never its first token -- live defect
+        # 2026-12-27 anchored imagine on "a"/"an" and the chain
+        # drifted to television/refills with zero seed scene.
+        # Constructive simulation must keep the seed's scene
+        # constraints present (Schacter & Addis 2007; Hassabis
+        # & Maguire scene construction): up to four content
+        # words head the pool, first is the gate anchor.
+        _seed=None; _seed_words=[]
         if seed:
+            from predict import STOP as _STOP
             _toks=re.findall(r"[a-z]+",str(seed).lower())
-            _seed=_toks[0] if _toks else None
-            if _seed in NON_ENGLISH_TOKENS:
-                _seed=None
+            for _w in _toks:
+                if (_w not in _STOP and len(_w)>2
+                        and _w not in NON_ENGLISH_TOKENS
+                        and _w not in _seed_words):
+                    _seed_words.append(_w)
+            _seed_words=_seed_words[:4]
+            _seed=_seed_words[0] if _seed_words else None
         def _rotate(_attempt=0,_failures=()):
             if _seed:
                 _avoid={w for f in _failures
                         for w in f.get("chain") or []}
                 _fresh=self._fresh_seed_material(
-                    avoid=_avoid|{_seed},allow=[_seed],limit=2)
-                return [_seed]+_fresh
+                    avoid=_avoid|set(_seed_words),
+                    allow=_seed_words,limit=1)
+                return _seed_words+_fresh
             _seeds=["imagine","dream","wonder","play","curiosity",
                     "question","learn","remember"]
             _used=[w for c in self.recent_chains[-8:] for w in c]
@@ -3263,10 +3277,15 @@ class Mind:
                               "sim_horizon_days",None)
         self.generator.sim_horizon_days=horizon_days
         try:
+            # Seeded imagine gets two gate attempts, not
+            # four: walk-only drift must abstain fast
+            # (live 18s empty ideas) instead of burning
+            # latency on repeated drifted walks.
             r=self._gated_surface_tick(
                 initial_seeds=_rotate(),
-                anchor=[_seed] if _seed else [],rotate=_rotate,
-                prefer_method="imagine")
+                anchor=_seed_words[:2],rotate=_rotate,
+                prefer_method="imagine",
+                tries=2 if _seed else 4)
         finally:
             self.generator.sim_horizon_days=_prev_horizon
         t=r["thought"] or {}
@@ -3281,7 +3300,19 @@ class Mind:
                 "activity":r["activity"],"gate":t.get("gate"),
                 "silent_reason":t.get("silent_reason"),
                 "consequence":t.get("consequence"),
-                "seed":_seed,
+                "seed":_seed,"seed_words":_seed_words,
+                "seed_drift":bool(_seed_words) and (
+                    len([w for w in _seed_words
+                         if w in chain
+                         or w in (t.get("text") or "").lower()])
+                    < max(1,len(_seed_words)//2)),
+                "simulation_present":bool(t.get("simulation")),
+                "seed_fidelity":(round(
+                    len([w for w in _seed_words
+                         if w in chain
+                         or w in (t.get("text") or "").lower()])
+                    /len(_seed_words),4)
+                    if _seed_words else None),
                 "simulation":t.get("simulation"),
                 "person_model":t.get("person_model"),
                 "feelings":self.feelings.express(

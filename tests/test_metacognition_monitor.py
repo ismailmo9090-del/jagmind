@@ -32,9 +32,19 @@ print("tea", tea)
 assert tea["control"] == "abstain", tea
 assert tea["constraint_coverage"] == 0.0
 assert tea["missed_terms"] == ["generator"]
-# familiarity stays readable and separate: known words feel
-# like knowing even while monitoring says abstain
-assert tea["feeling_of_knowing"] > 0.5, tea
+# Round 20 FOK honesty: familiarity stays readable and
+# separate, but feeling_of_knowing is discounted by
+# mechanism presence -- known words alone no longer
+# publish as knowing (live abstentions showed fok 1.0).
+assert tea["familiarity"] > 0.5, tea
+assert tea["feeling_of_knowing"] < tea["familiarity"], tea
+# Empty slate, no hypothesis, no coverage: FOK capped low
+# however familiar the words are.
+_empty = _metacognitive_monitor(**{**BASE, "status":
+    "low_confidence", "named": False, "hypothesis": False,
+    "relevant": [], "irrelevant": []})
+assert _empty["feeling_of_knowing"] <= 0.25, _empty
+assert _empty["mechanism_presence"] == 0.0, _empty
 
 # Same uncertainty shape but the constraint is addressed:
 # control must not abstain on uncertainty alone.

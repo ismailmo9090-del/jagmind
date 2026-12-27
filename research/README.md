@@ -206,6 +206,14 @@ folder with a PDF does not count as done.
   against no-supply walls.
   PDF: `JagMind-Loop99-19-Operator-Depth.pdf`.
 
+- [loop99-20-imagine-fidelity-fok.md](loop99-20-imagine-fidelity-fok.md)
+  — loop 99 round 20, core generation: imagine anchors on seed
+  content words (not "a"/"an"), seeded drift abstains fast,
+  seed_fidelity/drift published; FOK discounted by mechanism
+  presence, familiarity published separately, no-mechanism
+  FOK capped 0.35.
+  PDF: `JagMind-Loop99-20-Imagine-Fidelity-FOK.pdf`.
+
 ## Honesty rules for this research
 
 - Citations are real and were verified by opening/searching the source.

@@ -6246,9 +6246,23 @@ def operator_candidates(task, root, words, associations,
             total=max(group,key=lambda q:q["value"])
             caps=[q for q in group if q is not total
                   and 0<q["value"]<total["value"]]
-            cap_ctx=any(w in low for w in _CAP_WORDS)
-            if caps and cap_ctx:
-                cap=min(caps,key=lambda q:q["value"])
+            # Capacity must be stated AS capacity, locally:
+            # a per-recipient demand ("each house needs
+            # 100 litres") is not a container size. Live
+            # defect 2026-12-27 split a 6000 L tanker into
+            # 60 loads of the 100 L house demand. Require a
+            # capacity word near the quantity and no
+            # each/per demand marker around it; otherwise
+            # no batch operator (honest abstention).
+            def _is_capacity(q):
+                _win=low[max(0,q["at"]-48):q["at"]+48]
+                if re.search(r"\b(each|per|every)\b",_win):
+                    return False
+                return any(re.search(r"\b"+w+r"\b",_win)
+                           for w in _CAP_WORDS)
+            caps=[q for q in caps if _is_capacity(q)]
+            if caps:
+                cap=max(caps,key=lambda q:q["value"])
                 trips=_math.ceil(total["value"]/cap["value"])
                 last=total["value"]-cap["value"]*(trips-1)
                 noun=total["noun"] if total["noun"] not in (

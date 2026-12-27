@@ -60,3 +60,13 @@ print("rotation/storage/gazetteer OK")
 r=run("move 100 people per minute through a narrow gate")
 assert r["status"]=="done" and "100" in r["new_idea"], r["new_idea"]
 print("flow-rate OK")
+
+# Round 20: per-recipient demand is not container capacity.
+_t2=("A water tanker carries 6000 litres. 45 houses each "
+     "need 100 litres before noon and only two refills are "
+     "possible. How should deliveries be planned?")
+_ops2=operator_candidates(_t2,{"constraints":[]},[],[])
+assert not any(o["operator"]=="batch-by-capacity"
+               and o["derived"].get("capacity")==100
+               for o in _ops2), _ops2
+print("demand-not-capacity OK", [o["operator"] for o in _ops2])

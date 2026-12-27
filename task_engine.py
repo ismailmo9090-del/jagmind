@@ -7580,9 +7580,30 @@ def _metacognitive_monitor(*, status, named, hypothesis,
         + 0.15 * evidence_gap
         + 0.10 * (1.0 if sceptic else 0.0)
         + 0.05 * margin_gap)), 4)
-    fok = round(min(1.0, max(0.0,
+    # FOK honesty (round 20): word familiarity is not
+    # knowing the mechanism. Live abstentions published
+    # fok 0.94-1.0 with empty candidate slates (Koriat
+    # 1993 accessibility inflates FOK; Hart 1965 FOK must
+    # predict retrieval of an answer, not recognition of
+    # the question's words). Familiarity stays published
+    # separately; feeling_of_knowing is discounted by
+    # mechanism presence: a stated hypothesis and
+    # addressed constraints. No mechanism + no coverage
+    # caps FOK at a quarter of familiarity.
+    familiarity = min(1.0, max(0.0,
         0.5 * known_ratio
-        + 0.5 * (len(relevant) / slate if slate else 0.0))), 4)
+        + 0.5 * (len(relevant) / slate if slate else 0.0)))
+    mechanism_presence = min(1.0,
+        (0.6 if hypothesis else 0.0)
+        + (0.4 * coverage if terms else 0.2))
+    fok = familiarity * (0.25 + 0.75 * mechanism_presence)
+    if not hypothesis:
+        # No stated mechanism: FOK hard-capped however
+        # familiar the cue words feel (accessibility
+        # without correctness is anti-diagnostic,
+        # Koriat 1995).
+        fok = min(fok, 0.35)
+    fok = round(fok, 4)
     summary = calibration_summary or {}
     n = int(summary.get("n") or 0)
     bias = None
@@ -7621,6 +7642,8 @@ def _metacognitive_monitor(*, status, named, hypothesis,
     return {
         "uncertainty": uncertainty,
         "feeling_of_knowing": fok,
+        "familiarity": round(familiarity, 4),
+        "mechanism_presence": round(mechanism_presence, 4),
         "fok_gap": round(fok - (1.0 - uncertainty), 4),
         "constraint_coverage": round(coverage, 4),
         "constraint_terms": terms,
