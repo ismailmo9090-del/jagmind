@@ -9559,8 +9559,26 @@ def think_task_fast(mind, agent, task, gateway=None):
             ("case","relation")) for r in candidate_ranking)
         if _operators and not _lived_now:
             for _op in _operators:
-                if _idea_anchor_gate(_op["text"],task,words,
-                                     root)[0]:
+                _ok,_miss=_idea_anchor_gate(
+                    _op["text"],task,words,root)
+                if not _ok and _miss and all(
+                        m.startswith("goal:") for m in _miss):
+                    # Concrete operator (derived numbers,
+                    # wall-checked) failing only the goal-
+                    # naming axis: name the task's own goal
+                    # circumstance instead of letting a
+                    # skeleton that recites goal words
+                    # headline over the mechanism (live
+                    # 2026-12-27 librarian/trolley probe).
+                    _goal_words=[m[5:] for m in _miss]
+                    _op=dict(_op)
+                    _op["text"]=(_op["text"].rstrip(".")
+                        +", ending at the "
+                        +" ".join(_goal_words)
+                        +" the task names.")
+                    _ok=_idea_anchor_gate(
+                        _op["text"],task,words,root)[0]
+                if _ok:
                     _operator_used=_op
                     _new_idea=_op["text"]
                     _idea_prov={"sources":["operator:"

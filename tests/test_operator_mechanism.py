@@ -79,3 +79,13 @@ _ops3=operator_candidates(
 assert any(o["operator"]=="batch-by-capacity"
            and o["derived"]["trips"]==5 for o in _ops3), _ops3
 print("counted-noun batch OK")
+
+# Round 20c: operator failing only goal-naming still
+# headlines over skeleton reciting goal words.
+_r=run("A caretaker must move 210 stacked chairs from the "
+       "entrance hall to the assembly room. His trolley "
+       "holds 45 chairs, each round trip takes 7 minutes, "
+       "and there is only one trolley. How should he "
+       "sequence the trips?")
+assert _r["status"]=="done" and "5 loads" in _r["new_idea"], _r["new_idea"]
+print("operator-over-skeleton OK")
