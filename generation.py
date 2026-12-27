@@ -2269,7 +2269,7 @@ class Generator:
             and not self._is_name_word(w)]
         _contact = set(_seed_nodes)
         for _w in _seed_nodes:
-            for _nb in self._neighbours(_w, limit=24):
+            for _nb in self._neighbours(_w, limit=12):
                 _contact.add(_nb["name"])
         if anchor_words and not _seed_nodes:
             return None
@@ -2484,13 +2484,13 @@ class Generator:
         # cover the whole neighbourhood, the counterfactual
         # branch lives beside a neighbour, still absent
         # from every fragment episode
-        _branch_srcs = list(dict.fromkeys(_branch_srcs))[:24]
+        _branch_srcs = list(dict.fromkeys(_branch_srcs))[:16]
         _branch_srcs += [nb["name"] for src in list(_branch_srcs)
-                         for nb in self._neighbours(src, limit=8)
+                         for nb in self._neighbours(src, limit=4)
                          if " " not in nb["name"]]
-        _branch_srcs = list(dict.fromkeys(_branch_srcs))[:64]
+        _branch_srcs = list(dict.fromkeys(_branch_srcs))[:32]
         for src in list(dict.fromkeys(_branch_srcs)):
-            for nb in self._neighbours(src, limit=16):
+            for nb in self._neighbours(src, limit=8):
                 w = nb["name"]
                 if w in episode_words or w in frag_words \
                         or " " in w or w == need_word \
