@@ -6687,6 +6687,9 @@ def operator_candidates(task, root, words, associations,
         _who=_dem.group(1); _per=float(_dem.group(2))
         _unit=_dem.group(3).rstrip("s")
         _recip=None; _supply=None
+        def _plur(w):
+            if w.endswith("s"): return w
+            return w[:-1]+"ies" if w.endswith("y") else w+"s"
         def _sing(w):
             w=w.rstrip("s")
             return w[:-2]+"y" if w.endswith("ie") else w
@@ -6705,7 +6708,7 @@ def operator_candidates(task, root, words, associations,
                 _short=_need_total-_supply
                 add("demand-vs-supply",
                     f"Demand outruns supply: {_fmt(_recip)} "
-                    f"{_who if _who.endswith(chr(115)) else _who+chr(115)} at {_fmt(_per)} {_unit} each "
+                    f"{_plur(_who)} at {_fmt(_per)} {_unit} each "
                     f"need {_fmt(_need_total)} {_unit}, but "
                     f"only {_fmt(_supply)} {_unit} exist -- "
                     f"{_cover}% cover, {_fmt(_short)} "
@@ -6719,7 +6722,7 @@ def operator_candidates(task, root, words, associations,
                     f"landing whole on whoever comes last. "
                     f"If partial shares are useless, that is "
                     f"{int(_supply//_per)} full "
-                    f"{_who if _who.endswith('s') else _who+'s'} "
+                    f"{_plur(_who)} "
                     f"and the rest must shrink, wait, or be "
                     f"renegotiated -- not silently promised.",
                     {"demand":1,"supply":1,"recipients":1,
