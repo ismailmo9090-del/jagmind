@@ -7323,7 +7323,8 @@ def _confidence_ledger(calibration, status, hypothesis,
             2.0 * float(f["register_strength"]), 3)
     if (route != "tier0-operator" and f.get("evidence")
             and not any(k in f for k in
-                        ("cases", "memories", "book"))):
+                        ("cases", "memories", "book",
+                         "relevant", "irrelevant"))):
         # legacy calibration dicts carrying only an evidence
         # total: half weight, capped, never double-counted
         # beside the decomposed terms above
