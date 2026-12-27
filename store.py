@@ -1673,7 +1673,7 @@ class Store:
                                       else None),
                     "sleeps": int((_sleep or {}).get("count")
                                   or 0)}
-        if dose < 0.05:
+        if dose < 0.15:
             # No wake learning and no time since the last
             # sleep: nothing new to consolidate, and repeated
             # calls must not keep fading lived edges.
@@ -1790,14 +1790,18 @@ class Store:
             "UPDATE edges SET weight=8+(weight-8)*0.5 "
             "WHERE lived=1 AND weight>8")
         tick = self._belief_tick()
-        cur = self.db.execute(
-            "UPDATE edges SET faded=1, previous_weight=weight, "
-            "previous_evidence='faded in sleep: downscaled "
-            "below retrievability without corroborating "
-            "replay', weakened_tick=? "
-            "WHERE weight<0.08 AND lived=1 "
-            "AND COALESCE(faded,0)=0", (tick,))
-        faded_edges = cur.rowcount
+        if dose >= 0.34:
+            cur = self.db.execute(
+                "UPDATE edges SET faded=1, "
+                "previous_weight=weight, "
+                "previous_evidence='faded in sleep: "
+                "downscaled below retrievability without "
+                "corroborating replay', weakened_tick=? "
+                "WHERE weight<0.08 AND lived=1 "
+                "AND COALESCE(faded,0)=0", (tick,))
+            faded_edges = cur.rowcount
+        else:
+            faded_edges = 0
         self.db.commit()
 
         replayed = 0; gist_links = []; faded_eps = 0
