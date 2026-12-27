@@ -647,6 +647,20 @@ def _strip_wall_kind(text):
         r" \((?:resource|time|access|uncertainty|"
         r"difficulty|audience)\)", "", str(text or ""))
 
+def _definitional_gazetteer(text, task):
+    """Encyclopedia place-definition text ("X is a market
+    town with N residents in the district of..."): filler,
+    never a mechanism. A task actually asking what/where a
+    place is may still use it."""
+    import re as _re_def
+    return bool(_re_def.search(
+        r"\bis an? (?:[a-z]+ )?(?:town|city|village|"
+        r"municipality|district|commune)\b",
+        (text or "").lower()) and _re_def.search(
+        r"\b(?:residents|population|inhabitants)\b",
+        (text or "").lower()) and not _re_def.search(
+        r"\b(?:where|what) is\b", (task or "").lower()))
+
 def _candidate_clean(text, task):
     """A candidate an agent may pick: no splice, no wall
     contradiction. Goal faithfulness is the headline
@@ -659,14 +673,7 @@ def _candidate_clean(text, task):
     # because the definitional filter covered book_facts
     # but not cases. A task actually asking what/where a
     # place is may still use it.
-    import re as _re_def
-    if _re_def.search(
-            r"\bis an? (?:[a-z]+ )?(?:town|city|village|"
-            r"municipality|district|commune)\b",
-            (text or "").lower()) and _re_def.search(
-            r"\b(?:residents|population|inhabitants)\b",
-            (text or "").lower()) and not _re_def.search(
-            r"\b(?:where|what) is\b", (task or "").lower()):
+    if _definitional_gazetteer(text, task):
         return False
     return (not _garbled_candidate(text, task)
             and not _wall_contradiction(text, task))
@@ -10640,6 +10647,28 @@ def think_task_fast(mind, agent, task, gateway=None):
             if c==_new_idea or _candidate_clean(c,task)]
         candidates=[c for c,_ in _kept_final]
         candidate_ranking=[r for _,r in _kept_final]
+    # Headline gate, same defect: synthesis can headline a
+    # gazetteer definition the pool gate never saw (live
+    # false-done 0.713 after the pool fix, 2026-12-27).
+    # Demote to the first clean candidate; none clean means
+    # honest low_confidence, never a definition as done.
+    if _new_idea and _definitional_gazetteer(_new_idea,task):
+        _clean=[c for c in candidates
+                if c!=_new_idea
+                and _candidate_clean(c,task)]
+        if _clean:
+            _new_idea=_clean[0]
+            candidates=_clean
+            candidate_ranking=candidate_ranking[:len(_clean)]
+        else:
+            _new_idea=""; candidates=[]
+            candidate_ranking=[]
+            if status=="done":
+                status="low_confidence"
+                low_reason=("the only grounded material was "
+                            "a place definition, not a "
+                            "mechanism for this task")
+                _final_confidence=min(_final_confidence,0.35)
     slate_quality["abstained"]=status!="done"
     result={
         "agent":agent,"task":task,"status":status,
