@@ -318,3 +318,9 @@ folder with a PDF does not count as done.
   wall-elimination/dominance/conditional ladder, flip facts, minimax-
   regret default only inside a stated wall). PDF:
   `JagMind-Loop99-35-Unlabelled-Tradeoff.pdf`.
+- Loop99 round 36 (`loop99-36-roster-construction.md`): roster
+  construction with interacting walls (NRP hard/soft by stated
+  modal, counting-bound certificates with exact shortfall, CSP
+  backtracking + counting forward-checks, exhaustive-proof
+  binding-wall diagnosis, soft violations named, tier-0 route).
+  PDF: `JagMind-Loop99-36-Roster-Construction.pdf`.

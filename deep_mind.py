@@ -6820,6 +6820,694 @@ def decompose_task(task):
             "text":"","reason":reason,
             "curiosity":curiosity,"decomposition":decomp}
 
+# --- roster construction: staff x periods x shifts with
+# interacting walls (research/loop99-36). Nurse rostering
+# splits rules into hard constraints that must hold for a
+# feasible roster and soft preferences violable at a counted
+# cost (Burke et al. 2004); the same rule is hard or soft by
+# its stated modal, not its type. Construction is CSP
+# backtracking in chronological slot order with counting
+# forward-checks (remaining eligible people vs remaining
+# seats -- forward checking specialised to coverage), so a
+# completed search either constructs a roster or proves none
+# exists inside the stated walls; counting bounds (demand vs
+# each person's exact DP maximum workable periods) certify
+# many infeasible instances before search. A node-capped
+# search that runs out proves nothing and yields no
+# candidate -- never a relaxed wall, never search failure
+# dressed as infeasibility. Wording composes from this
+# task's parsed roles, the assignment actually found and the
+# walls actually stated.
+_ROSTER_PEOPLE={"guard","nurse","volunteer","attendant",
+    "operator","staff","worker","helper","member","organiser",
+    "organizer","teacher","driver","cook","assistant",
+    "trainee","doctor","seller","student","person","people",
+    "caretaker","warden","porter","clerk","librarian",
+    "technician","engineer","officer","keeper","host","guide",
+    "cleaner","baker","farmer","medic","carer","watchman",
+    "conductor","inspector","supervisor","coordinator"}
+_ROSTER_NUM=r"(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|eighteen|twenty|thirty)"
+def _rnum(s):
+    s=str(s).lower()
+    return int(s) if s.isdigit() else _NUMWORDS.get(s,0) or {
+        "thirteen":13,"fourteen":14,"fifteen":15,"sixteen":16,
+        "eighteen":18}.get(s,0)
+
+def _roster_candidate(task):
+    """{text,derived,check,features} or None. All core roles
+    (people, horizon, shifts, per-shift minimum, >=1 wall)
+    must bind by local syntax or no candidate."""
+    t=str(task or ""); low=t.lower().replace(","," ")
+    low=re.sub(r"\s+"," ",low)
+    aq=asked_quantity(t)
+    if aq and aq.get("kind") in ("choice","amount"):
+        return None
+    if aq and aq.get("kind")=="count_needed" and \
+            _sing_word(aq.get("noun","")) in _ROSTER_PEOPLE:
+        return None  # people-needed search is a later phase
+    if not re.search(r"\b(roster|rota|schedule|shift|shifts|"
+                     r"cover|coverage|staffing|staffed|duty|"
+                     r"each (?:day|evening|night|morning)|"
+                     r"every (?:day|evening|night|morning))\b",
+                     low):
+        return None
+    # people: NUM + role noun (first such count wins; a later
+    # count of the same noun is a wall, not a second pool)
+    people=None
+    for m in re.finditer(r"\b"+_ROSTER_NUM+r"\s+([a-z][a-z-]{2,})\b",
+                         low):
+        noun=_sing_word(m.group(2))
+        if noun in _ROSTER_PEOPLE and _rnum(m.group(1))>=2:
+            # "at least 2 nurses on each shift" is the
+            # per-shift minimum, not the pool
+            pre=low[max(0,m.start()-14):m.start()]
+            post=low[m.end():m.end()+26]
+            if re.search(r"(at least|exactly|minimum of)\s*$",
+                         pre) and re.search(
+                    r"^\s*(on|per|each|every|a)\b",post):
+                continue
+            people=(_rnum(m.group(1)),noun,m.group(2))
+            break
+    if not people:
+        return None
+    P,role,role_pl=people
+    # horizon: NUM periods, or NUM-period roster
+    horizon=None
+    for m in re.finditer(r"\b"+_ROSTER_NUM+
+            r"[- ](days?|evenings?|nights?|mornings?|"
+            r"afternoons?)\b",low):
+        pre=low[max(0,m.start()-20):m.start()]
+        post=low[m.end():m.end()+30]
+        if re.search(r"(for|over|next|in|within|across)\s+"
+                     r"(the\s+)?$",pre) or re.search(
+                r"^\s*(roster|rota|schedule|of|period)\b",post) \
+                or _sing_word(m.group(2)) in (
+                    "evening","night","morning","afternoon"):
+            horizon=(_rnum(m.group(1)),_sing_word(m.group(2)))
+            break
+    if not horizon:
+        # "7-day roster" handled above; weekday span
+        if re.search(r"\bmonday\b[^.]{0,24}\bsunday\b",low):
+            horizon=(7,"day")
+        else:
+            return None
+    D,period=horizon
+    # shifts per period + names
+    S=None; shift_names=[]
+    m=re.search(r"\b"+_ROSTER_NUM+r"\s+shifts?\s+"
+                r"(?:a|per|each|every)\s+"
+                r"(?:day|evening|night|morning)\b",low)
+    if m:
+        S=_rnum(m.group(1))
+    named=[]
+    for nm in ("morning","afternoon","evening","night","day"):
+        _nm=re.search(r"\b"+nm+r"\s+shift\b",low)
+        if _nm:
+            named.append((_nm.start(),nm))
+    named=[nm for _,nm in sorted(named)]
+    if S is None and named:
+        S=len(named); shift_names=named
+    elif named and len(named)==S:
+        shift_names=named
+    if S is None:
+        S=1
+    if not shift_names:
+        shift_names=[period] if S==1 else \
+            ["shift %d"%(i+1) for i in range(S)]
+    # per-shift minimum / exact
+    M=None; exact=False
+    _per=r"(?:shift|"+period+r")"
+    pats=[
+        (r"\bexactly\s+"+_ROSTER_NUM+r"(?:\s+[a-z][a-z-]{2,})?"
+         r"\s+(?:on\s+)?(?:each|every|per|a)\s+"+_per+r"\b",True),
+        (r"\bat least\s+"+_ROSTER_NUM+r"(?:\s+[a-z][a-z-]{2,})?"
+         r"\s+(?:on\s+)?(?:each|every|per|a)\s+"+_per+r"\b",False),
+        (r"\bminimum of\s+"+_ROSTER_NUM+r"(?:\s+[a-z][a-z-]{2,})?"
+         r"\s+(?:on\s+)?(?:each|every|per|a)\s+"+_per+r"\b",False),
+        (r"\b(?:each|every)\s+"+_per+r"\s+(?:needs|requires|"
+         r"has|must have)\s+(?:at least\s+)?"+_ROSTER_NUM+r"\b",
+         False),
+        (r"\b"+_ROSTER_NUM+r"\s+(?:per|each|every)\s+"+_per+r"\b",
+         False),
+        (r"\bexactly\s+"+_ROSTER_NUM+r"\s+(?:each|every)\s+"
+         +period+r"\b",True),
+    ]
+    for pat,ex in pats:
+        m=re.search(pat,low)
+        if m:
+            M=_rnum(m.group(1)); exact=ex; break
+    if not M:
+        return None
+    # walls
+    max_consec=None; rest_min=0; each_min=0
+    m=re.search(r"\b(?:no more than|at most|maximum of|max of)\s+"
+                +_ROSTER_NUM+r"\s+consecutive\b",low)
+    if m: max_consec=_rnum(m.group(1))
+    if max_consec is None:
+        m=re.search(r"\b(?:no|never|not|nobody|no one)\b"
+                    r"[^.]{0,32}?\bmore than\s+"+_ROSTER_NUM+
+                    r"\s+consecutive\b",low) or re.search(
+                    r"\bmaximum\s+"+_ROSTER_NUM+
+                    r"\s+consecutive\b",low)
+        if m: max_consec=_rnum(m.group(1))
+    m=re.search(r"\b"+_ROSTER_NUM+r"\s+(?:days?|"+period+
+                r"s?)\s+on\s*(?:and|,)?\s*"+_ROSTER_NUM+
+                r"\s+off\b",low)
+    if m:
+        max_consec=_rnum(m.group(1)); rest_min=max(
+            rest_min,_rnum(m.group(2)))
+    if re.search(r"\bno(?:body| one)?\s+(?:works?|serves?|is on)"
+                 r"[^.]{0,24}\bconsecutive\b",low) or \
+       re.search(r"\bno consecutive\s+(?:days?|"+period+r"s?)\b",
+                 low) or \
+       re.search(r"\bnever\s+(?:two|2)\s+(?:days?|"+period+
+                 r"s?)\s+in a row\b",low):
+        max_consec=1
+    m=re.search(r"\bat least\s+"+_ROSTER_NUM+r"\s+rest\s+"
+                r"(?:days?|"+period+r"s?)\b",low) or \
+        re.search(r"\b"+_ROSTER_NUM+r"\s+(?:days?|"+period+
+                  r"s?)\s+off\s+(?:in|each|per|during)\b",low)
+    if m: rest_min=max(rest_min,_rnum(m.group(1)))
+    m=re.search(r"\brest\s+(?:day\s+)?after every\s+"
+                +_ROSTER_NUM+r"\b",low)
+    if m and max_consec is None:
+        max_consec=_rnum(m.group(1))
+    if re.search(r"\b(?:each|everyone|everybody|all)\b[^.]{0,40}?"
+                 r"\bat least once\b",low) or \
+       re.search(r"\beach\s+(?:"+role+r"\s+)?(?:works|serves|"
+                 r"must work|gets)\s+at least once\b",low):
+        each_min=1
+    m=re.search(r"\b(?:each|everyone|every)\b[^.]{0,32}?"
+                r"\bat least\s+"+_ROSTER_NUM+r"\s+"
+                r"(?:shifts?|days?|"+period+r"s?)\b",low)
+    if m: each_min=max(each_min,_rnum(m.group(1)))
+    double_ok=bool(re.search(r"\bdouble shifts?\s+"
+                             r"(?:are\s+)?allowed\b",low))
+    succession=None
+    m=re.search(r"\bno\s+(morning|afternoon|evening|night)\s+"
+                r"shift\s+followed by\s+(?:a\s+)?"
+                r"(morning|afternoon|evening|night)\b",low)
+    if m and m.group(1) in shift_names and \
+            m.group(2) in shift_names:
+        succession=(m.group(1),m.group(2))
+    # skill pool + per-shift skill minimum
+    skill=None; K=0; J=0
+    m=re.search(r"\b(?:only\s+)?"+_ROSTER_NUM+r"\s+"
+                r"(?:of\s+(?:the|them|these|those)"
+                r"(?:\s+[a-z][a-z-]{2,})?\s+)?(?:are|is)\s+"
+                r"([a-z][a-z-]{2,}(?:\s[a-z][a-z-]{2,})?)\b",low)
+    if m and _sing_word(m.group(2).split()[-1]) not in (
+            "available","unavailable","away","off","on",
+            "needed","required") and \
+            _rnum(m.group(1))<P:
+        K=_rnum(m.group(1))
+        skill=m.group(2).strip()
+        skill=re.sub(r"\s+(?:and|who|with|on|for)$","",skill)
+    if skill:
+        sw=re.escape(skill.split()[-1])
+        m=re.search(r"\bat least\s+"+_ROSTER_NUM+
+                    r"(?:\s+of[^.]{0,36}?)?\s+"+sw+r"\b",low) or \
+            re.search(r"\b"+_ROSTER_NUM+r"\s+"+sw+r"\s+"
+                      r"(?:on\s+)?(?:each|every|per)\b",low)
+        if m:
+            J=_rnum(m.group(1))
+        elif re.search(r"\b"+sw+r"\b[^.]{0,32}\b(?:every|each|"
+                       r"nightly)\b",low) or re.search(
+                r"\b(?:every|each)\b[^.]{0,32}\b"+sw+r"\b",low) \
+                or re.search(r"\b"+sw+r"s?\s+nightly\b",low):
+            J=1
+        if not J:
+            skill=None; K=0  # pool with no coverage rule: not a wall
+    # names: capitalised list, else unavailable names label
+    names=[]
+    m=re.search(r"\b(?:named|called)\s+([A-Z][a-z]+(?:\s*,\s*"
+                r"[A-Z][a-z]+)+(?:\s+and\s+[A-Z][a-z]+)?)",t)
+    if not m:
+        m=re.search(r":\s*([A-Z][a-z]+(?:\s*,\s*[A-Z][a-z]+)+"
+                    r"(?:\s+and\s+[A-Z][a-z]+)?)",t)
+    if m:
+        cand=re.findall(r"[A-Z][a-z]+",m.group(1))
+        if len(cand)==P:
+            names=cand
+    unavail={}   # person index -> set of days (1-based)
+    anon_unavail={}  # day -> count
+    _wd={"monday":1,"tuesday":2,"wednesday":3,"thursday":4,
+         "friday":5,"saturday":6,"sunday":7}
+    def _days_in(frag):
+        days=set()
+        rm=re.search(r"\bdays?\s+(\d+)\s*(?:-|to)\s*(\d+)",frag)
+        if rm:
+            days.update(range(int(rm.group(1)),
+                              int(rm.group(2))+1))
+            frag=frag[:rm.start()]+frag[rm.end():]
+        for dm in re.finditer(r"\bdays?\s+((?:\d+\s*(?:and\s*)?)+)",
+                              frag):
+            days.update(int(x) for x in
+                        re.findall(r"\d+",dm.group(1)))
+        for wname,idx in _wd.items():
+            if re.search(r"\b"+wname+r"\b",frag) and idx<=D:
+                days.add(idx)
+        return {d for d in days if 1<=d<=D}
+    for m in re.finditer(
+            r"\b([A-Z][a-z]+)\s+(?:is\s+)?(?:unavailable|"
+            r"cannot work|can't work|is away|is off|away)\b"
+            r"((?:(?!\band\s+[A-Z][a-z]+\s+(?:is\s+)?"
+            r"(?:unavailable|away|off)\b)[^.;]){0,48})",t):
+        nm=m.group(1)
+        if nm.lower() in ("the","each","every","no","one"):
+            continue
+        days=_days_in(m.group(2).lower())
+        if not days:
+            continue
+        if names and nm not in names:
+            return None  # unbound person: misparse risk
+        if nm not in names:
+            names.append(nm)
+        unavail.setdefault(names.index(nm),set()).update(days)
+    for m in re.finditer(
+            r"\b"+_ROSTER_NUM+r"\s+(?:"+role+r"s?\s+)?"
+            r"(?:is\s+|are\s+)?unavailable\b([^.;]{0,48})",low):
+        days=_days_in(m.group(2))
+        cnt=_rnum(m.group(1))
+        for d in days:
+            if any(d in v for v in unavail.values()):
+                return None  # named+anonymous same day: ambiguous
+            anon_unavail[d]=anon_unavail.get(d,0)+cnt
+    soft_weekend=bool(re.search(
+        r"\b(?:prefer|ideally|if possible|would like)\b[^.]{0,40}"
+        r"\bweekends?\s+off\b",low)) and D>=6
+    soft_fair=bool(re.search(
+        r"\b(?:share|spread)\b[^.]{0,32}\b(?:evenly|fairly)\b",
+        low))
+    walls_bound=sum(1 for x in (max_consec,rest_min,each_min,
+                                skill,succession) if x) + \
+        (1 if unavail or anon_unavail else 0)
+    if not walls_bound:
+        return None
+    if P>30 or D>31 or S>4 or M>10 or D*S*M>248:
+        return None
+    labels=[]
+    for i in range(P):
+        if i<len(names):
+            labels.append(names[i])
+        else:
+            labels.append("%s %d"%(role,i+1))
+    named_note="" if len(names)==P else \
+        " (people labelled 1-%d where no name was stated)"%P
+    skilled=set(range(K)) if skill else set()
+    # anonymous unavailable: last labels that day (stated as
+    # labelling, not invented identity)
+    for d,cnt in anon_unavail.items():
+        for i in range(P-cnt,P):
+            unavail.setdefault(i,set()).add(d)
+    per_day_cap=S if double_ok else 1
+    seats_per_shift=M
+    demand=D*S*M
+    # each_min may force extra seats above a stated minimum
+    extra_seats=0
+    if each_min and P*each_min>demand and not exact:
+        extra_seats=P*each_min-demand
+    total_seats=demand+extra_seats
+    def max_workable(i,drop=None):
+        # exact DP: max periods person i can work
+        cap=D if drop=="rest" else D-rest_min
+        mc=D if (max_consec is None or drop=="consecutive") \
+            else max_consec
+        # dp[run]=max worked so far
+        dp={0:0}
+        for d in range(1,D+1):
+            nd={}
+            for run,worked in dp.items():
+                # rest
+                nd[0]=max(nd.get(0,-1),worked)
+                if d not in unavail.get(i,()) or \
+                        drop=="unavailable":
+                    if run<mc and worked<cap:
+                        nd[run+1]=max(nd.get(run+1,-1),worked+1)
+            dp=nd
+        return max(dp.values())*per_day_cap
+    supply=sum(max_workable(i) for i in range(P))
+    skill_supply=sum(max_workable(i) for i in skilled) \
+        if skill else 0
+    skill_demand=D*S*J if skill else 0
+    def cert(binding,dem,sup,detail,change):
+        short=dem-sup
+        text=("No: %d %s over %d %ss with %d shift%s per %s and "
+              "%s %d on each shift cannot cover it inside the "
+              "stated walls -- %s. Demand is %d person-shifts "
+              "against a supply of at most %d, %d short; the "
+              "binding wall is %s. The exact change that "
+              "closes it: %s. No roster is shown because any "
+              "roster here would have to relax a stated wall."
+              % (P,role_pl,D,period,S,"s" if S!=1 else "",
+                 period,"exactly" if exact else "at least",M,
+                 detail,dem,sup,short,binding,change))
+        return {"text":text,
+            "derived":{"people":P,"days":D,"shifts":S,
+                "min_per_shift":M,"demand_shifts":dem,
+                "supply_max":sup,"feasible":0,"shortfall":short,
+                "soft_violations":0,
+                "asked_rule":"roster_construction",
+                "binding_wall":binding},
+            "check":"recount demand against supply: %d needed, "
+                    "at most %d available under the %s wall"
+                    %(dem,sup,binding),
+            "features":{"has_quantity":1,"roster_roles":5,
+                        "feasible":0}}
+    # counting-bound certificates first
+    for d in range(1,D+1):
+        avail=sum(1 for i in range(P)
+                  if d not in unavail.get(i,()))*per_day_cap
+        if avail<S*M:
+            who=", ".join(labels[i] for i in range(P)
+                          if d in unavail.get(i,()))
+            return cert("unavailability on %s %d"%(period,d),
+                S*M,avail,
+                "on %s %d only %d %s are available (%s "
+                "unavailable) for %d seats"
+                %(period,d,avail,role_pl,who or "stated "
+                  "unavailability",S*M),
+                "%d more available %s on %s %d, or the "
+                "per-shift minimum down by %d"
+                %(S*M-avail,role,period,d,
+                  -(-(S*M-avail)//S)))
+    if skill and skill_supply<skill_demand:
+        return cert("%s coverage"%skill,skill_demand,
+            skill_supply,
+            "each of the %d shifts needs %d %s but the %d %s "
+            "%s can work at most %d shifts between them%s"
+            %(D*S,J,skill,K,skill,role_pl,skill_supply,
+              (" under the %d-consecutive cap"%max_consec)
+              if max_consec else ""),
+            "%d more %s shifts of supply, from another %s %s "
+            "or a looser consecutive/rest wall"
+            %(skill_demand-skill_supply,skill,skill,role))
+    if each_min and exact and P*each_min>demand:
+        return cert("each %s at least %d"%(
+                role,each_min),P*each_min,demand,
+            "exactly %d on each shift gives only %d seats but "
+            "each of the %d %s must work at least %d time%s"
+            %(M,demand,P,role_pl,each_min,
+              "s" if each_min!=1 else ""),
+            "%d more seats, by raising the exact per-shift "
+            "number or adding a %s"
+            %(P*each_min-demand,period))
+    if supply<total_seats:
+        binding=("the %d-consecutive cap"%max_consec
+                 if max_consec else
+                 "the %d rest %ss rule"%(rest_min,period)
+                 if rest_min else "stated unavailability")
+        if max_consec and rest_min:
+            binding=("the %d-consecutive cap with %d rest %ss"
+                     %(max_consec,rest_min,period))
+        one_more=max_workable(0) if P else 0
+        return cert(binding,total_seats,supply,
+            "the %d %s can work at most %d shifts between "
+            "them under %s"%(P,role_pl,supply,binding),
+            "one more %s adds at most %d shifts, or the "
+            "per-shift minimum down by 1 cuts demand by %d"
+            %(role,one_more,D*S))
+    # construction: chronological slots, skill seats first
+    slots=[]
+    extra_left=extra_seats
+    for d in range(1,D+1):
+        for s in range(S):
+            n=M
+            if extra_left and not exact:
+                add=min(extra_left,P-M)
+                n+=add; extra_left-=add
+            for k in range(n):
+                slots.append((d,s,k<J))
+    grid=[[[] for _ in range(S)] for _ in range(D)]
+    worked=[set() for _ in range(P)]
+    counts=[0]*P
+    nodes=[0]
+    def run_ending(i,d):
+        r=0; x=d-1
+        while x in worked[i]:
+            r+=1; x-=1
+        return r
+    def eligible(i,d,s,is_skill,drop=None):
+        if is_skill and i not in skilled:
+            return False
+        if d in unavail.get(i,()) and drop!="unavailable":
+            return False
+        if not double_ok and d in worked[i]:
+            return False
+        if max_consec and drop!="consecutive" and \
+                d not in worked[i] and \
+                run_ending(i,d)>=max_consec:
+            return False
+        if rest_min and drop!="rest" and \
+                len(worked[i])+(0 if d in worked[i] else 1) \
+                > D-rest_min:
+            return False
+        if succession and d>1 and drop!="succession":
+            prev=shift_names.index(succession[0])
+            if shift_names[s]==succession[1] and \
+                    i in grid[d-2][prev]:
+                return False
+        return True
+    def forward_ok(idx,drop=None):
+        # remaining seats today vs people still eligible today
+        if idx>=len(slots):
+            return True
+        d,s,_=slots[idx]
+        rem_today=[x for x in slots[idx:] if x[0]==d]
+        free_today=[i for i in range(P)
+                    if eligible(i,d,s,False,drop)
+                    and i not in [p for sh in grid[d-1]
+                                  for p in sh]]
+        if len(rem_today)>len(free_today)*per_day_cap:
+            return False
+        rem_skill=sum(1 for x in rem_today if x[2])
+        if rem_skill>sum(1 for i in free_today
+                         if i in skilled):
+            return False
+        if each_min and drop!="each_min":
+            for i in range(P):
+                deficit=each_min-counts[i]
+                if deficit<=0:
+                    continue
+                future=sum(1 for dd in range(d,D+1)
+                           if dd not in unavail.get(i,())
+                           and (dd>d or dd not in worked[i]))
+                if deficit>future:
+                    return False
+        return True
+    def solve(drop=None,cap=12000):
+        for sh_row in grid:
+            for sh in sh_row:
+                del sh[:]
+        for wset in worked:
+            wset.clear()
+        for i in range(P):
+            counts[i]=0
+        nodes[0]=0
+        import sys as _sys
+        if _sys.getrecursionlimit()<len(slots)+200:
+            _sys.setrecursionlimit(len(slots)+1000)
+        def rec(idx):
+            if idx==len(slots):
+                return not each_min or drop=="each_min" or \
+                    all(c>=each_min for c in counts)
+            nodes[0]+=1
+            if nodes[0]>cap:
+                return None
+            d,s,is_skill=slots[idx]
+            cands=[i for i in range(P)
+                   if i not in grid[d-1][s]
+                   and eligible(i,d,s,is_skill,drop)]
+            # preserve skilled for skill seats still to fill
+            if skill and not is_skill:
+                rem_skill=sum(1 for x in slots[idx:]
+                              if x[0]==d and x[2])
+                free_skill=sum(1 for i in skilled
+                               if i not in [p for sh in
+                                            grid[d-1]
+                                            for p in sh]
+                               and eligible(i,d,s,True,drop))
+                if rem_skill>=free_skill and rem_skill:
+                    cands=[i for i in cands if i not in skilled]
+            cands.sort(key=lambda i:(counts[i],
+                -(d-max(worked[i]) if worked[i] else d),
+                1 if (skill and not is_skill
+                      and i in skilled) else 0,i))
+            for i in cands:
+                grid[d-1][s].append(i)
+                was=d in worked[i]
+                worked[i].add(d); counts[i]+=1
+                if forward_ok(idx+1,drop):
+                    r=rec(idx+1)
+                    if r:
+                        return True
+                    if r is None:
+                        grid[d-1][s].pop(); counts[i]-=1
+                        if not was:
+                            worked[i].discard(d)
+                        return None
+                grid[d-1][s].pop(); counts[i]-=1
+                if not was:
+                    worked[i].discard(d)
+            return False
+        return rec(0)
+    result=solve()
+    if result is None:
+        return None  # search exhausted: proves nothing
+    if not result:
+        # exhaustive proof; diagnose binding wall by dropping
+        # one wall at a time (diagnostic only, never shown)
+        binding=[]
+        for drop,label in (("consecutive","consecutive cap"),
+                           ("rest","rest rule"),
+                           ("unavailable","unavailability"),
+                           ("each_min","each-at-least rule"),
+                           ("succession","succession rule")):
+            present={"consecutive":max_consec,"rest":rest_min,
+                     "unavailable":bool(unavail),
+                     "each_min":each_min,
+                     "succession":succession}[drop]
+            if present and solve(drop=drop):
+                binding.append(label)
+        bw=" and ".join(binding) if binding else \
+            "the stated walls together"
+        text=("No: this roster is infeasible inside the "
+              "stated walls. %d %s over %d %ss, %d shift%s per "
+              "%s, %s %d on each shift: demand %d "
+              "person-shifts against supply at most %d, so "
+              "counting alone does not settle it, but an "
+              "exhaustive search of every assignment finds "
+              "none that holds all the walls at once; "
+              "dropping %s would admit one, which names it "
+              "as binding (diagnostic only -- that relaxed "
+              "roster is not the answer)."
+              %(P,role_pl,D,period,S,"s" if S!=1 else "",
+                period,"exactly" if exact else "at least",M,
+                total_seats,supply,bw))
+        return {"text":text,
+            "derived":{"people":P,"days":D,"shifts":S,
+                "min_per_shift":M,"demand_shifts":total_seats,
+                "supply_max":supply,"feasible":0,"shortfall":0,
+                "soft_violations":0,
+                "asked_rule":"roster_construction",
+                "binding_wall":bw},
+            "check":"exhaustive assignment search under all "
+                    "stated walls; %s is the binding wall"%bw,
+            "features":{"has_quantity":1,"roster_roles":5,
+                        "feasible":0}}
+    # feasible: verify + compose from the assignment found
+    def max_run(i):
+        best=cur=0
+        for d in range(1,D+1):
+            cur=cur+1 if d in worked[i] else 0
+            best=max(best,cur)
+        return best
+    max_run_obs=max((max_run(i) for i in range(P)),default=0)
+    min_rest_obs=min((D-len(worked[i]) for i in range(P)),
+                     default=D)
+    load_lo,load_hi=min(counts),max(counts)
+    soft_viol=0; soft_note=""
+    if soft_weekend:
+        wk=[(labels[i],d) for d in range(max(1,D-1),D+1)
+            for s in range(S) for i in grid[d-1][s]]
+        soft_viol=len(wk)
+        soft_note=(" The weekend-off preference (counting "
+                   "%ss %d and %d as the weekend, as no start "
+                   "%s was stated) is violated %d time%s: %s."
+                   %(period,D-1,D,period,soft_viol,
+                     "s" if soft_viol!=1 else "",
+                     ", ".join("%s on %s %d"%(n,period,d)
+                               for n,d in wk) or "nowhere"))
+    if soft_fair:
+        soft_viol=max(0,load_hi-load_lo-1)
+        soft_note=(" Sharing evenly leaves loads from %d to "
+                   "%d shifts, a spread of %d."
+                   %(load_lo,load_hi,load_hi-load_lo))
+    if len(slots)<=42:
+        lines=[]
+        for d in range(1,D+1):
+            parts=[]
+            for s in range(S):
+                who=", ".join(labels[i] for i in grid[d-1][s])
+                parts.append(("%s: %s"%(shift_names[s],who))
+                             if S>1 else who)
+            lines.append("%s %d: %s"%(period,d,"; ".join(parts)))
+        roster_txt="; ".join(lines)
+    else:
+        roster_txt="; ".join(
+            "%s works %s"%(labels[i],", ".join(
+                "%s %d %s"%(period,d,shift_names[s])
+                for d in range(1,D+1) for s in range(S)
+                if i in grid[d-1][s]) or "no shifts")
+            for i in range(P))
+    verify=[]
+    if max_consec:
+        verify.append("the longest run anyone works is %d "
+                      "consecutive %ss against the cap of %d"
+                      %(max_run_obs,period,max_consec))
+    if rest_min:
+        verify.append("everyone keeps at least %d rest %ss "
+                      "(fewest observed %d)"
+                      %(rest_min,period,min_rest_obs))
+    if unavail:
+        verify.append("unavailable %s are absent on their "
+                      "stated %ss (%s)"%(role_pl,period,
+                      "; ".join("%s off %s %s"%(
+                          labels[i],period,
+                          ", ".join(str(d) for d in
+                                    sorted(days)))
+                          for i,days in sorted(
+                              unavail.items()))))
+    if skill:
+        obs=min(sum(1 for i in grid[d-1][s] if i in skilled)
+                for d in range(1,D+1) for s in range(S))
+        _skill1=skill if J!=1 else " ".join(
+            skill.split()[:-1]+[_sing_word(skill.split()[-1])])
+        verify.append("every shift carries at least %d %s "
+                      "(fewest observed %d, from the %d %s "
+                      "%s labelled first)"
+                      %(J,_skill1,obs,K,skill,role_pl))
+    if each_min:
+        verify.append("each %s works at least %d time%s "
+                      "(fewest observed %d)"
+                      %(role,each_min,
+                        "s" if each_min!=1 else "",load_lo))
+    if succession:
+        verify.append("no %s shift is followed by a %s shift "
+                      "for the same %s"
+                      %(succession[0],succession[1],role))
+    verify.append("loads run from %d to %d shifts across "
+                  "the %d %s"%(load_lo,load_hi,P,role_pl))
+    text=("Yes, enough %s to cover it: %d %s over %d %ss, "
+          "%d shift%s per %s, %s %d on each shift -- %d "
+          "person-shifts of demand against at most %d of "
+          "supply%s. Roster: %s. Checked against the stated "
+          "walls: %s.%s"
+          %(role_pl,P,role_pl,D,period,S,
+            "s" if S!=1 else "",period,
+            "exactly" if exact else "at least",M,total_seats,
+            supply,named_note,roster_txt,"; ".join(verify),
+            soft_note))
+    return {"text":text,
+        "derived":{"people":P,"days":D,"shifts":S,
+            "min_per_shift":M,"demand_shifts":total_seats,
+            "supply_max":supply,"feasible":1,"shortfall":0,
+            "max_run_observed":max_run_obs,
+            "min_rest_observed":min_rest_obs,
+            "soft_violations":soft_viol,
+            "asked_rule":"roster_construction",
+            "roster":[[[labels[i] for i in grid[d][s]]
+                        for s in range(S)]
+                       for d in range(D)]},
+        "check":"count heads on each shift against %d and "
+                "the longest run against %s; every stated "
+                "wall must hold on the roster shown"
+                %(M,("the %d-consecutive cap"%max_consec)
+                  if max_consec else "the stated walls"),
+        "features":{"has_quantity":1,"roster_roles":6,
+                    "feasible":1}}
+
+
 def operator_candidates(task, root, words, associations,
                         weights=None):
     """Mechanism candidates from task structure alone.
@@ -7366,6 +8054,8 @@ def operator_candidates(task, root, words, associations,
     #     to a quantity with a bound role (resource, demand,
     #     window, turn); a number with no role vetoes its
     #     candidate. All four roles must bind or no candidate.
+    _roster=_roster_candidate(t)
+    _roster_fires=False
     _cap_fires=False
     _durs=[]
     for _dm in re.finditer(
@@ -7466,7 +8156,8 @@ def operator_candidates(task, root, words, associations,
                              r"there are)\b",_cands_r[0]["ctx"])):
             _resource=_cands_r[0]
     if _turn is not None and _win is not None \
-            and _demand is not None and _resource is not None:
+            and _demand is not None and _resource is not None \
+            and not _roster:
         _R=int(_resource["value"]); _D=int(_demand["value"])
         _W=_win["min"]; _p=_turn["min"]
         _indiv=not re.search(
@@ -7569,6 +8260,19 @@ def operator_candidates(task, root, words, associations,
              "feasible":1 if _feasible else 0},
             _derived,_check)
         _cap_fires=True
+    # 3c. roster construction (loop99-36): exact
+    # assignment or infeasibility certificate
+    if _roster:
+        _rbad=[f for f in forbidden
+               if f in _roster["text"].lower()]
+        cands.append({"operator":"roster-construction",
+            "text":_roster["text"],
+            "features":_roster["features"],
+            "derived":_roster["derived"],
+            "check":_roster["check"],
+            "wall_check":{"walls":walls,"violates":_rbad,
+                          "pass":not _rbad}})
+        _roster_fires=True
     # 4. deadline sequencing: quantity + time window
     win=[q for q in qs if q["unit"] in ("hour","day","minute")]
     # role veto: a duration quantity is a window or a turn,
@@ -7583,7 +8287,7 @@ def operator_candidates(task, root, words, associations,
                    and _sing(q["noun"]) not in _PEOPLE_ROLES))]
     load=[dict(q,unit=q["unit"] or q["noun"].rstrip("s"))
           for q in load]
-    if win and load and not _rs_fires and not _mode_rates and not _cap_fires:
+    if win and load and not _rs_fires and not _mode_rates and not _cap_fires and not _roster_fires:
         w=win[0]; total=load[0]
         per=total["value"]/w["value"]
         # Sales vocabulary only when a selling context is
@@ -7785,7 +8489,7 @@ def operator_candidates(task, root, words, associations,
     # 11. checkpoint-feedback: long stated window + a total;
     #     fixed checkpoints with a pre-agreed correction,
     #     instead of discovering drift at the deadline.
-    if win and load and not _rs_fires and not _mode_rates and not _cap_fires and w["value"]>=4:
+    if win and load and not _rs_fires and not _mode_rates and not _cap_fires and not _roster_fires and w["value"]>=4:
         _chk=max(1,int(w["value"]//4))
         add("checkpoint-feedback",
             f"Divide the {_fmt(w['value'])} {w['unit']}s into "

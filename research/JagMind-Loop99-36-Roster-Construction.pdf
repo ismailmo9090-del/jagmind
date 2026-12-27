@@ -1,0 +1,227 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R] /Count 4 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 2843 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL
+(Loop99 round 36 ? roster construction with interacting walls) Tj T*
+T*
+T*
+(Date: 2026-12-28. Core-generation round \(owner priority:) Tj T*
+(grounded mechanism first, state rotation in research briefs) Tj T*
+(only\). Gap closed: a staff roster over days/shifts/evenings) Tj T*
+(with interacting walls \(max consecutive, rest days,) Tj T*
+(per-shift minimum, named unavailability, skill coverage,) Tj T*
+(each-at-least-once\) previously returned honest) Tj T*
+(low_confidence after seconds of association ? no) Tj T*
+(construction operator existed, and the abstention reason) Tj T*
+(named no exact missing piece. Now roster-construction) Tj T*
+(in deep_mind.py constructs an exact assignment or) Tj T*
+(certifies infeasibility with the exact shortfall, at) Tj T*
+(tier-0 latency.) Tj T*
+T*
+T*
+(Literature basis) Tj T*
+T*
+T*
+(Nurse rostering problem \(NRP\). Assigning staff to shifts) Tj T*
+(over a planning horizon under coverage, rest, skill and) Tj T*
+(preference rules; the canonical formulation is surveyed by) Tj T*
+(Burke, De Causmaecker, Vanden Berghe & Van Landeghem) Tj T*
+(\(2004\), "The state of the art of nurse rostering",) Tj T*
+(*Journal of Scheduling* 7\(6\):441?499. Rules split into) Tj T*
+(hard constraints ? "must be satisfied at all costs" for) Tj T*
+(a feasible schedule \(coverage per shift, one shift per day,) Tj T*
+(max consecutive working days, minimum rest, skill) Tj T*
+(eligibility\) ? and soft constraints ? desirable but) Tj T*
+(violable at a counted cost \(preferences, fairness, complete) Tj T*
+(weekends\), usually combined as a weighted sum over) Tj T*
+(violations. Which row a rule sits in is a modelling) Tj T*
+(decision stated by the problem, not a property of the rule) Tj T*
+(type: the same "weekends off" can be hard \(childcare\) or) Tj T*
+(soft \(preference\). JagMind therefore types a wall by its) Tj T*
+(stated modal \(prefer / ideally / if possible = soft;) Tj T*
+(otherwise hard\), never by rule type. Sources:) Tj T*
+(http://en.wikipedia.org/wiki/Nurse_scheduling_problem and) Tj T*
+(https://people.cs.nott.ac.uk/pszrq/files/NRP.pdf) Tj T*
+(\(verified 2026-12-28\). Realistic NRP versions are NP-hard,) Tj T*
+(so the design is exact-but-bounded: counting-bound) Tj T*
+(certificates first, complete search with a node cap second.) Tj T*
+T*
+(CSP backtracking + forward checking. A constraint) Tj T*
+(satisfaction problem is variables + domains + constraints;) Tj T*
+(backtracking assigns one variable at a time and undoes on) Tj T*
+(violation, and is complete: it can *prove* no solution) Tj T*
+(exists. Forward checking prunes neighbours' domains after) Tj T*
+(each assignment and fails immediately on an empty domain;) Tj T*
+(arc consistency \(Mackworth 1977, AC-3\) propagates further.) Tj T*
+(For roster slots the useful propagation is mostly counting) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 2903 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL
+(? remaining eligible people vs remaining seats, skill) Tj T*
+(seats vs skilled people still free ? which is forward) Tj T*
+(checking specialised to coverage constraints. Chronological) Tj T*
+(slot order \(day, shift, seat; skill seats first\) keeps) Tj T*
+(consecutive/rest state prefix-decided, so no MRV machinery) Tj T*
+(is needed at these sizes. Sources:) Tj T*
+(https://www.perslis.com/constraint-satisfaction-sat-smt and) Tj T*
+(https://cse.unl.edu/~lksoh/Classes/CSCE475_875_Fall11/sup01.htm) Tj T*
+(\(verified 2026-12-28\).) Tj T*
+T*
+(Min-conflicts and its incompleteness. Minton, Johnston,) Tj T*
+(Philips & Laird \(1992\) repair a complete assignment by) Tj T*
+(repeatedly minimising outstanding violations; fast on loose) Tj T*
+(large problems, but incomplete ? failure proves nothing.) Tj T*
+(That asymmetry is load-bearing for honesty here: a) Tj T*
+(node-capped backtracking search that runs out likewise) Tj T*
+(proves nothing, so it yields no candidate \(the honest) Tj T*
+(abstention path\), never an infeasibility claim. Only a) Tj T*
+(counting bound or a completed exhaustive search may certify) Tj T*
+(infeasibility.) Tj T*
+T*
+T*
+(Mechanism implemented) Tj T*
+T*
+T*
+(Role binding by local syntax only \(capacity-rotation) Tj T*
+(discipline\): people count + role noun, horizon in) Tj T*
+(days/evenings/nights/mornings, shifts per period \(counted) Tj T*
+(or named day/night/morning? in stated order\), per-shift) Tj T*
+(minimum or exact number, and at least one interacting wall) Tj T*
+(? max consecutive \(including "no guard works more than N) Tj T*
+(consecutive" and "nobody works consecutive evenings" = 1\),) Tj T*
+(rest days, each-at-least-N, named/anonymous unavailability) Tj T*
+(by day number or weekday, skill pool with per-shift skill) Tj T*
+(minimum \("only 2 are key-holders, at least 1 key-holder) Tj T*
+(each evening"\), night?morning succession ban, soft) Tj T*
+(weekend-off/fairness preferences. All core roles must bind) Tj T*
+(or there is no candidate; choice/cost asks and) Tj T*
+(how-many-people asks are left to their own operators.) Tj T*
+(Caps: people ? 30, periods ? 31, shifts ? 4, minimum ? 10,) Tj T*
+(slots ? 248, search node cap 12,000, deterministic \(no) Tj T*
+(random, no clock\), so tier-0 and full-pipeline runs agree.) Tj T*
+T*
+(Counting bounds before search, each an exact certificate:) Tj T*
+(per-period available people vs seats; total demand vs the) Tj T*
+(sum of each person's exact DP maximum workable periods) Tj T*
+(\(run-length state honouring unavailability, consecutive cap) Tj T*
+(and rest rule\); skill-seat demand vs skilled supply;) Tj T*
+(each-at-least seats vs an exact per-shift number. A failed) Tj T*
+(bound headlines demand, supply, shortfall, the binding) Tj T*
+(wall and the exact change that would close it ? presenting) Tj T*
+(the required change is honest; presenting a roster that) Tj T*
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 2776 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL
+(assumes it would be wall-relaxation.) Tj T*
+T*
+(Construction: chronological backtracking with counting) Tj T*
+(forward-checks \(seats left today vs people still eligible) Tj T*
+(today, skill seats vs skilled still free, each-at-least) Tj T*
+(deficits vs remaining eligible periods\), least-loaded) Tj T*
+(value ordering, skilled people preserved for skill seats.) Tj T*
+(Exhaustive failure with all bounds passing is certified by) Tj T*
+(the completed search plus a binding-wall diagnosis:) Tj T*
+(re-running with one wall dropped at a time \(diagnostic) Tj T*
+(only; the relaxed roster is never shown\).) Tj T*
+T*
+(Wording composes from this task's parsed roles, the) Tj T*
+(assignment actually found and the walls actually stated:) Tj T*
+(verdict with demand vs supply, the roster itself) Tj T*
+(\(day-by-day, or per-person lists above 42 slots\), one) Tj T*
+(verification clause per stated wall with its observed) Tj T*
+(extremum \(longest run vs cap, fewest rest days, unavailable) Tj T*
+(names absent on their days, skill minimum observed, load) Tj T*
+(range\), and soft violations counted and named \(weekend) Tj T*
+(counting assumption stated when no start day was given\).) Tj T*
+(Unnamed people are labelled, and the labelling is said) Tj T*
+(once; skilled people are the first K labels, also stated.) Tj T*
+(derived gains roster \(grid\), binding_wall,) Tj T*
+(max_run_observed, min_rest_observed,) Tj T*
+(soft_violations ? API fields only added.) Tj T*
+T*
+(Two gate repairs the round exposed, both general:) Tj T*
+(\(1\) "no guard works more than 3 consecutive days" is a rule) Tj T*
+(about the subject, not a ban on guards ? _negated_terms) Tj T*
+(no longer bans a roster role noun followed by a work verb,) Tj T*
+(which had blocked the very roster obeying the rule;) Tj T*
+(\(2\) "demand against at most 30 of supply" is arithmetic,) Tj T*
+(not a borrowed contrast pairing ? the headline-specificity) Tj T*
+(pair check no longer reads demand/supply-vs-bound as a) Tj T*
+(generic mechanism.) Tj T*
+T*
+T*
+(Verification) Tj T*
+T*
+T*
+(tests/test_roster_construction.py: feasible interacting) Tj T*
+(walls, evenings variant \(exact + no-consecutive +) Tj T*
+(each-at-least-once + skill pool\), infeasible by) Tj T*
+(count×consecutive \(20 vs 16, shortfall 4\), by rest \(14 vs) Tj T*
+(12, shortfall 2\), named unavailability feasible and) Tj T*
+(infeasible-that-day \(shortfall 1\), skill infeasible) Tj T*
+(\(shortfall 2\) and feasible, soft weekend violations named,) Tj T*
+(non-roster controls \(capacity shape, verb-shift, missing) Tj T*
+(minimum\) abstain, latency < 0.5 s and determinism on a) Tj T*
+(14-person/14-day shape, tier-0 acceptance. No LLM inside,) Tj T*
+(no new ML component, no template frames, existing files) Tj T*
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 11 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+11 0 obj
+<< /Length 73 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL
+(only \(25 root .py cap held\).) Tj T*
+T*
+ET
+endstream
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000134 00000 n 
+0000000204 00000 n 
+0000000330 00000 n 
+0000003225 00000 n 
+0000003351 00000 n 
+0000006306 00000 n 
+0000006432 00000 n 
+0000009260 00000 n 
+0000009388 00000 n 
+trailer
+<< /Size 12 /Root 1 0 R >>
+startxref
+9512
+%%EOF

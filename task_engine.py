@@ -277,6 +277,17 @@ def _negated_terms(task):
                 # wants filled, not a means it forbids --
                 # banning customers inverted the ask
                 break
+            if t == "no" and deep_mind._sing_word(nxt) in \
+                    deep_mind._ROSTER_PEOPLE and j + 1 < len(toks) \
+                    and toks[j + 1] in (
+                        "works", "work", "serves", "serve", "is",
+                        "are", "gets", "get", "must", "can",
+                        "should", "may"):
+                # "no guard works more than 3 consecutive
+                # days" is a rule about the subject, not a ban
+                # on guards -- banning the role noun blocked
+                # the roster that obeys the rule (loop99-36)
+                break
             stem = _neg_stem(nxt)
             if stem not in out:
                 out.append(stem)
@@ -7004,7 +7015,14 @@ def _headline_specificity(text, task, words, root, domain,
         # a gerund pole ("moving against the flow") is an
         # ordinary verb phrase, not a contrast pairing of
         # two borrowed nouns
-        if x.endswith("ing") or y in ("the","a","an","it"):
+        if x.endswith("ing") or y in ("the","a","an","it",
+                                      "at","most","least"):
+            continue
+        if x in ("demand","supply") and y in (
+                "demand","supply","at","most","least"):
+            # "14 person-shifts of demand against at most
+            # 30 of supply" is arithmetic, not a borrowed
+            # contrast pairing (loop99-36 roster)
             continue
         # Both poles foreign to this task, on a task with
         # no stated wall, is cross-task leakage however
