@@ -1,0 +1,293 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R 12 0 R] /Count 5 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 3008 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL
+(Loop99 round 37 ? epistemic world elimination + underdetermined-quantity fast path) Tj T*
+() Tj T*
+(Date: 2026-12-28. Core-generation round \(owner priority:) Tj T*
+(grounded mechanism first\). Gap closed: two shape families) Tj T*
+(where the task text alone decides the answer ? or decides) Tj T*
+(that no unique answer exists ? previously fell through to) Tj T*
+(the full associative pipeline and abstained after seconds) Tj T*
+(with a coverage/grounding reason naming no exact missing) Tj T*
+(piece. A stated seeing/hearing + sequential-denial task) Tj T*
+(needs counterfactual world elimination, not association;) Tj T*
+(a trivially underdetermined quantity task needs its) Tj T*
+(missing operands named, not vocabulary blame. Both are) Tj T*
+(now tier-0 mechanisms in deep_mind.py) Tj T*
+(\(world_elimination, underdetermined_quantity\), wired) Tj T*
+(in think_task_fast via _tier0_text_result, with) Tj T*
+(additive epistemic_worlds / underdetermination) Tj T*
+(fields. No LLM inside, no new ML component, no template) Tj T*
+(generation: wording is composed from the elimination) Tj T*
+(trace or the verified witness pair and the task's own) Tj T*
+(names, nouns and units.) Tj T*
+() Tj T*
+(Literature basis) Tj T*
+() Tj T*
+(Dynamic Epistemic Logic and Public Announcement Logic.) Tj T*
+(DEL studies model-transforming actions ? announcements,) Tj T*
+(observations, denials ? on Kripke models: a set of) Tj T*
+(possible worlds plus, per agent, an indistinguishability) Tj T*
+(relation between worlds the agent cannot tell apart. An) Tj T*
+(agent knows a proposition at a world iff it holds at) Tj T*
+(every world indistinguishable to her from it. Public) Tj T*
+(Announcement Logic \(Plaza 1989\) is the simplest fragment:) Tj T*
+(a truthful public announcement deletes every world where) Tj T*
+(the announced statement is false, and everyone sees the) Tj T*
+(deletion, which upgrades mutual knowledge toward common) Tj T*
+(knowledge. The Stanford Encyclopedia entry names the) Tj T*
+(Muddy Children puzzle and Cheryl's Birthday as PAL's) Tj T*
+(canonical examples and stresses the standing assumptions:) Tj T*
+(announcements truthful, completely trustworthy, accepted) Tj T*
+(by all. JagMind therefore caps confidence and names the) Tj T*
+(assumption when truthful/logical/public-hearing is) Tj T*
+(implicit rather than stated \(0.62\), and uses the existing) Tj T*
+(epistemic tier-0 level \(0.74\) only when stated.) Tj T*
+(Sources: https://plato.stanford.edu/entries/dynamic-epistemic/) Tj T*
+(and its appendix) Tj T*
+(https://seop.illc.uva.nl/entries/dynamic-epistemic/appendix-B-solutions.html) Tj T*
+(\(verified 2026-12-28\).) Tj T*
+() Tj T*
+(Silence as a public announcement. In the muddy-children) Tj T*
+(structure, worlds are all assignments of the binary) Tj T*
+(attribute to N agents; each agent's arrows flip only her) Tj T*
+(own digit. The opening announcement deletes the all-clean) Tj T*
+(world; its real content is the higher-order levels) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 3071 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL
+(\(everyone knows everyone heard it\). Each round of public) Tj T*
+(denial is itself an announcement: "nobody knew" deletes) Tj T*
+(every world in which some agent would have known. After k) Tj T*
+(silent simultaneous rounds, worlds with at most k marked) Tj T*
+(are gone; in round k+1 exactly the marked agents know.) Tj T*
+(Easley & Kleinberg, *Networks, Crowds, and Markets*,) Tj T*
+(ch. 17 gives the formal claim and induction proof.) Tj T*
+(Sources: https://www.cs.cornell.edu/~rafael/networks-html/chapter17.html) Tj T*
+(and https://reasoncore.dev/post/common-knowledge-from-the-muddy-children-puzzle-to-a-) Tj T*
+(quantum-agreement-theorem) Tj T*
+(\(verified 2026-12-28\). Hat variants add two parameters) Tj T*
+(that must be parsed, not assumed: a pool constraint) Tj T*
+(\(shown counts per value, rest hidden\) and visibility) Tj T*
+(topology \(all-see-all-but-own vs line/queue vs stated) Tj T*
+(pairs\). If visibility or speech order is unstated, the) Tj T*
+(honest move is to name that slot, not default silently.) Tj T*
+() Tj T*
+(Underdetermination and the two-witness proof. A system) Tj T*
+(is underdetermined when unknowns exceed independent) Tj T*
+(relations; free parameters are unknowns minus rank.) Tj T*
+(The operational test for naming missing operands:) Tj T*
+(construct two completions satisfying every stated) Tj T*
+(condition but giving different values for the asked) Tj T*
+(quantity. If both exist, the task is provably) Tj T*
+(underdetermined and the variables differing between the) Tj T*
+(witnesses are exactly the missing operands. The witnesses) Tj T*
+(make the abstention checkable and the curiosity question) Tj T*
+(exact: not "more information needed" but which operands,) Tj T*
+(with minimal sufficient additions computed from the) Tj T*
+(schema graph \(which variable sets make degrees of) Tj T*
+(freedom zero\). Sources:) Tj T*
+(https://en.wikipedia.org/wiki/Underdetermined_system) Tj T*
+() Tj T*
+(Missing-information detection is not automatic.) Tj T*
+(Rehder \(1999\), "Detecting Unsolvable Algebra Word) Tj T*
+(Problems", *Journal of Educational Psychology*) Tj T*
+(91\(4\):669?683: a hint that problems might be unsolvable) Tj T*
+(sharply improves detection, implying the means exist but) Tj T*
+(deployment requires conscious effort; moderate-ability) Tj T*
+(solvers succeed mainly with familiar cover stories; and) Tj T*
+(the hint also causes some solvable problems to be) Tj T*
+(abandoned prematurely \(false abstention\). Design) Tj T*
+(consequences: JagMind needs the explicit sufficiency) Tj T*
+(gate, and the gate needs paired solvable controls plus a) Tj T*
+(derivability check \(schema solver first; derivable means) Tj T*
+(return None and let the operator path answer\) and an) Tj T*
+(operator-cover cross-check, so the gate never abstains) Tj T*
+(over a solvable task. Source:) Tj T*
+(https://bpb-us-e1.wpmucdn.com/wp.nyu.edu/dist/4/20443/files/2021/01/Rehder-99-JEdPsych.pdf) Tj T*
+(\(verified 2026-12-28\).) Tj T*
+() Tj T*
+(Abstention calibration. Chow \(1970\), "On optimum) Tj T*
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 3064 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL
+(recognition error and reject tradeoff": with a calibrated) Tj T*
+(posterior, answer only when P\(correct\) exceeds) Tj T*
+(1 ? c_reject/c_error; a wrong confident headline costs) Tj T*
+(more than an abstention, but an abstention naming the) Tj T*
+(exact missing operand is worth far more than a generic) Tj T*
+(one. Geifman & El-Yaniv \(2017\), selective classification:) Tj T*
+(report risk on the answered subset against coverage.) Tj T*
+(Confidence here grades the parse, not the logic: world) Tj T*
+(elimination and two-witness underdetermination are exact) Tj T*
+(conditional on the parsed structure and stated) Tj T*
+(assumptions, so confidence is computed from parse) Tj T*
+(completeness, capped at the existing epistemic tier-0) Tj T*
+(level, never floored; abstentions keep 0.35 with exactness) Tj T*
+(carried by reason/curiosity. Sources:) Tj T*
+(https://arxiv.org/abs/1705.08500 \(Geifman & El-Yaniv\) and) Tj T*
+(Chow 1970 as summarised therein \(verified 2026-12-28\).) Tj T*
+() Tj T*
+(Mechanism A ? world elimination) Tj T*
+() Tj T*
+(Parse slots, every one from stated text: agents \(counted) Tj T*
+(role group or named list, N in 2..7, cap named honestly) Tj T*
+(above that\), binary attribute pair stated as alternatives) Tj T*
+(\(or pool counts, or one value with negation\), visibility) Tj T*
+(topology \(all-see-all-but-own, line, stated pairs;) Tj T*
+(unstated abstains naming it when the rest of the shape is) Tj T*
+(present\), public constraint \(at least/at most/exactly k) Tj T*
+(of a value, or pool caps\), speech events in order) Tj T*
+(\(simultaneous rounds of nobody-knows, value-group knows,) Tj T*
+(sequential ordinal/named denials and knows-is-value\), and) Tj T*
+(the asked quantity \(count of a value, who has it, one) Tj T*
+(agent's value\). Elimination core: enumerate assignments) Tj T*
+(satisfying pool caps, filter by the announcement, then) Tj T*
+(per speech event delete worlds where the speaker's) Tj T*
+(knowledge state \(own value across indistinguishable) Tj T*
+(surviving worlds\) contradicts what she said. Simultaneous) Tj T*
+(rounds evaluate every speaker against the same pre-round) Tj T*
+(world set; sequential turns update after each speaker.) Tj T*
+(Outcomes: determined \(done, headline answer first then) Tj T*
+(the elimination chain with actual world counts and derived) Tj T*
+(bounds\), underdetermined \(low_confidence naming surviving) Tj T*
+(alternatives, what all survivors agree on, and a computed) Tj T*
+(next-round settling check\), inconsistent \(zero worlds;) Tj T*
+(names the emptying event and the indicted assumption\),) Tj T*
+(unparseable slot \(names visibility/order\). One loop covers) Tj T*
+(muddy-children, hat-pool and line topologies ? only the) Tj T*
+(indistinguishability predicate and initial filter change,) Tj T*
+(which is the anti-template proof.) Tj T*
+() Tj T*
+(Mechanism B ? underdetermined quantity) Tj T*
+() Tj T*
+(Relation schemas as dependency graphs, not wordings:) Tj T*
+(part-whole split, remainder, sum of parts, rate×time,) Tj T*
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 11 0 R >>
+endobj
+11 0 obj
+<< /Length 2959 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL
+(unit price, average, percent of base, rectangle, ratio,) Tj T*
+(difference anchor. Recognition discipline: an asked) Tj T*
+(quantity, exactly one schema bound by its relation) Tj T*
+(markers, a pure quantity question \(design/walls tasks) Tj T*
+(excluded\), and the asked quantity not derivable \(schema) Tj T*
+(solver first, operator-cover cross-check when several) Tj T*
+(numerals are stated\). Witnesses assign concrete values to) Tj T*
+(free variables respecting stated comparatives, positivity) Tj T*
+(and stated numerals, and are verified against the schema) Tj T*
+(relation in code before emitting. Missing operands are) Tj T*
+(the free variables on the asked quantity's dependency) Tj T*
+(path, named by role plus the task's noun/unit; minimal) Tj T*
+(sufficient additions are the smallest settling sets,) Tj T*
+(phrased as alternatives. Two asked_quantity parse) Tj T*
+(defects fixed as prerequisites: copulas after "how many") Tj T*
+(are syntax, not the counted noun \("how many are marked") Tj T*
+(? noun "marked"\); "how long" is a length when its subject) Tj T*
+(is a physical part/object \("how long is the shorter) Tj T*
+(part" ? length/part\) and a duration only for process or) Tj T*
+(time subjects. Placement: world elimination after belief) Tj T*
+(files and before proposition access \(more specific) Tj T*
+(structure\); underdetermined quantity after the tier-0) Tj T*
+(operator incumbent fails and before the full pipeline, so) Tj T*
+(both abstentions cost milliseconds.) Tj T*
+() Tj T*
+(Verification) Tj T*
+() Tj T*
+(New tests tests/test_world_elimination.py and) Tj T*
+(tests/test_underdetermined.py cover simultaneous-round) Tj T*
+(determination \(trace counts asserted\), inconsistency,) Tj T*
+(epistemic underdetermination, unstated visibility, pool) Tj T*
+(constraint with sequential turns \(surviving set checked) Tj T*
+(against hand enumeration; headline claims only the) Tj T*
+(agreement\), line topology, implicit-assumption cap,) Tj T*
+(split/remainder/ratio/average/percent/rate-time/) Tj T*
+(rectangle/unit-price/sum/difference-anchor schemas,) Tj T*
+(solvable and design controls returning None,) Tj T*
+(anti-template differing numbers, witness relation checks,) Tj T*
+(and a latency bound. Full test_mind and bench200) Tj T*
+(results are reported in the round log.) Tj T*
+() Tj T*
+(Honest limits) Tj T*
+() Tj T*
+(Parse brittleness on free-form phrasing remains: unbound) Tj T*
+(shapes return None and deliberation proceeds unchanged,) Tj T*
+(which is safe but leaves those tasks slow. The mechanism) Tj T*
+(covers binary attributes only; multi-valued attributes) Tj T*
+(and private \(non-public\) announcements are not modelled.) Tj T*
+(Underdetermined schemas are the ten above; a quantity) Tj T*
+(question outside them still abstains generically) Tj T*
+(downstream. This round does not by itself move the strict) Tj T*
+(grade more than a point or two \(theory-of-mind/reasoning) Tj T*
+ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 13 0 R >>
+endobj
+13 0 obj
+<< /Length 212 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL
+(depth, metacognitive abstention quality, latency on) Tj T*
+(decidable tasks\); grounded mechanism generation and) Tj T*
+(imagination fidelity remain the core gaps.) Tj T*
+() Tj T*
+ET
+endstream
+endobj
+xref
+0 14
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000141 00000 n 
+0000000211 00000 n 
+0000000337 00000 n 
+0000003397 00000 n 
+0000003523 00000 n 
+0000006646 00000 n 
+0000006772 00000 n 
+0000009888 00000 n 
+0000010016 00000 n 
+0000013028 00000 n 
+0000013156 00000 n 
+trailer
+<< /Size 14 /Root 1 0 R >>
+startxref
+13420
+%%EOF

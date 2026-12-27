@@ -324,3 +324,12 @@ folder with a PDF does not count as done.
   backtracking + counting forward-checks, exhaustive-proof
   binding-wall diagnosis, soft violations named, tier-0 route).
   PDF: `JagMind-Loop99-36-Roster-Construction.pdf`.
+- Loop99 round 37 (`loop99-37-epistemic-underdetermination.md`):
+  counterfactual world elimination (DEL/PAL announcement +
+  denial as world deletion, pool/line topologies, determined/
+  underdetermined/inconsistent/slot outcomes) and
+  underdetermined-quantity fast path (ten relation schemas,
+  two verified witnesses, exact missing operands, derivability
+  + operator-cover guards), plus asked_quantity copula and
+  how-long length/duration parse fixes.
+  PDF: `JagMind-Loop99-37-Epistemic-Underdetermination.pdf`.
