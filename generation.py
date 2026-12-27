@@ -1357,6 +1357,15 @@ class Generator:
         other emitted thought decays the carryover."""
         method = (thought or {}).get("method")
         chain = (thought or {}).get("chain") or []
+        # Madore specificity cycle (round 39): an imagine
+        # emission that actually bound lived fragments is
+        # detailed episodic construction, so it primes the
+        # next simulation like recall/scene; a schematic
+        # imagine with no fragments does not.
+        _sim_frags = ((thought or {}).get("simulation")
+                      or {}).get("fragments") or []
+        if method == "imagine" and _sim_frags and chain:
+            method = "scene"
         if method in ("recall", "scene") and chain:
             gain = 0.5 * min(1.0, len(chain) / 5.0)
             self.specificity = min(
@@ -2233,7 +2242,8 @@ class Generator:
                 "episode": eps[0] if eps else None}
 
     def _imagine_cand(self, broadcast, need, seeds,
-                      exclude=(), anchor=None, anchor_words=()):
+                      exclude=(), anchor=None, anchor_words=(),
+                      seed_ledger=None):
         """Episodic simulation: a future scene recombined
         from fragments of distinct lived episodes, steered
         by the pressing need, with one counterfactual branch
@@ -2243,9 +2253,93 @@ class Generator:
         fragment's episode provenance. An explicit seed
         anchors the scene: it heads the chain and fragment
         choice prefers episodes that lived beside it."""
-        eps = [e for e in self._statement_episodes(
-                   self._episodes(broadcast))
-               if str(e.get("text", ""))[:60] not in exclude]
+        # Cue-driven fragment retrieval (round 39, Schacter
+        # & Addis constructive simulation; Tulving cue
+        # diagnosticity): a seeded imagine retrieves by the
+        # seed ledger's own words over ALL episodes via
+        # store.recall, not only the 30 most recent. The
+        # recent pool stays as fallback material. Recall
+        # calls are capped: one ledger cue plus at most
+        # three per-uncovered-role cues.
+        _ledger = seed_ledger or {}
+        _retrieval = "recent"
+        _cue_eps = []
+        if _ledger:
+            _denom = list(_ledger.get("seed_words") or [])
+            _anchors_l = list(
+                _ledger.get("seed_words_used") or anchor_words)
+            try:
+                _cue_eps = self.store.recall(
+                    " ".join(_denom), limit=8,
+                    context_words=_anchors_l) or []
+            except Exception:
+                _cue_eps = []
+            _stmt = self._statement_episodes(_cue_eps)
+            if len(_stmt) < 3:
+                _role_words = [w for w in (
+                    [_ledger.get("place"),
+                     _ledger.get("entity")]
+                    + list(_ledger.get("objects") or []))
+                    if w]
+                _covered = set()
+                for _e in _stmt:
+                    _covered |= set(_e.get("words") or [])
+                _extra = 0
+                for _rw in _role_words:
+                    if _extra >= 3:
+                        break
+                    if _rw in _covered:
+                        continue
+                    try:
+                        _more = self.store.recall(
+                            _rw, limit=4,
+                            context_words=_anchors_l) or []
+                    except Exception:
+                        _more = []
+                    if _more:
+                        _cue_eps += _more
+                        _extra += 1
+            if _cue_eps:
+                _retrieval = "cue"
+        _wall_clauses = list(_ledger.get("wall_clauses") or [])
+        _wall_heads = {c.get("head") for c in _wall_clauses
+                       if c.get("head")}
+        _wall_span_words = set()
+        for _c in _wall_clauses:
+            if _c.get("kind") in ("without", "no", "never"):
+                _wall_span_words |= set(
+                    _c.get("span_words") or [])
+        def _wall_blocked(e):
+            _ws = set(e.get("words") or [])
+            if _ws & _wall_span_words:
+                return True
+            for _c in _wall_clauses:
+                _head = _c.get("head")
+                _cond = set(_c.get("condition_words") or [])
+                # a conditional wall is violated by material
+                # using the restricted head without any of
+                # its stated condition present
+                if (_c.get("condition") and _head in _ws
+                        and not (_ws & _cond)):
+                    return True
+            return False
+        _pool = list(_cue_eps) + self._episodes(broadcast)
+        _seen_ids, _dedup = set(), []
+        for _e in _pool:
+            _k = _e.get("id")
+            if _k is None:
+                _k = str(_e.get("text") or "")[:80]
+            if _k in _seen_ids:
+                continue
+            _seen_ids.add(_k)
+            _dedup.append(_e)
+        eps = [e for e in self._statement_episodes(_dedup)
+               if str(e.get("text", ""))[:60] not in exclude
+               and str(e.get("source") or "")
+               not in ("agent-task", "agent-ask")
+               and not _wall_blocked(e)]
+        if _ledger and not eps:
+            _retrieval = "none" if not _cue_eps else _retrieval
         anchor = anchor if (anchor and self.store.node(anchor)
                             and not self._is_name_word(anchor)) \
             else None
@@ -2271,28 +2365,24 @@ class Generator:
         for _w in _seed_nodes:
             for _nb in self._neighbours(_w, limit=12):
                 _contact.add(_nb["name"])
+        # Stated-in-seed anchors (round 39, source
+        # monitoring): seed elements the graph does not
+        # hold are stageable as stated material, never
+        # claimed as lived memory. A novel seed is the
+        # most human imagining case; silence was the
+        # defect, an honest staged schematic is the floor.
+        _stated = [w for w in dict.fromkeys(anchor_words)
+                   if w not in _seed_nodes]
+        if _ledger:
+            _contact |= set(anchor_words)
         if anchor_words and not _seed_nodes:
-            return None
-        if _seed_nodes and eps and not any(
-                set(e.get("words") or []) & _contact
-                for e in eps):
-            _chain = list(_seed_nodes[:3])
-            for _w in _seed_nodes:
-                for _nb in self._neighbours(_w, limit=24):
-                    _n = _nb["name"]
-                    if (_n not in _chain and " " not in _n
-                            and _n not in _NON_ENGLISH_STRONG
-                            and not self._is_name_word(_n)
-                            and self.store.node(_n)):
-                        _chain.append(_n)
-                    if len(_chain) >= 5:
-                        break
-                if len(_chain) >= 5:
-                    break
-            if len(_chain) < 2:
+            if not _ledger:
+                return None
+            _chain = list(dict.fromkeys(anchor_words))[:7]
+            if len(_chain) < 1:
                 return None
             return {"kind": "imagine", "method": "imagine",
-                    "chain": _chain[:5], "need": need,
+                    "chain": _chain, "need": need,
                     "episode": None,
                     "simulation": {
                         "label": "simulated", "lived": False,
@@ -2301,12 +2391,14 @@ class Generator:
                         "counterfactual": None,
                         "anchor": anchor,
                         "anchor_contact": False,
-                        "seed_words": _seed_nodes,
+                        "retrieval": _retrieval,
+                        "stated_seed": _stated,
+                        "seed_words": list(anchor_words),
                         "detail": {
                             "internal": [],
-                            "external": list(_chain[:5]),
+                            "external": list(_chain),
                             "internal_count": 0,
-                            "external_count": len(_chain[:5]),
+                            "external_count": len(_chain),
                             "ratio": 0.0,
                             "budget_per_fragment": 0,
                             "specificity_carryover": round(
@@ -2315,7 +2407,67 @@ class Generator:
                                 self.sim_horizon_days,
                             "temporal_distance": None},
                         "scene_slots": {
-                            "who": [], "what": list(_chain[:5]),
+                            "who": ([_ledger.get("entity")]
+                                    if _ledger.get("entity")
+                                    else []),
+                            "what": list(
+                                _ledger.get("objects") or []),
+                            "where": ([_ledger.get("place")]
+                                      if _ledger.get("place")
+                                      else []),
+                            "when_episode_ids": [],
+                            "feeling": []},
+                        "value": {
+                            "valence": 0.0, "likelihood": 0.0,
+                            "uncertainty": 1.0,
+                            "steering_value": 0.0}}}
+        if _seed_nodes and eps and not any(
+                set(e.get("words") or []) & _contact
+                for e in eps):
+            _chain = list(dict.fromkeys(
+                list(anchor_words) + _seed_nodes))[:6] \
+                if _ledger else list(_seed_nodes[:3])
+            for _w in _seed_nodes:
+                for _nb in self._neighbours(_w, limit=24):
+                    _n = _nb["name"]
+                    if (_n not in _chain and " " not in _n
+                            and _n not in _NON_ENGLISH_STRONG
+                            and not self._is_name_word(_n)
+                            and self.store.node(_n)):
+                        _chain.append(_n)
+                    if len(_chain) >= 7:
+                        break
+                if len(_chain) >= 7:
+                    break
+            if len(_chain) < 2:
+                return None
+            return {"kind": "imagine", "method": "imagine",
+                    "chain": _chain[:7], "need": need,
+                    "episode": None,
+                    "simulation": {
+                        "label": "simulated", "lived": False,
+                        "fragments": [], "need": need,
+                        "need_word": need_word,
+                        "counterfactual": None,
+                        "anchor": anchor,
+                        "anchor_contact": False,
+                        "retrieval": _retrieval,
+                        "stated_seed": _stated,
+                        "seed_words": _seed_nodes,
+                        "detail": {
+                            "internal": [],
+                            "external": list(_chain[:7]),
+                            "internal_count": 0,
+                            "external_count": len(_chain[:7]),
+                            "ratio": 0.0,
+                            "budget_per_fragment": 0,
+                            "specificity_carryover": round(
+                                self.specificity, 4),
+                            "horizon_days":
+                                self.sim_horizon_days,
+                            "temporal_distance": None},
+                        "scene_slots": {
+                            "who": [], "what": list(_chain[:7]),
                             "where": [],
                             "when_episode_ids": [],
                             "feeling": []},
@@ -2379,7 +2531,24 @@ class Generator:
                 + len(set(e.get("words") or []) & _need_set)
                 - 1.6 * self._fatigue(
                     "ep:" + str(e.get("text", ""))[:60])))[:12]
-        prefer = set(need_words) | ({anchor} if anchor else set())
+        # Every seed anchor steers fragment choice (round
+        # 39): previously only the first anchor earned
+        # preference, so later seed roles were dropped by
+        # construction (event indexing: Zwaan & Radvansky
+        # dimensions tracked separately).
+        _role_map = {}
+        if _ledger:
+            if _ledger.get("place"):
+                _role_map["place"] = _ledger["place"]
+            if _ledger.get("entity"):
+                _role_map["entity"] = _ledger["entity"]
+            for _ow in _ledger.get("objects") or []:
+                _role_map["object:" + _ow] = _ow
+            if isinstance(_ledger.get("time"), str):
+                _role_map["time"] = _ledger["time"]
+        prefer = (set(need_words) | set(anchor_words)
+                  | set(_role_map.values())
+                  | ({anchor} if anchor else set()))
         def _frag_score(e, other_words=()):
             words = set(e.get("words") or [])
             # distance-to-anchor cost: a fragment touching
@@ -2438,8 +2607,116 @@ class Generator:
                         - 0.35 * max(0, _shared_n - 2)
                         + 0.05 * min(10, dist))
             frag_b = max(rest, key=_b_score)
-        shared = sorted(set(frag_a.get("words") or [])
-                        & set((frag_b or {}).get("words") or []))
+        frag_c = None
+        _frag_roles = {}
+        _frag_continuity = {}
+        def _source_kind(e):
+            _src = str(e.get("source") or "lived")
+            if _src in ("conceptnet", "wordnet"):
+                return "book"
+            if not episode_gist(e) and asked_episode(e):
+                return "asked"
+            return "lived"
+        if _ledger and _role_map:
+            # Role-coverage selection (round 39): greedy
+            # cover of distinct ledger roles first, then
+            # event-indexing continuity, cue diagnosticity
+            # and a held bridge; two fragments from one
+            # role restaged is not recombination (Schacter
+            # & Addis: distinct episodes, flexibly bound).
+            _nb_memo = {}
+            def _roles_of(e):
+                _ws = set(e.get("words") or [])
+                _out = []
+                for _role, _rw in _role_map.items():
+                    if _rw in _ws:
+                        _out.append(_role)
+                        continue
+                    if _rw not in _nb_memo:
+                        _nb_memo[_rw] = {
+                            n["name"] for n in
+                            self._neighbours(_rw, limit=16)}
+                    if _ws & _nb_memo[_rw]:
+                        _out.append(_role)
+                return _out
+            def _continuity(e, chosen_words):
+                _ws = set(e.get("words") or [])
+                _dims = []
+                _roles = _roles_of(e)
+                if "place" in _roles:
+                    _dims.append("space")
+                if "entity" in _roles or e.get("person"):
+                    _dims.append("entity")
+                if "time" in _roles:
+                    _dims.append("time")
+                if chosen_words and _ws & chosen_words:
+                    _dims.append("causation")
+                if need_word and need_word in _ws:
+                    _dims.append("intentionality")
+                if e.get("emotion"):
+                    _dims.append("feeling")
+                return _dims
+            _chosen, _covered = [], set()
+            _pool_eps = [e for e in eps
+                         if set(e.get("words") or [])
+                         & _contact or _roles_of(e)]
+            while len(_chosen) < 3 and _pool_eps:
+                _chosen_words = set()
+                for _ce in _chosen:
+                    _chosen_words |= set(
+                        _ce.get("words") or [])
+                def _cov_score(e):
+                    _new = [r for r in _roles_of(e)
+                            if r not in _covered]
+                    _diag = e.get("recall_score")
+                    _diag = (min(1.0, float(_diag))
+                             if isinstance(_diag, (int, float))
+                             else 0.2 * len(
+                                 set(e.get("words") or [])
+                                 & set(anchor_words)))
+                    _bridge = 0.0
+                    if _chosen_words:
+                        if set(e.get("words") or []) \
+                                & _chosen_words:
+                            _bridge = 0.6
+                    return (2.0 * len(_new)
+                            + 1.0 * len(_continuity(
+                                e, _chosen_words))
+                            + _diag + _bridge
+                            + (0.0 if _source_kind(e) == "lived"
+                               else -1.5)
+                            - 1.6 * self._fatigue(
+                                "ep:" + str(
+                                    e.get("text", ""))[:60])
+                            + self.rng.uniform(0, 0.3))
+                _best_e = max(_pool_eps, key=_cov_score)
+                _new_roles = [r for r in _roles_of(_best_e)
+                              if r not in _covered]
+                if len(_chosen) >= 2 and not _new_roles:
+                    break
+                _chosen.append(_best_e)
+                _covered |= set(_roles_of(_best_e))
+                _pool_eps = [e for e in _pool_eps
+                             if e is not _best_e
+                             and e.get("id")
+                             != _best_e.get("id")]
+            if _chosen:
+                frag_a = _chosen[0]
+                frag_b = _chosen[1] if len(_chosen) > 1 else None
+                frag_c = _chosen[2] if len(_chosen) > 2 else None
+                _cw = set()
+                for _ce in _chosen:
+                    _frag_roles[id(_ce)] = _roles_of(_ce)
+                    _frag_continuity[id(_ce)] = _continuity(
+                        _ce, _cw)
+                    _cw |= set(_ce.get("words") or [])
+        _frag_eps = [e for e in (frag_a, frag_b, frag_c) if e]
+        _word_counts = {}
+        for _e in _frag_eps:
+            for _w in set(_e.get("words") or []):
+                _word_counts[_w] = _word_counts.get(_w, 0) + 1
+        shared = sorted(w for w, n in _word_counts.items()
+                        if n >= 2)
         prefer |= set(shared)
         # Detail budget per fragment: temporal distance
         # schematises (Trope & Liberman construal level --
@@ -2459,21 +2736,34 @@ class Generator:
         _budget = 1 + int((1.0 - _distance)
                           + 1.5 * self.specificity + 0.5)
         _budget = max(1, min(3, _budget))
+        if _ledger:
+            # seeded detail budget 3-5 words per fragment:
+            # the old ceiling starved internal detail even
+            # when lived material existed (Levine internal
+            # detail is what fidelity measures)
+            _budget = max(3, min(5, _budget + 2))
         words_a = self._fragment_words(frag_a, prefer, _budget)
         words_b = (self._fragment_words(
                        frag_b,
                        (prefer - set(words_a))
                        | set(shared[:1]), _budget)
                    if frag_b else [])
-        frag_words = list(dict.fromkeys(words_a + words_b))
+        words_c = (self._fragment_words(
+                       frag_c,
+                       (prefer - set(words_a) - set(words_b))
+                       | set(shared[:1]), _budget)
+                   if frag_c else [])
+        frag_words = list(dict.fromkeys(
+            words_a + words_b + words_c))
         if anchor and anchor not in frag_words:
             # anchor lived beside a fragment word, or heads
             # the scene as the seed it was asked to imagine
             frag_words = [anchor] + frag_words
         # counterfactual branch: neighbour of a fragment word
         # (or the anchor) absent from every fragment episode
-        episode_words = set(frag_a.get("words") or []) | set(
-            (frag_b or {}).get("words") or [])
+        episode_words = set()
+        for _e in _frag_eps:
+            episode_words |= set(_e.get("words") or [])
         branch = None
         _branch_srcs = list(dict.fromkeys(
             frag_words + ([anchor] if anchor else [])
@@ -2493,6 +2783,9 @@ class Generator:
             for nb in self._neighbours(src, limit=8):
                 w = nb["name"]
                 if w in episode_words or w in frag_words \
+                        or w in anchor_words \
+                        or w in _wall_heads \
+                        or w in _wall_span_words \
                         or " " in w or w == need_word \
                         or w in _NON_ENGLISH_STRONG \
                         or self._is_name_word(w, [anchor] if anchor else ()) \
@@ -2516,7 +2809,18 @@ class Generator:
         for w in (need_word, branch["word"] if branch else None):
             if w and w not in chain:
                 chain.append(w)
-        if len(chain) > 5:
+        if _ledger and len(chain) > 7:
+            # seeded chain cap 7, trim protects bound seed
+            # words and fragment internal words before
+            # need/branch steering words (round 39: the
+            # old trim ate exactly the internal detail)
+            _protected = [w for w in chain
+                          if w in frag_words
+                          or w in anchor_words]
+            _rest = [w for w in chain
+                     if w not in _protected]
+            chain = (_protected + _rest)[:7]
+        elif len(chain) > 5 and not _ledger:
             # keep anchor, need and branch; trim fragment
             # middles, never the scene's steering words
             keep = []
@@ -2531,7 +2835,7 @@ class Generator:
                 if w and w not in chain:
                     chain[-1] = w
         if anchor and anchor not in chain:
-            chain = [anchor] + chain[:4]
+            chain = [anchor] + chain[:(6 if _ledger else 4)]
         if len(chain) < 2:
             return None
         # Order/subset the scene by the adjacency the
@@ -2569,13 +2873,33 @@ class Generator:
                 for x in _pool for y in _pool if x != y}
         _branch_word = branch["word"] if branch else None
         _best = None
-        for _size in range(3, len(_pool) + 1):
+        if _ledger and len(_pool) > 5:
+            # seeded scenes keep their fragment internal
+            # words (trim protection above); ordering is a
+            # greedy adjacency walk from the anchor instead
+            # of subset search that would drop internals
+            # for coherence and cost factorial time
+            _ordered = [anchor] if anchor in _pool else []
+            _left = [w for w in _pool if w not in _ordered]
+            if not _ordered and _left:
+                _ordered = [_left.pop(0)]
+            while _left:
+                _cur = _ordered[-1]
+                _nxt = max(_left, key=lambda w: (
+                    _adj.get((_cur, w), 0.0)
+                    - 0.02 * self._fatigue(w)))
+                _ordered.append(_nxt)
+                _left.remove(_nxt)
+            _best = (0.0, _ordered)
+        for _size in range(3, len(_pool) + 1) if not _best else ():
             for _subset in _it.combinations(_pool, _size):
                 if anchor and anchor not in _subset:
                     continue
                 if words_a and not set(_subset) & set(words_a):
                     continue
                 if words_b and not set(_subset) & set(words_b):
+                    continue
+                if words_c and not set(_subset) & set(words_c):
                     continue
                 # need/branch words are a bonus, not a
                 # requirement: forcing an unrouted steering
@@ -2602,17 +2926,35 @@ class Generator:
         if _best:
             chain = _best[1]
         fragments = []
-        for e, ws in ((frag_a, words_a), (frag_b, words_b)):
+        for e, ws in ((frag_a, words_a), (frag_b, words_b),
+                      (frag_c, words_c)):
             if e is None:
                 continue
+            _roles_e = _frag_roles.get(id(e), [])
+            _focus = next(
+                (_role_map[r] for r in _roles_e
+                 if _role_map.get(r) in ws),
+                ws[0] if ws else anchor)
+            _gist_e = self._sentence(episode_gist(e), 110)
             fragments.append({
                 "episode_id": e.get("id"),
                 "source": e.get("source"),
+                "source_kind": _source_kind(e),
                 "person": e.get("person"),
                 "emotion": e.get("emotion"),
                 "words": ws,
-                "gist": self._sentence(
-                    episode_gist(e), 110)})
+                "roles_bound": _roles_e,
+                "internal_words": [w for w in ws
+                                   if w not in anchor_words],
+                "continuity": _frag_continuity.get(id(e), []),
+                # verbalisation material: the episode's own
+                # gist window centred on the role word this
+                # fragment binds (round 39)
+                "atom": self._episode_atom_text(
+                    _gist_e, _focus,
+                    [w for w in ws if w != _focus][:2],
+                    [w for w in ws if w in anchor_words]),
+                "gist": _gist_e})
         # Internal vs external detail accounting
         # (Autobiographical Interview): chain words borrowed
         # from a lived fragment episode are internal
@@ -2625,12 +2967,10 @@ class Generator:
                      if w not in episode_words]
         _ratio = (len(_internal)
                   / max(1, len(_internal) + len(_external)))
-        _who = sorted({str(e.get("person")) for e in
-                       (frag_a, frag_b)
-                       if e and e.get("person")})
-        _feel = sorted({str(e.get("emotion")) for e in
-                        (frag_a, frag_b)
-                        if e and e.get("emotion")})
+        _who = sorted({str(e.get("person")) for e in _frag_eps
+                       if e.get("person")})
+        _feel = sorted({str(e.get("emotion")) for e in _frag_eps
+                        if e.get("emotion")})
         _where = [w for w in _internal
                   if (self.store.node(w) or {}).get("field")
                   in ("place", "location", "world")]
@@ -2683,14 +3023,30 @@ class Generator:
                           "horizon_days": _horizon,
                           "temporal_distance": round(
                               _distance, 4)},
+                      "retrieval": _retrieval,
+                      "stated_seed": _stated,
+                      "roles_bound": sorted({
+                          r for f in fragments
+                          for r in f.get("roles_bound") or []}),
                       "scene_slots": {
-                          "who": _who,
+                          "who": _who or (
+                              [_ledger.get("entity")]
+                              if _ledger.get("entity")
+                              and any("entity" in (
+                                  f.get("roles_bound") or [])
+                                  for f in fragments)
+                              else []),
                           "what": list(dict.fromkeys(
-                              words_a + words_b)),
-                          "where": _where,
+                              words_a + words_b + words_c)),
+                          "where": _where or (
+                              [_ledger.get("place")]
+                              if _ledger.get("place")
+                              and any("place" in (
+                                  f.get("roles_bound") or [])
+                                  for f in fragments)
+                              else []),
                           "when_episode_ids": [
-                              e.get("id") for e in
-                              (frag_a, frag_b) if e],
+                              e.get("id") for e in _frag_eps],
                           "feeling": _feel},
                       "value": {
                           "valence": round(_valence, 4),
@@ -2699,13 +3055,14 @@ class Generator:
                               _uncertainty, 4),
                           "steering_value": round(_value, 4)},
                       "narrative_span_episodes": (
-                          abs((frag_a.get("id") or 0)
-                              - (frag_b.get("id") or 0))
-                          if frag_b else 0)}
+                          max(e.get("id") or 0
+                              for e in _frag_eps)
+                          - min(e.get("id") or 0
+                                for e in _frag_eps)
+                          if len(_frag_eps) > 1 else 0)}
         return {"kind": "imagine", "method": "imagine",
                 "chain": chain, "need": need,
-                "episode": frag_a, "episodes": [
-                    e for e in (frag_a, frag_b) if e],
+                "episode": frag_a, "episodes": list(_frag_eps),
                 "simulation": simulation}
 
     def _skeleton_cands(self, seeds, need, broadcast):

@@ -96,6 +96,10 @@ assert "boats" in r3["seed_ledger"]["walls"]
 assert r3["fidelity"]["seed_coverage"] >= 0.5
 assert r3["thought_ms"] is not None
 r4 = m3.imagine(seed="zxqwkj vbnmqw")
-print("absent", r4["silent"], r4["silent_reason"])
-assert r4["silent"] and "not in my graph" in r4["silent_reason"]
+print("absent", r4["silent"], r4["chain"], r4["form"])
+# round 39 supersedes round 25 silence: a novel seed
+# stages its stated elements as an honest schematic
+assert not r4["silent"] and r4["form"] == "schematic"
+assert r4["simulation_present"] is False
+assert "zxqwkj" in r4["chain"]
 print("scene-binding OK")

@@ -3243,68 +3243,177 @@ class Mind:
         # & Maguire scene construction): up to four content
         # words head the pool, first is the gate anchor.
         _seed=None; _seed_words=[]; _seed_words_all=[]
+        _ledger=None; _walls=[]; _wall_clauses=[]
+        _dropped=[]
         if seed:
             from predict import STOP as _STOP
-            _toks=re.findall(r"[a-z]+",str(seed).lower())
+            _raw=str(seed).lower()
+            def _content(text):
+                return [w for w in re.findall(
+                            r"[a-z]+", text)
+                        if w not in _STOP and len(w)>2
+                        and w not in NON_ENGLISH_TOKENS]
+            # Wall clauses first (round 39): a constraint is
+            # a clause, not one word. "never <verb phrase>"
+            # and "only when <condition>" previously kept a
+            # stray verb and discarded the condition that
+            # makes the wall a constraint, so scenes could
+            # violate it while wall_violations stayed empty.
+            # Each clause keeps span, head and condition;
+            # violation checks run against the condition.
+            _wall_spans=[]
+            for _m in re.finditer(
+                    r"\bonly\s+(when|if)\s+([^,;.]+)", _raw):
+                _span=_m.group(0).strip()
+                _cond=_m.group(2).strip()
+                _wall_clauses.append({
+                    "kind":"only-"+_m.group(1), "span":_span,
+                    "head":(_content(_cond) or [None])[0],
+                    "condition":_cond,
+                    "condition_words":_content(_cond),
+                    "span_words":_content(_span)})
+                _wall_spans.append((_m.start(), _m.end()))
+            for _m in re.finditer(
+                    r"\bonly\s+(for|with|in|at|near|beside)"
+                    r"\s+([^,;.]+)", _raw):
+                if any(a<=_m.start()<b
+                       for a,b in _wall_spans):
+                    continue
+                _span=_m.group(0).strip()
+                _cm=re.search(
+                    r"\b(who|that|when)\s+(.+)$",
+                    _m.group(2))
+                _cond=_cm.group(2).strip() if _cm else None
+                _head_phrase=(_m.group(2)[:_cm.start()]
+                              if _cm else _m.group(2))
+                _wall_clauses.append({
+                    "kind":"only", "span":_span,
+                    "head":(_content(_head_phrase)
+                            or [None])[0],
+                    "condition":_cond,
+                    "condition_words":_content(_cond or ""),
+                    "span_words":_content(_span)})
+                _wall_spans.append((_m.start(), _m.end()))
+            for _m in re.finditer(
+                    r"\b(without|never|no)\s+([^,;.]+)",
+                    _raw):
+                if any(a<=_m.start()<b
+                       for a,b in _wall_spans):
+                    continue
+                _phrase=_m.group(2).strip()
+                # a following only-clause is its own wall
+                _phrase=re.split(r"\bonly\b", _phrase)[0]
+                _span=(_m.group(1)+" "+_phrase).strip()
+                _cm=re.search(
+                    r"\b(who|that|when)\s+(.+)$", _phrase)
+                _cond=_cm.group(2).strip() if _cm else None
+                _head_phrase=(_phrase[:_cm.start()]
+                              if _cm else _phrase)
+                _hw=_content(_head_phrase)
+                _wall_clauses.append({
+                    "kind":_m.group(1), "span":_span,
+                    # noun-phrase walls head on their noun
+                    # (last content word); verb-phrase
+                    # "never ..." heads on its verb
+                    "head":((_hw[0] if _m.group(1)=="never"
+                             else _hw[-1]) if _hw else None),
+                    "condition":_cond,
+                    "condition_words":_content(_cond or ""),
+                    "span_words":_content(_span)})
+                _wall_spans.append((_m.start(), _m.end()))
+            _walls=[c["head"] for c in _wall_clauses
+                    if c["head"]
+                    and c["kind"] in ("without","no","never")]
+            _wall_words=set()
+            for _c in _wall_clauses:
+                _wall_words|=set(_c["span_words"])
+            _toks=re.findall(r"[a-z]+",_raw)
             for _w in _toks:
                 if (_w not in _STOP and len(_w)>2
                         and _w not in NON_ENGLISH_TOKENS
-                        and _w not in _seed_words):
-                    _seed_words.append(_w)
-            # working anchors stay <=4 for latency, but the
-            # fidelity denominator is every seed content
-            # word: dropped words are named, never silently
-            # removed from the measurement (round 30)
-            _seed_words_all=list(_seed_words)
-            _seed_words=_seed_words[:4]
-            _seed=_seed_words[0] if _seed_words else None
-        # Seed constraint ledger (round 25): the seed phrase
-        # supplies elements AND their intended binding
-        # (Hassabis & Maguire 2007 scene construction: the
-        # deficit is integrating elements into one spatial
-        # context, not retrieving them). Fidelity is
-        # measured against this ledger -- place/entity/
-        # objects/goal/time/walls -- not bare word presence.
-        _ledger=None; _walls=[]
-        if _seed_words:
-            _raw=str(seed).lower()
-            for _m in re.finditer(
-                    r"\b(?:without|no|never|only)\s+"
-                    r"(?:a\s+|an\s+|the\s+|any\s+|some\s+)?"
-                    r"([a-z]{3,})",_raw):
-                if _m.group(1) not in _walls:
-                    _walls.append(_m.group(1))
-            # a negated wall word is a constraint, not a
-            # scene element to bind: out of the denominator
-            _seed_words_all=[w for w in _seed_words_all
-                             if w not in _walls]
-            _seed_words=[w for w in _seed_words
-                         if w not in _walls]
-            _seed=_seed_words[0] if _seed_words else None
-            _place=_entity=None; _objects=[]
-            for _w in _seed_words:
-                _field=(self.store.node(_w) or {}).get(
-                    "field","general")
-                if _place is None and _field in (
-                        "place","location","world"):
-                    _place=_w
-                elif _entity is None and _field in (
-                        "person","people","human","social"):
-                    _entity=_w
-                else:
-                    _objects.append(_w)
+                        and _w not in _seed_words_all
+                        and _w not in _wall_words):
+                    _seed_words_all.append(_w)
+            _seed=_seed_words_all[0] if _seed_words_all else None
+        if _seed_words_all:
+            # Role-chosen anchors (round 39, Hassabis scene
+            # construction): entity + place + objects in
+            # seed order, cap 6 -- never first-4 truncation,
+            # which structurally dropped a place/entity at
+            # content position 5+. The fidelity denominator
+            # stays every content word outside wall spans;
+            # dropped words are named. Provenance per
+            # anchor: held in graph, or stated-in-seed
+            # (source monitoring: stated material is staged,
+            # never claimed as lived memory).
             _time_words={"morning","evening","night","dawn",
                          "dusk","midnight","tomorrow","winter",
                          "summer","monsoon","future","past"}
+            _raw=str(seed).lower()
+            _prep_place=set()
+            for _m in re.finditer(
+                    r"\b(?:in|at|near|inside|beside|under|"
+                    r"behind|across)\s+(?:a\s+|an\s+|the\s+)?"
+                    r"([a-z]{3,})(?:\s+([a-z]{3,}))?", _raw):
+                # the noun head of the place phrase is its
+                # last content word before a wall/comma
+                _cand=[w for w in _m.groups()
+                       if w and w in _seed_words_all]
+                if _cand:
+                    _prep_place.add(_cand[-1])
+            _place=_entity=None; _objects=[]; _roles={}
+            for _w in _seed_words_all:
+                _field=(self.store.node(_w) or {}).get(
+                    "field","general")
+                if _w in _time_words:
+                    _roles[_w]="time"
+                elif _place is None and (
+                        _field in ("place","location","world")
+                        or _w in _prep_place):
+                    _place=_w; _roles[_w]="place"
+                elif _entity is None and _field in (
+                        "person","people","human","social"):
+                    _entity=_w; _roles[_w]="entity"
+                else:
+                    _objects.append(_w)
+                    _roles[_w]="object"
+            if _entity is None and _objects:
+                # an unheld first content word before an
+                # -ing action reads as the scene's actor
+                _first=_seed_words_all[0]
+                _second=(_seed_words_all[1]
+                         if len(_seed_words_all)>1 else "")
+                if (_first in _objects
+                        and _second.endswith("ing")):
+                    _entity=_first
+                    _objects.remove(_first)
+                    _roles[_first]="entity"
+            _time_w=next((w for w in _seed_words_all
+                          if w in _time_words), None)
+            _anchors=[]
+            for _w in ([_entity,_place]
+                       +[w for w in _objects]
+                       +[_time_w]):
+                if _w and _w not in _anchors:
+                    _anchors.append(_w)
+            _seed_words=_anchors[:6]
+            _dropped=[w for w in _seed_words_all
+                      if w not in _seed_words]
             _ledger={"place":_place,"entity":_entity,
-                     "objects":_objects,"goal":None,
-                     "time":next((w for w in _seed_words
-                                  if w in _time_words),
-                                 horizon_days),
+                     "objects":[w for w in _objects
+                                if w in _seed_words],
+                     "goal":None,
+                     "time":_time_w or horizon_days,
                      "walls":_walls,
+                     "wall_clauses":_wall_clauses,
+                     "roles":_roles,
+                     "provenance":{
+                         w:("held" if self.store.node(w)
+                            else "stated-in-seed")
+                         for w in _seed_words},
                      "seed_words":list(_seed_words_all),
                      "seed_words_used":list(_seed_words),
-                     "dropped_seed":_seed_words_all[4:]}
+                     "dropped_seed":list(_dropped)}
         _t0=time.time()
         def _fidelity(chain,text="",fragments=None,
                       inserted=()):
@@ -3363,6 +3472,35 @@ class Mind:
             _bound_cov=round(
                 len(_bound)/len(_seed_words_all),4)
             _violations=[w for w in _walls if w in chain]
+            # Wall clauses (round 39): violation is checked
+            # against the clause, not one word -- material
+            # using a conditional wall's head without its
+            # stated condition present violates it even
+            # when every prohibitive word is absent.
+            _frag_set=set(_frag_words)
+            _wall_report=[]
+            for _c in _wall_clauses:
+                _head=_c.get("head")
+                _cond=set(_c.get("condition_words") or [])
+                _viol=False
+                if _c.get("kind") in ("without","no","never"):
+                    _viol=bool(
+                        _head and (_head in chain
+                                   or _head in _frag_set)
+                        or set(_c.get("span_words") or [])
+                        & _frag_set)
+                elif _c.get("condition"):
+                    _viol=bool(
+                        _head and _head in _frag_set
+                        and not (_frag_set & _cond))
+                if _viol and _head not in _violations:
+                    _violations.append(_head)
+                _wall_report.append({
+                    "kind":_c.get("kind"),
+                    "span":_c.get("span"),
+                    "head":_head,
+                    "condition":_c.get("condition"),
+                    "respected":not _viol})
             _ceiling=0.95
             if not _frags:
                 _ceiling=min(_ceiling,0.45)
@@ -3389,6 +3527,11 @@ class Mind:
                 _dims.append("causation")
             _unbound=[w for w in _seed_words_all
                       if w not in _bound]
+            _roles_map=(_ledger or {}).get("roles") or {}
+            _roles_bound=sorted({
+                ("object:"+w if _roles_map.get(w)=="object"
+                 else _roles_map[w])
+                for w in _bound if w in _roles_map})
             return {"seed_coverage":round(
                         len(_present)/len(_seed_words_all),4),
                     "bound_coverage":_bound_cov,
@@ -3397,7 +3540,7 @@ class Mind:
                     "internal_details":_internal,
                     "external_details":_external,
                     "inserted_seed":list(inserted),
-                    "dropped_seed":_seed_words_all[4:],
+                    "dropped_seed":list(_dropped),
                     "seed_fidelity":_composite,
                     "ceiling":_ceiling,
                     "internal_boundaries":
@@ -3405,6 +3548,11 @@ class Mind:
                     "continuity_dims":_dims,
                     "unbound_seed":_unbound,
                     "wall_violations":_violations,
+                    "wall_clauses":_wall_report,
+                    "roles_bound":_roles_bound,
+                    "internal_detail_count":len([
+                        w for w in _frag_words
+                        if w not in _seed_words_all]),
                     "broken_dimension":(
                         "space" if _ledger
                         and _ledger["place"]
@@ -3413,23 +3561,84 @@ class Mind:
                         and _ledger["entity"]
                         and _ledger["entity"] in _unbound
                         else None)}
+        def _sim_gate(frags,fid,text):
+            """simulation_present honesty gate (round 39):
+            recombined simulation is claimed only with >=2
+            lived fragments from distinct episodes, bound
+            coverage >0, >=2 ledger roles bound, and a
+            fragment internal word actually in the emitted
+            text. Otherwise it is a scene, with the missing
+            piece named (flag overclaim was the defect)."""
+            _lived=[f for f in frags
+                    if f.get("source_kind","lived")=="lived"]
+            _ids={f.get("episode_id") for f in _lived
+                  if f.get("episode_id") is not None}
+            _internal=[w for f in _lived
+                       for w in (f.get("internal_words")
+                                 or [x for x in
+                                     f.get("words") or []
+                                     if x not in _seed_words])]
+            _low=text.lower()
+            _missing=[]
+            if len(_lived)<2 or len(_ids)<2:
+                _missing.append(
+                    "fewer than two lived fragments from "
+                    "distinct episodes")
+            if not fid or not fid.get("bound_coverage"):
+                _missing.append("no seed element bound by "
+                                "lived material")
+            if len((fid or {}).get("roles_bound") or [])<2:
+                _missing.append(
+                    "fewer than two seed roles bound")
+            if not any(w in _low for w in _internal):
+                _missing.append(
+                    "no fragment internal detail in the "
+                    "scene text")
+            return (not _missing), "; ".join(_missing)
         def _schematic(cand,reason,bound=False):
             # Fast schematic return: semantic-scaffold scene
             # from the seed ledger + held neighbours, honestly
             # labelled not lived (Schacter & Addis 2007:
             # semantic knowledge contributes to simulation).
             # Silence after seconds was the defect; claiming
-            # lived detail would be worse.
+            # lived detail would be worse. Round 39: stated
+            # seed elements are staged in role order, wall
+            # clauses quoted, bound fragments verbalised
+            # from their own episode evidence, unbound
+            # elements named -- wording from seed/episode
+            # facts, no invented detail.
+            _sim=dict(cand.get("simulation") or {})
+            _frags=_sim.get("fragments") or []
+            _frag_words=[]
+            for _f in _frags:
+                for _w in _f.get("words") or []:
+                    if _w not in _frag_words:
+                        _frag_words.append(_w)
             _chain=[w for w in (cand.get("chain") or [])
                     if w not in _walls]
             _inserted=[]
-            for _w in _seed_words:
+            _role_order=[]
+            if _ledger:
+                _role_order=[w for w in (
+                    [_ledger.get("place"),
+                     _ledger.get("entity")]
+                    + list(_ledger.get("objects") or [])
+                    + ([_ledger.get("time")]
+                       if isinstance(_ledger.get("time"),str)
+                       else [])) if w]
+            for _w in _role_order or _seed_words:
                 if _w not in _chain and _w not in _walls:
-                    _chain.insert(0,_w); _inserted.append(_w)
-            _chain=_chain[:5]
+                    _chain.append(_w); _inserted.append(_w)
+            if len(_chain)>7:
+                # trim protects fragment internal words and
+                # staged seed anchors before held neighbours
+                _protected=[w for w in _chain
+                            if w in _frag_words
+                            or w in _seed_words]
+                _rest=[w for w in _chain
+                       if w not in _protected]
+                _chain=(_protected+_rest)[:7]
             _inserted=[w for w in _inserted if w in _chain]
-            _sim=dict(cand.get("simulation") or {})
-            _frags=_sim.get("fragments") or []
             _fid=_fidelity(_chain,fragments=_frags,
                            inserted=_inserted)
             _sim.update({"label":"simulated","lived":False,
@@ -3438,19 +3647,77 @@ class Mind:
                          "fidelity":_fid})
             _sim.setdefault("fragments",[])
             _parts=[]
-            _held=[w for w in _chain if w not in _seed_words]
-            _scene=", ".join(_seed_words)
+            _held=[w for w in _chain
+                   if w not in _seed_words
+                   and w not in _frag_words]
+            _scene=", ".join(_role_order or _seed_words)
             _parts.append(
                 ("Simulated scene, recombined from lived "
                  "fragments, not a memory: " if bound else
                  "Schematic scene, not a lived memory: ")
                 +_scene+".")
+            _stated=[w for w in _seed_words
+                     if (_ledger or {}).get(
+                         "provenance",{}).get(w)
+                     =="stated-in-seed"]
+            if _stated:
+                _parts.append(
+                    "Stated in the seed, not held in my "
+                    "graph: "+", ".join(_stated)+".")
+            for _c in _wall_clauses:
+                _parts.append(
+                    "Constraint kept: "+_c["span"]+".")
+            # verbalise fragments from episode evidence:
+            # place-setting fragment first, then the rest;
+            # each fragment's own gist window, labelled by
+            # the seed element it supplies and its source
+            _ordered=sorted(
+                _frags,
+                key=lambda f: 0 if "place" in (
+                    f.get("roles_bound") or []) else 1)
+            for _f in _ordered:
+                _atom=_f.get("atom") or _f.get("gist") or ""
+                if not _atom:
+                    continue
+                _kind=_f.get("source_kind","lived")
+                _supplies=", ".join(
+                    _f.get("roles_bound") or []) or "material"
+                _label=("read scaffold, not lived"
+                        if _kind=="book" else _kind)
+                _parts.append(
+                    "Fragment ("+_label+", supplies "
+                    +_supplies+"): "+_atom+".")
+            _branch=(_sim.get("counterfactual") or {})
+            if bound and _branch.get("word"):
+                _parts.append(
+                    "Counterfactual branch beside "
+                    +str(_branch.get("from"))+": "
+                    +str(_branch["word"])
+                    +", in neither fragment episode.")
             if _held:
                 _parts.append(
                     "Held beside it in my graph: "
                     +", ".join(_held)+".")
+            _unbound=(_fid or {}).get("unbound_seed") or []
+            if _unbound:
+                _parts.append(
+                    "No lived fragment binds: "
+                    +", ".join(_unbound)+".")
             _parts.append(reason)
             _text=" ".join(_parts)
+            _sim_ok,_sim_missing=_sim_gate(_frags,_fid,_text)
+            if bound and not _sim_ok:
+                # header must not claim recombined lived
+                # simulation the gate just refused (book
+                # scaffold / one-role scene)
+                _text=_text.replace(
+                    "Simulated scene, recombined from lived "
+                    "fragments, not a memory: ",
+                    "Scene from seed and fragment material, "
+                    "not a lived memory: ",1)
+            _sim["simulation_present"]=_sim_ok
+            if _sim_missing:
+                _sim["simulation_missing"]=_sim_missing
             return {"idea":_text,"thought":_text,
                     "fields":sorted({
                         (self.store.node(w) or {}).get(
@@ -3471,17 +3738,16 @@ class Mind:
                     "silent_reason":None,"consequence":None,
                     "seed":_seed,"seed_words":_seed_words,
                     "seed_words_all":_seed_words_all,
-                    "dropped_seed":_seed_words_all[4:],
+                    "dropped_seed":list(_dropped),
                     "seed_drift":False,
-                    # simulation means recombined lived
-                    # fragments exist; a schematic scaffold
-                    # is a scene, not a simulation
-                    "simulation_present":bool(_frags),
+                    "simulation_present":_sim_ok,
+                    "simulation_missing":_sim_missing or None,
                     "scene_present":True,
                     "construction":{
                         "phase":"construction",
                         "fragments":len(_frags),
                         "schematic":not bound,
+                        "retrieval":_sim.get("retrieval"),
                         "source":("lived-fragments" if _frags
                                   else "semantic-scaffold")},
                     "seed_fidelity":(_fid or {}).get(
@@ -3521,8 +3787,9 @@ class Mind:
         # and is the cheap phase. Bind first; if no lived
         # fragment touches the seed, return the labelled
         # schematic at once instead of burning gated ticks
-        # to silence. Seed absent from the graph abstains
-        # fast, naming the missing piece.
+        # to silence. A novel/stated seed stages its ledger
+        # as an honest schematic (round 39) instead of
+        # returning silence.
         _pre=None
         if _seed_words:
             _prev_horizon0=getattr(self.generator,
@@ -3531,38 +3798,23 @@ class Mind:
             try:
                 _pre=self.generator._imagine_cand(
                     {},"play",list(_seed_words),
-                    anchor=_seed,anchor_words=list(_seed_words))
+                    anchor=_seed,anchor_words=list(_seed_words),
+                    seed_ledger=_ledger)
             except Exception:
                 _pre=None
             finally:
                 self.generator.sim_horizon_days=_prev_horizon0
             if _pre is None:
-                _reason=("seed not held: "
-                         +", ".join(_seed_words)
-                         +" is not in my graph, so no scene "
-                         "can bind to it")
-                return {"idea":"","thought":"",
-                        "fields":[],"score":0,"chain":[],
-                        "sentence_chain":[],"coherence":0,
-                        "evidence":None,"connection":None,
-                        "form":None,"method":"imagine",
-                        "activity":"imagine","gate":None,
-                        "silent_reason":_reason,
-                        "consequence":None,"seed":_seed,
-                        "seed_words":_seed_words,
-                        "seed_drift":True,
-                        "simulation_present":False,
-                        "seed_fidelity":0.0,
-                        "simulation":None,
-                        "person_model":None,
-                        "seed_ledger":_ledger,
-                        "fidelity":_fidelity([]),
-                        "thought_ms":round(
-                            (time.time()-_t0)*1000),
-                        "feelings":self.feelings.express(
-                            {"activity":"imagine",
-                             "focus":_seed}),
-                        "silent":True}
+                # construction returned nothing (e.g. empty
+                # graph): stage the ledger itself rather
+                # than silence for a content-bearing seed
+                return _schematic(
+                    {"chain":list(_seed_words),
+                     "simulation":{"fragments":[],
+                                   "retrieval":"none"}},
+                    "No lived fragment binds to this seed; "
+                    "the stated elements are staged as a "
+                    "schematic scene only.")
             _psim=_pre.get("simulation") or {}
             _pchain=_pre.get("chain") or []
             if (_psim.get("fragments")
@@ -3645,6 +3897,9 @@ class Mind:
         _efrags=(t.get("simulation") or {}).get(
             "fragments") or []
         _efid=_fidelity(chain,fragments=_efrags)
+        _esim_ok,_esim_missing=_sim_gate(
+            _efrags,_efid,t.get("text","")) \
+            if _seed_words else (bool(_efrags), "")
         return {"idea":t.get("text",""),"thought":t.get("text",""),
                 "fields":fields,"score":t.get("score",0),"chain":chain,
                 "sentence_chain":chain,
@@ -3656,18 +3911,21 @@ class Mind:
                 "consequence":t.get("consequence"),
                 "seed":_seed,"seed_words":_seed_words,
                 "seed_words_all":_seed_words_all,
-                "dropped_seed":_seed_words_all[4:],
+                "dropped_seed":list(_dropped),
                 # echoing seed words in prose is not
                 # binding; chain membership decides drift
                 "seed_drift":bool(_seed_words) and (
                     len([w for w in _seed_words
                          if w in chain])
                     < max(1,len(_seed_words)//2)),
-                "simulation_present":bool(_efrags),
+                "simulation_present":_esim_ok,
+                "simulation_missing":_esim_missing or None,
                 "scene_present":bool(chain),
                 "construction":{
                     "phase":"elaboration",
                     "fragments":len(_efrags),
+                    "retrieval":(t.get("simulation")
+                                 or {}).get("retrieval"),
                     "schematic":not _efrags,
                     "source":("lived-fragments" if _efrags
                               else "semantic-scaffold")},
