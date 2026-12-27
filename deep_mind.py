@@ -6210,28 +6210,70 @@ def _sing_word(w):
     w=w.rstrip("s")
     return w[:-2]+"y" if w.endswith("ie") else w
 
+_COPULAS={"are","is","were","was","do","does","have","has",
+          "had","will","would","can","could","there"}
+_LENGTH_NOUNS={"part","piece","rope","cord","board","plank",
+    "ribbon","string","wire","rod","stick","chain","cloth",
+    "strip","beam","pipe","cable","thread","band","belt",
+    "scarf","sheet","bar","pole","tube","hose","line","edge",
+    "side","width","height","depth","radius","diameter",
+    "circumference","perimeter","shadow","tail","neck",
+    "sleeve","skirt","dress","wall","fence","bridge","road",
+    "river","tunnel","hair","beard","nail","finger","arm",
+    "leg","table","shelf","curtain","carpet","blanket"}
+def _how_long(low, start=0):
+    """'how long' is a length when its subject is a physical
+    part/object ('how long is the shorter part/rope'), a
+    duration when the subject is a process/time window
+    ('how long does filling take', 'how long to fill').
+    Returns (kind, noun)."""
+    seg=low[start:start+90]
+    m=re.match(r"how long\s+(?:is|are|was|were)\s+"
+               r"(?:the\s+|a\s+|an\s+|this\s+|that\s+|each\s+)?"
+               r"(?:(shorter|longer|shortest|longest|other|"
+               r"remaining|first|second|third)\s+)?"
+               r"([a-z][a-z-]{2,})\b", seg)
+    if m and (m.group(1) or m.group(2) in _LENGTH_NOUNS):
+        return "length", _sing_word(m.group(2))
+    m=re.match(r"how long\s+(?:is|are|was|were)\s+"
+               r"(?:the\s+|a\s+|an\s+)?([a-z][a-z-]{2,})\b",
+               seg)
+    if m and m.group(1) in _LENGTH_NOUNS:
+        return "length", _sing_word(m.group(1))
+    return "duration", "time"
+
 def asked_quantity(task):
     """The unknown variable the task asks for, or None.
     {kind, noun, direction}: kind in count_needed|amount|
-    duration|choice|feasibility; direction in exact|
+    duration|length|choice|feasibility; direction in exact|
     maximise|at_least. Narrow on purpose: abstract asks
     (how much harm, how many ways) are not quantities."""
     low=str(task or "").lower().replace(",","")
     m=re.search(r"\bhow many\s+(?:more\s+)?"
+                r"(?:of\s+(?:the\s+|these\s+|those\s+)?)?"
+                r"((?:are|is|were|was|do|does|have|has)\s+)?"
                 r"(?:good\s+|finished\s+|new\s+|extra\s+)?"
                 r"([a-z][a-z-]{2,})\b",low)
-    if m and m.group(1) not in _ASKED_ABSTRACT:
+    if m and m.group(2) not in _ASKED_ABSTRACT \
+            and m.group(2) not in _COPULAS:
         return {"kind":"count_needed",
-                "noun":_sing_word(m.group(1)),
+                "noun":_sing_word(m.group(2)),
+                "direction":"exact"}
+    if m and m.group(1):
+        # "how many are marked": the copula is syntax, not
+        # the counted noun; the predicate carries the noun,
+        # or it stays empty rather than naming the verb.
+        return {"kind":"count_needed","noun":"",
                 "direction":"exact"}
     m=re.search(r"\bwhich\s+(course|option|way|choice|plan)"
                 r"\b[^?]{0,40}?\bshould\b",low)
     if m:
         return {"kind":"choice","noun":m.group(1),
                 "direction":"exact"}
-    if re.search(r"\bhow long\b",low):
-        return {"kind":"duration","noun":"time",
-                "direction":"exact"}
+    _hl=re.search(r"\bhow long\b",low)
+    if _hl:
+        _k,_n=_how_long(low,_hl.start())
+        return {"kind":_k,"noun":_n,"direction":"exact"}
     m=re.search(r"\b(?:what is the |what's the )?"
                 r"(?:most|maximum|max)\s+(?:good\s+)?"
                 r"([a-z][a-z-]{2,})\b",low)
@@ -6308,13 +6350,17 @@ def asked_quantities(task):
     out=[]
     for m in re.finditer(
             r"\bhow (many|much|long)\s+"
-            r"(?:more\s+)?(?:good\s+|finished\s+|new\s+|"
+            r"(?:more\s+)?(?:of\s+(?:the\s+)?)?"
+            r"((?:are|is|were|was|do|does|have|has)\s+)?"
+            r"(?:good\s+|finished\s+|new\s+|"
             r"extra\s+)?([a-z][a-z-]{2,})?\b", low):
         kind={"many":"count_needed","much":"amount",
               "long":"duration"}[m.group(1)]
-        noun=_sing_word(m.group(2)) if m.group(2) else ""
-        if kind=="duration":
-            noun="time"
+        noun=_sing_word(m.group(3)) if m.group(3) else ""
+        if noun in _COPULAS:
+            noun=""
+        if m.group(1)=="long":
+            kind,noun=_how_long(low,m.start())
         if noun and noun not in _ASKED_ABSTRACT:
             rec={"kind":kind,"noun":noun,
                  "direction":"exact","at":m.start()}
@@ -10206,3 +10252,1387 @@ def operator_candidates(task, root, words, associations,
         cands.sort(key=lambda c:-c["score"])
     return [c for c in cands if c["wall_check"]["pass"]]
 
+
+
+# --- counterfactual world elimination (loop99-37) ---------
+# Research basis (research/loop99-37): Dynamic Epistemic
+# Logic / Public Announcement Logic (Plaza 1989; SEP entry):
+# a Kripke model is possible worlds plus, per agent, the
+# worlds she cannot tell apart; she knows her value iff it
+# is the same at every world indistinguishable to her. A
+# truthful public announcement deletes every world where it
+# is false; a public denial ("I don't know") is itself an
+# announcement deleting every world where the speaker WOULD
+# have known. Silence is data. The computation is exact and
+# tiny (<=2^7 worlds), so it belongs at tier 0: the task
+# text alone decides the answer, or decides that no unique
+# answer exists, or is inconsistent. Wording is composed
+# from the elimination trace (agent role/names, attribute
+# words, world counts, derived bounds from THIS task), never
+# a fixed frame; unparseable slots abstain naming the slot.
+# Confidence grades the parse, not the logic: exact
+# conditional on parsed structure + stated assumptions, so
+# implicit assumptions cap it and are named in the headline.
+_ORD={"first":0,"second":1,"third":2,"fourth":3,"fifth":4,
+      "sixth":5,"seventh":6,"eighth":7}
+_ROLE_NOUNS={"keeper","clerk","gardener","singer","child",
+    "sage","logician","guard","student","player","friend",
+    "monk","prisoner","dancer","baker","teacher","worker",
+    "person","people","man","woman","boy","girl","sister",
+    "brother","neighbour","neighbor","volunteer","nurse",
+    "doctor","driver","cook","seller","member","trainee",
+    "assistant","attendant","operator","helper","mentor",
+    "pupil","farmer","fisher","weaver","potter","mason",
+    "sailor","pilot","judge","lawyer","artist","writer"}
+_OBJ_NOUNS={"hat","badge","scarf","ribbon","card","coin",
+    "token","shirt","cap","band","sticker","mark","dot",
+    "forehead","head","face","sleeve","glove","sock","shoe",
+    "flag","lamp","ball","stone","bead","button","patch",
+    "sash","mug","cup","plate","key","ring","coin"}
+_WE_STOP_PAIR={"know","not","see","say","yes","no","true",
+    "false","more","less","first","then","own","other",
+    "same","different","sure","able","willing","ready"}
+
+def _we_num(s):
+    s=str(s).strip().lower()
+    if s.isdigit():
+        return int(s)
+    return _NUMWORDS.get(s)
+
+def _we_result(status, conf, text, reason, curiosity, info):
+    return {"status":status,"confidence":conf,"text":text,
+            "reason":reason,"curiosity":curiosity,
+            "epistemic_worlds":info}
+
+def world_elimination(task):
+    """Counterfactual world-elimination over a stated
+    seeing/hearing + announcement/denial structure, or
+    None when the shape is not recognised (deliberation
+    proceeds unchanged). Outcomes: determined (done),
+    underdetermined / inconsistent / unparseable-slot
+    (low_confidence naming the exact alternatives, the
+    emptying event, or the missing slot)."""
+    raw=str(task or "")
+    low=raw.lower().replace(","," ")
+    low=re.sub(r"\s+"," ",low)
+    if re.search(r"\b(design|invent|devise|plan to|"
+                 r"how to (?:reduce|increase|sell|grow|"
+                 r"improve))\b", low):
+        return None
+    # shape gate: denial/knows speech + announcement or
+    # binary attribute alternatives must both be present
+    denial=bool(re.search(
+        r"(does ?n'?t know|does not know|do not know|"
+        r"don'?t know|cannot tell|can'?t tell|nobody knows|"
+        r"no one knows|none knows|nobody answers|"
+        r"no one answers|stays silent|stay silent|"
+        r"nobody steps|no one steps|silence)", low))
+    knows_ev=bool(re.search(
+        r"\b(knows?|steps? forward|can tell)\b", low))
+    if not (denial or knows_ev):
+        return None
+    # --- agents: counted role group or named list
+    agents=None; role=""; inferred=False
+    cands=[]
+    for m in re.finditer(
+            r"\b(two|three|four|five|six|seven|eight|nine|"
+            r"ten|\d+)\s+([a-z][a-z-]{2,})"
+            r"(?:\s+([a-z][a-z-]{2,}))?\b", low):
+        n=_we_num(m.group(1))
+        if not n:
+            continue
+        # role noun may sit behind an adjective ("five
+        # lighthouse keepers"); stopwords/units never agents
+        noun=None; noun_word=""
+        for tok in (m.group(2),m.group(3)):
+            if tok and _sing_word(tok) in _ROLE_NOUNS:
+                noun=_sing_word(tok); noun_word=tok; break
+        if noun is None:
+            tok=m.group(2)
+            if tok in _COPULAS or tok in (
+                    "the","and","other","others","round",
+                    "time","way","day","hour","minute",
+                    "more","least","most") or \
+                    _sing_word(tok) in _UNITS or \
+                    not tok.endswith("s"):
+                continue
+            noun=_sing_word(tok); noun_word=tok
+        score=0
+        if noun in _ROLE_NOUNS:
+            score+=3
+        if noun in _OBJ_NOUNS:
+            score-=3
+        if re.search(r"\b"+re.escape(noun_word)+
+                     r"\b[^.]{0,40}\b(see|sees|hear|hears|"
+                     r"say|says|know|knows|wear|wears|each)\b",
+                     low):
+            score+=2
+        if re.search(r"\beach\b[^.]{0,30}\b"+
+                     re.escape(noun), low):
+            score+=1
+        cands.append((score,m.start(),n,noun))
+    named=[]
+    nm=re.search(r"\b([A-Z][a-z]+(?:\s*,\s*[A-Z][a-z]+)+"
+                 r"(?:\s*,?\s+and\s+[A-Z][a-z]+)?)\b", raw)
+    if nm:
+        named=[x.strip() for x in re.split(
+            r",|\band\b", nm.group(1)) if x.strip()]
+        named=[x for x in named if x.lower() not in
+               ("the","each","everyone","nobody")]
+    if cands:
+        cands.sort(key=lambda c:(-c[0],c[1]))
+        if cands[0][0]>0:
+            _,_,n,role=cands[0]
+            agents=[f"{role} {i+1}" for i in range(n)]
+    if agents is None and len(named)>=2:
+        agents=named; role="person"
+    if agents is None:
+        return None
+    n=len(agents)
+    if n>7:
+        info={"agents":agents,"attribute":[],"visibility":"",
+              "announcement":"","events":[],
+              "surviving_worlds":None,"asked":"",
+              "answer_or_alternatives":None,
+              "assumptions_stated":False}
+        return _we_result(
+            "low_confidence",0.35,"",
+            f"{n} {role}s would need {2**n} possible "
+            "assignments enumerated; my world-elimination "
+            "cap is 7 agents (128 worlds), so I will not "
+            "guess past it",
+            f"Can the group be split, or is there a pool "
+            f"constraint that cuts the {2**n} assignments "
+            "down?", info)
+    # --- binary attribute pair, stated in the task
+    pair=None; pool=None; obj=""
+    pm=re.search(r"\b(two|three|four|five|six|seven|\d+)\s+"
+                 r"([a-z][a-z-]{2,})\s+and\s+"
+                 r"(two|three|four|five|six|seven|\d+)\s+"
+                 r"([a-z][a-z-]{2,})\s+([a-z][a-z-]{2,})\b",
+                 low)
+    if pm and _sing_word(pm.group(5)) in _OBJ_NOUNS:
+        pair=[pm.group(2),pm.group(4)]
+        pool={pair[0]:_we_num(pm.group(1)),
+              pair[1]:_we_num(pm.group(3))}
+        obj=_sing_word(pm.group(5))
+    if pair is None:
+        for m in re.finditer(
+                r"\b(?:either\s+)?([a-z][a-z-]{2,})\s+or\s+"
+                r"(not\s+)?([a-z][a-z-]{2,})\b", low):
+            a,b=m.group(1),m.group(3)
+            if a in _WE_STOP_PAIR or b in _WE_STOP_PAIR:
+                continue
+            if m.group(2) and a==b:
+                pair=[a,"not "+a]; inferred=True
+            elif a!=b:
+                pair=[a,b]
+            if pair:
+                # object noun near the pair, if stated
+                seg=low[max(0,m.start()-60):m.end()+40]
+                for w in re.findall(r"[a-z]+",seg):
+                    if _sing_word(w) in _OBJ_NOUNS:
+                        obj=_sing_word(w); break
+                break
+    # announcement / public constraint
+    ann=None; ann_text=""
+    am=re.search(r"\b(at least|at most|exactly|no more "
+                 r"than|no fewer than)\s+"
+                 r"(one|two|three|four|five|six|seven|\d+)\b"
+                 r"[^.]{0,60}?\b([a-z][a-z-]{2,})\b", low)
+    if am:
+        k=_we_num(am.group(2)); val=am.group(3)
+        kind={"at least":"at_least","no fewer than":"at_least",
+              "at most":"at_most","no more than":"at_most",
+              "exactly":"exactly"}[am.group(1)]
+        if pair is None and val not in _WE_STOP_PAIR \
+                and _sing_word(val) not in _OBJ_NOUNS:
+            pair=[val,"not "+val]; inferred=True
+        if pair and val in pair:
+            ann=(kind,k,val)
+            ann_text=f"{am.group(1)} {k} {val}"
+        elif pair:
+            # "at least one hat is green": value follows
+            vm=re.search(r"\bis\s+([a-z][a-z-]{2,})\b",
+                         low[am.start():am.end()+30])
+            if vm and vm.group(1) in pair:
+                ann=(kind,k,vm.group(1))
+                ann_text=(f"{am.group(1)} {k} "
+                          f"{vm.group(1)}")
+                if not obj and val not in pair:
+                    obj=_sing_word(val)
+    if pair is None:
+        return None
+    if not (ann or pool):
+        # no public constraint: denials alone still
+        # eliminate, but only with explicit visibility
+        # (checked below); otherwise not this shape
+        pass
+    v,w=pair
+    if not obj:
+        om=re.search(r"\b(?:each|every|their|her|his|own)\s+"
+                     r"(?:\w+\s+)?([a-z][a-z-]{2,})\b", low)
+        if om and _sing_word(om.group(1)) in _OBJ_NOUNS:
+            obj=_sing_word(om.group(1))
+    # --- visibility topology
+    visibility=""; sees=None
+    if re.search(r"(in a (line|queue|row)|standing in line|"
+                 r"sees? only (those|the ones|the \w+) "
+                 r"(in front|ahead)|only (those|the ones) "
+                 r"(in front|ahead))", low):
+        visibility="line"
+        # order as listed: first = back of the line,
+        # each sees those ahead (higher index)
+        sees={i:[j for j in range(n) if j>i]
+              for i in range(n)}
+    elif re.search(
+            r"(each (?:one )?(?:can )?sees? (?:the )?other|"
+            r"each (?:can )?sees? (?:all )?(?:the )?others|"
+            r"everyone (?:can )?sees? everyone else|"
+            r"each (?:can )?sees? every other|"
+            r"sees? each other'?s|"
+            r"all (?:can )?see each other|"
+            r"each sees? the other \w+|"
+            r"can see (?:the )?others?'?|"
+            r"sees? (?:the )?others?'? \w+ but not|"
+            r"each (?:\w+ )?sees? (?:the )?rest)", low):
+        visibility="all-see-all-but-own"
+        sees={i:[j for j in range(n) if j!=i]
+              for i in range(n)}
+    elif named and len(agents)==len(named):
+        sees={i:[] for i in range(n)}; found=False
+        for i,name in enumerate(named):
+            sm=re.search(re.escape(name)+
+                         r"\s+(?:can\s+)?sees?\s+([^.]{0,60})",
+                         raw)
+            if sm:
+                for j,other in enumerate(named):
+                    if j!=i and other in sm.group(1):
+                        sees[i].append(j); found=True
+        if found:
+            visibility="stated-pairs"
+        else:
+            sees=None
+    info_base={"agents":agents,"attribute":pair,
+               "visibility":visibility,
+               "announcement":ann_text or
+                   (f"pool {pool}" if pool else ""),
+               "events":[],"surviving_worlds":None,
+               "asked":"","answer_or_alternatives":None,
+               "assumptions_stated":False}
+    if sees is None:
+        if ann or pool:
+            thing=obj or "attribute"
+            return _we_result(
+                "low_confidence",0.35,"",
+                f"who can see whose {thing} is not stated; "
+                "the denials only eliminate assignments "
+                "once that visibility is fixed, so any "
+                f"count of {v} would be a guess",
+                f"Who can see whose {thing} -- does each "
+                f"{role} see all the others but not their "
+                "own, or only some of them?", info_base)
+        return None
+    # assumptions: truthful + logical + public hearing
+    logical=bool(re.search(r"(perfectly logical|perfect "
+                 r"logicians?|perfectly rational|flawless "
+                 r"reasoning)", low))
+    truthful=bool(re.search(r"(truthful|nobody lies|no one "
+                  r"lies|always honest|never lie)", low))
+    public=bool(re.search(r"(everyone hears|all hear|"
+                r"announced publicly|publicly announced|"
+                r"told (?:them|everyone|all)|in front of "
+                r"(?:all|everyone)|hears every)", low))
+    assumptions_stated=logical and truthful
+    # --- speech events, in text order
+    events=[]  # (pos, label, mode, speakers, kind, value)
+    # simultaneous rounds: nobody/no one knows|answers
+    for m in re.finditer(
+            r"\b(nobody|no one|none of them|not one of them)"
+            r"\s+(knows|answers|steps forward|speaks|"
+            r"can tell)\b", low):
+        pre=low[max(0,m.start()-70):m.start()]
+        rm=re.search(r"(first|second|third|fourth|fifth|"
+                     r"round\s*\d+|\d+(?:st|nd|rd|th)\s+round)"
+                     r"[^.]*$", pre)
+        label=(rm.group(1)+" round silence" if rm and
+               "round" not in rm.group(1) else
+               (rm.group(1)+" silence" if rm else
+                "a silent round"))
+        events.append((m.start(),label,"simultaneous",
+                       list(range(n)),"denial",None))
+    # value-group knows: "the striped keepers know"
+    for val in pair:
+        for m in re.finditer(
+                r"\bthe\s+"+re.escape(val)+r"\s+"
+                r"(?:\w+\s+)?(know|knows|step forward|"
+                r"steps forward|answer|answers)\b", low):
+            only=bool(re.search(r"\bonly\s+the\s+"
+                      +re.escape(val)+r"\b",
+                      low[max(0,m.start()-10):m.start()+10]))
+            events.append((m.start(),
+                f"the {val} {role}s know","value-group",
+                val,"knows-only" if only else "knows",val))
+    # everyone/all know
+    for m in re.finditer(r"\b(everyone|all of them|each one)"
+                         r"\s+(knows|answers)\b", low):
+        events.append((m.start(),"everyone knows",
+                       "simultaneous",list(range(n)),
+                       "knows",None))
+    # ordinal sequential denial / knows
+    for m in re.finditer(
+            r"\bthe\s+(first|second|third|fourth|fifth|"
+            r"sixth|seventh|last)(?:\s+\w+)?\s+"
+            r"(?:says?\s+(?:she\s+|he\s+|they\s+)?|"
+            r"answers?\s+)?"
+            r"(does ?n'?t know|does not know|cannot tell|"
+            r"can'?t tell|stays silent|does not answer|"
+            r"knows?(?:\s+(?:hers|his|theirs|her|his|their)"
+            r"(?:\s+\w+)?\s+is\s+([a-z][a-z-]{2,}))?|"
+            r"says?\s+(?:hers|his|theirs)\s+is\s+"
+            r"([a-z][a-z-]{2,}))", low):
+        idx=(n-1 if m.group(1)=="last"
+             else _ORD[m.group(1)])
+        if idx>=n:
+            continue
+        body=m.group(2)
+        val=m.group(3) or m.group(4)
+        if body.startswith(("knows","know","says")) and \
+                "know" in body or val:
+            kind="knows"
+        else:
+            kind="denial"
+        if "know" in body and ("n't" in body or
+                               "not" in body):
+            kind="denial"; val=None
+        label=(f"the {m.group(1)} {role} "+
+               ("knows"+(f" theirs is {val}" if val else "")
+                if kind=="knows" else "does not know"))
+        events.append((m.start(),label,"sequential",
+                       [idx],kind,val))
+    # "first two say they don't know" (sequential pair)
+    for m in re.finditer(
+            r"\bthe\s+first\s+(two|three|four)\s+"
+            r"(?:\w+\s+)?(?:say|says)\s+(?:they\s+)?"
+            r"(?:do ?n'?t know|does not know|do not know)",
+            low):
+        k=_we_num(m.group(1)) or 2
+        for i in range(min(k,n)):
+            events.append((m.start()+i,
+                f"{agents[i]} does not know","sequential",
+                [i],"denial",None))
+    # named speakers
+    if named and agents==named:
+        for i,name in enumerate(named):
+            for m in re.finditer(
+                    re.escape(name)+r"\s+(?:says\s+)?"
+                    r"(does ?n'?t know|does not know|"
+                    r"cannot tell|knows?(?:\s+(?:hers|his|"
+                    r"theirs)(?:\s+\w+)?\s+is\s+"
+                    r"([a-z][a-z-]{2,}))?)", raw):
+                body=m.group(1); val=m.group(2)
+                kind=("denial" if ("n't" in body or
+                      "not" in body or "cannot" in body)
+                      else "knows")
+                events.append((m.start(),
+                    f"{name} "+("knows"+(f" theirs is {val}"
+                    if val else "") if kind=="knows"
+                    else "does not know"),
+                    "sequential",[i],kind,val))
+    # dedupe overlapping (same pos bucket + kind)
+    events.sort(key=lambda e:e[0])
+    dedup=[]
+    for e in events:
+        if dedup and abs(e[0]-dedup[-1][0])<25 and \
+                e[4]==dedup[-1][4] and e[2]==dedup[-1][2]:
+            continue
+        dedup.append(e)
+    events=dedup
+    if not events:
+        if denial and (ann or pool):
+            return _we_result(
+                "low_confidence",0.35,"",
+                "someone is said not to know, but who spoke "
+                "and in what order (together in rounds, or "
+                "one after another) is not stated; that "
+                "order changes which assignments the "
+                "denials eliminate",
+                "Were they asked together in rounds, or "
+                "one after another -- and who said they "
+                "did not know, in what order?", info_base)
+        return None
+    # --- elimination core
+    worlds=[tuple((bits>>i)&1 for i in range(n))
+            for bits in range(2**n)]  # 1 = v, 0 = w
+    trace=[]
+    if pool:
+        before=len(worlds)
+        worlds=[x for x in worlds
+                if sum(x)<=pool.get(v,n)
+                and (n-sum(x))<=pool.get(w,n)]
+        trace.append((f"the shown pool ({pool.get(v)} {v}, "
+                      f"{pool.get(w)} {w})",
+                      before,len(worlds)))
+    if ann:
+        kind,k,val=ann
+        vi=1 if val==v else 0
+        def _cnt(x):
+            return sum(1 for b in x if b==vi)
+        before=len(worlds)
+        if kind=="at_least":
+            worlds=[x for x in worlds if _cnt(x)>=k]
+        elif kind=="at_most":
+            worlds=[x for x in worlds if _cnt(x)<=k]
+        else:
+            worlds=[x for x in worlds if _cnt(x)==k]
+        trace.append((f"the announcement ({ann_text})",
+                      before,len(worlds)))
+    def knows_own(world, s, pool_worlds):
+        mine={x[s] for x in pool_worlds
+              if all(x[j]==world[j] for j in sees[s])}
+        return mine  # singleton => knows that value
+    empty_at=None
+    for ei,(pos,label,mode,speakers,kind,val) in \
+            enumerate(events):
+        before=len(worlds)
+        survivors=[]
+        for world in worlds:
+            ok=True
+            if mode=="value-group":
+                vi=1 if speakers==v else 0
+                for s in range(n):
+                    mine=knows_own(world,s,worlds)
+                    if world[s]==vi:
+                        if mine!={vi}:
+                            ok=False; break
+                    elif kind=="knows-only" and len(mine)==1:
+                        ok=False; break
+            else:
+                for s in speakers:
+                    mine=knows_own(world,s,worlds)
+                    if kind=="denial" and len(mine)==1:
+                        ok=False; break
+                    if kind=="knows":
+                        if len(mine)!=1:
+                            ok=False; break
+                        if val in pair and \
+                                world[s]!=(1 if val==v else 0):
+                            ok=False; break
+            if ok:
+                survivors.append(world)
+        worlds=survivors
+        counts=sorted({sum(x) for x in worlds})
+        trace.append((label,before,len(worlds),
+                      counts))
+        if not worlds:
+            empty_at=(ei,label)
+            break
+    # --- asked quantity
+    asked_kind="assignments"; asked_val=v; asked_agent=None
+    hm=re.search(r"\bhow many\b[^?]{0,50}?\b("+
+                 re.escape(v)+r"|"+re.escape(w)+r")\b", low)
+    if hm or re.search(r"\bhow many\b", low):
+        asked_kind="count"
+        asked_val=hm.group(1) if hm else v
+    elif re.search(r"\b(who|which)\b[^?]{0,50}\b("+
+                   re.escape(v)+r"|"+re.escape(w)+r")\b",
+                   low):
+        asked_kind="who"
+        asked_val=re.search(r"\b(who|which)\b[^?]{0,50}\b("+
+                   re.escape(v)+r"|"+re.escape(w)+r")\b",
+                   low).group(2)
+    else:
+        om=re.search(r"\b(?:what|which)\b[^?]{0,40}?"
+                     r"\b(first|second|third|fourth|fifth|"
+                     r"sixth|seventh|last)\b", low)
+        if om:
+            asked_kind="agent-value"
+            asked_agent=(n-1 if om.group(1)=="last"
+                         else _ORD[om.group(1)])
+    def answer_of(world):
+        if asked_kind=="count":
+            vi=1 if asked_val==v else 0
+            return sum(1 for b in world if b==vi)
+        if asked_kind=="who":
+            vi=1 if asked_val==v else 0
+            return tuple(agents[i] for i in range(n)
+                         if world[i]==vi)
+        if asked_kind=="agent-value" and \
+                asked_agent is not None and asked_agent<n:
+            return v if world[asked_agent]==1 else w
+        return world
+    info=dict(info_base)
+    info.update({
+        "visibility":visibility,
+        "events":[{"speaker":e[1],"type":e[4],
+                   "mode":e[2],
+                   "worlds_before":t[1],
+                   "worlds_after":t[2]}
+                  for e,t in zip(events,
+                      [x for x in trace
+                       if len(x)==4])],
+        "surviving_worlds":len(worlds),
+        "asked":asked_kind,
+        "assumptions_stated":assumptions_stated})
+    thing=({"scarf":"scarves"}.get(obj,obj+"s")
+           if obj else "attributes")
+    # trace clauses composed from actual counts/bounds
+    clauses=[]
+    for t in trace:
+        if len(t)==3:
+            clauses.append(f"{t[0]} left {t[2]} of {t[1]} "
+                           "assignments")
+        else:
+            label,before,after,counts=t
+            bound=""
+            if counts and len(counts)>1:
+                bound=(f", so the {v} count is now between "
+                       f"{counts[0]} and {counts[-1]}")
+            elif counts:
+                bound=f", so the {v} count is now {counts[0]}"
+            clauses.append(f"{label} removed {before-after} "
+                           f"of {before} assignments "
+                           f"({before} -> {after}){bound}")
+    trace_text="; ".join(clauses)
+    assume_note=("" if assumptions_stated else
+        "Assuming truthful, perfectly logical speakers "
+        "who all hear every answer: ")
+    if empty_at is not None:
+        ei,label=empty_at
+        info["answer_or_alternatives"]=[]
+        return _we_result(
+            "low_confidence",0.35,"",
+            f"no assignment survives: {label} emptied the "
+            f"set ({trace_text}). So one stated assumption "
+            f"fails -- someone could see their own "
+            f"{obj or 'attribute'}, an answer was not "
+            "truthful, or the announcement was not heard "
+            "by all",
+            "Which of those could be wrong -- own-"
+            "visibility, truthfulness, or everyone hearing "
+            "the announcement and answers?", info)
+    answers={answer_of(x) for x in worlds}
+    if len(answers)==1:
+        ans=next(iter(answers))
+        info["answer_or_alternatives"]=(
+            list(ans) if isinstance(ans,tuple) else ans)
+        if asked_kind=="count":
+            head=(f"Exactly {ans} of the {n} {role}s "
+                  f"have {asked_val} {thing}.")
+        elif asked_kind=="who":
+            head=(f"The {asked_val} {role}s are "
+                  f"{', '.join(ans) if ans else 'none of them'}.")
+        elif asked_kind=="agent-value":
+            head=(f"{agents[asked_agent]} has the {ans} "
+                  f"{obj or 'attribute'}.")
+        else:
+            desc=", ".join(f"{agents[i]} {v if b else w}"
+                           for i,b in enumerate(ans))
+            head=f"The surviving assignment is {desc}."
+        conf=0.74
+        if inferred:
+            conf=min(conf,0.68)
+        if not assumptions_stated:
+            conf=min(conf,0.62)
+        text=(assume_note+head+" Elimination: "
+              +trace_text+".")
+        return _we_result("done",conf,text,None,"",info)
+    # underdetermined: name surviving alternatives and
+    # compute whether one more round would settle it
+    alt=sorted(answers, key=lambda a:str(a))
+    info["answer_or_alternatives"]=[
+        list(a) if isinstance(a,tuple) else a for a in alt]
+    agreed=[f"{agents[i]} is {v if worlds[0][i] else w}"
+            for i in range(n)
+            if len({x[i] for x in worlds})==1]
+    agreed_text=(" What every surviving assignment agrees "
+                 "on: "+"; ".join(agreed)+"." if agreed
+                 else "")
+    if asked_kind=="count":
+        alt_text=" or ".join(str(a) for a in alt)
+        reason=(f"the stated events do not fix the count: "
+                f"{alt_text} {asked_val} {thing} all "
+                f"survive ({len(worlds)} assignments; "
+                f"{trace_text}).{agreed_text}")
+    elif asked_kind=="who":
+        alt_text="; or ".join(
+            ", ".join(a) if a else "none" for a in alt)
+        reason=(f"more than one set survives everything "
+                f"stated: {alt_text} ({len(worlds)} "
+                f"assignments; {trace_text}).{agreed_text}")
+    else:
+        reason=(f"{len(worlds)} assignments survive "
+                f"everything stated and they disagree on "
+                f"the asked value ({trace_text})")
+    # next-round settling check, computed not asserted
+    patterns={}
+    for world in worlds:
+        pat=tuple(1 if len(knows_own(world,s,worlds))==1
+                  else 0 for s in range(n))
+        patterns.setdefault(answer_of(world),set()).add(pat)
+    pat_sets=list(patterns.values())
+    settles=all(not (pat_sets[i]&pat_sets[j])
+                for i in range(len(pat_sets))
+                for j in range(i+1,len(pat_sets)))
+    if settles and len(pat_sets)>1:
+        curiosity=("One more simultaneous round settles "
+                   "it: who would know next round differs "
+                   "between the surviving cases. What "
+                   "happens in that round?")
+    else:
+        curiosity=(f"What is one more stated fact -- a "
+                   f"further answer, or the exact {v} "
+                   "count? The surviving assignments "
+                   "differ only there.")
+    return _we_result("low_confidence",0.35,"",reason,
+                      curiosity,info)
+
+
+# --- underdetermined-quantity fast path (loop99-37) -------
+# Research basis (research/loop99-37): underdetermination
+# is unknowns > independent relations; the operational
+# proof is two completions satisfying every stated
+# condition but giving different asked values -- the
+# variables differing between witnesses are exactly the
+# missing operands. Rehder (1999): missing-information
+# detection needs a deliberate gate, and the hint also
+# causes false abstention on solvable problems, so this
+# gate runs its schema solver first (derivable => None,
+# the operator path owns the answer) and cross-checks
+# operator coverage when several numerals are stated.
+# Chow (1970) / selective classification: a reject decided
+# from the text must be cheap and exact -- milliseconds,
+# naming operands, never grounding vocabulary. Wording is
+# composed from the bound schema's roles, the task's own
+# nouns/units and the verified witness pair.
+def _uq_result(schema, asked_name, dof, missing, witnesses,
+               witness_texts, asked_values, sufficient,
+               curiosity_ask):
+    """Verify witnesses differ on the asked value, then
+    compose the abstention from them. Witness relation
+    checks happen in each schema before this is called."""
+    if len(set(asked_values))<2:
+        return None
+    miss_text=" and ".join(missing)
+    suff_text="; ".join(
+        "stating "+" plus ".join(s)+" settles it"
+        for s in sufficient)
+    reason=(f"the stated facts do not fix {asked_name}: "
+            f"{miss_text} {'is' if len(missing)==1 else 'are'} "
+            f"not stated. Both completions fit everything "
+            f"stated -- {witness_texts[0]}; "
+            f"{witness_texts[1]} -- but they give different "
+            f"values for {asked_name} "
+            f"({_fmt(asked_values[0])} vs "
+            f"{_fmt(asked_values[1])}). {suff_text}.")
+    return {"status":"low_confidence","confidence":0.35,
+            "text":"","reason":reason,
+            "curiosity":curiosity_ask,
+            "underdetermination":{
+                "asked":asked_name,"schema":schema,
+                "degrees_of_freedom":dof,
+                "missing_operands":missing,
+                "witnesses":witnesses,
+                "sufficient_additions":sufficient}}
+
+def _uq_nums(low):
+    return [float(x) for x in re.findall(
+        r"\b\d+(?:\.\d+)?\b", low)]
+
+def _uq_unit(low):
+    m=re.search(r"\b(cm|mm|metres?|meters?|litres?|liters?|"
+                r"kg|grams?|rupees?|dollars?|pounds?|euros?|"
+                r"hours?|minutes?|seconds?|km)\b", low)
+    return _sing_word(m.group(1)) if m else ""
+
+def underdetermined_quantity(task):
+    """Exact missing-operand abstention for a pure quantity
+    question whose bound relation schema is underdetermined,
+    or None (no schema bound, derivable from stated
+    operands, design/walls task, or operator already covers
+    the asked quantity). Never invents a default operand,
+    never relaxes a stated comparative/constraint."""
+    raw=str(task or "")
+    low=raw.lower().replace(","," ")
+    low=re.sub(r"\s+"," ",low)
+    if len(low.split())>55:
+        return None
+    if re.search(r"\b(design|invent|devise|recruit|hire|"
+                 r"strategy|mechanism|plan|organise|"
+                 r"organize|reduce|increase|improve|grow|"
+                 r"should we|how to)\b", low):
+        return None
+    if not re.search(r"\b(how|what|which)\b", low):
+        return None
+    nums=_uq_nums(low)
+    unit=_uq_unit(low)
+    u=(" "+unit+("" if unit in ("cm","mm","kg","km")
+                  or unit.endswith("s") else "s")
+       if unit else "")
+    res=None
+    # ---- percent of base
+    pm=re.search(r"(\d+(?:\.\d+)?)\s*(?:%|percent)", low)
+    if pm and re.search(r"\b(reduced|discount|off|sale|"
+                        r"increase|increased|more|less|of)\b",
+                        low):
+        pct=float(pm.group(1))
+        base_m=re.search(
+            r"(?:originally|original price(?: is| was)?|"
+            r"costs?|priced at|price is|was)\s*"
+            r"(\d+(?:\.\d+)?)", low)
+        part_m=re.search(r"(\d+(?:\.\d+)?)\s*(?:%|percent)"
+                         r"\s+of\s+(?:a|the|some)\b[^?]{0,40}"
+                         r"\bis\s+(\d+(?:\.\d+)?)", low)
+        if base_m or part_m:
+            return None  # derivable
+        noun_m=re.search(r"\b(?:a|an|the)\s+([a-z]+)\s+is\s+"
+                         r"(?:reduced|discounted)", low)
+        thing=noun_m.group(1) if noun_m else "item"
+        reduced=bool(re.search(r"\b(reduced|discount|off|"
+                               r"less|sale)\b", low))
+        asked_name=(f"the sale price of the {thing}"
+                    if reduced else
+                    f"the resulting amount for the {thing}")
+        missing=[f"the original price of the {thing}"]
+        wits=[]; texts=[]; vals=[]
+        for base in (1000.0,500.0):
+            val=base*(1-pct/100.0) if reduced else \
+                base*(1+pct/100.0)
+            assert abs(val-base*(1-pct/100.0 if reduced
+                                 else 1+pct/100.0))<1e-9
+            wits.append({"original_price":base,
+                         "asked_value":val})
+            texts.append(f"an original price of {_fmt(base)}"
+                         f"{u} gives {_fmt(val)}{u}")
+            vals.append(val)
+        res=_uq_result("percent-of-base",asked_name,1,
+            missing,wits,texts,vals,[missing],
+            f"What was the original price of the {thing}? "
+            f"With that one number the {_fmt(pct)}% change "
+            "fixes the answer exactly.")
+    # ---- average: individual asked, distribution missing
+    if res is None:
+        am=re.search(r"\b(two|three|four|five|six|seven|"
+                     r"eight|nine|ten|\d+)\s+([a-z][a-z-]{2,})"
+                     r"(?:\s+([a-z][a-z-]{2,}))?"
+                     r"[^.]{0,40}?\baverage(?:s|d)?\s+"
+                     r"(\d+(?:\.\d+)?)", low)
+        if am and re.search(r"\b(highest|lowest|best|worst|"
+                            r"first|last|one of|each)\b", low):
+            n=_we_num(am.group(1))
+            noun=_sing_word(am.group(3) or am.group(2))
+            mean=float(am.group(4))
+            if n and n>=2:
+                extreme=("highest" if re.search(
+                    r"\b(highest|best)\b",low) else
+                    "lowest" if re.search(
+                    r"\b(lowest|worst)\b",low) else "first")
+                step=10.0 if mean>=20 else max(1.0,mean/4)
+                if extreme=="lowest":
+                    w1=[mean]*n
+                    w2=[mean-(n-1)*step]+[mean+step]*(n-1)
+                    vals=[min(w1),min(w2)]
+                elif extreme=="highest":
+                    w1=[mean]*n
+                    w2=[mean+(n-1)*step]+[mean-step]*(n-1)
+                    vals=[max(w1),max(w2)]
+                else:
+                    w1=[mean]*n
+                    w2=[mean+(n-1)*step]+[mean-step]*(n-1)
+                    vals=[w1[0],w2[0]]
+                for wset in (w1,w2):
+                    assert abs(sum(wset)/n-mean)<1e-9
+                asked_name=f"the {extreme} {noun}"
+                missing=[f"the individual {noun}s "
+                         f"(how the total is distributed "
+                         f"among the {n})"]
+                texts=[f"all {n} at {_fmt(mean)} gives "
+                       f"{extreme} {_fmt(vals[0])}",
+                       f"{_fmt(w2[0])} with the rest at "
+                       f"{_fmt(w2[1])} also averages "
+                       f"{_fmt(mean)} but gives {extreme} "
+                       f"{_fmt(vals[1])}"]
+                res=_uq_result("average",asked_name,n-1,
+                    missing,
+                    [{"values":w1,"asked_value":vals[0]},
+                     {"values":w2,"asked_value":vals[1]}],
+                    texts,vals,
+                    [[f"the other {n-1} {noun}s"]],
+                    f"What are the other {noun}s? The "
+                    f"average {_fmt(mean)} over {n} fixes "
+                    f"only their total ({_fmt(mean*n)}), "
+                    f"not the {extreme} one.")
+        elif am and re.search(r"\btotal\b", low):
+            return None  # mean x n derivable
+    # ---- rectangle
+    if res is None and "rectangle" in low:
+        area_m=re.search(r"area\s+(?:is\s+|of\s+)?"
+                         r"(\d+(?:\.\d+)?)", low)
+        per_m=re.search(r"perimeter\s+(?:is\s+|of\s+)?"
+                        r"(\d+(?:\.\d+)?)", low)
+        side_m=re.search(r"\b(length|width)\s+(?:is\s+)?"
+                         r"(\d+(?:\.\d+)?)", low)
+        diff_m=re.search(r"length\s+is\s+(\d+(?:\.\d+)?)\s*"
+                         r"(?:\w+\s+)?(?:more|greater|longer)"
+                         r"\s+than\s+(?:the\s+)?width", low)
+        _qseg=next((x for x in reversed(low.split("."))
+                    if "?" in x), low)
+        asked_side=re.search(r"\b(width|length|side)\b",
+                             _qseg)
+        if area_m and (side_m or diff_m):
+            return None
+        if per_m and (side_m or diff_m):
+            return None
+        if asked_side and area_m and not side_m:
+            area=float(area_m.group(1))
+            other="length" if asked_side.group(1)=="width" \
+                else "width"
+            wits=[];texts=[];vals=[]
+            for div in (4.0,5.0):
+                side=area/div if div else area
+                assert abs(side*div-area)<1e-9
+                wits.append({other:div,"asked_value":side})
+                texts.append(f"{other} {_fmt(div)}{u} gives "
+                             f"{asked_side.group(1)} "
+                             f"{_fmt(side)}{u}")
+                vals.append(side)
+            missing=[f"the {other} of the rectangle"]
+            res=_uq_result("rectangle",
+                f"the {asked_side.group(1)}",1,missing,
+                wits,texts,vals,[missing],
+                f"What is the {other}? Area {_fmt(area)} "
+                f"alone is one equation in two sides.")
+        elif asked_side and per_m and not side_m:
+            per=float(per_m.group(1)); half=per/2
+            wits=[];texts=[];vals=[]
+            for frac in (0.25,0.4):
+                side=half*frac; other_v=half-side
+                assert abs(2*(side+other_v)-per)<1e-9
+                wits.append({"other_side":other_v,
+                             "asked_value":side})
+                texts.append(f"sides {_fmt(side)}{u} and "
+                             f"{_fmt(other_v)}{u} give "
+                             f"perimeter {_fmt(per)}{u}")
+                vals.append(side)
+            missing=["one side of the rectangle"]
+            res=_uq_result("rectangle",
+                f"the {asked_side.group(1)}",1,missing,
+                wits,texts,vals,[missing],
+                f"What is one side? Perimeter {_fmt(per)} "
+                "fixes only length plus width "
+                f"({_fmt(half)}).")
+        elif asked_side and diff_m and not area_m \
+                and not per_m:
+            diff=float(diff_m.group(1))
+            wits=[];texts=[];vals=[]
+            for width in (10.0,20.0):
+                length=width+diff
+                assert abs(length-width-diff)<1e-9
+                val=width if asked_side.group(1)=="width" \
+                    else length
+                wits.append({"width":width,"length":length,
+                             "asked_value":val})
+                texts.append(f"width {_fmt(width)}{u} and "
+                             f"length {_fmt(length)}{u} "
+                             f"differ by {_fmt(diff)}")
+                vals.append(val)
+            missing=["the area or perimeter (or one side) "
+                     "of the rectangle"]
+            res=_uq_result("rectangle",
+                f"the {asked_side.group(1)}",1,missing,
+                wits,texts,vals,
+                [["the area"],["the perimeter"],
+                 ["one side"]],
+                "What is the area, the perimeter, or one "
+                f"side? The {_fmt(diff)} difference alone "
+                "anchors neither side.")
+        elif re.search(r"\barea\b[^?]*\?", low) \
+                and not side_m and not area_m:
+            wits=[{"length":3,"width":4,"asked_value":12},
+                  {"length":5,"width":6,"asked_value":30}]
+            for wit in wits:
+                assert wit["length"]*wit["width"]== \
+                    wit["asked_value"]
+            missing=["the length and the width of the "
+                     "rectangle"]
+            res=_uq_result("rectangle","the area",2,missing,
+                wits,["3 by 4 gives area 12",
+                      "5 by 6 gives area 30"],[12,30],
+                [["the length","the width"]],
+                "What are the length and width? Neither "
+                "side is stated.")
+    # ---- part-whole split
+    if res is None and re.search(
+            r"\b(cut|split|divided|divide|sawn|broken)\b"
+            r"[^.]{0,40}\binto\s+(two|2)\s+(parts|pieces)\b",
+            low):
+        obj_m=re.search(r"\b(?:a|an|the)\s+([a-z]+)\s+"
+                        r"(?:\d+(?:\.\d+)?\s*\w*\s+)?"
+                        r"(?:is\s+)?(?:cut|split|divided)",
+                        low)
+        obj=obj_m.group(1) if obj_m else "whole"
+        total_m=re.search(r"(\d+(?:\.\d+)?)\s*"
+                          r"(cm|mm|metres?|meters?|kg|grams?|"
+                          r"litres?)?\s+(?:\w+\s+)?"
+                          r"(?:is\s+)?(?:cut|split|divided)",
+                          low)
+        part_m=re.search(r"(longer|shorter|other)\s+part\s+"
+                         r"is\s+(\d+(?:\.\d+)?)", low)
+        diff_m=re.search(r"(?:differ(?:ence)?\s+(?:is\s+|of\s+)?|"
+                         r"longer\s+by\s+|shorter\s+by\s+)"
+                         r"(\d+(?:\.\d+)?)", low)
+        asked_m=re.search(r"\b(shorter|longer)\s+part\b[^?]*\?",
+                          low)
+        asked_total=bool(re.search(r"\b(total|whole|"
+                                   r"original)\b[^?]*\?", low))
+        if total_m and (part_m or diff_m):
+            return None  # derivable
+        if part_m and diff_m:
+            return None
+        shorter_asked=not asked_m or \
+            asked_m.group(1)=="shorter"
+        asked_name=(f"the {'shorter' if shorter_asked else 'longer'} "
+                    "part" if not asked_total else
+                    f"the total length of the {obj}")
+        total_name=f"the total length of the {obj}"
+        diff_name="the difference between the two parts"
+        if total_m and not part_m and not diff_m:
+            total=float(total_m.group(1))
+            wits=[];texts=[];vals=[]
+            for frac in (0.4,0.3):
+                shorter=total*frac; longer=total-shorter
+                assert abs(shorter+longer-total)<1e-9
+                assert longer>shorter
+                val=shorter if shorter_asked else longer
+                wits.append({"total":total,
+                             "shorter":shorter,
+                             "longer":longer,
+                             "asked_value":val})
+                texts.append(f"parts {_fmt(shorter)}{u} and "
+                             f"{_fmt(longer)}{u} sum to "
+                             f"{_fmt(total)}{u}")
+                vals.append(val)
+            missing=[diff_name]
+            res=_uq_result("part-whole-split",asked_name,1,
+                missing,wits,texts,vals,
+                [[diff_name],["the ratio of the parts"],
+                 ["either part"]],
+                f"By how much is one part longer? The total "
+                f"{_fmt(total)}{u} alone leaves the split "
+                "free.")
+        elif diff_m and not total_m and not part_m:
+            diff=float(diff_m.group(1))
+            wits=[];texts=[];vals=[]
+            for total in (diff*5,diff*7):
+                shorter=(total-diff)/2; longer=total-shorter
+                assert abs(longer-shorter-diff)<1e-9
+                val=(total if asked_total else
+                     shorter if shorter_asked else longer)
+                wits.append({"total":total,
+                             "shorter":shorter,
+                             "longer":longer,
+                             "asked_value":val})
+                texts.append(f"total {_fmt(total)}{u} gives "
+                             f"parts {_fmt(shorter)}{u} and "
+                             f"{_fmt(longer)}{u}")
+                vals.append(val)
+            missing=[total_name]
+            res=_uq_result("part-whole-split",asked_name,1,
+                missing,wits,texts,vals,
+                [[total_name],["either part"]],
+                f"What is {total_name}? The difference "
+                f"{_fmt(diff)}{u} alone anchors neither "
+                "part.")
+        elif not total_m and not part_m and not diff_m:
+            wits=[];texts=[];vals=[]
+            for total,diff in ((30.0,6.0),(30.0,10.0)):
+                shorter=(total-diff)/2; longer=total-shorter
+                assert longer>shorter and \
+                    abs(shorter+longer-total)<1e-9
+                val=(total if asked_total else
+                     shorter if shorter_asked else longer)
+                if asked_total:
+                    total=total if diff==6.0 else 40.0
+                    shorter=(total-diff)/2
+                    longer=total-shorter
+                    val=total
+                wits.append({"total":total,"difference":diff,
+                             "shorter":shorter,
+                             "longer":longer,
+                             "asked_value":val})
+                texts.append(f"total {_fmt(total)}{u} with "
+                             f"difference {_fmt(diff)}{u} "
+                             f"gives shorter "
+                             f"{_fmt(shorter)}{u}")
+                vals.append(val)
+            missing=[total_name,diff_name]
+            res=_uq_result("part-whole-split",asked_name,2,
+                missing,wits,texts,vals,
+                [[total_name,diff_name],
+                 [total_name,"the ratio of the parts"],
+                 ["either part",diff_name]],
+                f"What is {total_name}, and by how much "
+                "is one part longer? Either alone still "
+                "leaves the split free; together they fix "
+                "it.")
+    # ---- ratio without total/other part
+    if res is None:
+        rm=re.search(r"\b([a-z][a-z-]{2,})\s+and\s+"
+                     r"([a-z][a-z-]{2,})\b[^.]{0,40}?"
+                     r"\b(\d+(?:\.\d+)?)\s*(?:to|:)\s*"
+                     r"(\d+(?:\.\d+)?)\b", low)
+        if rm and re.search(r"\bhow (?:much|many)\b", low):
+            a_name,b_name=rm.group(1),rm.group(2)
+            ra,rb=float(rm.group(3)),float(rm.group(4))
+            total_m=re.search(r"total[^.]{0,30}?"
+                              r"(\d+(?:\.\d+)?)|"
+                              r"(\d+(?:\.\d+)?)\s*\w*\s+"
+                              r"(?:in total|altogether|of mix)",
+                              low)
+            part_m=re.search(r"(\d+(?:\.\d+)?)\s*\w*\s+of\s+"
+                             r"(?:"+a_name+r"|"+b_name+r")\b",
+                             low)
+            if total_m or part_m:
+                return None
+            asked_b=b_name in low.split("?")[0].split(
+                "how")[-1] if "how" in low else False
+            asked_name=(f"the amount of {b_name if asked_b else a_name}")
+            share=(rb if asked_b else ra)/(ra+rb)
+            wits=[];texts=[];vals=[]
+            for total in ((ra+rb)*100,(ra+rb)*200):
+                val=total*share
+                assert abs(val/total-share)<1e-9
+                wits.append({"total":total,
+                             "asked_value":val})
+                texts.append(f"a total of {_fmt(total)}{u} "
+                             f"gives {_fmt(val)}{u} of "
+                             f"{b_name if asked_b else a_name}")
+                vals.append(val)
+            other=a_name if asked_b else b_name
+            missing=["the total amount of the mix"]
+            res=_uq_result("ratio",asked_name,1,missing,
+                wits,texts,vals,
+                [missing,[f"the amount of {other}"]],
+                f"What is the total amount, or the amount "
+                f"of {other}? The {_fmt(ra)} to {_fmt(rb)} "
+                "ratio fixes shares, not amounts.")
+    # ---- remainder / added, start missing
+    if res is None and re.search(
+            r"\b(poured out|taken out|removed|spent|gave away|"
+            r"given away|sold|used up|drank|ate|lost|"
+            r"poured in|added|put in)\b", low) and \
+            re.search(r"\b(remain|remains|remaining|left|"
+                      r"now|have)\b[^?]*\?", low):
+        change_m=re.search(r"(\d+(?:\.\d+)?)\s*"
+                           r"(litres?|liters?|kg|grams?|"
+                           r"rupees?|dollars?|items?|"
+                           r"[a-z]+)?\s+(?:are\s+|is\s+|were\s+)?"
+                           r"(?:poured out|taken out|removed|"
+                           r"spent|gave away|given away|sold|"
+                           r"used up|poured in|added|put in)",
+                           low)
+        start_m=re.search(r"(?:holds?|has|had|contains?|"
+                          r"starts? with|started with)\s+"
+                          r"(\d+(?:\.\d+)?)", low)
+        if start_m and change_m:
+            return None  # derivable
+        cont_m=re.search(r"\b(?:a|an|the)\s+([a-z]+)\s+"
+                         r"(?:holds|has|contains)", low)
+        cont=cont_m.group(1) if cont_m else "container"
+        added=bool(re.search(r"\b(poured in|added|put in)\b",
+                             low))
+        asked_name=("how much is there now" if added
+                    else "how much remains")
+        if change_m and not start_m:
+            change=float(change_m.group(1))
+            wits=[];texts=[];vals=[]
+            for remain in (7.0,15.0):
+                start=remain-change if added else \
+                    remain+change
+                if start<=0:
+                    start=change+remain
+                    remain=start+change if added else remain
+                check=start+change if added else \
+                    start-change
+                assert abs(check-remain)<1e-9
+                wits.append({"starting_amount":start,
+                             "change":change,
+                             "asked_value":remain})
+                texts.append(f"starting from {_fmt(start)}{u} "
+                             f"gives {_fmt(remain)}{u}")
+                vals.append(remain)
+            missing=[f"the starting amount in the {cont}"]
+            res=_uq_result("remainder",asked_name,1,missing,
+                wits,texts,vals,[missing],
+                f"How much did the {cont} hold at the "
+                f"start? The {_fmt(change)}{u} "
+                f"{'added' if added else 'removed'} alone "
+                "cannot fix what remains.")
+        elif not change_m and not start_m:
+            wits=[{"starting_amount":20,"change":5,
+                   "asked_value":25 if added else 15},
+                  {"starting_amount":30,"change":5,
+                   "asked_value":35 if added else 25}]
+            for wit in wits:
+                check=wit["starting_amount"]+(
+                    wit["change"] if added
+                    else -wit["change"])
+                assert check==wit["asked_value"]
+            missing=[f"the starting amount in the {cont}",
+                     "the amount "+
+                     ("added" if added else "removed")]
+            res=_uq_result("remainder",asked_name,2,missing,
+                wits,
+                [f"starting 20{u} gives "
+                 f"{wits[0]['asked_value']}{u}",
+                 f"starting 30{u} gives "
+                 f"{wits[1]['asked_value']}{u}"],
+                [w["asked_value"] for w in wits],
+                [missing],
+                f"How much did the {cont} hold at the "
+                "start, and how much was "+
+                ("added?" if added else "removed?"))
+    # ---- rate x time
+    if res is None and re.search(
+            r"\b(fills?|filling|empties|emptying|pumps?|"
+            r"prints?|produces?|travels?|moves?)\b", low) and \
+            re.search(r"\bhow long\b", low):
+        rate_m=re.search(r"(\d+(?:\.\d+)?)\s*"
+                         r"(litres?|liters?|kg|items?|pages?|"
+                         r"km|metres?|meters?)?\s*"
+                         r"(?:per|a|an|each)\s+"
+                         r"(minute|hour|second|day)", low)
+        vol_m=re.search(r"(\d+(?:\.\d+)?)[-\s]"
+                        r"(litres?|liters?|kg|pages?|km)\s+"
+                        r"(?:tank|container)\b|"
+                        r"(?:tank|container|holds?|contains?)"
+                        r"[^.]{0,25}?(\d+(?:\.\d+)?)\s*"
+                        r"(litres?|liters?|kg|pages?|km)", low)
+        if rate_m and vol_m:
+            return None  # derivable duration
+        cont_m=re.search(r"\b(?:a|an|the)\s+([a-z]+)\b[^.]{0,30}"
+                         r"\b(?:tank|container)\b", low)
+        tank="tank" if "tank" in low else "container"
+        pump="pump" if "pump" in low else "machine"
+        if rate_m and not vol_m:
+            rate=float(rate_m.group(1)); per=rate_m.group(3)
+            wits=[];texts=[];vals=[]
+            for mins in (10.0,25.0):
+                vol=rate*mins
+                assert abs(vol/rate-mins)<1e-9
+                wits.append({"volume":vol,
+                             "asked_value":mins})
+                texts.append(f"a volume of {_fmt(vol)}{u} "
+                             f"takes {_fmt(mins)} {per}s")
+                vals.append(mins)
+            missing=[f"the volume of the {tank}"]
+            res=_uq_result("rate-time","the filling time",
+                1,missing,wits,texts,vals,[missing],
+                f"What is the volume of the {tank}? At "
+                f"{_fmt(rate)}{u} per {per} the time is "
+                "volume divided by rate, and the volume "
+                "is not stated.")
+        elif vol_m and not rate_m:
+            vol=float(vol_m.group(1) or vol_m.group(3))
+            wits=[];texts=[];vals=[]
+            for mins in (10.0,25.0):
+                rate=vol/mins
+                assert abs(vol/rate-mins)<1e-9
+                wits.append({"rate_per_minute":rate,
+                             "asked_value":mins})
+                texts.append(f"a rate of {_fmt(rate)}{u} a "
+                             f"minute takes {_fmt(mins)} "
+                             "minutes")
+                vals.append(mins)
+            missing=[f"the rate of the {pump}"]
+            res=_uq_result("rate-time","the filling time",
+                1,missing,wits,texts,vals,[missing],
+                f"How fast does the {pump} move it? The "
+                f"volume {_fmt(vol)}{u} alone cannot fix "
+                "a time.")
+        elif not rate_m and not vol_m and \
+                re.search(r"\b(pump|tank|machine|printer)\b",
+                          low):
+            wits=[{"volume":100,"rate_per_minute":10,
+                   "asked_value":10},
+                  {"volume":250,"rate_per_minute":10,
+                   "asked_value":25}]
+            for wit in wits:
+                assert wit["volume"]/wit["rate_per_minute"]\
+                    ==wit["asked_value"]
+            missing=[f"the volume of the {tank}",
+                     f"the rate of the {pump}"]
+            res=_uq_result("rate-time","the filling time",
+                2,missing,wits,
+                ["volume 100 at rate 10 a minute takes "
+                 "10 minutes",
+                 "volume 250 at the same rate takes "
+                 "25 minutes"],[10,25],[missing],
+                f"What is the volume of the {tank}, and "
+                f"how fast does the {pump} fill it? "
+                "Neither operand is stated.")
+    # ---- unit price
+    if res is None and re.search(
+            r"\bhow much\b[^?]{0,40}\b(cost|costs|pay)\b|"
+            r"\bwhat (?:is|does)\b[^?]{0,40}\bcost\b", low):
+        _qseg2=next((x for x in reversed(low.split("."))
+                     if "?" in x), low)
+        count_m=re.search(r"\b(\d+(?:\.\d+)?)\s+([a-z][a-z-]{2,})"
+                          r"\b[^?]{0,30}\bcost", _qseg2)
+        if count_m and _sing_word(count_m.group(2)) in (
+                "rupee","dollar","pound","euro","litre",
+                "kg","gram"):
+            count_m=None
+        price_m=re.search(r"(\d+(?:\.\d+)?)\s*"
+                          r"(rupees?|dollars?|pounds?|euros?)?"
+                          r"\s*(?:each|per\s+\w+|a\s+\w+)", low)
+        if count_m and price_m:
+            return None
+        if count_m and not price_m:
+            count=float(count_m.group(1))
+            noun=_sing_word(count_m.group(2))
+            wits=[];texts=[];vals=[]
+            for price in (10.0,25.0):
+                total=count*price
+                assert abs(total/count-price)<1e-9
+                wits.append({"price_each":price,
+                             "asked_value":total})
+                texts.append(f"at {_fmt(price)}{u} each, "
+                             f"{_fmt(count)} {noun}s cost "
+                             f"{_fmt(total)}{u}")
+                vals.append(total)
+            missing=[f"the price of one {noun}"]
+            res=_uq_result("unit-price",
+                f"the cost of {_fmt(count)} {noun}s",1,
+                missing,wits,texts,vals,[missing],
+                f"What does one {noun} cost? The count "
+                f"{_fmt(count)} alone cannot fix a total.")
+        elif price_m and not count_m:
+            price=float(price_m.group(1))
+            noun_m=re.search(r"\b([a-z][a-z-]{2,})s?\s+cost",
+                             low)
+            noun=_sing_word(noun_m.group(1)) if noun_m \
+                else "item"
+            wits=[];texts=[];vals=[]
+            for count in (4.0,9.0):
+                total=count*price
+                wits.append({"count":count,
+                             "asked_value":total})
+                texts.append(f"{_fmt(count)} {noun}s cost "
+                             f"{_fmt(total)}{u}")
+                vals.append(total)
+            missing=[f"how many {noun}s"]
+            res=_uq_result("unit-price","the total cost",1,
+                missing,wits,texts,vals,[missing],
+                f"How many {noun}s? At {_fmt(price)}{u} "
+                "each the total is count times price, and "
+                "the count is not stated.")
+    # ---- sum of parts
+    if res is None and re.search(
+            r"\b(in total|altogether|combined|all together)\b",
+            low) and re.search(r"\bhow many\b", low):
+        both=re.findall(r"(\d+(?:\.\d+)?)\s+([a-z][a-z-]{2,})",
+                        low)
+        pair_m=re.search(r"\b(?:has|have|contains?)\s+"
+                         r"(?:\d+\s+)?([a-z][a-z-]{2,})\s+and\s+"
+                         r"(?:\d+\s+|some\s+)?([a-z][a-z-]{2,})",
+                         low)
+        if pair_m and len(both)>=2:
+            return None  # both parts stated
+        if pair_m:
+            a_name=_sing_word(pair_m.group(1))
+            b_name=_sing_word(pair_m.group(2))
+            known=None; known_name=""
+            for val,name in both:
+                if _sing_word(name) in (a_name,b_name):
+                    known=float(val); known_name=_sing_word(name)
+            if known is not None:
+                other=b_name if known_name==a_name else a_name
+                wits=[];texts=[];vals=[]
+                for other_v in (3.0,8.0):
+                    total=known+other_v
+                    wits.append({known_name:known,
+                                 other:other_v,
+                                 "asked_value":total})
+                    texts.append(f"{_fmt(other_v)} {other}s "
+                                 f"gives total "
+                                 f"{_fmt(total)}")
+                    vals.append(total)
+                missing=[f"the number of {other}s"]
+                res=_uq_result("sum-of-parts","the total",1,
+                    missing,wits,texts,vals,[missing],
+                    f"How many {other}s are there? Only the "
+                    f"{_fmt(known)} {known_name}s are "
+                    "stated.")
+            else:
+                wits=[{a_name:3,b_name:4,"asked_value":7},
+                      {a_name:5,b_name:4,"asked_value":9}]
+                missing=[f"the number of {a_name}s",
+                         f"the number of {b_name}s"]
+                res=_uq_result("sum-of-parts","the total",2,
+                    missing,wits,
+                    [f"3 {a_name}s and 4 {b_name}s total 7",
+                     f"5 {a_name}s and 4 {b_name}s total 9"],
+                    [7,9],[missing],
+                    f"How many {a_name}s and how many "
+                    f"{b_name}s? Neither part is counted.")
+    # ---- difference anchor: a - b = d, anchor missing
+    if res is None:
+        dm=re.search(r"\b([a-z][a-z-]{2,})\s+is\s+"
+                     r"(\d+(?:\.\d+)?)\s*(?:\w+\s+)?"
+                     r"(more|greater|heavier|older|taller|"
+                     r"less|fewer|lighter|younger|shorter)"
+                     r"\s+than\s+(?:the\s+|a\s+)?"
+                     r"([a-z][a-z-]{2,})", low)
+        if dm and re.search(r"\bhow (?:much|many|old|tall|"
+                            r"heavy)\b|\bwhat\b", low) and \
+                "rectangle" not in low and \
+                not re.search(r"\b(cut|split|divided)\b", low):
+            a_name,b_name=dm.group(1),dm.group(4)
+            diff=float(dm.group(2))
+            sign=1 if dm.group(3) in ("more","greater",
+                    "heavier","older","taller") else -1
+            # anchor value stated elsewhere?
+            anchor_m=re.search(re.escape(b_name)+
+                               r"\s+is\s+(\d+(?:\.\d+)?)", low)
+            if anchor_m:
+                return None
+            wits=[];texts=[];vals=[]
+            for anchor in (10.0,20.0):
+                val=anchor+sign*diff
+                assert abs((val-anchor)-sign*diff)<1e-9
+                wits.append({b_name:anchor,
+                             "asked_value":val})
+                texts.append(f"if the {b_name} is "
+                             f"{_fmt(anchor)}{u}, the "
+                             f"{a_name} is {_fmt(val)}{u}")
+                vals.append(val)
+            missing=[f"the value for the {b_name} "
+                     "(the anchor)"]
+            res=_uq_result("difference-anchor",
+                f"the {a_name}",1,missing,wits,texts,vals,
+                [missing],
+                f"What is the {b_name}? Being "
+                f"{_fmt(diff)}{u} {dm.group(3)} than an "
+                "unstated anchor fixes neither side.")
+    if res is None:
+        return None
+    # operator-cover guard (Rehder false-abstention): with
+    # several stated numerals an operator may already cover
+    # the asked quantity derivably; never abstain over it.
+    if len(nums)>=2 and res["underdetermination"][
+            "schema"] not in ("percent-of-base","ratio",
+                              "average"):
+        try:
+            words=low.split()
+            ops=operator_candidates(
+                task, problem_root(task,words,[]), words, [])
+            for o in ops:
+                der=o.get("derived") or {}
+                if der.get("asked_rule") and isinstance(
+                        der.get("asked_value"),(int,float)) \
+                        and len(der)>=2:
+                    return None
+        except Exception:
+            pass
+    return res

@@ -9264,6 +9264,32 @@ def think_task_fast(mind, agent, task, gateway=None):
                 "that access fact I cannot separate what "
                 f"{_f0['agent']} believes from where it is."),
             extra=_extra0)
+    # Tier 0 world elimination (loop99-37): a stated
+    # seeing/hearing + announcement/denial structure is
+    # decided by counterfactual elimination over possible
+    # worlds (DEL/PAL) in milliseconds; running it after
+    # association made the most decidable tasks pay the
+    # full pipeline and abstain generically. More specific
+    # than proposition access, so it runs first; design
+    # mixes fall through.
+    if not _design_mix:
+        try:
+            _we0=deep_mind.world_elimination(task)
+        except Exception:
+            _we0=None
+        if _we0:
+            _dl.incumbent_at_s=_dl.elapsed()
+            return _tier0_text_result(
+                mind, agent, task, words, _we0["text"],
+                _we0["confidence"], "world-elimination",
+                _dl, gateway=gateway,
+                status=_we0["status"],
+                reason=_we0["reason"],
+                curiosity=_we0["curiosity"],
+                extra={"epistemic_worlds":
+                       _we0["epistemic_worlds"]},
+                inner_extra={"epistemic_worlds":
+                             _we0["epistemic_worlds"]})
     try:
         _epi0=_epistemic_access(task)
     except Exception:
@@ -9377,6 +9403,33 @@ def think_task_fast(mind, agent, task, gateway=None):
                              _op0, _root0, _ops0, _dl,
                              gateway=gateway)
     _dl.mark("operator-parse")
+    # Tier 0 underdetermined quantity (loop99-37): after
+    # the operator incumbent fails, a bound relation schema
+    # with missing operands abstains exactly (two verified
+    # witnesses, named operands) in milliseconds instead of
+    # seconds of association ending in a grounding-blame
+    # abstention (Chow 1970: a text-decided reject must be
+    # cheap). Derivable tasks return None inside the check
+    # (Rehder false-abstention guard); design mixes and
+    # unbound schemas fall through unchanged.
+    if not _design_mix:
+        try:
+            _uq0=deep_mind.underdetermined_quantity(task)
+        except Exception:
+            _uq0=None
+        if _uq0:
+            _dl.incumbent_at_s=_dl.elapsed()
+            return _tier0_text_result(
+                mind, agent, task, words, "",
+                _uq0["confidence"],
+                "underdetermined-quantity", _dl,
+                gateway=gateway, status="low_confidence",
+                reason=_uq0["reason"],
+                curiosity=_uq0["curiosity"],
+                extra={"underdetermination":
+                       _uq0["underdetermination"]},
+                inner_extra={"underdetermination":
+                             _uq0["underdetermination"]})
     try:
         _built = int(store.get_state("embeddings_episodes", 0)
                      or 0)
