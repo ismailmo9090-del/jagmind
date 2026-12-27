@@ -2428,6 +2428,7 @@ class Mind:
                 "uncertainty":_final_decision.get("uncertainty"),
                 "feeling_of_knowing":
                     _final_decision.get("feeling_of_knowing"),
+                "decision":_final_decision.get("decision"),
                 "searched":bool(_first_decision.get("searched")),
                 "switched":bool(_first_decision.get("switched_to")),
                 "load":_load}])[-100:]
