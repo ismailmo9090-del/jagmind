@@ -7836,12 +7836,14 @@ def _epistemic_access(task):
             if mo: old=mo.group(1).strip()
     told=[]  # (pos, agent_lower, clause)
     for m in _re.finditer(r"\btold (?:the )?([A-Za-z]+)"
-            r"(?: that)? ([^.;?]+)", text):
-        who=m.group(1).lower()
+            r"(?: (head|chief|elder|leader))?(?: that)? "
+            r"([^.;?]+)", text):
+        who=m.group(1).lower()+(" "+m.group(2)
+                                if m.group(2) else "")
         if who in ("everyone","all","them","him","her"):
-            told.append((m.start(), who, m.group(2).lower()))
+            told.append((m.start(), who, m.group(3).lower()))
         elif who not in ("about",):
-            told.append((m.start(), who, m.group(2).lower()))
+            told.append((m.start(), who, m.group(3).lower()))
             if m.group(1) not in agents and who not in agents \
                     and m.group(1)[0].isupper():
                 agents.append(m.group(1))
