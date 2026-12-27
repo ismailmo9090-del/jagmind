@@ -7063,6 +7063,39 @@ def _idea_anchor_gate(text, task, words, root):
     if _wall_hits:
         return False, _garble_list + [
             "wall-contradiction:" + _wall_hits[0]]
+    # asked-quantity axis: echoing a stated number is not
+    # answering the question. When the task asks how many /
+    # how long / can-it-deliver with stated quantities, the
+    # headline must state a value in the asked unit (number
+    # beside the asked noun) or an exact feasibility
+    # verdict; a checkpoint pace for a different noun fails
+    # here however many stated numbers it recites.
+    _aq = deep_mind.asked_quantity(task)
+    if _aq and _aq["kind"] in ("count_needed", "amount",
+                               "duration", "feasibility") \
+            and len(deep_mind.number_values(task)) >= 2:
+        _tl = text.lower()
+        if _aq["kind"] == "duration":
+            _asked_ok = bool(_re_g.search(
+                r"\d+(?:\.\d+)?\s*(?:minutes?|hours?|"
+                r"days?)\b", _tl))
+        elif _aq["kind"] == "feasibility":
+            _asked_ok = bool(_re_g.search(
+                r"\b(?:cannot fit|can deliver|short|"
+                r"enough|to spare|infeasible)\b", _tl)) \
+                and bool(_re_g.search(r"\d", _tl))
+        else:
+            _noun = _aq["noun"]
+            _asked_ok = bool(_re_g.search(
+                r"\d+(?:\.\d+)?\s+(?:[a-z]+\s+){0,2}"
+                + _re_g.escape(_noun) + r"s?\b", _tl)) \
+                or bool(_re_g.search(
+                r"\b" + _re_g.escape(_noun) +
+                r"s?\b[^.]{0,24}?\d", _tl))
+        if not _asked_ok:
+            return False, _garble_list + [
+                "asked-quantity:" + (_aq["noun"] or
+                                     _aq["kind"])]
     _goal = _goal_terms(task)
     if _goal:
         _goal_named = _text_hits(text, _goal)
@@ -8549,6 +8582,7 @@ def _tier0_result(mind, agent, task, words, op, root, ops,
                              "thin":False,
                              "abstained":False},
             "idea_skeletons":[],
+            "asked_quantity":deep_mind.asked_quantity(task),
             "operators":[{k:o.get(k) for k in
                 ("operator","text","derived","check",
                  "score")} for o in ops[:3]],
@@ -12069,6 +12103,7 @@ def think_task_fast(mind, agent, task, gateway=None):
             "counterfactuals":counterfactuals,
             "slate_quality":slate_quality,
             "idea_skeletons":public_skeletons,
+            "asked_quantity":deep_mind.asked_quantity(task),
             "operators":[{k:o.get(k) for k in
                 ("operator","text","derived","check","score")}
                 for o in _operators[:3]],

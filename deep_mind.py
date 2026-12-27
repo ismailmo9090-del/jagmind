@@ -6181,6 +6181,86 @@ def _fmt(v):
     return (f"{v:.1f}" if abs(v*10-round(v*10))<1e-9
             else f"{v:.2f}".rstrip("0"))
 
+# --- asked quantity: the unknown the task actually asks for.
+# Research basis (research/loop99-31): solvers who build a
+# situation model -- relations among quantities plus the
+# missing quantity -- before choosing operations succeed;
+# direct translation / keyword heuristic (grab numbers, apply
+# the operation a keyword suggests) collapses on multi-step
+# problems (Kintsch & Greeno 1985; Hegarty, Mayer & Monk
+# 1995). Means-ends: the difference to reduce is the asked
+# unit (Newell & Simon). So the unknown is parsed first and
+# operator selection/coverage is judged against it, never
+# against stated-number presence.
+_ASKED_ABSTRACT={"time","harm","good","life","work","effort",
+    "money","love","trust","attention","space","room","help",
+    "change","difference","more","less","long","often","far",
+    "ways","way","times","options","questions","words",
+    "mechanism","domain","it","the","of","was","an","a"}
+def _sing_word(w):
+    w=str(w or "")
+    _irr={"children":"child","people":"person","men":"man",
+          "women":"woman","feet":"foot","teeth":"tooth",
+          "wives":"wife","loaves":"loaf"}
+    if w in _irr: return _irr[w]
+    if w.endswith("ves") and len(w)>4: return w[:-3]+"f"
+    if w.endswith(("ss","us","is")) or w=="gas": return w
+    if w.endswith(("sses","xes","zes","ches","shes")):
+        return w[:-2]
+    w=w.rstrip("s")
+    return w[:-2]+"y" if w.endswith("ie") else w
+
+def asked_quantity(task):
+    """The unknown variable the task asks for, or None.
+    {kind, noun, direction}: kind in count_needed|amount|
+    duration|choice|feasibility; direction in exact|
+    maximise|at_least. Narrow on purpose: abstract asks
+    (how much harm, how many ways) are not quantities."""
+    low=str(task or "").lower().replace(",","")
+    m=re.search(r"\bhow many\s+(?:more\s+)?"
+                r"(?:good\s+|finished\s+|new\s+|extra\s+)?"
+                r"([a-z][a-z-]{2,})\b",low)
+    if m and m.group(1) not in _ASKED_ABSTRACT:
+        return {"kind":"count_needed",
+                "noun":_sing_word(m.group(1)),
+                "direction":"exact"}
+    if re.search(r"\bhow long\b",low):
+        return {"kind":"duration","noun":"time",
+                "direction":"exact"}
+    m=re.search(r"\b(?:what is the |what's the )?"
+                r"(?:most|maximum|max)\s+(?:good\s+)?"
+                r"([a-z][a-z-]{2,})\b",low)
+    if m and m.group(1) not in _ASKED_ABSTRACT:
+        return {"kind":"choice",
+                "noun":_sing_word(m.group(1)),
+                "direction":"maximise"}
+    m=re.search(r"\bwhich\b[^?]{0,80}?\b(?:most|maximum|"
+                r"best|cheapest|fastest)\b\s*(?:good\s+)?"
+                r"([a-z][a-z-]{2,})?",low)
+    if m:
+        _n=m.group(1) or ""
+        return {"kind":"choice",
+                "noun":_sing_word(_n) if _n and _n not in
+                       _ASKED_ABSTRACT else "",
+                "direction":"maximise"}
+    m=re.search(r"\bcan\b[^?]{0,60}?\b(?:deliver|finish|"
+                r"make|produce|bake|carry|fit|complete)\b"
+                r"[^?]{0,40}?(\d+(?:\.\d+)?)\s+"
+                r"(?:good\s+|finished\s+)?([a-z][a-z-]{2,})",
+                low)
+    if m and m.group(2) not in _ASKED_ABSTRACT:
+        return {"kind":"feasibility",
+                "noun":_sing_word(m.group(2)),
+                "direction":"at_least",
+                "target":float(m.group(1))}
+    m=re.search(r"\bhow much\s+(?:good\s+)?"
+                r"([a-z][a-z-]{2,})\b",low)
+    if m and m.group(1) not in _ASKED_ABSTRACT:
+        return {"kind":"amount",
+                "noun":_sing_word(m.group(1)),
+                "direction":"exact"}
+    return None
+
 def operator_candidates(task, root, words, associations,
                         weights=None):
     """Mechanism candidates from task structure alone.
@@ -6206,6 +6286,8 @@ def operator_candidates(task, root, words, associations,
             return w[:-3]+"f"
         if w.endswith(("ss","us","is")) or w=="gas":
             return w
+        if w.endswith(("sses","xes","zes","ches","shes")):
+            return w[:-2]
         w=w.rstrip("s")
         return w[:-2]+"y" if w.endswith("ie") else w
     # task anchors: content nouns in stated order; an operator
@@ -6280,7 +6362,8 @@ def operator_candidates(task, root, words, associations,
     def _plur(w):
         _irr2={"child":"children","person":"people",
                "loaf":"loaves","man":"men","woman":"women",
-               "foot":"feet","tooth":"teeth","wife":"wives"}
+               "foot":"feet","tooth":"teeth","wife":"wives",
+               "loaf":"loaves"}
         if w in _irr2: return _irr2[w]
         if w.endswith(("s","x","z","ch","sh")): return w+"es"
         if len(w)>1 and w[-1]=="y" and w[-2] not in "aeiou":
@@ -7101,7 +7184,7 @@ def operator_candidates(task, root, words, associations,
             if _wm and float(_wm.group(1))>=2:
                 _periods=float(_wm.group(1))
         _recip=None; _supply=None
-        def _plur(w):
+        def _plur_c(w):
             _irr={"child":"children","person":"people",
                   "man":"men","woman":"women"}
             if w in _irr: return _irr[w]
@@ -7136,7 +7219,7 @@ def operator_candidates(task, root, words, associations,
                           if _periods>1 else "")
                 add("demand-vs-supply",
                     f"Demand outruns supply: {_fmt(_recip)} "
-                    f"{_plur(_who)} at {_fmt(_per)} {_unit} each"
+                    f"{_plur_c(_who)} at {_fmt(_per)} {_unit} each"
                     f"{_per_txt} need {_fmt(_need_total)} "
                     f"{_unit}{_win_txt}, but "
                     f"only {_fmt(_supply)} {_unit} exist -- "
@@ -7153,7 +7236,7 @@ def operator_candidates(task, root, words, associations,
                     f"landing whole on whoever comes last. "
                     f"If partial shares are useless, that is "
                     f"{int(_supply//(_per*_periods))} full "
-                    f"{_plur(_who)} "
+                    f"{_plur_c(_who)} "
                     f"and the rest must shrink, wait, or be "
                     f"renegotiated -- not silently promised.",
                     {"demand":1,"supply":1,"recipients":1,
@@ -7931,12 +8014,407 @@ def operator_candidates(task, root, words, associations,
                         f"{_rule} verdict must be "
                         f"recomputed, not carried over")
 
-    # ranking: precondition completeness in the stated task
+    # 9. asked-quantity composition + mode comparison.
+    # The unknown is composed from the typed quantities by
+    # unit-cancelling steps (rate x time x good-fraction ->
+    # per-unit capacity -> ceil to whole units; budget
+    # allocation enumerated exactly, mixed modes included:
+    # density-greedy strands budget with indivisible
+    # repetitions). Yield/loss fractions are typed here;
+    # a rate denominator ("84 pots in 7 hours") is never
+    # the delivery horizon. Wording is assembled from the
+    # steps that actually ran and the binding constraint,
+    # so different numbers/walls read differently.
+    _aq=asked_quantity(t)
+    if _aq:
+        _nw={"one":1,"two":2,"three":3,"four":4,"five":5,
+             "six":6,"seven":7,"eight":8,"nine":9,"ten":10,
+             "eleven":11,"twelve":12}
+        def _numw(x):
+            return float(_nw[x]) if x in _nw else float(x)
+        _loss=0.0; _loss_txt=""
+        _lm=re.search(
+            r"\b(\d+|one|two|three|four|five)\s+in\s+"
+            r"(\d+|two|three|four|five|six|seven|eight|nine|"
+            r"ten|eleven|twelve)\b[^.]{0,32}?\b(cracks?|"
+            r"spoils?|burns?|reject\w*|leaks?|breaks?|"
+            r"fails?|wasted?|lost|damaged?|tears?|rips?|"
+            r"shrinks?|evaporates?)\b",_low_nc)
+        if _lm and _numw(_lm.group(2))>0:
+            _loss=_numw(_lm.group(1))/_numw(_lm.group(2))
+            _loss_txt=(f"{_lm.group(1)} in {_lm.group(2)} "
+                       f"{_lm.group(3)}")
+        else:
+            _pm=re.search(
+                r"\b(\d+(?:\.\d+)?)\s*(?:%|percent)\b"
+                r"[^.]{0,24}?\b(spoil\w*|reject\w*|waste\w*|"
+                r"lost|damage\w*|break\w*|fail\w*)\b",
+                _low_nc)
+            if _pm:
+                _loss=float(_pm.group(1))/100.0
+                _loss_txt=(f"{_fmt(float(_pm.group(1)))}% "
+                           f"{_pm.group(2)}")
+        _good=max(0.0,1.0-_loss)
+        # per-unit rate: "N noun in H hours/minutes" (rate
+        # denominator) or "N noun per/an hour" or
+        # "each X verbs N noun an hour"
+        _rate=None; _rate_noun=""; _rate_unit=""
+        _rm=re.search(
+            r"\beach\s+([a-z]+)\b[^.]{0,24}?\b(\d+"
+            r"(?:\.\d+)?)\s+([a-z]+)\s+(?:per|an|a|"
+            r"every)\s+(hour|minute)\b",_low_nc)
+        if _rm:
+            _rate_unit=_sing(_rm.group(1))
+            _rate=float(_rm.group(2))*(60.0 if
+                  _rm.group(4)=="minute" else 1.0)
+            _rate_noun=_sing(_rm.group(3))
+        if _rate is None:
+            _rm=re.search(
+                r"\b(\d+(?:\.\d+)?)\s+([a-z]+)\s+in\s+"
+                r"(\d+(?:\.\d+)?)\s+(hours?|minutes?)\b",
+                _low_nc)
+            if _rm and _sing(_rm.group(2)) not in (
+                    "hour","day","minute"):
+                _per=float(_rm.group(3))*(1.0 if
+                     _rm.group(4).startswith("hour")
+                     else 1.0/60.0)
+                if _per>0:
+                    _rate=float(_rm.group(1))/_per
+                    _rate_noun=_sing(_rm.group(2))
+        if _rate is None:
+            for _r in _rate_mentions:
+                if _r["per"] in ("hour","minute") and \
+                        not _r["mode"]:
+                    _rate=_r["value"]*(60.0 if
+                          _r["per"]=="minute" else 1.0)
+                    _rate_noun=_r["unit"]; break
+        # demand for the produced noun
+        _demand=None
+        if _rate_noun:
+            _noun_pat=(re.escape(_rate_noun)+r"(?:s|es)?"
+                +(r"|"+re.escape(_rate_noun[:-1])+r"ves"
+                  if _rate_noun.endswith("f") else "")
+                +(r"|"+re.escape(_rate_noun[:-1])+r"ies"
+                  if _rate_noun.endswith("y") else ""))
+            # demand is the stated total, not the rate's
+            # own numerator: largest mention that is not
+            # immediately followed by a rate phrase
+            _best=None
+            for x in re.finditer(
+                    r"\b(\d+(?:\.\d+)?)\s+(?:good\s+|"
+                    r"finished\s+)?(?:"+_noun_pat+r")\b",
+                    _low_nc):
+                _tail=_low_nc[x.end():x.end()+16]
+                if re.match(r"\s+(?:in\s+\d+\s+"
+                            r"(?:hours?|minutes?)\b|per\b|"
+                            r"an\s+hour|a\s+hour|every\b)",
+                            _tail):
+                    continue
+                _v=float(x.group(1))
+                if _best is None or _v>_best: _best=_v
+            _demand=_best
+        _hor_h=None
+        if _win_days and _hpd:
+            _hor_h=_win_days*_hpd
+        elif _win_days and _aq["kind"]=="count_needed":
+            _hor_h=None
+        _yield_note=(f"; {_loss_txt}, so only "
+                     f"{_fmt(round(_good*100))}% count as good"
+                     if _loss else "")
+        if _aq["kind"]=="count_needed" and _rate and \
+                _demand and _hor_h and _good>0:
+            _per_unit=_rate*_hor_h*_good
+            if _per_unit>0:
+                _units=int(_math.ceil(_demand/_per_unit-1e-9))
+                _short=_demand-(_units-1)*_per_unit
+                _unit_noun=_aq["noun"]
+                add("asked-quantity",
+                    f"{_fmt(_units)} "
+                    f"{_unit_noun if _units==1 else _plur(_unit_noun)}: one "
+                    f"{_unit_noun} makes "
+                    f"{_fmt(round(_rate,2))} "
+                    f"{_plur(_rate_noun)} an hour over "
+                    f"{_fmt(_hpd)} hours a day for "
+                    f"{_fmt(_win_days)} days"
+                    f"{_yield_note}, which is "
+                    f"{_fmt(round(_per_unit,2))} good "
+                    f"{_plur(_rate_noun)} per {_unit_noun} "
+                    f"against the {_fmt(_demand)} needed; "
+                    +(f"{_fmt(_units-1)} would leave "
+                      f"{_fmt(round(_short,2))} short, so "
+                      f"the " if _units>1 else
+                      "one exactly covers it, so the ")
+                    +f"count rounds up to whole "
+                    f"{_plur(_unit_noun)}, never down.",
+                    {"asked_covered":1,"typed_quantities":1,
+                     "yield_typed":1 if _loss else 0,
+                     "horizon":1,"ceil_whole_units":1},
+                    {"asked_value":_units,
+                     "asked_unit":_unit_noun,
+                     "asked_rule":"count_needed",
+                     "per_unit_good":round(_per_unit,2),
+                     "demand":_demand,
+                     "good_fraction":round(_good,4),
+                     "short_with_one_less":round(_short,2)},
+                    f"count good {_plur(_rate_noun)} after "
+                    f"the first day against "
+                    f"{_fmt(round(_per_unit/_win_days,2))} "
+                    f"per {_unit_noun}; below that, the "
+                    f"stated rate or yield is wrong and the "
+                    f"count must be recomputed")
+        elif _aq["kind"]=="duration" and _rate and \
+                _good>0:
+            _tm=re.search(
+                r"\b(\d+(?:\.\d+)?)[-](?:litre|liter|kg|"
+                r"unit)s?\b",_low_nc) or re.search(
+                r"\b(?:fill|reach|hold|target of)\b[^.]{0,24}?"
+                r"(\d+(?:\.\d+)?)\s+(litres?|liters?|kg)"
+                r"\b",_low_nc)
+            _target=None; _tunit=_rate_noun
+            if _tm:
+                _target=float(_tm.group(1))
+                _tunit="litre"
+            elif _demand:
+                _target=_demand
+            if _target:
+                _net=_rate*_good
+                _mins=_target/_net*60.0
+                add("asked-quantity",
+                    f"About {_fmt(round(_mins))} minutes: "
+                    f"the gross rate is "
+                    f"{_fmt(round(_rate,2))} "
+                    f"{_plur(_tunit)} an hour"
+                    f"{_yield_note}, so the net rate that "
+                    f"actually accumulates is "
+                    f"{_fmt(round(_net,2))} an hour, and "
+                    f"{_fmt(_target)} divided by that net "
+                    f"rate is {_fmt(round(_mins,1))} "
+                    f"minutes; the loss, not the gross "
+                    f"rate, sets the time.",
+                    {"asked_covered":1,"typed_quantities":1,
+                     "yield_typed":1 if _loss else 0,
+                     "net_rate":1},
+                    {"asked_value":round(_mins,1),
+                     "asked_unit":"minute",
+                     "asked_rule":"duration",
+                     "net_rate_per_hour":round(_net,3),
+                     "target":_target,
+                     "good_fraction":round(_good,4)},
+                    f"mark the level after 30 minutes; it "
+                    f"should sit near "
+                    f"{_fmt(round(_net/2,1))} "
+                    f"{_plur(_tunit)}, and a lower mark "
+                    f"means the loss is worse than stated")
+        elif _aq["kind"]=="feasibility" and _rate and \
+                _good>0 and _aq.get("target"):
+            _um=re.search(
+                r"\b(\d+|one|two|three|four|five|six|"
+                r"seven|eight|nine|ten)\s+([a-z]+)s?\s+"
+                r"each\b",_low_nc)
+            _hm2=re.search(r"\bfor\s+(\d+(?:\.\d+)?)"
+                           r"\s+hours?\b",_low_nc) or \
+                (re.search(r"\b(\d+(?:\.\d+)?)\s+hours?"
+                           r"\s+a day\b",_low_nc))
+            if _um and _hm2:
+                _nunits=_numw(_um.group(1))
+                _hrs=float(_hm2.group(1))
+                _total=_nunits*_rate*_hrs*_good
+                _tgt=_aq["target"]
+                _unit_noun=_sing(_um.group(2))
+                if _total>=_tgt-1e-9:
+                    _verdict=(f"yes, with "
+                        f"{_fmt(round(_total-_tgt,2))} to "
+                        f"spare")
+                    _rule="feasible"
+                else:
+                    _extra=(_tgt-_total)/(_rate*_good)
+                    _verdict=(f"no: that is "
+                        f"{_fmt(round(_tgt-_total,2))} short, "
+                        f"and closing it takes "
+                        f"{_fmt(round(_extra,2))} more "
+                        f"{_unit_noun}-hours at the stated "
+                        f"rate, not more effort inside the "
+                        f"same hours")
+                    _rule="infeasible_exact_shortfall"
+                add("asked-quantity",
+                    f"{_verdict[0].upper()+_verdict[1:]}: "
+                    f"{_fmt(_nunits)} {_plur(_unit_noun)} at "
+                    f"{_fmt(round(_rate,2))} "
+                    f"{_plur(_rate_noun)} an hour for "
+                    f"{_fmt(_hrs)} hours"
+                    f"{_yield_note} gives "
+                    f"{_fmt(round(_total,2))} good "
+                    f"{_plur(_rate_noun)} against the "
+                    f"{_fmt(_tgt)} asked for.",
+                    {"asked_covered":1,"typed_quantities":1,
+                     "yield_typed":1 if _loss else 0,
+                     "feasibility_checked":1},
+                    {"asked_value":round(_total,2),
+                     "asked_unit":_rate_noun,
+                     "asked_rule":_rule,
+                     "target":_tgt,
+                     "shortfall":round(max(0.0,_tgt-_total),2),
+                     "good_fraction":round(_good,4)},
+                    f"count good {_plur(_rate_noun)} after "
+                    f"one hour against "
+                    f"{_fmt(round(_nunits*_rate*_good,2))}; "
+                    f"the verdict stands or falls on that "
+                    f"hourly count")
+        # mode comparison: unnamed modes, exact allocation
+        if _aq["kind"]=="choice":
+            _bm2=re.search(
+                r"\b(?:with|budget(?: of)?)\s+"
+                r"(\d+(?:\.\d+)?)\s*(?:rupees|rs)\b",
+                _low_nc) or re.search(
+                r"\bfor\s+(\d+(?:\.\d+)?)\s*"
+                r"(?:rupees|rs)\b[^.]{0,24}?\b(?:in total|"
+                r"altogether|a month|per month)\b",
+                _low_nc) or re.search(
+                r"\b(\d+(?:\.\d+)?)\s*(?:rupees|rs)\b"
+                r"[^.]{0,24}?\b(?:budget|month|weeks?)\b",
+                _low_nc)
+            _weeks=None; _assume=""
+            _wm2=re.search(r"\b(\d+(?:\.\d+)?)\s+weeks?\b",
+                           _low_nc)
+            if _wm2: _weeks=float(_wm2.group(1))
+            elif re.search(r"\b(?:a|per|each|one)\s+month\b",
+                           _low_nc):
+                _weeks=4.0
+                _assume=(" (a month counted as 4 weeks, "
+                         "named because the task did not "
+                         "state the count)")
+            _segs=re.split(r"\bor\b|;",_low_nc)
+            _modes=[]
+            for _seg in _segs:
+                _cm=re.search(r"\b(\d+(?:\.\d+)?)\s*"
+                              r"(?:rupees|rs)\b",_seg)
+                if not _cm: continue
+                _cost=float(_cm.group(1))
+                _ym=None
+                for _cand in re.finditer(
+                        r"\b(\d+(?:\.\d+)?)\s+([a-z]+)\b",
+                        _seg):
+                    _yn=_sing(_cand.group(2))
+                    if _yn in ("rupee","rs","day","week",
+                               "hour","month") or \
+                            float(_cand.group(1))==_cost:
+                        continue
+                    if _aq["noun"] and _yn!=_aq["noun"]:
+                        continue
+                    _ym=_cand; break
+                if not _ym: continue
+                _day=re.search(
+                    r"\b(monday|tuesday|wednesday|thursday|"
+                    r"friday|saturday|sunday|weekday|"
+                    r"weekend)\b",_seg)
+                _cap=None
+                if _day and _weeks:
+                    _cap=int(_weeks*(5 if _day.group(1)==
+                             "weekday" else 2 if
+                             _day.group(1)=="weekend" else 1))
+                _modes.append({
+                    "cost":_cost,
+                    "yield":float(_ym.group(1)),
+                    "yield_noun":_sing(_ym.group(2)),
+                    "day":_day.group(1) if _day else "",
+                    "cap":_cap})
+            if _bm2 and len(_modes)>=2:
+                _budget_v=float(_bm2.group(1))
+                for _md in _modes:
+                    if _md["cap"] is None:
+                        _md["cap"]=int(_budget_v//_md["cost"])
+                _best=None; _pure=[]
+                for _md in _modes:
+                    _n=min(_md["cap"],
+                           int(_budget_v//_md["cost"]))
+                    _pure.append(_n*_md["yield"])
+                # exact enumeration over repetitions
+                # (bounded knapsack; density-greedy can
+                # strand budget with whole occasions)
+                def _enum(i,spent,yld,counts):
+                    nonlocal _best
+                    if i==len(_modes):
+                        if _best is None or yld>_best[0]:
+                            _best=(yld,spent,tuple(counts))
+                        return
+                    _md=_modes[i]
+                    _maxn=min(_md["cap"],int(
+                        (_budget_v-spent)//_md["cost"]))
+                    for _n in range(_maxn+1):
+                        _enum(i+1,spent+_n*_md["cost"],
+                              yld+_n*_md["yield"],
+                              counts+[_n])
+                if all(_md["cap"]<=60 for _md in _modes) \
+                        and len(_modes)<=4:
+                    _enum(0,0.0,0.0,[])
+                if _best:
+                    _yld,_spent,_counts=_best
+                    _yn=_modes[0]["yield_noun"]
+                    _parts=[]
+                    for _md,_n in zip(_modes,_counts):
+                        if _n:
+                            _parts.append(
+                                f"{_fmt(_n)} x the "
+                                f"{_fmt(_md['cost'])}-rupee"
+                                +(f" {_md['day']}" if
+                                  _md["day"] else "")
+                                +f" mode ({_fmt(_md['yield'])} "
+                                f"{_plur(_yn)} each)")
+                    _left=_budget_v-_spent
+                    _margin=_yld-max(_pure)
+                    _bind=("the calendar cap binds first"
+                           if any(_n>=_md["cap"] and
+                                  _md["day"] for _md,_n in
+                                  zip(_modes,_counts))
+                           else "the budget binds first")
+                    add("mode-compare",
+                        f"The most {_plur(_yn)} is "
+                        f"{_fmt(_yld)}: "+" plus ".join(_parts)
+                        +f", spending {_fmt(_spent)} of the "
+                        f"{_fmt(_budget_v)} rupees and "
+                        f"leaving {_fmt(_left)} unspent"
+                        f"{_assume}; {_bind}. Either mode "
+                        f"alone gives at most "
+                        f"{_fmt(max(_pure))} "
+                        f"{_plur(_yn)}, so the mixed "
+                        f"allocation wins by "
+                        f"{_fmt(_margin)} because whole "
+                        f"occasions cannot be split and the "
+                        f"leftover buys the other mode.",
+                        {"asked_covered":1,
+                         "typed_quantities":1,
+                         "exact_allocation":1,
+                         "modes":min(1,len(_modes)/2)},
+                        {"asked_value":_yld,
+                         "asked_unit":_yn,
+                         "asked_rule":"mode_compare_max",
+                         "spend":_spent,"leftover":_left,
+                         "best_pure":max(_pure),
+                         "margin_over_pure":_margin,
+                         "counts":list(_counts)},
+                        f"after the first occasion, check "
+                        f"the actual {_plur(_yn)} against "
+                        f"the stated per-occasion yield; "
+                        f"the allocation is exact only "
+                        f"while those yields hold")
+
+    # ranking: precondition completeness in the stated task in the stated task
     for c in cands:
         score=1.0+sum(float(v) for v in c["features"].values())
         if not c["wall_check"]["pass"]:
             score-=5.0
         c["score"]=round(score,4)
-    cands.sort(key=lambda c:-c["score"])
+    # selection is lexicographic on the asked quantity
+    # first (strategy follows task structure, Payne et al.
+    # 1993): a candidate that answers the asked unit
+    # outranks a better-formed candidate that answers a
+    # question nobody asked
+    _aq_rank=asked_quantity(t)
+    if _aq_rank:
+        cands.sort(key=lambda c:(
+            0 if (c.get("derived") or {}).get("asked_rule")
+            else 1,-c["score"]))
+    else:
+        cands.sort(key=lambda c:-c["score"])
     return [c for c in cands if c["wall_check"]["pass"]]
 

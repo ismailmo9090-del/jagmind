@@ -287,3 +287,9 @@ folder with a PDF does not count as done.
   internal/external details, schematic ceiling, simulation only
   with lived fragments).
   PDF: `JagMind-Loop99-30-Calibration-Imagine-Honesty.pdf`.
+- [loop99-31-asked-quantity-mode-compare.md](loop99-31-asked-quantity-mode-compare.md)
+  — loop 99 round 31, asked-quantity coverage (unknown parsed first,
+  yield-typed composition to the asked unit, gate axis refusing
+  stated-number recitation) and unnamed mode comparison with exact
+  mixed allocation under budget/calendar caps.
+  PDF: `JagMind-Loop99-31-Asked-Quantity-Mode-Compare.pdf`.

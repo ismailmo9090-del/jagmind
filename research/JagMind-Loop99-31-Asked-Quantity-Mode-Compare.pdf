@@ -1,0 +1,179 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 3457 >>
+stream
+BT /F1 10 Tf 48 770 Td 13 TL
+(Loop 99 Round 31 — Asked-Quantity Coverage and Mode Comparison) Tj T*
+() Tj T*
+(Date: 2026-12-28. Core-generation round. Live defects motivating it:) Tj T*
+(a grounded task asking "how many kilns?" headlined a checkpoint pace) Tj T*
+(that recited stated numbers without ever answering the asked unit;) Tj T*
+(a mode/budget task \("which gives the most repairs?"\) produced no) Tj T*
+(comparison at all, and a fresh defect hunt found a mode-maximise) Tj T*
+(task false-done as a batch split that never consumed the budget,) Tj T*
+(either cost, or the maximisation. Root cause, verified in code:) Tj T*
+(nothing represented the asked quantity. Operators fired on whatever) Tj T*
+(quantity pattern they recognised, ranking was precondition-count,) Tj T*
+(and the coverage gate checked stated-number presence, not) Tj T*
+(asked-unit coverage.) Tj T*
+() Tj T*
+(Research) Tj T*
+() Tj T*
+(- Situation model vs direct translation \(Kintsch & Greeno 1985,) Tj T*
+(Psychological Review 92:109-129; Hegarty, Mayer & Monk 1995,) Tj T*
+(Journal of Educational Psychology 87:18-32\). Successful word-) Tj T*
+(problem solvers construct a model of the situation — relations) Tj T*
+(among quantities plus the missing quantity — before selecting) Tj T*
+(operations. Unsuccessful solvers use direct translation: fixate) Tj T*
+(on numbers and keywords and move straight to arithmetic, which) Tj T*
+(collapses on multi-step and inconsistent problems. Verified this) Tj T*
+(round: https://psycnet.apa.org/record/1995-20055-001 and) Tj T*
+(https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2021.727761/pdf) Tj T*
+(Design rule: parse the unknown \(kind, noun, direction\) first;) Tj T*
+(operator selection and coverage are judged against reaching it.) Tj T*
+(- Means-ends analysis \(Newell, Shaw & Simon\). Compare current) Tj T*
+(state with goal state, pick the most important difference, select) Tj T*
+(an operator that reduces that difference type; unmet) Tj T*
+(preconditions become subgoals. Here the goal state is "asked) Tj T*
+(quantity known, in its unit, inside all stated walls" and) Tj T*
+(dimensional analysis \(unit cancellation\) is the difference table:) Tj T*
+(rate x time x good-fraction -> per-unit capacity -> ceil to whole) Tj T*
+(units. An operator that does not reduce the asked-unit difference) Tj T*
+(is not a headline candidate, however well-formed.) Tj T*
+(- Adaptive strategy selection \(Payne, Bettman & Johnson 1993,) Tj T*
+(The Adaptive Decision Maker; Payne, Johnson & Bettman 1990\).) Tj T*
+(People hold a repertoire of decision strategies and select by) Tj T*
+(accuracy/effort tradeoff for the task structure: non-compensatory) Tj T*
+(pruning \(elimination-by-aspects, Tversky 1972; conjunctive) Tj T*
+(thresholds\) before compensatory comparison. Verified this round:) Tj T*
+(https://psycnet.apa.org/record/1993-98283-000 and) Tj T*
+(https://ebrary.net/281487/psychology/attribute_based_choice) Tj T*
+(Design rule: selection order is lexicographic on asked coverage) Tj T*
+(first, then precondition score; stated limits are gates applied) Tj T*
+(before any scoring; exact computation is spent where it is cheap) Tj T*
+(\(2-4 modes, small integer allocations\).) Tj T*
+(- Satisficing vs maximising \(Simon 1955\). First-feasible against) Tj T*
+(an aspiration level is right for "enough / at least / can it fit") Tj T*
+(and wrong for "most / best". The asked parse therefore carries) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 3377 >>
+stream
+BT /F1 10 Tf 48 770 Td 13 TL
+(direction: maximise demands exact optimisation over allocations;) Tj T*
+(feasibility demands an exact verdict with shortfall/slack, never) Tj T*
+(a relaxed wall.) Tj T*
+(- Budget allocation is bounded knapsack. Benefit/cost density) Tj T*
+(ordering is optimal only for the fractional case; with whole) Tj T*
+(occasions it strands budget and misses the optimum, and the) Tj T*
+(optimum is often a mixed allocation beating either pure mode.) Tj T*
+(Exact enumeration over repetition caps is trivially cheap at this) Tj T*
+(scale and always correct; the binding constraint \(calendar cap) Tj T*
+(vs budget\) and the leftover are reported as the explanation.) Tj T*
+() Tj T*
+(Mechanism \(this round\)) Tj T*
+() Tj T*
+(- deep_mind.asked_quantity\(task\): narrow parse of the unknown —) Tj T*
+(count_needed \("how many <noun>"\), duration \("how long"\), choice) Tj T*
+(with maximise direction \("which ... most <noun>"\), feasibility) Tj T*
+(\("can ... deliver N <noun>"\), amount \("how much <noun>"\).) Tj T*
+(Abstract asks \(how much harm, how many ways\) return None.) Tj T*
+(- Asked-quantity composition operator: yield/loss fractions typed) Tj T*
+(\("1 in 6 cracks", "10% spoil", digit and small number-word) Tj T*
+(forms\); per-unit rate from "N noun in H hours" \(the rate) Tj T*
+(denominator is never the delivery horizon\), "N noun per hour",) Tj T*
+(or "each X verbs N noun an hour"; demand is the stated total of) Tj T*
+(the produced noun, plural variants included. Count: per-unit) Tj T*
+(good capacity over the stated horizon, ceil to whole units,) Tj T*
+(shortfall with one less named. Duration: net rate after loss) Tj T*
+(sets the time. Feasibility: stated units x rate x hours x) Tj T*
+(good-fraction against the target, exact shortfall in unit-hours) Tj T*
+(when infeasible. Wording is assembled from the steps that ran) Tj T*
+(and the binding constraint, so different numbers read) Tj T*
+(differently; derived carries asked_value/asked_unit/) Tj T*
+(asked_rule plus the consumed quantities.) Tj T*
+(- Mode-compare operator for unnamed modes: segments split on) Tj T*
+("or"/";", each mode typed by its own cost-per-occasion and) Tj T*
+(yield-per-occasion from the task text, weekday recurrence caps) Tj T*
+(over a stated horizon \("a month" counted as 4 weeks with the) Tj T*
+(assumption named in the text, never hidden\), exact bounded) Tj T*
+(enumeration including mixed allocations, margin over the best) Tj T*
+(pure mode, leftover, and which constraint binds.) Tj T*
+(- Coverage gate: _idea_anchor_gate gains an asked-quantity axis.) Tj T*
+(When the task asks a quantity with stated numbers, the headline) Tj T*
+(must state a value in the asked unit \(number beside the asked) Tj T*
+(noun\), a duration value, or an exact feasibility verdict;) Tj T*
+(otherwise it fails with asked-quantity:<noun>, which flows into) Tj T*
+(the honest low-confidence reason. Echoing stated numbers no) Tj T*
+(longer passes a quantity ask.) Tj T*
+(- Selection: operator ranking is lexicographic) Tj T*
+(\(asked_covered, score\) when an asked parse exists.) Tj T*
+(- API additive only: inner_state.asked_quantity on both result) Tj T*
+(paths; operators[].derived.asked_*. No field removed/retyped.) Tj T*
+(No LLM inside, no new ML component, English-only, 25 root .py) Tj T*
+(files unchanged \(all inside deep_mind.py / task_engine.py\).) Tj T*
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 980 >>
+stream
+BT /F1 10 Tf 48 770 Td 13 TL
+() Tj T*
+(Honest limits) Tj T*
+() Tj T*
+(- Count composition needs rate + demand + horizon \(days x) Tj T*
+(hours/day\); a missing relation abstains honestly rather than) Tj T*
+(inventing it, but the abstention does not yet name the exact) Tj T*
+(missing relation in all shapes.) Tj T*
+(- Mode comparison covers cost/yield-per-occasion modes under a) Tj T*
+(budget; multi-attribute unnamed modes without a stated objective) Tj T*
+(still abstain \(Pareto surfacing is designed in the Track B brief,) Tj T*
+(not built\), and satisficing allocation \("at least N, cheapest"\)) Tj T*
+(is not built yet.) Tj T*
+(- Capacity-per-unit count asks \("each bus carries 40, how many) Tj T*
+(buses"\) rely on the existing batch operator and the gate; the) Tj T*
+(asked-value marking for that shape is not wired.) Tj T*
+(- Imagine simulation fragments and full-tier latency remain open;) Tj T*
+(the strict grade does not move on this round alone.) Tj T*
+() Tj T*
+ET
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000197 00000 n 
+0000000323 00000 n 
+0000003832 00000 n 
+0000003958 00000 n 
+0000007387 00000 n 
+0000007513 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+8544
+%%EOF
