@@ -320,7 +320,12 @@ def _positive_mention(text, terms):
             continue
         before = toks[max(0, i - 3):i]
         after = toks[i + 1:i + 4]
+        # "inside cannot be shared" names the wall under
+        # negation; without "cannot" here the wall-naming
+        # itself read as proposing the forbidden thing and
+        # a solved capacity task abstained (loop99-34)
         if any(w in ("without", "no", "not", "never",
+                     "cannot", "cant", "couldnt", "mustnt",
                      "avoid", "avoiding", "free", "stop")
                for w in before):
             continue

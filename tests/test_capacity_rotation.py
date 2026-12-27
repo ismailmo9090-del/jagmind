@@ -110,4 +110,9 @@ assert not te._definitional_gazetteer(
     "Rotate in 3 rounds: 3 trainees, then 3, then 1 trainee.",
     "trainees wheels session")
 
+# wall naming under "cannot" is not proposing the walled thing
+assert not te._positive_mention(
+    "rotate inside cannot be shared", ["shared"])
+assert te._positive_mention("share the terminals", ["share"])
+
 print("test_capacity_rotation ALL OK")
