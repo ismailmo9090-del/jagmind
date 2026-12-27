@@ -1,0 +1,128 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>
+endobj
+4 0 obj
+<< /Length 3161 >>
+stream
+BT /F1 10 Tf 48 790 Td 14 TL
+(# Loop99 round 40 — Operator applicability guard) Tj T*
+() Tj T*
+(## Defect) Tj T*
+(Live defect hunts \(2026-12-28 03:45 and 04:25 IST\) found the) Tj T*
+(only `done` answers on choice-tradeoff tasks were false-dones:) Tj T*
+(a route choice \(fast route, +30% fuel, slow route, deadline\)) Tj T*
+(returned batch-by-capacity splitting the deadline minutes into) Tj T*
+(loads; a print-shop press choice returned checkpoint-feedback) Tj T*
+(dividing 50 by 12 and inventing an expected percent. The mind) Tj T*
+(had no cheap applicability incumbent: a wrong operator) Tj T*
+(headlined instantly while a right abstention cost seconds.) Tj T*
+() Tj T*
+(Five stacked causes \(brief) Tj T*
+(`abstention-latency-batch-guard-brief.md`\): quantity roles) Tj T*
+(untyped \(deadline/duration/stock indistinguishable\), capacity) Tj T*
+(verb polysemy \("route takes 12 minutes"\), asked difference) Tj T*
+(unread \("which route should he choose" parsed as no ask\),) Tj T*
+(anchor weaving faking coverage, list order beating relevance.) Tj T*
+() Tj T*
+(## Research basis) Tj T*
+(- STRIPS preconditions \(Fikes & Nilsson 1971, Artificial) Tj T*
+(  Intelligence 2:189-208\): an operator is applicable only when) Tj T*
+(  its preconditions hold in the state; resemblance is not a) Tj T*
+(  precondition. Batch's real preconditions are typed: a movable) Tj T*
+(  stock, a container capacity for that stock, a moving/dividing) Tj T*
+(  goal.) Tj T*
+(https://www.cs.cmu.edu/afs/cs.cmu.edu/user/reids/www/planning.mmv/readings/strips.pdf) Tj T*
+(- Means-ends relevance \(Newell & Simon, GPS\): operators are) Tj T*
+(  selected because they reduce the detected difference between) Tj T*
+(  current and goal state. A choice task's difference is "which) Tj T*
+(  alternative"; batching reduces a "stock not yet moved") Tj T*
+(  difference that does not exist in the task.) Tj T*
+(- Affordance is relational \(Gibson 1979\): capacity is read off) Tj T*
+(  a container-contents relation stated in the task, not off a) Tj T*
+(  verb in a character window.) Tj T*
+(- Quantity kind / dimensional typing: same unit is necessary,) Tj T*
+(  not sufficient — a 50-minute deadline and a 12-minute duration) Tj T*
+(  share a unit and differ in role \(window vs duration vs stock\).) Tj T*
+(- Multiattribute choice is non-compensatory first \(Simon) Tj T*
+(  satisficing; Tversky 1972 elimination-by-aspects\): thresholds) Tj T*
+(  eliminate alternatives, then stated priority, then dominance;) Tj T*
+(  never invent weights, never substitute a different problem.) Tj T*
+(- Nelson & Narens \(1990\) monitoring/control: monitoring is) Tj T*
+(  only useful if control acts on it — terminate search, withhold) Tj T*
+(  the answer. Suppressing an inapplicable operator is control) Tj T*
+(  acting early instead of a late monitor discounting garble.) Tj T*
+(- Chow \(1970\) reject pricing: a confident false-done is the) Tj T*
+(  most expensive outcome; it breaks the risk side of the) Tj T*
+(  coverage/risk curve while claiming coverage.) Tj T*
+() Tj T*
+(## Mechanism landed \(deep_mind.py\)) Tj T*
+(1. Asked-quantity choice widened: `which <noun> ... should`,) Tj T*
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 6 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>
+endobj
+6 0 obj
+<< /Length 2067 >>
+stream
+BT /F1 10 Tf 48 790 Td 14 TL
+(   `should ... choose/pick/select`, `choose between` \(verb) Tj T*
+(   stoplist so "which finishes ... should" is not a noun\).) Tj T*
+(2. Batch kind gate: duration/money/percent/length units are) Tj T*
+(   never loads, whatever verb is nearby.) Tj T*
+(3. Container evidence: holds/carries/fits/capacity/seats, or) Tj T*
+(   "loads of N", or "N per trip/load/journey/round".) Tj T*
+(   takes/take/load\(s\) alone no longer count as capacity.) Tj T*
+(4. Choice-shape gate at candidate ranking: choice ask + two) Tj T*
+(   alternatives + >=2 criterion dimensions \(percent, duration,) Tj T*
+(   money, comparative+criterion noun\) suppresses every) Tj T*
+(   non-choice operator \(batch, checkpoint, deadline-sequencing,) Tj T*
+(   ...\). Values-tradeoff / asked-quantity / mode-compare) Tj T*
+(   survive; suppressed names recorded on survivors for audit.) Tj T*
+(   If none survive, honest abstention follows instead of a) Tj T*
+(   substituted problem.) Tj T*
+(5. Incidental fix found by a pre-existing failing test:) Tj T*
+(   "being last" no longer parses as feasibility "will last",) Tj T*
+(   which had been vetoing the shared-rotation operator.) Tj T*
+() Tj T*
+(## Tests) Tj T*
+(tests/test_batch_applicability.py: choice shapes \(route,) Tj T*
+(press, pump variants\) headline no quantity operator;) Tj T*
+(duration/money totals never batch; paired controls still) Tj T*
+(batch \(parcels/van, pots/trolley with trip duration, hall) Tj T*
+(seats, litres/tank\). test_operator_mechanism passes again) Tj T*
+(\(shared-rotation\). Full test_mind + bench200 reported in the) Tj T*
+(round log.) Tj T*
+() Tj T*
+(## Honest limits) Tj T*
+(This removes a false-done class at the precondition; it does) Tj T*
+(not add mechanism coverage. Choice tasks without a bound) Tj T*
+(tradeoff candidate now abstain \(reason quality and latency of) Tj T*
+(that abstention are the next brief: incumbent inversion\).) Tj T*
+(Strict grade stays ~60-63/100 until grounded mechanism depth,) Tj T*
+(abstention latency and blind-eval dominance move.) Tj T*
+ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000296 00000 n 
+0000003515 00000 n 
+0000003690 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+5809
+%%EOF

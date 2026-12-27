@@ -6270,6 +6270,24 @@ def asked_quantity(task):
     if m:
         return {"kind":"choice","noun":m.group(1),
                 "direction":"exact"}
+    # loop99-40: choice ask with any alternative noun
+    # ("which route should he choose", "should she pick",
+    # "choose between") -- the asked difference is a choice,
+    # so quantity operators must not headline over it.
+    m=re.search(r"\bwhich\s+([a-z][a-z-]{2,})\b[^?]{0,40}?"
+                r"\bshould\b",low)
+    if m and m.group(1) not in _ASKED_ABSTRACT and \
+            m.group(1) not in ("finishes","takes","is","are",
+                "was","were","does","has","costs","uses",
+                "needs","gives","makes","runs","works"):
+        return {"kind":"choice",
+                "noun":_sing_word(m.group(1)),
+                "direction":"exact"}
+    if re.search(r"\bshould\b[^?]{0,40}?\b(?:choose|pick|"
+                 r"select)\b",low) or re.search(
+                 r"\bchoose between\b",low):
+        return {"kind":"choice","noun":"",
+                "direction":"exact"}
     _hl=re.search(r"\bhow long\b",low)
     if _hl:
         _k,_n=_how_long(low,_hl.start())
@@ -6315,7 +6333,11 @@ def asked_quantity(task):
     # Generic feasibility syntax (loop99-38): the forms
     # stated-quantity tasks actually ask in. Without an
     # asked unknown, coverage cannot gate a headline.
-    if re.search(r"\bwill\b[^?]{0,60}?\blast\b",low) or \
+    if (re.search(r"\bwill\b[^?]{0,60}?\blast\b",low)
+            and not re.search(r"\b(?:being|come|comes|go|"
+                              r"goes|finish|finishes|accept|"
+                              r"accepted)\b[^?]{0,20}?\blast\b",
+                              low)) or \
             re.search(r"\bhow long will\b[^?]{0,40}?\blast\b",
                       low):
         return {"kind":"feasibility","noun":"",
@@ -7995,7 +8017,17 @@ def operator_candidates(task, root, words, associations,
         # _UNITS unit, but both quantities count pots.
         _key=(q["unit"] or q["noun"]).rstrip("s")
         if _key: by_unit.setdefault(_key,[]).append(q)
+    # loop99-40 applicability (STRIPS preconditions, Fikes
+    # & Nilsson 1971): batch needs a movable stock and a
+    # container capacity FOR that stock. Duration, money,
+    # percent and length quantities are never loads, however
+    # capacity-like a nearby verb looks ("route takes 12
+    # minutes" split a deadline into loads, live defect).
+    _NON_BATCH={"hour","minute","day","second","week",
+                "rupee","rs","percent","km","metre","meter"}
     for unit,group in by_unit.items():
+        if unit in _NON_BATCH:
+            continue
         if len(group)>=2:
             total=max(group,key=lambda q:q["value"])
             caps=[q for q in group if q is not total
@@ -8031,8 +8063,21 @@ def operator_candidates(task, root, words, associations,
                              r"morning|night)\b",
                              low[q["at"]:q["at"]+40]):
                     return False
-                return any(re.search(r"\b"+w+r"\b",_win)
-                           for w in _CAP_WORDS)
+                # container affordance, not verb proximity:
+                # takes/take/load(s) alone are duration or
+                # noun syntax, not a container relation.
+                if any(re.search(r"\b"+w+r"\b",_win)
+                       for w in ("holds","hold","carries",
+                                 "carry","fits","fit",
+                                 "capacity","seats")):
+                    return True
+                if re.search(r"\bloads? of\s*$",_pre):
+                    return True
+                if re.search(r"^\d+(?:\.\d+)?\s*\w+\s+"
+                             r"per\s+(?:trip|load|journey|"
+                             r"round)\b",_post):
+                    return True
+                return False
             caps=[q for q in caps if _is_capacity(q)]
             if caps:
                 cap=max(caps,key=lambda q:q["value"])
@@ -10268,6 +10313,36 @@ def operator_candidates(task, root, words, associations,
                         f"the allocation is exact only "
                         f"while those yields hold")
 
+    # loop99-40 choice-shape gate: two alternatives + >=2
+    # criterion dimensions + a decision ask means the asked
+    # difference is WHICH alternative (means-ends relevance,
+    # Newell & Simon). Quantity operators that never compare
+    # the alternatives (batch, checkpoint, deadline-seq...)
+    # are not candidates at all on this shape -- suppressing
+    # beats discounting (Chow reject pricing). Values-
+    # tradeoff / asked-quantity choice candidates survive;
+    # if none survive, honest abstention follows.
+    _aq0=asked_quantity(t)
+    _crit=0
+    if re.search(r"\d\s*(?:%|percent)",low): _crit+=1
+    if re.search(r"\d+\s*(?:minutes?|hours?|days?)\b",low): _crit+=1
+    if re.search(r"\d+\s*(?:rupees?|rs\b|dollars?)",low): _crit+=1
+    if re.search(r"\b(?:faster|slower|cheaper|costlier|safer|"
+                 r"riskier|more|less)\b[^.]{0,30}\b(?:fuel|"
+                 r"cost|time|money|risk|waste|energy|effort)\b",
+                 low): _crit+=1
+    _alts=bool(re.search(r"\b(?:either|or|versus|vs)\b",low)
+               or re.search(r"\b(?:fast|slow|first|second|"
+                            r"one|other)\s+(?:route|option|"
+                            r"course|method|way|plan|machine|"
+                            r"press|pump)\b",low))
+    if _aq0 and _aq0.get("kind")=="choice" and _alts and _crit>=2:
+        _keep={"values-tradeoff","asked-quantity","mode-compare"}
+        _supp=[c["operator"] for c in cands
+               if c["operator"] not in _keep]
+        cands=[c for c in cands if c["operator"] in _keep]
+        for c in cands:
+            c.setdefault("suppressed_operators",_supp)
     # ranking: precondition completeness in the stated task in the stated task
     for c in cands:
         score=1.0+sum(float(v) for v in c["features"].values())

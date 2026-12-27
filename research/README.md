@@ -350,3 +350,11 @@ folder with a PDF does not count as done.
   instead of silence, `simulation_present` gated on bound
   coverage with distinct lived episodes.
   PDF: `JagMind-Loop99-39-Imagine-Scene-Construction.pdf`.
+- Loop99 round 40 (`loop99-40-operator-applicability.md`):
+  operator applicability guard — STRIPS preconditions (Fikes
+  & Nilsson 1971), means-ends relevance, container affordance,
+  quantity-kind typing; choice ask widened, duration/money/
+  percent/length never batch, takes/load no longer capacity
+  evidence, choice-shape gate suppresses non-choice operators,
+  "being last" feasibility parse fix.
+  PDF: `JagMind-Loop99-40-Operator-Applicability.pdf`.
