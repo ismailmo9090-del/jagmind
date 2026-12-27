@@ -6687,9 +6687,12 @@ def operator_candidates(task, root, words, associations,
         _who=_dem.group(1); _per=float(_dem.group(2))
         _unit=_dem.group(3).rstrip("s")
         _recip=None; _supply=None
+        def _sing(w):
+            w=w.rstrip("s")
+            return w[:-2]+"y" if w.endswith("ie") else w
         for q in qs:
-            _key=(q["unit"] or q["noun"]).rstrip("s")
-            if _key==_who.rstrip("s") and q["value"]>=2:
+            _key=_sing(q["unit"] or q["noun"])
+            if _key==_sing(_who) and q["value"]>=2:
                 _recip=q["value"]
             if q["unit"]==_unit and q["value"]>_per:
                 if _supply is None or q["value"]>_supply:

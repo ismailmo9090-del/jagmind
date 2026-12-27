@@ -132,3 +132,14 @@ assert _d6 and abs(_d6[0]["derived"]["need_total"]-9.6)<0.01 \
     and abs(_d6[0]["derived"]["shortfall"]-2.6)<0.01, _ops6
 assert "8 full bags" in _d6[0]["text"], _d6[0]["text"]
 print("tailor demand-vs-supply OK")
+
+# Round 21c: ies-plural recipients (families/family).
+_ops7=operator_candidates(
+    "A relief kitchen has 900 kilograms of rice. Each "
+    "family needs 15 kilograms and there are 80 families, "
+    "with no more rice coming. How should it be shared?",
+    {"constraints":[]},[],[])
+assert any(o["operator"]=="demand-vs-supply"
+           and o["derived"]["share_each"]==11.25
+           for o in _ops7), _ops7
+print("families demand-vs-supply OK")
