@@ -358,3 +358,11 @@ folder with a PDF does not count as done.
   evidence, choice-shape gate suppresses non-choice operators,
   "being last" feasibility parse fix.
   PDF: `JagMind-Loop99-40-Operator-Applicability.pdf`.
+- Loop99 round 41 (`loop99-41-incumbent-netflow.md`):
+  incumbent inversion wave 0 (anytime/monitored stopping,
+  Hansen & Zilberstein 2001), net-flow stock ledger
+  (nearest-verb clause signing, net accumulation, net-gain
+  verdict, unsigned-flow abstention), mechanism-ask gate
+  suppressing pace operators, abstention category/missing
+  piece published additively.
+  PDF: `JagMind-Loop99-41-Incumbent-Netflow.pdf`.

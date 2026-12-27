@@ -44,6 +44,13 @@ class _Deadline:
         self.budget=float(budget_s)
         self.stages_run=[]; self.stages_skipped=[]
         self.incumbent_at_s=None; self.tier="full"
+        # loop99-41 incumbent inversion (Hansen &
+        # Zilberstein 2001 monitored stopping): the honest
+        # abstention is composed at wave 0 and held as the
+        # incumbent; deliberation must earn the right to
+        # overturn it. waves/exit_reason publish compactly.
+        self.incumbent=None; self.waves=[]
+        self.exit_reason=None; self.reserve_s=0.35
     def elapsed(self):
         return self._t.monotonic()-self.t0
     def left(self):
@@ -77,6 +84,12 @@ class _Deadline:
         if self.incumbent_at_s is not None:
             out["incumbent_at_s"]=round(
                 self.incumbent_at_s,3)
+        if self.exit_reason:
+            out["exit_reason"]=self.exit_reason
+        if self.waves:
+            out["waves"]=",".join(
+                f"{w['stage']}:{w['yield_n']}"
+                for w in self.waves)
         return out
 
 _NEG_RESOURCE = set(
@@ -9092,6 +9105,115 @@ def _tier0_result(mind, agent, task, words, op, root, ops,
     return result
 
 
+def _abstention_incumbent(task, words, ops, blocked,
+                          known_ratio, store):
+    """Wave-0 incumbent (loop99-41): compose the honest
+    abstention from cheap signals BEFORE deliberation --
+    asked quantity, stated quantities, partial operator
+    structure, grounded fraction, unknown terms. Wording
+    comes from this task's own terms/quantities; category
+    + exact missing piece, never a word list. Stage-1
+    exit is conjunction-only (unfamiliar cue, no partial
+    structure, low grounding) so familiar-cue/TOT tasks
+    still deliberate (Harbison failure-driven stopping;
+    Nelson & Narens monitoring must control search)."""
+    low=str(task or "").lower()
+    try:
+        asked=deep_mind.asked_quantity(task)
+    except Exception:
+        asked=None
+    try:
+        qs=deep_mind._quantities(task)
+    except Exception:
+        qs=[]
+    op_names=[o.get("operator") for o in (ops or [])
+              if isinstance(o,dict) and o.get("operator")]
+    grounded=[]; ungrounded=[]
+    try:
+        gw=store.word_grounding(words[:12]) or {}
+    except Exception:
+        gw={}
+    for w in words[:12]:
+        row=gw.get(w) or gw.get(w+"s") or {}
+        if (row.get("lived_support") or 0)>0 or \
+                (row.get("visits") or 0)>0 or \
+                (row.get("connections") or 0)>0:
+            grounded.append(w)
+        else:
+            ungrounded.append(w)
+    gfrac=(len(grounded)/max(1,len(words[:12])))
+    unknown=[w for w in dict.fromkeys(blocked or [])][:4]
+    if unknown and gfrac<0.34:
+        category="unknown-term"
+        missing=("what "+unknown[0]+" refers to here"
+                 +(" (nearest grounded term I hold: "+
+                   grounded[0]+")" if grounded else ""))
+        reason=("I do not hold "+unknown[0]+" as a "
+                "grounded concept"
+                +(" beside "+grounded[0] if grounded
+                  else "")+"; answering would invent "
+                "its meaning")
+        curiosity=("What is "+unknown[0]+" in this "
+                   "setting, and what does it act on?")
+    elif asked and qs:
+        category="relation-not-held"
+        missing=("a relation connecting the stated "
+                 "quantities to the asked "+
+                 str(asked.get("noun") or asked["kind"]))
+        reason=("the stated quantities do not yet "
+                "compose into the asked "+
+                str(asked.get("noun") or asked["kind"])+
+                " through any relation I hold; the "
+                "missing piece is that connecting "
+                "relation, not another number")
+        curiosity=("Which stated quantity limits the "
+                   "others, and what changes when it "
+                   "runs out?")
+    elif asked:
+        category="operands-missing"
+        missing=("stated operands for the asked "+
+                 str(asked.get("noun") or asked["kind"]))
+        reason=("the task asks for "+
+                str(asked.get("noun") or asked["kind"])+
+                " but states no operands I can compose "
+                "it from")
+        curiosity=("What quantities govern the "+
+                   str(asked.get("noun") or "answer")+
+                   " here?")
+    elif op_names:
+        category="partial-structure"
+        missing=("the precondition "+op_names[0]+
+                 " could not verify from the stated "
+                 "walls/resources")
+        reason=("I hold a partial "+op_names[0]+
+                " structure but its precondition is not "
+                "verified by what the task states, so "
+                "presenting it would overclaim")
+        curiosity=("Which stated resource or wall "
+                   "should the mechanism use first?")
+    else:
+        category="no-mechanism-held"
+        focus=words[0] if words else "this task"
+        missing=("a mechanism connecting "+
+                 ", ".join(words[:3])+
+                 " under the stated walls")
+        reason=("no mechanism I hold connects "+
+                ", ".join(words[:3])+
+                " under the stated walls; a generic "
+                "move would not use the stated "
+                "resources")
+        curiosity=("What resource or helper is "
+                   "actually available for "+focus+"?")
+    stage1=bool(not op_names and not asked
+                and gfrac<0.25 and unknown
+                and known_ratio<0.65)
+    return {"status":"low_confidence","category":category,
+            "missing":missing,"reason":reason,
+            "curiosity":curiosity,"confidence":0.35,
+            "grounded_fraction":round(gfrac,3),
+            "partial_operators":op_names[:4],
+            "stage1":stage1}
+
 def think_task_fast(mind, agent, task, gateway=None):
     _dl=_Deadline(2.5)
     # English gate BEFORE ingestion: no embeddings rebuild, no
@@ -9458,6 +9580,37 @@ def think_task_fast(mind, agent, task, gateway=None):
                        _uq0["underdetermination"]},
                 inner_extra={"underdetermination":
                              _uq0["underdetermination"]})
+    # Wave 0 incumbent (loop99-41): compose the honest
+    # abstention now, before graph/semantic/synthesis pay
+    # seconds to reach the same reject with a word-list
+    # reason. Stage-1 exits only on the unfamiliar-cue
+    # conjunction; otherwise the incumbent is held and
+    # deliberation proceeds to try to overturn it.
+    try:
+        _inc0=_abstention_incumbent(
+            task, words, _ops0, _blocked, _known_ratio,
+            store)
+    except Exception:
+        _inc0=None
+    if _inc0:
+        _dl.incumbent=_inc0
+        _dl.waves.append({"stage":"wave0","yield_n":
+            len(_inc0["partial_operators"]),
+            "ms":int(round(_dl.elapsed()*1000))})
+        if _inc0["stage1"]:
+            _dl.exit_reason="stage1"
+            _dl.incumbent_at_s=_dl.elapsed()
+            return _tier0_text_result(
+                mind, agent, task, words, "", 0.35,
+                "abstention-incumbent", _dl,
+                gateway=gateway, status="low_confidence",
+                reason=_inc0["reason"],
+                curiosity=_inc0["curiosity"],
+                inner_extra={"abstention":{
+                    "category":_inc0["category"],
+                    "missing":_inc0["missing"],
+                    "grounded_fraction":
+                        _inc0["grounded_fraction"]}})
     try:
         _built = int(store.get_state("embeddings_episodes", 0)
                      or 0)
@@ -12636,6 +12789,10 @@ def think_task_fast(mind, agent, task, gateway=None):
                  _inner["verbalisation_gate"]}}
            if _inner else {}),
         "low_confidence_reason":low_reason,
+        **({"abstention":{
+             "category":_dl.incumbent["category"],
+             "missing":_dl.incumbent["missing"][:90]}}
+           if low_reason and _dl.incumbent else {}),
         "curiosity_question":curiosity_question,
         "language":lang,
         "loop":{

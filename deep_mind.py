@@ -10343,6 +10343,42 @@ def operator_candidates(task, root, words, associations,
         cands=[c for c in cands if c["operator"] in _keep]
         for c in cands:
             c.setdefault("suppressed_operators",_supp)
+    # loop99-41 mechanism-ask gate: a how-mechanism question
+    # with stated resources/walls asks WHAT arrangement of
+    # those resources works; deadline-sequencing and
+    # checkpoint-feedback only restate the required pace
+    # (count/window) and append walls as "inside ..." --
+    # wall-append is not wall-handling, and a pace is not a
+    # mechanism (means-ends relevance). Live defect: peach
+    # crates + rope/pulley/sled headlined done 0.68 with
+    # zero stated resources used. Suppress the two pace
+    # operators on this shape; a genuine schedule ask
+    # (sequenced/schedule/pace/rate/checkpoint named) keeps
+    # them, as does a task with no stated wall/resource.
+    _mech_ask=bool(re.search(
+        r"\bhow (?:can|do|does|to|should)\b|\bwhat (?:keeps|"
+        r"gets|moves|carries|holds)\b|\bdesign a way\b|"
+        r"\bhow\b[^?]{0,60}\b(?:stay|get|move|reach|keep|"
+        r"cross|lift|carry)\b",low))
+    _sched_ask=bool(re.search(
+        r"\b(?:sequenc\w*|schedul\w*|pace|checkpoint\w*|"
+        r"per (?:hour|day|minute)|rate|deadline|timetable|"
+        r"order should|plan the)\b",low))
+    _resource_stated=bool(walls) or bool(re.search(
+        r"\b(?:only|has|have|with|using|available)\b[^.]{0,40}"
+        r"\b(?:rope|plank\w*|ladder|wheelbarrow|cart|sled|"
+        r"pulley|helper|neighbour|neighbor|bucket|barrel|"
+        r"tool\w*|machine|vehicle|boat|bridge|path|room|"
+        r"space|staff|worker\w*|volunteer\w*)\b",low))
+    if _mech_ask and not _sched_ask and _resource_stated:
+        _pace={"deadline-sequencing","checkpoint-feedback"}
+        _supp2=[c["operator"] for c in cands
+                if c["operator"] in _pace]
+        if _supp2:
+            cands=[c for c in cands
+                   if c["operator"] not in _pace]
+            for c in cands:
+                c.setdefault("suppressed_operators",_supp2)
     # ranking: precondition completeness in the stated task in the stated task
     for c in cands:
         score=1.0+sum(float(v) for v in c["features"].values())
@@ -11842,28 +11878,45 @@ def stated_quantity_ledger(task):
         r"\b(?:refill|resupply|delivery|deliveries|"
         r"restock)\b",low))
     # --- flow: NUM NOUN (a|per|every|each) TIME, signed by
-    # the governing verb in the clause.
-    flow=None
+    # the NEAREST governing verb in its own clause
+    # (loop99-41). The old first-match lookback crossed
+    # clause boundaries: "trucks add 90 an hour and the
+    # mill uses 130 an hour" signed both flows inflow, and
+    # a parsed inflow was stored and never read, so cover
+    # used gross outflow -- a silent wrong answer, worse
+    # than abstention (stock-flow is net accumulation:
+    # Cronin, Gonzalez & Sterman 2009). Nearest verb wins;
+    # every signed flow of the stock noun enters the net.
+    flow=None; flows=[]
+    _IN_V=r"(?:arriv\w*|refill\w*|deliver\w*|add\w*|bring\w*|suppl\w*|pump\w*|fill\w*|pour\w*|flow\w* in|comes? in|gain\w*)"
+    _OUT_V=r"(?:us\w*|burn\w*|eat\w*|consum\w*|need\w*|draw\w*|spend\w*|drink\w*|lose\w*|leak\w*|drain\w*|goes through|runs? on|takes?|sell\w*|ship\w*)"
     for m in re.finditer(
             r"(\d+(?:\.\d+)?)\s+([a-z]+)(?:\s+of\s+[a-z]+)?"
-            r"\s+(?:a|per|every|each)\s+"
+            r"\s+(?:a|an|per|every|each)\s+"
             r"(day|hour|week|month|morning|night)s?\b",low):
         noun=_sql_norm_noun(m.group(2))
         if noun in _SQL_STOP: continue
-        pre=low[max(0,m.start()-70):m.start()]
-        if re.search(r"\b(arriv\w*|refill\w*|deliver\w*|"
-                     r"add\w*|bring\w*|comes? in|suppl\w*)\b"
-                     r"[^.]*$",pre):
-            sign=1
-        elif re.search(r"\b(us\w*|burn\w*|eat\w*|consum\w*|"
-                       r"need\w*|draw\w*|spend\w*|drink\w*|"
-                       r"lose\w*|leak\w*|goes through|"
-                       r"runs? on|takes?)\b[^.]*$",pre) or \
-                re.search(r"\b(us\w*|burn\w*|consum\w*|"
-                          r"need\w*)\b",low[m.end():m.end()+40]):
-            sign=-1
+        pre=low[max(0,m.start()-90):m.start()]
+        pre=re.split(r"[.;]",pre)[-1]
+        _last={}
+        for _sgn,_pat in ((1,_IN_V),(-1,_OUT_V)):
+            for _vm in re.finditer(r"\b"+_pat+r"\b",pre):
+                _last[_sgn]=_vm.start()
+        if _last:
+            sign=max(_last,key=lambda s:_last[s])
         else:
-            sign=0
+            post=low[m.end():m.end()+45]
+            if re.search(r"\b(?:are|is|were|was)?\s*"
+                         r"(?:added|delivered|brought|"
+                         r"supplied|refilled)\b",post):
+                sign=1
+            elif re.search(r"\b(?:are|is|were|was)?\s*"
+                           r"(?:used|consumed|burned|"
+                           r"drawn|lost|leaked|drained)\b",
+                           post):
+                sign=-1
+            else:
+                sign=0
         val=float(m.group(1))*_SQL_SCALE.get(
             m.group(2),(None,1.0))[1]
         per_day=val/_SQL_TIME[m.group(3)]
@@ -11872,11 +11925,11 @@ def stated_quantity_ledger(task):
                   {"sign":sign,"stated_value":float(m.group(1)),
                    "stated_unit":m.group(2),
                    "period":m.group(3)})
+        flows.append(cand)
         if sign<0 and flow is None: flow=cand
         elif sign>0:
             relations.append({"rule":"inflow",
                               "operands":[cand["id"]]})
-            flow_in=cand
     # --- horizon: for/over/next NUM TIME; NUM TIME with
     # last/cover nearby.
     horizon=None
@@ -12067,16 +12120,55 @@ def stated_quantity_ledger(task):
                 "on its own: "+"; ".join(changes)+".")
         parts.append("Check: "+check+".")
         return " ".join(parts)
-    # ===== stock-flow identity =====
-    if stock is not None and flow is not None and \
-            stock["noun"]==flow["noun"]:
-        rate=flow["value"]; s=stock["value"]; noun=stock["noun"]
-        cover=s/rate if rate>0 else 0
+    # ===== stock-flow identity (net accumulation) =====
+    _sf_flows=[f for f in flows if stock is not None
+               and f["noun"]==stock["noun"]]
+    if stock is not None and _sf_flows and \
+            any(not f.get("sign") for f in _sf_flows):
+        return _sql_result("low_confidence",0.35,"",
+            "a stated flow of "+stock["noun"]+" has no "
+            "governing direction in the task, so the net "
+            "rate cannot be signed from what was stated",
+            "Does that flow add to the stock or draw "
+            "from it?",ledger,"underdetermined")
+    if stock is not None and _sf_flows:
+        s=stock["value"]; noun=stock["noun"]
+        _out=sum(f["value"] for f in _sf_flows
+                 if f["sign"]<0)
+        _in=sum(f["value"] for f in _sf_flows
+                if f["sign"]>0)
+        rate=_out-_in  # net outflow per day; may be <=0
+        ledger["derived"]["gross_out_per_day"]=round(_out,4)
+        ledger["derived"]["inflow_per_day"]=round(_in,4)
+        ledger["derived"]["net_out_per_day"]=round(rate,4)
+        if rate<=0:
+            ledger["comparison"]={"need":0,"supply":s,
+                "verdict":"feasible"}
+            _net_txt=(_fmt(_in)+" "+noun+" a day arriving "
+                "against "+_fmt(_out)+" "+noun+" a day "
+                "leaving" if _out else
+                _fmt(_in)+" "+noun+" a day arriving with "
+                "no stated outflow")
+            return _sql_result("done",0.68,
+                "It does not run down while those flows "
+                "hold: "+_net_txt+" is a net gain of "+
+                _fmt(-rate)+" "+noun+" a day on the "+
+                _fmt(s)+" "+noun+" held. Check: recount "
+                "the "+noun+" each day; it should rise by "+
+                _fmt(-rate)+" a day, and the verdict "
+                "flips only if outflow passes inflow.",
+                None,"",ledger,"feasible")
+        cover=s/rate
         ledger["derived"]["cover_days"]=round(cover,4)
         ledger["derived"]["ration_per_day"]=\
             round(s/horizon["value"],4) if horizon else None
-        clauses=[_fmt(s)+" "+noun+" at "+_fmt(rate)+" "+
-                 noun+" a day covers "+_fmt(cover)+" days"]
+        clauses=[_fmt(s)+" "+noun+" at a net "+_fmt(rate)+
+                 " "+noun+" a day covers "+_fmt(cover)+
+                 " days"]
+        if _in:
+            clauses.append("the net is "+_fmt(_out)+" "+
+                noun+" a day leaving minus "+_fmt(_in)+" "+
+                noun+" a day arriving")
         if horizon is not None:
             need=rate*horizon["value"]
             ledger["comparison"]={"need":need,"supply":s,
@@ -12111,10 +12203,14 @@ def stated_quantity_ledger(task):
                     _fmt(max(s-need,0))+" at the horizon"),
                 None,"",ledger,
                 ledger["comparison"]["verdict"])
-        if asked["kind"] in ("duration","feasibility"):
+        if asked["kind"] in ("duration","feasibility") or \
+                (asked["kind"]=="count_needed" and
+                 asked.get("noun") in ("day","hour","week",
+                                       "month","morning",
+                                       "night")):
             return _sql_result("done",0.68,
                 "It lasts "+_fmt(cover)+" days: "+
-                clauses[0]+". Check: recount the "+noun+
+                "; ".join(clauses)+". Check: recount the "+noun+
                 " left each day; it should reach zero near "
                 "day "+_fmt(cover)+".",None,"",ledger,
                 "feasible")
