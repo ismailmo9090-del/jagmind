@@ -1,0 +1,203 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 2943 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL
+(Loop 99, round 17 ? curiosity / information-seeking) Tj T*
+() Tj T*
+(Date: 2026-12-27. State in rotation: curiosity /) Tj T*
+(information-seeking \(next: narrative identity\). Files:) Tj T*
+(mind.py \(learning-progress pursuit ranking, no) Tj T*
+(force-resolution, specific/diversive explore mode, costed) Tj T*
+(verify, curiosity-state encoding boost\), task_engine.py) Tj T*
+(\(gazetteer-definition candidate rejection, defect-hunt fix\),) Tj T*
+(tests/test_curiosity_progress.py.) Tj T*
+() Tj T*
+(The gap this round closes) Tj T*
+() Tj T*
+(JagMind had the vocabulary of curiosity ? open questions, an) Tj T*
+(info_gain score, seek deprivation/restoration ? but the) Tj T*
+(loop was open. Questions were scored once at opening and) Tj T*
+(never re-valued, so a gap opened in ignorance outranked a) Tj T*
+(live one forever. The score was monotone in uncertainty: a) Tj T*
+(chain of pure noise scored highest and kept scoring highest) Tj T*
+(\(the "noisy TV" failure\), because epistemic \(learnable\) and) Tj T*
+(aleatoric \(irreducible\) uncertainty were indistinguishable) Tj T*
+(to the ranker. The queue cap \(pending+done\)[-20:] kept the) Tj T*
+(lowest-gain pending questions and evicted the best.) Tj T*
+(Verification sensed generic feeds on a calendar and then) Tj T*
+(force-resolved: sensed material touching nothing still) Tj T*
+(marked the question verified, weakened every chain link and) Tj T*
+(restored seek as if the gap had closed ? satiation without) Tj T*
+(information. Encoding was curiosity-blind: an answer the) Tj T*
+(mind had begged for was learned at the same rate as feed) Tj T*
+(noise. Explore was one generic activity whether the mind) Tj T*
+(was bored or held a named gap.) Tj T*
+() Tj T*
+(Research \(verified sources\)) Tj T*
+() Tj T*
+(- Loewenstein, G. \(1994\). The psychology of curiosity: a) Tj T*
+(review and reinterpretation. Psychological Bulletin,) Tj T*
+(116\(1\), 75?98. Curiosity is cognitively induced) Tj T*
+(deprivation from a perceived gap between what one knows) Tj T*
+(and what one wants to know ? topic-specific, transient,) Tj T*
+(satiating when the gap closes.) Tj T*
+(- Kang, M. J. et al. \(2009\). The wick in the candle of) Tj T*
+(learning: epistemic curiosity activates reward circuitry) Tj T*
+(and enhances memory. Psychological Science, 20\(8\),) Tj T*
+(963?973. Reported curiosity is an inverted-U in) Tj T*
+(confidence P, predicted by P\(1?P\), peaking near P = 0.5:) Tj T*
+(knowing almost nothing does not pique curiosity, knowing) Tj T*
+(almost everything satiates it. Subjects spent scarce) Tj T*
+(tokens and waiting time in proportion to curiosity ?) Tj T*
+(seeking is priced behaviour, not a free reflex.) Tj T*
+(- Oudeyer, P.-Y., Kaplan, F. & Hafner, V. V. \(2007\).) Tj T*
+(Intrinsic motivation systems for autonomous mental) Tj T*
+(development. IEEE Transactions on Evolutionary) Tj T*
+(Computation, 11\(2\), 265?286. Intelligent Adaptive) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 2962 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL
+(Curiosity maximises learning progress ? decrease in) Tj T*
+(prediction error per region over time ? which focuses the) Tj T*
+(agent on situations neither too predictable nor too) Tj T*
+(unpredictable; once learned, a region stops providing) Tj T*
+(progress and attraction moves on by itself \(built-in) Tj T*
+(satiation\). Schmidhuber \(2010\) makes the same point for) Tj T*
+(compression progress: irregular noise is unpredictable) Tj T*
+(and boring because no progress is available there.) Tj T*
+(- Berlyne, D. E. \(1954/1960\); Litman, J. A. \(2008\).) Tj T*
+(Specific exploration investigates a particular gap;) Tj T*
+(diversive exploration is boredom-driven search for) Tj T*
+(something to be curious about. Litman's I-type \(interest,) Tj T*
+(diversive\) and D-type \(deprivation, specific\) factors are) Tj T*
+(related but separable.) Tj T*
+(- Gruber, M. J., Gelman, B. D. & Ranganath, C. \(2014\).) Tj T*
+(States of curiosity modulate hippocampus-dependent) Tj T*
+(learning via the dopaminergic circuit. Neuron, 84\(2\),) Tj T*
+(486?496. Memory improved, immediately and one day later,) Tj T*
+(both for answers participants were curious about and for) Tj T*
+(incidental material presented during high-curiosity) Tj T*
+(states.) Tj T*
+(- Kidd, C. & Hayden, B. Y. \(2015\). The psychology and) Tj T*
+(neuroscience of curiosity. Neuron, 88\(3\), 449?460.) Tj T*
+(Information-seeking has measurable value and cost;) Tj T*
+(seeking is a decision, not an assumption.) Tj T*
+(- Settles, B. \(2009\). Active learning literature survey.) Tj T*
+(Uncertainty sampling chases outliers/noise; expected) Tj T*
+(error reduction asks what a label would change. The old) Tj T*
+(ranker was pure uncertainty sampling; pursuit is its) Tj T*
+(expected-change analogue.) Tj T*
+() Tj T*
+(Mechanism implemented) Tj T*
+() Tj T*
+(1. Pursuit ranking \(_pursuit, _rank_open_questions\):) Tj T*
+(frozen info_gain is re-valued live as) Tj T*
+(gain × partial × reducible ? age_decay, where) Tj T*
+(partial = 4k\(1?k\) with k = held-knowledge share) Tj T*
+(\(1 ? stored uncertainty\) is the Kang inverted-U, and) Tj T*
+(reducible comes from the region's error trajectory:) Tj T*
+(per-region fast/slow error EMAs persisted in) Tj T*
+(curiosity_regions JSON state; error falling) Tj T*
+(\(slow ? fast > 0\) raises reducible toward 1, flat-high) Tj T*
+(error sinks it toward 0.05. Unvisited regions get a 0.5) Tj T*
+(prior decayed by failed attempts. Stale gaps fade after) Tj T*
+(200 ticks. Refractory regions score ×0.25. Cap fixed:) Tj T*
+(top-16 pending by pursuit + last-4 verified.) Tj T*
+(2. No force-resolution \(_resolve_curiosity\): sensed) Tj T*
+(material that does not touch the gap closes nothing.) Tj T*
+(A failed verify attempt increments attempts, sets a) Tj T*
+(refractory window \(tick + min\(200, 25×attempts\)\),) Tj T*
+(touches the region error record, and leaves seek and) Tj T*
+(chain links untouched. Seek is restored only on) Tj T*
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 2419 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL
+(evidence-gated resolution, in proportion to pursuit) Tj T*
+(actually closed. Near-duplicate re-opens \(chain Jaccard) Tj T*
+(? 0.6 against a pending row\) merge without re-charging) Tj T*
+(seek.) Tj T*
+(3. Costed, mode-aware seeking: _curiosity_verify) Tj T*
+(runs only when top pursuit exceeds the sense cost 0.15) Tj T*
+(\(priced seeking\); below that it logs the skip and leaves) Tj T*
+(the question pending. _bids explore reports) Tj T*
+(curiosity_mode: specific when a pending question's) Tj T*
+(pursuit ? 0.25 \(novelty becomes directed, 0.25×pursuit,) Tj T*
+(chain published on the bid\), diversive otherwise.) Tj T*
+(4. Curiosity-state encoding boost \(observe\): when a) Tj T*
+(pending question with pursuit ? 0.25 touches the) Tj T*
+(observed words, learning rate is multiplied by) Tj T*
+(1 + 0.5×pursuit \(capped at 1.0\) and the record carries) Tj T*
+(curiosity_encoding {question_chain, pursuit,) Tj T*
+(multiplier}. No touching gap, no boost.) Tj T*
+(5. Defect-hunt fix \(task_engine._candidate_clean\):) Tj T*
+(definitional gazetteer text \("X is a market town with N) Tj T*
+(residents in the district of?"\) is rejected as a) Tj T*
+(mechanism candidate. It had headlined a novel farmer) Tj T*
+(task as done at confidence 0.793 \(live defect hunt,) Tj T*
+(2026-12-27\) because the definitional filter covered) Tj T*
+(book_facts but not cases. A task actually asking) Tj T*
+(what/where a place is may still use such text.) Tj T*
+() Tj T*
+(Honest limits) Tj T*
+() Tj T*
+(Region EMAs from few touches can mislabel learnable as) Tj T*
+(noise; mitigated by the neutral prior, the 0.05 floor and) Tj T*
+(refractory caps ? pursuit only re-ranks, never deletes a) Tj T*
+(question or blocks abstention. The stakes/reference-point) Tj T*
+(term from the brief \(chain overlap with live task/need\) is) Tj T*
+(not yet in pursuit. Task-path curiosity questions are not) Tj T*
+(yet stored into the queue, so their payoff is not learned.) Tj T*
+(Sense-feed selection is still round-robin, not chosen for) Tj T*
+(the question. The gazetteer fix closes one false-done) Tj T*
+(surface; the deeper defect \(status decided before headline) Tj T*
+(quality, geometry splice manufacturing task-specificity\)) Tj T*
+(remains for the grounded-mechanism work. Strict grade) Tj T*
+(unchanged at ~60?63/100; grounded mechanism generation and) Tj T*
+(latency remain the largest losses. Not 99.) Tj T*
+ET
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000197 00000 n 
+0000000323 00000 n 
+0000003318 00000 n 
+0000003444 00000 n 
+0000006458 00000 n 
+0000006584 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+9055
+%%EOF

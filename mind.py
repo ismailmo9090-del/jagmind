@@ -125,6 +125,11 @@ class Mind:
         self.workspace.restore_history(
             self._load_json_state("attention_priority",{}))
         self.open_questions=self._load_json_state("open_questions",[])
+        # per-region learning-progress record (Oudeyer et al.
+        # 2007): error trajectory per gap neighbourhood, so
+        # pursuit follows reducible error, not error level
+        self.curiosity_regions=self._load_json_state(
+            "curiosity_regions",{}) or {}
         self.curiosity_log=[]
         self.play_log=[]
         self._play_visited=set(self._load_json_state(
@@ -1222,6 +1227,30 @@ class Mind:
             learning_rate = round(min(1.0, learning_rate
                 * (0.85 + 0.6 * _alpha)
                 * (1.0 + 0.45 * _cp)), 4)
+            # Gruber et al. 2014: material arriving while a
+            # high-pursuit question of the mind's own is
+            # pending encodes stronger, incidental neighbours
+            # included; no pending gap touching it, no boost
+            _curiosity_encoding=None
+            try:
+                _wset={str(w).lower() for w in words}
+                for _q in self._rank_open_questions():
+                    _chain={str(w).lower() for w in
+                            _q.get("chain") or []}
+                    if _chain&_wset and float(
+                            _q.get("pursuit") or 0)>=0.25:
+                        _mult=round(1.0+0.5*float(
+                            _q["pursuit"]),4)
+                        learning_rate=round(min(
+                            1.0,learning_rate*_mult),4)
+                        _curiosity_encoding={
+                            "question_chain":list(
+                                _q.get("chain") or []),
+                            "pursuit":_q["pursuit"],
+                            "multiplier":_mult}
+                        break
+            except Exception:
+                _curiosity_encoding=None
             try:
                 self.predictor.update_associability(
                     words, max(surprise, float(_pdetail.get(
@@ -1369,6 +1398,7 @@ class Mind:
                                      "source_ceiling":round(
                                          _ceiling,4)},
                     "learning_rate":learning_rate,
+                    "curiosity_encoding":_curiosity_encoding,
                     "prediction_detail":_pdetail,
                     "curiosity_open":curiosity_open,
                     "expected":expected[:6],
@@ -1530,6 +1560,24 @@ class Mind:
                        {"social":"social","imagine":"imagine",
                         "reflect":"recall","explore":"blend",
                         "wander":"walk","blend":"blend"}.get(a,""),0.0)}
+            if a=="explore":
+                # Berlyne/Litman: specific curiosity (a named
+                # learnable gap) drives directed exploration;
+                # diversive (boredom, no gap clearing the bar)
+                # keeps the undirected novelty drive
+                _pend=self._rank_open_questions()
+                _top=_pend[0] if _pend else None
+                _pur=float((_top or {}).get("pursuit") or 0)
+                if _top is not None and _pur>=0.25:
+                    b["curiosity_mode"]="specific"
+                    b["curiosity_pursuit"]=round(_pur,4)
+                    b["curiosity_chain"]=list(
+                        _top.get("chain") or [])
+                    b["novelty"]=round(min(1.0,
+                        d.get(need,0)*2+0.25*_pur),4)
+                else:
+                    b["curiosity_mode"]="diversive"
+                    b["curiosity_pursuit"]=round(_pur,4)
             if a=="reflect":
                 b["goal_relevance"]=max(b["goal_relevance"],min(1,d.get("safety",0)*3))
             bids.append(b)
@@ -2640,6 +2688,85 @@ class Mind:
         gap=1.0-float(thought.get("coherence") or 0.0)
         return round(max(0.0,min(1.0,
                      0.45*unc+0.30*novelty+0.25*gap)),4)
+    def _curiosity_region(self,chain):
+        c=[str(w).lower() for w in chain or [] if w]
+        if not c:
+            return ""
+        return "|".join(sorted({c[0],c[-1]}))
+    def _region_touch(self,chain,error,resolved=False):
+        key=self._curiosity_region(chain)
+        if not key:
+            return {}
+        r=self.curiosity_regions.get(key) or {
+            "err_ema":None,"err_ema_slow":None,"visits":0,
+            "resolutions":0,"payoff_ema":0.0,"last_tick":0}
+        e=max(0.0,min(1.0,float(error)))
+        if r["err_ema"] is None:
+            r["err_ema"]=e; r["err_ema_slow"]=e
+        else:
+            r["err_ema"]=round(0.65*r["err_ema"]+0.35*e,4)
+            r["err_ema_slow"]=round(
+                0.9*r["err_ema_slow"]+0.1*e,4)
+        r["visits"]=int(r.get("visits") or 0)+1
+        r["last_tick"]=self.tick_count
+        if resolved:
+            r["resolutions"]=int(
+                r.get("resolutions") or 0)+1
+            r["payoff_ema"]=round(
+                0.7*float(r.get("payoff_ema") or 0)
+                +0.3*(1.0-e),4)
+        self.curiosity_regions[key]=r
+        # bounded: keep the 200 most recently touched regions
+        if len(self.curiosity_regions)>200:
+            for k,_ in sorted(
+                    self.curiosity_regions.items(),
+                    key=lambda kv:int(
+                        kv[1].get("last_tick") or 0))[:-200]:
+                del self.curiosity_regions[k]
+        self._save_json_state("curiosity_regions",
+                              self.curiosity_regions)
+        return r
+    def _pursuit(self,q):
+        """Live pursuit value of an open question: frozen
+        info_gain re-valued by what is known since opening.
+        Kang et al. 2009 inverted-U (curiosity peaks at
+        half-known, P(1-P)); Oudeyer et al. 2007 learning
+        progress (error falling = learnable, flat-high =
+        noise); failed attempts decay the reducible prior;
+        stale gaps fade. Ranking by raw uncertainty chases
+        the noisy TV; this ranks by expected error decrease."""
+        gain=float(q.get("info_gain") or 0.0)
+        k=1.0-float(q.get("uncertainty")
+                    if q.get("uncertainty") is not None
+                    else 0.5)
+        k=max(0.0,min(1.0,k))
+        # floor: Kang's curve is low at the extremes, not
+        # zero -- a fully unknown or fully known gap still
+        # carries some pursuit, else both extremes tie at
+        # 0.0 and ranking degenerates to age
+        partial=0.15+0.85*4.0*k*(1.0-k)
+        r=self.curiosity_regions.get(
+            self._curiosity_region(q.get("chain"))) or {}
+        attempts=int(q.get("attempts") or 0)
+        if int(r.get("visits") or 0)>=2 and \
+                r.get("err_ema") is not None:
+            progress=(float(r["err_ema_slow"])
+                      -float(r["err_ema"]))
+            reducible=max(0.05,min(1.0,0.5+2.0*progress))
+        else:
+            reducible=max(0.05,0.5-0.12*attempts)
+        age=max(0,self.tick_count
+                -int(q.get("opened_tick") or 0)-200)
+        score=gain*partial*reducible
+        score-=min(0.5*score,0.002*age)
+        if int(q.get("refractory_until") or 0)\
+                >self.tick_count:
+            score*=0.25
+        q["pursuit"]=round(max(0.0,score),4)
+        q["partial_knowledge"]=round(partial,4)
+        q["reducible"]=round(reducible,4)
+        q["region"]=self._curiosity_region(q.get("chain"))
+        return q["pursuit"]
     def _rank_open_questions(self):
         # repair pre-fix rows severed at exactly 200 chars:
         # drop the partial last word, keep whole clauses
@@ -2653,17 +2780,34 @@ class Mind:
                  if not q.get("verified")]
         done=[q for q in self.open_questions
               if q.get("verified")]
+        for q in pending:
+            self._pursuit(q)
         pending.sort(key=lambda q:(
+            -float(q.get("pursuit") or 0.0),
             -float(q.get("info_gain") or 0.0),
             int(q.get("opened_tick") or 0)))
-        self.open_questions=(pending+done)[-20:]
-        return pending
+        done.sort(key=lambda q:int(
+            (q.get("resolution") or {}).get("tick") or 0))
+        # cap keeps the TOP pending by pursuit plus the last
+        # few verified; the old (pending+done)[-20:] slice
+        # kept the lowest-gain pending and evicted the best
+        self.open_questions=pending[:16]+done[-4:]
+        return pending[:16]
     def _open_question(self,thought,expected):
         gain=self._information_gain(thought)
         chain=list(thought.get("chain") or [])
+        _cset={str(w).lower() for w in chain}
         for q in self.open_questions:
-            if not q.get("verified") and \
-                    list(q.get("chain") or [])==chain:
+            _qset={str(w).lower()
+                   for w in q.get("chain") or []}
+            _jac=(len(_cset&_qset)/max(1,len(_cset|_qset))
+                  if _cset and _qset else 0.0)
+            if not q.get("verified") and (
+                    list(q.get("chain") or [])==chain
+                    or _jac>=0.6):
+                # near-duplicate of a pending (possibly
+                # refractory) gap: merge, never re-charge
+                # seek for asking the same thing again
                 q["info_gain"]=max(
                     float(q.get("info_gain") or 0.0),gain)
                 self._rank_open_questions()
@@ -2677,14 +2821,14 @@ class Mind:
            "prediction":list(dict.fromkeys(
                list(expected[:3])+chain[-2:])),
            "opened_tick":self.tick_count,"verified":False,
-           "info_gain":gain,
+           "attempts":0,"info_gain":gain,
            "uncertainty":round(sum(
                self.predictor.uncertainty(w)
                for w in chain)/max(1,len(chain)),4)
                if chain else 0.0,
            "coherence_gap":round(
                1.0-float(thought.get("coherence") or 0.0),4)}
-        self.open_questions=(self.open_questions+[q])[-20:]
+        self.open_questions=self.open_questions+[q]
         self._rank_open_questions()
         self._save_json_state("open_questions",
                               self.open_questions)
@@ -2720,7 +2864,31 @@ class Mind:
         if best is None:
             return None
         _score,q,hit,touch=best
-        if not force and (hit<0.34 or touch<1):
+        if hit<0.34 or touch<1:
+            # no force-resolution: sensed material that does
+            # not touch the gap closes nothing. The old
+            # force path marked it verified, weakened every
+            # chain link and restored seek as if the gap had
+            # closed -- satiation without information. A
+            # failed attempt is recorded instead: attempts
+            # decay the reducible prior and the region goes
+            # refractory, so noise stops winning pursuit.
+            if force:
+                q["attempts"]=int(q.get("attempts") or 0)+1
+                q["refractory_until"]=self.tick_count+min(
+                    200,25*q["attempts"])
+                self._region_touch(q.get("chain"),1.0-hit)
+                self._rank_open_questions()
+                self._save_json_state(
+                    "open_questions",self.open_questions)
+                self.curiosity_log.append(
+                    {"question":q["question"][:80],
+                     "verified":False,"hit":round(hit,3),
+                     "attempts":q["attempts"],
+                     "reason":"sensed material did not "
+                              "touch the gap; question "
+                              "stays open"})
+                self.curiosity_log=self.curiosity_log[-50:]
             return None
         error=round(1-hit,3)
         delta=round(0.12*(2*hit-1),4)
@@ -2742,7 +2910,13 @@ class Mind:
                          "evidence":str(evidence)[:160],
                          "tick":self.tick_count}
         gain=float(q.get("info_gain") or 0.0)
-        self.homeo.adjust(seek=0.02+0.04*gain,play=0.01*gain)
+        self._region_touch(q.get("chain"),error,
+                           resolved=True)
+        # seek restored in proportion to pursuit actually
+        # closed, only on evidence-gated resolution
+        _closed=float(q.get("pursuit") or gain)
+        self.homeo.adjust(seek=0.02+0.04*_closed,
+                          play=0.01*gain)
         self._rank_open_questions()
         self._save_json_state("open_questions",
                               self.open_questions)
@@ -2762,6 +2936,19 @@ class Mind:
         if not pending:
             return
         q=pending[0]
+        # seeking is priced (Kang et al. 2009: scarce tokens
+        # spent in proportion to curiosity): a sense cycle
+        # costs 0.15 pursuit; below that the gap is not
+        # worth a feed round and stays pending unforced
+        if float(q.get("pursuit") or 0)<=0.15:
+            self.curiosity_log.append(
+                {"question":q["question"][:80],
+                 "verified":False,
+                 "pursuit":q.get("pursuit"),
+                 "reason":"pursuit below sense cost; "
+                          "not worth a feed round"})
+            self.curiosity_log=self.curiosity_log[-50:]
+            return
         if getattr(self,"offline",False):
             self.curiosity_log.append(
                 {"question":q["question"][:80],

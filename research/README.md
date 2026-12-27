@@ -183,6 +183,15 @@ folder with a PDF does not count as done.
   runner-up, horizon-scaled directed exploration bonus.
   PDF: `JagMind-Loop99-16-Decision-Making.pdf`.
 
+- [loop99-17-curiosity-information-seeking.md](loop99-17-curiosity-information-seeking.md)
+  — loop 99 round 17, curiosity / information-seeking:
+  learning-progress pursuit ranking (Kang inverted-U x
+  Oudeyer reducible error), no force-resolution with
+  attempts/refractory, specific vs diversive explore mode,
+  costed verify, Gruber curiosity-state encoding boost,
+  gazetteer-definition candidate rejection.
+  PDF: `JagMind-Loop99-17-Curiosity-Information-Seeking.pdf`.
+
 ## Honesty rules for this research
 
 - Citations are real and were verified by opening/searching the source.

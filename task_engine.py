@@ -652,6 +652,22 @@ def _candidate_clean(text, task):
     contradiction. Goal faithfulness is the headline
     gate's axis; rival/sceptic material must at least
     not be garbled or propose the walled thing."""
+    # definitional gazetteer text ("X is a market town with
+    # N residents in the district of...") is encyclopedia
+    # filler, never a mechanism candidate -- it headlined a
+    # farmer task as done at 0.793 (defect hunt 2026-12-27)
+    # because the definitional filter covered book_facts
+    # but not cases. A task actually asking what/where a
+    # place is may still use it.
+    import re as _re_def
+    if _re_def.search(
+            r"\bis an? (?:[a-z]+ )?(?:town|city|village|"
+            r"municipality|district|commune)\b",
+            (text or "").lower()) and _re_def.search(
+            r"\b(?:residents|population|inhabitants)\b",
+            (text or "").lower()) and not _re_def.search(
+            r"\b(?:where|what) is\b", (task or "").lower()):
+        return False
     return (not _garbled_candidate(text, task)
             and not _wall_contradiction(text, task))
 
