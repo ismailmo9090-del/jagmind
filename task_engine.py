@@ -7242,8 +7242,11 @@ def _idea_anchor_gate(text, task, words, root):
                     # the students and a solved capacity
                     # rotation abstained (loop99-34)
                     "hour", "hours", "minute", "minutes",
-                    "day", "days", "lasts", "last", "session",
-                    "block", "window", "turn", "turns"):
+                    # a relative-clause boundary: "wheat
+                    # that needs water" made wheat a defining
+                    # trait of water (loop99-34)
+                    "that", "which", "needs", "need",
+                    "requires"):
                 break
             if t2 not in _size_age and is_concept(t2) \
                     and t2 not in _forbidden_forms \
