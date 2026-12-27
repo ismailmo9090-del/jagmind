@@ -99,3 +99,76 @@ _r=_ea("Kiran hid something and told Dev that the bridge "
        "is open. Who knows the truth?")
 assert not _r["complete"] and _r["confidence"]<=0.35, _r
 print("OK deception evidence outranks asserted claim")
+
+# proposition ledger + source ranking (loop99-32): asserted
+# claim never becomes fact by repetition; completeness and
+# confidence computed from classification coverage
+_r=_ea("Tara read the notice saying the ferry leaves at six, "
+       "but told Mohan it leaves at nine. Mohan told the "
+       "clerk it leaves at nine. Who knows the truth?")
+assert _r["knowers"]==["Tara"], _r
+assert set(_r["false_believers"])=={"Mohan","clerk"}, _r
+assert "six" in _r["fact"] and _r["complete"], _r
+assert _r["agent_flags"]["Tara"].get("deceiver"), _r
+assert _r["fact_source"] in ("perception",
+                             "evidence_artifact"), _r
+assert any(p["kind"]=="assertion"
+           for p in _r["propositions"]), _r
+print("OK no-lie-verb contradiction: evidence outranks claim")
+
+_r=_ea("The exam was shifted to Monday. Rohit knows the exam "
+       "was shifted but did not tell Sana. Sana told her "
+       "teacher the exam is on Friday. Who holds a false "
+       "belief?")
+assert _r["knowers"]==["Rohit"], _r
+assert set(_r["false_believers"])=={"Sana","teacher"}, _r
+assert _r["agent_flags"]["Rohit"].get("withheld"), _r
+print("OK omission: knower withheld, downstream false belief")
+
+_r=_ea("A rumour said the tank is full. Workers told "
+       "neighbours the tank is full, but the tank actually "
+       "is empty. Who knows the truth?")
+assert _r["knowers"]==[], _r
+assert "neighbours" in _r["false_believers"], _r
+assert "empty" in _r["fact"], _r
+print("OK rumour corrected by narrator, no knower invented")
+
+_r=_ea("Kabir told Anita the bridge is open. Later Anita saw "
+       "the barrier and the flooded bridge herself. Who "
+       "knows the truth now, and did Kabir lie?")
+assert _r["knowers"]==["Anita"], _r
+assert not _r["agent_flags"].get("Kabir",{}).get(
+    "deceiver"), _r
+assert _r["agent_flags"]["Anita"].get("revised_from"), _r
+print("OK later evidence revises, teller not retro-deceiver")
+
+_r=_ea("Leena overheard the doctor say the ward will shut "
+       "early, but pretended to Omar that it will stay open "
+       "late. Who knows the truth?")
+assert _r["knowers"]==["Leena"], _r
+assert _r["false_believers"]==["Omar"], _r
+print("OK overheard + pretended classified")
+
+_r=_ea("Dev told Mira the bridge is safe. Who knows the "
+       "truth?")
+assert not _r["complete"] and _r["confidence"]<=0.35, _r
+assert _r["fact_source"]=="assertion_only", _r
+print("OK assertion-only truth question abstains")
+
+_r=_ea("One board said the fee is 150 rupees and another "
+       "board said the fee is 250 rupees. Ravi read the "
+       "first and told Sana the fee is 150. Who knows the "
+       "truth?")
+assert not _r["complete"] and _r["confidence"]<=0.35, _r
+assert _r["fact_source"]=="conflicting_evidence", _r
+print("OK same-rank conflicting evidence abstains")
+
+_r=_ea("Asha saw the gauge showing the tank is empty and "
+       "told her mother the tank is full. Her mother told "
+       "the watchman the tank is full. Who holds a false "
+       "belief?")
+assert _r["knowers"]==["Asha"], _r
+assert set(_r["false_believers"])=={"mother","watchman"}, _r
+assert "mother" not in _r["fact"].split(), _r
+assert _r["complete"], _r
+print("OK kinship recipients, no agent token inside fact")

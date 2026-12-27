@@ -293,3 +293,11 @@ folder with a PDF does not count as done.
   stated-number recitation) and unnamed mode comparison with exact
   mixed allocation under budget/calendar caps.
   PDF: `JagMind-Loop99-31-Asked-Quantity-Mode-Compare.pdf`.
+- [loop99-32-proposition-ledger-source-ranking.md](loop99-32-proposition-ledger-source-ranking.md)
+  — loop 99 round 32, proposition ledger + source ranking in
+  epistemic access (narrator > evidence/perception > knows-that >
+  assertion > rumour, testimony grounding, deceiver vs mistaken,
+  omission, rumour correction, later-evidence revision, computed
+  completeness/confidence, assertion-only and same-rank-conflict
+  abstentions).
+  PDF: `JagMind-Loop99-32-Proposition-Ledger-Source-Ranking.pdf`.

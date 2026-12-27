@@ -1,0 +1,189 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 3182 >>
+stream
+BT /F1 9 Tf 36 800 Td 13 TL
+(Loop 99 Round 32 ? Proposition Ledger and Source Ranking) Tj T*
+() Tj T*
+(Date: 2026-12-28. Core-generation round, implementing steps 1-2 of the) Tj T*
+(epistemic-aggregate decomposition brief \(proposition ledger, source) Tj T*
+(ranking, computed completeness/confidence guard\). Aggregate) Tj T*
+(decomposition \(brief steps 4-5\) is not in this round.) Tj T*
+() Tj T*
+(Defect) Tj T*
+() Tj T*
+(Epistemic inversion was a family, not one wording. The deception fix) Tj T*
+(from round 29 fired only with an explicit deception verb plus one) Tj T*
+(evidence phrasing. Without the verb, the generic path promoted the) Tj T*
+(last told clause to fact, made hearers of the asserted claim) Tj T*
+("knowers" of it, and returned complete=true at confidence 0.74 ?) Tj T*
+(highest confidence exactly when the parse was thinnest. Verified) Tj T*
+(locally before the fix: evidence-plus-opposite-telling inverted;) Tj T*
+(omission and rumour shapes returned nothing; an assertion-only) Tj T*
+("who knows the truth?" answered done at 0.74; two conflicting) Tj T*
+(notices picked the first as fact.) Tj T*
+() Tj T*
+(Research) Tj T*
+() Tj T*
+(- **Source monitoring \(Johnson, Hashtroudi & Lindsay 1993,) Tj T*
+(Psychological Bulletin 114\(1\):3-28\).** People attribute where a) Tj T*
+(mental content came from ? perceived, told, imagined, inferred ?) Tj T*
+(by evaluating source characteristics; content memory and source) Tj T*
+(attribution are separable and the attribution is fallible \(the) Tj T*
+(misinformation effect is a source-monitoring failure\). Verified) Tj T*
+(this round by web search; original DOI) Tj T*
+(https://psycnet.apa.org/doi/10.1037/0033-2909.114.1.3 and the) Tj T*
+(Mitchell & Johnson 2009 review) Tj T*
+(http://memlab.yale.edu/sites/default/files/files/2009_Mitchell_Johnson_PsychBull.pdf) Tj T*
+(Design rule: every proposition carries its channel and source) Tj T*
+(agent as first-class fields; content is never promoted across) Tj T*
+(channels by repetition.) Tj T*
+(- **Testimony \(epistemology of testimony, Stanford Encyclopedia\).**) Tj T*
+(Asserting p gives the hearer a belief; knowledge transmits only) Tj T*
+(when the speaker actually knows p, and a testimonial chain must) Tj T*
+(bottom out in someone who knows directly, e.g. by perception.) Tj T*
+(Speakers can lie, err, or pass on rumour.) Tj T*
+(https://seop.lovelace.illc.uva.nl/entries/testimony-episprob/index.html) Tj T*
+(Design rule: told creates belief by default; it creates knowledge) Tj T*
+(only when the teller held the same proposition before asserting.) Tj T*
+(- **False belief and the curse of knowledge \(Birch & Bloom 2007,) Tj T*
+(Psychological Science 18\(5\)\).** Privileged knowledge contaminates) Tj T*
+(reasoning about another agent's representation; quarantine must be) Tj T*
+(structural. https://psycnet.apa.org/record/2007-09389-004) Tj T*
+(Design rule: completeness is computed from classification) Tj T*
+(coverage ? an unclassified named agent means incomplete, whatever) Tj T*
+(else parsed.) Tj T*
+(- **Dynamic epistemic logic.** Truthful public announcement creates) Tj T*
+(common ground; private announcement updates only the recipient;) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 3430 >>
+stream
+BT /F1 9 Tf 36 800 Td 13 TL
+(a false assertion is not an announcement of the fact ? it updates) Tj T*
+(hearers' beliefs to the claim while the world proposition is) Tj T*
+(unchanged. https://plato.stanford.edu/entries/dynamic-epistemic/) Tj T*
+(Logical omniscience and perfect recall are rejected, as before.) Tj T*
+(- **Belief revision \(AGM\).** New information conflicting with held) Tj T*
+(beliefs requires revision with minimal change; revision \(old info) Tj T*
+(less reliable\) differs from update \(world changed\).) Tj T*
+(https://en.wikipedia.org/wiki/Belief_revision) Tj T*
+(Design rule: later evidence revises a false belief to knowledge) Tj T*
+(with the superseded claim retained as history, and the earlier) Tj T*
+(teller is not retroactively a deceiver.) Tj T*
+() Tj T*
+(Mechanism \(task_engine.py, inside _epistemic_access\)) Tj T*
+() Tj T*
+(- Proposition ledger: every content clause is parsed in text order) Tj T*
+(with pos, source_kind \(narrator_correction / narrator_fact /) Tj T*
+(evidence_artifact / perception / knows_that / assertion /) Tj T*
+(rumour / omission\), source agent and audience. Channels are) Tj T*
+(generalised: evidence artifacts \(notice/board/letter/report/?\)) Tj T*
+(with saying/stating/showing/said, overheard-say, pretended-to,) Tj T*
+(did-not-tell omission, rumour-said, narrator "actually") Tj T*
+(correction, kinship and possessive recipients \("told her) Tj T*
+(father", "told her coach"\), pronoun/continuation tellers resolved) Tj T*
+(to the last named subject.) Tj T*
+(- Conflict detection between propositions: shared subject tokens) Tj T*
+(plus an incompatible value on one dimension ? generic dimension) Tj T*
+(pairs \(open/closed, shut/open, full/empty, cancelled/running,) Tj T*
+(postponed/tomorrow, dry/has-water, flooded/open, early/late, ?\),) Tj T*
+(numeric / number-word / weekday / time-of-day value mismatch, or) Tj T*
+(hazard-vs-reassurance. No shared subject and no dimension pair) Tj T*
+(means no conflict is invented.) Tj T*
+(- Source ranking within a topic: narrator correction/fact \(5\) >) Tj T*
+(evidence artifact and perception \(4\) > knows-that \(3\) >) Tj T*
+(assertion \(2\) > rumour \(1\). The highest-ranked proposition is) Tj T*
+(the fact candidate; lower-ranked conflicting ones are claims.) Tj T*
+(Two same-rank conflicting evidence propositions abstain naming) Tj T*
+(both. An assertion-only truth question abstains naming the) Tj T*
+(missing observation ? a repeated claim is not independent) Tj T*
+(confirmation.) Tj T*
+(- Temporal classification per agent: perception/evidence/knows-that) Tj T*
+(holders know; assertion hearers hold false belief when the claim) Tj T*
+(conflicts with the fact, knowledge only via a grounded testimony) Tj T*
+(chain; deceiver flag only when the teller held the fact before) Tj T*
+(asserting or a deception verb attaches, otherwise mistaken) Tj T*
+(believer; omission flags withheld and never makes the other party) Tj T*
+(a knower; rumour holders are false believers under a narrator) Tj T*
+(correction even with no liar; later direct evidence revises.) Tj T*
+(- Computed completeness/confidence: complete only when every) Tj T*
+(relevant named agent is classified; confidence 0.74 for) Tj T*
+(evidence/narrator facts, 0.68 knows-that only, capped 0.62 with) Tj T*
+(any unstated agent, 0.35 abstentions. The generic path also caps) Tj T*
+(confidence on unstated agents and on an agent token inside the) Tj T*
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 1662 >>
+stream
+BT /F1 9 Tf 36 800 Td 13 TL
+(fact string, and no longer asserts complete=true unconditionally) Tj T*
+(for question tasks. A partial ledger answer with text and) Tj T*
+(confidence above 0.5 is returned as done with its incompleteness) Tj T*
+(stated, instead of being discarded as a wholesale abstention.) Tj T*
+(- API additive only: inner_state.epistemic_access gains) Tj T*
+(propositions[], fact_source and agent_flags \(via / deceiver /) Tj T*
+(withheld / revised_from\). Existing fields keep names and types.) Tj T*
+(- Anti-template: wording is composed from which classification sets) Tj T*
+(are non-empty and which rules fired ? deceiver, omission, rumour) Tj T*
+(correction and revision necessarily read differently. Tests assert) Tj T*
+(structure \(sets, flags, fact source, completeness\), not sentences.) Tj T*
+() Tj T*
+(Verification) Tj T*
+() Tj T*
+(- tests/test_epistemic_access.py: 8 new structure tests \(no-lie-verb) Tj T*
+(contradiction, omission, rumour correction, later-evidence) Tj T*
+(revision, overheard+pretended, assertion-only abstention,) Tj T*
+(same-rank conflict abstention, kinship recipients\) plus all prior) Tj T*
+(tests pass. tests/test_theory_of_mind.py passes.) Tj T*
+(- Full test_mind and bench200 numbers are reported in the round) Tj T*
+(report; live verification uses fresh probe wordings.) Tj T*
+() Tj T*
+(Remaining) Tj T*
+() Tj T*
+(Aggregate multi-part decomposition \(sub-demand ledger, shared) Tj T*
+(resources, 100%-coverage rule, Tier-0 route\) is the next slice of) Tj T*
+(the same brief. Grade stays strict ~60-63 until live fresh probes,) Tj T*
+(bench and a blind eval move it; no movement is claimed here.) Tj T*
+ET
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000197 00000 n 
+0000000323 00000 n 
+0000003557 00000 n 
+0000003683 00000 n 
+0000007165 00000 n 
+0000007291 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+9005
+%%EOF

@@ -7433,7 +7433,9 @@ _PERSON_ROLES = {"helper","shopkeeper","owner","keeper","clerk",
     "assistant","manager","worker","customer","friend","sister",
     "brother","mother","father","teacher","student","child",
     "girl","boy","woman","man","neighbour","neighbor","partner",
-    "colleague","guard","driver","cook","baker","farmer"}
+    "colleague","guard","driver","cook","baker","farmer",
+    "watchman","coach","nurse","doctor","sarpanch","elder",
+    "warden","head"}
 
 def _belief_files(task):
     """Per-agent belief files from task-stated events (ToM).
@@ -7460,7 +7462,7 @@ def _belief_files(task):
                 "the","after","before","later","now") and w not in names:
             names.append(w)
     roles = []
-    for m in _re.finditer(r"\bthe ([a-z]+)\b", low):
+    for m in _re.finditer(r"\b(?:the|her|his|their) ([a-z]+)\b", low):
         if m.group(1) in _PERSON_ROLES and m.group(1) not in roles:
             roles.append(m.group(1))
     agents = names + [r for r in roles if r not in names]
@@ -7937,7 +7939,8 @@ def _epistemic_access(task):
             r"finding out|find out|secret|overheard|not told|"
             r"never told|common ground|changed from|new \w+ is|"
             r"was away|was absent|was out|lied|lying|hid|"
-            r"concealed|covered up)\b", low):
+            r"concealed|covered up|rumour|rumor|pretended|"
+            r"did not tell|withheld|actually)\b", low):
         return None
     names=[]
     for m in _re.finditer(r"\b([A-Z][a-z]{2,})\b", text):
@@ -7945,6 +7948,7 @@ def _epistemic_access(task):
         if w.lower() not in ("where","what","when","while",
                 "then","the","after","before","later","now",
                 "who","how","only","tell","does","everyone","make","there",
+                "one","two","three","her","his",
                 "monday","tuesday","wednesday","thursday",
                 "friday","saturday","sunday","january",
                 "february","march","april","may","june","july",
@@ -7953,6 +7957,7 @@ def _epistemic_access(task):
             names.append(w)
     groups=[g for g in ("helpers","customers","staff",
             "workers","students","patients","members",
+            "families","neighbours","neighbors",
             "everyone","all") if _re.search(r"\b"+g+r"\b",low)]
     roles=[]
     for m in _re.finditer(r"\bthe ([a-z]+)\b", low):
@@ -8046,7 +8051,8 @@ def _epistemic_access(task):
             r"\bcommon ground\b|\bknow that (?:everyone|all|"
             r"the others) know", low):
         common=True
-    question=bool(_re.search(r"\bwho (?:knows|will|does)\b|"
+    question=bool(_re.search(r"\bwho (?:knows|will|does|holds|actually)\b|"
+            r"\bfalse belief\b|"
             r"\bdoes [a-z]+ know\b|\bwhat (?:should|do) (?:i|we)"
             r" tell\b|\bwho will (?:quote|use|say|charge)\b|"
             r"\bwhich (?:creates|makes)\b[^?]{0,60}\bknow", low))
@@ -8055,6 +8061,394 @@ def _epistemic_access(task):
             r"(?:tell|announce|inform|keep|make sure)\b", low))
     if not (question or design):
         return None
+    # Proposition ledger + source ranking (loop99-32).
+    # Source monitoring (Johnson, Hashtroudi & Lindsay 1993):
+    # content and origin are separate judgements, so every
+    # stated proposition carries its channel; an asserted
+    # claim never becomes the fact by being repeated, and
+    # testimony transmits knowledge only when the teller
+    # held the same proposition first (testimony chain must
+    # bottom out in perception/evidence). Narrator
+    # correction > evidence artifact ~= perception >
+    # knows-that > assertion > rumour. Completeness and
+    # confidence are computed from classification coverage,
+    # never asserted. Wording is composed from the sets
+    # that actually fired (deceiver / omission / rumour /
+    # revision read differently because different rules did).
+    _truth_q=bool(_re.search(
+        r"who knows the truth|who holds a false belief|"
+        r"false belief|actually observed|independent "
+        r"confirmation|did \w+ lie", low))
+    _stop=set("the a an is are was were will would it its "
+        "that this at on in of to for and or but he she "
+        "they her his their than then now later".split())
+    def _toks(s):
+        return {w for w in _re.findall(r"[a-z]+", s.lower())
+                if w not in _stop and len(w)>2}
+    _dims=[("safe","unsafe"),("open","closed"),("open","shut"),
+        ("full","empty"),("high","low"),("present","absent"),
+        ("clean","dirty"),("ready","not ready"),
+        ("working","broken"),("alive","dead"),
+        ("passed","failed"),("more","less"),
+        ("cancelled","running"),("canceled","running"),
+        ("postponed","tomorrow"),("postponed","on schedule"),
+        ("dry","wet"),("dry","has water"),("empty","nearly full"),
+        ("flooded","open"),("blocked","open"),("early","late")]
+    _hazard=("bacteria","contaminat","leak","crack","shortage",
+        "fever","debt","damage","broken","empty","unsafe",
+        "dirty","failed","loss","danger","risk","spoiled",
+        "rotten","flooded","blocked","cancelled","postponed")
+    _reassure=("safe","fine","normal","ready","open","full",
+        "clean","healthy","okay","no problem","running")
+    _numwords={"one":1,"two":2,"three":3,"four":4,"five":5,
+        "six":6,"seven":7,"eight":8,"nine":9,"ten":10,
+        "eleven":11,"twelve":12}
+    _days=("monday","tuesday","wednesday","thursday",
+        "friday","saturday","sunday")
+    def _vals(s):
+        v={int(x) for x in _re.findall(r"\b\d+\b", s)}
+        v|={_numwords[w] for w in _re.findall(r"[a-z]+", s)
+            if w in _numwords}
+        v|={d for d in _days if _re.search(r"\b"+d+r"\b", s)}
+        v|={d for d in ("dawn","morning","noon","afternoon",
+            "evening","night","midnight")
+            if _re.search(r"\b"+d+r"\b", s)}
+        return v
+    def _conflict(a,b):
+        for x,y in _dims:
+            if (x in a and y in b) or (y in a and x in b):
+                return True
+        if not (_toks(a)&_toks(b)):
+            return False
+        va,vb=_vals(a),_vals(b)
+        if va and vb and va!=vb and not (va&vb):
+            return True
+        if (any(h in a for h in _hazard)
+                and any(r in b for r in _reassure)
+                and not any(h in b for h in _hazard)):
+            return True
+        if (any(h in b for h in _hazard)
+                and any(r in a for r in _reassure)
+                and not any(h in a for h in _hazard)):
+            return True
+        na=bool(_re.search(r"\bnot\b|\bnever\b|\bno longer\b",a))
+        nb=bool(_re.search(r"\bnot\b|\bnever\b|\bno longer\b",b))
+        return na!=nb and len(_toks(a)&_toks(b))>=2
+    _props=[]  # dicts: pos,kind,rank,agent,audience,value
+    def _prop(pos,kind,rank,agent,audience,value):
+        value=_re.split(r",?\s+but\b|\s+and (?:told|said|"
+                        r"another|then)\b",
+                        value.strip(" .,"))[0]
+        value=value.strip(" .,")
+        if len(value.split())>=2:
+            _props.append({"pos":pos,"kind":kind,"rank":rank,
+                "agent":agent,"audience":audience,
+                "value":value})
+    for m in _re.finditer(r"\b(the [a-z]+) actually\s+"
+            r"([^.;?]+)", low):
+        _prop(m.start(),"narrator_correction",5,"","",
+              m.group(1)+" "+m.group(2))
+    for m in _re.finditer(r"\b(?:actually|in fact|in reality)"
+            r"\s+([^.;?]+)", low):
+        if not any(p["kind"]=="narrator_correction"
+                   and abs(p["pos"]-m.start())<30
+                   for p in _props):
+            _prop(m.start(),"narrator_correction",5,"","",
+                  m.group(1))
+    # narrator statement of the world before a knows/omission
+    if _re.search(r"\bdid not tell\b|\bkept quiet\b|"
+            r"\bwithheld\b", low):
+        m=_re.match(r"\s*(the [a-z][^.;?]*?\b(?:was|is|moved|"
+            r"changed)\b[^.;?]*)[.;]", low)
+        if m and "told" not in m.group(1):
+            _prop(0,"narrator_fact",5,"","",m.group(1))
+    _src_only=set()
+    for m in _re.finditer(r"\b([A-Z][a-z]+) overheard "
+            r"(?:the )?([a-z]+) say (?:that )?([^.;?]+)", text):
+        _prop(m.start(),"perception",4,m.group(1),"",
+              m.group(3).lower())
+        _src_only.add(m.group(2).lower())
+    for m in _re.finditer(r"\b([A-Z][a-z]+) (?:saw|read|"
+            r"checked|noticed|overheard)\b[^.;?]{0,60}?\b"
+            r"(?:showing|saying|stating|that|said)\s+"
+            r"([^.;?]+)", text):
+        if not any(p["pos"]==m.start() for p in _props):
+            _prop(m.start(),"perception",4,m.group(1),"",
+                  m.group(2).lower())
+    for m in _re.finditer(r"\b([A-Z][a-z]+) saw (?:the |a )?"
+            r"([^.;?]{3,60}?)(?: herself| himself| themselves)"
+            r"\b", text):
+        _prop(m.start(),"perception",4,m.group(1),"",
+              "the "+m.group(2).lower())
+    for m in _re.finditer(r"\b(?:notice|board|letter|message|"
+            r"report|result|record|sign|poster)\b[^.;?]{0,30}?"
+            r"\b(?:saying|stating|said|states|showing|showed|"
+            r"shows|announced)\s+(?:that\s+)?"
+            r"([^.;?]+?)(?= and another\b|[.;?]|$)", low):
+        # reader of this artifact, if named before it
+        _reader=""
+        _pre=low[max(0,m.start()-60):m.start()]
+        _rm=_re.search(r"\b([a-z]+) (?:read|saw|checked)\b"
+                       r"[^.;?]*$", _pre)
+        if _rm:
+            _reader=next((a for a in agents
+                if a.lower()==_rm.group(1)), "")
+        if not any(abs(p["pos"]-m.start())<80
+                   and _toks(p["value"])& _toks(m.group(1))
+                   for p in _props
+                   if p["kind"]=="perception"):
+            _prop(m.start(),"evidence_artifact",4,_reader,"",
+                  m.group(1))
+    for m in _re.finditer(r"\b([A-Z][a-z]+) knows (?:that )?"
+            r"([^.;?]+)", text):
+        if m.group(1).lower() in ("who","what","how"):
+            continue
+        if m.group(2).strip().lower() in ("the truth",
+                "the truth now"):
+            continue
+        _prop(m.start(),"knows_that",3,m.group(1),"",
+              m.group(2).lower())
+    for m in _re.finditer(r"\b(?:rumour|rumor) (?:said|spread)"
+            r"(?: that)? ([^.;?]+)", low):
+        _prop(m.start(),"rumour",1,"","",m.group(1))
+    _assertions=[]  # (pos,teller,hearer,clause,verb)
+    _tell_re=(r"\b([A-Z][a-z]+|[a-z]+) (told|lied to|"
+        r"pretended to|informed|warned) (?:the )?"
+        r"(?:(?:his|her|their) )?"
+        r"([A-Za-z]+)(?: ([A-Z][a-z]+))?(?: that)? "
+        r"([^.;?]+)")
+    for m in _re.finditer(_tell_re, text):
+        _teller=m.group(1)
+        if _teller.lower() in ("was","is","has","who","it",
+                "that","this"):
+            continue
+        if _teller.lower() in ("he","she","they","and","but"):
+            _prev=_re.findall(r"\b([A-Z][a-z]{2,})\b",
+                              text[:m.start()])
+            if not _prev:
+                continue
+            _teller=_prev[-1]
+        _hearer=m.group(4) or m.group(3)
+        if _hearer.lower() in ("about","everyone","all"):
+            continue
+        _assertions.append((m.start(),_teller,_hearer,
+            m.group(5).lower(),m.group(2)))
+        _prop(m.start(),"assertion",2,_teller,_hearer,
+              m.group(5).lower())
+    for m in _re.finditer(r"\b(?:did not tell|kept quiet|"
+            r"withheld)\b", low):
+        _prev=_re.findall(r"\b([A-Z][a-z]{2,})\b",
+                          text[:m.start()])
+        _prev=[p for p in _prev if p.lower() not in
+               ("who","what","the")]
+        if _prev:
+            _prop(m.start(),"omission",0,_prev[-1],"",
+                  "access withheld")
+    _ranked=[p for p in _props if p["rank"]>=3]
+    # same-rank conflicting evidence: undecidable, abstain
+    if _truth_q and len(_ranked)>=2:
+        _top=max(p["rank"] for p in _ranked)
+        _tops=[p for p in _ranked if p["rank"]==_top]
+        _bad=None
+        for i in range(len(_tops)):
+            for j in range(i+1,len(_tops)):
+                if _conflict(_tops[i]["value"],
+                             _tops[j]["value"]):
+                    _bad=(_tops[i],_tops[j])
+        if _bad and _top<5:
+            return {"complete":False,"fact":"","topic":"",
+                "knowers":[],"false_believers":[],
+                "ignorant":[],"unstated":agents,
+                "common_ground":[],"text":"",
+                "confidence":0.35,
+                "propositions":_props,
+                "fact_source":"conflicting_evidence",
+                "missing":(f"Two equally ranked sources "
+                    f"conflict: '{_bad[0]['value']}' and "
+                    f"'{_bad[1]['value']}'. Nothing stated "
+                    "settles which is true, so I will not "
+                    "pick a winner."),
+                "reason":("same-rank evidence conflict; "
+                    "choosing one would manufacture "
+                    "knowledge")}
+    if _ranked and (_truth_q or _assertions) and not design:
+        _factp=max(_ranked,key=lambda p:(p["rank"],-p["pos"]))
+        _fact=_factp["value"]
+        _claims=[p for p in _props if p["kind"] in
+                 ("assertion","rumour")
+                 and _conflict(p["value"],_fact)]
+        if _claims or _factp["kind"] in (
+                "narrator_correction","narrator_fact",
+                "knows_that") or _truth_q:
+            _knowers=[];_false=[];_flags={}
+            def _flag(a,k,v=True):
+                _flags.setdefault(a,{})[k]=v
+            _held={}  # agent -> earliest pos holding fact
+            for p in _ranked:
+                if p["agent"] and not _conflict(
+                        p["value"],_fact):
+                    _held[p["agent"]]=min(
+                        _held.get(p["agent"],10**9),p["pos"])
+            for a in _held:
+                if a not in _knowers:
+                    _knowers.append(a)
+                    _flag(a,"via",_factp["kind"]
+                          if a==_factp["agent"]
+                          else "evidence")
+            for p in _props:
+                if p["kind"]=="omission" and p["agent"]:
+                    _flag(p["agent"],"withheld")
+                    if p["agent"] in _held:
+                        _flag(p["agent"],"withheld",True)
+            for pos,teller,hearer,clause,verb in sorted(
+                    _assertions):
+                _disp_h=next((a for a in agents
+                    if a.lower()==hearer.lower()),hearer)
+                if _conflict(clause,_fact):
+                    if _disp_h not in _false:
+                        _false.append(_disp_h)
+                        _flag(_disp_h,"via","assertion")
+                    if (teller in _held
+                            and _held[teller]<pos) or \
+                            verb in ("lied to",
+                                     "pretended to"):
+                        _flag(teller,"deceiver")
+                        if teller not in _knowers and \
+                                teller in _held:
+                            _knowers.append(teller)
+                    elif teller not in _knowers and \
+                            teller not in _false and \
+                            (_re.match(r"[A-Z]",teller)
+                             or teller in agents):
+                        # asserted without holding the fact:
+                        # mistaken believer, not deceiver
+                        _false.append(teller)
+                        _flag(teller,"via","mistaken_assertion")
+                elif _toks(clause)&_toks(_fact):
+                    # testimony: knowledge only if teller held
+                    if teller in _held and _held[teller]<pos:
+                        if _disp_h not in _knowers:
+                            _knowers.append(_disp_h)
+                            _flag(_disp_h,"via","testimony")
+                        _held.setdefault(_disp_h,pos)
+            # later evidence revises a false belief (AGM):
+            # superseded claim stays as history, teller is
+            # not retroactively a deceiver
+            for a in list(_false):
+                if a in _held and any(
+                        p["agent"]==a and p["rank"]>=4
+                        and p["pos"]>0 for p in _props):
+                    _false.remove(a)
+                    if a not in _knowers:
+                        _knowers.append(a)
+                    _flag(a,"revised_from","false_belief")
+            _false=[a for a in _false if a not in _knowers]
+            _relevant=[a for a in agents
+                       if a.lower() not in _src_only]
+            _ignorant=[a for a in _relevant
+                       if a not in _knowers
+                       and a not in _false
+                       and (a.lower() in absent
+                            or a.lower() in not_told)]
+            _unstated=[a for a in _relevant
+                       if a not in _knowers
+                       and a not in _false
+                       and a not in _ignorant]
+            _complete=not _unstated
+            _conf=(0.74 if _factp["rank"]>=4 else 0.68)
+            if _unstated:
+                _conf=min(_conf,0.62)
+            _disp=lambda a: ("the "+a if a.islower() else a)
+            _names=lambda xs: ", ".join(_disp(x) for x in xs)
+            _parts=[]
+            _src={"narrator_correction":"the stated "
+                    "correction","narrator_fact":"the stated "
+                    "fact","evidence_artifact":"the evidence",
+                    "perception":"direct perception",
+                    "knows_that":"stated knowledge"}.get(
+                    _factp["kind"],"the evidence")
+            if _knowers:
+                _parts.append(f"{_names(_knowers)} "
+                    f"{'knows' if len(_knowers)==1 else 'know'}"
+                    f" the truth from {_src}: {_fact}")
+            else:
+                _parts.append(f"No named person is stated to "
+                    f"know the truth; {_src} says {_fact}")
+            _dec=[a for a in _flags
+                  if _flags[a].get("deceiver")]
+            _with=[a for a in _flags
+                   if _flags[a].get("withheld")]
+            _rev=[a for a in _flags
+                  if _flags[a].get("revised_from")]
+            if _dec:
+                _parts.append(f"{_names(_dec)} held that "
+                    "evidence before asserting the opposite, "
+                    "so the opposite claim was not a mistake")
+            if _with:
+                _parts.append(f"{_names(_with)} knew and did "
+                    "not pass it on, so anyone downstream was "
+                    "left with the older version")
+            if _rev:
+                _parts.append(f"{_names(_rev)} first held the "
+                    "asserted version and revised it on "
+                    "seeing the evidence directly; the earlier "
+                    "teller is not shown to have known better")
+            if _false:
+                _claim=_claims[0]["value"] if _claims else ""
+                _parts.append(f"{_names(_false)} "
+                    f"{'holds' if len(_false)==1 else 'hold'} "
+                    f"a false belief"
+                    + (f" ({_claim})" if _claim else "")
+                    + ", received by assertion rather than "
+                    "evidence; correcting them with the "
+                    "evidence itself, and getting an "
+                    "acknowledgement, is the repair")
+            if _ignorant:
+                _parts.append(f"{_names(_ignorant)} was never "
+                    "told, which is ignorance, not false "
+                    "belief")
+            if _unstated:
+                _parts.append(f"access for "
+                    f"{_names(_unstated)} is unstated, so "
+                    "that part of the file is incomplete")
+            return {"complete":_complete,"fact":_fact,
+                "topic":_fact.split()[0] if _fact else "",
+                "knowers":_knowers,
+                "false_believers":_false,
+                "ignorant":_ignorant,"unstated":_unstated,
+                "common_ground":[],
+                "text":". ".join(_parts)+".",
+                "confidence":_conf,"missing":"","reason":"",
+                "propositions":_props,
+                "fact_source":_factp["kind"],
+                "agent_flags":_flags}
+    if _truth_q and _assertions and not design and not fact:
+        # assertion-only truth question: claims stated,
+        # nothing settles them; told != knows
+        _hearers=[]
+        for pos,teller,hearer,clause,verb in _assertions:
+            _d=next((a for a in agents
+                     if a.lower()==hearer.lower()),hearer)
+            if _d not in _hearers:
+                _hearers.append(_d)
+        return {"complete":False,"fact":"","topic":"",
+            "knowers":[],"false_believers":[],
+            "ignorant":[],"unstated":agents,
+            "common_ground":[],"text":"",
+            "confidence":0.35,"propositions":_props,
+            "fact_source":"assertion_only",
+            "missing":("The task states claims passed from "
+                "person to person, but no observation, "
+                "evidence or correction that settles which "
+                "claim is true. "
+                + (f"{', '.join(_hearers)} received a claim; "
+                   if _hearers else "")
+                + "who actually observed it is unstated, "
+                "and a repeated claim is not independent "
+                "confirmation."),
+            "reason":("assertion-only chain; promoting the "
+                "last told clause to fact would invert who "
+                "knows")}
     # Deception: an asserted claim contradicted by stated
     # evidence is not the fact. Source monitoring (Johnson
     # et al.): what an agent saw/read outranks what that
@@ -8306,9 +8700,14 @@ def _epistemic_access(task):
     if not parts:
         return None
     conf=0.74 if not ack_missing else 0.58
-    if unstated and design:
+    if unstated:
         conf=min(conf,0.62)
-    return {"complete":True,"fact":fact,"topic":topic,
+    _agent_in_fact=any(a.lower() in fact.split()
+                       for a in agents)
+    if _agent_in_fact:
+        conf=min(conf,0.62)
+    return {"complete":bool(design or not unstated)
+            and not _agent_in_fact,"fact":fact,"topic":topic,
         "knowers":knowers,"false_believers":false_b,
         "ignorant":ignorant,"unstated":unstated,
         "common_ground":common_ground,
@@ -8797,7 +9196,12 @@ def think_task_fast(mind, agent, task, gateway=None):
             k:_epi0[k] for k in ("fact","knowers",
             "false_believers","ignorant","unstated",
             "common_ground","complete")}}
-        if _epi0["complete"]:
+        for _k in ("propositions","fact_source",
+                   "agent_flags"):
+            if _k in _epi0:
+                _extra_e["epistemic_access"][_k]=_epi0[_k]
+        if _epi0["complete"] or (_epi0.get("text")
+                and _epi0.get("confidence",0)>0.5):
             _dl.incumbent_at_s=_dl.elapsed()
             return _tier0_text_result(
                 mind, agent, task, words, _epi0["text"],
