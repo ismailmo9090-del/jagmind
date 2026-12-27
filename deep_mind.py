@@ -6247,7 +6247,7 @@ def operator_candidates(task, root, words, associations,
         # Group by stated unit, else by the counted noun:
         # "190 clay pots ... trolley holds 45 pots" has no
         # _UNITS unit, but both quantities count pots.
-        _key=q["unit"] or q["noun"]
+        _key=(q["unit"] or q["noun"]).rstrip("s")
         if _key: by_unit.setdefault(_key,[]).append(q)
     for unit,group in by_unit.items():
         if len(group)>=2:
