@@ -97,3 +97,38 @@ _r2=run("A museum assistant must carry 175 framed prints "
         "she sequence the trips before the evening opening?")
 assert _r2["status"]=="done" and "5 loads" in _r2["new_idea"], _r2
 print("operator fallback goal OK")
+
+# Round 21: demand-vs-supply ration (tanker shape that
+# previously abstained / false-done as 60 loads).
+_ops4=operator_candidates(
+    "A water tanker carries 6000 litres to a lane of 80 "
+    "houses. Each house needs 100 litres a day and there "
+    "is no second tanker. How should the water be shared?",
+    {"constraints":[]},[],[])
+_d=[o for o in _ops4 if o["operator"]=="demand-vs-supply"]
+assert _d and _d[0]["derived"]["need_total"]==8000 \
+    and _d[0]["derived"]["shortfall"]==2000 \
+    and _d[0]["derived"]["share_each"]==75.0, _ops4
+assert not any(o["operator"]=="batch-by-capacity"
+               for o in _ops4), _ops4
+print("demand-vs-supply OK", _d[0]["text"][:80])
+# supply covers demand: no ration invented
+_ops5=operator_candidates(
+    "A tanker carries 9000 litres to 80 houses. Each house "
+    "needs 100 litres a day. How should it be shared?",
+    {"constraints":[]},[],[])
+assert not any(o["operator"]=="demand-vs-supply"
+               for o in _ops5), _ops5
+print("demand covered, no ration OK")
+
+# Round 21b: tailor shape -- each item takes X, stock short.
+_ops6=operator_candidates(
+    "A tailor has 7 metres of cloth. Each bag takes 0.8 "
+    "metres and 12 bags are promised for tomorrow. The "
+    "shops are closed and he cannot buy more cloth. What "
+    "should he do?",{"constraints":[]},[],[])
+_d6=[o for o in _ops6 if o["operator"]=="demand-vs-supply"]
+assert _d6 and abs(_d6[0]["derived"]["need_total"]-9.6)<0.01 \
+    and abs(_d6[0]["derived"]["shortfall"]-2.6)<0.01, _ops6
+assert "8 full bags" in _d6[0]["text"], _d6[0]["text"]
+print("tailor demand-vs-supply OK")

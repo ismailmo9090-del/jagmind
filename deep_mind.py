@@ -6554,8 +6554,9 @@ def operator_candidates(task, root, words, associations,
             f"compare what has actually moved against "
             f"{_fmt(round(per*_chk,1))} {total['unit']} expected "
             f"by then, and apply the correction decided in "
-            f"advance -- price, channel or pace -- while most "
-            f"of the window is still left to recover in.",
+            f"advance for whichever constraint is binding, "
+            f"while most of the window is still left to "
+            f"recover in.",
             {"has_quantity":1,"has_deadline":1,"checkpoints":1},
             {"checkpoint_every":_chk,"unit":w["unit"]},
             f"at each checkpoint record moved vs expected; "
@@ -6668,6 +6669,68 @@ def operator_candidates(task, root, words, associations,
             f"count {_who} through per {_per} and measure the "
             f"densest point; throughput must hold while "
             f"density falls")
+    # 15. demand-vs-supply: per-recipient demand times the
+    #     recipient count exceeds the stated supply of the
+    #     same unit. Serving first-come until empty is the
+    #     implicit ration; the mechanism declares the
+    #     shortage and rations explicitly: equal share per
+    #     recipient, essential floor first, remainder by
+    #     stated priority -- derived from the task's own
+    #     numbers, never invented supply.
+    _dem=re.search(r"\b(?:each|every)\s+([a-z]+)\b[^.]{0,40}?"
+                   r"\b(?:needs?|wants?|uses?|requires?|takes?|"
+                   r"costs?|gets?)\s+"
+                   r"(\d+(?:\.\d+)?)\s+([a-z]+)",low) or \
+        re.search(r"\b(?:each|every)\s+([a-z]+)\s+"
+                  r"(\d+(?:\.\d+)?)\s+([a-z]+)",low)
+    if _dem:
+        _who=_dem.group(1); _per=float(_dem.group(2))
+        _unit=_dem.group(3).rstrip("s")
+        _recip=None; _supply=None
+        for q in qs:
+            _key=(q["unit"] or q["noun"]).rstrip("s")
+            if _key==_who.rstrip("s") and q["value"]>=2:
+                _recip=q["value"]
+            if q["unit"]==_unit and q["value"]>_per:
+                if _supply is None or q["value"]>_supply:
+                    _supply=q["value"]
+        if _recip and _supply:
+            _need_total=_per*_recip
+            if _supply<_need_total:
+                _share=_supply/_recip
+                _cover=round(100*_supply/_need_total)
+                _short=_need_total-_supply
+                add("demand-vs-supply",
+                    f"Demand outruns supply: {_fmt(_recip)} "
+                    f"{_who if _who.endswith(chr(115)) else _who+chr(115)} at {_fmt(_per)} {_unit} each "
+                    f"need {_fmt(_need_total)} {_unit}, but "
+                    f"only {_fmt(_supply)} {_unit} exist -- "
+                    f"{_cover}% cover, {_fmt(_short)} "
+                    f"{_unit} short. Do not serve first-come "
+                    f"until it runs dry: declare the shortage "
+                    f"and ration {_fmt(round(_share,1))} "
+                    f"{_unit} to every {_who.rstrip('s')} "
+                    f"first, then spend any remainder only "
+                    f"where the need is essential, so the "
+                    f"shortfall is shared by rule instead of "
+                    f"landing whole on whoever comes last. "
+                    f"If partial shares are useless, that is "
+                    f"{int(_supply//_per)} full "
+                    f"{_who if _who.endswith('s') else _who+'s'} "
+                    f"and the rest must shrink, wait, or be "
+                    f"renegotiated -- not silently promised.",
+                    {"demand":1,"supply":1,"recipients":1,
+                     "deficit":1},
+                    {"recipients":_recip,"per_recipient":_per,
+                     "need_total":_need_total,
+                     "supply":_supply,"shortfall":_short,
+                     "cover_percent":_cover,
+                     "share_each":round(_share,2)},
+                    f"record {_unit} actually received per "
+                    f"{_who.rstrip('s')}; anyone at zero while "
+                    f"another got more than "
+                    f"{_fmt(round(_share,1))} means the ration "
+                    f"leaked")
     # ranking: precondition completeness in the stated task
     for c in cands:
         score=1.0+sum(float(v) for v in c["features"].values())

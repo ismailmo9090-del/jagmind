@@ -214,6 +214,14 @@ folder with a PDF does not count as done.
   FOK capped 0.35.
   PDF: `JagMind-Loop99-20-Imagine-Fidelity-FOK.pdf`.
 
+- [loop99-21-anchor-contact-demand-supply.md](loop99-21-anchor-contact-demand-supply.md)
+  — loop 99 round 21, core generation: imagine fragments
+  must touch the seed (anchor contact + distance cost),
+  no-contact seed gets honest schematic scene, drifted
+  walk withheld; demand-vs-supply ration operator;
+  checkpoint menu de-templated.
+  PDF: `JagMind-Loop99-21-Anchor-Contact-Demand-Supply.pdf`.
+
 ## Honesty rules for this research
 
 - Citations are real and were verified by opening/searching the source.

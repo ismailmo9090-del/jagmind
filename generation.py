@@ -2233,7 +2233,7 @@ class Generator:
                 "episode": eps[0] if eps else None}
 
     def _imagine_cand(self, broadcast, need, seeds,
-                      exclude=(), anchor=None):
+                      exclude=(), anchor=None, anchor_words=()):
         """Episodic simulation: a future scene recombined
         from fragments of distinct lived episodes, steered
         by the pressing need, with one counterfactual branch
@@ -2254,6 +2254,75 @@ class Generator:
              if self.store.node(w)],
             key=lambda w: self._fatigue(w))
         need_word = need_words[0] if need_words else None
+        # Anchor contact (round 21): a seeded simulation's
+        # fragments must actually touch the seed -- a seed
+        # word itself or a graph neighbour of one. Dressing
+        # unrelated lived fragments as the seed scene was
+        # the drift defect (beekeeper -> farmer/farm/food).
+        # No contact anywhere: build the honest schematic
+        # scene from the seed words and their own neighbours
+        # with fragments empty, or abstain fast when the
+        # seed is not even in the graph.
+        _seed_nodes = [w for w in dict.fromkeys(
+            list(anchor_words) + ([anchor] if anchor else []))
+            if self.store.node(w)
+            and not self._is_name_word(w)]
+        _contact = set(_seed_nodes)
+        for _w in _seed_nodes:
+            for _nb in self._neighbours(_w, limit=24):
+                _contact.add(_nb["name"])
+        if anchor_words and not _seed_nodes:
+            return None
+        if _seed_nodes and eps and not any(
+                set(e.get("words") or []) & _contact
+                for e in eps):
+            _chain = list(_seed_nodes[:3])
+            for _w in _seed_nodes:
+                for _nb in self._neighbours(_w, limit=24):
+                    _n = _nb["name"]
+                    if (_n not in _chain and " " not in _n
+                            and _n not in _NON_ENGLISH_STRONG
+                            and not self._is_name_word(_n)
+                            and self.store.node(_n)):
+                        _chain.append(_n)
+                    if len(_chain) >= 5:
+                        break
+                if len(_chain) >= 5:
+                    break
+            if len(_chain) < 2:
+                return None
+            return {"kind": "imagine", "method": "imagine",
+                    "chain": _chain[:5], "need": need,
+                    "episode": None,
+                    "simulation": {
+                        "label": "simulated", "lived": False,
+                        "fragments": [], "need": need,
+                        "need_word": need_word,
+                        "counterfactual": None,
+                        "anchor": anchor,
+                        "anchor_contact": False,
+                        "seed_words": _seed_nodes,
+                        "detail": {
+                            "internal": [],
+                            "external": list(_chain[:5]),
+                            "internal_count": 0,
+                            "external_count": len(_chain[:5]),
+                            "ratio": 0.0,
+                            "budget_per_fragment": 0,
+                            "specificity_carryover": round(
+                                self.specificity, 4),
+                            "horizon_days":
+                                self.sim_horizon_days,
+                            "temporal_distance": None},
+                        "scene_slots": {
+                            "who": [], "what": list(_chain[:5]),
+                            "where": [],
+                            "when_episode_ids": [],
+                            "feeling": []},
+                        "value": {
+                            "valence": 0.0, "likelihood": 0.0,
+                            "uncertainty": 1.0,
+                            "steering_value": 0.0}}}
         if not eps:
             chain = self._walk(anchor or (seeds[0] if seeds
                                           else "curiosity"), 4)
@@ -2299,7 +2368,14 @@ class Generator:
         prefer = set(need_words) | ({anchor} if anchor else set())
         def _frag_score(e, other_words=()):
             words = set(e.get("words") or [])
-            return (1.4 * len(words & prefer)
+            # distance-to-anchor cost: a fragment touching
+            # neither seed word nor seed neighbour is drift
+            # material, priced below any touching fragment
+            _dist = (0.0 if not _seed_nodes else
+                     -2.0 if not (words & _contact) else
+                     0.6 * len(words & set(_seed_nodes)))
+            return (_dist
+                    + 1.4 * len(words & prefer)
                     + 0.8 * len(words & set(other_words))
                     - 1.6 * self._fatigue(
                         "ep:" + str(e.get("text", ""))[:60])
@@ -2380,8 +2456,19 @@ class Generator:
         episode_words = set(frag_a.get("words") or []) | set(
             (frag_b or {}).get("words") or [])
         branch = None
-        for src in list(dict.fromkeys(
-                frag_words + ([anchor] if anchor else []))):
+        _branch_srcs = list(dict.fromkeys(
+            frag_words + ([anchor] if anchor else [])
+            + sorted(episode_words)
+            + ([need_word] if need_word else [])
+            + _seed_nodes))
+        # one hop beyond: when anchor-contact fragments
+        # cover the whole neighbourhood, the counterfactual
+        # branch lives beside a neighbour, still absent
+        # from every fragment episode
+        _branch_srcs += [nb["name"] for src in list(_branch_srcs)
+                         for nb in self._neighbours(src, limit=8)
+                         if " " not in nb["name"]]
+        for src in list(dict.fromkeys(_branch_srcs)):
             for nb in self._neighbours(src, limit=16):
                 w = nb["name"]
                 if w in episode_words or w in frag_words \
@@ -2556,6 +2643,13 @@ class Generator:
                       "need": need, "need_word": need_word,
                       "counterfactual": branch,
                       "anchor": anchor,
+                      "anchor_contact": bool(
+                          not _seed_nodes or (
+                              (set(frag_a.get("words") or [])
+                               | set((frag_b or {}).get(
+                                   "words") or []))
+                              & _contact)),
+                      "seed_words": _seed_nodes,
                       "detail": {
                           "internal": _internal,
                           "external": _external,
@@ -2743,9 +2837,11 @@ class Generator:
         _seen_eps = set()
         for _ in range(2):
             try:
-                c = self._imagine_cand(contrib, need, seeds,
-                                       exclude=_seen_eps,
-                                       anchor=_anchor0)
+                c = self._imagine_cand(
+                    contrib, need, seeds,
+                    exclude=_seen_eps, anchor=_anchor0,
+                    anchor_words=(list(anchor_words)
+                                  if anchored else ()))
             except Exception:
                 c = None
             if not c:

@@ -3290,6 +3290,22 @@ class Mind:
             self.generator.sim_horizon_days=_prev_horizon
         t=r["thought"] or {}
         chain=t.get("chain",[])
+        # Drift gate (round 21): a seeded imagine whose
+        # chain lost the seed and built no simulation is a
+        # failed attempt, never an emitted scene -- live
+        # defect emitted night/moon walk with drift flags
+        # computed and ignored.
+        _drift=bool(_seed_words) and (
+            len([w for w in _seed_words
+                 if w in chain
+                 or w in (t.get("text") or "").lower()])
+            < max(1,len(_seed_words)//2))
+        if _seed_words and _drift and not t.get("simulation"):
+            t=dict(t); t["text"]=""; t["silent"]=True
+            t["silent_reason"]=(
+                "seed scene not held: chain drifted from "
+                + ", ".join(_seed_words)
+                + " and no simulation fragments formed")
         fields=sorted({(self.store.node(w) or {}).get("field","general") for w in chain})
         return {"idea":t.get("text",""),"thought":t.get("text",""),
                 "fields":fields,"score":t.get("score",0),"chain":chain,

@@ -1,0 +1,43 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 3038 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL (# Loop 99, round 21 ? anchor contact, demand-vs-supply) Tj T* () Tj T* (Date: 2026-12-27. Core generation still first \(owner) Tj T* (16:59 IST\); ML permission withdrawn 17:13 IST, no ML) Tj T* (component; template ban and no-LLM-inside ban stand.) Tj T* () Tj T* (## Gaps found live \(build 78710b2, defect hunts 18:20 + 19:00 IST\)) Tj T* () Tj T* (- Imagine seed fidelity was measured but not enforced:) Tj T* (  a night-train conductor seed emitted a night/moon/sleep) Tj T* (  walk with seed_drift=true, fidelity 0.25,) Tj T* (  simulation_present=false. Fragments were chosen from) Tj T* (  lived episodes whether or not they touched the seed, so) Tj T* (  unrelated memory dressed as the requested scene) Tj T* (  \(beekeeper -> farmer/farm/food, round 20\).) Tj T* (- Demand-vs-supply arithmetic was missing: a tanker shape) Tj T* (  \(6000 L, 80 houses, 100 L each\) first false-done as) Tj T* (  "60 loads", then abstained after the capacity gate; a) Tj T* (  tailor shape \(7 m cloth, 12 bags x 0.8 m = 9.6 m\) still) Tj T* (  headlined a garbled skeleton as done, shortfall 2.6 m) Tj T* (  never computed, FOK 0.744 while wall words were missed.) Tj T* (- Checkpoint-feedback correction menu \("price, channel or) Tj T* (  pace"\) was a fixed frame pasted into a kitchen headline.) Tj T* () Tj T* (## Research \(verified this round\)) Tj T* () Tj T* (- Schacter & Addis 2007 \(Phil Trans R Soc B 362:773-786\),) Tj T* (  constructive episodic simulation: future scenes are) Tj T* (  built by flexibly recombining details gleaned from) Tj T* (  specific past events; the details must be *relevant* to) Tj T* (  the cued event. Addis & Schacter 2008 \(Hippocampus) Tj T* (  18:227-237\): anterior hippocampus tracks recombination) Tj T* (  of disparate details; disparateness is a cost, not free.) Tj T* (  Hassabis & Maguire scene construction: a coherent scene) Tj T* (  is maintained as one spatial context ? fragments that) Tj T* (  do not touch the scene anchor do not belong in it.) Tj T* (  Implication: fragment admission needs anchor contact) Tj T* (  \(seed word or its graph neighbourhood\) and a) Tj T* (  distance-to-anchor cost; no contact anywhere means an) Tj T* (  honest schematic scene from the seed itself, labelled) Tj T* (  as such, not unrelated lived fragments in costume.) Tj T* (- Rationing under declared shortage: when verified demand) Tj T* (  exceeds supply in the window, some claims must receive) Tj T* (  less, later, or nothing; the accountable move is an) Tj T* (  explicit ration rule \(equal share floor first, remainder) Tj T* (  by priority, burden audited\) instead of implicit) Tj T* (  first-come distribution of harm. Shortage to be) Tj T* (  rationed = quantity demanded - quantity supplied.) Tj T* (  Implication: the operator derives need_total, supply,) Tj T* (  shortfall, cover percent and share per recipient from) Tj T* (  the task's own numbers, states the whole-items count) Tj T* (  when partial shares are useless, and never invents) Tj T* ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 2004 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL (  supply. When supply covers demand, no ration is) Tj T* (  proposed.) Tj T* () Tj T* (## Mechanism shipped) Tj T* () Tj T* (- generation._imagine_cand takes the full seed word list.) Tj T* (  Contact set = seed words present as nodes plus their) Tj T* (  graph neighbours. Fragment score carries a) Tj T* (  distance-to-anchor cost \(-2.0 no contact, +0.6 per seed) Tj T* (  word touched\). If no episode touches the contact set,) Tj T* (  the candidate is a schematic seed scene: chain from) Tj T* (  seed words and their own neighbours, fragments empty,) Tj T* (  anchor_contact=false, internal detail 0. Seed words not) Tj T* (  in the graph at all: fast honest None. Main simulation) Tj T* (  payload publishes anchor_contact and seed_words.) Tj T* (- mind.imagine drift gate: seeded imagine whose chain) Tj T* (  lost the seed and built no simulation is withheld as) Tj T* (  silent with an honest short reason, never emitted.) Tj T* (- deep_mind operator 15, demand-vs-supply: each/every) Tj T* (  recipient needs/takes/uses N unit, recipient count and) Tj T* (  supply of the same unit stated, supply < demand.) Tj T* (  Derived: need_total, shortfall, cover %, share each,) Tj T* (  full-items count. Batch-by-capacity still refuses) Tj T* (  per-recipient demand as container size.) Tj T* (- Checkpoint correction menu de-templated to the binding) Tj T* (  constraint.) Tj T* () Tj T* (## Honest limits) Tj T* () Tj T* (- Schematic seed scene is still word-level, not a spatial) Tj T* (  scene; simulation fragments remain episode-word sets.) Tj T* (- Demand operator covers the each-recipient shape only;) Tj T* (  aggregate demand vs supply \(clinic 300 vs 500 Wh/day\)) Tj T* (  still abstains honestly without naming the deficit.) Tj T* (- Latency unchanged this round \(4.7-8.3 s live\); Track B) Tj T* (  latency-pipeline brief \(anytime/tiered cascade\) is the) Tj T* (  next upgrade candidate.) Tj T* (- Strict grade unchanged ~60-63/100. Not 99.) Tj T* ET
+endstream
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000189 00000 n 
+0000000315 00000 n 
+0000003405 00000 n 
+0000003531 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+5587
+%%EOF
