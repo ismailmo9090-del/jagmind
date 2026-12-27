@@ -115,4 +115,16 @@ assert not te._positive_mention(
     "rotate inside cannot be shared", ["shared"])
 assert te._positive_mention("share the terminals", ["share"])
 
+# window phrase before the people head is not a trait:
+# tier0 must accept the solved rotation
+_t = ("A computer lab has 4 terminals that cannot be shared. "
+      "The afternoon block lasts 2 hours. 11 students each "
+      "need one uninterrupted 40-minute turn at a terminal. "
+      "Can every student get a turn?")
+_words = [w[:-1] if w.endswith("s") and len(w) > 4 else w
+          for w in te.words_of(_t) if len(w) > 2]
+_op, _root, _ops = te._tier0_operator(
+    _t, _words, te._negated_terms(_t))
+assert _op and _op["operator"] == "capacity-rotation", _op
+
 print("test_capacity_rotation ALL OK")

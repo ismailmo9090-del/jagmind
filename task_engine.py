@@ -7235,7 +7235,15 @@ def _idea_anchor_gate(text, task, words, root):
                     # lend books") is not a trait of the
                     # goal object, and a forbidden means is
                     # answered by absence, never by naming
-                    "to"):
+                    "to",
+                    # a quantity/window boundary: "block
+                    # lasts 2 hours. 11 students" made
+                    # hours/lasts/block defining traits of
+                    # the students and a solved capacity
+                    # rotation abstained (loop99-34)
+                    "hour", "hours", "minute", "minutes",
+                    "day", "days", "lasts", "last", "session",
+                    "block", "window", "turn", "turns"):
                 break
             if t2 not in _size_age and is_concept(t2) \
                     and t2 not in _forbidden_forms \
