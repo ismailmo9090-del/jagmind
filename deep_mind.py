@@ -6264,7 +6264,17 @@ def operator_candidates(task, root, words, associations,
             # no batch operator (honest abstention).
             def _is_capacity(q):
                 _win=low[max(0,q["at"]-48):q["at"]+48]
-                if re.search(r"\b(each|per|every)\b",_win):
+                # demand markers precede the quantity
+                # ("each house needs 100 litres") or follow
+                # as "per"; an "each" later in the next
+                # clause ("holds 40 bouquets, each trip...")
+                # does not make capacity into demand.
+                _pre=low[max(0,q["at"]-40):q["at"]]
+                _post=low[q["at"]:q["at"]+28]
+                if re.search(r"\b(each|every)\b[^.]*$",_pre):
+                    return False
+                if re.search(r"^\d+(?:\.\d+)?\s*\w+\s+per\b",
+                             _post):
                     return False
                 return any(re.search(r"\b"+w+r"\b",_win)
                            for w in _CAP_WORDS)
