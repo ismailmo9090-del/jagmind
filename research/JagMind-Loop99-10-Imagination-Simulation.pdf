@@ -1,0 +1,218 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R] /Count 4 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 2606 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL
+(Loop 99, round 10 ? imagination / episodic simulation) Tj T*
+() Tj T*
+(Date: 2026-12-27. State in rotation:) Tj T*
+(imagination/episodic simulation \(next:) Tj T*
+(creativity/bisociation\). Files: `generation.py`) Tj T*
+(\(detail accounting, scene slots, temporal-distance) Tj T*
+(budget, specificity carryover, simulation value in) Tj T*
+(candidate ranking\), `mind.py` \(emitted recall/scene) Tj T*
+(primes specificity; imagine horizon\), `api.py`) Tj T*
+(\(additive `horizon_days` on `/imagine`\),) Tj T*
+(`tests/test_imagination_simulation.py`.) Tj T*
+() Tj T*
+(Research \(this round, verified sources\)) Tj T*
+() Tj T*
+(- Schacter, D. L. & Addis, D. R. \(2007\), constructive) Tj T*
+(episodic simulation hypothesis; Schacter \(2016\),) Tj T*
+("Remembering the past and imagining the future",) Tj T*
+(*Memory Studies* 9:245-255 \(PMC5289412\). Future) Tj T*
+(simulations are built from retrieved details of) Tj T*
+(specific past experiences, flexibly recombined into) Tj T*
+(novel events; the same flexibility produces) Tj T*
+(miscombination and source-confusion errors. Semantic) Tj T*
+(memory also scaffolds future thinking \(Irish et al.) Tj T*
+(2012, cited there\), so a simulation's episodic and) Tj T*
+(semantic contributions are separable quantities, not) Tj T*
+(one fluency score. Engineering implication: JagMind) Tj T*
+(recombined two lived fragments with provenance, but) Tj T*
+(never accounted how much of the resulting scene was) Tj T*
+(episodic detail versus semantic filler ? a schematic) Tj T*
+(scene scored like a detailed one.) Tj T*
+(- Madore, K. P., Gaesser, B. & Schacter, D. L. \(2014\),) Tj T*
+(*J Exp Psychol Learn Mem Cogn* 40:609-622) Tj T*
+(\(PMC4006318\); Madore & Schacter \(2016\), *Q J Exp) Tj T*
+(Psychol* 69:285-298 \(PMC4545482\); Madore, Jing &) Tj T*
+(Schacter \(2019\), *Memory* 27:250-260 \(PMC6339596\).) Tj T*
+(An episodic specificity induction ? brief training) Tj T*
+(in recollecting details of a past experience ?) Tj T*
+(selectively increases internal \(episodic: who, what,) Tj T*
+(where, when\) details in later remembering and) Tj T*
+(imagining, with no effect on external \(semantic,) Tj T*
+(off-topic\) details and no effect on picture) Tj T*
+(description. The targeted process is event) Tj T*
+(construction: assembling and maintaining a scenario) Tj T*
+(of settings, people and actions. Engineering) Tj T*
+(implication: recent detailed recall should carry) Tj T*
+(over into the next simulation's internal-detail) Tj T*
+(budget; JagMind had no such state, so recall and) Tj T*
+(imagination were independent modes.) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 2583 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL
+(- Trope, Y. & Liberman, N. \(2003\), "Temporal) Tj T*
+(construal", *Psychological Review* 110:403-421;) Tj T*
+(Liberman, Sagristano & Trope \(2002\), *J Exp Soc) Tj T*
+(Psychol* 38:523-534. Temporally distant events are) Tj T*
+(represented in higher-level, abstract, schematic) Tj T*
+(terms \(the why, central features\); near events keep) Tj T*
+(concrete, incidental detail \(the how\). Engineering) Tj T*
+(implication: a simulation's detail density should) Tj T*
+(fall with its horizon; JagMind used one fixed) Tj T*
+(fragment size for every imagined future.) Tj T*
+(- Episodic future thinking and choice \(carried from) Tj T*
+(the 09:35 audit, verified then\): Bulley, Henry &) Tj T*
+(Suddendorf \(2016\), *Review of General Psychology*) Tj T*
+(20:29-47 ? explicit future simulation with its) Tj T*
+(affective consequence makes delay choice flexible,) Tj T*
+(and an uncertain future can rationally favour) Tj T*
+(immediacy; Peters & Büchel \(2010\), *Neuron* ?) Tj T*
+(subject-specific episodic cues reduce delay) Tj T*
+(discounting. Engineering implication: simulation) Tj T*
+(must price selection, not decorate thought, and) Tj T*
+(uncertainty must be able to flip the sign.) Tj T*
+() Tj T*
+(Gap found in JagMind) Tj T*
+() Tj T*
+(`generation.py::_imagine_cand` already recombined) Tj T*
+(fragments from two distinct lived episodes with) Tj T*
+(provenance, need steering, one counterfactual branch) Tj T*
+(word and a simulated-not-lived label. Missing: \(1\)) Tj T*
+(internal-vs-external detail accounting; \(2\) scene-slot) Tj T*
+(structure \(who/what/where/when/feeling from episode) Tj T*
+(provenance\); \(3\) a temporal-distance detail gradient;) Tj T*
+(\(4\) specificity carryover from recent detailed recall;) Tj T*
+(\(5\) any downstream price ? simulation value never) Tj T*
+(entered candidate ranking, so a detailed likely scene) Tj T*
+(and a schematic unlikely one bid identically.) Tj T*
+() Tj T*
+(Mechanism implemented) Tj T*
+() Tj T*
+(- Detail accounting on every simulation \(additive) Tj T*
+(`simulation.detail`\): chain words borrowed from a) Tj T*
+(fragment episode are internal detail; need, branch) Tj T*
+(and anchor words no fragment contained are external.) Tj T*
+(Ratio, counts, budget, carryover, horizon and) Tj T*
+(temporal distance are reported. The no-episodes path) Tj T*
+(is honestly all-external with ratio 0 and value 0.) Tj T*
+(- Scene slots \(additive `simulation.scene_slots`\):) Tj T*
+(who \(fragment persons\), what \(fragment words\), where) Tj T*
+(\(internal words in place/location/world fields, empty) Tj T*
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 2456 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL
+(when none ? never invented\), when \(fragment episode) Tj T*
+(ids\), feeling \(fragment emotion tags\).) Tj T*
+(- Detail budget per fragment = 1 + int\(\(1 - distance\)) Tj T*
+(+ 1.5 * specificity + 0.5\), clipped to 1..3, where) Tj T*
+(distance is log-scaled horizon \(1 day ~ 0.12, 365) Tj T*
+(days = 1; no horizon = 0.5\). No horizon and no) Tj T*
+(carryover keeps the old budget of 2 exactly; a) Tj T*
+(year-ahead scene drops to 1 \(gist\), a primed) Tj T*
+(near scene rises to 3.) Tj T*
+(- Specificity carryover: `Generator.note_emitted`,) Tj T*
+(wired into the tick EMIT path ? an emitted) Tj T*
+(recall/scene raises specificity toward 1 in) Tj T*
+(proportion to its chain length; any other emitted) Tj T*
+(thought decays it by 0.7. It changes the next) Tj T*
+(simulation's fragment budget, so it is loop) Tj T*
+(behaviour, not a report.) Tj T*
+(- Simulation value \(additive `simulation.value`\):) Tj T*
+(valence from fragment emotion tags plus a need-) Tj T*
+(prospect term when the need word is in the scene;) Tj T*
+(likelihood from shared words and a lived-edge) Tj T*
+(branch; uncertainty from external share plus a) Tj T*
+(single-fragment penalty. Steering value =) Tj T*
+(valence * likelihood * detail ratio - 0.2 *) Tj T*
+(uncertainty \(positive prospects only\), added to) Tj T*
+(candidate ranking at weight 0.25. Uncertain) Tj T*
+(schematic scenes bid down; detailed likely ones) Tj T*
+(bid up.) Tj T*
+(- `/imagine?horizon_days=` \(additive, default off\)) Tj T*
+(threads through `mind.imagine` to the generator for) Tj T*
+(that call only.) Tj T*
+() Tj T*
+(Honest limits) Tj T*
+() Tj T*
+(- Internal detail is word-level provenance, not the) Tj T*
+(Autobiographical Interview's clause-level scoring;) Tj T*
+(who/where slots are only as rich as episode metadata) Tj T*
+(\(person/emotion tags, node fields\) actually held.) Tj T*
+(- Specificity carryover is in-memory generator state;) Tj T*
+(it does not persist across redeploys, and one emitted) Tj T*
+(recall is a weaker induction than the laboratory) Tj T*
+(protocol ? the direction is modelled, the dose is) Tj T*
+(an engineering choice.) Tj T*
+(- Valence reads stored emotion tags only; an untagged) Tj T*
+(lived fragment contributes no affect, and the) Tj T*
+(need-prospect term is a constructed prior, not a) Tj T*
+(measured forecast.) Tj T*
+(- The largest gaps remain grounded mechanism) Tj T*
+(generation on agent asks \(tea-stall still honest) Tj T*
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 11 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+11 0 obj
+<< /Length 248 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL
+(low_confidence\) and seconds-scale ask latency.) Tj T*
+(Strict grade unchanged at ~60-63/100, human-like) Tj T*
+(thinking ~40%. Not 99; the loop continues.) Tj T*
+(Next state: creativity/bisociation.) Tj T*
+() Tj T*
+ET
+endstream
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000134 00000 n 
+0000000204 00000 n 
+0000000330 00000 n 
+0000002988 00000 n 
+0000003114 00000 n 
+0000005749 00000 n 
+0000005875 00000 n 
+0000008383 00000 n 
+0000008511 00000 n 
+trailer
+<< /Size 12 /Root 1 0 R >>
+startxref
+8811
+%%EOF

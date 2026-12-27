@@ -2236,6 +2236,11 @@ class Mind:
                 for w in thought["chain"]: self.store.visit(w)
                 self.store.add_marker(thought["text"],thought["chain"],need,thought["score"])
                 emitted=True; phases.append("EMIT")
+                # emitted detailed recall/scene primes the
+                # next simulation's internal detail
+                # (specificity carryover); other emits decay it
+                try: self.generator.note_emitted(thought)
+                except Exception: pass
             else:
                 if best: self.incubation=(self.incubation+[best["chain"]])[-10:]
                 phases.append("INCUBATE")
@@ -2936,7 +2941,7 @@ class Mind:
                 "feelings":self.feelings.express(
                     {"activity":r["activity"],
                      "focus":(t.get("chain") or [None])[0]})}
-    def imagine(self,seed=None):
+    def imagine(self,seed=None,horizon_days=None):
         # An explicit seed anchors the simulation: it heads
         # the candidate pool's anchored filter, the imagine
         # candidate's fragment choice, and every gate retry;
@@ -2969,10 +2974,16 @@ class Mind:
                 if _fresh:
                     return _seeds[:2]+_fresh
             return _seeds[:3]
-        r=self._gated_surface_tick(
-            initial_seeds=_rotate(),
-            anchor=[_seed] if _seed else [],rotate=_rotate,
-            prefer_method="imagine")
+        _prev_horizon=getattr(self.generator,
+                              "sim_horizon_days",None)
+        self.generator.sim_horizon_days=horizon_days
+        try:
+            r=self._gated_surface_tick(
+                initial_seeds=_rotate(),
+                anchor=[_seed] if _seed else [],rotate=_rotate,
+                prefer_method="imagine")
+        finally:
+            self.generator.sim_horizon_days=_prev_horizon
         t=r["thought"] or {}
         chain=t.get("chain",[])
         fields=sorted({(self.store.node(w) or {}).get("field","general") for w in chain})

@@ -1341,6 +1341,33 @@ class Generator:
         self._cap_cache = (-10 ** 9, -1, {}, {})
         self._material_cache = {}
         self._degree_cache = {}
+        # episodic specificity carryover (Madore & Schacter):
+        # recently emitted detailed recall/scene raises the
+        # internal-detail budget of the next simulation;
+        # other emitted thoughts let it decay. Horizon is
+        # set by the imagine surface for one call.
+        self.specificity = 0.0
+        self.sim_horizon_days = None
+        self.last_simulation = None
+
+    def note_emitted(self, thought):
+        """Specificity induction from lived behaviour: an
+        emitted recall/scene (internal episodic detail just
+        recollected) primes richer next simulation; any
+        other emitted thought decays the carryover."""
+        method = (thought or {}).get("method")
+        chain = (thought or {}).get("chain") or []
+        if method in ("recall", "scene") and chain:
+            gain = 0.5 * min(1.0, len(chain) / 5.0)
+            self.specificity = min(
+                1.0, self.specificity
+                + gain * (1.0 - self.specificity))
+        else:
+            self.specificity *= 0.7
+        sim = (thought or {}).get("simulation")
+        if sim:
+            self.last_simulation = sim
+        return self.specificity
 
     def _neighbours(self, word, limit=30):
         hit = self._nb_cache.get(word)
@@ -2242,7 +2269,32 @@ class Generator:
                                    "need": need,
                                    "need_word": need_word,
                                    "counterfactual": None,
-                                   "anchor": anchor}}
+                                   "anchor": anchor,
+                                   "detail": {
+                                       "internal": [],
+                                       "external": list(chain),
+                                       "internal_count": 0,
+                                       "external_count":
+                                           len(chain),
+                                       "ratio": 0.0,
+                                       "budget_per_fragment": 0,
+                                       "specificity_carryover":
+                                           round(
+                                               self.specificity,
+                                               4),
+                                       "horizon_days":
+                                           self.sim_horizon_days,
+                                       "temporal_distance": None},
+                                   "scene_slots": {
+                                       "who": [], "what": [],
+                                       "where": [],
+                                       "when_episode_ids": [],
+                                       "feeling": []},
+                                   "value": {
+                                       "valence": 0.0,
+                                       "likelihood": 0.0,
+                                       "uncertainty": 1.0,
+                                       "steering_value": 0.0}}}
         prefer = set(need_words) | ({anchor} if anchor else set())
         def _frag_score(e, other_words=()):
             words = set(e.get("words") or [])
@@ -2293,11 +2345,29 @@ class Generator:
         shared = sorted(set(frag_a.get("words") or [])
                         & set((frag_b or {}).get("words") or []))
         prefer |= set(shared)
-        words_a = self._fragment_words(frag_a, prefer, 2)
+        # Detail budget per fragment: temporal distance
+        # schematises (Trope & Liberman construal level --
+        # far futures keep gist, near keep incidental
+        # detail) while specificity carryover from recent
+        # detailed recall adds internal detail back
+        # (Madore & Schacter). No horizon + no carryover
+        # keeps the old budget of 2 exactly.
+        import math as _math
+        _horizon = self.sim_horizon_days
+        if _horizon is None:
+            _distance = 0.5
+        else:
+            _distance = min(1.0, max(0.0,
+                _math.log10(1.0 + max(0.0, float(_horizon)))
+                / _math.log10(366.0)))
+        _budget = 1 + int((1.0 - _distance)
+                          + 1.5 * self.specificity + 0.5)
+        _budget = max(1, min(3, _budget))
+        words_a = self._fragment_words(frag_a, prefer, _budget)
         words_b = (self._fragment_words(
                        frag_b,
                        (prefer - set(words_a))
-                       | set(shared[:1]), 2)
+                       | set(shared[:1]), _budget)
                    if frag_b else [])
         frag_words = list(dict.fromkeys(words_a + words_b))
         if anchor and anchor not in frag_words:
@@ -2433,12 +2503,84 @@ class Generator:
                 "words": ws,
                 "gist": self._sentence(
                     episode_gist(e), 110)})
+        # Internal vs external detail accounting
+        # (Autobiographical Interview): chain words borrowed
+        # from a lived fragment episode are internal
+        # (episodic) detail; need/branch/anchor words no
+        # fragment contained are external (semantic) detail.
+        # A scene built mostly from external detail is
+        # schematic, however fluent, and prices lower.
+        _internal = [w for w in chain if w in episode_words]
+        _external = [w for w in chain
+                     if w not in episode_words]
+        _ratio = (len(_internal)
+                  / max(1, len(_internal) + len(_external)))
+        _who = sorted({str(e.get("person")) for e in
+                       (frag_a, frag_b)
+                       if e and e.get("person")})
+        _feel = sorted({str(e.get("emotion")) for e in
+                        (frag_a, frag_b)
+                        if e and e.get("emotion")})
+        _where = [w for w in _internal
+                  if (self.store.node(w) or {}).get("field")
+                  in ("place", "location", "world")]
+        # Simulation value prices the candidate in ranking:
+        # detail-weighted, valence-tagged, likelihood-
+        # discounted prospection; high uncertainty flips a
+        # positive prospect back toward immediacy instead
+        # of always favouring the simulated future.
+        _pos = {"joy", "happy", "happiness", "love", "calm",
+                "hope", "pride", "relief", "content"}
+        _neg = {"fear", "sad", "sadness", "anger", "grief",
+                "shame", "anxiety", "pain", "rage"}
+        _valence = (sum(1 for f in _feel if f in _pos)
+                    - sum(1 for f in _feel if f in _neg))
+        _valence = max(-1.0, min(1.0, _valence * 0.5
+                                 + (0.3 if need_word in chain
+                                    else 0.0)))
+        _likelihood = min(1.0, 0.3
+                          + 0.4 * min(1.0, len(shared) / 2.0)
+                          + (0.3 if branch
+                             and branch.get("lived_edge")
+                             else 0.0))
+        _uncertainty = min(1.0, (1.0 - _ratio)
+                           + (0.2 if not frag_b else 0.0))
+        _value = (_valence * _likelihood * _ratio
+                  - 0.2 * _uncertainty
+                  * (1.0 if _valence > 0 else 0.0))
         simulation = {"label": "simulated", "lived": False,
                       "fragments": fragments,
                       "shared_words": shared,
                       "need": need, "need_word": need_word,
                       "counterfactual": branch,
                       "anchor": anchor,
+                      "detail": {
+                          "internal": _internal,
+                          "external": _external,
+                          "internal_count": len(_internal),
+                          "external_count": len(_external),
+                          "ratio": round(_ratio, 4),
+                          "budget_per_fragment": _budget,
+                          "specificity_carryover": round(
+                              self.specificity, 4),
+                          "horizon_days": _horizon,
+                          "temporal_distance": round(
+                              _distance, 4)},
+                      "scene_slots": {
+                          "who": _who,
+                          "what": list(dict.fromkeys(
+                              words_a + words_b)),
+                          "where": _where,
+                          "when_episode_ids": [
+                              e.get("id") for e in
+                              (frag_a, frag_b) if e],
+                          "feeling": _feel},
+                      "value": {
+                          "valence": round(_valence, 4),
+                          "likelihood": round(_likelihood, 4),
+                          "uncertainty": round(
+                              _uncertainty, 4),
+                          "steering_value": round(_value, 4)},
                       "narrative_span_episodes": (
                           abs((frag_a.get("id") or 0)
                               - (frag_b.get("id") or 0))
@@ -2676,6 +2818,11 @@ class Generator:
             _sim = c.get("simulation") or {}
             if len(_sim.get("fragments") or []) >= 2:
                 r += 0.06  # recombined lived fragments
+            # prospection prices selection: a detailed,
+            # likely, positively-valenced simulation bids
+            # up; an uncertain schematic one bids down
+            r += 0.25 * ((_sim.get("value") or {})
+                         .get("steering_value") or 0.0)
             _pm = c.get("person_model") or {}
             if _pm.get("wants") or _pm.get("beliefs"):
                 r += 0.05  # provenanced perspective

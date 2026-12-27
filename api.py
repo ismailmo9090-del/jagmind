@@ -602,8 +602,11 @@ def sentence_chain(request: Request, key: str = ""):
             "silent_reason": t.get("silent_reason")}
 
 @app.get("/imagine")
-def imagine(request: Request, seed: str = "", key: str = ""):
-    return _surface(mind.imagine(seed=seed[:200] or None),
+def imagine(request: Request, seed: str = "", key: str = "",
+            horizon_days: float = 0):
+    return _surface(mind.imagine(
+        seed=seed[:200] or None,
+        horizon_days=horizon_days if horizon_days > 0 else None),
                     request, key)
 
 @app.post("/character")

@@ -131,6 +131,13 @@ folder with a PDF does not count as done.
   steering/activity choice (expected value of control).
   PDF: `JagMind-Loop99-09-Motivation-Needs.pdf`.
 
+- [loop99-10-imagination-simulation.md](loop99-10-imagination-simulation.md) — loop 99
+  round 10, imagination/episodic simulation: internal vs
+  external detail accounting, scene slots, temporal-distance
+  detail gradient, specificity carryover from emitted recall,
+  simulation value pricing candidate ranking.
+  PDF: `JagMind-Loop99-10-Imagination-Simulation.pdf`.
+
 ## Honesty rules for this research
 
 - Citations are real and were verified by opening/searching the source.
