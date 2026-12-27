@@ -333,3 +333,10 @@ folder with a PDF does not count as done.
   + operator-cover guards), plus asked_quantity copula and
   how-long length/duration parse fixes.
   PDF: `JagMind-Loop99-37-Epistemic-Underdetermination.pdf`.
+- Loop99 round 38 (`loop99-38-stated-quantity-ledger.md`):
+  typed stated-quantity ledger (Kintsch & Greeno situation
+  model roles, Kennedy units-as-types composition, stock-flow
+  identity levers, Chow reject naming the exact missing
+  operand), tier-0 before decomposition; asked_quantity
+  generic feasibility forms; rate veto in batch capacity.
+  PDF: `JagMind-Loop99-38-Stated-Quantity-Ledger.pdf`.

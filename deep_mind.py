@@ -6312,6 +6312,33 @@ def asked_quantity(task):
                 "noun":_sing_word(m.group(2)),
                 "direction":"at_least",
                 "target":float(m.group(1))}
+    # Generic feasibility syntax (loop99-38): the forms
+    # stated-quantity tasks actually ask in. Without an
+    # asked unknown, coverage cannot gate a headline.
+    if re.search(r"\bwill\b[^?]{0,60}?\blast\b",low) or \
+            re.search(r"\bhow long will\b[^?]{0,40}?\blast\b",
+                      low):
+        return {"kind":"feasibility","noun":"",
+                "direction":"at_least","form":"last"}
+    if re.search(r"\bdoes\b[^?]{0,60}?\bfit\b",low) or \
+            re.search(r"\bwill\b[^?]{0,60}?\bfit\b",low):
+        return {"kind":"feasibility","noun":"",
+                "direction":"at_least","form":"fit"}
+    if re.search(r"\bis\b[^?]{0,60}?\benough\b",low) or \
+            re.search(r"\bwill\b[^?]{0,60}?\bbe enough\b",low):
+        return {"kind":"feasibility","noun":"",
+                "direction":"at_least","form":"enough"}
+    m=re.search(r"\bcan\s+(?:every|each|all|everyone|"
+                r"everybody)\b[^?]{0,60}?\b(?:get|have|fit|"
+                r"be given|finish|descend|ride|travel|go|"
+                r"cross|board|eat|drink|sit|stand)\b",low)
+    if m:
+        return {"kind":"feasibility","noun":"",
+                "direction":"at_least","form":"every"}
+    if re.search(r"\bwhat (?:must|would have to|has to) "
+                 r"change\b",low):
+        return {"kind":"feasibility","noun":"",
+                "direction":"at_least","form":"change"}
     m=re.search(r"\bhow much\s+(?:good\s+)?"
                 r"([a-z][a-z-]{2,})\b",low)
     if m and m.group(1) not in _ASKED_ABSTRACT:
@@ -7994,6 +8021,15 @@ def operator_candidates(task, root, words, associations,
                     return False
                 if re.search(r"^\d+(?:\.\d+)?\s*\w+\s+per\b",
                              _post):
+                    return False
+                # a rate is not a container: "9 litres a
+                # day" near "holds" is daily use, not
+                # capacity (loop99-38 stated-quantity).
+                if re.search(r"^\d+(?:\.\d+)?\s*(?:\w+\s+)?"
+                             r"(?:a|per|every|each)\s+"
+                             r"(?:day|hour|week|month|"
+                             r"morning|night)\b",
+                             low[q["at"]:q["at"]+40]):
                     return False
                 return any(re.search(r"\b"+w+r"\b",_win)
                            for w in _CAP_WORDS)
@@ -11636,3 +11672,506 @@ def underdetermined_quantity(task):
         except Exception:
             pass
     return res
+
+# --- stated-quantity ledger (loop99-38).
+# Research basis (research/loop99-38): Kintsch & Greeno
+# 1985 -- solvers build a situation model (set frames:
+# object, quantity, role) before choosing operations;
+# keyword/direct-translation routing collapses when the
+# surface nouns change. Kennedy units-as-types (ESOP
+# 1994; POPL 1997): composition is type checking over a
+# unit algebra -- count[G] x (X/count[G]) -> X, a rate
+# times a horizon is a need, unlike sorts never compose
+# and no conversion is invented. Stock-flow is an
+# identity (end = stock + net x horizon); solving it for
+# each stated bound enumerates the closing levers.
+# Chow 1970 reject option: when the asked sort is not
+# derivable from stated operands, abstain naming the
+# exact missing operand instead of guessing -- and make
+# that reject cheap (tier-0, milliseconds), not seconds
+# of association ending in a grounding-blame reason.
+# Defect closed: stock-flow / capacity-product /
+# aggregate stated products routed by surface nouns --
+# false-done ration headlines without verdicts, feasible
+# aggregates emitting nothing, novel nouns vetoing
+# arithmetic that never needed the graph. Every operand
+# here traces to a stated span; wording composes from
+# the ledger actually derived (verdict, derivation in
+# dependency order, walls, smallest closing changes),
+# or the mind abstains naming the missing piece.
+_SQL_TIME={"hour":1.0/24,"hours":1.0/24,"day":1.0,"days":1.0,
+           "week":7.0,"weeks":7.0,"month":30.0,"months":30.0,
+           "morning":1.0,"night":1.0}
+_SQL_EVENTS={"trip","load","round","journey","run","visit",
+             "crossing","shuttle","batch","sailing","flight",
+             "delivery","pass"}
+_SQL_SCALE={"g":("kg",0.001),"gram":("kg",0.001),
+            "grams":("kg",0.001),"kilogram":("kg",1.0),
+            "kilograms":("kg",1.0),"kg":("kg",1.0),
+            "ml":("litre",0.001),"litre":("litre",1.0),
+            "litres":("litre",1.0),"liter":("litre",1.0),
+            "liters":("litre",1.0)}
+_SQL_STOP={"a","an","the","and","or","of","to","in","on","for",
+           "with","per","each","every","is","are","was","were",
+           "will","would","can","could","must","should","at",
+           "by","from","into","over","under","than","then",
+           "that","this","it","its","be","been","has","have",
+           "had","do","does","did","not","no","more","most",
+           "all","any","one","two","day","days","hour","hours",
+           "week","weeks","month","months"}
+
+def _sql_norm_noun(w):
+    w=_sing_word(str(w or ""))
+    if w in _SQL_SCALE: return _SQL_SCALE[w][0]
+    return w
+
+def _sql_result(status,conf,text,reason,curiosity,ledger,
+                verdict):
+    return {"status":status,"confidence":conf,"text":text,
+            "reason":reason,"curiosity":curiosity,
+            "quantity_ledger":ledger,
+            "quantity_verdict":verdict}
+
+def stated_quantity_ledger(task):
+    """Typed quantity ledger over stated operands only.
+    Returns done (verdict + derivation), low_confidence
+    naming the exact missing operand, or None (shape not
+    present -- pipeline unchanged)."""
+    low=str(task or "").lower().replace(",","")
+    asked=asked_quantity(task)
+    if not asked or asked["kind"] not in (
+            "feasibility","duration","count_needed",
+            "amount"):
+        return None
+    if re.search(r"\b(design|invent|imagine|create a|"
+                 r"how (?:can|do|to) (?:we|i|you) (?:reduce|"
+                 r"improve|make|build))\b",low) and \
+            asked["kind"]!="feasibility":
+        return None
+    nodes=[]; relations=[]; missing=[]; unassigned=[]
+    def node(role,value,noun,sort,bound,span,extra=None):
+        n={"id":len(nodes)+1,"role":role,"value":value,
+           "noun":noun,"sort":sort,"bound":bound,
+           "span":span.strip()[:90]}
+        if extra: n.update(extra)
+        nodes.append(n); return n
+    approx=bool(re.search(r"\b(about|roughly|around|nearly|"
+                          r"almost|approx\w*)\s+\d",low))
+    inflow_wall=bool(re.search(
+        r"\bno (?:more |second |extra |further )?"
+        r"(?:delivery|deliveries|refill|resupply|supply|"
+        r"stock|water|fuel)?\b[^.]{0,30}?"
+        r"\b(?:arrive|arrives|come|comes|delivery|refill|"
+        r"resupply|possible|allowed)\b",low) or re.search(
+        r"\b(?:without|cannot|can't|can not|no)\b[^.]{0,25}?"
+        r"\b(?:refill|resupply|delivery|deliveries|"
+        r"restock)\b",low))
+    # --- flow: NUM NOUN (a|per|every|each) TIME, signed by
+    # the governing verb in the clause.
+    flow=None
+    for m in re.finditer(
+            r"(\d+(?:\.\d+)?)\s+([a-z]+)(?:\s+of\s+[a-z]+)?"
+            r"\s+(?:a|per|every|each)\s+"
+            r"(day|hour|week|month|morning|night)s?\b",low):
+        noun=_sql_norm_noun(m.group(2))
+        if noun in _SQL_STOP: continue
+        pre=low[max(0,m.start()-70):m.start()]
+        if re.search(r"\b(arriv\w*|refill\w*|deliver\w*|"
+                     r"add\w*|bring\w*|comes? in|suppl\w*)\b"
+                     r"[^.]*$",pre):
+            sign=1
+        elif re.search(r"\b(us\w*|burn\w*|eat\w*|consum\w*|"
+                       r"need\w*|draw\w*|spend\w*|drink\w*|"
+                       r"lose\w*|leak\w*|goes through|"
+                       r"runs? on|takes?)\b[^.]*$",pre) or \
+                re.search(r"\b(us\w*|burn\w*|consum\w*|"
+                          r"need\w*)\b",low[m.end():m.end()+40]):
+            sign=-1
+        else:
+            sign=0
+        val=float(m.group(1))*_SQL_SCALE.get(
+            m.group(2),(None,1.0))[1]
+        per_day=val/_SQL_TIME[m.group(3)]
+        cand=node("flow",per_day,noun,
+                  noun+"/day","exact",m.group(0),
+                  {"sign":sign,"stated_value":float(m.group(1)),
+                   "stated_unit":m.group(2),
+                   "period":m.group(3)})
+        if sign<0 and flow is None: flow=cand
+        elif sign>0:
+            relations.append({"rule":"inflow",
+                              "operands":[cand["id"]]})
+            flow_in=cand
+    # --- horizon: for/over/next NUM TIME; NUM TIME with
+    # last/cover nearby.
+    horizon=None
+    for pat in (r"\b(?:for|over|in|next|lasting|lasts?)\s+"
+                r"(?:the\s+)?(?:next\s+)?(\d+(?:\.\d+)?)\s+"
+                r"(day|hour|week|month)s?\b",
+                r"(\d+(?:\.\d+)?)\s+(day|week|month)s?\b"
+                r"[^.]{0,30}?\b(?:last|cover|without|until)\b"):
+        m=re.search(pat,low)
+        if m:
+            horizon=node("horizon",
+                float(m.group(1))*_SQL_TIME[m.group(2)],
+                "day","time","exact",m.group(0),
+                {"stated_value":float(m.group(1)),
+                 "stated_unit":m.group(2)})
+            break
+    # --- per-event capacity + event bound + demand.
+    per_event=None; event_bound=None; demand=None
+    for m in re.finditer(
+            r"(\d+(?:\.\d+)?)\s+([a-z]+)\s+(?:a|per|each|"
+            r"every)\s+([a-z]+)\b",low):
+        ev=_sing_word(m.group(3))
+        if ev in _SQL_EVENTS and \
+                _sql_norm_noun(m.group(2)) not in _SQL_STOP:
+            per_event=node("capacity_per_event",
+                float(m.group(1)),_sql_norm_noun(m.group(2)),
+                _sql_norm_noun(m.group(2))+"/event["+ev+"]",
+                "at_most",m.group(0),{"event":ev})
+            break
+    if per_event is None:
+        m=re.search(r"\beach\s+([a-z]+)\b[^.]{0,40}?"
+                    r"\b(?:holds|carries|fits|takes|seats|"
+                    r"moves)\s+(?:at most\s+|up to\s+)?"
+                    r"(\d+(?:\.\d+)?)\s+([a-z]+)\b",low)
+        if m and _sing_word(m.group(1)) in _SQL_EVENTS:
+            per_event=node("capacity_per_event",
+                float(m.group(2)),_sql_norm_noun(m.group(3)),
+                _sql_norm_noun(m.group(3))+"/event["+
+                _sing_word(m.group(1))+"]","at_most",
+                m.group(0),{"event":_sing_word(m.group(1))})
+    if per_event is not None:
+        ev=per_event["event"]
+        m=re.search(r"\b(?:exactly|at most|up to|only|"
+                    r"will make|can make|makes?|making|"
+                    r"allowed)\s+(?:make\s+)?(\d+(?:\.\d+)?)"
+                    r"\s+"+re.escape(ev)+r"s?\b",low) or \
+          re.search(r"(\d+(?:\.\d+)?)\s+"+re.escape(ev)+
+                    r"s?\b[^.]{0,25}?\b(?:allowed|in all|"
+                    r"in total|maximum|at most|only)\b",low)
+        if m:
+            event_bound=node("event_bound",float(m.group(1)),
+                ev,"event["+ev+"]",
+                "exact" if "exactly" in m.group(0)
+                else "at_most",m.group(0),{"event":ev})
+    # --- group products: NUM GROUP ... NUM NOUN each;
+    # each GROUP ... NUM NOUN (with NUM GROUP stated).
+    groups=[]
+    for m in re.finditer(
+            r"(\d+(?:\.\d+)?)\s+([a-z]+)\b[^.]{0,60}?"
+            r"(\d+(?:\.\d+)?)\s+([a-z]+)\s+each\b",low):
+        g=_sing_word(m.group(2)); noun=_sql_norm_noun(
+            m.group(4))
+        if g in _SQL_STOP or noun in _SQL_STOP or \
+                g in _SQL_EVENTS or noun==g:
+            continue
+        groups.append(node("group_product",
+            float(m.group(1))*float(m.group(3)),noun,
+            "count["+noun+"]","exact",m.group(0),
+            {"groups":float(m.group(1)),"group_noun":g,
+             "per_group":float(m.group(3))}))
+    if not groups:
+        for m in re.finditer(
+                r"\beach\s+(?:of\s+the\s+)?([a-z]+)\b"
+                r"[^.]{0,50}?(\d+(?:\.\d+)?)\s+([a-z]+)\b",
+                low):
+            g=_sing_word(m.group(1))
+            noun=_sql_norm_noun(m.group(3))
+            if g in _SQL_STOP or noun in _SQL_STOP or \
+                    noun in ("day","hour","week"):
+                continue
+            gm=re.search(r"(\d+(?:\.\d+)?)\s+"+
+                         re.escape(m.group(1))+r"\b",low)
+            if not gm: continue
+            groups.append(node("group_product",
+                float(gm.group(1))*float(m.group(2)),noun,
+                "count["+noun+"]","exact",m.group(0),
+                {"groups":float(gm.group(1)),
+                 "group_noun":g,
+                 "per_group":float(m.group(2))}))
+            break
+    # --- stock / total capacity: holds|has|stored|available
+    # NUM NOUN; NUM NOUN in store/on hand/available.
+    stock=None
+    for m in re.finditer(
+            r"\b(?:holds?|has|have|contains?|stored|"
+            r"available|in store|on hand|stock of|"
+            r"capacity of|capacity is|total of)\s+"
+            r"(?:exactly\s+|at most\s+|up to\s+)?"
+            r"(\d+(?:\.\d+)?)\s+([a-z]+)\b",low):
+        noun=_sql_norm_noun(m.group(2))
+        if noun in _SQL_STOP or noun in _SQL_TIME: continue
+        # a per-event capacity is not a stock
+        tail=low[m.end():m.end()+30]
+        if re.match(r"\s+(?:a|per|each|every)\s+[a-z]+",
+                    tail):
+            continue
+        cand=node("stock",float(m.group(1))*
+                  _SQL_SCALE.get(m.group(2),(None,1.0))[1],
+                  noun,"count["+noun+"]","exact",m.group(0))
+        if stock is None: stock=cand
+        elif cand["noun"]==stock["noun"] and \
+                cand["value"]!=stock["value"]:
+            missing.append("which of the two stated "+
+                noun+" quantities governs")
+    if stock is None:
+        m=re.search(r"(\d+(?:\.\d+)?)\s+([a-z]+)\s+"
+                    r"(?:in store|on hand|available|stored|"
+                    r"in stock)\b",low)
+        if m and _sql_norm_noun(m.group(2)) not in _SQL_STOP:
+            stock=node("stock",float(m.group(1)),
+                _sql_norm_noun(m.group(2)),
+                "count["+_sql_norm_noun(m.group(2))+"]",
+                "exact",m.group(0))
+    # --- demand: must/need/move/carry NUM NOUN; NUM NOUN
+    # must/waiting/to move/in total (not group/stock spans).
+    used_spans=[n["span"] for n in nodes]
+    for m in re.finditer(
+            r"\b(?:must|needs? to|have to|has to|move|"
+            r"carry|deliver|transport|serve|shift)\s+"
+            r"(?:all\s+)?(\d+(?:\.\d+)?)\s+([a-z]+)\b",low):
+        noun=_sql_norm_noun(m.group(2))
+        if noun in _SQL_STOP or noun in _SQL_EVENTS: continue
+        if any(m.group(0) in s or s in m.group(0)
+               for s in used_spans): continue
+        demand=node("demand",float(m.group(1)),noun,
+                    "count["+noun+"]","at_least",m.group(0))
+        break
+    if demand is None:
+        for m in re.finditer(
+                r"(\d+(?:\.\d+)?)\s+([a-z]+)\b[^.]{0,30}?"
+                r"\b(?:must|waiting|to move|to carry|"
+                r"in total|in all|altogether)\b",low):
+            noun=_sql_norm_noun(m.group(2))
+            if noun in _SQL_STOP or noun in _SQL_EVENTS or \
+                    noun in _SQL_TIME: continue
+            if any(str(int(float(m.group(1)))) in s and
+                   noun in s for s in used_spans): continue
+            demand=node("demand",float(m.group(1)),noun,
+                        "count["+noun+"]","at_least",
+                        m.group(0))
+            break
+    ledger={"quantities":[{k:n[k] for k in
+                ("id","role","value","noun","sort","bound",
+                 "span")} for n in nodes],
+            "relations":relations,"derived":{},
+            "comparison":{},"smallest_changes":[],
+            "missing":missing,"unassigned":unassigned,
+            "inflow_wall":inflow_wall,"asked":asked}
+    bound=[n for n in nodes if n["role"]!="flow" or
+           n.get("sign")]
+    if approx and len(bound)>=2:
+        return _sql_result("low_confidence",0.35,"",
+            "an operand is stated approximately, so an "
+            "exact verdict would invent precision the task "
+            "did not give",
+            "What is the exact quantity, without the "
+            "approximation?",ledger,"underdetermined")
+    if missing:
+        return _sql_result("low_confidence",0.35,"",
+            "the stated quantities conflict: "+missing[0],
+            "Which stated quantity should govern?",
+            ledger,"underdetermined")
+    def verdict_text(feasible,need,supply,noun,clauses,
+                     changes,check):
+        head=("It fits" if feasible else "It does not fit")
+        parts=[head+": need "+_fmt(need)+" "+noun+
+               " against "+_fmt(supply)+" "+noun+
+               (" available" if feasible else
+                " at most")+
+               (", leaving "+_fmt(supply-need)+" "+noun+
+                " spare" if feasible and supply>need else
+                ", short by "+_fmt(need-supply)+" "+noun
+                if not feasible else "")+"."]
+        parts.extend(c if c.endswith(".") else c+"."
+                     for c in clauses)
+        if changes:
+            parts.append("Smallest closing changes, each "
+                "on its own: "+"; ".join(changes)+".")
+        parts.append("Check: "+check+".")
+        return " ".join(parts)
+    # ===== stock-flow identity =====
+    if stock is not None and flow is not None and \
+            stock["noun"]==flow["noun"]:
+        rate=flow["value"]; s=stock["value"]; noun=stock["noun"]
+        cover=s/rate if rate>0 else 0
+        ledger["derived"]["cover_days"]=round(cover,4)
+        ledger["derived"]["ration_per_day"]=\
+            round(s/horizon["value"],4) if horizon else None
+        clauses=[_fmt(s)+" "+noun+" at "+_fmt(rate)+" "+
+                 noun+" a day covers "+_fmt(cover)+" days"]
+        if horizon is not None:
+            need=rate*horizon["value"]
+            ledger["comparison"]={"need":need,"supply":s,
+                "verdict":"feasible" if need<=s+1e-9
+                else "infeasible"}
+            clauses.append("the stated horizon needs "+
+                _fmt(rate)+" x "+_fmt(horizon["value"])+
+                " = "+_fmt(need)+" "+noun)
+            if inflow_wall:
+                clauses.append("no resupply arrives inside "
+                    "the horizon, so the stock alone must "
+                    "carry it")
+            changes=[]
+            if need>s:
+                changes.append("add "+_fmt(need-s)+" "+noun+
+                    " of stock")
+                changes.append("cut use to "+
+                    _fmt(s/horizon["value"])+" "+noun+
+                    " a day")
+                changes.append("shorten the horizon to "+
+                    _fmt(cover)+" days")
+                if not inflow_wall:
+                    changes.append("bring in "+_fmt(need-s)+
+                        " "+noun+" during the horizon")
+            ledger["smallest_changes"]=changes
+            return _sql_result("done",0.68,
+                verdict_text(need<=s+1e-9,need,s,noun,
+                    clauses,changes,
+                    "recount the "+noun+" left each day; "
+                    "it should fall by "+_fmt(rate)+
+                    " a day and reach "+
+                    _fmt(max(s-need,0))+" at the horizon"),
+                None,"",ledger,
+                ledger["comparison"]["verdict"])
+        if asked["kind"] in ("duration","feasibility"):
+            return _sql_result("done",0.68,
+                "It lasts "+_fmt(cover)+" days: "+
+                clauses[0]+". Check: recount the "+noun+
+                " left each day; it should reach zero near "
+                "day "+_fmt(cover)+".",None,"",ledger,
+                "feasible")
+    # ===== capacity product vs demand =====
+    if per_event is not None and demand is not None and \
+            per_event["noun"]==demand["noun"]:
+        cap=per_event["value"]; d=demand["value"]
+        noun=demand["noun"]; ev=per_event["event"]
+        needed=_math.ceil(d/cap) if cap>0 else 0
+        ledger["derived"]["events_needed"]=needed
+        if event_bound is not None:
+            e=event_bound["value"]; supply=cap*e
+            ledger["comparison"]={"need":d,"supply":supply,
+                "verdict":"feasible" if d<=supply+1e-9
+                else "infeasible"}
+            clauses=[_fmt(e)+" "+ev+"s at "+_fmt(cap)+" "+
+                noun+" a "+ev+" carry at most "+
+                _fmt(supply)+" "+noun,
+                "moving "+_fmt(d)+" "+noun+" needs "+
+                str(needed)+" "+ev+"s at that size"]
+            changes=[]
+            if d>supply:
+                changes.append("allow "+str(needed-e)+
+                    " more "+ev+"s ("+str(needed)+" in all)")
+                changes.append("raise each "+ev+" to "+
+                    _fmt(_math.ceil(d/e))+" "+noun)
+                changes.append("leave "+_fmt(d-supply)+" "+
+                    noun+" behind")
+            ledger["smallest_changes"]=changes
+            return _sql_result("done",0.68,
+                verdict_text(d<=supply+1e-9,d,supply,noun,
+                    clauses,changes,
+                    "count "+noun+" loaded per "+ev+
+                    "; no "+ev+" may pass "+_fmt(cap)),
+                None,"",ledger,
+                ledger["comparison"]["verdict"])
+        if asked["kind"]=="count_needed" and \
+                _sing_word(asked.get("noun") or "")==ev:
+            last=d-cap*(needed-1)
+            return _sql_result("done",0.68,
+                str(needed)+" "+ev+"s: "+str(needed-1)+
+                " full "+ev+"s of "+_fmt(cap)+" "+noun+
+                " and a final "+ev+" of "+_fmt(last)+" "+
+                noun+" move the "+_fmt(d)+" "+noun+
+                ". Check: count "+noun+" per "+ev+
+                "; the last load should hold "+_fmt(last)+
+                ".",None,"",ledger,"feasible")
+    # ===== aggregate group products vs stock/capacity =====
+    if groups:
+        noun=groups[0]["noun"]
+        same=[g for g in groups if g["noun"]==noun]
+        total=sum(g["value"] for g in same)
+        ledger["derived"]["group_need_total"]=total
+        clauses=[" + ".join(
+            _fmt(g["groups"])+" "+g["group_noun"]+"s x "+
+            _fmt(g["per_group"])+" "+noun+" = "+
+            _fmt(g["value"]) for g in same)+
+            " "+noun+" needed in all"]
+        supply=None; supply_clause=""
+        if stock is not None and stock["noun"]==noun:
+            supply=stock["value"]
+            supply_clause="the stated stock is "+_fmt(supply)+\
+                " "+noun
+        elif per_event is not None and \
+                event_bound is not None and \
+                per_event["noun"]==noun:
+            supply=per_event["value"]*event_bound["value"]
+            supply_clause=_fmt(event_bound["value"])+" "+\
+                per_event["event"]+"s at "+\
+                _fmt(per_event["value"])+" "+noun+" carry "+\
+                _fmt(supply)+" "+noun
+        if supply is not None:
+            ledger["comparison"]={"need":total,
+                "supply":supply,"verdict":"feasible"
+                if total<=supply+1e-9 else "infeasible"}
+            clauses.append(supply_clause)
+            changes=[]
+            if total>supply:
+                changes.append("add "+_fmt(total-supply)+
+                    " "+noun)
+                for g in same:
+                    if g["groups"]>0:
+                        changes.append("cut each "+
+                            g["group_noun"]+" by "+
+                            _fmt(_math.ceil(
+                                (total-supply)/g["groups"]))+
+                            " "+noun)
+            ledger["smallest_changes"]=changes
+            return _sql_result("done",0.68,
+                verdict_text(total<=supply+1e-9,total,
+                    supply,noun,clauses,changes,
+                    "recount "+noun+" handed to each group "
+                    "against the "+_fmt(total)+" total"),
+                None,"",ledger,
+                ledger["comparison"]["verdict"])
+        if asked["kind"]=="feasibility":
+            ledger["missing"]=["the available "+noun]
+            return _sql_result("low_confidence",0.35,"",
+                "the groups need "+_fmt(total)+" "+noun+
+                " in all ("+clauses[0]+"), but the "
+                "available "+noun+" is not stated, so "
+                "whether it fits cannot be derived",
+                "How many "+noun+" are available in all?",
+                ledger,"underdetermined")
+        if asked["kind"] in ("count_needed","amount") and \
+                _sing_word(asked.get("noun") or "")==noun:
+            return _sql_result("done",0.68,
+                _fmt(total)+" "+noun+": "+clauses[0]+
+                ". Check: recount per group; the parts "
+                "must sum to "+_fmt(total)+".",
+                None,"",ledger,"feasible")
+    # ===== underdetermined stock-flow: exact missing piece
+    if asked["kind"] in ("feasibility","duration"):
+        if stock is not None and horizon is not None and \
+                flow is None:
+            ledger["missing"]=["the daily use of "+
+                               stock["noun"]]
+            return _sql_result("low_confidence",0.35,"",
+                "the daily use is not stated, so cover "
+                "cannot be derived from the "+
+                _fmt(stock["value"])+" "+stock["noun"]+
+                " and "+_fmt(horizon["value"])+" days",
+                "How many "+stock["noun"]+" are used a "
+                "day?",ledger,"underdetermined")
+        if flow is not None and horizon is not None and \
+                stock is None:
+            ledger["missing"]=["the stock of "+flow["noun"]]
+            return _sql_result("low_confidence",0.35,"",
+                "the stock is not stated, so whether "+
+                _fmt(flow["value"])+" "+flow["noun"]+
+                " a day for "+_fmt(horizon["value"])+
+                " days can be carried cannot be derived",
+                "How many "+flow["noun"]+" are in stock?",
+                ledger,"underdetermined")
+    return None

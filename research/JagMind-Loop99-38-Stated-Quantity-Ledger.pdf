@@ -1,0 +1,181 @@
+%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[4 0 R 6 0 R 8 0 R]/Count 3>>endobj
+3 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
+4 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 842]/Resources<</Font<</F1 3 0 R>>>>/Contents 5 0 R>>endobj
+5 0 obj<</Length 2948>>stream
+BT /F1 10 Tf 40 800 Td 13 TL
+(# Loop99 round 38 — stated-quantity ledger) Tj T*
+() Tj T*
+(Date: 2026-12-28. Core-generation round \(owner priority:) Tj T*
+(grounded mechanism first\). Gap closed: arithmetic whose) Tj T*
+(every operand is stated was routed by surface nouns.) Tj T*
+(Stock-flow shortfall tasks produced a ration rate with no) Tj T*
+(verdict or abstained depending on vocabulary; aggregate) Tj T*
+(stated products \(groups x per-group vs capacity\) were) Tj T*
+(declared "unsettled" by decomposition, which ran before) Tj T*
+(the operator tier and pre-empted it; a capacity product) Tj T*
+(\(per-trip x stated trips vs demand\) was never compared) Tj T*
+(against the stated bound, so a headline could silently) Tj T*
+(relax it. The asked unknown was also unparsed for the) Tj T*
+(feasibility forms these tasks use \("will it last?",) Tj T*
+("does it fit?", "can everyone cross?"\), so no candidate) Tj T*
+(could be judged against the question. All of this is now) Tj T*
+(one typed ledger in `deep_mind.py`) Tj T*
+(\(`stated_quantity_ledger`\), called at tier-0 before) Tj T*
+(decomposition, with additive `quantity_ledger` /) Tj T*
+(`quantity_verdict` fields. No LLM inside, no new ML) Tj T*
+(component, no template generation: wording composes from) Tj T*
+(the derivation actually computed \(verdict, clauses in) Tj T*
+(dependency order, walls, smallest closing changes\) using) Tj T*
+(the task's own nouns and numbers, or the mind abstains) Tj T*
+(naming the exact missing operand.) Tj T*
+() Tj T*
+(## Literature basis) Tj T*
+() Tj T*
+(**Situation model before operation \(Kintsch & Greeno) Tj T*
+(1985\).** "Understanding and solving word arithmetic) Tj T*
+(problems", *Psychological Review* 92:109-129: the solver) Tj T*
+(builds a text base, then a problem/situation model — set) Tj T*
+(frames with object, quantity, specification and role) Tj T*
+(slots composed under higher-order schemata — and selects) Tj T*
+(operations against that model, not against keywords.) Tj T*
+(Cummins, Kintsch, Reusser & Weimer \(1988, *Cognitive) Tj T*
+(Psychology* 20:405-438\) show solution errors are) Tj T*
+(simulated by impairing comprehension strategies, not) Tj T*
+(set-relation knowledge. Design consequence: the ledger) Tj T*
+(node is the set frame made explicit — value, sort, role,) Tj T*
+(bound, span — and composition rules operate on roles.) Tj T*
+(Routing by whether surface nouns are graph-held is the) Tj T*
+(direct-translation failure \(Hegarty, Mayer & Monk 1995\)) Tj T*
+(reproduced in code.) Tj T*
+() Tj T*
+(**Units as types \(Kennedy\).** Andrew Kennedy's) Tj T*
+(units-of-measure type system \(ESOP 1994; Cambridge) Tj T*
+(thesis 1995/96; POPL 1997 relational parametricity;) Tj T*
+(shipped in F#\) treats unit expressions as types in a) Tj T*
+(free abelian group: addition requires equal units,) Tj T*
+(multiplication/division compose unit expressions, and) Tj T*
+(unit-incorrect programs are ill-typed rather than) Tj T*
+ET
+endstream endobj
+6 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 842]/Resources<</Font<</F1 3 0 R>>>>/Contents 7 0 R>>endobj
+7 0 obj<</Length 2921>>stream
+BT /F1 10 Tf 40 800 Td 13 TL
+(approximately right. Design consequence: composition) Tj T*
+(here is type checking over sorts — `count[G] x) Tj T*
+(\(X/count[G]\) -> X`, `event[E] x \(X/event[E]\) -> X`,) Tj T*
+(`\(X/day\) x day -> X`, `X / \(X/day\) -> day` — and unlike) Tj T*
+(sorts never compose; no density or packing conversion) Tj T*
+(is invented when the task does not state one.) Tj T*
+() Tj T*
+(**Stock-flow identity and its levers.** End stock =) Tj T*
+(stock + net flow x horizon is an accounting identity;) Tj T*
+(solving it for each stated bound \(extra stock, ration) Tj T*
+(rate, horizon that fits, inflow\) enumerates exactly the) Tj T*
+(closing changes, each in its own unit. A lever closed) Tj T*
+(by a stated wall \(no resupply\) is reported as what) Tj T*
+(would have to change, never proposed as a plan that) Tj T*
+(relaxes the wall. Levers in incommensurable units are) Tj T*
+(not ranked as "the smallest" across units.) Tj T*
+() Tj T*
+(**Reject option \(Chow 1970\).** "On optimum recognition) Tj T*
+(error and reject tradeoff", *IEEE Transactions on) Tj T*
+(Information Theory* 16\(1\):41-46: when the cost of an) Tj T*
+(error exceeds the reject cost, abstention is the) Tj T*
+(optimal action. Here the reject is structural, not) Tj T*
+(probabilistic: if the asked sort is not derivable from) Tj T*
+(stated operands \(missing flow, missing capacity,) Tj T*
+(approximate operand, conflicting bindings\), the mind) Tj T*
+(abstains naming that exact piece — and the reject is) Tj T*
+(cheap \(tier-0 milliseconds\), replacing seconds of) Tj T*
+(association ending in a grounding-blame reason.) Tj T*
+() Tj T*
+(## Mechanism) Tj T*
+() Tj T*
+(Parse \(local syntax only; nouns are variables\): flow) Tj T*
+(\(NUM NOUN a/per/each TIME, signed by governing verb\),) Tj T*
+(horizon \(for/over/next NUM TIME\), capacity per event) Tj T*
+(\(NUM NOUN a/per EVENT, or each EVENT holds NUM NOUN\),) Tj T*
+(event bound \(exactly/at most/only/will make NUM EVENT\),) Tj T*
+(group products \(NUM GROUP ... NUM NOUN each; each GROUP) Tj T*
+(... NUM NOUN with group count stated\), stock \(holds/) Tj T*
+(has/stored/available NUM NOUN, per-event tail vetoed\),) Tj T*
+(demand \(must/move/carry NUM NOUN; NUM NOUN must/waiting/) Tj T*
+(in total\). Inflow wall \(no delivery/refill can arrive\)) Tj T*
+(is a stated node named in text. Approximation on an) Tj T*
+(operand or conflicting same-role bindings abstain) Tj T*
+(naming the problem; no exact verdict is invented.) Tj T*
+() Tj T*
+(Composition: stock-flow identity \(need = rate x) Tj T*
+(horizon vs stock; cover = stock / rate; ration = stock) Tj T*
+(/ horizon\), capacity product \(per-event x event bound) Tj T*
+(vs demand; events needed = ceil\(demand / per-event\)\),) Tj T*
+(aggregate sum of group products vs stock or derived) Tj T*
+(capacity product — including the feasible direction,) Tj T*
+(which previously emitted nothing. Verdict first, then) Tj T*
+ET
+endstream endobj
+8 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 842]/Resources<</Font<</F1 3 0 R>>>>/Contents 9 0 R>>endobj
+9 0 obj<</Length 2038>>stream
+BT /F1 10 Tf 40 800 Td 13 TL
+(derivation clauses, walls, smallest closing changes if) Tj T*
+(infeasible, and an observable recount check.) Tj T*
+(Confidence 0.68 \(derived-mechanism ceiling; exact) Tj T*
+(arithmetic, no lived evidence\).) Tj T*
+() Tj T*
+(Underdetermined outcomes name the exact missing operand) Tj T*
+(\(daily use, stock, available quantity\) at 0.35.) Tj T*
+(Shapes that do not bind return None and the pipeline is) Tj T*
+(unchanged; design-framed tasks only headline on a) Tj T*
+(feasibility ask.) Tj T*
+() Tj T*
+(Also fixed: `asked_quantity` now parses generic) Tj T*
+(feasibility syntax \(will...last, does/will...fit,) Tj T*
+(is...enough, can everyone/every/all + verb, what must) Tj T*
+(change\), and `_is_capacity` in batch-by-capacity vetoes) Tj T*
+(rate quantities \("9 litres a day" near "holds" is daily) Tj T*
+(use, not container capacity\).) Tj T*
+() Tj T*
+(## Verification) Tj T*
+() Tj T*
+(`tests/test_stated_quantity_ledger.py`: stock-flow) Tj T*
+(infeasible/feasible, noun-swap invariance \(same verdict) Tj T*
+(and derived numbers, text differs only in nouns\),) Tj T*
+(operand deletion -> named abstention, capacity bound) Tj T*
+(flip flips verdict, aggregate feasible + missing) Tj T*
+(capacity, duration ask, approximation abstention,) Tj T*
+(non-shape None controls, asked-feasibility forms.) Tj T*
+(Related suites \(asked quantity, underdetermined,) Tj T*
+(capacity rotation, tradeoff, roster\) pass; test_mind) Tj T*
+(and bench200 reported in the round log.) Tj T*
+() Tj T*
+(## Honest limits) Tj T*
+() Tj T*
+(One flow, one stock, one demand per shape; multi-flow) Tj T*
+(netting, interval arithmetic for approximate operands,) Tj T*
+(unit conversion beyond kg/g and litre/ml scales, and) Tj T*
+(material-unassigned-quantity fatality are not yet) Tj T*
+(implemented. Grounded mechanism generation beyond) Tj T*
+(stated arithmetic, imagination fragments, and) Tj T*
+(non-ledger abstention latency remain open. Strict grade) Tj T*
+(unchanged ~60-63/100 until live evidence moves it.) Tj T*
+() Tj T*
+ET
+endstream endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000052 00000 n 
+0000000113 00000 n 
+0000000174 00000 n 
+0000000284 00000 n 
+0000003280 00000 n 
+0000003390 00000 n 
+0000006359 00000 n 
+0000006469 00000 n 
+trailer<</Size 10/Root 1 0 R>>
+startxref
+8555
+%%EOF

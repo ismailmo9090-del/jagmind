@@ -9373,6 +9373,34 @@ def think_task_fast(mind, agent, task, gateway=None):
                     "moment would let the register hold it "
                     "intact."),
                 extra=_extra_i)
+    # Tier 0 stated-quantity ledger (loop99-38): stated
+    # operands under stated relations decide stock-flow,
+    # capacity-product and aggregate shapes by role+unit
+    # composition, before decomposition can mislabel a
+    # stated product unsettled and before association
+    # vetoes arithmetic for novel nouns. Returns None
+    # when the shape is absent; abstains naming the exact
+    # missing operand when it partially binds.
+    try:
+        _sql0=deep_mind.stated_quantity_ledger(task)
+    except Exception:
+        _sql0=None
+    if _sql0:
+        _dl.incumbent_at_s=_dl.elapsed()
+        return _tier0_text_result(
+            mind, agent, task, words, _sql0["text"],
+            _sql0["confidence"], "stated-quantity-ledger",
+            _dl, gateway=gateway, status=_sql0["status"],
+            reason=_sql0["reason"],
+            curiosity=_sql0["curiosity"],
+            extra={"quantity_ledger":
+                   _sql0["quantity_ledger"],
+                   "quantity_verdict":
+                   _sql0["quantity_verdict"]},
+            inner_extra={"quantity_ledger":
+                         _sql0["quantity_ledger"],
+                         "quantity_verdict":
+                         _sql0["quantity_verdict"]})
     # Tier 0 decomposition: an aggregate demand states its
     # own sub-demands (HTN/unpacking, research/loop99-33);
     # the ledger is decidable from the text, so partial
