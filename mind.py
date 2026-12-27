@@ -3332,7 +3332,7 @@ class Mind:
                         and _ledger["entity"]
                         and _ledger["entity"] in _unbound
                         else None)}
-        def _schematic(cand,reason):
+        def _schematic(cand,reason,bound=False):
             # Fast schematic return: semantic-scaffold scene
             # from the seed ledger + held neighbours, honestly
             # labelled not lived (Schacter & Addis 2007:
@@ -3347,7 +3347,7 @@ class Mind:
             _chain=_chain[:5]
             _sim=dict(cand.get("simulation") or {})
             _sim.update({"label":"simulated","lived":False,
-                         "schematic":True,
+                         "schematic":not bound,
                          "seed_ledger":_ledger,
                          "fidelity":_fidelity(_chain)})
             _sim.setdefault("fragments",[])
@@ -3355,7 +3355,9 @@ class Mind:
             _held=[w for w in _chain if w not in _seed_words]
             _scene=", ".join(_seed_words)
             _parts.append(
-                "Schematic scene, not a lived memory: "
+                ("Simulated scene, recombined from lived "
+                 "fragments, not a memory: " if bound else
+                 "Schematic scene, not a lived memory: ")
                 +_scene+".")
             if _held:
                 _parts.append(
@@ -3370,7 +3372,9 @@ class Mind:
                     "score":0.3,"chain":_chain,
                     "sentence_chain":_chain,"coherence":0,
                     "evidence":None,"connection":None,
-                    "form":"schematic","method":"imagine",
+                    "form":("bound-scene" if bound
+                            else "schematic"),
+                    "method":"imagine",
                     "activity":"imagine",
                     "gate":{"ok":True,"reasons":[],
                             "schematic":True},
@@ -3459,6 +3463,28 @@ class Mind:
                              "focus":_seed}),
                         "silent":True}
             _psim=_pre.get("simulation") or {}
+            _pchain=_pre.get("chain") or []
+            if (_psim.get("fragments")
+                    and _psim.get("anchor_contact")
+                    and len([w for w in _seed_words
+                             if w in _pchain])
+                    >= max(1,len(_seed_words)//2)):
+                # Construction bound a lived scene: it is
+                # the incumbent and returns directly.
+                # Elaboration (full tick) repeatedly cost
+                # 5-12s live then drifted back to this
+                # scene; cutting elaboration must still
+                # return the constructed scene (Addis et
+                # al. 2007 construction/elaboration split).
+                _frag_words=[]
+                for _f in _psim.get("fragments") or []:
+                    for _w in _f.get("words") or []:
+                        if _w not in _frag_words:
+                            _frag_words.append(_w)
+                return _schematic(
+                    _pre,"Fragment material bound into the "
+                    "scene: "+", ".join(_frag_words[:6])+".",
+                    bound=True)
             if not _psim.get("fragments"):
                 _where=(_ledger or {}).get("place") or _seed
                 return _schematic(
