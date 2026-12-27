@@ -198,6 +198,14 @@ folder with a PDF does not count as done.
   no template, wall-checked, anchor-gated.
   PDF: `JagMind-Loop99-18-Core-Operator-Mechanism.pdf`.
 
+- [loop99-19-operator-depth.md](loop99-19-operator-depth.md)
+  — loop 99 round 19, core generation: operator set 7 -> 13
+  (triage, hedge-buffer, pre-commit, checkpoint-feedback,
+  shared-rotation, storage-vs-rate), scaffold prefix removed,
+  gazetteer definition gate generalised, reorder suppressed
+  against no-supply walls.
+  PDF: `JagMind-Loop99-19-Operator-Depth.pdf`.
+
 ## Honesty rules for this research
 
 - Citations are real and were verified by opening/searching the source.

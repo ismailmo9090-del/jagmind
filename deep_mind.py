@@ -6199,14 +6199,27 @@ def operator_candidates(task, root, words, associations,
         re.findall(r"[a-z][a-z-]{2,}",low))
         if w not in _frame and w not in _UNITS
         and (is_concept(w) or w in _CAP_WORDS)][:8]
+    _verbish=_CAP_WORDS|{"sees","see","has","have","gets",
+        "get","makes","make","runs","run","sells","sell",
+        "needs","need","wants","want","uses","use","keeps",
+        "keep","gives","give","takes","comes","come","goes"}
     def add(op,text,feats,derived,check):
+        # anchor weaving: name the task's own actor/setting
+        # nouns inside the sentence, never as a scaffold
+        # prefix ("For the farmer, cart, holds in this
+        # task:" was garble). Only noun anchors, at most
+        # two, joined as a circumstance the mechanism
+        # operates within.
         _tl0=text.lower()
         _missing=[a for a in _anchors
-                  if a.rstrip("s") not in _tl0][:4]
-        if len(_missing)>=2:
-            text=("For the "+", ".join(_missing)
-                  +" in this task: "
-                  +text[0].lower()+text[1:])
+                  if a not in _verbish
+                  and a.rstrip("s") not in _tl0][:2]
+        _present=[a for a in _anchors if a not in _verbish
+                  and a.rstrip("s") in _tl0]
+        if _missing and len(_present)<2:
+            _who=" and the ".join(_missing)
+            text=text.rstrip(".")+(f", worked around the "
+                                   f"{_who} already there.")
         for _wall in walls:
             _ww=[w for w in re.findall(r"[a-z]+|\d+",_wall)
                  if len(w)>2 or w.isdigit()]
@@ -6248,6 +6261,8 @@ def operator_candidates(task, root, words, associations,
                         "least spoilage risk" if _perish else
                         "sending the first loads earliest so "
                         "the final load still has slack")
+                _cont=re.search(r"\b([a-z]+)\s+(?:holds|carries|fits|takes)\b",low)
+                _cont=_cont.group(1) if _cont else ""
                 add("batch-by-capacity",
                     f"Split the {_fmt(total['value'])} {unit} "
                     f"{noun+' ' if noun else ''}into {trips} loads: {trips-1} full "
@@ -6256,7 +6271,8 @@ def operator_candidates(task, root, words, associations,
                     f"{_order}; "
                     f"if a load slips, only {_fmt(cap['value'])} "
                     f"{unit} is exposed, not the whole "
-                    f"{_fmt(total['value'])} {unit}.",
+                    f"{_fmt(total['value'])} {unit}"
+                    +(f", each load sized to the {_cont}." if _cont else "."),
                     {"has_quantity":1,"has_capacity":1,"capacity_named":1,
                      "trips":min(1,trips/8)},
                     {"total":total["value"],"capacity":cap["value"],
@@ -6295,7 +6311,10 @@ def operator_candidates(task, root, words, associations,
     m=re.search(r"(\d+(?:\.\d+)?)\s+([a-z]+)(?:\s+of\s+[a-z]+)?"
                 r"\s+(?:a|per|every)\s+(day|hour|week|morning)",
                 low)
-    if m and m.group(2) in ("cup","cups","litre","litres",
+    _no_resupply=bool(re.search(
+        r"\bno (?:second |more |extra )?(?:supply|money|"
+        r"budget|delivery)\b",low))
+    if m and not _no_resupply and m.group(2) in ("cup","cups","litre","litres",
             "liter","liters","kg","packet","packets","bottle",
             "bottles","box","boxes","sack","sacks","item",
             "items","unit","units","piece","pieces"):
@@ -6413,6 +6432,207 @@ def operator_candidates(task, root, words, associations,
                 {"subject":subj,"act":act,"setting":place},
                 "the scene must still name the premise subject "
                 "and act; a scene about something else fails")
+    # 8. triage-by-severity: mixed urgency + people waiting,
+    #    no stated subgroup counts (split-by-category owns
+    #    those). Evidence: fast-track/streaming reviews --
+    #    sorting by severity at entry, with re-checks,
+    #    shortens waits without added capacity.
+    if re.search(r"\b(urgent|emergency|serious|severe|critical)\b",low) \
+            and re.search(r"\b(patients?|customers?|people|visitors?|cases?)\b",low) \
+            and re.search(r"\b(wait|waiting|queue|line|arriv)",low):
+        who=re.search(r"\b(patients?|customers?|people|visitors?|cases?)\b",low).group(1)
+        add("triage-by-severity",
+            f"Sort the {who} at the door by how much harm an "
+            f"hour of waiting does, not by arrival: the urgent "
+            f"few go straight through, the stable many wait in "
+            f"a watched row that is re-checked at fixed "
+            f"intervals so anyone worsening is pulled forward; "
+            f"arrival order only breaks ties inside one band.",
+            {"urgency_named":1,"people":1,"waiting":1},
+            {"who":who},
+            f"record wait by band for the {who}; the urgent "
+            f"band's wait must fall and no stable case may "
+            f"worsen unnoticed between re-checks")
+    # 9. hedge-buffer: stated variability + a consumable.
+    #    Buffer sized from the stated rate when present.
+    if re.search(r"\b(unpredictable|varies|varying|sometimes|"
+                 r"uncertain|irregular|may not|might not|"
+                 r"runs out|running out|stock-out|shortage)\b",low) \
+            and re.search(r"\b(stock|supply|milk|flour|rice|"
+                          r"medicine|fuel|water|ingredients?|"
+                          r"material|goods)\b",low):
+        _thing=re.search(r"\b(stock|supply|milk|flour|rice|"
+                         r"medicine|fuel|water|ingredients?|"
+                         r"material|goods)\b",low).group(1)
+        _rate=re.search(r"(\d+(?:\.\d+)?)\s+([a-z]+)\s+"
+                        r"(?:a|per|every)\s+(day|hour|week)",low)
+        _size=(f"one extra { _rate.group(3)}'s worth, about "
+               f"{_fmt(float(_rate.group(1)))} {_rate.group(2)}, "
+               if _rate else "one cycle's worth, ")
+        add("hedge-buffer",
+            f"Hold a rotating buffer of {_thing}: {_size}kept "
+            f"apart from daily use and always spent oldest-"
+            f"first, refilled the same day it is touched; a "
+            f"late or short supply then costs a refill trip, "
+            f"not a closed counter, and nothing in the buffer "
+            f"ages unused.",
+            {"variability_named":1,"consumable":1,
+             "rate_stated":1 if _rate else 0},
+            {"thing":_thing},
+            f"count days the {_thing} ran out and days buffer "
+            f"stock expired unused; both must stay near zero")
+    # 10. pre-commit: bookings + no-show/cancellation loss.
+    #     A small stake converts a vague intention into a
+    #     decision; sized from stated price when present.
+    if re.search(r"\b(no-show|no show|does not come|don't come|"
+                 r"cancel|cancellations?|bookings?|appointments?|"
+                 r"reservations?)\b",low) \
+            and re.search(r"\b(loss|lose|losing|empty|wasted|"
+                          r"waste|idle|turn away)\b",low):
+        _price=re.search(r"(\d+(?:\.\d+)?)\s*(?:rupees?|rs\b)",low)
+        _stake=(f"about {_fmt(round(float(_price.group(1))/5))} "
+                f"rupees, a fifth of the "
+                f"{_fmt(float(_price.group(1)))} rupees price, "
+                if _price
+                else "a small part of the price, ")
+        add("pre-commit",
+            f"Take {_stake}at booking and return it on arrival: "
+            f"the stake makes a casual booking cost something "
+            f"to abandon, so chairs and slots are held only by "
+            f"customers who mean to come, and a cancelled slot "
+            f"is released "
+            f"early enough to offer to the waiting list instead "
+            f"of standing empty.",
+            {"booking":1,"loss_named":1,
+             "price_stated":1 if _price else 0},
+            {"stake":_stake.strip()},
+            "count no-shows and empty slots before and after; "
+            "bookings may dip slightly while filled slots rise")
+    # 11. checkpoint-feedback: long stated window + a total;
+    #     fixed checkpoints with a pre-agreed correction,
+    #     instead of discovering drift at the deadline.
+    if win and load and w["value"]>=4:
+        _chk=max(1,int(w["value"]//4))
+        add("checkpoint-feedback",
+            f"Divide the {_fmt(w['value'])} {w['unit']}s into "
+            f"{_chk}-{w['unit']} checkpoints: at each one, "
+            f"compare what has actually moved against "
+            f"{_fmt(round(per*_chk,1))} {total['unit']} expected "
+            f"by then, and apply the correction decided in "
+            f"advance -- price, channel or pace -- while most "
+            f"of the window is still left to recover in.",
+            {"has_quantity":1,"has_deadline":1,"checkpoints":1},
+            {"checkpoint_every":_chk,"unit":w["unit"]},
+            f"at each checkpoint record moved vs expected; "
+            f"drift caught at checkpoint one must not repeat "
+            f"at checkpoint two")
+    # 12. shared-resource rotation: N people share one
+    #     rate-limited resource inside a window. Compute
+    #     total work, hours needed vs available, rotate
+    #     who starts so nobody is always last, charge by
+    #     use. Fairness across cycles is the mechanism.
+    _share=re.search(r"(\d+|"+ "|".join(_NUMWORDS) +r")\s+"
+                     r"(farmers?|families|households?|shops?|"
+                     r"students?|members?|people)\s+share",low)
+    _rate_h=re.search(r"(\d+(?:\.\d+)?)\s+([a-z]+)\s+per\s+hour",low)
+    _each=re.search(r"each[^.]{0,40}?(\d+(?:\.\d+)?)\s+([a-z]+)",low)
+    _win_d=re.search(r"(\d+)[- ]day",low)
+    _cap_h=re.search(r"(\d+(?:\.\d+)?)\s+hours? a day",low)
+    if _share and _rate_h and _each:
+        _n=float(_NUMWORDS.get(_share.group(1),
+                 _share.group(1)) if not _share.group(1).isdigit()
+                 else _share.group(1))
+        _who=_share.group(2); _unit=_each.group(2)
+        _total_work=_n*float(_each.group(1))
+        _hours=_total_work/float(_rate_h.group(1))
+        _avail=(float(_win_d.group(1))*float(_cap_h.group(1))
+                if _win_d and _cap_h else 0)
+        _fit=(f"against {_fmt(_avail)} hours available in the "
+              f"{_win_d.group(1)}-day window, leaving "
+              f"{_fmt(_avail-_hours)} hours of slack for "
+              f"breakdowns" if _avail else
+              "booked in fixed turns")
+        add("shared-rotation",
+            f"Do the arithmetic first: {_fmt(_n)} {_who} with "
+            f"{_fmt(float(_each.group(1)))} {_unit} each is "
+            f"{_fmt(_total_work)} {_unit}, and at "
+            f"{_fmt(float(_rate_h.group(1)))} {_unit} per hour "
+            f"that is {_fmt(round(_hours,1))} hours of running "
+            f"{_fit}. Give each of the {_who} a booked turn of "
+            f"{_fmt(round(float(_each.group(1))/float(_rate_h.group(1)),1))} "
+            f"hours, rotate who starts each cycle so the same "
+            f"person is not last twice, and split running cost "
+            f"by hours actually used, not equally.",
+            {"shared":1,"rate":1,"each_amount":1,
+             "window":1 if _avail else 0},
+            {"people":_n,"total_work":_total_work,
+             "hours_needed":round(_hours,2),
+             "hours_available":_avail},
+            "log each turn's start, hours and cost share; "
+            "every cycle must finish inside the window with a "
+            "different starter")
+    # 13. storage-vs-rate: stated storage against stated
+    #     daily use. When storage < one day's use, reorder
+    #     advice is physically false; scheduling by
+    #     essential-first blocks is the mechanism.
+    _store=re.search(r"(\d+|"+ "|".join(_NUMWORDS) +r")\s+"
+                     r"(tanks?|containers?|drums?|bins?)\s+of\s+"
+                     r"(\d+(?:\.\d+)?)\s+([a-z]+)",low)
+    _use=re.search(r"(\d+(?:\.\d+)?)\s+([a-z]+)\s+a day",low)
+    if _store and _use and _store.group(4).rstrip("s")==_use.group(2).rstrip("s"):
+        _cnt=float(_NUMWORDS.get(_store.group(1),
+                   _store.group(1)) if not _store.group(1).isdigit()
+                   else _store.group(1))
+        _cap_total=_cnt*float(_store.group(3))
+        _daily=float(_use.group(1)); _unit=_use.group(2)
+        _cover=round(100*_cap_total/_daily) if _daily else 0
+        add("storage-vs-rate",
+            f"Storage is the binding number: {_fmt(_cnt)} "
+            f"{_store.group(2)} of {_fmt(float(_store.group(3)))} "
+            f"{_unit} hold {_fmt(_cap_total)} {_unit}, only "
+            f"about {_cover}% of the {_fmt(_daily)} {_unit} "
+            f"used a day, so the day cannot be covered by "
+            f"storing harder. Split use into timed blocks: "
+            f"essential use first while storage is full, "
+            f"deferrable use in the last block before refill, "
+            f"and on a half-supply day cut the deferrable "
+            f"block entirely before touching the essential one.",
+            {"storage":1,"daily_use":1,"deficit":1
+             if _cap_total<_daily else 0},
+            {"storage_total":_cap_total,"daily_use":_daily,
+             "cover_percent":_cover},
+            f"record {_unit} left at the last block each day; "
+            f"taps running dry before refill means the "
+            f"deferrable block is still too large")
+    # 14. flow-rate: a stated throughput (N per minute/hour)
+    #     through a passage. Convert to per-second load and
+    #     batch the release so the passage never takes the
+    #     whole rate as one surge.
+    _flow=re.search(r"(\d+(?:\.\d+)?)\s+([a-z]+)\s+per\s+"
+                    r"(minute|hour)\b",low)
+    if _flow and _flow.group(2) in ("people","person","items",
+            "customers","students","visitors","vehicles",
+            "packets","boxes","units","patients"):
+        _n=float(_flow.group(1)); _who=_flow.group(2)
+        _per=_flow.group(3)
+        _sec=_n/60 if _per=="minute" else _n/3600
+        _batch=max(2,round(_n/10))
+        add("flow-rate",
+            f"At {_fmt(_n)} {_who} per {_per} the passage must "
+            f"clear about {_fmt(round(_sec,1))} {_who} every "
+            f"second, so do not release them as one surge: "
+            f"stage the {_who} in batches of about {_batch} "
+            f"and release a batch every "
+            f"{_fmt(round(60*_batch/_n,1)) if _per=='minute' else _fmt(round(3600*_batch/_n))} "
+            f"seconds, keeping a clear lane for anyone moving "
+            f"against the flow; the rate stays the same while "
+            f"the crush at the narrow point disappears.",
+            {"has_quantity":1,"has_rate":1,"flow":1},
+            {"rate":_n,"per":_per,"per_second":round(_sec,2),
+             "batch":_batch},
+            f"count {_who} through per {_per} and measure the "
+            f"densest point; throughput must hold while "
+            f"density falls")
     # ranking: precondition completeness in the stated task
     for c in cands:
         score=1.0+sum(float(v) for v in c["features"].values())

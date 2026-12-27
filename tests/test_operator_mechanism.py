@@ -31,3 +31,32 @@ assert r["status"]=="done" and "remaining 45" in r["new_idea"], r["new_idea"]
 r=run("florp zindle quax norp wuzzle")
 assert r["status"]=="low_confidence" and not r["new_idea"]
 print("operator mechanism OK")
+
+# scaffold prefix gone, anchors woven as nouns
+r=run(t); assert "in this task:" not in r["new_idea"], r["new_idea"]
+assert "cart" in r["new_idea"], r["new_idea"]
+# triage operator
+r=run("Patients arrive all morning at a small clinic, some urgent and some stable, and everyone waits in one line. Give one concrete mechanism to reduce harm from waiting.")
+assert r["status"]=="done" and "urgent" in r["new_idea"], r["new_idea"]
+# hedge buffer sized from rate
+r=run("A milk seller uses 40 litres a day but supply is unpredictable and sometimes runs out. Give one concrete mechanism.")
+assert r["status"]=="done" and "buffer" in r["new_idea"] and "40" in r["new_idea"], r["new_idea"]
+# pre-commit sized from price
+r=run("A barber takes bookings at 500 rupees but no-show customers leave chairs empty and he loses income. Give one concrete mechanism.")
+assert r["status"]=="done" and "100" in r["new_idea"], r["new_idea"]
+print("operator depth OK")
+
+# shared rotation arithmetic
+r=run("Twelve farmers share one diesel pump that can irrigate about 2 acres per hour. Each farmer has 3 acres of wheat that needs water within the same 5-day window, and the pump can run at most 10 hours a day. No farmer will accept being last every time. Design a rotation and cost-sharing rule.")
+assert r["status"]=="done" and "36 acres" in r["new_idea"] and "18" in r["new_idea"], r["new_idea"]
+# storage vs rate, no reorder against no-supply wall
+r=run("A hostel houses 180 students. Water arrives only in the morning into two tanks of 5000 litres each, and the hostel uses about 14000 litres a day. There is no second supply and no money for a third tank. How should use be scheduled so taps do not run dry in the evening?")
+assert r["status"]=="done" and "10000" in r["new_idea"] and "reorder" not in r["new_idea"].lower(), r["new_idea"]
+# gazetteer definition never headlines
+from task_engine import _definitional_gazetteer
+assert _definitional_gazetteer("Stoke Park, Buckinghamshire: Stoke Park is a private sporting and leisure estate in Stoke Poges, Buckinghamshire.","farmers share a pump")
+print("rotation/storage/gazetteer OK")
+
+r=run("move 100 people per minute through a narrow gate")
+assert r["status"]=="done" and "100" in r["new_idea"], r["new_idea"]
+print("flow-rate OK")

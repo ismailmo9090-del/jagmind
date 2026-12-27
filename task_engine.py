@@ -653,13 +653,33 @@ def _definitional_gazetteer(text, task):
     never a mechanism. A task actually asking what/where a
     place is may still use it."""
     import re as _re_def
+    if _re_def.search(r"\b(?:where|what) is\b",
+                      (task or "").lower()):
+        return False
+    _t=text or ""; _tl=_t.lower()
+    if _re_def.search(
+            r"\bis an? (?:[a-z]+ )?(?:town|city|village|"
+            r"municipality|district|commune)\b",_tl) and \
+            _re_def.search(
+            r"\b(?:residents|population|inhabitants)\b",_tl):
+        return True
+    # generalised shape (live false-done 2026-12-27: "Stoke
+    # Park, Buckinghamshire: Stoke Park is a private
+    # sporting and leisure estate in Stoke Poges..."):
+    # a proper-name colon prefix absent from the task, or a
+    # copula definition of a place/organisation category
+    # located "in <ProperName>", is encyclopedia filler
+    # whatever the category noun.
+    _pre=_re_def.match(r"^([A-Z][\w' -]+, [A-Z][\w' -]+):",_t)
+    if _pre and _pre.group(1).split(",")[0].lower() not in \
+            (task or "").lower():
+        return True
     return bool(_re_def.search(
-        r"\bis an? (?:[a-z]+ )?(?:town|city|village|"
-        r"municipality|district|commune)\b",
-        (text or "").lower()) and _re_def.search(
-        r"\b(?:residents|population|inhabitants)\b",
-        (text or "").lower()) and not _re_def.search(
-        r"\b(?:where|what) is\b", (task or "").lower()))
+        r"\bis an? (?:[a-z]+ ){0,5}(?:estate|town|city|"
+        r"village|district|municipality|commune|resort|"
+        r"hotel|university|river|mountain|lake|museum|"
+        r"castle|palace|stadium|airport)\b[^.]{0,60}"
+        r"\bin [A-Z]",_t))
 
 def _candidate_clean(text, task):
     """A candidate an agent may pick: no splice, no wall
@@ -6738,6 +6758,13 @@ _MECHANISM_WORDS = {
     "contrast", "lever", "embedded", "transfers",
     "sequence", "answering", "secured", "staged",
     "follows", "follow",
+    # operator mechanism verbs (core generation): a move
+    # that batches/rotates/sorts/buffers a stated quantity
+    # states its mechanism in the verb + derived numbers
+    "release", "batch", "batches", "rotate",
+    "rotates", "sort", "sorts", "buffer", "stake",
+    "checkpoint", "checkpoints", "reorder", "refill",
+    "schedule", "booked",
 }
 
 def _relation_clause(a, rel, b):
@@ -6833,7 +6860,7 @@ def _headline_specificity(text, task, words, root, domain,
         # any "X against Y" pairing, not only sets/held: the
         # same leaked contrast re-headlined as "Use 'budget'
         # against 'clinic'" once the sets-shape was gated
-        r"'?([a-z][a-z\-]*)'?\s+against\s+'?([a-z][a-z\-]*)'?",
+        r"'?([a-z][a-z\-]*)'?\s+against\s+(?:the\s+|a\s+|an\s+)?'?([a-z][a-z\-]*)'?",
         r"contrast\s+'?([a-z][a-z\-]*)'?\s*/\s*'?([a-z][a-z\-]*)'?",
         # location staging is a mechanism pair too: "stage
         # 'food' where 'shop' already is" headlined a bakery
@@ -6847,6 +6874,11 @@ def _headline_specificity(text, task, words, root, domain,
             continue
         x, y = m.group(1), m.group(2)
         if x in forms or y in forms:
+            continue
+        # a gerund pole ("moving against the flow") is an
+        # ordinary verb phrase, not a contrast pairing of
+        # two borrowed nouns
+        if x.endswith("ing") or y in ("the","a","an","it"):
             continue
         # Both poles foreign to this task, on a task with
         # no stated wall, is cross-task leakage however
@@ -10832,16 +10864,18 @@ def think_task_fast(mind, agent, task, gateway=None):
             "problem_root":root,
             "evidence":{**evidence,"cases":[{**c,"text":whole_clause(c.get("text") or "",170)} for c in evidence["cases"][:3]],"book_facts":evidence["book_facts"][:4],"analogies":evidence["analogies"][:2]},
             "activated_memories":memories,
-            "associations":[{k:v for k,v in a.items() if k not in ("why_kind","anchor")} | {"why":_clip_words(a.get("why",""),34)} for a in associations],
+            "associations":[{k:v for k,v in a.items() if k not in ("why_kind","anchor")} | {"why":_clip_words(a.get("why",""),28)} for a in associations],
             "counterfactuals":counterfactuals,
             "slate_quality":slate_quality,
             "idea_skeletons":public_skeletons,
-            "operators":_operators[:3],
-            "feelings_deep":{**feelings_deep,"mind_wants":_clip_words(feelings_deep.get("mind_wants",""),80),"mind_fears":_clip_words(feelings_deep.get("mind_fears",""),88),"tone_for_agent":_clip_words(feelings_deep.get("tone_for_agent",""),88)},
+            "operators":[{k:o.get(k) for k in
+                ("operator","text","derived","check","score")}
+                for o in _operators[:3]],
+            "feelings_deep":{**feelings_deep,"mind_wants":_clip_words(feelings_deep.get("mind_wants",""),64),"mind_fears":_clip_words(feelings_deep.get("mind_fears",""),72),"tone_for_agent":_clip_words(feelings_deep.get("tone_for_agent",""),72)},
             "perspectives":_persp["perspectives"],
             "counter_evidence":_persp["counter_evidence"],
             "bias_flags":_persp["bias_flags"],
-            "warnings":[_clip_words(w,110) for w in warns],
+            "warnings":[_clip_words(w,96) for w in warns],
         },
         "language_sense_task":language_sense_task_text(low_reason),
         "plan":["A readings, D 15 from evidence, E criticise, "
