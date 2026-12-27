@@ -74,7 +74,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
 7 0 obj
-<< /Length 2738 >>
+<< /Length 2736 >>
 stream
 BT /F1 10 Tf 48 760 Td 13 TL
 (  how improbable the actual input was under the prediction,) Tj T*
@@ -118,8 +118,10 @@ BT /F1 10 Tf 48 760 Td 13 TL
 (  same error amid recent noise yields near zero.) Tj T*
 (- Integration in mind.observe: the existing) Tj T*
 (  precision-weighted learning rate is multiplied by) Tj T*
-(  \(0.75 + 0.5*associability_before\) and) Tj T*
-(  \(0.85 + 0.45*change_point_probability\), capped at 1.) Tj T*
+(  \(0.85 + 0.6*associability_before\) and) Tj T*
+(  \(1.0 + 0.45*change_point_probability\), capped at 1;) Tj T*
+(  neutral at default associability and no change point, so) Tj T*
+(  both signals only add learning above the base rate.) Tj T*
 (  prediction_detail is added to the observe response and) Tj T*
 (  prediction to /status \(fields only added, API) Tj T*
 (  backward compatible\).) Tj T*
@@ -127,8 +129,6 @@ BT /F1 10 Tf 48 760 Td 13 TL
 (## Verification) Tj T*
 () Tj T*
 (tests/test_prediction_error.py: common continuation) Tj T*
-(surprise 0.0 vs rare 0.537 \(p 0.9618 vs 0.0206\), omission) Tj T*
-(0.0 vs 0.96, associability 0.25 -> 0.53 after a large) Tj T*
 ET
 endstream
 endobj
@@ -136,13 +136,15 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
 9 0 obj
-<< /Length 863 >>
+<< /Length 993 >>
 stream
 BT /F1 10 Tf 48 760 Td 13 TL
+(surprise 0.0 vs rare 0.537 \(p 0.9618 vs 0.0206\), omission) Tj T*
+(0.0 vs 0.96, associability 0.25 -> 0.53 after a large) Tj T*
 (unsigned error -> 0.0687 after four good predictions,) Tj T*
 (change-point probability 1.0 after a stable history vs) Tj T*
 (0.0 amid noise for the same input, integrated learning) Tj T*
-(rate new 0.6108 vs repeat 0.0944 with associability before) Tj T*
+(rate new 0.8212 vs repeat 0.1278 with associability before) Tj T*
 (the repeat raised to 0.55. Full test_mind and bench200) Tj T*
 (results are recorded in the loop progress log.) Tj T*
 () Tj T*
@@ -168,10 +170,10 @@ xref
 0000000323 00000 n 
 0000003458 00000 n 
 0000003584 00000 n 
-0000006374 00000 n 
-0000006500 00000 n 
+0000006372 00000 n 
+0000006498 00000 n 
 trailer
 << /Size 10 /Root 1 0 R >>
 startxref
-7414
+7542
 %%EOF

@@ -1143,9 +1143,14 @@ class Mind:
                 "associability_before", 0.25))
             _cp = float(_pdetail.get(
                 "change_point_probability", 0.0))
+            # neutral at default associability / no change
+            # point: both signals only add learning above the
+            # precision-weighted base, never tax it (a flat tax
+            # dropped episode-companion links below the
+            # grounded-material threshold in test_mind)
             learning_rate = round(min(1.0, learning_rate
-                * (0.75 + 0.5 * _alpha)
-                * (0.85 + 0.45 * _cp)), 4)
+                * (0.85 + 0.6 * _alpha)
+                * (1.0 + 0.45 * _cp)), 4)
             try:
                 self.predictor.update_associability(
                     words, max(surprise, float(_pdetail.get(

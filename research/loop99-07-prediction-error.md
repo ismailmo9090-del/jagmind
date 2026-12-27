@@ -91,8 +91,10 @@ learning gain already existed in `observe`.
   same error amid recent noise yields near zero.
 - Integration in `mind.observe`: the existing
   precision-weighted learning rate is multiplied by
-  (0.75 + 0.5*associability_before) and
-  (0.85 + 0.45*change_point_probability), capped at 1.
+  (0.85 + 0.6*associability_before) and
+  (1.0 + 0.45*change_point_probability), capped at 1;
+  neutral at default associability and no change point, so
+  both signals only add learning above the base rate.
   `prediction_detail` is added to the observe response and
   `prediction` to `/status` (fields only added, API
   backward compatible).
@@ -105,7 +107,7 @@ surprise 0.0 vs rare 0.537 (p 0.9618 vs 0.0206), omission
 unsigned error -> 0.0687 after four good predictions,
 change-point probability 1.0 after a stable history vs
 0.0 amid noise for the same input, integrated learning
-rate new 0.6108 vs repeat 0.0944 with associability before
+rate new 0.8212 vs repeat 0.1278 with associability before
 the repeat raised to 0.55. Full `test_mind` and `bench200`
 results are recorded in the loop progress log.
 
