@@ -6159,8 +6159,12 @@ def _quantities(task):
                                         "each","away") else ""),
                         "at":m.start()})
         elif v>=2:
+            # "170 glass jars": counted noun is the plural
+            # head noun, not the material adjective before it.
+            _head=nxt if (len(nxt)>3 and nxt.endswith("s")
+                          and nxt not in ("this","glass")) else u
             out.append({"value":v,"unit":"",
-                        "noun":u,"at":m.start()})
+                        "noun":_head,"adj":u,"at":m.start()})
     for w,v in _NUMWORDS.items():
         for m in re.finditer(r"\b"+w+r"\s+([a-z]+)",t):
             if m.group(1) in _UNITS or m.group(1) in (
@@ -6240,7 +6244,11 @@ def operator_candidates(task, root, words, associations,
     # 1. batch-by-capacity: total Q, capacity C same unit
     by_unit={}
     for q in qs:
-        if q["unit"]: by_unit.setdefault(q["unit"],[]).append(q)
+        # Group by stated unit, else by the counted noun:
+        # "190 clay pots ... trolley holds 45 pots" has no
+        # _UNITS unit, but both quantities count pots.
+        _key=q["unit"] or q["noun"]
+        if _key: by_unit.setdefault(_key,[]).append(q)
     for unit,group in by_unit.items():
         if len(group)>=2:
             total=max(group,key=lambda q:q["value"])
@@ -6303,11 +6311,14 @@ def operator_candidates(task, root, words, associations,
         _cat={"emergency","refill","regular","urgent","new",
               "old","child","children","adult","appointment",
               "repeat","first","walk-in"}
-        named=[q for q in subs if q["noun"] in _cat][:3]
+        named=[q for q in subs if q["noun"] in _cat
+               or q.get("adj") in _cat][:3]
         if len(named)>=2:
             rest=total["value"]-sum(q["value"] for q in named)
             lanes="; ".join(
-                f"{_fmt(q['value'])} {q['noun']} get their own "
+                f"{_fmt(q['value'])} "
+                f"{q.get('adj') if q.get('adj') in _cat else q['noun']}"
+                f" get their own "
                 f"fast lane that never queues behind the rest"
                 for q in named)
             add("split-by-category",

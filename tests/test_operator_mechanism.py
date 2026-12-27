@@ -70,3 +70,12 @@ assert not any(o["operator"]=="batch-by-capacity"
                and o["derived"].get("capacity")==100
                for o in _ops2), _ops2
 print("demand-not-capacity OK", [o["operator"] for o in _ops2])
+
+# Round 20b: counted-noun grouping (no _UNITS unit stated).
+_ops3=operator_candidates(
+    "A studio must move 170 glass jars to a fair. Its cart "
+    "holds 40 jars and there is only one cart. How should "
+    "the moving be sequenced?",{"constraints":[]},[],[])
+assert any(o["operator"]=="batch-by-capacity"
+           and o["derived"]["trips"]==5 for o in _ops3), _ops3
+print("counted-noun batch OK")
