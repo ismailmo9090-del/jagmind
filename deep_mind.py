@@ -6361,6 +6361,36 @@ def asked_quantity(task):
                  r"change\b",low):
         return {"kind":"feasibility","noun":"",
                 "direction":"at_least","form":"change"}
+    # loop99-42 determined-quantity asks: cover/meet a stated
+    # demand, number-before-enough, feasible-interval forms.
+    # Without an asked unknown the ledger never enters, so a
+    # fully determined task abstained after seconds of
+    # association (brief 2.2/2.5).
+    m=re.search(r"\bcan\b[^?]{0,60}?\b(?:cover|meet|handle|"
+                r"staff)\b[^?]{0,30}?(\d+(?:\.\d+)?)\s+"
+                r"(?:[a-z]+\s+)?([a-z][a-z-]{2,})",low)
+    if m and m.group(2) not in _ASKED_ABSTRACT:
+        return {"kind":"feasibility",
+                "noun":_sing_word(m.group(2)),
+                "direction":"at_least","form":"cover",
+                "target":float(m.group(1))}
+    if re.search(r"\bcan\b[^?]{0,60}?\b(?:cover|meet|handle|"
+                 r"staff)\b",low):
+        return {"kind":"feasibility","noun":"",
+                "direction":"at_least","form":"cover"}
+    if re.search(r"\b(?:are|will)\b[^?]{0,60}?\benough\b",low):
+        return {"kind":"feasibility","noun":"",
+                "direction":"at_least","form":"enough"}
+    if re.search(r"\bwhat (?:range|rent|price|value|amount|"
+                 r"figure)\b[^?]{0,50}?\b(?:works|is feasible|"
+                 r"satisfies|is acceptable|would work)\b",low) \
+            or re.search(r"\bwho (?:has to|must|needs to) "
+                         r"move\b",low) \
+            or re.search(r"\bhow (?:far|much) must\b[^?]{0,50}?"
+                         r"\b(?:move|come down|go up|drop|"
+                         r"rise|fall)\b",low):
+        return {"kind":"feasibility","noun":"",
+                "direction":"at_least","form":"interval"}
     m=re.search(r"\bhow much\s+(?:good\s+)?"
                 r"([a-z][a-z-]{2,})\b",low)
     if m and m.group(1) not in _ASKED_ABSTRACT:
@@ -12081,6 +12111,257 @@ def stated_quantity_ledger(task):
                         "count["+noun+"]","at_least",
                         m.group(0))
             break
+    # --- loop99-42 determined-quantity composition nodes.
+    # Research basis (research/loop99-42): situation model
+    # before operations (Kintsch & Greeno 1985), direct
+    # translation is the failure mode (Hegarty et al. 1995),
+    # multiplicative structures are one conceptual field
+    # (Vergnaud 1983), sequential percentages compound on a
+    # changing base (Chen & Rao 2007), feasible interval is
+    # intersection of possibility sets (Johnson-Laird 2010;
+    # interval constraint propagation, Hyvonen 1989). Typed
+    # nodes first; composition rules over sorts after; a
+    # chain headlines only if its derived sort answers the
+    # asked unknown and every stated numeral is assigned.
+    def _clause(pos):
+        a=max(low.rfind(".",0,pos),low.rfind(";",0,pos))+1
+        b=low.find(".",pos)
+        return low[a:b if b>=0 else len(low)]
+    def _plur(w):
+        if w in ("person","people"): return "people"
+        if w=="loaf": return "loaves"
+        return w if w.endswith("s") else w+"s"
+    # per-person cap + people total + unavailable
+    cap_node=None; people_node=None; unavail_node=None
+    _cap_pats=(
+        (r"\beach\s+([a-z]+)\b[^.]{0,50}?\b(at most|up to|"
+         r"no more than|maximum of|exactly)\s+"
+         r"(\d+(?:\.\d+)?)\s+([a-z]+)(?:\s+([a-z]+s))?\b",
+         (1,2,3,4,5)),
+        (r"(\d+(?:\.\d+)?)\s+([a-z]+)\b[^.]{0,40}?\beach\b"
+         r"[^.]{0,30}?\b(at most|up to|no more than|exactly)"
+         r"\s+(\d+(?:\.\d+)?)\s+([a-z]+)(?:\s+([a-z]+s))?\b",
+         (2,3,4,5,6)))
+    for _pat,_g in _cap_pats:
+        m=re.search(_pat,low)
+        if not m: continue
+        _grp=_sing_word(m.group(_g[0]))
+        _noun=_sql_norm_noun(m.group(_g[3]))
+        if _grp in _SQL_STOP or _noun in _SQL_STOP: continue
+        _phrase=_noun
+        if m.group(_g[4]) and _sing_word(m.group(_g[4])) \
+                not in _SQL_STOP:
+            _phrase=_noun+" "+_sing_word(m.group(_g[4]))
+        cap_node=node("per_person_cap",float(m.group(_g[2])),
+            _noun,_noun+"/count["+_grp+"]",
+            "exact" if m.group(_g[1])=="exactly"
+            else "at_most",m.group(0),
+            {"group_noun":_grp,"phrase":_phrase,
+             "at":m.start(),"end":m.end()})
+        if _g[0]==2:
+            people_node=node("people_total",
+                float(m.group(1)),_grp,"count["+_grp+"]",
+                "exact",m.group(0),{"at":m.start()})
+        break
+    if cap_node is not None and people_node is None:
+        for m in re.finditer(r"(\d+(?:\.\d+)?)\s+"
+                +re.escape(cap_node["group_noun"])+r"s?\b",low):
+            if cap_node["at"]<=m.start()<cap_node["end"] \
+                    and float(m.group(1))==cap_node["value"]:
+                continue
+            people_node=node("people_total",float(m.group(1)),
+                cap_node["group_noun"],
+                "count["+cap_node["group_noun"]+"]","exact",
+                m.group(0),{"at":m.start()})
+            break
+    if cap_node is not None:
+        m=re.search(r"(\d+(?:\.\d+)?)\s+(?:of them\s+)?"
+            r"(?:[a-z]+\s+)?(?:are\s+|is\s+)?(?:on leave|"
+            r"absent|unavailable|away|sick|off duty)\b",low)
+        if m and not (cap_node["at"]<=m.start()
+                      <cap_node["end"]):
+            unavail_node=node("unavailable",float(m.group(1)),
+                cap_node["group_noun"],
+                "count["+cap_node["group_noun"]+"]","exact",
+                m.group(0),{"at":m.start()})
+    # reserve fraction / percent, split groups
+    _RES_V=r"(?:reserv\w*|kept back|keep back|held back|set aside|put aside)"
+    reserve_node=None
+    _FRAC={"half":0.5,"third":1.0/3,"quarter":0.25,
+           "fifth":0.2,"sixth":1.0/6,"eighth":0.125,
+           "tenth":0.1}
+    for m in re.finditer(r"\b(?:a|one|an)\s+(half|third|"
+            r"quarter|fifth|sixth|eighth|tenth)\b",low):
+        if re.search(_RES_V,_clause(m.start())):
+            reserve_node=node("reserve_fraction",
+                _FRAC[m.group(1)],"","dimensionless",
+                "exact",m.group(0),
+                {"label":"a "+m.group(1),"at":m.start()})
+            break
+    if reserve_node is None:
+        m=re.search(r"\bone in\s+(\d+(?:\.\d+)?)\b",low)
+        if m and float(m.group(1))>0 and re.search(
+                _RES_V,_clause(m.start())):
+            reserve_node=node("reserve_fraction",
+                1.0/float(m.group(1)),"","dimensionless",
+                "exact",m.group(0),
+                {"label":"one in "+_fmt(float(m.group(1))),
+                 "stated_value":float(m.group(1)),
+                 "at":m.start()})
+    if reserve_node is None:
+        for m in re.finditer(r"(\d+(?:\.\d+)?)\s*"
+                             r"(?:%|percent\b)",low):
+            if re.search(_RES_V,_clause(m.start())):
+                reserve_node=node("reserve_fraction",
+                    float(m.group(1))/100.0,"",
+                    "dimensionless","exact",m.group(0),
+                    {"label":_fmt(float(m.group(1)))+"%",
+                     "stated_value":float(m.group(1)),
+                     "at":m.start()})
+                break
+    split_node=None
+    m=re.search(r"\b(?:split|shared|divided|share|divide)\b"
+                r"[^.]{0,30}?\b(?:among|between)\s+"
+                r"(\d+(?:\.\d+)?)\s+([a-z]+)\b",low)
+    if m and _sing_word(m.group(2)) not in _SQL_STOP:
+        split_node=node("split_groups",float(m.group(1)),
+            _sing_word(m.group(2)),
+            "count["+_sing_word(m.group(2))+"]","exact",
+            m.group(0),{"at":m.start()})
+    # enumerated parts of one noun (chain context only:
+    # reserve or split present disambiguates parts from
+    # rival totals, which keep the conflict treatment)
+    parts=[]
+    if reserve_node is not None or split_node is not None:
+        _occ={}
+        for m in re.finditer(r"(\d+(?:\.\d+)?)\s+([a-z]+)\b",
+                             low):
+            _n=_sql_norm_noun(m.group(2))
+            if _n in _SQL_STOP or _n in _SQL_TIME: continue
+            _tail=low[m.end():m.end()+24]
+            if re.match(r"\s+(?:a|an|per|each|every)\s+"
+                        r"[a-z]+",_tail): continue
+            _pre=low[max(0,m.start()-32):m.start()]
+            if re.search(r"\b(?:at most|at least|up to|must|"
+                         r"need\w*|move|deliver|cover)\s*$",
+                         _pre.strip()+" "): continue
+            if "?" in _clause(m.start()): continue
+            if split_node is not None and _n==split_node[
+                    "noun"] and float(m.group(1))== \
+                    split_node["value"]: continue
+            _occ.setdefault(_n,[]).append(
+                (float(m.group(1)),m))
+        _cand=[n for n,v in _occ.items() if len(v)>=2]
+        if _cand:
+            _pn=asked.get("noun") if asked.get("noun") \
+                in _cand else max(_cand,
+                    key=lambda n:len(_occ[n]))
+            for _v,_m in _occ[_pn]:
+                parts.append(node("part",_v,_pn,
+                    "count["+_pn+"]","exact",_m.group(0),
+                    {"at":_m.start()}))
+            missing=[x for x in missing if _pn not in x]
+    # sequential yield stages (percent + governing verb;
+    # base reference carried per stage, Chen & Rao)
+    stages=[]
+    _LOSS_V=(r"scrap\w*|fail\w*|reject\w*|lost|lose\w*|"
+             r"damag\w*|spoil\w*|discard\w*|removed|die\w*|"
+             r"dropped|broken|wasted")
+    _SURV_V=(r"pass\w*|surviv\w*|remain\w*|accepted|kept|"
+             r"succeed\w*")
+    for m in re.finditer(r"(\d+(?:\.\d+)?)\s*"
+                         r"(?:%|percent\b)",low):
+        if reserve_node is not None and \
+                reserve_node.get("at")==m.start():
+            continue
+        _cl=_clause(m.start())
+        _off=m.start()-(max(low.rfind(".",0,m.start()),
+                            low.rfind(";",0,m.start()))+1)
+        _hits=[]
+        for _kind,_pat in (("loss",_LOSS_V),
+                           ("survival",_SURV_V)):
+            for _vm in re.finditer(r"\b(?:"+_pat+r")\b",_cl):
+                _hits.append((abs(_vm.start()-_off),_kind,
+                              _vm.group(0)))
+        if not _hits: continue
+        _hits.sort()
+        _pct=float(m.group(1))
+        if not 0<_pct<=100: continue
+        _kind=_hits[0][1]
+        _factor=(1-_pct/100.0) if _kind=="loss" \
+            else _pct/100.0
+        _base_ref="original" if re.search(
+            r"\bof the (?:original|total|starting)\b",_cl) \
+            else "sequential"
+        _explicit=bool(re.search(
+            r"\bof the (?:rest|remaining|survivors|original|"
+            r"total|starting)\b|\bof those\b",_cl))
+        stages.append(node("yield_stage",_pct,"",
+            "dimensionless","exact",m.group(0),
+            {"factor":_factor,"stage_kind":_kind,
+             "verb":_hits[0][2],"base_ref":_base_ref,
+             "base_explicit":_explicit,"at":m.start()}))
+    base_node=None
+    if len(stages)>=2:
+        _first=stages[0]["at"]
+        _best=None
+        for m in re.finditer(r"(\d+(?:\.\d+)?)\s+([a-z]+)\b",
+                             low[:_first]):
+            _n=_sql_norm_noun(m.group(2))
+            if _n in _SQL_STOP or _n in _SQL_TIME: continue
+            _pre=low[max(0,m.start()-40):m.start()]
+            _score=0
+            if asked.get("noun") and _n==asked["noun"]:
+                _score+=2
+            if re.search(r"\b(?:makes?|starts? with|begins? "
+                         r"with|produces?|has|holds?|starts?|"
+                         r"begins?)\b[^.]*$",_pre):
+                _score+=1
+            if _score and (_best is None
+                           or _score>=_best[0]):
+                _best=(_score,m,_n)
+        if _best:
+            base_node=node("base_count",
+                float(_best[1].group(1)),_best[2],
+                "count["+_best[2]+"]","exact",
+                _best[1].group(0),{"at":_best[1].start()})
+    # feasible-interval bounds + incumbent (sort discipline:
+    # a numeral claimed by the per-person cap is not a bound)
+    _lows=[]; _highs=[]
+    for _role,_pat,_lst in (
+            ("bound_low",r"\b(?:at least|no less than|"
+             r"not less than|minimum(?: of)?)\s+"
+             r"(\d+(?:\.\d+)?)\s+([a-z]+)\b",_lows),
+            ("bound_high",r"\b(?:at most|no more than|"
+             r"not more than|up to|maximum(?: of)?|"
+             r"cannot exceed)\s+(\d+(?:\.\d+)?)\s+"
+             r"([a-z]+)\b",_highs)):
+        for m in re.finditer(_pat,low):
+            if cap_node is not None and cap_node["at"]<= \
+                    m.start()<cap_node["end"]:
+                continue
+            _u=_sql_norm_noun(m.group(2))
+            if _u in _SQL_STOP or _u in _SQL_TIME: continue
+            if re.match(r"\s+(?:a|an|per|each|every)\s+"
+                        r"[a-z]+",low[m.end():m.end()+24]) \
+                    and _u not in ("rupee","dollar","pound",
+                                   "euro","kg","litre"):
+                continue
+            _lst.append(node(_role,float(m.group(1)),_u,
+                "count["+_u+"]",
+                "at_least" if _role=="bound_low"
+                else "at_most",m.group(0),{"at":m.start()}))
+    incumbent_node=None
+    m=re.search(r"\b(asking|currently|current|now|"
+                r"priced at|asks? for)\b[^.]{0,30}?"
+                r"(\d+(?:\.\d+)?)\s+([a-z]+)\b",low) or \
+      re.search(r"\b(rent|price|value|figure) is\s+"
+                r"(\d+(?:\.\d+)?)\s+([a-z]+)\b",low)
+    if m and _sql_norm_noun(m.group(3)) not in _SQL_STOP:
+        incumbent_node=node("incumbent",float(m.group(2)),
+            _sql_norm_noun(m.group(3)),
+            "count["+_sql_norm_noun(m.group(3))+"]","exact",
+            m.group(0),{"label":m.group(1),"at":m.start()})
     ledger={"quantities":[{k:n[k] for k in
                 ("id","role","value","noun","sort","bound",
                  "span")} for n in nodes],
@@ -12214,6 +12495,405 @@ def stated_quantity_ledger(task):
                 " left each day; it should reach zero near "
                 "day "+_fmt(cover)+".",None,"",ledger,
                 "feasible")
+    # ===== loop99-42 composition chains =====
+    # Numeral-coverage gate: a done headline requires every
+    # stated numeral assigned to a node (or the asked
+    # target); an unassigned numeral is named, never
+    # silently ignored (anti-direct-translation gate).
+    def _unassigned_numerals():
+        _assigned=[]
+        for n in nodes:
+            if n["role"]=="group_product":
+                _assigned += [n.get("groups"),
+                              n.get("per_group")]
+            elif n["role"]=="flow":
+                _assigned.append(n.get("stated_value"))
+            elif n["role"] in ("reserve_fraction",):
+                if n.get("stated_value") is not None:
+                    _assigned.append(n["stated_value"])
+            else:
+                _assigned.append(n["value"])
+                if n.get("stated_value") is not None:
+                    _assigned.append(n["stated_value"])
+        if asked.get("target") is not None:
+            _assigned.append(asked["target"])
+        _assigned=[a for a in _assigned if a is not None]
+        _out=[]
+        for m in re.finditer(r"(\d+(?:\.\d+)?)(?:\s+"
+                             r"([a-z]+))?",low):
+            _v=float(m.group(1)); _w=m.group(2) or ""
+            if _w in _SQL_TIME: continue
+            if _w in ("g","gram","grams","ml"): continue
+            _hit=None
+            for i,a in enumerate(_assigned):
+                if abs(a-_v)<1e-9:
+                    _hit=i; break
+            if _hit is not None:
+                _assigned.pop(_hit)
+            elif 1900<=_v<=2100 and _v==int(_v):
+                continue
+            else:
+                _out.append((_v,_w))
+        return _out
+    def _coverage_block():
+        _un=_unassigned_numerals()
+        if not _un: return None
+        ledger["unassigned"]=[{"value":v,"noun":w}
+                              for v,w in _un]
+        _v,_w=_un[0]
+        return _sql_result("low_confidence",0.35,"",
+            "the stated "+_fmt(_v)+(" "+_w if _w else "")+
+            " is not assigned to any quantity in the "
+            "derivation, so it could bear on the answer "
+            "and a verdict would silently ignore it",
+            "What does the "+_fmt(_v)+
+            (" "+_w if _w else "")+" govern?",
+            ledger,"underdetermined")
+    # --- feasible interval intersection
+    _units={n["noun"] for n in _lows} & \
+           {n["noun"] for n in _highs}
+    if _units and asked["kind"]=="feasibility":
+        _unit=sorted(_units)[0]
+        _lo=max(n["value"] for n in _lows
+                if n["noun"]==_unit)
+        _hi=min(n["value"] for n in _highs
+                if n["noun"]==_unit)
+        _blk=_coverage_block()
+        if _blk: return _blk
+        ledger["derived"]["feasible_interval"]=[_lo,_hi]
+        relations.append({"rule":"interval_intersect",
+            "operands":[n["id"] for n in _lows+_highs
+                        if n["noun"]==_unit],
+            "value":[_lo,_hi]})
+        _u=_plur(_unit)
+        if _lo>_hi:
+            _gap=_lo-_hi
+            ledger["comparison"]={"need":_lo,"supply":_hi,
+                "verdict":"infeasible"}
+            ledger["smallest_changes"]=[
+                "the lower side comes down by "+_fmt(_gap)+
+                " "+_u+" to "+_fmt(_hi),
+                "the upper side goes up by "+_fmt(_gap)+
+                " "+_u+" to "+_fmt(_lo)]
+            return _sql_result("done",0.68,
+                "No value works: the lower bound "
+                +_fmt(_lo)+" "+_u+" sits above the upper "
+                "bound "+_fmt(_hi)+" "+_u+", so the "
+                "feasible interval is empty by "+_fmt(_gap)+
+                " "+_u+". Smallest closing changes, each "
+                "on its own: "+
+                "; ".join(ledger["smallest_changes"])+
+                ". Check: the two bounds as stated; any "
+                "value meeting one breaks the other by at "
+                "least "+_fmt(_gap)+" "+_u+".",
+                None,"",ledger,"infeasible")
+        _inc=incumbent_node if incumbent_node is not None \
+            and incumbent_node["noun"]==_unit else None
+        if _inc is None:
+            ledger["comparison"]={"need":_lo,"supply":_hi,
+                "verdict":"feasible"}
+            return _sql_result("done",0.68,
+                "Any value from "+_fmt(_lo)+" to "
+                +_fmt(_hi)+" "+_u+" works: the lower "
+                "bound is "+_fmt(_lo)+" and the upper "
+                "bound is "+_fmt(_hi)+", so their "
+                "intersection is that whole range. Check: "
+                "a value at either end meets both bounds; "
+                "one step outside either end breaks one.",
+                None,"",ledger,"feasible")
+        _iv=_inc["value"]
+        _label=_inc.get("label","current")
+        if _iv>_hi:
+            _dist=_iv-_hi
+            ledger["derived"]["incumbent_distance"]=_dist
+            ledger["comparison"]={"need":_iv,"supply":_hi,
+                "verdict":"infeasible"}
+            ledger["smallest_changes"]=[
+                "the "+_label+" value comes down by "+
+                _fmt(_dist)+" "+_u+" to "+_fmt(_hi)]
+            return _sql_result("done",0.68,
+                "The feasible range is "+_fmt(_lo)+" to "
+                +_fmt(_hi)+" "+_u+". The "+_label+" value "
+                +_fmt(_iv)+" "+_u+" sits "+_fmt(_dist)+
+                " "+_u+" above the top of that range, so "
+                "the "+_label+" side has to move down by "
+                +_fmt(_dist)+" "+_u+" to "+_fmt(_hi)+
+                " before both bounds hold. Check: at "
+                +_fmt(_hi)+" "+_u+" both bounds are met; "
+                "above it the upper bound breaks.",
+                None,"",ledger,"infeasible")
+        if _iv<_lo:
+            _dist=_lo-_iv
+            ledger["derived"]["incumbent_distance"]=-_dist
+            ledger["comparison"]={"need":_lo,"supply":_iv,
+                "verdict":"infeasible"}
+            ledger["smallest_changes"]=[
+                "the "+_label+" value goes up by "+
+                _fmt(_dist)+" "+_u+" to "+_fmt(_lo)]
+            return _sql_result("done",0.68,
+                "The feasible range is "+_fmt(_lo)+" to "
+                +_fmt(_hi)+" "+_u+". The "+_label+" value "
+                +_fmt(_iv)+" "+_u+" sits "+_fmt(_dist)+
+                " "+_u+" below the bottom of that range, "
+                "so it has to move up by "+_fmt(_dist)+
+                " "+_u+" to "+_fmt(_lo)+" before both "
+                "bounds hold. Check: at "+_fmt(_lo)+" "+_u+
+                " both bounds are met; below it the lower "
+                "bound breaks.",
+                None,"",ledger,"infeasible")
+        ledger["derived"]["incumbent_distance"]=0
+        ledger["comparison"]={"need":_lo,"supply":_hi,
+            "verdict":"feasible"}
+        return _sql_result("done",0.68,
+            "The feasible range is "+_fmt(_lo)+" to "
+            +_fmt(_hi)+" "+_u+", and the "+_label+" value "
+            +_fmt(_iv)+" "+_u+" already sits inside it, "
+            +_fmt(_iv-_lo)+" "+_u+" above the lower bound "
+            "and "+_fmt(_hi-_iv)+" "+_u+" below the upper "
+            "bound, so nobody has to move. Check: both "
+            "bounds hold at "+_fmt(_iv)+" "+_u+".",
+            None,"",ledger,"feasible")
+    # --- people minus unavailable, times per-person cap,
+    # compared with demand (supply ceiling: at_most
+    # propagates; feasibility headlines only with the
+    # fungibility check stated)
+    if cap_node is not None and people_node is not None \
+            and asked["kind"]=="feasibility":
+        _grp=cap_node["group_noun"]
+        _phrase=cap_node.get("phrase",cap_node["noun"])
+        _unav=unavail_node["value"] if unavail_node else 0
+        _avail=people_node["value"]-_unav
+        _dem=None
+        if demand is not None and (demand["noun"]==
+                cap_node["noun"] or demand["noun"] in
+                _phrase.split()):
+            _dem=demand["value"]
+        elif asked.get("target") is not None:
+            _dem=asked["target"]
+        if _avail<0:
+            return _sql_result("low_confidence",0.35,"",
+                "more "+_plur(_grp)+" are stated "
+                "unavailable ("+_fmt(_unav)+") than are "
+                "stated in total ("+
+                _fmt(people_node["value"])+"), so the "
+                "available count cannot be derived",
+                "How many "+_plur(_grp)+" are there in "
+                "all?",ledger,"underdetermined")
+        _ceiling=_avail*cap_node["value"]
+        ledger["derived"]["available_people"]=_avail
+        ledger["derived"]["supply_ceiling"]=_ceiling
+        relations.append({"rule":"supply_ceiling",
+            "operands":[people_node["id"],cap_node["id"]]+
+            ([unavail_node["id"]] if unavail_node else []),
+            "value":_ceiling})
+        _clauses=[_fmt(people_node["value"])+" "+_plur(_grp)+
+            (" minus "+_fmt(_unav)+" unavailable leaves "+
+             _fmt(_avail)+" available" if _unav else
+             " are available"),
+            _fmt(_avail)+" available x "+_fmt(
+                cap_node["value"])+" "+_plur(_phrase)+
+            " each gives a ceiling of "+_fmt(_ceiling)+
+            " "+_plur(_phrase)]
+        if _dem is None:
+            ledger["missing"]=["the number of "+
+                               _plur(_phrase)+" needed"]
+            return _sql_result("low_confidence",0.35,"",
+                "; ".join(_clauses)+", but the number of "+
+                _plur(_phrase)+" needed is not stated, so "
+                "whether the ceiling covers it cannot be "
+                "derived",
+                "How many "+_plur(_phrase)+" must be "
+                "covered?",ledger,"underdetermined")
+        _per_day=bool(re.search(
+            r"\bat most\s+\d+(?:\.\d+)?\s+(?:per|a) day\b|"
+            r"\bno more than\s+\d+(?:\.\d+)?\s+(?:per|a) "
+            r"day\b|\bper-day\b",low))
+        if _ceiling>=_dem and _per_day:
+            return _sql_result("low_confidence",0.35,"",
+                "; ".join(_clauses)+" against a need of "+
+                _fmt(_dem)+", but a per-day limit is also "
+                "stated and the day-by-day distribution of "
+                "the need is not, so the ceiling alone "
+                "cannot prove the roster works",
+                "How is the need spread across the days?",
+                ledger,"underdetermined")
+        _blk=_coverage_block()
+        if _blk: return _blk
+        _feas=_ceiling>=_dem-1e-9
+        ledger["comparison"]={"need":_dem,
+            "supply":_ceiling,
+            "verdict":"feasible" if _feas
+                      else "infeasible"}
+        _changes=[]
+        if not _feas:
+            _short=_dem-_ceiling
+            if cap_node["value"]>0:
+                _changes.append("add "+str(_math.ceil(
+                    _short/cap_node["value"]))+" more "+
+                    "available "+_plur(_grp))
+            if _avail>0:
+                _changes.append("raise the cap to "+
+                    _fmt(_math.ceil(_dem/_avail))+" "+
+                    _plur(_phrase)+" each")
+            _changes.append("cut the need by "+
+                            _fmt(_short)+" "+_plur(_phrase))
+        ledger["smallest_changes"]=_changes
+        _clauses.append("this treats the "+_plur(_phrase)+
+            " as interchangeable; a per-day or per-skill "
+            "limit would need its own count")
+        return _sql_result("done",0.68,
+            verdict_text(_feas,_dem,_ceiling,_plur(_phrase),
+                _clauses,_changes,
+                "count "+_plur(_phrase)+" per "+_grp+
+                "; nobody may pass "+_fmt(cap_node["value"])+
+                " and the total may not pass "+
+                _fmt(_ceiling)),
+            None,"",ledger,ledger["comparison"]["verdict"])
+    # --- part sum, reserve fraction, equal split
+    if len(parts)>=2 and (reserve_node is not None
+                          or split_node is not None):
+        _pn=parts[0]["noun"]
+        if asked["kind"] in ("count_needed","amount") and \
+                (not asked.get("noun")
+                 or asked["noun"]==_pn):
+            _total=sum(p["value"] for p in parts)
+            _frac=reserve_node["value"] if reserve_node \
+                else 0.0
+            _res_amt=_total*_frac
+            _dist=_total-_res_amt
+            ledger["derived"]["part_total"]=_total
+            ledger["derived"]["reserve_amount"]=round(
+                _res_amt,4)
+            ledger["derived"]["after_reserve"]=round(
+                _dist,4)
+            relations.append({"rule":"part_sum",
+                "operands":[p["id"] for p in parts],
+                "value":_total})
+            _chain=" + ".join(_fmt(p["value"])
+                              for p in parts)+\
+                " = "+_fmt(_total)+" "+_plur(_pn)
+            if reserve_node is not None:
+                _chain+="; reserving "+reserve_node[
+                    "label"]+" ("+_fmt(_res_amt)+") leaves "+\
+                    _fmt(_dist)+" "+_plur(_pn)
+                relations.append({"rule":"after_reserve",
+                    "operands":[reserve_node["id"]],
+                    "value":_dist})
+            if split_node is None:
+                ledger["missing"]=["the number of groups "
+                                   "to split among"]
+                return _sql_result("low_confidence",0.35,"",
+                    "the parts give "+_chain+", but the "
+                    "number of groups to split among is "
+                    "not stated, so the per-group share "
+                    "cannot be derived",
+                    "Among how many groups is the rest "
+                    "split?",ledger,"underdetermined")
+            _g=split_node["value"]; _gn=split_node["noun"]
+            if _g<=0:
+                return None
+            _per=_dist/_g
+            ledger["derived"]["per_group"]=round(_per,4)
+            relations.append({"rule":"per_group_split",
+                "operands":[split_node["id"]],"value":_per})
+            if abs(_per-round(_per))>1e-9:
+                _rem=_dist-_math.floor(_per)*_g
+                return _sql_result("low_confidence",0.35,"",
+                    "the parts give "+_chain+"; split among "+
+                    _fmt(_g)+" "+_plur(_gn)+" that is "+
+                    _fmt(_per)+" "+_plur(_pn)+" each, "
+                    "leaving a remainder of "+_fmt(_rem)+
+                    " "+_plur(_pn)+" that an equal split "
+                    "cannot place",
+                    "Which "+_gn+" takes the extra "+
+                    _pn+", or should the reserve change?",
+                    ledger,"underdetermined")
+            _blk=_coverage_block()
+            if _blk: return _blk
+            ledger["comparison"]={"need":_dist,
+                "supply":_dist,"verdict":"feasible"}
+            return _sql_result("done",0.68,
+                _fmt(_per)+" "+_plur(_pn)+" per "+_gn+": "+
+                _chain+"; split equally among "+_fmt(_g)+
+                " "+_plur(_gn)+" gives "+_fmt(_per)+" "+
+                _plur(_pn)+" each. Check: recount per "+
+                _gn+"; the shares plus the reserve must "
+                "sum back to "+_fmt(_total)+" "+_plur(_pn)+
+                ".",None,"",ledger,"feasible")
+    # --- sequential yield stages on a changing base
+    if len(stages)>=2 and asked["kind"] in (
+            "count_needed","amount"):
+        if base_node is None:
+            ledger["missing"]=["the starting count the "
+                               "percentages act on"]
+            return _sql_result("low_confidence",0.35,"",
+                "the stage percentages ("+", ".join(
+                    _fmt(s["value"])+"%" for s in stages)+
+                ") are stated but the starting count they "
+                "act on is not, so the survivors cannot "
+                "be derived from percentages alone",
+                "How many are there at the start?",
+                ledger,"underdetermined")
+        _bn=base_node["noun"]
+        if asked.get("noun") and asked["noun"]!=_bn:
+            pass
+        else:
+            _cur=base_node["value"]; _bases=[]; _clauses=[]
+            _noted=False
+            for _i,_s in enumerate(stages):
+                _bases.append(_cur)
+                if _s["base_ref"]=="original" and \
+                        _s["stage_kind"]=="loss":
+                    _loss=base_node["value"]*(
+                        1-_s["factor"])
+                    _before=_cur; _cur=round(_cur-_loss,6)
+                    _clauses.append("stage "+str(_i+1)+
+                        " takes "+_fmt(_s["value"])+
+                        "% of the original "+
+                        _fmt(base_node["value"])+
+                        ", removing "+_fmt(round(_loss,4))+
+                        " and leaving "+_fmt(_cur))
+                elif _s["base_ref"]=="original":
+                    return _sql_result("low_confidence",
+                        0.35,"",
+                        "a survival stage is stated as a "
+                        "share of the original while other "
+                        "stages act in sequence, so which "
+                        "base governs that stage is "
+                        "ambiguous from what was stated",
+                        "Is that stage a share of the "
+                        "original or of the survivors?",
+                        ledger,"underdetermined")
+                else:
+                    _before=_cur
+                    _cur=round(_cur*_s["factor"],6)
+                    _cl=_fmt(_s["value"])+"% "+_s["verb"]+\
+                        " on a base of "+_fmt(_before)+\
+                        " leaves "+_fmt(_cur)
+                    if _i>0 and not _s["base_explicit"] \
+                            and not _noted:
+                        _cl+=" (read as acting on the "\
+                            "survivors, since no other "\
+                            "base is stated)"
+                        _noted=True
+                    _clauses.append(_cl)
+                relations.append({"rule":"yield_stage",
+                    "operands":[base_node["id"],_s["id"]],
+                    "value":_cur})
+            _blk=_coverage_block()
+            if _blk: return _blk
+            ledger["derived"]["survivors"]=round(_cur,4)
+            ledger["derived"]["stage_bases"]=_bases
+            ledger["comparison"]={"need":base_node["value"],
+                "supply":_cur,"verdict":"feasible"}
+            return _sql_result("done",0.68,
+                _fmt(_cur)+" "+_plur(_bn)+" remain: "+
+                "; ".join(_clauses)+". The percentages "
+                "compound on the changing base rather "
+                "than adding. Check: recount after each "
+                "stage; the bases should read "+
+                ", ".join(_fmt(b) for b in _bases)+".",
+                None,"",ledger,"feasible")
     # ===== capacity product vs demand =====
     if per_event is not None and demand is not None and \
             per_event["noun"]==demand["noun"]:

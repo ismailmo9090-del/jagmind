@@ -366,3 +366,14 @@ folder with a PDF does not count as done.
   suppressing pace operators, abstention category/missing
   piece published additively.
   PDF: `JagMind-Loop99-41-Incumbent-Netflow.pdf`.
+- Loop99 round 42 (`loop99-42-determined-quantity-composition.md`):
+  determined-quantity composition chains — people minus
+  unavailable x per-person cap vs demand (fungibility check,
+  per-day block), part sum -> reserve fraction -> equal split
+  (remainder named), feasible-interval intersection with
+  incumbent distance, sequential yield stages with per-stage
+  base references; numeral-coverage gate on done headlines;
+  cover/interval asked forms. Vergnaud multiplicative field,
+  Chen & Rao changing-base percentages, Johnson-Laird/Hyvonen
+  interval intersection.
+  PDF: `JagMind-Loop99-42-Determined-Quantity-Composition.pdf`.
