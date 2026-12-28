@@ -2650,10 +2650,17 @@ class Store:
             from meaning import (build_ppmi, REQUEST_SOURCES,
                                  request_weight)
             with self.lock:
+                # a duplicate-merged episode carries its
+                # repetitions in recalls: PPMI must see
+                # repeated lived evidence as stronger than a
+                # single juxtaposition, or dedup silently
+                # flattens evidence-weighted association
                 eps = [((e.get("words") or []),
-                        request_weight(e.get("words") or [])
-                        if e.get("source") in REQUEST_SOURCES
-                        else 1.0)
+                        (request_weight(e.get("words") or [])
+                         if e.get("source") in REQUEST_SOURCES
+                         else 1.0)
+                        * min(3.0, 1.0 + 0.7 * math.log1p(
+                            e.get("recalls") or 0)))
                        for e in self.recent_episodes(limit)]
                 edges = [(r["a"], r["b"], min(r["weight"] or 0, 3.0))
                          for r in self.db.execute(
@@ -2708,12 +2715,17 @@ class Store:
             for ctx in vec:
                 inverted.setdefault(ctx, []).append(r["word"])
         from meaning import REQUEST_SOURCES, request_weight
+        # repetition weight matches rebuild_embeddings: a
+        # duplicate-merged episode's recalls are its repeated
+        # lived evidence for pair/thin factors below
         ep_words = [(set(json.loads(r["words"] or "[]")),
-                     request_weight(json.loads(r["words"] or "[]"))
-                     if r["source"] in REQUEST_SOURCES else 1.0)
+                     (request_weight(json.loads(r["words"] or "[]"))
+                      if r["source"] in REQUEST_SOURCES else 1.0)
+                     * min(3.0, 1.0 + 0.7 * math.log1p(
+                         r["recalls"] or 0)))
                     for r in self.db.execute(
-                        "SELECT words, source FROM episodes "
-                        "ORDER BY id DESC LIMIT 600")]
+                        "SELECT words, source, recalls FROM "
+                        "episodes ORDER BY id DESC LIMIT 600")]
         from collections import Counter
         ep_count = Counter()
         for ws, ew in ep_words:
