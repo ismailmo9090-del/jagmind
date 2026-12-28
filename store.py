@@ -197,7 +197,16 @@ class Store:
                             ("faded", "INTEGER DEFAULT 0"),
                             ("recalls", "INTEGER DEFAULT 0"),
                             ("future_relevance", "REAL"),
-                            ("last_access", "REAL")):
+                            ("last_access", "REAL"),
+                            # selective-encoding outcome and the
+                            # 8 signals behind it (observability),
+                            # plus sources merged into this
+                            # episode by dedup (provenance kept,
+                            # original row never overwritten)
+                            ("encoding", "TEXT"),
+                            ("keep_score", "REAL"),
+                            ("signals", "TEXT"),
+                            ("also_sources", "TEXT")):
             if _col not in _ecols:
                 self.db.execute(
                     f"ALTER TABLE episodes ADD COLUMN "
@@ -1077,7 +1086,8 @@ class Store:
     # ---- episodic memory: what was seen, where, from which source ----
     @_locked
     def save_episode(self, source, text, words, person=None,
-                     emotion=None):
+                     emotion=None, encoding=None,
+                     keep_score=None, signals=None):
         from predict import STOP
         words = [w for w in (words or []) if w not in STOP]
         tag = str(emotion).strip().lower() if emotion else None
@@ -1096,9 +1106,13 @@ class Store:
         _stability = 2.0 + 10.0 * _escale + (3.0 if tag else 0.0)
         cur = self.db.execute(
             "INSERT INTO episodes(ts,source,person,text,words,"
-            "emotion,stability) VALUES(?,?,?,?,?,?,?)",
+            "emotion,stability,encoding,keep_score,signals) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?)",
             (time.time(), source, person, text[:600],
-             json.dumps(words), tag or None, _stability))
+             json.dumps(words), tag or None, _stability,
+             encoding, keep_score,
+             json.dumps(signals) if signals is not None
+             else None))
         for w in set(words):
             self.db.execute(
                 "UPDATE nodes SET support=support+1, "
@@ -1108,6 +1122,155 @@ class Store:
         if cache:
             cache.clear()
         return cur.lastrowid
+
+    def find_duplicate_episode(self, words, text=None,
+                               threshold=0.85, source=None):
+        """Near-duplicate episode for selective-encoding dedup.
+
+        Same normalised text, or word-set Jaccard >= threshold
+        against an episode sharing at least one word (LIKE
+        prefilter, capped). Returns {id, source, similarity,
+        words} or None. Request episodes only duplicate other
+        requests and lived only lived: an ask echoing a lived
+        memory is corroboration-shaped, not a duplicate row to
+        merge away, and a lived sighting of what was only asked
+        is new evidence."""
+        want = {str(w).lower() for w in (words or []) if w}
+        if len(want) < 3:
+            return None
+        from meaning import REQUEST_SOURCES
+        safe = [w for w in sorted(want)
+                if all(c.isalnum() or c == "-" for c in w)][:12]
+        if not safe:
+            return None
+        where = " OR ".join("words LIKE ?" for _ in safe)
+        rows = self.db.execute(
+            f"SELECT id, source, text, words FROM episodes "
+            f"WHERE ({where}) AND COALESCE(faded,0)=0 "
+            f"ORDER BY id DESC LIMIT 1000",
+            [f'%"{w}"%' for w in safe]).fetchall()
+        norm = " ".join(str(text or "").lower().split())
+        best = None
+        for r in rows:
+            if source is not None and \
+                    (r["source"] in REQUEST_SOURCES) != \
+                    (source in REQUEST_SOURCES):
+                continue
+            theirs = {str(w).lower() for w in
+                      json.loads(r["words"] or "[]")}
+            if not theirs:
+                continue
+            sim = len(want & theirs) / len(want | theirs)
+            same_text = bool(norm) and norm == " ".join(
+                str(r["text"] or "").lower().split())
+            if same_text:
+                sim = max(sim, 1.0)
+            if sim >= threshold and (best is None
+                                     or sim > best[0]):
+                best = (sim, r)
+                if sim >= 1.0:
+                    break
+        if best is None:
+            return None
+        sim, r = best
+        return {"id": r["id"], "source": r["source"],
+                "similarity": round(sim, 4),
+                "words": json.loads(r["words"] or "[]")}
+
+    @_locked
+    def reinforce_episode(self, episode_id, source=None):
+        """Dedup merge: a near-duplicate observation reinforces
+        the stored episode instead of adding a duplicate row.
+        Stability grows modestly, access refreshes, and the
+        merging source is appended to also_sources so
+        provenance of every sighting survives. Support counts
+        are NOT inflated: repetition is not new evidence."""
+        r = self.db.execute(
+            "SELECT stability, also_sources, source FROM "
+            "episodes WHERE id=?", (episode_id,)).fetchone()
+        if r is None:
+            return None
+        stab = r["stability"] or 12.0
+        also = []
+        try:
+            also = json.loads(r["also_sources"] or "[]")
+        except Exception:
+            also = []
+        if source and source != r["source"] \
+                and source not in also:
+            also.append(source)
+        self.db.execute(
+            "UPDATE episodes SET stability=?, last_access=?, "
+            "recalls=COALESCE(recalls,0)+1, also_sources=? "
+            "WHERE id=?",
+            (min(365.0, stab * 1.15 + 0.5), time.time(),
+             json.dumps(also), episode_id))
+        self.db.commit()
+        cache = getattr(self, "_recall_cache", None)
+        if cache:
+            cache.clear()
+        return {"episode_id": episode_id,
+                "stability_after": round(
+                    min(365.0, stab * 1.15 + 0.5), 3),
+                "also_sources": also}
+
+    def contradictions_for(self, rels):
+        """Stored relations that a newly extracted relation
+        contradicts: same endpoints, opposed relation type
+        (cause vs opposite, similar vs opposite), or the
+        reverse causal arrow. Contradiction is evidence to
+        keep both sides linked, never to overwrite either."""
+        opposed = {("cause", "opposite"), ("opposite", "cause"),
+                   ("similar", "opposite"),
+                   ("opposite", "similar"),
+                   ("used-for", "opposite"),
+                   ("opposite", "used-for")}
+        out = []
+        for a, rel, b, _ev in (rels or []):
+            rows = self.db.execute(
+                "SELECT a, rel, b, weight, evidence FROM "
+                "relations WHERE (a=? AND b=?) OR "
+                "(a=? AND b=?)", (a, b, b, a)).fetchall()
+            for r in rows:
+                if r["a"] == a and r["b"] == b and \
+                        (rel, r["rel"]) in opposed:
+                    out.append({"new": [a, rel, b],
+                                "stored": [r["a"], r["rel"],
+                                           r["b"]],
+                                "weight": r["weight"],
+                                "evidence": r["evidence"]})
+                elif r["a"] == b and r["b"] == a and \
+                        rel == "cause" and r["rel"] == "cause":
+                    out.append({"new": [a, rel, b],
+                                "stored": [r["a"], r["rel"],
+                                           r["b"]],
+                                "weight": r["weight"],
+                                "evidence": r["evidence"],
+                                "reverse_arrow": True})
+        return out
+
+    @_locked
+    def link_co_observed(self, a, b, w=0.1, evidence=""):
+        """Co-occurrence link, explicitly typed and low
+        confidence: the graph edge exists for association, but
+        the relations row labels it co_observed (not a semantic
+        relation) so no reader can mistake adjacency for
+        meaning. Weight in relations stays low and grows
+        slowly with repetition."""
+        a, b = a.strip().lower(), b.strip().lower()
+        from predict import STOP
+        if a == b or not a or not b or a in STOP or b in STOP:
+            return
+        self.link(a, b, w)
+        ev = "co_observed:" + str(evidence or "")[:180]
+        for x, y in ((a, b), (b, a)):
+            self.db.execute(
+                "INSERT INTO relations(a,rel,b,weight,evidence) "
+                "VALUES(?,'co_observed',?,0.2,?) "
+                "ON CONFLICT(a,rel,b) DO UPDATE SET "
+                "weight=MIN(0.6, weight+0.05), "
+                "evidence=excluded.evidence", (x, y, ev))
+        self.db.commit()
 
     def seen_episode(self, source, text):
         """True if this exact (normalised) episode was already lived,
@@ -2394,7 +2557,10 @@ class Store:
             # and its outcome, not extracted from a sentence;
             # their tag evidence re-extracts to nothing and the
             # audit must never delete them
-            "evidence NOT LIKE 'intervention:%'").fetchall()
+            "evidence NOT LIKE 'intervention:%' AND "
+            # co_observed rows label adjacency, they are not
+            # extracted arrows and re-extract to nothing
+            "evidence NOT LIKE 'co_observed:%'").fetchall()
         # Arrows extracted from request episodes before source
         # tagging claim lived evidence they never had; retag
         # them (question-evidence rows are deleted below by
@@ -2441,10 +2607,16 @@ class Store:
         return {"removed": removed, "added": added,
                 "retagged": retagged}
 
-    def relations_for(self, words, limit=10, core=()):
+    def relations_for(self, words, limit=10, core=(),
+                      include_co_observed=False):
         if not words:
             return []
         q = ",".join("?" * len(words))
+        # co_observed adjacency rows label company-keeping,
+        # not meaning: excluded from the arrow slate unless a
+        # caller explicitly asks to inspect them
+        _co = "" if include_co_observed else \
+            "AND rel<>'co_observed' "
         # Pool must be wide: book weights tie near 0.89/0.71, so a
         # narrow weight-ordered pool is an arbitrary slice of the
         # vague majority and specific arrows (hunger
@@ -2453,7 +2625,8 @@ class Store:
             f"SELECT a,rel,b,weight,evidence,previous_weight,"
             f"previous_evidence,weakened_tick,history "
             f"FROM relations "
-            f"WHERE a IN ({q}) OR b IN ({q}) ORDER BY weight DESC "
+            f"WHERE (a IN ({q}) OR b IN ({q})) {_co}"
+            f"ORDER BY weight DESC "
             f"LIMIT ?", list(words) + list(words)
             + [max(limit * 60, 600)]).fetchall()
         # A relation joining two lit concepts is evidence; a
@@ -2467,8 +2640,12 @@ class Store:
         core = set(core) or ws
         def tier(r):
             # lived/sensed first, asker-stated next (specific
-            # but un-lived), book last
+            # but un-lived), book next, co_observed adjacency
+            # last: it is company-keeping, not meaning
             ev = r["evidence"] or ""
+            if r["rel"] == "co_observed" or \
+                    ev.startswith("co_observed:"):
+                return 3
             if ev.startswith("request:"):
                 return 1
             return 2 if ev.startswith(
@@ -2529,11 +2706,16 @@ class Store:
                 r["source"] = "request"; r["corroborated"] = False
             elif ev.startswith("intervention:"):
                 r["source"] = "intervention"; r["corroborated"] = True
+            elif r.get("rel") == "co_observed" or \
+                    ev.startswith("co_observed:"):
+                r["source"] = "co_observed"
+                r["corroborated"] = False
             else:
                 r["source"] = "lived"; r["corroborated"] = True
         return out
 
-    def typed_relations(self, words, limit=None):
+    def typed_relations(self, words, limit=None,
+                        include_co_observed=False):
         """Every typed relation row touching any of `words`, raw.
 
         relations_for ranks and caps for task slates and pays an
@@ -2547,10 +2729,12 @@ class Store:
             return []
         def build():
             q = ",".join("?" * len(words))
+            _co = "" if include_co_observed else \
+                "AND rel<>'co_observed'"
             sql = (f"SELECT a,rel,b,weight,evidence,"
                    f"previous_weight,previous_evidence,"
                    f"weakened_tick,history FROM relations "
-                   f"WHERE a IN ({q}) OR b IN ({q})")
+                   f"WHERE (a IN ({q}) OR b IN ({q})) {_co}")
             args = words + words
             if limit:
                 # bounded frontier for property binding:
@@ -2560,7 +2744,8 @@ class Store:
             rows = self.db.execute(sql, args).fetchall()
             return [self._row_with_versions(r) for r in rows]
         return self._copy_rows(self._cached_read(
-            ("typed_relations", tuple(words), limit),
+            ("typed_relations", tuple(words), limit,
+             bool(include_co_observed)),
             build, ttl=120))
 
     def relation_degrees(self, words):
@@ -2574,11 +2759,13 @@ class Store:
         out = {w: 0 for w in words}
         for r in self.db.execute(
                 f"SELECT a AS w, COUNT(*) c FROM relations "
-                f"WHERE a IN ({q}) GROUP BY a", words):
+                f"WHERE a IN ({q}) AND rel<>'co_observed' "
+                f"GROUP BY a", words):
             out[r["w"]] += r["c"]
         for r in self.db.execute(
                 f"SELECT b AS w, COUNT(*) c FROM relations "
-                f"WHERE b IN ({q}) GROUP BY b", words):
+                f"WHERE b IN ({q}) AND rel<>'co_observed' "
+                f"GROUP BY b", words):
             out[r["w"]] += r["c"]
         return out
 

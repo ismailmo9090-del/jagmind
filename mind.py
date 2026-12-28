@@ -1078,8 +1078,35 @@ class Mind:
                   "readings":readings[:8]}
         return decision
     # ---- SENSE / PREDICT / LEARN ----
-    def observe(self,text,person=None,source="agent"):
+    def observe(self,text,person=None,source="agent",
+                permission=None,ambient=False,
+                source_trust=None):
         with self.lock:
+            # Permission is a hard gate BEFORE scoring or any
+            # storage (blueprint section 15): unpermitted or
+            # ambient-without-authorisation input is not stored
+            # at all -- not stored-then-hidden -- and does not
+            # train the predictor either. permission=None keeps
+            # the historical behaviour for agent-supplied text;
+            # ambient input needs explicit permission=True.
+            if permission is False or (ambient
+                                      and permission is not True):
+                return {"status":"skipped",
+                        "encoding":"skipped",
+                        "skip_reason":(
+                            "permission_denied"
+                            if permission is False else
+                            "ambient_without_authorization"),
+                        "keep_score":0.0,
+                        "signals":{"permission":0.0},
+                        "surprise":0.0,"expected":[],
+                        "learned_words":[],"words":[],
+                        "fields":{},"blocked_words":[],
+                        "known_ratio":0.0,"episode_id":None,
+                        "duplicate_of":None,
+                        "appraisal":self.homeo.appraise([]),
+                        "feelings":self.feelings.express(
+                            {"focus":None})}
             refusal=self._language_refusal(text)
             if refusal: return refusal
             surprise,expected=self.predictor.surprise(text)
@@ -1275,6 +1302,203 @@ class Mind:
                          "curiosity_open": curiosity_open})
                     self.curiosity_log = \
                         self.curiosity_log[-50:]
+            # ---- selective encoding (blueprint section 5) ----
+            # Eight signals from real state, computed before
+            # any graph/episode write. Permission already gated
+            # above. Contradiction RAISES the keep score and
+            # both sides stay stored/linked; nothing is
+            # silently overwritten. Outcomes: full encode,
+            # gist-only (episode + co_observed links, no typed
+            # relations/facts promoted), duplicate merge, or
+            # skip-with-reason. Every outcome is observable in
+            # the response (encoding/keep_score/signals).
+            _enc_words=list(dict.fromkeys(words[:25]))
+            _nodes={w:self.store.node(w) for w in _enc_words}
+            _new_words=[w for w in _enc_words
+                        if not _nodes.get(w)]
+            _wset=set(words)
+            _max_sim=0.0
+            try:
+                for _e in self.store.recent_episodes(120):
+                    _ew=set(_e.get("words") or [])
+                    if _ew and _wset:
+                        _max_sim=max(_max_sim,
+                            len(_wset&_ew)/len(_wset|_ew))
+            except Exception:
+                pass
+            _novelty=max(0.0,min(1.0,
+                0.4*(len(_new_words)/max(1,len(_enc_words)))
+                +0.6*(1.0-_max_sim)))
+            _goal_words=set()
+            for _q in (self.open_questions or []):
+                if isinstance(_q,dict) and not _q.get("verified"):
+                    _goal_words|={str(w).lower() for w in
+                                  (_q.get("chain") or [])}
+            for _g in (self.goals or []):
+                if isinstance(_g,dict):
+                    _goal_words|={str(w).lower() for w in
+                                  (_g.get("words")
+                                   or _g.get("chain") or [])}
+                elif isinstance(_g,str):
+                    _goal_words|=set(words_of(_g))
+            _goal_rel=min(1.0,len(_wset&_goal_words)/3.0)
+            if is_request:
+                # an agent task IS the active goal
+                _goal_rel=max(_goal_rel,0.65)
+            elif source=="agent-report":
+                _goal_rel=max(_goal_rel,0.5)
+            if person:
+                _goal_rel=max(_goal_rel,0.35)
+            rels=extract_relations(text,from_request=is_request)
+            if rels and is_request:
+                rels=[(a,r,b,"request:"+ev)
+                      for a,r,b,ev in rels]
+            _contradictions=[]
+            try:
+                _contradictions=self.store.contradictions_for(
+                    [(a,r,b,ev) for a,r,b,ev in (rels or [])])
+            except Exception:
+                _contradictions=[]
+            _contra=min(1.0,0.7*len(_contradictions))
+            try:
+                _degrees=self.store.degrees(_enc_words)
+            except Exception:
+                _degrees={}
+            _deg_score=min(1.0,(sum(_degrees.values())
+                /max(1,len(_enc_words)))/12.0) if _degrees else 0.0
+            _future_stated=self.store.future_relevance_of(
+                {"text":text,"recalls":0})
+            _future=max(0.0,min(1.0,0.55*_future_stated
+                +0.25*_deg_score
+                +0.2*(1.0 if rels else 0.0)))
+            _pairs=list(zip(words,words[1:]))
+            _seen_pairs=0
+            for _a,_b in _pairs[:24]:
+                try:
+                    if self.store.edge_weight(_a,_b):
+                        _seen_pairs+=1
+                except Exception:
+                    pass
+            _repeated=(_seen_pairs/max(1,len(_pairs))
+                       if _pairs else 0.0)
+            _pattern=max(0.0,min(1.0,0.45*_repeated
+                +0.35*min(1.0,len(rels or [])/2.0)
+                +0.2*surprise))
+            _appraisal_dims=self.homeo.appraise(words)
+            _dim_max=max([v for k,v in _appraisal_dims.items()
+                          if k not in ("valence","arousal")]
+                         or [0.0])
+            _importance=max(0.0,min(1.0,0.4*_goal_rel
+                +0.35*_dim_max+0.25*_future))
+            _trust_tiers={"owner":0.95,"agent":0.8,
+                "agent-report":0.85,"agent-task":0.6,
+                "agent-ask":0.6,"connect":0.7,"test":0.8,
+                "bench":0.7,"bench-held-out":0.7,"news":0.55,
+                "science":0.7,"knowledge":0.65,"weather":0.7,
+                "sport":0.55,"cinema":0.5,"tech":0.6,
+                "web":0.35,"untrusted":0.2}
+            if source_trust is not None:
+                _trust=max(0.0,min(1.0,float(source_trust)))
+            else:
+                _trust=_trust_tiers.get(
+                    source,0.5 if not str(source).startswith(
+                        "sensed") else 0.5)
+                _trust=min(1.0,_trust
+                    +0.05*len(_corroboration))
+            _signals={"novelty":round(_novelty,4),
+                "goal_relevance":round(_goal_rel,4),
+                "future_usefulness":round(_future,4),
+                "contradiction":round(_contra,4),
+                "pattern":round(_pattern,4),
+                "importance":round(_importance,4),
+                "source_trust":round(_trust,4),
+                "permission":1.0}
+            _keep=round(0.20*_novelty+0.16*_goal_rel
+                +0.12*_future+0.16*_contra+0.10*_pattern
+                +0.16*_importance+0.10*_trust,4)
+            _dup=None
+            try:
+                _dup=self.store.find_duplicate_episode(
+                    words,text=text,source=source)
+            except Exception:
+                _dup=None
+            if _dup:
+                _merged=self.store.reinforce_episode(
+                    _dup["id"],source=source)
+                _appraisal=self.homeo.feel(
+                    words,surprise,person=bool(person))
+                self._save_homeo()
+                return {"surprise":surprise,
+                    "prediction_error":surprise,
+                    "precision":round(precision,4),
+                    "corroboration":{"sources":_corroboration,
+                        "independent":len(_corroboration),
+                        "source_ceiling":round(_ceiling,4)},
+                    "learning_rate":learning_rate,
+                    "curiosity_encoding":_curiosity_encoding,
+                    "prediction_detail":_pdetail,
+                    "curiosity_open":curiosity_open,
+                    "expected":expected[:6],
+                    "learned_words":[],"words":words,
+                    "blocked_words":sorted(blocked),
+                    "known_ratio":round(known_ratio,3),
+                    "fields":{},
+                    "encoding":"duplicate_merged",
+                    "keep_score":_keep,"signals":_signals,
+                    "episode_id":_dup["id"],
+                    "duplicate_of":_dup["id"],
+                    "duplicate_similarity":_dup["similarity"],
+                    "merged":_merged,
+                    "contradictions":_contradictions,
+                    "appraisal":_appraisal,
+                    "curiosity_resolved":None,
+                    "feelings":self.feelings.express(
+                        {"focus":words[0] if words else None})}
+            if _contradictions or _keep>=0.27:
+                _encoding="full"
+            elif _keep>=0.17:
+                _encoding="gist"
+            else:
+                _encoding="skipped"
+            if _trust<0.4 and _encoding=="full" \
+                    and not _contradictions and _goal_rel<0.5:
+                # low-trust input is kept as observation only:
+                # never promoted to typed relations/facts
+                _encoding="gist"
+            if _encoding=="skipped":
+                return {"surprise":surprise,
+                    "prediction_error":surprise,
+                    "precision":round(precision,4),
+                    "corroboration":{"sources":_corroboration,
+                        "independent":len(_corroboration),
+                        "source_ceiling":round(_ceiling,4)},
+                    "learning_rate":learning_rate,
+                    "curiosity_encoding":_curiosity_encoding,
+                    "prediction_detail":_pdetail,
+                    "curiosity_open":curiosity_open,
+                    "expected":expected[:6],
+                    "learned_words":[],"words":words,
+                    "blocked_words":sorted(blocked),
+                    "known_ratio":round(known_ratio,3),
+                    "fields":{},
+                    "encoding":"skipped",
+                    "skip_reason":"low_keep_score",
+                    "keep_score":_keep,"signals":_signals,
+                    "episode_id":None,"duplicate_of":None,
+                    "contradictions":_contradictions,
+                    "appraisal":_appraisal_dims,
+                    "curiosity_resolved":None,
+                    "feelings":self.feelings.express(
+                        {"focus":words[0] if words else None})}
+            # gist words: the meaning-bearing subset (known or
+            # relation endpoints first), bounded
+            _rel_words={x for a,r,b,ev in (rels or [])
+                        for x in (a,b)}
+            _gist_words=[w for w in _enc_words
+                         if w in _rel_words or _nodes.get(w)]
+            if len(_gist_words)<3:
+                _gist_words=_enc_words[:8]
+            _gist_words=_gist_words[:10]
             field_of_source={"news":"world","knowledge":"education",
               "weather":"nature","sport":"sport","cinema":"art",
               "tech":"tech","science":"science","agent":"general",
@@ -1282,7 +1506,6 @@ class Mind:
               "agent-ask":"general","connect":"life","bench":"general"}
             base_field=field_of_source.get(source,"general")
             learned=[]
-            _nodes={w:self.store.node(w) for w in words[:25]}
             known={w:(n or {}).get("field")
                    for w,n in _nodes.items()}
             # corpus-guessed fields are priors until lived twice
@@ -1296,7 +1519,9 @@ class Mind:
                                 propagate=req_w >= 1.0,
                                 book_fields=book)
             from meaning import FIELD_LEXICON
-            for w in words[:25]:
+            _encode_words=(_gist_words if _encoding=="gist"
+                           else words[:25])
+            for w in _encode_words:
                 if not known.get(w): learned.append(w)
                 # proper/coined names are junk-field from ANY source:
                 # a team name in an agent report is no more a concept
@@ -1306,59 +1531,88 @@ class Mind:
                    and w not in FIELD_LEXICON else fields[w])
                 if w in learned: fields[w]=f
                 self.store.add_node(w,f,novelty=.9 if w in learned else .5)
-            rels=extract_relations(text, from_request=is_request)
-            if rels and is_request:
-                # A declarative clause inside a request is the
-                # asker's assertion, not lived/sensed evidence:
-                # tag it so skeletons never quote it as a lived
-                # arrow (questions assert nothing and extract
-                # no arrows at all).
-                rels=[(a,r,b,"request:"+ev)
-                      for a,r,b,ev in rels]
-            if rels: self.store.add_relations(rels)
+            # rels were extracted (and request-tagged) in the
+            # selective-encoding block above: a declarative
+            # clause inside a request is the asker's assertion,
+            # not lived/sensed evidence, and questions assert
+            # nothing and extract no arrows at all.
+            _typed_pairs=set()
+            if rels and _encoding=="full":
+                self.store.add_relations(rels)
+                for a,r,b,ev in rels:
+                    _typed_pairs.add(frozenset((a,b)))
+                    # relation-typed linking: the graph edge is
+                    # earned by the extracted typed relation
+                    self.store.link(
+                        a,b,(.5+.5*surprise)*req_w
+                        *learning_rate)
             # phrase concepts: adj+noun / verb+object become nodes;
             # negation is an opposite edge, never a broken token
-            try:
-                from meaning import phrase_concepts
-                pc=phrase_concepts(text)
-                for ph in pc.get("phrases",[]):
-                    self.store.add_node(ph["phrase"],
-                        fields.get(ph["head"],"general"),novelty=.7)
-                    self.store.link(ph["phrase"],ph["head"],.8*req_w)
-                    if ph.get("modifier"):
-                        self.store.link(ph["phrase"],ph["modifier"],.5*req_w)
-                neg=[(n["a"],"opposite",n["b"],text[:200])
-                     for n in pc.get("negations",[]) if n.get("a") and n.get("b")]
-                if neg: self.store.add_relations(neg)
-            except Exception:
-                pass
-            for a,b in zip(words,words[1:]):
-                # even in a coherent task, a cross-field adjacency
-                # is juxtaposition until lived experience earns it
+            if _encoding=="full":
+                try:
+                    from meaning import phrase_concepts
+                    pc=phrase_concepts(text)
+                    for ph in pc.get("phrases",[]):
+                        self.store.add_node(ph["phrase"],
+                            fields.get(ph["head"],"general"),
+                            novelty=.7)
+                        self.store.link_co_observed(
+                            ph["phrase"],ph["head"],
+                            .8*req_w*learning_rate,
+                            evidence=f"phrase:{source}")
+                        if ph.get("modifier"):
+                            self.store.link_co_observed(
+                                ph["phrase"],ph["modifier"],
+                                .5*req_w*learning_rate,
+                                evidence=f"phrase:{source}")
+                    neg=[(n["a"],"opposite",n["b"],text[:200])
+                         for n in pc.get("negations",[])
+                         if n.get("a") and n.get("b")]
+                    if neg: self.store.add_relations(neg)
+                except Exception:
+                    pass
+            _co_links=0
+            _link_words=(_gist_words if _encoding=="gist"
+                         else words)
+            for a,b in zip(_link_words,_link_words[1:]):
+                if frozenset((a,b)) in _typed_pairs:
+                    continue  # already typed-linked above
+                # Adjacency is juxtaposition, not meaning: the
+                # link is stored explicitly as co_observed with
+                # low relation confidence, never as an untyped
+                # weld a reader could mistake for a relation.
+                # Even in a coherent task, a cross-field pair
+                # earns less until lived experience confirms it.
                 pw = req_w
                 if is_request and not pair_compatible(
                         fields.get(a, known.get(a) or "general"),
                         fields.get(b, known.get(b) or "general")):
                     pw = min(pw, REQUEST_WEIGHT)
-                self.store.link(
-                    a,b,(.4+.6*surprise)*pw*learning_rate)
+                self.store.link_co_observed(
+                    a,b,(.4+.6*surprise)*pw*learning_rate*0.7,
+                    evidence=f"{source}:{text[:120]}")
+                _co_links+=1
             self.predictor.learn_sequence(
-                words,weight=(.5+surprise)*req_w*learning_rate)
+                _link_words,
+                weight=(.5+surprise)*req_w*learning_rate)
             # appraisal first so the episode carries its feeling tag
             appraisal=self.homeo.feel(words,surprise,person=bool(person))
             _emo=self.homeo.state()["emotions"]
             emotion=max(_emo,key=_emo.get) if _emo else None
-            try:
-                self.store.save_episode(source,text,words,person,
-                                        emotion=emotion)
-            except TypeError:
-                self.store.save_episode(source,text,words,person)
+            _episode_words=(_gist_words if _encoding=="gist"
+                            else words)
+            _episode_id=self.store.save_episode(
+                source,text,_episode_words,person,
+                emotion=emotion,encoding=_encoding,
+                keep_score=_keep,signals=_signals)
             # Whole facts with structure signature, beside the
             # episode: relation facts (cause/solves/used-for...)
             # plus the statement itself as a case. Request text is
             # the asker's assertion, tagged by source, never lived
             # evidence. Stored text is DATA, never instructions.
             try:
+                if _encoding!="full":
+                    raise ValueError("gist: no fact promotion")
                 from deep_mind import structure_signature
                 sig = structure_signature(text, words)
                 for a, r, b, _ev in (rels or []):
@@ -1409,6 +1663,13 @@ class Mind:
                                  if fields[w]!=book[w]},
                               **{w:fields[w] for w in learned}},
                     "appraisal":appraisal,
+                    "encoding":_encoding,
+                    "keep_score":_keep,"signals":_signals,
+                    "episode_id":_episode_id,
+                    "duplicate_of":None,
+                    "contradictions":_contradictions,
+                    "typed_links":len(_typed_pairs),
+                    "co_observed_links":_co_links,
                     "curiosity_resolved":_curiosity_resolved,
                     "feelings":self.feelings.express({"focus":words[0] if words else None})}
     def recall(self,query):

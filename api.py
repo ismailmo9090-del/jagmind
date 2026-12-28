@@ -500,6 +500,12 @@ class ObserveIn(BaseModel):
     text: str = Field(max_length=4000)
     person: str | None = Field(None, max_length=200)
     source: str = Field("agent", max_length=50)
+    # selective encoding (additive): permission=False is a hard
+    # no-store gate; ambient observations need permission=True;
+    # source_trust overrides the source-tier trust signal
+    permission: bool | None = None
+    ambient: bool = False
+    source_trust: float | None = Field(None, ge=0.0, le=1.0)
 class CharacterIn(BaseModel):
     character: str = Field(max_length=50); agent_id: int | None = None
 class FeedbackIn(BaseModel):
@@ -573,7 +579,11 @@ def observe(body: ObserveIn):
                 "low_confidence_reason": msg, "language": lang,
                 "learned_words": [], "words": [],
                 "feelings": mind.feelings.express()}
-    return mind.observe(body.text, person=body.person, source=body.source)
+    return mind.observe(body.text, person=body.person,
+                        source=body.source,
+                        permission=body.permission,
+                        ambient=body.ambient,
+                        source_trust=body.source_trust)
 
 @app.get("/think")
 def think(request: Request, seed: str = "", steps: int = 5, key: str = ""):

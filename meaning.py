@@ -1199,6 +1199,6 @@ REL_SPECIFICITY = {
     "created-by": 2, "receives": 2, "part": 3, "has": 3,
     "has-part": 3, "subevent": 3, "similar": 3,
     "location": 4, "near": 4, "property": 4,
-    "isa": 5, "kind": 5}
+    "isa": 5, "kind": 5, "co_observed": 7}
 VAGUE_RELS = {"related", "context", "derived", "manner",
-              "isa", "kind"}
+              "isa", "kind", "co_observed"}
