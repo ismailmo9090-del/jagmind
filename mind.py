@@ -1425,6 +1425,30 @@ class Mind:
             if _dup:
                 _merged=self.store.reinforce_episode(
                     _dup["id"],source=source)
+                # Repetition is a learning signal even when
+                # the episode merges: strengthen the typed
+                # relations and co_observed company links at
+                # a reduced rate instead of storing a second
+                # row. Without this, repeated lived input
+                # stopped teaching the graph at all and bench
+                # associates collapsed to generic seed fill.
+                try:
+                    _typed={frozenset((a,b))
+                            for a,_r,b,_e in rels}
+                    if rels:
+                        self.store.add_relations(rels)
+                    for a,b in zip(words,words[1:]):
+                        if frozenset((a,b)) in _typed:
+                            continue
+                        self.store.link_co_observed(
+                            a,b,(.25+.35*surprise)
+                            *req_w*learning_rate,
+                            evidence=f"{source}:{text[:120]}")
+                    self.predictor.learn_sequence(
+                        words,weight=(.5+surprise)
+                        *req_w*learning_rate)
+                except Exception:
+                    pass
                 _appraisal=self.homeo.feel(
                     words,surprise,person=bool(person))
                 self._save_homeo()
@@ -1588,8 +1612,14 @@ class Mind:
                         fields.get(a, known.get(a) or "general"),
                         fields.get(b, known.get(b) or "general")):
                     pw = min(pw, REQUEST_WEIGHT)
+                # association strength stays at the old
+                # adjacency level: the honesty fix is the
+                # co_observed label + low relation confidence,
+                # not weaker association learning (bench
+                # associates collapsed to generic seed fill
+                # when this was scaled 0.7)
                 self.store.link_co_observed(
-                    a,b,(.4+.6*surprise)*pw*learning_rate*0.7,
+                    a,b,(.4+.6*surprise)*pw*learning_rate,
                     evidence=f"{source}:{text[:120]}")
                 _co_links+=1
             self.predictor.learn_sequence(
