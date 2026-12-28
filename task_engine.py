@@ -9936,6 +9936,63 @@ def think_task_fast(mind, agent, task, gateway=None):
                          "asked_quantities":
                          _dec0["decomposition"].get(
                              "asked_quantities",[])})
+    # Full-slot general composition outranks a single-rate
+    # operator headline: when stock, per-group rate, group
+    # count and a protected subset all bind, the composed
+    # reserve arithmetic uses strictly more stated structure
+    # than any one operator. Partial slots keep operator
+    # precedence unchanged below.
+    _root0=deep_mind.problem_root(task,words,[])
+    try:
+        _gen_full=None
+        if _re_epi0.search(r"\b(?:propose|design|devise|"
+                r"mechanism|how (?:can|should|to)|way to|"
+                r"plan)\b",task.lower()):
+            _g=deep_mind.general_composition(task,root=_root0)
+            _sl=(_g or {}).get("slots") or {}
+            if _g and _sl.get("stock") and \
+                    _sl.get("rate_per_group") and \
+                    _sl.get("groups") and _sl.get("protected"):
+                _gen_full=_g
+    except Exception:
+        _gen_full=None
+    if _gen_full and _gen_full["status"]=="done" and \
+            _candidate_clean(_gen_full["text"],task) and \
+            not _positive_mention(_gen_full["text"],_negated):
+        _dl.incumbent_at_s=_dl.elapsed()
+        return _tier0_text_result(
+            mind,agent,task,words,_gen_full["text"],
+            _gen_full["confidence"],"general-composition",
+            _dl,gateway=gateway,status="done",
+            extra={"mechanism_candidates":
+                       _gen_full["mechanism_candidates"],
+                   "provenance_tier":
+                       _gen_full["provenance_tier"],
+                   "composition":_gen_full["composition"],
+                   "candidates":[_gen_full["text"]]},
+            inner_extra={"mechanism_candidates":
+                             _gen_full["mechanism_candidates"],
+                         "composition":
+                             _gen_full["composition"],
+                         "slots":_gen_full["slots"]})
+    if _gen_full and _gen_full.get("infeasibility"):
+        _dl.incumbent_at_s=_dl.elapsed()
+        return _tier0_text_result(
+            mind,agent,task,words,"",
+            _gen_full["confidence"],"general-composition",
+            _dl,gateway=gateway,status="low_confidence",
+            reason=_gen_full["reason"],
+            curiosity="What change to stock or refill "
+                      "interval closes the shortfall?",
+            extra={"mechanism_candidates":
+                       _gen_full["mechanism_candidates"],
+                   "provenance_tier":
+                       _gen_full["provenance_tier"],
+                   "infeasibility":
+                       _gen_full["infeasibility"]},
+            inner_extra={"mechanism_candidates":
+                             _gen_full["mechanism_candidates"],
+                         "slots":_gen_full["slots"]})
     _op0,_root0,_ops0=_tier0_operator(task, words, _negated)
     if _op0 is not None:
         _dl.incumbent_at_s=_dl.elapsed()
@@ -9973,6 +10030,59 @@ def think_task_fast(mind, agent, task, gateway=None):
             extra={"composition":_comp0["composition"]},
             inner_extra={"composition":
                          _comp0["composition"]})
+    # Stage 5 general composition: slot vocabulary induced
+    # from the task (stock/rate/groups/interval/protected),
+    # generic moves composed with arithmetic closed. A
+    # derived-tier mechanism emits here instead of abstaining
+    # for lack of stored grounding; stated arithmetic that
+    # cannot close abstains naming the shortfall. Only a
+    # mechanism/design ask is decided this way; speculative-
+    # only compositions fall through to deliberation.
+    try:
+        _gen0=None
+        if _re_epi0.search(r"\b(?:propose|design|devise|"
+                r"mechanism|how (?:can|should|to)|way to|"
+                r"plan)\b",task.lower()):
+            _gen0=deep_mind.general_composition(
+                task,root=_root0)
+    except Exception:
+        _gen0=None
+    if _gen0 and _gen0["status"]=="done" and \
+            _candidate_clean(_gen0["text"],task) and \
+            not _positive_mention(_gen0["text"],_negated):
+        _dl.incumbent_at_s=_dl.elapsed()
+        return _tier0_text_result(
+            mind,agent,task,words,_gen0["text"],
+            _gen0["confidence"],"general-composition",
+            _dl,gateway=gateway,status="done",
+            extra={"mechanism_candidates":
+                       _gen0["mechanism_candidates"],
+                   "provenance_tier":
+                       _gen0["provenance_tier"],
+                   "composition":_gen0["composition"],
+                   "candidates":[_gen0["text"]]},
+            inner_extra={"mechanism_candidates":
+                             _gen0["mechanism_candidates"],
+                         "composition":
+                             _gen0["composition"],
+                         "slots":_gen0["slots"]})
+    if _gen0 and _gen0.get("infeasibility"):
+        _dl.incumbent_at_s=_dl.elapsed()
+        return _tier0_text_result(
+            mind,agent,task,words,"",_gen0["confidence"],
+            "general-composition",_dl,gateway=gateway,
+            status="low_confidence",
+            reason=_gen0["reason"],
+            curiosity="What change to stock or refill "
+                      "interval closes the shortfall?",
+            extra={"mechanism_candidates":
+                       _gen0["mechanism_candidates"],
+                   "provenance_tier":
+                       _gen0["provenance_tier"],
+                   "infeasibility":_gen0["infeasibility"]},
+            inner_extra={"mechanism_candidates":
+                             _gen0["mechanism_candidates"],
+                         "slots":_gen0["slots"]})
     # Tier 0 underdetermined quantity (loop99-37): after
     # the operator incumbent fails, a bound relation schema
     # with missing operands abstains exactly (two verified

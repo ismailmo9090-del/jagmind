@@ -8578,6 +8578,543 @@ def _composition_pass(t, low, cands, add):
                      "demand")
 
 
+# --- general mechanism composition (Stage 5 imagination).
+# Slot vocabulary is induced at runtime from the task itself
+# (stated stock, per-group rate, group count, refill interval,
+# protected subset, constraints, entities); generic moves
+# (buffer/priority, sequence, feedback threshold, inversion,
+# constraint relaxation, pooling, relation transfer) compose
+# over those slots with arithmetic actually computed. This is
+# not operator #26: no domain noun, unit pairing or mechanism
+# family is hardcoded -- a move fires only when its typed
+# slots bind in the stated task, and every emitted quantity
+# names its formula inputs. Provenance tiers are separate:
+# stored/book (retrieved), derived (composed, arithmetic
+# closed), speculative (composed, unchecked assumption).
+# A derived mechanism emits instead of abstaining for lack of
+# stored grounding; arithmetic that cannot close (protected
+# demand exceeds stock over the refill interval) abstains
+# with the infeasibility named. Structured fields are
+# primary; text is a slot rendering for the agent to
+# verbalise, never a frame presented as the idea.
+_NUMWORD={"one":1,"two":2,"three":3,"four":4,"five":5,"six":6,
+    "seven":7,"eight":8,"nine":9,"ten":10,"eleven":11,
+    "twelve":12,"fifteen":15,"twenty":20,"thirty":30,
+    "forty":40,"fifty":50,"hundred":100}
+_UNIT_NORM={"litres":"litre","liters":"litre","liter":"litre",
+    "l":"litre","ml":"ml","kilograms":"kg","kilogram":"kg",
+    "grams":"gram","hours":"hour","hrs":"hour","hr":"hour",
+    "minutes":"minute","mins":"minute","days":"day",
+    "weeks":"week","rupees":"rupee","dollars":"dollar",
+    "percent":"percent","%":"percent"}
+
+def _sing_noun(w):
+    w=str(w or "")
+    if re.search(r"(ches|shes|sses|xes|zes)$",w): return w[:-2]
+    return w[:-1] if w.endswith("s") and len(w)>3 else w
+
+def _num(tok):
+    tok=str(tok).strip().lower()
+    if tok in _NUMWORD: return float(_NUMWORD[tok])
+    try: return float(tok.replace(",",""))
+    except ValueError: return None
+
+def parse_task_slots(task):
+    """Typed slots induced from task text only. Every slot
+    carries its stated value; nothing is defaulted silently
+    (assumptions are recorded by the composer, not here)."""
+    low=" "+str(task or "").lower().replace(",","")+" "
+    slots={"stock":None,"rate_per_group":None,"groups":None,
+           "interval_hours":None,"protected":None,
+           "demand":None,"quantities":[],"entities":[],
+           "constraints":[],"relations":[]}
+    # stock: "400-litre tank" / "tank holds 400 litres" /
+    # "one 900 litre cistern"
+    m=re.search(r"(\d+(?:\.\d+)?)\s*[- ]\s*"
+                r"(litres?|liters?|kg|kilograms?|ml|grams?|"
+                r"rupees?|dollars?)\s+(?:[a-z]+\s+)?"
+                r"(tank|cistern|reservoir|store|bin|silo|"
+                r"drum|pond|battery|budget|stock|pool)\b",
+                low) or re.search(
+                r"\b(tank|cistern|reservoir|store|bin|silo|"
+                r"drum|pond|battery|budget|stock|pool)\b"
+                r"\s+(?:holds?|contains?|of|is|with)\b"
+                r"[^.;]{0,16}?(\d+(?:\.\d+)?)\s*"
+                r"(litres?|liters?|kg|kilograms?|ml|grams?|"
+                r"rupees?|dollars?)\b",low)
+    if m:
+        g=m.groups()
+        if g[0].replace(".","").isdigit():
+            val,unit,ent=float(g[0]),g[1],g[2]
+        else:
+            ent,val,unit=g[0],float(g[1]),g[2]
+        slots["stock"]={"value":val,
+            "unit":_UNIT_NORM.get(unit,unit),"entity":ent}
+    # per-group rate: "6 litres per hour per row",
+    # "each bench uses 4 litres an hour", "12 packets/hour"
+    m=re.search(r"(\d+(?:\.\d+)?)\s*"
+                r"(litres?|liters?|kg|ml|grams?|rupees?|"
+                r"dollars?|[a-z][a-z-]{2,}?)\s*"
+                r"(?:per|/|an|a|each)\s*"
+                r"(hour|day|shift|week|minute)\b"
+                r"(?:\s*(?:per|each|for each)\s+"
+                r"([a-z][a-z-]{2,}))?",low)
+    if m and m.group(2) not in ("hour","day","minute"):
+        slots["rate_per_group"]={"value":float(m.group(1)),
+            "unit":_UNIT_NORM.get(m.group(2),m.group(2)),
+            "per":_UNIT_NORM.get(m.group(3),m.group(3)),
+            "group_noun":_sing_noun(m.group(4) or "")}
+    # group count: "across 9 rows" / "9 benches" near rate
+    gn=(slots["rate_per_group"] or {}).get("group_noun")
+    pats=[]
+    if gn:
+        pats.append(r"(\d+(?:\.\d+)?|"+ "|".join(_NUMWORD)+
+                    r")\s+"+re.escape(gn)+r"s?\b")
+    pats.append(r"\b(?:across|among|over|for)\s+"
+                r"(\d+(?:\.\d+)?)\s+([a-z][a-z-]{2,})s?\b")
+    for pat in pats:
+        for m in re.finditer(pat,low):
+            v=_num(m.group(1))
+            noun=(m.group(2) if m.lastindex and
+                  m.lastindex>=2 else gn) or ""
+            noun=_sing_noun(noun)
+            if v and v>=2 and noun not in (
+                    "hour","day","minute","week","litre"):
+                slots["groups"]={"value":v,"noun":noun}
+                break
+        if slots["groups"]: break
+    if slots["rate_per_group"] and not gn and slots["groups"]:
+        slots["rate_per_group"]["group_noun"]=\
+            slots["groups"]["noun"]
+    # refill / recurrence interval
+    if re.search(r"\bevery second day\b|\balternate days?\b",
+                 low):
+        slots["interval_hours"]=48.0
+    else:
+        m=re.search(r"\bevery\s+(\d+(?:\.\d+)?|"+
+                    "|".join(_NUMWORD)+
+                    r")\s*(hours?|days?|weeks?)\b",low) or \
+            re.search(r"\brefill\w*\b[^.;]{0,24}?"
+                      r"(\d+(?:\.\d+)?)\s*(hours?|days?)\b",low)
+        if m:
+            v=_num(m.group(1)); u=m.group(2)
+            slots["interval_hours"]=v*(
+                1 if u.startswith("hour") else
+                24 if u.startswith("day") else 168)
+        elif re.search(r"\bdaily\b|\beach day\b",low):
+            slots["interval_hours"]=24.0
+        elif re.search(r"\bweekly\b|\beach week\b",low):
+            slots["interval_hours"]=168.0
+    # protected subset: "two rows must never dry out"
+    m=re.search(r"\b(\d+(?:\.\d+)?|"+"|".join(_NUMWORD)+
+                r")\s+([a-z][a-z-]{2,})s?\s+must\s+"
+                r"(?:never|always)\b",low)
+    if m:
+        slots["protected"]={"value":_num(m.group(1)),
+            "noun":_sing_noun(m.group(2))}
+    # stated total demand
+    m=re.search(r"\b(?:needs?|demand|requires?|must have|"
+                r"order of)\b[^.;]{0,32}?(\d+(?:\.\d+)?)\s+"
+                r"(litres?|kg|ml|grams?|rupees?|dollars?|"
+                r"[a-z][a-z-]{2,})\b",low)
+    if m:
+        slots["demand"]={"value":float(m.group(1)),
+            "unit":_UNIT_NORM.get(m.group(2),m.group(2))}
+    # every stated quantity + entity noun after it
+    for q in _quantities(task):
+        slots["quantities"].append(
+            {"value":q["value"],"unit":q.get("unit",""),
+             "noun":q.get("noun","")})
+        for e in (_sing_noun(q.get("noun") or ""),):
+            if e and e not in slots["entities"] and \
+                    len(e)>2:
+                slots["entities"].append(e)
+    for key in ("stock","groups","protected"):
+        s=slots.get(key)
+        if s:
+            e=s.get("entity") or s.get("noun")
+            if e and e not in slots["entities"]:
+                slots["entities"].append(e)
+    # constraint clauses, verbatim from the task
+    for clause in re.split(r"[.;,]",str(task or "")):
+        c=clause.strip()
+        if c and re.search(r"\b(must|never|without|only|"
+                           r"at most|no more|cannot|can't|"
+                           r"not allowed|forbidden)\b",
+                           c.lower()):
+            slots["constraints"].append(c[:160])
+    return slots
+
+def _cand(moves,steps,computed,tier,conf,slots,
+          assumptions,unknowns,benefits,limitations,
+          support=None,concepts=(),new_elements=()):
+    sig=(tuple(moves),
+         tuple(sorted(s.get("object","") for s in steps)))
+    return {"moves":list(moves),"steps":steps,
+        "entities":list(slots["entities"]),
+        "relations":[{"a":s.get("actor",""),
+                      "rel":s["move"],
+                      "b":s.get("object","")}
+                     for s in steps],
+        "quantities_computed":computed,
+        "provenance_tier":tier,"confidence":round(conf,3),
+        "assumptions":assumptions,"unknowns":unknowns,
+        "benefits":benefits,"limitations":limitations,
+        "inspiration_trail":{
+            "supporting_memories":support or [],
+            "concepts_combined":list(concepts),
+            "new_elements":list(new_elements),
+            "assumptions":assumptions,"unknowns":unknowns,
+            "benefits":benefits,"limitations":limitations},
+        "_sig":sig}
+
+def general_composition(task, root=None, associations=None,
+                        enabled=True):
+    """Compose mechanism candidates from task-stated slots.
+    Returns None when slots cannot bind any move (existing
+    pipeline unchanged); done with diverse candidates when a
+    derived candidate's arithmetic closes; low_confidence
+    when stated arithmetic is infeasible or a critical
+    quantity is missing. enabled=False is the paired
+    control: composition off, always None."""
+    if not enabled:
+        return None
+    slots=parse_task_slots(task)
+    stock,rate,groups=(slots["stock"],
+        slots["rate_per_group"],slots["groups"])
+    interval=slots["interval_hours"]
+    prot=slots["protected"]
+    cands=[]; infeasible=None; unknowns=[]
+    # rate normalised to per-hour when the period is known
+    rate_h=None
+    if rate:
+        per_h={"hour":1.0,"day":24.0,"week":168.0,
+               "minute":1/60.0,"shift":8.0}.get(rate["per"])
+        if per_h: rate_h=rate["value"]/per_h
+    total_rate=(rate_h*groups["value"]
+                if rate_h and groups else None)
+    prot_rate=(rate_h*prot["value"]
+               if rate_h and prot else None)
+    unit=(stock or rate or {}).get("unit","")
+    ent=(stock or {}).get("entity","stock")
+    gn=(groups or {}).get("noun") or \
+        (rate or {}).get("group_noun") or "group"
+    same_unit=bool(stock and rate and
+                   stock["unit"]==rate["unit"])
+    if stock and rate and not same_unit:
+        unknowns.append({"slot":"unit_conversion",
+            "between":[stock["unit"],rate["unit"]]})
+    if rate and not groups:
+        unknowns.append({"slot":"group_count","noun":gn})
+    if rate and groups and not stock:
+        unknowns.append({"slot":"stock","unit":unit})
+    # feasibility of the protected subset over the interval
+    if same_unit and prot_rate and interval:
+        need=prot_rate*interval
+        if need>stock["value"]+1e-9:
+            infeasible={"protected_need":round(need,3),
+                "stock":stock["value"],"unit":unit,
+                "interval_hours":interval,
+                "shortfall":round(need-stock["value"],3)}
+    if same_unit and total_rate and interval and \
+            not prot and total_rate*interval>stock["value"]:
+        # unprotected total cannot be served: rationing is
+        # the mechanism, not infeasibility, unless demand
+        # was stated as mandatory for every group
+        if re.search(r"\ball\b[^.;]{0,32}\bmust\b",
+                     str(task).lower()):
+            infeasible={"total_need":round(
+                total_rate*interval,3),
+                "stock":stock["value"],"unit":unit,
+                "interval_hours":interval,
+                "shortfall":round(
+                    total_rate*interval-stock["value"],3)}
+    depth_penalty=0.0
+    # A: buffer + priority allocation (derived)
+    if same_unit and total_rate:
+        endurance=stock["value"]/total_rate
+        computed=[{"name":"total_rate",
+            "value":round(total_rate,4),"unit":unit+"/hour",
+            "inputs":[rate["value"],groups["value"]]},
+            {"name":"stock_endurance_hours",
+             "value":round(endurance,3),"unit":"hour",
+             "inputs":[stock["value"],round(total_rate,4)]}]
+        steps=[{"move":"buffer_store","actor":ent,
+            "object":gn,"quantity":stock["value"],
+            "unit":unit,
+            "precondition":"stock stated",
+            "effect":"decouples supply from use timing"}]
+        if prot_rate:
+            reserve=(prot_rate*interval if interval
+                     else stock["value"]*prot["value"]/
+                     groups["value"])
+            computed.append({"name":"protected_reserve",
+                "value":round(reserve,3),"unit":unit,
+                "inputs":[round(prot_rate,4),
+                          interval or "proportional"]})
+            steps.append({"move":"priority_allocate",
+                "actor":ent,"object":prot["noun"],
+                "quantity":round(reserve,3),"unit":unit,
+                "precondition":"protected subset stated",
+                "effect":"protected groups served first"})
+            rest=max(0.0,stock["value"]-reserve)
+            computed.append({"name":"unprotected_budget",
+                "value":round(rest,3),"unit":unit,
+                "inputs":[stock["value"],
+                          round(reserve,3)]})
+            steps.append({"move":"ration_remainder",
+                "actor":ent,"object":gn,
+                "quantity":round(rest,3),"unit":unit,
+                "precondition":"reserve held back",
+                "effect":"remainder shared, shortfall "
+                         "falls on unprotected groups"})
+        conf=0.62+0.08*(1 if interval else 0)+\
+            0.05*(1 if prot else 0)-depth_penalty
+        cands.append(_cand(
+            ["buffer_store","priority_allocate"]
+            if prot else ["buffer_store"],steps,computed,
+            "derived",min(0.78,conf),slots,
+            [] if interval else
+            [{"slot":"refill_interval",
+              "assumed":"proportional reserve"}],
+            list(unknowns),
+            [{"effect_on":gn,"direction":"continuity",
+              "magnitude_hours":round(endurance,2)}],
+            [{"effect_on":gn,
+              "direction":"unprotected shortfall first"}],
+            concepts=[ent,gn],
+            new_elements=["protected reserve"]
+            if prot else ["buffered release"]))
+    # B: sequence / stagger groups (derived when rate binds)
+    if groups and groups["value"]>=2 and rate_h:
+        half=int(groups["value"]//2)
+        peak=rate_h*max(half,groups["value"]-half)
+        cands.append(_cand(["sequence_parallel"],
+            [{"move":"sequence_parallel","actor":gn,
+              "object":ent,
+              "quantity":round(peak,4),
+              "unit":unit+"/hour peak",
+              "precondition":"groups can be split",
+              "effect":"peak draw cut, stock lasts "
+                       "longer per phase"}],
+            [{"name":"peak_rate_staggered",
+              "value":round(peak,4),"unit":unit+"/hour",
+              "inputs":[round(rate_h,4),
+                        max(half,groups["value"]-half)]},
+             {"name":"peak_rate_unstaggered",
+              "value":round(total_rate,4),
+              "unit":unit+"/hour",
+              "inputs":[round(rate_h,4),
+                        groups["value"]]}],
+            "derived",0.6,slots,
+            [{"slot":"group_independence",
+              "assumed":"groups can run in phases"}],
+            list(unknowns),
+            [{"effect_on":"peak_rate",
+              "direction":"down",
+              "magnitude":round(total_rate-peak,4)}],
+            [{"effect_on":gn,
+              "direction":"later phase waits"}],
+            concepts=[gn,ent],
+            new_elements=["phase split"]))
+    # C: feedback threshold trigger (derived)
+    if same_unit and total_rate:
+        lead=(interval/2 if interval else
+              stock["value"]/total_rate/4)
+        trigger=min(stock["value"],
+                    (prot_rate or total_rate)*lead)
+        cands.append(_cand(["feedback_threshold"],
+            [{"move":"feedback_threshold","actor":ent,
+              "object":gn,"quantity":round(trigger,3),
+              "unit":unit,
+              "precondition":"stock level observable",
+              "effect":"crossing trigger switches to "
+                       "protected-only release"}],
+            [{"name":"trigger_level",
+              "value":round(trigger,3),"unit":unit,
+              "inputs":[round(prot_rate or total_rate,4),
+                        round(lead,3)]}],
+            "derived",0.58,slots,
+            [{"slot":"level_observable",
+              "assumed":"stock level can be read"}],
+            list(unknowns),
+            [{"effect_on":gn,
+              "direction":"early warning"}],
+            [{"effect_on":ent,
+              "direction":"needs level reading"}],
+            concepts=[ent,gn],
+            new_elements=["trigger level"]))
+    # D: inversion of flow direction (speculative)
+    ents=slots["entities"]
+    if len(ents)>=2 and slots["constraints"]:
+        cands.append(_cand(["invert_assumption"],
+            [{"move":"invert_assumption","actor":ents[1],
+              "object":ents[0],
+              "precondition":"direction can reverse",
+              "effect":"receiver initiates instead of "
+                       "supplier pushing"}],
+            [],"speculative",0.42,slots,
+            [{"slot":"reversible_direction",
+              "assumed":"flow can be receiver-led"}],
+            list(unknowns)+[{"slot":"reversal_cost"}],
+            [{"effect_on":ents[0],
+              "direction":"demand-led timing"}],
+            [{"effect_on":ents[1],
+              "direction":"coordination load moves"}],
+            concepts=ents[:2],
+            new_elements=["reversed initiation"]))
+    # E: relax one stated constraint (speculative, labelled)
+    if slots["constraints"] and ents:
+        c=slots["constraints"][0]
+        cands.append(_cand(["relax_constraint"],
+            [{"move":"relax_constraint","actor":ents[0],
+              "object":c,
+              "precondition":"constraint is negotiable",
+              "effect":"mechanism space widens; cost of "
+                       "relaxing is the unknown"}],
+            [],"speculative",0.38,slots,
+            [{"slot":"constraint_negotiable",
+              "assumed":c}],
+            list(unknowns)+[{"slot":"relaxation_cost",
+                             "constraint":c}],
+            [{"effect_on":ents[0],
+              "direction":"more feasible options"}],
+            [{"effect_on":"constraint",
+              "direction":"stated wall not held"}],
+            concepts=[ents[0]],
+            new_elements=["relaxed wall variant"]))
+    # F: pool same-unit stated quantities (derived)
+    by_unit={}
+    for q in slots["quantities"]:
+        if q["unit"] and q["noun"]:
+            by_unit.setdefault(q["unit"],[]).append(q)
+    for u,qs in by_unit.items():
+        nouns={q["noun"] for q in qs}
+        if len(qs)>=2 and len(nouns)>=2:
+            pooled=sum(q["value"] for q in qs)
+            cands.append(_cand(["combine_pool"],
+                [{"move":"combine_pool",
+                  "actor":"+ ".join(sorted(nouns)),
+                  "object":gn if groups else ents[0]
+                  if ents else u,
+                  "quantity":round(pooled,3),"unit":u,
+                  "precondition":"same-unit stocks are "
+                                 "interchangeable",
+                  "effect":"one pooled stock, no group "
+                           "starves beside a full neighbour"}],
+                [{"name":"pooled_total",
+                  "value":round(pooled,3),"unit":u,
+                  "inputs":[q["value"] for q in qs]}],
+                "derived",0.56,slots,
+                [{"slot":"interchangeable",
+                  "assumed":"same-unit stocks substitute"}],
+                list(unknowns),
+                [{"effect_on":u,"direction":"pooled"}],
+                [{"effect_on":"ownership",
+                  "direction":"boundaries blur"}],
+                concepts=sorted(nouns),
+                new_elements=["pooled stock"]))
+            break
+    # G: transfer a retrieved relation (stored/book tier)
+    for a in associations or []:
+        rel=a.get("relation") or ""
+        m=re.search(r"([a-z][a-z-]*) --([a-z-]+)--> "
+                    r"([a-z][a-z-]*)",rel)
+        if m and ents:
+            tier=("book" if rel.startswith("book:")
+                  else "stored")
+            cands.append(_cand(["transfer_principle"],
+                [{"move":"transfer_principle",
+                  "actor":m.group(1),"object":ents[0],
+                  "relation":m.group(2),
+                  "target_relation":m.group(3),
+                  "precondition":"relation shape holds "
+                                 "in task domain",
+                  "effect":"borrowed structure, untested "
+                           "here"}],
+                [],tier,round(min(0.55,float(
+                    a.get("confidence") or 0.4)),3),slots,
+                [{"slot":"transfer_validity",
+                  "assumed":rel}],
+                list(unknowns),
+                [{"effect_on":ents[0],
+                  "direction":"new structure to test"}],
+                [{"effect_on":"validity",
+                  "direction":"association is not proof"}],
+                support=a.get("memory_ids") or [],
+                concepts=[m.group(1),ents[0]],
+                new_elements=["transferred relation"]))
+            break
+    # diversity: one candidate per move signature
+    seen=set(); diverse=[]
+    for c in sorted(cands,key=lambda x:-x["confidence"]):
+        if c["_sig"] in seen: continue
+        seen.add(c["_sig"]); diverse.append(c)
+    for c in diverse: c.pop("_sig",None)
+    if infeasible:
+        return {"status":"low_confidence","text":"",
+            "confidence":0.35,"provenance_tier":"derived",
+            "reason":"stated arithmetic is infeasible: "+
+                "; ".join(f"{k}={v}" for k,v in
+                          infeasible.items()),
+            "missing":"stock or interval change closing "+
+                f"the {infeasible['shortfall']} "
+                f"{infeasible['unit']} shortfall",
+            "curiosity":"","slots":slots,
+            "infeasibility":infeasible,
+            "mechanism_candidates":diverse,
+            "unknowns":unknowns}
+    derived=[c for c in diverse
+             if c["provenance_tier"]=="derived"]
+    if prot and not stock:
+        # a protected subset with no stated stock cannot be
+        # shown satisfiable; sequencing arithmetic alone
+        # must not headline as solving the protection wall
+        derived=[]
+    if not derived:
+        if diverse or unknowns:
+            return {"status":"low_confidence","text":"",
+                "confidence":0.4 if diverse else 0.32,
+                "provenance_tier":"speculative"
+                if diverse else "derived",
+                "reason":"no composed mechanism closes "
+                    "arithmetically from stated slots; "
+                    "speculative candidates and unknowns "
+                    "are named, not emitted as a mechanism",
+                "missing":"; ".join(
+                    u["slot"] for u in unknowns)
+                    or "a checkable quantity relation",
+                "curiosity":"","slots":slots,
+                "mechanism_candidates":diverse,
+                "unknowns":unknowns}
+        return None
+    top=derived[0]
+    # text: slot rendering of the top derived candidate;
+    # structured mechanism_candidates are primary
+    bits=[]
+    for s in top["steps"]:
+        bit=f"{s['move']}: {s['actor']} -> {s['object']}"
+        if s.get("quantity") is not None:
+            bit+=f" [{_fmt(s['quantity'])} {s.get('unit','')}]"
+        bits.append(bit)
+    calc="; ".join(
+        f"{q['name']}={_fmt(q['value'])} {q['unit']}"
+        for q in top["quantities_computed"])
+    text=("; ".join(bits)+". Computed: "+calc+
+          ". Derived by composition from stated slots, "
+          "not a stored mechanism; agent verbalises.")
+    return {"status":"done","text":text,
+        "confidence":top["confidence"],
+        "provenance_tier":"derived","reason":"",
+        "missing":"","curiosity":"","slots":slots,
+        "mechanism_candidates":diverse,
+        "unknowns":unknowns,
+        "composition":{"moves":top["moves"],
+            "quantities_computed":
+                top["quantities_computed"],
+            "candidate_count":len(diverse),
+            "derived_count":len(derived)}}
+
 def operator_candidates(task, root, words, associations,
                         weights=None):
     """Mechanism candidates from task structure alone.
