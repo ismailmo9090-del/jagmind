@@ -4386,6 +4386,11 @@ class Mind:
             # imagine deadline: incumbent schematic returns
             # partial instead of burning a gated tick
             if _pre is not None:
+                # chain = staged seed only: the partial
+                # scene text names seed elements, so chain
+                # words must all appear in the text
+                _pre=dict(_pre)
+                _pre["chain"]=list(_seed_words)
                 _r=_schematic(
                     _pre,"Imagine deadline reached; the "
                     "constructed seed scene is returned "
