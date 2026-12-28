@@ -63,13 +63,22 @@ def discover(quick, only):
 
 
 def run_one(rel, timeout):
+    # TMPDIR on the big disk, cleaned per file: test_mind
+    # ingests the corpus (a ~58MB DB) several times into
+    # tempfile.mktemp paths it never deletes, which fills a
+    # 512MB tmpfs /tmp and dies with "database or disk is
+    # full" partway through the monolith.
+    cache = os.path.join(os.path.expanduser("~"), ".cache",
+                         "jagmind-tests")
+    os.makedirs(cache, exist_ok=True)
     with tempfile.TemporaryDirectory(
-            prefix="jagmind-test-") as tmp:
+            prefix="jagmind-test-", dir=cache) as tmp:
         env = dict(os.environ)
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         env["PYTHONPATH"] = ROOT + os.pathsep + env.get(
             "PYTHONPATH", "")
         env["DB_PATH"] = os.path.join(tmp, "default.db")
+        env["TMPDIR"] = tmp
         for k in ("SUPABASE_URL", "SUPABASE_SERVICE_KEY",
                   "JAGMIND_REQUIRE_KEY"):
             env.pop(k, None)
