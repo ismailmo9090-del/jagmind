@@ -3517,6 +3517,37 @@ class Store:
             failure=0 if worked else 1,
             provenance=row["provenance"] or "feedback")
 
+    def _record_rows(self, table, json_fields, where="",
+                     order="ts"):
+        """Decoded record rows, cached on a cheap table stamp
+        (count + max id + outcome sums). Candidate generation
+        consults records per candidate; rescanning and
+        JSON-decoding up to 500 rows each time is latency the
+        ask path cannot afford at corpus scale."""
+        stamp = self.db.execute(
+            f"SELECT COUNT(*) c, COALESCE(MAX(id),0) m "
+            f"FROM {table}").fetchone()
+        key = (table, stamp["c"], stamp["m"])
+        if table == "procedures":
+            agg = self.db.execute(
+                "SELECT COALESCE(SUM(success_count),0) s, "
+                "COALESCE(SUM(failure_count),0) f "
+                "FROM procedures").fetchone()
+            key += (agg["s"], agg["f"])
+        cache = getattr(self, "_record_cache", None)
+        if cache is None:
+            cache = self._record_cache = {}
+        if key in cache:
+            return cache[key]
+        rows = [self._decode_record(r, json_fields)
+                for r in self.db.execute(
+                    f"SELECT * FROM {table} {where} "
+                    f"ORDER BY {order} DESC LIMIT 500")]
+        if len(cache) > 8:
+            cache.clear()
+        cache[key] = rows
+        return rows
+
     def procedures_for(self, words, limit=5):
         """Procedures whose stored words overlap the cue,
         ranked by overlap x confidence. Read by candidate
@@ -3525,12 +3556,12 @@ class Store:
         if not want:
             return []
         out = []
-        for r in self.db.execute(
-                "SELECT * FROM procedures "
-                "ORDER BY updated DESC LIMIT 500"):
-            rec = self._decode_record(r, (
-                "preconditions", "steps", "limitations",
-                "failure_cases", "support_ids", "words"))
+        for rec0 in self._record_rows(
+                "procedures",
+                ("preconditions", "steps", "limitations",
+                 "failure_cases", "support_ids", "words"),
+                order="updated"):
+            rec = dict(rec0)
             overlap = len(want & set(rec["words"]))
             if overlap:
                 rec["overlap"] = overlap
@@ -3609,14 +3640,13 @@ class Store:
         if not want:
             return []
         out = []
-        for r in self.db.execute(
-                "SELECT * FROM reflections WHERE "
-                "superseded_by IS NULL "
-                "ORDER BY ts DESC LIMIT 500"):
-            rec = self._decode_record(r, (
-                "claim_entities", "claim_relations",
-                "evidence_ids", "scope_words",
-                "contradicts_ids"))
+        for rec0 in self._record_rows(
+                "reflections",
+                ("claim_entities", "claim_relations",
+                 "evidence_ids", "scope_words",
+                 "contradicts_ids"),
+                where="WHERE superseded_by IS NULL"):
+            rec = dict(rec0)
             overlap = len(want & set(rec["scope_words"]))
             if overlap:
                 rec["overlap"] = overlap
