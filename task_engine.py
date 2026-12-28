@@ -13359,6 +13359,85 @@ def ask_question(mind, question):
                 "relationship": None, "mechanism": "",
                 "hops": [], "coherence": 0.0, "source": None,
                 "silent": True, "content_words": []}
+    # loop99-48: a mental-state ask is decided by the
+    # belief-file fold over its stated events, not by a
+    # graph chain between its words (live: epistemic ask
+    # abstained 0.1 on gardener neighbours while the fold
+    # held a complete false-belief file; earlier a 1-hop
+    # chain headlined done 0.713 on a belief question).
+    # Complete file headlines done; incomplete headlines
+    # the exact missing access fact. Design mixes fall
+    # through, same gate as tier-0.
+    try:
+        _tom_q = _belief_files(question)
+    except Exception:
+        _tom_q = None
+    if _tom_q and _tom_q["mental_state_question"] and not \
+            _re_q.search(r"\b(?:design|invent|plan to|how to "
+                         r"(?:reduce|increase|sell|grow|"
+                         r"improve)|reduce|increase)\b",
+                         (question or "").lower()):
+        _f_q = _tom_q["focal"]
+        _tom_payload = {
+            "agent": _f_q["agent"], "object": _f_q["object"],
+            "believed": _f_q["believed_location"],
+            "world": _f_q["world_location"],
+            "access": _f_q["access"],
+            "false_belief": _f_q["false_belief"],
+            "search_first": _f_q["predicted_first_search"],
+            "tell_them": _f_q["privileged_fact"],
+            "complete": _f_q["complete"],
+            "state": _f_q["state"],
+            "channel": _f_q["channel"],
+            "outcome": _f_q["outcome"],
+            **({"missing": _f_q["missing"]}
+               if _f_q["missing"] else {})}
+        if _f_q["complete"]:
+            return {
+                "mind_says": _belief_headline(_f_q),
+                "status": "done", "confidence": 0.74,
+                "groundedness": {"operator": "belief-file"},
+                "low_confidence_reason": None,
+                "language": "english",
+                "question_word": qword,
+                "chain": [], "sentence_chain": [],
+                "focus": _f_q["agent"].lower(),
+                "focus_word": _f_q["agent"].lower(),
+                "depth": 0, "surprise": 0.0,
+                "connection": [], "evidence": "",
+                "evidence_ranked": [], "analogies": [],
+                "relationship": None,
+                "mechanism": "belief-file",
+                "hops": [], "coherence": 1.0,
+                "source": "operator",
+                "silent": False,
+                "theory_of_mind": _tom_payload,
+                "content_words": content}
+        _reason_q = (_f_q["missing"] or
+                     f"access for {_f_q['agent']} is unstated")
+        return {
+            "mind_says": ("I cannot separate what "
+                          f"{_f_q['agent']} believes from "
+                          f"where the {_f_q['object'] or 'object'} "
+                          f"is: {_reason_q}."),
+            "status": "low_confidence", "confidence": 0.35,
+            "groundedness": {"operator": "belief-file"},
+            "low_confidence_reason": _reason_q,
+            "language": "english",
+            "question_word": qword,
+            "chain": [], "sentence_chain": [],
+            "focus": _f_q["agent"].lower(),
+            "focus_word": _f_q["agent"].lower(),
+            "depth": 0, "surprise": 0.0,
+            "connection": [], "evidence": "",
+            "evidence_ranked": [], "analogies": [],
+            "relationship": None,
+            "mechanism": "belief-file",
+            "hops": [], "coherence": 0.0,
+            "source": "belief-file",
+            "silent": False,
+            "theory_of_mind": _tom_payload,
+            "content_words": content}
     # loop99-45: a determined quantity ask is decided by
     # the operator parse over the stated numbers, not by
     # a graph chain between its words. Without this, the

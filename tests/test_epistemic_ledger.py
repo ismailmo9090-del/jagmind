@@ -12,7 +12,8 @@ in exactly one stated fact.
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
-from task_engine import _belief_files, _belief_headline
+from task_engine import (_belief_files, _belief_headline,
+                         ask_question)
 
 def focal(task):
     r = _belief_files(task)
@@ -233,4 +234,16 @@ for k in ("agent", "object", "believed_location",
           "predicted_first_search", "complete"):
     assert k in f, k
 print("OK pair14 payload keys preserved, new keys additive")
+# 15 ask path headlines the fold, not a graph chain
+r = ask_question(None, base.format("while Priya was out"))
+assert r["status"] == "done" and r["confidence"] == 0.74, r
+assert "wooden box" in r["mind_says"], r
+assert r["theory_of_mind"]["state"] == "false_belief", r
+r = ask_question(None, "The baker moved the recipe card "
+                 "from the wooden box to the steel tin while "
+                 "Priya was out. Where will Priya look first?")
+assert r["status"] == "low_confidence", r
+assert "ever accessed" in r["low_confidence_reason"], r
+assert r["theory_of_mind"]["state"] == "ignorant", r
+print("OK pair15 ask path fold headline + honest abstain")
 print("ALL OK")

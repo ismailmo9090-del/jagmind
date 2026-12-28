@@ -1017,7 +1017,7 @@ def agent_ask(body: AskIn):
                    f"{'piece' if len(facts) == 1 else 'pieces'} "
                    f"in all, reached through "
                    f"{' -> '.join(map(str, chain[:4])) or focus}.")
-    elif status != "done":
+    elif status != "done" and scoped.get("source") != "belief-file":
         # honest low, composed from what is missing: the focus
         # that could not be grounded, the closest path walked,
         # and how far coherence got
@@ -1073,6 +1073,8 @@ def agent_ask(body: AskIn):
                          or mind.feelings.express()),
             "decided_by": ("operator" if _operator_decided
                            else "scoped+task"),
+            **({"theory_of_mind": scoped["theory_of_mind"]}
+               if scoped.get("theory_of_mind") else {}),
             "instruction": (
                 "Answer from the operator derivation above "
                 "(stated numbers only), then POST "
