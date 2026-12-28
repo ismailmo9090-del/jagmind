@@ -3029,8 +3029,13 @@ class Generator:
                 "roles_supplied": list(_roles_e),
                 "roles_touched": _frag_touched.get(
                     id(e), []),
+                # all seed words, not only capped anchors:
+                # a dropped seed word inside a lived
+                # episode is bound material, and fidelity
+                # must agree with roles_supplied
                 "episode_seed_words": [
-                    w for w in anchor_words
+                    w for w in (_ledger.get("seed_words")
+                                or anchor_words)
                     if w in set(e.get("words") or [])],
                 "internal_words": [w for w in ws
                                    if w not in anchor_words],
