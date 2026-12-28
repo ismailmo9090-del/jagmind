@@ -17,7 +17,8 @@ from task_engine import (think_task_fast, detect_language,
                          ask_question as _scoped_ask,
                          _curiosity_question,
                          agent_power_contract,
-                         language_sense_task_text)
+                         language_sense_task_text,
+                         report_dispatch)
 from persistence import restore, save as _snap_save, start_autosave
 
 restore(_DB)
@@ -550,6 +551,20 @@ class ReportIn(BaseModel):
     deliberate: bool = False; action: str = _S(2000)
     outcome: str = _S(2000); prior: bool = True
     method: str = _S(200); fact_ids: list = Field(default=[], max_length=20)
+    # Dispatch report-back (additive): simulated flag is
+    # mandatory when dispatch_id is given; simulated outcomes
+    # never count as real learning (blueprint section 15)
+    dispatch_id: int | None = None
+    simulated: bool | None = None
+    new_observations: list = Field(default=[], max_length=6)
+    evidence_refs: list = Field(default=[], max_length=20)
+    actual_outcome: str = _S(2000)
+    contradicts_ids: list = Field(default=[], max_length=20)
+class MemoryCorrectIn(BaseModel):
+    kind: str = Field(max_length=50)
+    memory_id: int
+    claim_entities: list = Field(default=[], max_length=20)
+    note: str = _S(1000)
 class RegisterIn(BaseModel):
     name: str = Field(max_length=200)
     tools: list = Field(default=[], max_length=100)
@@ -1153,6 +1168,29 @@ def _report_says(agent, power, result, worked, deliberate,
 
 @app.post("/agent/report")
 def agent_report(body: ReportIn):
+    if body.dispatch_id is not None:
+        result = report_dispatch(
+            mind, body.dispatch_id,
+            outcome=body.result, worked=body.worked,
+            simulated=body.simulated,
+            new_observations=body.new_observations,
+            evidence_refs=body.evidence_refs,
+            actual_outcome=body.actual_outcome or None,
+            contradicts_ids=[
+                int(x) for x in body.contradicts_ids
+                if str(x).isdigit()])
+        gateway.log(body.agent, "dispatch-report",
+                    "agent->mind", question="",
+                    answer=body.result, power=body.power,
+                    meta={"dispatch_id": body.dispatch_id,
+                          "simulated": body.simulated,
+                          "ok": result.get("ok")})
+        return {"ok": bool(result.get("ok")),
+                "dispatch": result,
+                "mind_says": _report_says(
+                    body.agent, body.power, body.result,
+                    body.worked, body.deliberate,
+                    body.method, body.fact_ids)}
     threading.Thread(target=lambda: (
         mind.observe(f"{body.power} -> {body.result}",
                      person=body.agent, source="agent-report"),
@@ -1171,6 +1209,45 @@ def agent_report(body: ReportIn):
                 body.agent, body.power, body.result,
                 body.worked, body.deliberate, body.method,
                 body.fact_ids)}
+
+
+@app.get("/memory/{kind}/{memory_id}")
+def memory_inspect(kind: str, memory_id: int,
+                   request: Request, key: str = ""):
+    """Memory inspection (section 15), owner-gated like
+    other memory routes. Observation vs derived class is
+    explicit in the record."""
+    if not _owner_ok(request, key):
+        raise HTTPException(401, "owner key required for memories")
+    rec = store.inspect_memory(kind, memory_id)
+    if rec is None:
+        raise HTTPException(404, "memory not found")
+    return rec
+
+@app.post("/memory/correct")
+def memory_correct(body: MemoryCorrectIn, request: Request,
+                   key: str = ""):
+    """Correction writes a linked derived record; the
+    original is preserved, never overwritten."""
+    if not _owner_ok(request, key):
+        raise HTTPException(401, "owner key required for memories")
+    result = store.correct_memory(
+        body.kind, body.memory_id,
+        claim_entities=body.claim_entities or None,
+        note=body.note)
+    if result is None:
+        raise HTTPException(404, "memory not found")
+    return result
+
+@app.get("/agent/dispatches")
+def agent_dispatches(request: Request, limit: int = 20,
+                     status: str = "", key: str = ""):
+    if not _owner_ok(request, key):
+        raise HTTPException(401, "owner key required for memories")
+    return {"dispatches": store.list_dispatches(
+        max(1, min(limit, 100)), status=status or None),
+        "gaps": store.list_gaps(
+            limit=20, include_refractory=True)}
 
 @app.get("/agent/log")
 def agent_log(request: Request, limit: int = 100, key: str = ""):
@@ -1277,7 +1354,22 @@ def agent_report_get(agent: str = "agent", power: str = "",
                      provenance_id: int = 0, job: int = 0,
                      deliberate: bool = False, action: str = "",
                      outcome: str = "", prior: bool = True,
-                     method: str = "", fact_ids: str = ""):
+                     method: str = "", fact_ids: str = "",
+                     dispatch_id: int = 0,
+                     simulated: bool | None = None):
+    if dispatch_id:
+        result_rec = report_dispatch(
+            mind, dispatch_id, outcome=result[:4000],
+            worked=worked, simulated=simulated,
+            actual_outcome=outcome[:2000] or None)
+        gateway.log(agent, "dispatch-report", "agent->mind",
+                    question="", answer=result[:4000],
+                    power=power[:2000],
+                    meta={"dispatch_id": dispatch_id,
+                          "simulated": simulated,
+                          "ok": result_rec.get("ok"), "via": "GET"})
+        return {"ok": bool(result_rec.get("ok")),
+                "dispatch": result_rec}
     agent, power, result = agent[:200], power[:2000], result[:4000]
     action, outcome, method = action[:2000], outcome[:2000], method[:200]
     pid = provenance_id or (_jobs.get(job) or {}).get("provenance_id")

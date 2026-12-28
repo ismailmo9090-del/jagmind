@@ -6081,11 +6081,17 @@ def compose_candidates(mind, task, memories,
     is prose: the agent verbalises mechanism_slots."""
     goal_words = [w for w in dict.fromkeys(words_of(task or ""))
                   if len(w) > 2][:8]
+    _frame = {"someone", "observed", "noticed", "using",
+              "together", "interesting", "develop", "design",
+              "create", "concept", "idea", "new"}
+    goal_words = [w for w in goal_words if w not in _frame]
     mems = []
     for m in memories or []:
         words = [str(w).lower() for w in
                  (m.get("words") or words_of(
-                     m.get("text") or "")) if len(str(w)) > 2]
+                     m.get("text") or ""))
+                 if len(str(w)) > 2
+                 and str(w).lower() not in _frame]
         if words:
             mems.append({"id": m.get("id"), "words": words,
                          "text": m.get("text") or ""})
@@ -6476,8 +6482,9 @@ _OPERATION_PLANS = {
     "complex": ["retrieve", "associate", "ask", "explore",
                 "evaluate", "respond"],
     "creative": ["retrieve_diverse", "associate", "ask",
-                 "imagine_candidates", "evaluate", "critique",
-                 "experiment_propose", "respond"],
+                 "explore", "imagine_candidates", "evaluate",
+                 "critique", "experiment_propose",
+                 "respond"],
     "research": ["retrieve", "ask", "explore_dispatch",
                  "evaluate", "synthesize", "respond"]}
 _CLASS_BUDGET_S = {"simple_recall": 1.0, "complex": 2.5,
@@ -6559,9 +6566,23 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
         dl.mark(name)
         return value
 
-    memories = stage(
-        "retrieve", 0.05, 0.9,
-        lambda: mind.store.recall(task, limit=8), []) or []
+    def _retrieve():
+        hits = mind.store.recall(task, limit=8) or []
+        for h in hits:
+            h["retrieval_mode"] = "direct"
+        if "retrieve_diverse" in plan:
+            seen = {h.get("id") for h in hits}
+            for ep in mind.store.recent_episodes(12):
+                if ep.get("id") not in seen:
+                    ep = dict(ep)
+                    ep["retrieval_mode"] = "diverse"
+                    hits.append(ep)
+                    seen.add(ep.get("id"))
+                if len(hits) >= 6:
+                    break
+        return hits
+    memories = stage("retrieve", 0.05, 0.9,
+                     _retrieve, []) or []
     out["memories"] = memories
     # less-obvious association: most distant retrieved
     # memory that still shares a bridge entity with the
