@@ -691,8 +691,10 @@ def main():
                         ROOT, "eval",
                         "llm-placement-ab-results"))
     args = ap.parse_args()
-    from task_engine import llm_config, think_task_fast
-    assert not llm_config()["key"], "server LLM key present; abort"
+    import task_engine
+    from task_engine import think_task_fast
+    assert not hasattr(task_engine, "llm_config"), \
+        "server LLM config present; abort"
     from store import Store
     from mind import Mind
     foreign_sets = distinctive_words(TASKS)

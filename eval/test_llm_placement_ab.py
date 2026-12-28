@@ -118,8 +118,15 @@ class GateTests(unittest.TestCase):
                              b[name]["calls"], name)
 
     def test_no_server_key(self):
-        from task_engine import llm_config
-        self.assertEqual(llm_config()["key"], "")
+        # No LLM inside JagMind: the old llm_config surface was
+        # removed entirely, so the guard is now absence of any
+        # server-LLM config/completion entry point (stronger
+        # than an empty key), plus no JAGMIND_LLM_* env config.
+        import task_engine
+        self.assertFalse(hasattr(task_engine, "llm_config"))
+        self.assertFalse(hasattr(task_engine, "llm_complete"))
+        self.assertFalse([k for k in os.environ
+                          if k.startswith("JAGMIND_LLM_")])
 
     def test_rubric_abstain_is_none(self):
         self.assertIsNone(ab.rubric("", packet()))
