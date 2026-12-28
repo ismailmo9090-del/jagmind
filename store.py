@@ -347,6 +347,29 @@ class Store:
           evidence_ids TEXT, confidence REAL,
           derived_from TEXT, scope_words TEXT,
           contradicts_ids TEXT, superseded_by INTEGER);
+        -- Curiosity gaps (blueprint section 7) and agent
+        -- dispatches (sections 9/11/12): JagMind proposes,
+        -- the calling agent executes and reports back. A gap
+        -- signature dedups re-asking; a dispatch signature
+        -- makes repeating a failed/denied action unchanged
+        -- structurally refused, not merely discouraged.
+        CREATE TABLE IF NOT EXISTS cognitive_gaps(
+          signature TEXT PRIMARY KEY, gap_type TEXT,
+          entities TEXT, unknowns TEXT, components TEXT,
+          priority REAL, status TEXT DEFAULT 'open',
+          attempts INTEGER DEFAULT 0,
+          refractory_until REAL DEFAULT 0,
+          support_ids TEXT, created REAL, updated REAL);
+        CREATE TABLE IF NOT EXISTS dispatches(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          signature TEXT, kind TEXT, status TEXT,
+          payload TEXT, budget_units REAL DEFAULT 1.0,
+          requires_approval INTEGER DEFAULT 0,
+          approved INTEGER DEFAULT 0,
+          simulated INTEGER, created REAL, deadline REAL,
+          reported_at REAL, outcome TEXT);
+        CREATE INDEX IF NOT EXISTS idx_dispatch_sig
+          ON dispatches(signature, status);
         """)
         self.db.commit()
 
@@ -3668,6 +3691,336 @@ class Store:
         return {"procedures": self.procedures_for(terms, limit),
                 "reflections": self.reflections_for(terms,
                                                     limit)}
+
+    # ---- curiosity gaps + agent dispatches ----
+    @_locked
+    def upsert_gap(self, gap, now=None):
+        """Insert/merge a structured knowledge gap. Same
+        signature merges (priority keeps the max, support
+        unions); a refractory or resolved gap is returned
+        deduped and is NOT re-queued -- loop prevention is
+        structural, not a prompt instruction."""
+        now = float(now if now is not None else time.time())
+        sig = str(gap.get("signature") or "")
+        if not sig:
+            return None
+        row = self.db.execute(
+            "SELECT * FROM cognitive_gaps WHERE signature=?",
+            (sig,)).fetchone()
+        if row is None:
+            self.db.execute(
+                "INSERT INTO cognitive_gaps(signature,"
+                "gap_type,entities,unknowns,components,"
+                "priority,status,attempts,refractory_until,"
+                "support_ids,created,updated) "
+                "VALUES(?,?,?,?,?,?,'open',0,0,?,?,?)",
+                (sig, gap.get("gap_type"),
+                 json.dumps(gap.get("entities") or []),
+                 json.dumps(gap.get("unknowns") or []),
+                 json.dumps(gap.get("components") or {}),
+                 float(gap.get("priority") or 0.0),
+                 json.dumps(gap.get("support_ids") or []),
+                 now, now))
+            self.db.commit()
+            out = dict(gap); out["deduped"] = False
+            out["status"] = "open"; out["attempts"] = 0
+            return out
+        support = sorted(set(json.loads(
+            row["support_ids"] or "[]"))
+            | set(gap.get("support_ids") or []))
+        priority = max(float(row["priority"] or 0.0),
+                       float(gap.get("priority") or 0.0))
+        self.db.execute(
+            "UPDATE cognitive_gaps SET priority=?, "
+            "support_ids=?, updated=? WHERE signature=?",
+            (priority, json.dumps(support), now, sig))
+        self.db.commit()
+        out = self._gap_row(row)
+        out["priority"] = priority
+        out["support_ids"] = support
+        out["deduped"] = True
+        out["refractory"] = bool(
+            float(row["refractory_until"] or 0) > now)
+        return out
+
+    @staticmethod
+    def _gap_row(row):
+        out = dict(row)
+        for c in ("entities", "unknowns", "components",
+                  "support_ids"):
+            try:
+                out[c] = json.loads(out.get(c) or "[]")
+            except Exception:
+                out[c] = [] if c != "components" else {}
+        return out
+
+    def list_gaps(self, limit=20, now=None,
+                  include_refractory=False):
+        now = float(now if now is not None else time.time())
+        rows = self.db.execute(
+            "SELECT * FROM cognitive_gaps WHERE status='open' "
+            "ORDER BY priority DESC, created ASC LIMIT ?",
+            (int(limit) * 3,)).fetchall()
+        out = []
+        for r in rows:
+            g = self._gap_row(r)
+            g["refractory"] = bool(
+                float(g.get("refractory_until") or 0) > now)
+            if g["refractory"] and not include_refractory:
+                continue
+            out.append(g)
+            if len(out) >= int(limit):
+                break
+        return out
+
+    @_locked
+    def mark_gap(self, signature, status=None,
+                 refractory_s=0, attempt=False, now=None):
+        now = float(now if now is not None else time.time())
+        row = self.db.execute(
+            "SELECT * FROM cognitive_gaps WHERE signature=?",
+            (signature,)).fetchone()
+        if row is None:
+            return None
+        self.db.execute(
+            "UPDATE cognitive_gaps SET status=?, attempts=?, "
+            "refractory_until=?, updated=? WHERE signature=?",
+            (status or row["status"],
+             int(row["attempts"] or 0) + (1 if attempt else 0),
+             now + float(refractory_s) if refractory_s
+             else float(row["refractory_until"] or 0),
+             now, signature))
+        self.db.commit()
+        return self._gap_row(self.db.execute(
+            "SELECT * FROM cognitive_gaps WHERE signature=?",
+            (signature,)).fetchone())
+
+    # Dispatch budgets: bounded open work, in budget units.
+    DISPATCH_MAX_OPEN = 8
+    DISPATCH_MAX_OPEN_UNITS = 20.0
+
+    @_locked
+    def create_dispatch(self, payload, now=None):
+        """Persist an agent dispatch, or refuse with a reason.
+        Refusals: same signature already open (duplicate),
+        same signature previously failed/denied/expired past
+        attempt cap (repeat unchanged -- hypothesis or
+        approach must change, which changes the signature),
+        open-work budget exhausted. A consequential dispatch
+        without approval is stored awaiting_approval and is
+        never executable until approved (section 15)."""
+        now = float(now if now is not None else time.time())
+        sig = str(payload.get("signature") or "")
+        kind = str(payload.get("kind") or "research")
+        units = float((payload.get("budget") or {})
+                      .get("units") or 1.0)
+        prior = self.db.execute(
+            "SELECT * FROM dispatches WHERE signature=? "
+            "ORDER BY id DESC", (sig,)).fetchall()
+        for r in prior:
+            if r["status"] in ("open", "awaiting_approval"):
+                return {"refused": "duplicate_open",
+                        "dispatch_id": r["id"],
+                        "signature": sig}
+        failed = [r for r in prior
+                  if r["status"] in ("failed", "denied")]
+        if failed:
+            return {"refused": "repeat_unchanged",
+                    "dispatch_id": failed[0]["id"],
+                    "signature": sig,
+                    "detail": "same hypothesis/approach "
+                              "already failed or was denied; "
+                              "change it before re-dispatch"}
+        expired = [r for r in prior
+                   if r["status"] == "expired"]
+        if len(expired) >= 2:
+            return {"refused": "attempt_cap",
+                    "signature": sig,
+                    "detail": "unreported twice; gap stays "
+                              "open but is not re-dispatched"}
+        agg = self.db.execute(
+            "SELECT COUNT(*) c, COALESCE(SUM(budget_units),0)"
+            " u FROM dispatches WHERE status IN "
+            "('open','awaiting_approval')").fetchone()
+        if (agg["c"] >= self.DISPATCH_MAX_OPEN
+                or float(agg["u"]) + units
+                > self.DISPATCH_MAX_OPEN_UNITS):
+            return {"refused": "budget_exhausted",
+                    "open_dispatches": agg["c"],
+                    "open_units": round(float(agg["u"]), 3),
+                    "signature": sig}
+        requires = bool(payload.get("requires_approval"))
+        approved = bool(payload.get("approved"))
+        status = ("awaiting_approval"
+                  if requires and not approved else "open")
+        deadline = now + float(payload.get("deadline_s")
+                               or 86400)
+        cur = self.db.execute(
+            "INSERT INTO dispatches(signature,kind,status,"
+            "payload,budget_units,requires_approval,approved,"
+            "created,deadline) VALUES(?,?,?,?,?,?,?,?,?)",
+            (sig, kind, status, json.dumps(payload), units,
+             1 if requires else 0, 1 if approved else 0,
+             now, deadline))
+        self.db.commit()
+        return {"dispatch_id": cur.lastrowid,
+                "signature": sig, "status": status,
+                "executable": status == "open",
+                "deadline": deadline}
+
+    def get_dispatch(self, dispatch_id):
+        row = self.db.execute(
+            "SELECT * FROM dispatches WHERE id=?",
+            (int(dispatch_id),)).fetchone()
+        if row is None:
+            return None
+        out = dict(row)
+        for c in ("payload", "outcome"):
+            try:
+                out[c] = json.loads(out.get(c) or "null")
+            except Exception:
+                out[c] = None
+        out["requires_approval"] = bool(
+            out.get("requires_approval"))
+        out["approved"] = bool(out.get("approved"))
+        if out.get("simulated") is not None:
+            out["simulated"] = bool(out["simulated"])
+        return out
+
+    def list_dispatches(self, limit=20, status=None):
+        if status:
+            rows = self.db.execute(
+                "SELECT id FROM dispatches WHERE status=? "
+                "ORDER BY id DESC LIMIT ?",
+                (status, int(limit))).fetchall()
+        else:
+            rows = self.db.execute(
+                "SELECT id FROM dispatches ORDER BY id DESC "
+                "LIMIT ?", (int(limit),)).fetchall()
+        return [self.get_dispatch(r["id"]) for r in rows]
+
+    @_locked
+    def close_dispatch(self, dispatch_id, outcome,
+                       status="reported", simulated=False,
+                       now=None):
+        now = float(now if now is not None else time.time())
+        row = self.db.execute(
+            "SELECT status FROM dispatches WHERE id=?",
+            (int(dispatch_id),)).fetchone()
+        if row is None:
+            return None
+        if row["status"] not in ("open",
+                                 "awaiting_approval"):
+            return {"refused": "already_closed",
+                    "status": row["status"],
+                    "dispatch_id": int(dispatch_id)}
+        self.db.execute(
+            "UPDATE dispatches SET status=?, outcome=?, "
+            "simulated=?, reported_at=? WHERE id=?",
+            (status, json.dumps(outcome or {}),
+             1 if simulated else 0, now, int(dispatch_id)))
+        self.db.commit()
+        return self.get_dispatch(dispatch_id)
+
+    @_locked
+    def approve_dispatch(self, dispatch_id, now=None):
+        row = self.db.execute(
+            "SELECT status FROM dispatches WHERE id=?",
+            (int(dispatch_id),)).fetchone()
+        if row is None or row["status"] != "awaiting_approval":
+            return None
+        self.db.execute(
+            "UPDATE dispatches SET status='open', approved=1 "
+            "WHERE id=?", (int(dispatch_id),))
+        self.db.commit()
+        return self.get_dispatch(dispatch_id)
+
+    @_locked
+    def expire_dispatches(self, now=None):
+        """Open dispatches past deadline expire; their gaps
+        return to the queue refractory with attempts+1.
+        Never silently assumed done."""
+        now = float(now if now is not None else time.time())
+        rows = self.db.execute(
+            "SELECT id,payload FROM dispatches WHERE "
+            "status='open' AND deadline<?", (now,)).fetchall()
+        out = []
+        for r in rows:
+            self.db.execute(
+                "UPDATE dispatches SET status='expired' "
+                "WHERE id=?", (r["id"],))
+            try:
+                gap_sig = (json.loads(r["payload"] or "{}")
+                           .get("gap_signature"))
+            except Exception:
+                gap_sig = None
+            if gap_sig:
+                self.mark_gap(gap_sig, refractory_s=3600,
+                              attempt=True, now=now)
+            out.append(r["id"])
+        self.db.commit()
+        return out
+
+    # ---- memory inspection / correction (section 15) ----
+    def inspect_memory(self, kind, memory_id):
+        kind = str(kind or "").lower()
+        table = {"episode": "episodes",
+                 "procedure": "procedures",
+                 "reflection": "reflections",
+                 "dispatch": "dispatches"}.get(kind)
+        if table is None:
+            return None
+        if kind == "dispatch":
+            rec = self.get_dispatch(memory_id)
+            return ({"kind": kind, **rec} if rec else None)
+        row = self.db.execute(
+            f"SELECT * FROM {table} WHERE id=?",
+            (int(memory_id),)).fetchone()
+        if row is None:
+            return None
+        out = dict(row)
+        for c, v in list(out.items()):
+            if isinstance(v, str) and v[:1] in "[{":
+                try:
+                    out[c] = json.loads(v)
+                except Exception:
+                    pass
+        out["kind"] = kind
+        # observation vs interpretation stays explicit
+        out["record_class"] = (
+            "observation" if kind == "episode"
+            else "derived")
+        return out
+
+    @_locked
+    def correct_memory(self, kind, memory_id,
+                       claim_entities=None,
+                       claim_relations=None, note=""):
+        """Correction is a new derived record linked to the
+        original, which is preserved byte-identical --
+        never a silent overwrite (sections 15/16)."""
+        original = self.inspect_memory(kind, memory_id)
+        if original is None:
+            return None
+        entities = claim_entities or (
+            original.get("words")
+            or original.get("claim_entities") or [])
+        cid = self.save_reflection(
+            claim_entities=[str(w).lower()
+                            for w in entities][:12],
+            claim_relations=claim_relations or [
+                {"rel": "corrects", "kind": kind,
+                 "id": int(memory_id),
+                 "note": str(note or "")[:300]}],
+            evidence_ids=[int(memory_id)],
+            confidence=0.7,
+            derived_from="memory_correction",
+            scope_words=[str(w).lower()
+                         for w in entities][:12],
+            contradicts_ids=[int(memory_id)])
+        return {"correction_id": cid, "kind": kind,
+                "memory_id": int(memory_id),
+                "original_preserved": True}
 
     def directed_edges(self, words, limit=10):
         """Intervention arrows touching any of these words,

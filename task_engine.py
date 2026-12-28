@@ -5449,6 +5449,316 @@ def _curiosity_core(kind, a, b, p, facts):
             "would settle it?")
 
 
+
+# ---- Curiosity engine (blueprint section 7, Stage 4) ----
+# Gaps are structured records, not frame sentences: gap type,
+# entities, known slots, unknown slots, and the ranking
+# components exposed. The calling agent verbalises a question
+# from question_slots; _curiosity_question text stays only as
+# the legacy surface field. Priority is expected information
+# gain per unit cost+risk, every component measured from
+# stored state, so changing uncertainty or cost flips rank.
+
+_GAP_REDUCIBLE = {
+    "missing_info": 0.7, "contradiction": 0.6,
+    "weak_hypothesis": 0.5, "unexplored_alternative": 0.55,
+    "repeated_failure": 0.65, "unexplained_pattern": 0.4}
+_GAP_COST = {
+    "missing_info": 1.0, "contradiction": 1.5,
+    "weak_hypothesis": 2.0, "unexplored_alternative": 1.5,
+    "repeated_failure": 2.0, "unexplained_pattern": 1.0}
+_GAP_RISK = {
+    "missing_info": 0.1, "contradiction": 0.3,
+    "weak_hypothesis": 0.2, "unexplored_alternative": 0.15,
+    "repeated_failure": 0.4, "unexplained_pattern": 0.1}
+
+
+def _cog_sig(*parts):
+    import hashlib as _h
+    raw = "|".join(str(p) for p in parts)
+    return _h.sha1(raw.encode()).hexdigest()[:16]
+
+
+def gap_components(gap_type, uncertainty, goal_relevance,
+                   reducibility=None, cost=None, risk=None):
+    """EIG = uncertainty x reducibility x goal relevance;
+    priority = EIG / (cost + risk). Components exposed so
+    the ranking is auditable, never a blended mystery."""
+    unc = max(0.0, min(1.0, float(uncertainty)))
+    red = max(0.0, min(1.0, float(
+        _GAP_REDUCIBLE.get(gap_type, 0.5)
+        if reducibility is None else reducibility)))
+    rel = max(0.0, min(1.0, float(goal_relevance)))
+    cst = float(_GAP_COST.get(gap_type, 1.0)
+                if cost is None else cost)
+    rsk = float(_GAP_RISK.get(gap_type, 0.1)
+                if risk is None else risk)
+    eig = unc * red * rel
+    return {"uncertainty": round(unc, 4),
+            "reducibility": round(red, 4),
+            "goal_relevance": round(rel, 4),
+            "cost": cst, "risk": rsk,
+            "expected_information_gain": round(eig, 4),
+            "priority": round(eig / max(0.01, cst + rsk), 4)}
+
+
+def _make_gap(gap_type, entities, known, unknowns,
+              uncertainty, goal_words, support_ids=(),
+              reducibility=None, cost=None, risk=None):
+    entities = list(dict.fromkeys(
+        str(e).lower() for e in entities if e))[:8]
+    if not entities:
+        return None
+    overlap = len(set(entities) & set(goal_words or []))
+    relevance = (0.35 + 0.65 * overlap / max(1, len(entities))
+                 if goal_words else 0.5)
+    comp = gap_components(gap_type, uncertainty, relevance,
+                          reducibility, cost, risk)
+    sig = _cog_sig(gap_type, ",".join(sorted(entities)),
+                   ",".join(sorted(
+                       str(u.get("slot") or u)
+                       for u in unknowns)))
+    return {"signature": sig, "gap_type": gap_type,
+            "entities": entities, "known": known,
+            "unknowns": unknowns, "components": comp,
+            "priority": comp["priority"],
+            "support_ids": list(support_ids),
+            "question_slots": {
+                "gap_type": gap_type,
+                "entities": entities,
+                "unknowns": unknowns,
+                "what_would_change": [
+                    u.get("would_change") for u in unknowns
+                    if isinstance(u, dict)
+                    and u.get("would_change")]}}
+
+
+def detect_gaps(mind, task, result=None):
+    """Detect structured knowledge gaps from stored state +
+    this task's result. Six detectors, each evidence-bound:
+    a gap exists only where memory/result actually shows it."""
+    store = mind.store
+    result = result or {}
+    inner = result.get("inner_state") or {}
+    words = [w for w in dict.fromkeys(words_of(task or ""))
+             if len(w) > 2]
+    gaps = []
+
+    # missing information: task entities the mind does not hold
+    missing = []
+    for w in words:
+        try:
+            node = store.node(w)
+        except Exception:
+            node = None
+        if not node or not int(node.get("support") or 0):
+            # a word an episode taught is held even at
+            # support 0 in a fresh graph
+            try:
+                held = bool(store.recall(w, limit=1))
+            except Exception:
+                held = False
+            if not held:
+                missing.append(w)
+    if missing:
+        known = [w for w in words if w not in missing]
+        g = _make_gap(
+            "missing_info", missing[:6],
+            known=[{"slot": "held_entities",
+                    "values": known[:6]}],
+            unknowns=[{"slot": "relation_to_goal",
+                       "entities": missing[:6],
+                       "would_change": "grounding of the "
+                                       "task headline"}],
+            uncertainty=min(1.0, 0.4 + 0.15 * len(missing)),
+            goal_words=words)
+        if g:
+            gaps.append(g)
+
+    # contradiction: stored episodes sharing entities where
+    # one negates what the other states. Both preserved;
+    # the gap links them, neither is overwritten.
+    try:
+        episodes = store.recent_episodes(60)
+    except Exception:
+        episodes = []
+    neg = {"not", "never", "no", "cannot", "fails",
+           "failed", "doesnt", "dont"}
+    found_contra = 0
+    for i, a in enumerate(episodes):
+        if found_contra >= 3:
+            break
+        aw = set(a.get("words") or [])
+        a_neg = bool(aw & neg) or " not " in (
+            " " + str(a.get("text") or "").lower() + " ")
+        for b in episodes[i + 1:]:
+            bw = set(b.get("words") or [])
+            shared = sorted((aw & bw) - neg)
+            b_neg = bool(bw & neg) or " not " in (
+                " " + str(b.get("text") or "").lower() + " ")
+            if len(shared) >= 2 and a_neg != b_neg:
+                g = _make_gap(
+                    "contradiction", shared[:6],
+                    known=[{"slot": "episode_ids",
+                            "values": [a.get("id"),
+                                       b.get("id")]}],
+                    unknowns=[{
+                        "slot": "which_claim_holds",
+                        "entities": shared[:6],
+                        "would_change": "confidence in every "
+                                        "claim using these "
+                                        "entities"}],
+                    uncertainty=0.85, goal_words=words,
+                    support_ids=[a.get("id"), b.get("id")])
+                if g and all(g["signature"] != x["signature"]
+                             for x in gaps):
+                    gaps.append(g)
+                    found_contra += 1
+                break
+
+    # weak hypothesis: the task path abstained or its best
+    # candidate is below the emit floor
+    conf = result.get("confidence")
+    if result.get("status") == "low_confidence" or (
+            conf is not None and float(conf) < 0.45):
+        g = _make_gap(
+            "weak_hypothesis", words[:6],
+            known=[{"slot": "status",
+                    "values": [result.get("status")]},
+                   {"slot": "confidence",
+                    "values": [conf]}],
+            unknowns=[{"slot": "mechanism",
+                       "entities": words[:6],
+                       "would_change": "whether a candidate "
+                                       "can emit at all"}],
+            uncertainty=1.0 - float(conf or 0.2),
+            goal_words=words)
+        if g:
+            gaps.append(g)
+
+    # unexplored alternative: counterfactual alternative path
+    # or lit associations no candidate used
+    for cf in (inner.get("counterfactuals") or [])[:2]:
+        alt = cf.get("alternative_path") or []
+        if len(alt) >= 2:
+            g = _make_gap(
+                "unexplored_alternative", list(alt)[:6],
+                known=[{"slot": "lever",
+                        "values": [cf.get("lever")]},
+                       {"slot": "outcome",
+                        "values": [cf.get("outcome")]}],
+                unknowns=[{"slot": "alternative_mechanism",
+                           "entities": list(alt)[:6],
+                           "would_change": "candidate ranking "
+                                           "for this goal"}],
+                uncertainty=0.6, goal_words=words)
+            if g:
+                gaps.append(g)
+
+    # repeated failure: procedures/methods that keep failing
+    try:
+        procs = store.procedures_for(words, limit=5)
+    except Exception:
+        procs = []
+    for p in procs:
+        fails = int(p.get("failure_count") or 0)
+        succ = int(p.get("success_count") or 0)
+        if fails >= 2 and fails > succ:
+            g = _make_gap(
+                "repeated_failure",
+                (p.get("words") or words)[:6],
+                known=[{"slot": "procedure_id",
+                        "values": [p.get("id")]},
+                       {"slot": "failure_count",
+                        "values": [fails]},
+                       {"slot": "success_count",
+                        "values": [succ]}],
+                unknowns=[{"slot": "failure_cause",
+                           "entities": (p.get("words")
+                                        or words)[:6],
+                           "would_change": "whether this "
+                                           "procedure is "
+                                           "reused unchanged"}],
+                uncertainty=fails / max(1, fails + succ),
+                goal_words=words,
+                support_ids=[p.get("id")])
+            if g:
+                gaps.append(g)
+
+    # unexplained pattern: open questions already held whose
+    # chain touches this task (or the strongest held gap)
+    try:
+        open_qs = mind._rank_open_questions()
+    except Exception:
+        open_qs = []
+    for q in open_qs[:3]:
+        chain = [str(w).lower() for w in q.get("chain") or []]
+        if not chain:
+            continue
+        if words and not (set(chain) & set(words)) \
+                and gaps:
+            continue
+        g = _make_gap(
+            "unexplained_pattern", chain[:6],
+            known=[{"slot": "info_gain",
+                    "values": [q.get("info_gain")]},
+                   {"slot": "attempts",
+                    "values": [q.get("attempts")]}],
+            unknowns=[{"slot": "pattern_cause",
+                       "entities": chain[:6],
+                       "would_change": "prediction over "
+                                       "these entities"}],
+            uncertainty=float(q.get("uncertainty") or 0.5),
+            goal_words=words,
+            reducibility=float(q.get("reducible") or 0.4))
+        if g:
+            gaps.append(g)
+
+    gaps.sort(key=lambda g: -g["priority"])
+    return gaps
+
+
+def exploration_queue(mind, task, result=None,
+                      budget_units=6.0, now=None):
+    """Persist detected gaps (signature dedup), then select
+    the exploration queue by priority within budget.
+    Refractory/resolved gaps are skipped with the reason
+    recorded -- curiosity cannot loop on the same gap."""
+    detected = detect_gaps(mind, task, result)
+    selected, skipped = [], []
+    spent = 0.0
+    for gap in detected:
+        stored = mind.store.upsert_gap(gap, now=now)
+        entry = dict(gap)
+        if stored:
+            entry["deduped"] = bool(stored.get("deduped"))
+            entry["attempts"] = int(
+                stored.get("attempts") or 0)
+            entry["status"] = stored.get("status")
+            entry["refractory"] = bool(
+                stored.get("refractory"))
+        cost = float(gap["components"]["cost"])
+        if entry.get("status") == "resolved":
+            entry["skip_reason"] = "resolved"
+            skipped.append(entry)
+        elif entry.get("refractory"):
+            entry["skip_reason"] = "refractory"
+            skipped.append(entry)
+        elif entry.get("attempts", 0) >= 3:
+            entry["skip_reason"] = "attempt_cap"
+            skipped.append(entry)
+        elif spent + cost > float(budget_units):
+            entry["skip_reason"] = "budget_exhausted"
+            skipped.append(entry)
+        else:
+            spent += cost
+            selected.append(entry)
+    return {"queue": selected, "skipped": skipped,
+            "budget_units": float(budget_units),
+            "spent_units": round(spent, 3),
+            "detected": len(detected)}
+
+
 def _curiosity_question(kind, a, b, detail="", facts=None):
     """One question naming the exact relationship the mind
     cannot yet state, composed from the specifics of the
