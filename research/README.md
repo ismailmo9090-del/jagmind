@@ -377,3 +377,13 @@ folder with a PDF does not count as done.
   Chen & Rao changing-base percentages, Johnson-Laird/Hyvonen
   interval intersection.
   PDF: `JagMind-Loop99-42-Determined-Quantity-Composition.pdf`.
+- Loop99 round 43 (`loop99-43-wave-gates.md`): monitored
+  stopping wave gates — grounded-yield waves, failure-count
+  (empty-waves) precedence over budget, afford reserve,
+  wave-abstain incumbent return at zero yield with no partial
+  operator, qualitative partial-structure signal, optional
+  synthesis/perspectives/counterfactual skips, required-rate
+  pace restatement suppression, deriv-stem memoisation.
+  Hansen & Zilberstein 2001; Harbison/Davelaar/Dougherty
+  failure stopping; Hussey et al. 2014.
+  PDF: `JagMind-Loop99-43-Wave-Gates.pdf`.

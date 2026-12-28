@@ -721,6 +721,7 @@ _DERIV_SUFFIXES = (
     "er", "ors", "or", "ing", "edly", "ed", "ly", "es",
     "s", "e")
 
+_DERIV_CACHE={}
 def _deriv_stem(word):
     """Derivational stem: one concept wearing a suffix --
     revise/revision, educate/education, teach/teacher,
@@ -731,10 +732,16 @@ def _deriv_stem(word):
     read as one-anchor contact and were dropped. One
     suffix only, and only when a real stem remains."""
     w = str(word or "").lower()
+    hit=_DERIV_CACHE.get(w)
+    if hit is not None:
+        return hit
+    out=w
     for suf in _DERIV_SUFFIXES:
         if w.endswith(suf) and len(w) - len(suf) >= 4:
-            return w[:-len(suf)]
-    return w
+            out=w[:-len(suf)]; break
+    if len(_DERIV_CACHE)<20000:
+        _DERIV_CACHE[w]=out
+    return out
 
 def memory_relevance(text, source="", anchors=(), framing=(),
                      subject=(), task_text="", exclude=()):
@@ -10401,12 +10408,23 @@ def operator_candidates(task, root, words, associations,
         r"tool\w*|machine|vehicle|boat|bridge|path|room|"
         r"space|staff|worker\w*|volunteer\w*)\b",low))
     if _mech_ask and not _sched_ask and _resource_stated:
-        _pace={"deadline-sequencing","checkpoint-feedback"}
-        _supp2=[c["operator"] for c in cands
-                if c["operator"] in _pace]
+        # loop99-43: required-rate rate-schedule (total/window
+        # restated as pace + checkpoints) is the same defect
+        # family -- live false-done 0.68, resources/walls
+        # unaddressed. A solved block schedule (mode rates +
+        # budget checked) is a real mechanism and survives.
+        def _is_pace(c):
+            if c["operator"] in ("deadline-sequencing",
+                                 "checkpoint-feedback"):
+                return True
+            return (c["operator"]=="rate-schedule"
+                    and (c.get("features") or {}).get(
+                        "total_work")
+                    and not (c.get("features") or {}).get(
+                        "schedule_blocks"))
+        _supp2=[c["operator"] for c in cands if _is_pace(c)]
         if _supp2:
-            cands=[c for c in cands
-                   if c["operator"] not in _pace]
+            cands=[c for c in cands if not _is_pace(c)]
             for c in cands:
                 c.setdefault("suppressed_operators",_supp2)
     # ranking: precondition completeness in the stated task in the stated task

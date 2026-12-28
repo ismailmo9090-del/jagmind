@@ -51,6 +51,15 @@ class _Deadline:
         # overturn it. waves/exit_reason publish compactly.
         self.incumbent=None; self.waves=[]
         self.exit_reason=None; self.reserve_s=0.35
+        # loop99-43 wave gates: failure-driven stopping
+        # (Harbison/Davelaar/Dougherty: retrieval-failure
+        # count beats total-time) + monitored anytime
+        # control (Hansen & Zilberstein 2001). A wave is a
+        # deliberation stage scored only on grounded yield;
+        # two successive empty waves stop search even with
+        # budget left, budget expiry is the hard contract.
+        self.empty_waves=0; self.yield_total=0
+        self._wave_t0=None
     def elapsed(self):
         return self._t.monotonic()-self.t0
     def left(self):
@@ -63,12 +72,32 @@ class _Deadline:
             entry=stage+(f":{reason}" if reason else "")
             if entry not in self.stages_skipped:
                 self.stages_skipped.append(entry)
+    def wave_begin(self, stage):
+        self._wave_t0=self.elapsed()
+    def wave_end(self, stage, yield_n):
+        yield_n=max(0,int(yield_n or 0))
+        ms=int(round((self.elapsed()-(self._wave_t0 or 0))
+                     *1000))
+        self.waves.append({"stage":stage,
+                           "yield_n":yield_n,"ms":ms})
+        self.yield_total+=yield_n
+        self.empty_waves=(0 if yield_n>0
+                          else self.empty_waves+1)
+        self.mark(stage)
+        return yield_n
+    def should_stop(self):
+        # precedence: failure count beats the clock
+        if self.empty_waves>=2:
+            return "empty-waves"
+        if self.left()<=self.reserve_s:
+            return "budget"
+        return None
     def afford(self, stage, est_s, p_changes, stakes=1.0):
         """Value-of-computation gate: run an optional stage
         only if P(it changes the outcome) x stakes beats its
         cost share of the remaining budget. Mandatory
         honesty gates never pass through here."""
-        if self.left() < est_s:
+        if self.left() < est_s + self.reserve_s:
             self.mark(stage, False, "budget"); return False
         if p_changes*stakes <= est_s/max(self.left(),0.01):
             self.mark(stage, False, "value"); return False
@@ -8805,18 +8834,19 @@ def _epistemic_access(task):
 def _tier0_text_result(mind, agent, task, words, text, conf,
                        kind, deadline, gateway=None,
                        status="done", reason=None, curiosity="",
-                       extra=None, inner_extra=None):
+                       extra=None, inner_extra=None,
+                       tier=None, skip_reason="satisficed"):
     """Cheap incumbent/abstention result, same shape family as
     _tier0_result: the answer (or the exact missing piece) is
     decided by the task text alone, so associative stages are
     skipped and named, never silently omitted."""
     store=mind.store
-    deadline.tier=("tier0-epistemic" if status=="done"
-                   else "tier0-abstain")
+    deadline.tier=tier or ("tier0-epistemic"
+                   if status=="done" else "tier0-abstain")
     for st in ("spread","semantic-neighbours","skeletons",
                "counterfactuals","perspectives",
                "embedding-rebuild","graph-rebuild"):
-        deadline.mark(st, False, "satisficed")
+        deadline.mark(st, False, skip_reason)
     deadline.mark("epistemic-parse")
     provenance_id=None
     try:
@@ -8915,8 +8945,9 @@ def _tier0_operator(task, words, negated):
         # lived headline never mentions. A derived number
         # is the satisficing signal: the task's own
         # quantities already decided the mechanism.
-        ops=[o for o in deep_mind.operator_candidates(
+        _all_ops=deep_mind.operator_candidates(
                 task, root, words, [])
+        ops=[o for o in _all_ops
              if any(isinstance(v,(int,float))
                     for v in (o.get("derived") or {}).values())
              and o.get("check")
@@ -8966,7 +8997,12 @@ def _tier0_operator(task, words, negated):
                     return op, root, ops
     except Exception:
         return None, None, []
-    return None, None, []
+    # loop99-43 G4: qualitative partial structure reaches
+    # the wave-0 incumbent (names only via _ops0) so a
+    # familiar-cue task with a held mechanism shape is
+    # never wave-abstained for zero associative yield;
+    # headline filter above is unchanged
+    return None, root, _all_ops
 
 
 def _tier0_result(mind, agent, task, words, op, root, ops,
@@ -9103,6 +9139,31 @@ def _tier0_result(mind, agent, task, words, op, root, ops,
                     meta={"remote":[],"feelings":feelings,
                           "provenance_id":provenance_id})
     return result
+
+
+def _incumbent_result(mind, agent, task, words, deadline,
+                      gateway=None):
+    """Return the wave-0 incumbent when monitored stopping
+    fires (loop99-43): same shape family as tier0 abstain,
+    tier wave-abstain, exit_reason + waves published,
+    skipped stages named with the stopping reason.
+    Bookkeeping (provenance/observe once) is the tier0
+    path, not a fork."""
+    inc=deadline.incumbent or {}
+    return _tier0_text_result(
+        mind, agent, task, words, "",
+        inc.get("confidence",0.35), "abstention-incumbent",
+        deadline, gateway=gateway, status="low_confidence",
+        reason=inc.get("reason"), curiosity=inc.get("curiosity",""),
+        tier="wave-abstain",
+        skip_reason=deadline.exit_reason or "empty-waves",
+        inner_extra={"problem_root":
+                deep_mind.problem_root(task, words, []),
+            "abstention":{
+            "category":inc.get("category"),
+            "missing":inc.get("missing"),
+            "grounded_fraction":
+                inc.get("grounded_fraction")}})
 
 
 def _abstention_incumbent(task, words, ops, blocked,
@@ -9938,11 +9999,19 @@ def think_task_fast(mind, agent, task, gateway=None):
         except Exception:
             pass
         return state
+    _dl.wave_begin("spread")
     _spread_state=run_spread()
     act=_spread_state["act"]; paths=_spread_state["paths"]
     seed_links=_spread_state["seed_links"]
     via_lived=_spread_state["via_lived"]
     best_gain=_spread_state["best_gain"]
+    # W1 yield: grounded non-seed material only (lived or
+    # multi-seed convergence); task echo never counts
+    _w1_yield={w for w,a in act.items()
+               if w not in seed_set and a>=0.12
+               and (w in via_lived
+                    or len(seed_links.get(w,()))>=2)}
+    _dl.wave_end("spread", len(_w1_yield))
     # 2) semantic similarity, remember which task word lit it.
     # Content words only: request verbs ("help/get/make") co-occur
     # with everything ever asked, so help->scared lit fear for a
@@ -9957,7 +10026,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         # per-seed admission: stop starting new semantic
         # lookups when the remaining budget cannot pay; the
         # seeds already lit still spread (anytime incumbent)
-        if _sem_seeds>=4 and not _dl.afford(
+        if not _dl.afford(
                 "semantic-neighbours", 0.15, 0.35):
             break
         _sem_seeds+=1
@@ -10125,6 +10194,27 @@ def think_task_fast(mind, agent, task, gateway=None):
                          g.get("connections",0)})
     except Exception:
         companion_from={}; companion_nodes=[]; companion_earned=set()
+    # W2 yield: semantic/companion grounded material new
+    # beside W1; checkpoint-return only on monitored stop
+    # with zero total yield and no partial operator held --
+    # a candidate-bearing or partial-structure task always
+    # deliberates on (over-abstention guard, brief P-G2/G4)
+    _w2_yield=({w for w in sem if w not in seed_set}
+               | set(companion_earned)) - _w1_yield
+    _dl.wave_end("semantic-companions", len(_w2_yield))
+    _stop=_dl.should_stop()
+    # only asked-quantity/unknown shapes: seed-fill skeletons
+    # cannot answer a quantity, but they legitimately answer
+    # open mechanism asks, so those always deliberate on
+    if _stop and _dl.incumbent and _dl.yield_total==0 \
+            and not _dl.incumbent.get("partial_operators") \
+            and _dl.incumbent.get("category") in (
+                "unknown-term","relation-not-held",
+                "operands-missing"):
+        _dl.exit_reason=_stop
+        _dl.incumbent_at_s=_dl.elapsed()
+        return _incumbent_result(mind, agent, task, words,
+                                 _dl, gateway=gateway)
     lit=[]; _lit_words=set(); _lit_bases=set(); _lit_prefixes=set()
     for a,w in sorted(((round(a,3),w) for w,a in act.items()
                 if w not in seeds and w.rstrip("s") not in words
@@ -10773,7 +10863,9 @@ def think_task_fast(mind, agent, task, gateway=None):
     # reaches the outcome and by which path. A single point
     # of failure joins warnings so the agent sees it even if
     # it never opens counterfactuals.
-    counterfactuals=_headline_counterfactual(
+    counterfactuals=([] if not _dl.afford(
+        "counterfactuals",0.3,0.3) else
+        _headline_counterfactual(
         run_spread,coherence_factor,headline_rels,associations,
         act,paths,seed_roots,
         deep_mind._domain_words(words,root,limit=8),
@@ -10784,7 +10876,7 @@ def think_task_fast(mind, agent, task, gateway=None):
                           m.get("gist"),_negated)
                       for t in __import__("re").findall(
                           r"[a-z]+",(m.get("gist") or "")
-                          .lower())})
+                          .lower())}))
     for _cf in counterfactuals:
         if _cf.get("warning"):
             warns=warns+[_cf["warning"]]
@@ -11372,10 +11464,18 @@ def think_task_fast(mind, agent, task, gateway=None):
             # only: the whole slate let a foreign associate
             # anchor its own arrow into the headline
             _synth_grounded=set(_relevant) | set(_domain_forms)
-            _new_idea,_idea_prov=_synthesise_idea(
-                words,root,memories,evidence,headline_rels,
-                skeletons,_synth_grounded,
-                banned=_banned|set(_negated),task=task)
+            # zero grounded yield: synthesis would manufacture
+            # the garble the monitor then rejects; skip it and
+            # let the incumbent reason stand (loop99-43 W6)
+            if _dl.yield_total==0 and not _relevant \
+                    and not memories:
+                _dl.mark("synthesis",False,"zero-yield")
+                _new_idea,_idea_prov="",{"sources":[],"words":[]}
+            else:
+                _new_idea,_idea_prov=_synthesise_idea(
+                    words,root,memories,evidence,headline_rels,
+                    skeletons,_synth_grounded,
+                    banned=_banned|set(_negated),task=task)
             # No actionable fact (empty synthesis, or only an
             # uncorroborated book arrow headlining) is not no
             # material: strong grounded associates + task
@@ -12121,32 +12221,40 @@ def think_task_fast(mind, agent, task, gateway=None):
         # sceptic when it names the failure it removes
         + [s.get("first_step","") for s in skeletons
            if s.get("method")=="inversion"])
-    try:
-        _persp_evidence={**evidence,
-            "cases":[c for c in evidence.get("cases") or []
-                     if not _positive_mention(
-                         c.get("text"),_negated)],
-            "book_facts":[b for b in
-                          evidence.get("book_facts") or []
-                          if not _positive_mention(
-                              b.get("fact"),_negated)]}
-        _persp=deep_mind.perspective_state(
-            store,task,words,root,associations,
-            [m for m in memories
-             if not _positive_mention(m.get("gist"),_negated)],
-            _persp_evidence,
-            [s for s in skeletons
-             if not _positive_mention(
-                 (s.get("core_concept") or "")+" "
-                 +(s.get("mechanism") or ""),_negated)],
-            failures,
-            [r for r in rels if r["a"] not in _neg_forms
-             and r["b"] not in _neg_forms],
-            addressed_text=_addressed,exclude_person=agent,
-            warnings=warns)
-    except Exception:
+    _persp_evidence={**evidence,
+        "cases":[c for c in evidence.get("cases") or []
+                 if not _positive_mention(
+                     c.get("text"),_negated)],
+        "book_facts":[b for b in
+                      evidence.get("book_facts") or []
+                      if not _positive_mention(
+                          b.get("fact"),_negated)]}
+    if status=="low_confidence" and not _new_idea \
+            and not candidates:
+        # perspectives on an abstention with no candidate
+        # cannot change the headline; skip, named (W6)
+        _dl.mark("perspectives",False,"low-no-candidate")
         _persp={"perspectives":[],"counter_evidence":[],
                 "bias_flags":[],"sceptic_warning":None}
+    else:
+        try:
+            _persp=deep_mind.perspective_state(
+                store,task,words,root,associations,
+                [m for m in memories
+                 if not _positive_mention(m.get("gist"),_negated)],
+                _persp_evidence,
+                [s for s in skeletons
+                 if not _positive_mention(
+                     (s.get("core_concept") or "")+" "
+                     +(s.get("mechanism") or ""),_negated)],
+                failures,
+                [r for r in rels if r["a"] not in _neg_forms
+                 and r["b"] not in _neg_forms],
+                addressed_text=_addressed,exclude_person=agent,
+                warnings=warns)
+        except Exception:
+            _persp={"perspectives":[],"counter_evidence":[],
+                    "bias_flags":[],"sceptic_warning":None}
     _persp=_grounded_perspectives(
         _persp,
         [m for m in memories
