@@ -51,7 +51,7 @@ r = m.observe("overheard a borrower mention onion sets",
 assert r["encoding"] in ("full", "gist"), r
 assert m.store.episode_count() == 1
 
-# --- duplicate merge: one row, reinforced, support not inflated
+# --- duplicate merge: one row, reinforced (support grows)
 m = fresh()
 txt = "the seed library lends bean seeds to garden members"
 r1 = m.observe(txt, source="agent")
@@ -60,7 +60,7 @@ r2 = m.observe(txt, source="agent")
 assert r2["encoding"] == "duplicate_merged", r2
 assert r2["duplicate_of"] == r1["episode_id"], r2
 assert m.store.episode_count() == 1
-assert m.store.node("bean")["support"] == support_before
+assert m.store.node("bean")["support"] == support_before + 1
 # cross-source duplicate keeps provenance of both sightings
 r3 = m.observe(txt, source="science")
 assert r3["encoding"] == "duplicate_merged", r3

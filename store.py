@@ -1231,11 +1231,14 @@ class Store:
         the stored episode instead of adding a duplicate row.
         Stability grows modestly, access refreshes, and the
         merging source is appended to also_sources so
-        provenance of every sighting survives. Support counts
-        are NOT inflated: repetition is not new evidence."""
+        provenance of every sighting survives. Node support
+        grows as it would for a fresh save: repetition is
+        reinforcement evidence for the words (associates
+        gating reads lived_support), just not a second
+        episode row."""
         r = self.db.execute(
-            "SELECT stability, also_sources, source FROM "
-            "episodes WHERE id=?", (episode_id,)).fetchone()
+            "SELECT stability, also_sources, source, words "
+            "FROM episodes WHERE id=?", (episode_id,)).fetchone()
         if r is None:
             return None
         stab = r["stability"] or 12.0
@@ -1253,6 +1256,15 @@ class Store:
             "WHERE id=?",
             (min(365.0, stab * 1.15 + 0.5), time.time(),
              json.dumps(also), episode_id))
+        try:
+            for w in set(json.loads(r["words"] or "[]")):
+                self.db.execute(
+                    "UPDATE nodes SET support=support+1, "
+                    "lived_support=lived_support+1, "
+                    "updated_ts=? WHERE name=?",
+                    (time.time(), w))
+        except Exception:
+            pass
         self.db.commit()
         cache = getattr(self, "_recall_cache", None)
         if cache:
