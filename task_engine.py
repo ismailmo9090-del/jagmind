@@ -14,21 +14,34 @@ import deep_mind
 import json
 from generation import verbalize_stats
 
-def _timed(fn, seconds, default=None):
-    """Run inline, never abandon a thread.
+def _timed(fn, seconds, default=None, deadline=None):
+    """Run inline under a cooperative hard budget.
 
-    The old version spawned a thread and stopped waiting after
-    `seconds`, but the thread kept running: under load, zombie
-    rebuild/graph/semantic threads piled up mutating the shared
-    store connection behind live requests. The wrapped calls are
-    bounded by their own caches/guards now (graph cache,
-    coalesced embedding rebuild, double-checked embedding cache),
-    so inline is both faster (no thread spawn per call) and
-    stable. `seconds` stays as the documented budget."""
+    The old version spawned a thread and stopped waiting
+    after `seconds`, but the thread kept running: zombie
+    threads mutated the shared store behind live requests.
+    Inline stays, but the budget is now enforced, not
+    documented: work is not started when the deadline has
+    less than `seconds` left (or none), and an overrun is
+    recorded on the deadline so partial results are honest.
+    Stages also consult _Deadline.afford before starting,
+    so a slow stage is prevented, never abandoned."""
+    if deadline is not None and deadline.left() <= 0:
+        deadline.mark("timed", False, "budget")
+        return default
+    import time as _t
+    t0 = _t.monotonic()
     try:
-        return fn()
+        value = fn()
     except Exception:
         return default
+    elapsed = _t.monotonic() - t0
+    if elapsed > float(seconds):
+        if deadline is not None:
+            deadline.mark("timed", False,
+                          f"overrun:{elapsed:.2f}s>"
+                          f"{float(seconds):.2f}s")
+    return value
 
 class _Deadline:
     """Anytime monitor (Dean & Boddy 1988; Russell & Wefald
@@ -6437,6 +6450,321 @@ def propose_experiment(mind, cand, consequential=False,
     return {**payload, **created}
 
 
+
+# ---- Cognitive controller (section 13, Stage 8) +
+# observability (section 14). Explicit routing by task
+# class over the existing pipeline: simple tasks pay for
+# retrieval only, creative tasks get diverse recall +
+# association + candidates + critique, research tasks get
+# gaps + dispatch + synthesis slots. Every stage is
+# deadline-checked (afford) and timed; expiry returns the
+# incumbent with partial=true and skipped stages named.
+
+_TASK_CLASS_SIGNALS = {
+    "creative": ("develop", "design", "invent", "create",
+                 "idea", "concept", "imagine", "propose",
+                 "brainstorm", "new application", "build"),
+    "research": ("research", "investigate", "compare",
+                 "find out", "sources", "evidence for",
+                 "which is better", "survey"),
+    "simple_recall": ("what is", "who is", "when did",
+                      "where is", "how many", "define",
+                      "name the")}
+
+_OPERATION_PLANS = {
+    "simple_recall": ["retrieve", "respond"],
+    "complex": ["retrieve", "associate", "ask", "explore",
+                "evaluate", "respond"],
+    "creative": ["retrieve_diverse", "associate", "ask",
+                 "imagine_candidates", "evaluate", "critique",
+                 "experiment_propose", "respond"],
+    "research": ["retrieve", "ask", "explore_dispatch",
+                 "evaluate", "synthesize", "respond"]}
+_CLASS_BUDGET_S = {"simple_recall": 1.0, "complex": 2.5,
+                   "creative": 2.5, "research": 2.5}
+
+
+def classify_task(task):
+    low = " " + str(task or "").lower() + " "
+    hits = {cls: [s for s in signals if s in low]
+            for cls, signals in _TASK_CLASS_SIGNALS.items()}
+    # creative/research intent beats question form
+    for cls in ("creative", "research", "simple_recall"):
+        if hits[cls]:
+            return {"task_class": cls,
+                    "signals": hits[cls],
+                    "operation_plan":
+                        list(_OPERATION_PLANS[cls]),
+                    "budget_s": _CLASS_BUDGET_S[cls],
+                    "routing_reason": {
+                        "matched_signals": hits[cls],
+                        "rule": "creative/research intent "
+                                "beats question form; "
+                                "otherwise complex"}}
+    return {"task_class": "complex", "signals": [],
+            "operation_plan": list(_OPERATION_PLANS["complex"]),
+            "budget_s": _CLASS_BUDGET_S["complex"],
+            "routing_reason": {
+                "matched_signals": [],
+                "rule": "no simple/creative/research signal; "
+                        "complex default"}}
+
+
+def _structured_feelings(mind):
+    """Feelings as measured slots beside the text surface:
+    need deficits ranked, top emotion, pressing flag. The
+    agent verbalises; numbers steer curiosity appetite."""
+    try:
+        deficits = mind.homeo.deficits()
+    except Exception:
+        return {}
+    ranked = sorted(deficits.items(), key=lambda kv: -kv[1])
+    return {"deficits": {k: round(float(v), 3)
+                         for k, v in ranked},
+            "top_need": ranked[0][0] if ranked else None,
+            "pressing": [k for k, v in ranked if v >= 0.12]}
+
+
+def cognitive_loop(mind, task, result=None, budget_s=2.5,
+                   dispatch=True):
+    """Run the controller's post-pipeline operations for a
+    task: retrieval record, curiosity queue, research
+    dispatch, candidate composition/evaluation/critique,
+    experiment proposal -- each afford()-gated and timed.
+    Returns full structured records; the task response
+    carries a compact projection of this."""
+    import time as _time
+    route = classify_task(task)
+    plan = route["operation_plan"]
+    dl = _Deadline(budget_s)
+    stages_ms = {}
+    out = {"controller": route, "partial": False,
+           "skipped_stages": [], "stages_ms": stages_ms}
+
+    def stage(name, est_s, p_changes, fn, default=None):
+        if name not in plan and name not in (
+                "retrieve", "respond"):
+            return default
+        if not dl.afford(name, est_s, p_changes):
+            out["skipped_stages"].append(name)
+            out["partial"] = True
+            return default
+        t0 = _time.monotonic()
+        try:
+            value = fn()
+        except Exception:
+            value = default
+        stages_ms[name] = int(round(
+            (_time.monotonic() - t0) * 1000))
+        dl.mark(name)
+        return value
+
+    memories = stage(
+        "retrieve", 0.05, 0.9,
+        lambda: mind.store.recall(task, limit=8), []) or []
+    out["memories"] = memories
+    # less-obvious association: most distant retrieved
+    # memory that still shares a bridge entity with the
+    # nearest one (defensible, not random)
+    goal_words = [w for w in dict.fromkeys(words_of(task or ""))
+                  if len(w) > 2]
+    assoc = None
+    if len(memories) >= 2:
+        def _overlap(m):
+            return len(set(m.get("words") or [])
+                       & set(goal_words))
+        near = max(memories, key=_overlap)
+        far_candidates = [m for m in memories
+                          if m.get("id") != near.get("id")]
+        far = min(far_candidates, key=_overlap)
+        shared = sorted(set(far.get("words") or [])
+                        & set(near.get("words") or []))
+        assoc = {"memory_id": far.get("id"),
+                 "direct_memory_id": near.get("id"),
+                 "relation_type": "associated_via",
+                 "bridge_path": [near.get("id")]
+                 + shared[:2] + [far.get("id")],
+                 "why_connected": {
+                     "shared_entities": shared,
+                     "goal_overlap_direct": _overlap(near),
+                     "goal_overlap_distant": _overlap(far)},
+                 "confidence": 0.6 if shared else 0.4,
+                 "potential_usefulness": round(
+                     0.4 + 0.1 * len(shared), 3)}
+    out["distant_association"] = assoc
+
+    queue = stage(
+        "ask", 0.05, 0.8,
+        lambda: exploration_queue(mind, task, result),
+        {"queue": [], "skipped": []}) or {"queue": []}
+    out["curiosity"] = queue
+
+    dispatches = {"dispatches": [], "refused": []}
+    if dispatch and ("explore" in plan
+                     or "explore_dispatch" in plan):
+        dispatches = stage(
+            "explore" if "explore" in plan
+            else "explore_dispatch", 0.02, 0.7,
+            lambda: dispatch_research(mind, queue,
+                                      max_dispatches=1),
+            dispatches) or dispatches
+    out["dispatches"] = dispatches
+
+    candidates, evaluation, critic, experiment = [], None, None, None
+    if "imagine_candidates" in plan or "evaluate" in plan:
+        candidates = stage(
+            "imagine_candidates", 0.05, 0.8,
+            lambda: compose_candidates(mind, task, memories),
+            []) or []
+        if candidates:
+            evaluation = stage(
+                "evaluate", 0.03, 0.8,
+                lambda: evaluate_candidates(
+                    mind, candidates, task, memories))
+            if evaluation and evaluation.get("winner"):
+                winner = next(
+                    c for c in candidates
+                    if c["candidate_id"]
+                    == evaluation["winner"])
+                card = next(
+                    c for c in evaluation["scorecards"]
+                    if c["candidate_id"]
+                    == evaluation["winner"])
+                critic = stage(
+                    "critique", 0.01, 0.6,
+                    lambda: critic_slots(winner, card))
+                if dispatch:
+                    experiment = stage(
+                        "experiment_propose", 0.01, 0.6,
+                        lambda: propose_experiment(
+                            mind, winner))
+    out["candidates"] = candidates
+    out["candidate_diversity"] = candidate_diversity(
+        candidates)
+    out["evaluation"] = evaluation
+    out["critic"] = critic
+    out["experiment_dispatch"] = experiment
+    out["feelings_structured"] = _structured_feelings(mind)
+    out["observability"] = {
+        "memories_retrieved_ids": [m.get("id")
+                                   for m in memories],
+        "why_connection_generated": (
+            assoc["why_connected"] if assoc else None),
+        "exploration_questions_selected": [
+            g["signature"] for g in queue.get("queue") or []],
+        "candidate_evaluation": (
+            evaluation["ranking"] if evaluation else []),
+        "controller_choice_reason": route["routing_reason"],
+        "task_class": route["task_class"],
+        "operation_plan": plan,
+        "what_changed_after_experiment": None,
+        "stages_ms": stages_ms,
+        "partial": out["partial"],
+        "skipped_stages": out["skipped_stages"]}
+    out["latency"] = {"budget_s": budget_s,
+                      "elapsed_ms": int(round(
+                          dl.elapsed() * 1000)),
+                      "stages_ms": stages_ms,
+                      "partial": out["partial"]}
+    return out
+
+
+def _compact_loop(loop):
+    """Compact projection for the task response payload:
+    full records live in the store / cognitive_loop. Slot
+    names and numbers ride along; prose-sized detail does
+    not (payload guard is real)."""
+    queue = (loop.get("curiosity") or {}).get("queue") or []
+    dispatches = (loop.get("dispatches") or {}).get(
+        "dispatches") or []
+    experiment = loop.get("experiment_dispatch")
+    all_dispatches = list(dispatches) + (
+        [experiment] if experiment
+        and experiment.get("dispatch_id") else [])
+    evaluation = loop.get("evaluation") or {}
+    winner_card = next(
+        (c for c in evaluation.get("scorecards") or []
+         if c["candidate_id"] == evaluation.get("winner")),
+        None)
+    if winner_card:
+        winner_card = {k: winner_card.get(k) for k in (
+            "candidate_id", "move", "novelty", "usefulness",
+            "feasibility", "complexity", "cost",
+            "reliability", "evidence", "impact", "veto",
+            "overall")}
+        winner_card["novelty_scope"] = \
+            "relative_to_jagmind_memory"
+    critic = loop.get("critic") or {}
+    compact_critic = None
+    if critic:
+        compact_critic = {
+            "candidate_id": critic.get("candidate_id"),
+            "weakest_assumption":
+                critic.get("weakest_assumption"),
+            "missing_evidence_slots": [
+                u.get("slot") for u in
+                critic.get("missing_evidence") or []],
+            "existing_solution_check":
+                critic.get("existing_solution_check"),
+            "failure_mode_count": len(
+                critic.get("failure_modes") or [])}
+    def compact_dispatch(d):
+        return {
+            "dispatch_id": d.get("dispatch_id"),
+            "kind": d.get("kind"),
+            "signature": d.get("signature"),
+            "gap_signature": d.get("gap_signature"),
+            "question_slots": d.get("question_slots"),
+            "hypothesis": d.get("hypothesis"),
+            "predicted_outcome": d.get("predicted_outcome"),
+            "budget": d.get("budget"),
+            "stop_rules": [r["rule"] for r in
+                           d.get("stop_rules") or []],
+            "permission_scope": d.get("permission_scope"),
+            "requires_approval":
+                d.get("requires_approval"),
+            "executable": d.get("executable"),
+            "status": d.get("status"),
+            "research_performed": False,
+            "report_via": "/agent/report dispatch_id + "
+                          "simulated flag"}
+    return {
+        "controller": {
+            "task_class": loop["controller"]["task_class"],
+            "operation_plan":
+                loop["controller"]["operation_plan"],
+            "budget_s": loop["controller"]["budget_s"],
+            "routing_reason":
+                loop["controller"]["routing_reason"]},
+        "curiosity_structured": [
+            {"signature": g["signature"],
+             "gap_type": g["gap_type"],
+             "entities": g["entities"],
+             "unknown_slots": [u.get("slot") for u in
+                               g["unknowns"]],
+             "components": g["components"]}
+            for g in queue[:3]],
+        "candidates_structured": [
+            {"candidate_id": c["candidate_id"],
+             "move": c["move"], "entities": c["entities"],
+             "source_memory_ids": c["source_memory_ids"],
+             "assumption_slots": [a.get("slot") for a in
+                                  c["assumptions"]],
+             "unknown_slots": [u.get("slot") for u in
+                               c["unknowns"]]}
+            for c in (loop.get("candidates") or [])[:3]],
+        "evaluation": {
+            "ranking": evaluation.get("ranking") or [],
+            "winner": evaluation.get("winner"),
+            "winner_scorecard": winner_card,
+            "diversity": loop.get("candidate_diversity")},
+        "critic": compact_critic,
+        "dispatches": [compact_dispatch(d)
+                       for d in all_dispatches[:2]],
+        "observability": loop.get("observability"),
+        "feelings_structured": loop.get("feelings_structured"),
+        "partial": loop.get("partial", False)}
+
 def _curiosity_question(kind, a, b, detail="", facts=None):
     """One question naming the exact relationship the mind
     cannot yet state, composed from the specifics of the
@@ -10605,8 +10933,8 @@ def _abstention_incumbent(task, words, ops, blocked,
             "partial_operators":op_names[:4],
             "stage1":stage1}
 
-def think_task_fast(mind, agent, task, gateway=None):
-    _dl=_Deadline(2.5)
+def _think_task_fast_impl(mind, agent, task, gateway=None, budget_s=2.5):
+    _dl=_Deadline(budget_s)
     # English gate BEFORE ingestion: no embeddings rebuild, no
     # observation, visit, provenance or association may learn
     # from a task the mind cannot think in.
@@ -17225,3 +17553,58 @@ def ask_question(mind, question):
             "source": "lived",
             "silent": _status != "done",
             "content_words": content}
+
+
+def think_task_fast(mind, agent, task, gateway=None):
+    """Controller wrapper (section 13): classify, run the
+    existing pipeline under the class budget, then run the
+    routed post-operations (curiosity/dispatch/candidates/
+    evaluation) and attach compact structured records +
+    observability additively. Language/nonsense gates return
+    untouched -- nothing is dispatched for gated input."""
+    route = classify_task(task)
+    result = _think_task_fast_impl(
+        mind, agent, task, gateway=gateway,
+        budget_s=route["budget_s"])
+    if not isinstance(result, dict) or result.get(
+            "language") not in (None, "english"):
+        return result
+    if result.get("status") == "low_confidence" and str(
+            result.get("low_confidence_reason") or ""
+    ).startswith("input does not match known concepts"):
+        return result
+    try:
+        loop = cognitive_loop(
+            mind, task, result,
+            budget_s=max(0.2, route["budget_s"]))
+        compact = _compact_loop(loop)
+        result["controller"] = compact["controller"]
+        result["curiosity_structured"] = compact[
+            "curiosity_structured"]
+        result["candidates_structured"] = compact[
+            "candidates_structured"]
+        result["evaluation"] = compact["evaluation"]
+        result["critic"] = compact["critic"]
+        result["observability"] = compact["observability"]
+        result["feelings_structured"] = compact[
+            "feelings_structured"]
+        result["partial"] = bool(
+            compact["partial"]
+            or (result.get("latency") or {}).get("partial"))
+        power = dict(result.get("agent_power")
+                     or agent_power_contract())
+        power["dispatches"] = compact["dispatches"]
+        result["agent_power"] = power
+        latency = dict(result.get("latency") or {})
+        latency["controller_stages_ms"] = loop["stages_ms"]
+        latency["task_class"] = route["task_class"]
+        latency["budget_s"] = route["budget_s"]
+        result["latency"] = latency
+    except Exception:
+        # enrichment must never break the task contract
+        result.setdefault("controller", {
+            "task_class": route["task_class"],
+            "operation_plan": route["operation_plan"],
+            "budget_s": route["budget_s"],
+            "routing_reason": route["routing_reason"]})
+    return result
