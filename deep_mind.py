@@ -6419,6 +6419,89 @@ def asked_quantity(task):
                 "direction":"exact"}
     return None
 
+# --- resource/wall/difference ledger (loop99-45, M3 slice 1).
+# Research basis: Duncker functional fixedness / Frank &
+# Ramscar 2003 -- stated resources stay unused when only
+# their designed function is represented; property-level
+# representation (material, shape, stated adjectives) is
+# what lets an object discharge a difference. Mackworth
+# 1977 constraint propagation: walls prune assignments
+# before search; an open wall is named, never relaxed.
+# This slice parses the three ledgers and prices honesty:
+# properties come ONLY from stated adjectives beside the
+# resource (provenance "stated"); no held/book property is
+# asserted here, so a resource with no stated property
+# cannot yet discharge a wall -- the abstention names that
+# exact open wall/property instead of a graph link.
+_RESOURCE_INTRO=re.compile(
+    r"\b(?:has|have|had|only|using|with|available|"
+    r"resources?|tools?)\b([^.;?]{0,120})")
+_WALL_KIND_WORDS={
+    "protection":("fragile","break","crack","spoil","dry",
+                  "wet","damage","knock","melt","rot"),
+    "prohibition":("no ","without","never","not allowed",
+                   "cannot use","banned"),
+    "exclusivity":("one at a time","never together",
+                    "only one","take turns","separately"),
+    "deadline":("before","by ","within","deadline",
+                 "in time","hours","minutes"),
+    "capacity":("holds","capacity","fits","at most",
+                 "maximum","seats"),
+}
+def resource_wall_ledger(task, root=None):
+    """{resources:[{name,properties,provenance}], walls:
+    [{text,kind}], differences:[kind]} parsed from the
+    task's own words. Empty lists when nothing stated."""
+    low=str(task or "").lower()
+    resources=[]
+    for m in _RESOURCE_INTRO.finditer(low):
+        seg=m.group(1)
+        if re.search(r"\b(no|without|never)\b",seg[:12]):
+            continue
+        for chunk in re.split(r",|\band\b",seg):
+            words=[w for w in re.findall(r"[a-z][a-z-]{2,}",
+                                         chunk)
+                   if w not in ("the","a","an","some","any",
+                                "only","available","there",
+                                "she","he","they","it")]
+            if not words or len(words)>4:
+                continue
+            name=words[-1]
+            if name in ("electricity","ice","money",
+                        "generator","vehicle","fuel") and \
+                    re.search(r"\b(no|without)\b[^.;?]{0,24}\b"
+                              +name+r"\b",low):
+                continue
+            if any(r["name"]==name for r in resources):
+                continue
+            resources.append({
+                "name":name,
+                "properties":words[:-1],
+                "provenance":"stated" if words[:-1]
+                             else "none"})
+            if len(resources)>=8:
+                break
+    walls=[]
+    raw=(root or {}).get("constraints") or []
+    for c in raw:
+        c=str(c)
+        if c=="none stated":
+            continue
+        kind="stated-wall"
+        for k,ws in _WALL_KIND_WORDS.items():
+            if any(w in c.lower() for w in ws):
+                kind=k; break
+        walls.append({"text":c,"kind":kind})
+    if not walls:
+        for m in re.finditer(
+                r"\b(?:no|without|never)\s+([a-z][a-z ]{2,28}?)"
+                r"(?=[.;,?]|$|\band\b)",low):
+            walls.append({"text":"no "+m.group(1).strip(),
+                          "kind":"prohibition"})
+    diffs=sorted({w["kind"] for w in walls})
+    return {"resources":resources,"walls":walls,
+            "differences":diffs}
+
 # --- aggregate decomposition: sub-demand ledger.
 # Research basis (research/loop99-33): HTN planning decomposes
 # a compound task into partially ordered subtasks with
@@ -8526,6 +8609,16 @@ def operator_candidates(task, root, words, associations,
                 _post=low[q["at"]:q["at"]+28]
                 if re.search(r"\b(each|every)\b[^.]*$",_pre):
                     return False
+                # loop99-45: "28 riders per trip" is a
+                # container capacity, not a demand rate;
+                # the per-event check must precede the
+                # generic per-demand rejection below, or
+                # every per-trip capacity is discarded.
+                if re.search(r"^\d+(?:\.\d+)?\s*\w+\s+"
+                             r"per\s+(?:trip|load|journey|"
+                             r"round|pack|box|strip|carton|"
+                             r"crate|sack|bag)\b",_post):
+                    return True
                 if re.search(r"^\d+(?:\.\d+)?\s*\w+\s+per\b",
                              _post):
                     return False
@@ -8570,11 +8663,25 @@ def operator_candidates(task, root, words, associations,
                         "the final load still has slack")
                 _cont=re.search(r"\b([a-z]+)\s+(?:holds|carries|fits|takes)\b",low)
                 _cont=_cont.group(1) if _cont else ""
+                # loop99-45 remainder interpretation: the
+                # asked difference is often the spare
+                # capacity on the final load (empty seats)
+                # or the leftover after buying whole packs,
+                # not the trip count alone. Derived from
+                # the same stated total/capacity; exact
+                # division leaves zero spare and says so.
+                _spare=trips*cap["value"]-total["value"]
+                _spare_txt=(f"the final load leaves "
+                    f"{_fmt(_spare)} {unit} places unfilled"
+                    if _spare>0 else
+                    "the final load is exactly full, with "
+                    "no places unfilled")
                 add("batch-by-capacity",
                     f"Split the {_fmt(total['value'])} {unit} "
                     f"{noun+' ' if noun else ''}into {trips} loads: {trips-1} full "
                     f"loads of {_fmt(cap['value'])} {unit} and a "
-                    f"final load of {_fmt(last)} {unit}, "
+                    f"final load of {_fmt(last)} {unit}, so "
+                    f"{_spare_txt}, "
                     f"{_order}; "
                     f"if a load slips, only {_fmt(cap['value'])} "
                     f"{unit} is exposed, not the whole "
@@ -8583,10 +8690,61 @@ def operator_candidates(task, root, words, associations,
                     {"has_quantity":1,"has_capacity":1,"capacity_named":1,
                      "trips":min(1,trips/8)},
                     {"total":total["value"],"capacity":cap["value"],
-                     "trips":trips,"final_load":last},
+                     "trips":trips,"final_load":last,
+                     "spare_capacity":_spare},
                     f"count loads actually moved against {trips} "
-                    f"planned; unsold remainder after the last "
-                    f"load is the loss number")
+                    f"planned; the final load should carry "
+                    f"{_fmt(last)} {unit} with "
+                    f"{_fmt(_spare)} places unfilled")
+    # 1b. pack-of capacity (loop99-45): "tablets come in
+    # strips of 15", "sold in boxes of 12" -- the capacity
+    # quantity carries no counted noun, so grouping by
+    # noun never sees it. The container noun is the asked
+    # unit; the counted noun must be named in the same
+    # clause as the container phrase, or no candidate
+    # (a pack size floating beside an unrelated total is
+    # not a capacity for that total).
+    if not any(c["operator"]=="batch-by-capacity"
+               for c in cands):
+        for _pm in re.finditer(
+                r"\b(packs?|strips?|boxes|cartons?|crates?|"
+                r"sacks?|bags?|bottles?|tins?|jars?)\s+of\s+"
+                r"(\d+(?:\.\d+)?)\b",low):
+            _cont_n=_sing(_pm.group(1))
+            _capv=float(_pm.group(2))
+            _clause=low[max(0,low.rfind(".",0,_pm.start())+1):
+                        _pm.start()]
+            _totals=[q for q in qs
+                     if q["value"]>_capv and q["noun"]
+                     and _sing(q["noun"]) in
+                     [_sing(w) for w in
+                      re.findall(r"[a-z]+",_clause)]]
+            if not _totals:
+                continue
+            _tot=max(_totals,key=lambda q:q["value"])
+            _unit=_sing(_tot["noun"])
+            _packs=_math.ceil(_tot["value"]/_capv)
+            _last=_tot["value"]-_capv*(_packs-1)
+            _spare=_packs*_capv-_tot["value"]
+            add("batch-by-capacity",
+                f"Buy {_packs} {_cont_n}s of "
+                f"{_fmt(_capv)} {_unit}s for the "
+                f"{_fmt(_tot['value'])} {_unit}s needed: "
+                f"{_packs-1} full {_cont_n}s cover "
+                f"{_fmt(_capv*(_packs-1))}, the last "
+                f"{_cont_n} supplies the remaining "
+                f"{_fmt(_last)}, leaving {_fmt(_spare)} "
+                f"{_unit}s spare once the need is met.",
+                {"has_quantity":1,"has_capacity":1,
+                 "capacity_named":1,
+                 "trips":min(1,_packs/8)},
+                {"total":_tot["value"],"capacity":_capv,
+                 "trips":_packs,"final_load":_last,
+                 "spare_capacity":_spare},
+                f"count {_cont_n}s opened against {_packs} "
+                f"planned; {_fmt(_spare)} {_unit}s should "
+                f"remain after the need is met")
+            break
     # 2. split-by-category: total + >=2 named subgroups
     totals=[q for q in qs if q["value"]>=20]
     subs=[q for q in qs if 2<=q["value"]<20 or

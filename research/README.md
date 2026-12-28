@@ -399,3 +399,11 @@ folder with a PDF does not count as done.
   verdict chain exists. Newell & Simon means-ends; Fikes &
   Nilsson STRIPS; Nau et al. SHOP2; Kintsch & Greeno.
   PDF: `JagMind-Loop99-44-Mechanism-Composition.pdf`.
+- Loop99 round 45 (`loop99-45-batch-remainder-ledger.md`):
+  per-trip/pack-of capacity recognition, remainder/spare
+  interpretation by asked difference, resource/wall/
+  difference ledger (M3 slice 1) with provenance-tagged
+  stated properties and exact open-wall abstention.
+  Duncker/Frank & Ramscar functional fixedness; Mackworth
+  constraint propagation; Kintsch & Greeno situation model.
+  PDF: `JagMind-Loop99-45-Batch-Remainder-Ledger.pdf`.

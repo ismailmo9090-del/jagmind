@@ -9248,6 +9248,29 @@ def _abstention_incumbent(task, words, ops, blocked,
         curiosity=("What quantities govern the "+
                    str(asked.get("noun") or "answer")+
                    " here?")
+    elif (lambda _led: _led["resources"] and _led["walls"])(
+            deep_mind.resource_wall_ledger(task)):
+        # loop99-45 M3 slice: stated resources + walls but
+        # no operator discharged them -- name the open
+        # wall and the resources whose properties are not
+        # held, not a graph link (defect D4 wrong reason).
+        _led=deep_mind.resource_wall_ledger(task)
+        _res=", ".join(r["name"] for r in _led["resources"][:5])
+        _wall=_led["walls"][0]["text"]
+        _bare=[r["name"] for r in _led["resources"]
+               if r["provenance"]=="none"]
+        category="resource-wall-open"
+        missing=("a held property of "+(_bare[0] if _bare
+                 else _res)+" that discharges the wall '"
+                 +_wall+"'")
+        reason=("the task states resources ("+_res+") inside "
+                "the wall '"+_wall+"', but I hold no "
+                "property of "+(_bare[0] if _bare else _res)
+                +" that discharges that wall, so composing "
+                "a mechanism would invent the property")
+        curiosity=("What property of "+(_bare[0] if _bare
+                   else _res)+" matters here -- material, "
+                   "shape, or what it can hold back?")
     elif op_names:
         category="partial-structure"
         missing=("the precondition "+op_names[0]+
