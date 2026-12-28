@@ -6590,8 +6590,11 @@ _DIFF_CUES=[
              r"outside|open air)\b","covered"),
  ("separation",r"\b(?:separat\w*|apart|together|mix\w*|"
                r"one at a time|never together)\b","apart"),
- ("containment",r"\b(?:hold|contain\w*|store|keep .{0,20}"
-                r"inside|spill\w*)\b","contained"),
+ ("containment",r"\b(?:contain\w*|spill\w*|"
+                r"store (?:the|them|it)|"
+                r"keep .{0,20}inside|"
+                r"hold (?:the|them|it) inside)\b",
+  "contained"),
  ("location",r"\b(?:move|carry|transport|bring|take .{0,24}"
              r"to|across|deliver|shift)\b","moved"),
  ("access",r"\b(?:reach|access|get to|cross|enter)\b",
@@ -6646,7 +6649,7 @@ def bind_properties(ledger, store=None):
     if store is not None and names:
         try:
             for row in store.typed_relations(
-                    names, limit=240) or []:
+                    names, limit=80) or []:
                 a,b,rel=(str(row.get("a") or ""),
                          str(row.get("b") or ""),
                          str(row.get("rel") or ""))
@@ -6748,6 +6751,11 @@ def compose_mechanism(task, root=None, store=None):
                 seen.add(k); uniq.append(b)
         domains[d["kind"]]=uniq
     kinds=[d["kind"] for d in diffs]
+    # differences whose domain propagation emptied cannot
+    # close; search the closable remainder so the partial
+    # composition still closes what it can (MRV must not
+    # let one empty domain veto every other difference)
+    search_kinds=[k for k in kinds if domains[k]]
     best={"steps":[],"closed":[]}
     nodes=[0]
     def search(closed, steps):
@@ -6757,9 +6765,13 @@ def compose_mechanism(task, root=None, store=None):
                 best.update(steps=list(steps),
                             closed=list(closed))
             return None
-        open_k=[k for k in kinds if k not in closed]
+        open_k=[k for k in search_kinds if k not in closed]
         if not open_k:
-            return steps
+            if len(closed)>len(best["closed"]):
+                best.update(steps=list(steps),
+                            closed=list(closed))
+            return steps if len(search_kinds)==len(kinds) \
+                else None
         # MRV: most constrained open difference first
         open_k.sort(key=lambda k:len(domains[k]))
         k=open_k[0]

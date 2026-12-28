@@ -117,7 +117,22 @@ rf = d.compose_mechanism(q_held, store=FuncStore())
 assert rf and rf["status"] == "low_confidence", rf
 print("functional-fixedness guard OK")
 
-# 9. non-mechanism controls never fire.
+# 9. empty domain must not veto closable differences, and
+# a place noun ("store room") is not a containment goal.
+q_room = ("How can I keep the wool blankets dry in the "
+          "store room? I have a sealed trunk and a rope. "
+          "No cupboard.")
+rr = d.compose_mechanism(q_room)
+assert rr and rr["status"] == "done", rr
+q_mix = ("How can I keep the blankets dry and apart? "
+         "I have a sealed trunk. No cupboard.")
+rm = d.compose_mechanism(q_mix)
+assert rm and rm["status"] == "low_confidence", rm
+assert rm["composition"]["closed"] == ["moisture"], rm
+assert rm["composition"]["open"] == ["separation"], rm
+print("empty-domain partial OK")
+
+# 10. non-mechanism controls never fire.
 assert d.compose_mechanism("What is a school used for?") \
     is None
 assert d.compose_mechanism(
