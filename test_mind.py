@@ -47,13 +47,20 @@ assert inner["feelings_deep"]["needs"] and inner["warnings"]
 # is feelings_deep clause count (bounded: <=4 picked clauses,
 # word-clipped at emit), associations 8-12, perspectives 3,
 # skeletons <=5 -- state-dependent, no unbounded list. Cap
-# 12400 keeps ~5% headroom and still catches real bloat.
-assert len(_json.dumps(r)) < 12400, len(_json.dumps(r))  # +confidence_ledger round 30
+# 12400 kept ~5% headroom and still caught real bloat.
+# 2026-12-29 Phase D+E: measured 16901 before compact
+# trimming with additive blueprint sections (controller
+# plan, structured curiosity, candidates/evaluation/critic,
+# agent dispatches, observability, structured feelings);
+# every added list is bounded (gaps<=2, candidates<=2,
+# dispatches<=2). Cap 15500 keeps headroom over the trimmed
+# measured payload and still catches unbounded growth.
+assert len(_json.dumps(r)) < 15500, len(_json.dumps(r))  # +blueprint controller/dispatch sections
 assert b["perspective_coverage"] == 1.0, b["perspective_coverage"]
 assert b["objection_grounded_rate"] == 1.0, \
     b["objection_grounded_rate"]
 # bound raised for additive counterfactuals + curiosity_question
-assert len(_json.dumps(r)) < 12400, len(_json.dumps(r))  # additive perspectives+counterfactuals+calibration+ledger
+assert len(_json.dumps(r)) < 15500, len(_json.dumps(r))  # additive perspectives+counterfactuals+calibration+ledger+blueprint
 # meaning regression: direct associates recalled, meta words never
 # neighbours, different tasks draw different associates (no fixed fill)
 assert b["semantic_recall_at_5"] >= 0.75, b["semantic_recall_at_5"]

@@ -6735,9 +6735,24 @@ def _compact_loop(loop):
             "kind": d.get("kind"),
             "signature": d.get("signature"),
             "gap_signature": d.get("gap_signature"),
-            "question_slots": d.get("question_slots"),
-            "hypothesis": d.get("hypothesis"),
-            "predicted_outcome": d.get("predicted_outcome"),
+            "question_slots": {
+                "entities": (d.get("question_slots")
+                             or {}).get("entities"),
+                "unknown_slots": [
+                    u.get("slot") for u in
+                    (d.get("question_slots") or {}).get(
+                        "unknowns") or []
+                    if isinstance(u, dict)]},
+            "hypothesis": {
+                k: (d.get("hypothesis") or {}).get(k)
+                for k in ("move", "entities", "gap_type")
+                if (d.get("hypothesis") or {}).get(k)},
+            "predicted_outcome": (
+                (d.get("predicted_outcome") or {}).get(
+                    "direction")
+                if isinstance(d.get("predicted_outcome"),
+                              dict)
+                else d.get("predicted_outcome")),
             "budget": d.get("budget"),
             "stop_rules": [r["rule"] for r in
                            d.get("stop_rules") or []],
@@ -6764,7 +6779,7 @@ def _compact_loop(loop):
              "unknown_slots": [u.get("slot") for u in
                                g["unknowns"]],
              "components": g["components"]}
-            for g in queue[:3]],
+            for g in queue[:2]],
         "candidates_structured": [
             {"candidate_id": c["candidate_id"],
              "move": c["move"], "entities": c["entities"],
@@ -6773,7 +6788,7 @@ def _compact_loop(loop):
                                   c["assumptions"]],
              "unknown_slots": [u.get("slot") for u in
                                c["unknowns"]]}
-            for c in (loop.get("candidates") or [])[:3]],
+            for c in (loop.get("candidates") or [])[:2]],
         "evaluation": {
             "ranking": evaluation.get("ranking") or [],
             "winner": evaluation.get("winner"),
