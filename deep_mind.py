@@ -8806,9 +8806,9 @@ def parse_task_slots(task):
                 r")\s+([a-z][a-z-]{2,})s?\s+must\s+"
                 r"(?:never|always)\b",low) or \
         re.search(r"\b(\d+(?:\.\d+)?|"+"|".join(_NUMWORD)+
-                r")\s+([a-z][a-z-]{2,})s?\b[^.;]{0,64}?\bmust\s+(?:never|always|not)\b",low) or \
+                r")\s+([a-z][a-z-]{2,})s?\b(?:(?!\band\b)[^.;]){0,64}?\bmust\s+(?:never|always|not)\b",low) or \
         re.search(r"\b(\d+(?:\.\d+)?|"+"|".join(_NUMWORD)+
-                r")\s+[a-z]+\s+([a-z][a-z-]{2,})s?\b[^.;]{0,64}?\bmust\s+(?:never|always|not)\b",low) or \
+                r")\s+[a-z]+\s+([a-z][a-z-]{2,})s?\b(?:(?!\band\b)[^.;]){0,64}?\bmust\s+(?:never|always|not)\b",low) or \
         re.search(r"\b(?:protect\w*|priority|reserved for|reserve for)\b[^.;]{0,32}?\b(\d+(?:\.\d+)?|"+"|".join(_NUMWORD)+
                 r")\s+(?:[a-z]+\s+)?([a-z][a-z-]{2,})s?\b",low) or \
         re.search(r"\b(\d+(?:\.\d+)?|"+"|".join(_NUMWORD)+
@@ -9200,6 +9200,7 @@ def general_composition(task, root=None, associations=None,
                      "protected-only release and refill call"})
         unk=list(unknowns)+[{"slot":"rate_per_group",
             "noun":gn},{"slot":"demand_rate"}]
+        unknowns=unk
         cands.append(_cand(
             ["buffer_store","priority_allocate",
              "feedback_threshold"] if prot else
@@ -15420,4 +15421,253 @@ def stated_quantity_ledger(task):
                 " days can be carried cannot be derived",
                 "How many "+flow["noun"]+" are in stock?",
                 ledger,"underdetermined")
+    return None
+
+# --- aggregate multi-part ledger (failure-fix round).
+# "What is / how many" aggregates were misrouted to simple
+# recall and no operator composed their parts: count x unit
+# price products summed against fixed + per-unit costs
+# (profit/net), per-event count x event frequency x window
+# (capacity chain), and parallel rates with a stated outage
+# (piecewise work). Roles are quantity-typed, labels pair
+# parts, and every stated numeral must be accounted or the
+# shape returns None -- never a partial-sum done.
+def aggregate_ledger(task):
+    low=str(task or "").lower().replace(",","")
+    nums=[float(x) for x in re.findall(r"\d+(?:\.\d+)?",low)]
+    if len(nums)<3:
+        return None
+    def accounted(used):
+        rest=list(used)
+        for v in nums:
+            hit=next((u for u in rest
+                      if abs(u-v)<1e-9),None)
+            if hit is None:
+                return False
+            rest.remove(hit)
+        return True
+    def result(text,derived,kind):
+        return {"status":"done","confidence":0.68,
+                "text":text,"reason":"","curiosity":"",
+                "quantity_ledger":{"kind":kind,
+                    "derived":derived,
+                    "unassigned":[]},
+                "quantity_verdict":"feasible"}
+    # 1. piecewise parallel rates with a stated outage
+    rates=[]
+    for m in re.finditer(
+            r"(\d+(?:\.\d+)?)\s+(?:([a-z]+)\s+)?"
+            r"(?:per|an|a)\s+"
+            r"(hour|day|minute)\b(?:\s+on\s+(?:the\s+)?"
+            r"([a-z]+(?:\s+[a-z])?))?",low):
+        # a bare second rate ("and 30 per hour on line B")
+        # inherits the first rate's noun
+        _noun=_sing_word(m.group(2)) if m.group(2) else \
+            (rates[0]["noun"] if rates else "")
+        if not _noun or _noun in ("per","hour","day"):
+            continue
+        rates.append({"value":float(m.group(1)),
+            "noun":_noun,
+            "per":m.group(3),
+            "label":(m.group(4) or "").strip()})
+    if len(rates)>=2 and len({r["noun"] for r in rates})==1 \
+            and len({r["per"] for r in rates})==1:
+        noun=rates[0]["noun"]; per=rates[0]["per"]
+        total_m=re.search(
+            r"\b(?:has|have|order of|total of|needs?|"
+            r"contains?)\b[^.;]{0,24}?(\d+(?:\.\d+)?)\s+"
+            +re.escape(noun)+r"s?\b",low)
+        brk=re.search(
+            r"\b([a-z]+(?:\s+[a-z])?)\s+breaks?\s+after\s+"
+            r"(\d+(?:\.\d+)?)\s+(hours?|days?|minutes?)\b"
+            r"[^.;]{0,48}?\b(?:repaired|fixed|back|returns?)\s+"
+            r"(\d+(?:\.\d+)?)\s+(hours?|days?|minutes?)"
+            r"(?:\s+later)?\b",low)
+        if total_m and brk:
+            label=brk.group(1).strip()
+            # label may carry a leading article/noun phrase;
+            # match by last token against rate labels
+            down=[r for r in rates if r["label"] and
+                  (r["label"] in label or
+                   label.endswith(r["label"]) or
+                   r["label"].split()[-1]==
+                   label.split()[-1])]
+            if len(down)==1:
+                total=float(total_m.group(1))
+                t1=float(brk.group(2)); t2=float(brk.group(4))
+                if brk.group(3).startswith(per) and \
+                        brk.group(5).startswith(per):
+                    full=sum(r["value"] for r in rates)
+                    solo=full-down[0]["value"]
+                    done1=full*t1; done2=solo*t2
+                    if done1+done2<total and full>0:
+                        t3=(total-done1-done2)/full
+                        used=[r["value"] for r in rates]+[
+                            total,t1,t2]
+                        if accounted(used):
+                            return result(
+                                "Phase by phase: all sources "
+                                "together make "+_fmt(full)+
+                                " "+noun+"s per "+per+", so "+
+                                _fmt(t1)+" "+per+"s make "+
+                                _fmt(done1)+"; with "+
+                                label+" down the rest make "+
+                                _fmt(solo)+" per "+per+", so "+
+                                _fmt(t2)+" "+per+"s make "+
+                                _fmt(done2)+"; the remaining "+
+                                _fmt(total-done1-done2)+" at "+
+                                _fmt(full)+" per "+per+
+                                " take "+_fmt(round(t3,4))+
+                                " "+per+"s. Total "+
+                                _fmt(round(t1+t2+t3,4))+" "+
+                                per+"s. Check: count finished "+
+                                noun+"s at each phase "
+                                "boundary against "+
+                                _fmt(done1)+" and "+
+                                _fmt(done1+done2)+".",
+                                {"full_rate":full,
+                                 "solo_rate":solo,
+                                 "phase1_done":done1,
+                                 "phase2_done":done2,
+                                 "duration_"+per+"s":
+                                     round(t1+t2+t3,4)},
+                                "piecewise-rate")
+    # 2. capacity chain: per-event x frequency x window
+    m=re.search(r"(\d+(?:\.\d+)?)\s+([a-z]+)\s+per\s+"
+                r"([a-z]+)\b",low)
+    if m:
+        per_event=float(m.group(1))
+        noun=_sing_word(m.group(2)); event=_sing_word(m.group(3))
+        iv=re.search(r"\b(?:one|a|an)\s+"+re.escape(event)+
+                     r"s?\b[^.;]{0,32}?\bevery\s+"
+                     r"(\d+(?:\.\d+)?)\s+"
+                     r"(seconds?|minutes?|hours?)\b",low) or \
+            re.search(r"\bevery\s+(\d+(?:\.\d+)?)\s+"
+                      r"(seconds?|minutes?|hours?)\b",low)
+        win=re.search(r"\b(?:runs?|open|operates?)\b"
+                      r"[^.;]{0,24}?(\d+(?:\.\d+)?)\s+"
+                      r"(hours?|minutes?)\s+(?:a|per|each)\s+"
+                      r"(day|week)\b",low)
+        if iv and win:
+            iv_s=float(iv.group(1))*{
+                "second":1,"seconds":1,"minute":60,
+                "minutes":60,"hour":3600,"hours":3600
+                }[iv.group(2)]
+            win_s=float(win.group(1))*(
+                3600 if win.group(2).startswith("hour")
+                else 60)
+            if iv_s>0 and accounted([per_event,
+                    float(iv.group(1)),float(win.group(1))]):
+                events=win_s/iv_s
+                total=per_event*events
+                return result(
+                    _fmt(per_event)+" "+noun+" per "+event+
+                    ", one "+event+" every "+
+                    _fmt(float(iv.group(1)))+" "+iv.group(2)+
+                    ", over "+_fmt(float(win.group(1)))+" "+
+                    win.group(2)+" a "+win.group(3)+": "+
+                    _fmt(events)+" "+event+"s x "+
+                    _fmt(per_event)+" = "+_fmt(total)+" "+
+                    noun+" per "+win.group(3)+" if every "+
+                    event+" is full. In practice loading "
+                    "gaps, stops and partly filled "+event+
+                    "s cut that ceiling. Check: count "+
+                    event+"s in one hour against "+
+                    _fmt(3600/iv_s)+".",
+                    {"per_event":per_event,"events":events,
+                     "total":total},"capacity-chain")
+    # 3. count x unit-price products vs fixed/per-unit costs
+    if re.search(r"\b(profit|net|revenue|takings|"
+                 r"how much|what is)\b",low):
+        prices=[]  # (label_words, noun, price, unit)
+        for m in re.finditer(
+                r"([a-z]+)\s+([a-z]+)s?\s+costs?\s+"
+                r"(\d+(?:\.\d+)?)\s+([a-z]+)\b",low):
+            prices.append({"label":m.group(1),
+                "noun":_sing_word(m.group(2)),
+                "price":float(m.group(3)),
+                "unit":_sing_word(m.group(4))})
+        counts=[]
+        for m in re.finditer(
+                r"(\d+(?:\.\d+)?)\s+([a-z]+)s?\b"
+                r"(?:\s+in the\s+([a-z]+)|\s+([a-z]+))?",
+                low):
+            _cn=_sing_word(m.group(2))
+            if _cn in ("in","at","on","per","each") and counts:
+                # "60 in the evening" inherits the noun
+                _cn=counts[-1]["noun"]
+            counts.append({"value":float(m.group(1)),
+                "noun":_cn,
+                "label":m.group(3) or m.group(4) or "",
+                "at":m.start()})
+        products=[]; used=[]
+        for pr in prices:
+            cand=[c for c in counts
+                  if c["noun"]==pr["noun"] and
+                  c["value"] not in used]
+            pick=None
+            for c in cand:
+                ctx=low[max(0,c["at"]-32):c["at"]+48]
+                if pr["label"] in ctx:
+                    pick=c; break
+            if pick is None and len(cand)==1:
+                pick=cand[0]
+            if pick is None:
+                products=None; break
+            products.append((pick,pr,
+                             pick["value"]*pr["price"]))
+            used += [pick["value"],pr["price"]]
+        if products:
+            unit=prices[0]["unit"]
+            revenue=sum(p[2] for p in products)
+            costs=[]; 
+            for m in re.finditer(
+                    r"\bpays?\s+(\d+(?:\.\d+)?)\s+"
+                    +re.escape(unit)+r"s?\s+([a-z]+)\b",low):
+                if float(m.group(1)) not in used:
+                    costs.append((m.group(2),
+                                  float(m.group(1))))
+                    used.append(float(m.group(1)))
+            for m in re.finditer(
+                    r"(\d+(?:\.\d+)?)\s+"+re.escape(unit)+
+                    r"s?\s+per\s+([a-z]+)s?\b",low):
+                per_noun=_sing_word(m.group(2))
+                cnt=[c for c in counts
+                     if c["noun"]==per_noun and
+                     c["value"] not in used]
+                if cnt:
+                    costs.append((per_noun+"s",
+                        float(m.group(1))*cnt[0]["value"]))
+                    used += [float(m.group(1)),
+                             cnt[0]["value"]]
+            if accounted(used):
+                total_cost=sum(c[1] for c in costs)
+                prod_txt=" + ".join(
+                    _fmt(c["value"])+" x "+_fmt(pr["price"])+
+                    " = "+_fmt(v) for c,pr,v in products)
+                if costs and "profit" in low or \
+                        costs and "net" in low:
+                    cost_txt=" + ".join(
+                        _fmt(v)+" "+name
+                        for name,v in costs)
+                    return result(
+                        "Revenue: "+prod_txt+" = "+
+                        _fmt(revenue)+" "+unit+"s. Costs: "+
+                        cost_txt+" = "+_fmt(total_cost)+
+                        " "+unit+"s. Profit = "+
+                        _fmt(revenue)+" - "+
+                        _fmt(total_cost)+" = "+
+                        _fmt(revenue-total_cost)+" "+unit+
+                        "s. Check: recount each part; the "
+                        "products and costs must sum to "+
+                        "those totals.",
+                        {"revenue":revenue,
+                         "costs":total_cost,
+                         "profit":revenue-total_cost},
+                        "aggregate-profit")
+                return result(
+                    "Total: "+prod_txt+" = "+_fmt(revenue)+
+                    " "+unit+"s. Check: recount each part; "
+                    "the products must sum to that total.",
+                    {"revenue":revenue},"aggregate-sum")
     return None

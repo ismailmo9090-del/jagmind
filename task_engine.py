@@ -6085,8 +6085,16 @@ def compose_candidates(mind, task, memories,
                   if len(w) > 2][:8]
     _frame = {"someone", "observed", "noticed", "using",
               "together", "interesting", "develop", "design",
-              "create", "concept", "idea", "new"}
+              "create", "concept", "idea", "new", "what",
+              "how", "many", "much", "when", "where", "which",
+              "imagine", "combine", "propose", "mechanism",
+              "happens", "next", "invent", "should", "would"}
     goal_words = [w for w in goal_words if w not in _frame]
+    # contamination guard: candidate entities anchor to the
+    # CURRENT task. A retrieved memory with no goal overlap
+    # is prior-task residue unless it bridges through a
+    # goal-anchored memory; its raw words never enter a
+    # candidate entity list on their own.
     mems = []
     for m in memories or []:
         words = [str(w).lower() for w in
@@ -6095,8 +6103,34 @@ def compose_candidates(mind, task, memories,
                  if len(str(w)) > 2
                  and str(w).lower() not in _frame]
         if words:
+            _src = str(m.get("source") or "")
+            _ov = len(set(words) & set(goal_words))
+            if _src.startswith(("agent-task", "agent-ask",
+                                "request")) and _ov < 3:
+                # a prior task's wording is not evidence
+                # for this task's candidates
+                continue
+            if _src.startswith(("agent-task", "agent-ask",
+                                "request")):
+                words = [w for w in words
+                         if w in set(goal_words)]
             mems.append({"id": m.get("id"), "words": words,
-                         "text": m.get("text") or ""})
+                         "text": m.get("text") or "",
+                         "overlap": _ov})
+    anchored = [m for m in mems if m["overlap"] > 0]
+    if anchored:
+        bridge_words = set()
+        for m in anchored:
+            bridge_words |= set(m["words"])
+        mems = anchored + [
+            m for m in mems if m["overlap"] == 0 and
+            len(set(m["words"]) & bridge_words) >= 2]
+        for m in mems:
+            if m["overlap"] == 0:
+                # distant material contributes only its
+                # bridge entities, not its whole word list
+                m["words"] = [w for w in m["words"]
+                              if w in bridge_words][:4]
     out, seen = [], set()
 
     def add(cand):
@@ -6497,6 +6531,32 @@ def classify_task(task):
     low = " " + str(task or "").lower() + " "
     hits = {cls: [s for s in signals if s in low]
             for cls, signals in _TASK_CLASS_SIGNALS.items()}
+    # aggregate multi-part override: several stated
+    # quantities/groups/periods or aggregate verbs mean the
+    # task composes parts -- "what is/how many" surface form
+    # must not route it to simple recall (retrieval only,
+    # no dispatch, tiny budget was the failure).
+    import re as _re_cls
+    _nums = _re_cls.findall(r"\d+(?:\.\d+)?", low)
+    _agg_verbs = [v for v in ("total", "profit", "net",
+        "altogether", "in all", "per day", "per hour",
+        "each", "every") if v in low]
+    _aggregate = len(_nums) >= 3 or (
+        len(_nums) >= 2 and len(_agg_verbs) >= 2)
+    if _aggregate and not hits["creative"] \
+            and not hits["research"]:
+        return {"task_class": "complex",
+                "signals": hits["simple_recall"],
+                "operation_plan":
+                    list(_OPERATION_PLANS["complex"]),
+                "budget_s": _CLASS_BUDGET_S["complex"],
+                "routing_reason": {
+                    "matched_signals": hits["simple_recall"],
+                    "aggregate_quantities": len(_nums),
+                    "aggregate_signals": _agg_verbs,
+                    "rule": "aggregate multi-part quantities "
+                            "override simple_recall "
+                            "question form"}}
     # creative/research intent beats question form
     for cls in ("creative", "research", "simple_recall"):
         if hits[cls]:
@@ -6544,7 +6604,14 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
     carries a compact projection of this."""
     import time as _time
     route = classify_task(task)
-    plan = route["operation_plan"]
+    plan = list(route["operation_plan"])
+    # an abstention always earns gap detection + dispatch,
+    # whatever the surface class: dispatch empty under
+    # partial/simple routing was the live failure
+    if (result or {}).get("status") == "low_confidence":
+        for _op in ("ask", "explore"):
+            if _op not in plan:
+                plan.append(_op)
     dl = _Deadline(budget_s)
     dl.reserve_s = 0.02
     stages_ms = {}
@@ -6581,6 +6648,10 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
         if "retrieve_diverse" in plan:
             seen = {h.get("id") for h in hits}
             for ep in mind.store.recent_episodes(12):
+                # diverse recall stays (blueprint distant
+                # association); contamination is stopped at
+                # candidate composition, where unanchored
+                # memories contribute bridge entities only
                 if ep.get("id") not in seen:
                     ep = dict(ep)
                     ep["retrieval_mode"] = "diverse"
@@ -6589,6 +6660,26 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
                 if len(hits) >= 6:
                     break
         return hits
+    # gap detection + dispatch FIRST: cheap and high value,
+    # they must survive a tight/partial budget; expensive
+    # retrieval/candidate enrichment runs after and is what
+    # a partial budget may skip.
+    queue = stage(
+        "ask", 0.02, 0.95,
+        lambda: exploration_queue(mind, task, result),
+        {"queue": [], "skipped": []}) or {"queue": []}
+    out["curiosity"] = queue
+    dispatches = {"dispatches": [], "refused": []}
+    if dispatch and ("explore" in plan
+                     or "explore_dispatch" in plan):
+        dispatches = stage(
+            "explore" if "explore" in plan
+            else "explore_dispatch", 0.01, 0.95,
+            lambda: dispatch_research(mind, queue,
+                                      max_dispatches=1),
+            dispatches) or dispatches
+    out["dispatches"] = dispatches
+
     memories = stage("retrieve", 0.05, 0.9,
                      _retrieve, []) or []
     out["memories"] = memories
@@ -6622,22 +6713,6 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
                      0.4 + 0.1 * len(shared), 3)}
     out["distant_association"] = assoc
 
-    queue = stage(
-        "ask", 0.05, 0.8,
-        lambda: exploration_queue(mind, task, result),
-        {"queue": [], "skipped": []}) or {"queue": []}
-    out["curiosity"] = queue
-
-    dispatches = {"dispatches": [], "refused": []}
-    if dispatch and ("explore" in plan
-                     or "explore_dispatch" in plan):
-        dispatches = stage(
-            "explore" if "explore" in plan
-            else "explore_dispatch", 0.02, 0.7,
-            lambda: dispatch_research(mind, queue,
-                                      max_dispatches=1),
-            dispatches) or dispatches
-    out["dispatches"] = dispatches
 
     candidates, evaluation, critic, experiment = [], None, None, None
     if "imagine_candidates" in plan or "evaluate" in plan:
@@ -11345,6 +11420,23 @@ def _think_task_fast_impl(mind, agent, task, gateway=None, budget_s=2.5):
                          "asked_quantities":
                          _dec0["decomposition"].get(
                              "asked_quantities",[])})
+    # Tier 0 aggregate multi-part ledger: count x price
+    # products vs costs, capacity chains, piecewise rates.
+    # Full numeral accounting inside; None falls through.
+    try:
+        _agg0=deep_mind.aggregate_ledger(task)
+    except Exception:
+        _agg0=None
+    if _agg0:
+        _dl.incumbent_at_s=_dl.elapsed()
+        return _tier0_text_result(
+            mind, agent, task, words, _agg0["text"],
+            _agg0["confidence"], "aggregate-ledger",
+            _dl, gateway=gateway, status=_agg0["status"],
+            extra={"quantity_ledger":
+                   _agg0["quantity_ledger"]},
+            inner_extra={"quantity_ledger":
+                         _agg0["quantity_ledger"]})
     # Full-slot general composition outranks a single-rate
     # operator headline: when stock, per-group rate, group
     # count and a protected subset all bind, the composed
@@ -11356,12 +11448,13 @@ def _think_task_fast_impl(mind, agent, task, gateway=None, budget_s=2.5):
         _gen_full=None
         if _re_epi0.search(r"\b(?:propose|design|devise|"
                 r"mechanism|how (?:can|should|to)|way to|"
-                r"plan)\b",task.lower()):
+                r"plan|invent|combine|protect|schedule|"
+                r"decide|arrange|keep)\b",task.lower()):
             _g=deep_mind.general_composition(task,root=_root0)
             _sl=(_g or {}).get("slots") or {}
             if _g and _sl.get("stock") and \
                     _sl.get("rate_per_group") and \
-                    _sl.get("groups") and _sl.get("protected"):
+                    _sl.get("groups"):
                 _gen_full=_g
     except Exception:
         _gen_full=None
@@ -11451,7 +11544,8 @@ def _think_task_fast_impl(mind, agent, task, gateway=None, budget_s=2.5):
         _gen0=None
         if _re_epi0.search(r"\b(?:propose|design|devise|"
                 r"mechanism|how (?:can|should|to)|way to|"
-                r"plan)\b",task.lower()):
+                r"plan|invent|combine|protect|schedule|"
+                r"decide|arrange|keep)\b",task.lower()):
             _gen0=deep_mind.general_composition(
                 task,root=_root0)
     except Exception:
@@ -17675,7 +17769,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         loop = cognitive_loop(
             mind, task, result,
             budget_s=min(0.8, max(
-                0.15, route["budget_s"] - _spent)))
+                0.4, route["budget_s"] - _spent)))
         compact = _compact_loop(
             loop, lite=len(json.dumps(result, default=str))
             > 11000)

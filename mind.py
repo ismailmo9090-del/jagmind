@@ -1422,6 +1422,24 @@ class Mind:
                     words,text=text,source=source)
             except Exception:
                 _dup=None
+            _polarity_conflict=None
+            if _dup and _dup.get("polarity_conflict"):
+                # opposite-polarity near-duplicate: both
+                # sides stored, linked contradicts, keep
+                # raised -- never merged away
+                _polarity_conflict=_dup
+                _dup=None
+                _contra=max(_contra,0.85)
+                _signals["contradiction"]=round(_contra,4)
+                _keep=round(min(1.0,_keep+0.16*_contra),4)
+                _contradictions=list(_contradictions)+[{
+                    "kind":"polarity",
+                    "stored_episode_id":
+                        _polarity_conflict["id"],
+                    "stored_text":
+                        _polarity_conflict.get("text",""),
+                    "new_text":text,
+                    "rel":"contradicts"}]
             if _dup:
                 _merged=self.store.reinforce_episode(
                     _dup["id"],source=source)
@@ -1651,6 +1669,24 @@ class Mind:
                 source,text,_episode_words,person,
                 emotion=emotion,encoding=_encoding,
                 keep_score=_keep,signals=_signals)
+            if _polarity_conflict:
+                # link the two stored sides as contradicts
+                # over their shared entities
+                try:
+                    _shared=[w for w in words
+                             if w in set(
+                                 _polarity_conflict.get(
+                                     "words") or [])]
+                    if len(_shared)>=2:
+                        self.store.add_relations([(
+                            _shared[0],"contradicts",
+                            _shared[1],
+                            f"episodes "
+                            f"{_polarity_conflict['id']} vs "
+                            f"{_episode_id}: opposite "
+                            f"polarity, both preserved")])
+                except Exception:
+                    pass
             # Whole facts with structure signature, beside the
             # episode: relation facts (cause/solves/used-for...)
             # plus the statement itself as a case. Request text is
@@ -1713,6 +1749,9 @@ class Mind:
                     "keep_score":_keep,"signals":_signals,
                     "episode_id":_episode_id,
                     "duplicate_of":None,
+                    "contradicts_episode_id":(
+                        _polarity_conflict["id"]
+                        if _polarity_conflict else None),
                     "contradictions":_contradictions,
                     "typed_links":len(_typed_pairs),
                     "co_observed_links":_co_links,
@@ -3831,6 +3870,53 @@ class Mind:
                      "seed_words":list(_seed_words_all),
                      "seed_words_used":list(_seed_words),
                      "dropped_seed":list(_dropped)}
+            # stated-in-seed relations: when no stored arrow
+            # binds the scene, the seed's own spatial/action
+            # relations bind its entities -- labelled
+            # stated-in-seed, never lived binding. Spatial:
+            # "<a> in/at/beside/under/behind/near <b>".
+            # Action: "<a> <verb-ing/verb> ... <b>" within a
+            # clause, both ends seed content words.
+            _seed_rels=[]
+            _raw2=str(seed).lower()
+            for _m in re.finditer(
+                    r"([a-z]{3,})\s+(?:is\s+|are\s+)?"
+                    r"(in|at|beside|under|behind|near|inside|"
+                    r"across|over|on)\s+(?:a\s+|an\s+|"
+                    r"the\s+)?(?:[a-z]+\s+)?([a-z]{3,})",
+                    _raw2):
+                _a,_rel,_b=_m.groups()
+                if _a in _seed_words_all and \
+                        _b in _seed_words_all and _a!=_b:
+                    _seed_rels.append({"a":_a,"rel":_rel,
+                        "b":_b,"source":"stated-in-seed"})
+            for _clause in re.split(r"[.;,]",_raw2):
+                _toks=[w for w in re.findall(
+                    r"[a-z]+",_clause)]
+                _ents=[w for w in _toks
+                       if w in _seed_words_all]
+                _verbs=[w for w in _toks
+                        if w.endswith("ing") and
+                        w not in _seed_words_all]
+                if len(_ents)>=2 and _verbs:
+                    _seed_rels.append({
+                        "a":_ents[0],"rel":_verbs[0],
+                        "b":_ents[1],
+                        "source":"stated-in-seed"})
+            # co-presence in one clause is a weak stated
+            # relation only when nothing stronger parsed
+            if not _seed_rels and len(_seed_words)>=2:
+                for _x,_y in zip(_seed_words,
+                                 _seed_words[1:]):
+                    _seed_rels.append({"a":_x,
+                        "rel":"with","b":_y,
+                        "source":"stated-in-seed"})
+            _seen=set(); _uniq=[]
+            for _r in _seed_rels:
+                _k=(_r["a"],_r["rel"],_r["b"])
+                if _k not in _seen:
+                    _seen.add(_k); _uniq.append(_r)
+            _ledger["seed_relations"]=_uniq[:8]
         _t0=time.time()
         _deadline_s=float(deadline_s or 2.5)
         def _fidelity(chain,text="",fragments=None,
@@ -3987,9 +4073,18 @@ class Mind:
                 ("object:"+w if _roles_map.get(w)=="object"
                  else _roles_map[w])
                 for w in _bound if w in _roles_map})
+            _seed_rels=(_ledger or {}).get(
+                "seed_relations") or []
+            _seed_bound=[w for w in _present if any(
+                w in (_r["a"],_r["b"]) for _r in _seed_rels)]
             return {"seed_coverage":round(
                         len(_present)/len(_seed_words_all),4),
                     "bound_coverage":_bound_cov,
+                    "seed_bound":_seed_bound,
+                    "seed_bound_coverage":round(
+                        len(_seed_bound)/
+                        len(_seed_words_all),4),
+                    "seed_relations":_seed_rels,
                     "bound_lived":list(_bound),
                     "lived_coverage":_bound_cov,
                     "scaffold_book":list(_scaffold),
@@ -4170,6 +4265,15 @@ class Mind:
                 _parts.append(
                     "Stated in the seed, not held in my "
                     "graph: "+", ".join(_stated)+".")
+            _srels=(_ledger or {}).get(
+                "seed_relations") or []
+            if _srels and not _lived_bound:
+                _parts.append(
+                    "Seed-stated relations binding the "
+                    "scene (not lived memory): "+
+                    "; ".join(f"{_r['a']} {_r['rel']} "
+                              f"{_r['b']}"
+                              for _r in _srels[:4])+".")
             for _c in _wall_clauses:
                 _parts.append(
                     "Constraint kept: "+_c["span"]+".")
@@ -4235,6 +4339,10 @@ class Mind:
                     "coherence":(_fid or {}).get(
                         "coherence",0),
                     "evidence":None,"connection":None,
+                    # form stays schematic without lived
+                    # binding; seed_bound_coverage in
+                    # fidelity_detail carries the stated-in-
+                    # seed binding honestly beside it
                     "form":("bound-scene" if _lived_bound
                             else "schematic"),
                     "method":"imagine",

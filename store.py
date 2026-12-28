@@ -1221,7 +1221,12 @@ class Store:
             f"ORDER BY id DESC LIMIT 1000",
             [f'%"{w}"%' for w in safe]).fetchall()
         norm = " ".join(str(text or "").lower().split())
-        best = None
+        import re as _re_pol
+        _neg = r"\b(not|never|no|cannot|can't|doesn't|don't|isn't|aren't|fails?|failed|without)\b"
+        def _polarity(t):
+            return len(_re_pol.findall(
+                _neg, str(t or "").lower())) % 2
+        best = None; best_conflict = None
         for r in rows:
             if source is not None and \
                     (r["source"] in REQUEST_SOURCES) != \
@@ -1236,16 +1241,44 @@ class Store:
                 str(r["text"] or "").lower().split())
             if same_text:
                 sim = max(sim, 1.0)
+            # polarity guard: word sets drop negation
+            # markers, so a near-identical NEGATED
+            # observation scored as a duplicate and the
+            # contradiction was merged away. Opposite
+            # polarity is not a duplicate at any
+            # similarity: it is a contradiction candidate
+            # (shared entities >=3, sim >=0.55) the caller
+            # stores beside the original, linked, with a
+            # raised keep score.
+            _conf = bool(norm) and \
+                _polarity(norm) != _polarity(r["text"])
+            if _conf:
+                if sim >= 0.55 and \
+                        len(want & theirs) >= 3 and \
+                        (best_conflict is None or
+                         sim > best_conflict[0]):
+                    best_conflict = (sim, r)
+                continue
             if sim >= threshold and (best is None
                                      or sim > best[0]):
                 best = (sim, r)
                 if sim >= 1.0:
                     break
+        if best is None and best_conflict is not None:
+            sim, r = best_conflict
+            return {"id": r["id"], "source": r["source"],
+                    "similarity": round(sim, 4),
+                    "polarity_conflict": True,
+                    "text": r["text"],
+                    "words": json.loads(r["words"] or "[]")}
         if best is None:
             return None
         sim, r = best
+        _conflict = False
         return {"id": r["id"], "source": r["source"],
                 "similarity": round(sim, 4),
+                "polarity_conflict": _conflict,
+                "text": r["text"],
                 "words": json.loads(r["words"] or "[]")}
 
     @_locked
