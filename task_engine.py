@@ -10658,7 +10658,8 @@ def _tier0_operator(task, words, negated):
         _all_ops=deep_mind.operator_candidates(
                 task, root, words, [])
         ops=[o for o in _all_ops
-             if any(isinstance(v,(int,float))
+             if not o.get("unaccounted_critical")
+             and any(isinstance(v,(int,float))
                     for v in (o.get("derived") or {}).values())
              and o.get("check")
              and (o.get("wall_check") or {}).get("pass")
@@ -13305,7 +13306,8 @@ def _think_task_fast_impl(mind, agent, task, gateway=None, budget_s=2.5):
         _operators=deep_mind.operator_candidates(
             task,root,words,associations)
         _operators=[o for o in _operators
-                    if _candidate_clean(o["text"],task)]
+                    if not o.get("unaccounted_critical")
+                    and _candidate_clean(o["text"],task)]
     except Exception:
         _operators=[]
     _operator_used=None
@@ -15015,6 +15017,8 @@ def ask_question(mind, question):
                 if not any(isinstance(v, (int, float))
                            for v in (_op_q.get("derived")
                                      or {}).values()):
+                    continue
+                if _op_q.get("unaccounted_critical"):
                     continue
                 if not (_op_q.get("wall_check")
                         or {}).get("pass"):

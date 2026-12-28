@@ -8703,13 +8703,38 @@ def parse_task_slots(task):
             ent,val,unit=g[0],float(g[1]),g[2]
         slots["stock"]={"value":val,
             "unit":_UNIT_NORM.get(unit,unit),"entity":ent}
+    if not slots["stock"]:
+        # generic capacity/stock phrasings, no domain noun list:
+        # "<noun> holds/contains/stores N unit", "capacity of
+        # N unit", "full at N unit", "N unit in reserve/stored"
+        _units=r"(litres?|liters?|kg|kilograms?|ml|grams?|rupees?|dollars?|coins?|units?)"
+        m=re.search(r"\b([a-z][a-z-]{2,})\s+(?:holds?|contains?|stores?|carries)\b[^.;]{0,24}?(\d+(?:\.\d+)?)\s*"+_units+r"\b",low) or \
+            re.search(r"\b(?:capacity|maximum|max|full)\b[^.;]{0,16}?(\d+(?:\.\d+)?)\s*"+_units+r"\b",low) or \
+            re.search(r"(\d+(?:\.\d+)?)\s*"+_units+r"\s+(?:in reserve|stored|on hand|available|in stock)\b",low) or \
+            re.search(r"(\d+(?:\.\d+)?)\s*[- ]\s*"+_units+r"\s+(?:[a-z]+\s+){0,2}([a-z][a-z-]{2,})\b",low)
+        if m:
+            g=m.groups()
+            if len(g)==3 and g[0].replace(".","").isdigit():
+                # N unit ... noun form
+                if g[2] not in ("per","each","every","hour","day","minute","when","while"):
+                    slots["stock"]={"value":float(g[0]),
+                        "unit":_UNIT_NORM.get(g[1],g[1]),
+                        "entity":_sing_noun(g[2])}
+            elif len(g)==3:
+                slots["stock"]={"value":float(g[1]),
+                    "unit":_UNIT_NORM.get(g[2],g[2]),
+                    "entity":_sing_noun(g[0])}
+            elif len(g)==2:
+                slots["stock"]={"value":float(g[0]),
+                    "unit":_UNIT_NORM.get(g[1],g[1]),
+                    "entity":"stock"}
     # per-group rate: "6 litres per hour per row",
     # "each bench uses 4 litres an hour", "12 packets/hour"
     m=re.search(r"(\d+(?:\.\d+)?)\s*"
                 r"(litres?|liters?|kg|ml|grams?|rupees?|"
                 r"dollars?|[a-z][a-z-]{2,}?)\s*"
                 r"(?:per|/|an|a|each)\s*"
-                r"(hour|day|shift|week|minute)\b"
+                r"(hour|day|shift|week|minute|second)\b"
                 r"(?:\s*(?:per|each|for each)\s+"
                 r"([a-z][a-z-]{2,}))?",low)
     if m and m.group(2) not in ("hour","day","minute"):
@@ -8717,14 +8742,31 @@ def parse_task_slots(task):
             "unit":_UNIT_NORM.get(m.group(2),m.group(2)),
             "per":_UNIT_NORM.get(m.group(3),m.group(3)),
             "group_noun":_sing_noun(m.group(4) or "")}
+    if not slots["rate_per_group"]:
+        # "each bench draws/uses/takes/needs N unit per period"
+        m=re.search(r"\beach\s+(?:of\s+the\s+)?(?:[a-z]+\s+)?([a-z][a-z-]{2,})s?\b[^.;]{0,32}?(\d+(?:\.\d+)?)\s*(litres?|liters?|kg|ml|grams?|rupees?|dollars?|coins?|[a-z][a-z-]{2,}?)\s*(?:per|/|an|a|each|every)\s*(hour|day|shift|week|minute|second)\b",low)
+        if m and m.group(3) not in ("hour","day","minute"):
+            slots["rate_per_group"]={"value":float(m.group(2)),
+                "unit":_UNIT_NORM.get(m.group(3),m.group(3)),
+                "per":m.group(4),
+                "group_noun":_sing_noun(m.group(1))}
     # group count: "across 9 rows" / "9 benches" near rate
     gn=(slots["rate_per_group"] or {}).get("group_noun")
     pats=[]
     if gn:
         pats.append(r"(\d+(?:\.\d+)?|"+ "|".join(_NUMWORD)+
-                    r")\s+"+re.escape(gn)+r"s?\b")
+                    r")\s+(?:[a-z]+\s+)?"+re.escape(gn)+r"s?\b")
     pats.append(r"\b(?:across|among|over|for)\s+"
                 r"(\d+(?:\.\d+)?)\s+([a-z][a-z-]{2,})s?\b")
+    # "six beds each draw...", "four growing rooms each..."
+    pats.append(r"\b(\d+(?:\.\d+)?|"+"|".join(_NUMWORD)+
+                r")\s+(?:[a-z]+\s+)?([a-z][a-z-]{2,})s?\s+each\b")
+    # "N <noun> in total/all", "there are N <noun>"
+    pats.append(r"\b(\d+(?:\.\d+)?|"+"|".join(_NUMWORD)+
+                r")\s+([a-z][a-z-]{2,})s?\s+in total\b")
+    pats.append(r"\b(?:there are|total of)\s+"
+                r"(\d+(?:\.\d+)?|"+"|".join(_NUMWORD)+
+                r")\s+(?:[a-z]+\s+)?([a-z][a-z-]{2,})s?\b")
     for pat in pats:
         for m in re.finditer(pat,low):
             v=_num(m.group(1))
@@ -8732,7 +8774,8 @@ def parse_task_slots(task):
                   m.lastindex>=2 else gn) or ""
             noun=_sing_noun(noun)
             if v and v>=2 and noun not in (
-                    "hour","day","minute","week","litre"):
+                    "hour","day","minute","week","litre",
+                    "second","time","way","thing","each"):
                 slots["groups"]={"value":v,"noun":noun}
                 break
         if slots["groups"]: break
@@ -8747,8 +8790,8 @@ def parse_task_slots(task):
         m=re.search(r"\bevery\s+(\d+(?:\.\d+)?|"+
                     "|".join(_NUMWORD)+
                     r")\s*(hours?|days?|weeks?)\b",low) or \
-            re.search(r"\brefill\w*\b[^.;]{0,24}?"
-                      r"(\d+(?:\.\d+)?)\s*(hours?|days?)\b",low)
+            re.search(r"\b(?:refill\w*|topped up|top-up|resuppl\w*|restock\w*|deliver\w*)\b[^.;]{0,32}?"
+                      r"(?:every\s+)?(\d+(?:\.\d+)?|"+"|".join(_NUMWORD)+r")\s*(hours?|days?|weeks?)\b",low)
         if m:
             v=_num(m.group(1)); u=m.group(2)
             slots["interval_hours"]=v*(
@@ -8761,8 +8804,17 @@ def parse_task_slots(task):
     # protected subset: "two rows must never dry out"
     m=re.search(r"\b(\d+(?:\.\d+)?|"+"|".join(_NUMWORD)+
                 r")\s+([a-z][a-z-]{2,})s?\s+must\s+"
-                r"(?:never|always)\b",low)
-    if m:
+                r"(?:never|always)\b",low) or \
+        re.search(r"\b(\d+(?:\.\d+)?|"+"|".join(_NUMWORD)+
+                r")\s+([a-z][a-z-]{2,})s?\b[^.;]{0,64}?\bmust\s+(?:never|always|not)\b",low) or \
+        re.search(r"\b(\d+(?:\.\d+)?|"+"|".join(_NUMWORD)+
+                r")\s+[a-z]+\s+([a-z][a-z-]{2,})s?\b[^.;]{0,64}?\bmust\s+(?:never|always|not)\b",low) or \
+        re.search(r"\b(?:protect\w*|priority|reserved for|reserve for)\b[^.;]{0,32}?\b(\d+(?:\.\d+)?|"+"|".join(_NUMWORD)+
+                r")\s+(?:[a-z]+\s+)?([a-z][a-z-]{2,})s?\b",low) or \
+        re.search(r"\b(\d+(?:\.\d+)?|"+"|".join(_NUMWORD)+
+                r")\s+([a-z][a-z-]{2,})s?\s+(?:are|is)\s+(?:protected|priority|reserved)\b",low)
+    if m and _sing_noun(m.group(2)) not in (
+            "hold","are","is","must","never","each"):
         slots["protected"]={"value":_num(m.group(1)),
             "noun":_sing_noun(m.group(2))}
     # stated total demand
@@ -8842,7 +8894,8 @@ def general_composition(task, root=None, associations=None,
     rate_h=None
     if rate:
         per_h={"hour":1.0,"day":24.0,"week":168.0,
-               "minute":1/60.0,"shift":8.0}.get(rate["per"])
+               "minute":1/60.0,"second":1/3600.0,
+               "shift":8.0}.get(rate["per"])
         if per_h: rate_h=rate["value"]/per_h
     total_rate=(rate_h*groups["value"]
                 if rate_h and groups else None)
@@ -9098,6 +9151,98 @@ def general_composition(task, root=None, associations=None,
                 concepts=[m.group(1),ents[0]],
                 new_elements=["transferred relation"]))
             break
+    # H: stock + protected/demand/groups, no stated rate.
+    # Qualitative-quantitative mix: the mechanism steps are
+    # grounded in stated entities/constraints (reserve first,
+    # ration remainder, level trigger), the missing rate is
+    # named as an unknown -- speculative-tier emit instead of
+    # abstaining when the structure binds. No number is
+    # invented: reserve is a stated-proportion share only.
+    grounded_speculative=False
+    if stock and not rate and (prot or slots["demand"]
+                               or groups):
+        steps=[{"move":"buffer_store","actor":ent,
+            "object":gn,"quantity":stock["value"],
+            "unit":unit,"precondition":"stock stated",
+            "effect":"decouples supply from use timing"}]
+        computed=[{"name":"stock","value":stock["value"],
+            "unit":unit,"inputs":[stock["value"]]}]
+        if prot and groups and groups["value"]>0:
+            share=stock["value"]*prot["value"]/groups["value"]
+            computed.append({"name":"protected_share",
+                "value":round(share,3),"unit":unit,
+                "inputs":[stock["value"],prot["value"],
+                          groups["value"]]})
+            steps.append({"move":"priority_allocate",
+                "actor":ent,"object":prot["noun"],
+                "quantity":round(share,3),"unit":unit,
+                "precondition":"protected subset stated; "
+                               "share is proportional, "
+                               "rate unstated",
+                "effect":"protected groups served first"})
+            rest=max(0.0,stock["value"]-share)
+            computed.append({"name":"unprotected_budget",
+                "value":round(rest,3),"unit":unit,
+                "inputs":[stock["value"],round(share,3)]})
+            steps.append({"move":"ration_remainder",
+                "actor":ent,"object":gn,
+                "quantity":round(rest,3),"unit":unit,
+                "precondition":"reserve held back",
+                "effect":"remainder divided by expected "
+                         "demand each period; shortfall "
+                         "falls on unprotected groups"})
+        steps.append({"move":"feedback_threshold",
+            "actor":ent,"object":gn,
+            "quantity":round(stock["value"]/4.0,3),
+            "unit":unit,
+            "precondition":"stock level observable",
+            "effect":"crossing quarter level switches to "
+                     "protected-only release and refill call"})
+        unk=list(unknowns)+[{"slot":"rate_per_group",
+            "noun":gn},{"slot":"demand_rate"}]
+        cands.append(_cand(
+            ["buffer_store","priority_allocate",
+             "feedback_threshold"] if prot else
+            ["buffer_store","feedback_threshold"],
+            steps,computed,"speculative",0.48,slots,
+            [{"slot":"proportional_reserve",
+              "assumed":"protected share proportional to "
+                        "group count until a rate is "
+                        "measured"}],unk,
+            [{"effect_on":gn,"direction":"continuity"}],
+            [{"effect_on":gn,
+              "direction":"offer level must adapt as "
+                          "demand is observed"}],
+            concepts=[ent,gn],
+            new_elements=["protected reserve",
+                          "level trigger"]))
+        grounded_speculative=True
+    # unaccounted-quantity guard: every stated numeral must
+    # be used by a slot or explicitly listed unused. An
+    # unused same-unit quantity can bear on the arithmetic,
+    # so it is named in unknowns and caps confidence.
+    _used=[]
+    for _sl in (stock,rate,groups,prot,slots["demand"]):
+        if _sl: _used.append(float(_sl["value"]))
+    if interval:
+        _used += [interval,interval/24.0,interval/168.0]
+    unaccounted=[]
+    for q in slots["quantities"]:
+        v=float(q["value"])
+        if any(abs(v-u)<1e-9 for u in _used):
+            _used.remove(next(u for u in _used
+                              if abs(v-u)<1e-9))
+        elif q.get("unit") in ("hour","day","week",
+                               "minute","second"):
+            continue
+        else:
+            unaccounted.append({"value":v,
+                "unit":q.get("unit",""),
+                "noun":q.get("noun",""),
+                "reason":"not bound to a composition slot"})
+    if unaccounted:
+        unknowns=unknowns+[{"slot":"unaccounted_quantity",
+            "quantities":unaccounted}]
     # diversity: one candidate per move signature
     seen=set(); diverse=[]
     for c in sorted(cands,key=lambda x:-x["confidence"]):
@@ -9116,7 +9261,8 @@ def general_composition(task, root=None, associations=None,
             "curiosity":"","slots":slots,
             "infeasibility":infeasible,
             "mechanism_candidates":diverse,
-            "unknowns":unknowns}
+            "unknowns":unknowns,
+            "unaccounted_quantities":unaccounted}
     derived=[c for c in diverse
              if c["provenance_tier"]=="derived"]
     if prot and not stock:
@@ -9124,6 +9270,34 @@ def general_composition(task, root=None, associations=None,
         # shown satisfiable; sequencing arithmetic alone
         # must not headline as solving the protection wall
         derived=[]
+    if not derived and grounded_speculative and diverse:
+        top=diverse[0]
+        bits=[]
+        for st in top["steps"]:
+            bit=f"{st['move']}: {st['actor']} -> {st['object']}"
+            if st.get("quantity") is not None:
+                bit+=f" [{_fmt(st['quantity'])} {st.get('unit','')}]"
+            bits.append(bit)
+        calc="; ".join(
+            f"{q['name']}={_fmt(q['value'])} {q['unit']}"
+            for q in top["quantities_computed"])
+        text=("; ".join(bits)+". Computed: "+calc+
+              ". Speculative-tier composition from stated "
+              "stock/protected slots; the unstated rate is "
+              "named in unknowns, not invented. Agent "
+              "verbalises.")
+        return {"status":"done","text":text,
+            "confidence":top["confidence"],
+            "provenance_tier":"speculative","reason":"",
+            "missing":"","curiosity":"","slots":slots,
+            "mechanism_candidates":diverse,
+            "unknowns":unknowns,
+            "unaccounted_quantities":unaccounted,
+            "composition":{"moves":top["moves"],
+                "quantities_computed":
+                    top["quantities_computed"],
+                "candidate_count":len(diverse),
+                "derived_count":0}}
     if not derived:
         if diverse or unknowns:
             return {"status":"low_confidence","text":"",
@@ -9162,6 +9336,7 @@ def general_composition(task, root=None, associations=None,
         "missing":"","curiosity":"","slots":slots,
         "mechanism_candidates":diverse,
         "unknowns":unknowns,
+        "unaccounted_quantities":unaccounted,
         "composition":{"moves":top["moves"],
             "quantities_computed":
                 top["quantities_computed"],
@@ -9256,7 +9431,41 @@ def operator_candidates(task, root, words, associations,
              if f in _tl and not re.search(
                  r"\b(no|without|not)\b[^.]{0,20}\b"
                  +re.escape(f)+r"\b",_tl)]
+        # unaccounted-quantity guard: every stated numeral
+        # must appear in the emit/check or derived values,
+        # else it is listed unused; a rate/stock-unit
+        # numeral unused is critical (tier-0 rejects it --
+        # a done that silently ignores a stated flow, start
+        # level or target is a false-done).
+        _stated=[]
+        for _nm in re.finditer(
+                r"(\d+(?:\.\d+)?)\s*([a-z]+)?",_low_nc):
+            _v=float(_nm.group(1)); _w=_nm.group(2) or ""
+            if 1900<=_v<=2100 and _v==int(_v): continue
+            _stated.append((_v,_w))
+        _used=[float(x) for x in re.findall(
+            r"\d+(?:\.\d+)?",text+" "+str(check or ""))]
+        _used += [float(v) for v in (derived or {}).values()
+                  if isinstance(v,(int,float))]
+        _unused=[]
+        for _v,_w in _stated:
+            _hit=next((u for u in _used
+                       if abs(u-_v)<1e-9),None)
+            if _hit is not None: _used.remove(_hit)
+            else: _unused.append({"value":_v,"noun":_w})
+        _rate_units={_sing(_w) for _v,_w in _stated
+                     if _w and re.search(
+                         re.escape(str(int(_v)) if _v==int(_v)
+                                   else str(_v))+
+                         r"\s+"+re.escape(_w)+
+                         r"\s+(?:per|a|an|every|each)\s+"
+                         r"(?:hour|day|minute|second|week)",
+                         _low_nc)}
+        _crit=[u for u in _unused
+               if _sing(u["noun"]) in _rate_units]
         cands.append({"operator":op,"text":text,
+                      "unaccounted_quantities":_unused,
+                      "unaccounted_critical":_crit,
                       "features":feats,"derived":derived,
                       "check":check,
                       "wall_check":{"walls":walls,
@@ -9286,7 +9495,7 @@ def operator_candidates(task, root, words, associations,
     _rate_mentions=[]
     for _m in re.finditer(
             r"(\d+(?:\.\d+)?)\s+([a-z]+)(?:\s+of\s+([a-z]+))?"
-            r"\s+(?:per|an|a|every)\s+(hour|day|minute)\b",
+            r"\s+(?:per|an|a|every|each)\s+(hour|day|minute|second|week)\b",
             _low_nc):
         _after=_low_nc[_m.end():_m.end()+48]
         _before=_low_nc[max(0,_m.start()-48):_m.start()]
@@ -9320,27 +9529,82 @@ def operator_candidates(task, root, words, associations,
             "outflow","escape","escapes","seep","seeps",
             "drip","drips","draw","draws","remove","removes",
             "consume","consumes","use","uses","using","spend",
-            "spends","burn","burns","evaporate","evaporates")
+            "spends","burn","burns","evaporate","evaporates",
+            "vent","vents","overflow","overflows","spill",
+            "spills","waste","wastes","out","leaving","leaves")
     _IN_V=("add","adds","adding","fill","fills","filling",
            "pour","pours","pouring","inflow","gain","gains",
            "supply","supplies","enter","enters","bring",
            "brings","pump","pumps","deliver","delivers",
            "produce","produces","make","makes","collect",
-           "collects","receive","receives")
+           "collects","receive","receives","admit","admits",
+           "feed","feeds","return","returns","in","arrive",
+           "arrives","refill","refills","top","tops")
     def _flow_sign(r):
-        _pre=_low_nc[max(0,r["at"]-64):r["at"]]
-        _post=_low_nc[r["at"]:r["at"]+64]
+        # governing verb lives in the rate's own clause:
+        # searching across a comma/conjunction signed an
+        # inflow by the next clause's leak verb (false
+        # abstain) and vice versa (false done). Pre-clause
+        # nearest verb wins; post-rate verbs count only
+        # before any clause boundary and only when no
+        # pre-clause verb governs.
+        _pre=_low_nc[max(0,r["at"]-80):r["at"]]
+        # commas are stripped in _low_nc, so conjunctions
+        # are clause boundaries too
+        _pre=re.split(r"[.;]|\band\b|\bwhile\b|\bbut\b",
+                      _pre)[-1]
+        if re.search(r"\b(?:let|lets|allow|allows)\s+in\b"
+                     r"[^,;]*$",_pre):
+            return (1,"let in")
+        if re.search(r"\b(?:draw|draws|take|takes)\s+"
+                     r"(?:off|out|away)\b[^,;]*$",_pre):
+            return (-1,"draw off")
         _best=None
         for _v in _OUT_V+_IN_V:
+            if _v in ("in","out"): continue
             for _m2 in re.finditer(r"\b"+_v+r"\b",_pre):
                 _d=len(_pre)-_m2.end()
                 if _best is None or _d<_best[0]:
                     _best=(_d,-1 if _v in _OUT_V else 1,_v)
+        if _best:
+            return (_best[1],_best[2])
+        _post=_low_nc[r["at"]:r["at"]+64]
+        _post=re.split(r"[,.;]|\band\b|\bwhile\b",
+                       _post)[0]
+        for _v in _OUT_V+_IN_V:
+            if _v in ("in","out"): continue
             for _m2 in re.finditer(r"\b"+_v+r"\b",_post):
                 _d=_m2.start()+8
                 if _best is None or _d<_best[0]:
                     _best=(_d,-1 if _v in _OUT_V else 1,_v)
         return (_best[1],_best[2]) if _best else (0,"")
+    def _flow_multiplier(r):
+        # "three pipes each let in 40 per minute" /
+        # "40 per minute each" with a stated group count:
+        # the stated rate is per source, total multiplies.
+        _pre=_low_nc[max(0,r["at"]-64):r["at"]]
+        _pre=re.split(r"[.;]|\band\b|\bwhile\b|\bbut\b",
+                      _pre)[-1]
+        _numw={"one":1,"two":2,"three":3,"four":4,"five":5,
+               "six":6,"seven":7,"eight":8,"nine":9,"ten":10}
+        m=re.search(r"\b(\d+(?:\.\d+)?|"+"|".join(_numw)+
+                    r")\s+(?:[a-z]+\s+){0,2}?each\b[^,;]*$",
+                    _pre)
+        if m:
+            v=m.group(1)
+            return float(_numw.get(v,v)) if v in _numw \
+                else float(v)
+        _post=_low_nc[r["at"]:r["at"]+48]
+        if re.search(r"\bper\s+(?:hour|day|minute|second)"
+                     r"\s+each\b",_post):
+            m=re.search(r"\b(\d+(?:\.\d+)?|"+
+                        "|".join(_numw)+
+                        r")\s+[a-z]+\b",_pre)
+            if m:
+                v=m.group(1)
+                return float(_numw.get(v,v)) if v in _numw \
+                    else float(v)
+        return 1.0
     _ask_dur=bool(re.search(
         r"\bhow (?:many|long)\b[^?]{0,40}?"
         r"\b(?:hours?|days?|minutes?|until|to fill|to empty|"
@@ -9349,7 +9613,10 @@ def operator_candidates(task, root, words, associations,
     for _r in _rate_mentions:
         _sgn,_verb=_flow_sign(_r)
         if _sgn:
-            _signed.append(dict(_r,sign=_sgn,verb=_verb))
+            _mult=_flow_multiplier(_r)
+            _signed.append(dict(_r,sign=_sgn,verb=_verb,
+                value=_r["value"]*_mult,
+                stated_value=_r["value"],multiplier=_mult))
     if _signed and _ask_dur:
         from collections import defaultdict as _dd
         _groups=_dd(list)
@@ -9377,12 +9644,20 @@ def operator_candidates(task, root, words, associations,
             if not _caps:
                 continue
             _cap=max(_caps,key=lambda c:c[0])
+            # explicit target beats max-capacity guess
+            for _v,_ctx,_at in _caps:
+                if re.search(r"\b(?:target|reach|reaches|"
+                             r"get to|rise to|fill to|"
+                             r"full at|level of)\b",_ctx):
+                    _cap=(_v,_ctx,_at); break
             _start=None
             for _v,_ctx,_at in _caps:
-                if re.search(r"\b(?:already|starting with|"
-                             r"starts with|now holds|"
-                             r"currently|contains)\b",_ctx) \
-                        and _v<_cap[0]:
+                if _v==_cap[0]: continue
+                if re.search(r"\b(?:already|starting|starts|"
+                             r"begins|beginning|initial|"
+                             r"opening|now holds|currently|"
+                             r"at present|contains|holds now|"
+                             r"level is|stands at)\b",_ctx):
                     _start=_v
             if _start is None:
                 _start=0.0 if re.search(
@@ -9396,6 +9671,10 @@ def operator_candidates(task, root, words, associations,
             _net=_inflow-_outflow
             _unit_pl=_plur(_unit)
             _flows="; ".join(
+                (f"{_fmt(r.get('multiplier',1))} sources x "
+                 f"{_fmt(r.get('stated_value',r['value']))} "
+                 f"{_unit_pl} per {_per} each = "
+                 if r.get("multiplier",1)!=1 else "")+
                 f"{_fmt(r['value'])} {_unit_pl} per {_per} "
                 f"{'in' if r['sign']>0 else 'out'} "
                 f"({r['verb']})" for r in _rs)
@@ -9414,6 +9693,7 @@ def operator_candidates(task, root, words, associations,
                       f"{_fmt(_dur)} {_per}s.")
                 _der={"net_rate":_net,"inflow":_inflow,
                       "outflow":_outflow,"capacity":_cap[0],
+                      "start_level":_start,
                       "duration_"+_per+"s":_dur}
             elif not _want_empty and _net>0:
                 _rem=_cap[0]-_start
@@ -9421,11 +9701,14 @@ def operator_candidates(task, root, words, associations,
                 _txt=(f"Only the net flow moves the level: "
                       f"{_flows}, leaving a net gain of "
                       f"{_fmt(_net)} {_unit_pl} per {_per}. "
-                      f"Filling the remaining {_fmt(_rem)} "
+                      f"Filling from {_fmt(_start)} to "
+                      f"{_fmt(_cap[0])} {_unit_pl}, the "
+                      f"remaining {_fmt(_rem)} "
                       f"{_unit_pl} at that net rate takes "
                       f"{_fmt(_dur)} {_per}s.")
                 _der={"net_rate":_net,"inflow":_inflow,
                       "outflow":_outflow,"capacity":_cap[0],
+                      "start_level":_start,
                       "remaining":_rem,
                       "duration_"+_per+"s":_dur}
             elif not _want_empty and _net<=0 and _ins:
@@ -12339,10 +12622,13 @@ def operator_candidates(task, root, words, associations,
     _aq_rank=asked_quantity(t)
     if _aq_rank:
         cands.sort(key=lambda c:(
+            1 if c.get("unaccounted_critical") else 0,
             0 if (c.get("derived") or {}).get("asked_rule")
             else 1,-c["score"]))
     else:
-        cands.sort(key=lambda c:-c["score"])
+        cands.sort(key=lambda c:(
+            1 if c.get("unaccounted_critical") else 0,
+            -c["score"]))
     return [c for c in cands if c["wall_check"]["pass"]]
 
 
@@ -13758,7 +14044,9 @@ def underdetermined_quantity(task):
 # or the mind abstains naming the missing piece.
 _SQL_TIME={"hour":1.0/24,"hours":1.0/24,"day":1.0,"days":1.0,
            "week":7.0,"weeks":7.0,"month":30.0,"months":30.0,
-           "morning":1.0,"night":1.0}
+           "morning":1.0,"night":1.0,
+           "minute":1.0/1440,"minutes":1.0/1440,
+           "second":1.0/86400,"seconds":1.0/86400}
 _SQL_EVENTS={"trip","load","round","journey","run","visit",
              "crossing","shuttle","batch","sailing","flight",
              "delivery","pass"}
@@ -13834,16 +14122,17 @@ def stated_quantity_ledger(task):
     # Cronin, Gonzalez & Sterman 2009). Nearest verb wins;
     # every signed flow of the stock noun enters the net.
     flow=None; flows=[]
-    _IN_V=r"(?:arriv\w*|refill\w*|deliver\w*|add\w*|bring\w*|suppl\w*|pump\w*|fill\w*|pour\w*|flow\w* in|comes? in|gain\w*)"
-    _OUT_V=r"(?:us\w*|burn\w*|eat\w*|consum\w*|need\w*|draw\w*|spend\w*|drink\w*|lose\w*|leak\w*|drain\w*|goes through|runs? on|takes?|sell\w*|ship\w*)"
+    _IN_V=r"(?:arriv\w*|refill\w*|deliver\w*|add\w*|bring\w*|suppl\w*|pump\w*|fill\w*|pour\w*|flow\w* in|comes? in|gain\w*|let\w* in|allow\w* in|admit\w*|feed\w*|return\w*|enter\w*)"
+    _OUT_V=r"(?:us\w*|burn\w*|eat\w*|consum\w*|need\w*|draw\w*|spend\w*|drink\w*|lose\w*|leak\w*|drain\w*|goes through|runs? on|takes?|sell\w*|ship\w*|seep\w*|escap\w*|evaporat\w*|vent\w*|overflow\w*|spill\w*|drip\w*)"
     for m in re.finditer(
             r"(\d+(?:\.\d+)?)\s+([a-z]+)(?:\s+of\s+[a-z]+)?"
             r"\s+(?:a|an|per|every|each)\s+"
-            r"(day|hour|week|month|morning|night)s?\b",low):
+            r"(day|hour|week|month|morning|night|minute|second)s?\b",low):
         noun=_sql_norm_noun(m.group(2))
         if noun in _SQL_STOP: continue
         pre=low[max(0,m.start()-90):m.start()]
-        pre=re.split(r"[.;]",pre)[-1]
+        pre=re.split(r"[.;,]|\band\b|\bwhile\b|\bbut\b",
+                     pre)[-1]
         _last={}
         for _sgn,_pat in ((1,_IN_V),(-1,_OUT_V)):
             for _vm in re.finditer(r"\b"+_pat+r"\b",pre):
@@ -13865,11 +14154,22 @@ def stated_quantity_ledger(task):
                 sign=0
         val=float(m.group(1))*_SQL_SCALE.get(
             m.group(2),(None,1.0))[1]
+        _mult=1.0
+        _mm=re.search(r"\b(\d+(?:\.\d+)?|one|two|three|"
+                      r"four|five|six|seven|eight|nine|ten)"
+                      r"\s+(?:[a-z]+\s+){0,2}?each\b",pre)
+        if _mm:
+            _mult=float({"one":1,"two":2,"three":3,
+                "four":4,"five":5,"six":6,"seven":7,
+                "eight":8,"nine":9,"ten":10}.get(
+                _mm.group(1),_mm.group(1)))
+        val=val*_mult
         per_day=val/_SQL_TIME[m.group(3)]
         cand=node("flow",per_day,noun,
                   noun+"/day","exact",m.group(0),
                   {"sign":sign,"stated_value":float(m.group(1)),
                    "stated_unit":m.group(2),
+                   "multiplier":_mult,
                    "period":m.group(3)})
         flows.append(cand)
         if sign<0 and flow is None: flow=cand
@@ -14292,6 +14592,37 @@ def stated_quantity_ledger(task):
             _sql_norm_noun(m.group(3)),
             "count["+_sql_norm_noun(m.group(3))+"]","exact",
             m.group(0),{"label":m.group(1),"at":m.start()})
+    # initial level + target level (stock-flow endpoints):
+    # a duration-to-full/empty computation that ignores the
+    # stated start or target is a false-done, so both are
+    # typed nodes and enter the coverage accounting.
+    initial_node=None; target_node=None
+    m=re.search(r"\b(?:starts?|begins?|opening|initial\w*|"
+                r"currently|at present|now holds?|stands at|"
+                r"already (?:has|holds?|contains?))\b"
+                r"[^.;]{0,32}?(\d+(?:\.\d+)?)\s+([a-z]+)\b",
+                low) or re.search(
+                r"(\d+(?:\.\d+)?)\s+([a-z]+)\b[^.;]{0,24}?"
+                r"\b(?:at the start|to begin with|already in)\b",
+                low)
+    if m and _sql_norm_noun(m.group(2)) not in _SQL_STOP \
+            and _sql_norm_noun(m.group(2)) not in _SQL_TIME:
+        initial_node=node("initial_level",float(m.group(1)),
+            _sql_norm_noun(m.group(2)),
+            "count["+_sql_norm_noun(m.group(2))+"]","exact",
+            m.group(0),{"at":m.start()})
+    m=re.search(r"\b(?:target|reach\w*|get to|rise to|"
+                r"fill to|full at|capacity(?: of| is)?)\b"
+                r"[^.;]{0,24}?(\d+(?:\.\d+)?)\s+([a-z]+)\b",
+                low) or re.search(
+                r"\bholds?\s+(\d+(?:\.\d+)?)\s+([a-z]+)"
+                r"\s+when full\b",low)
+    if m and _sql_norm_noun(m.group(2)) not in _SQL_STOP \
+            and _sql_norm_noun(m.group(2)) not in _SQL_TIME:
+        target_node=node("target_level",float(m.group(1)),
+            _sql_norm_noun(m.group(2)),
+            "count["+_sql_norm_noun(m.group(2))+"]","exact",
+            m.group(0),{"at":m.start()})
     ledger={"quantities":[{k:n[k] for k in
                 ("id","role","value","noun","sort","bound",
                  "span")} for n in nodes],
@@ -14331,6 +14662,61 @@ def stated_quantity_ledger(task):
                 "on its own: "+"; ".join(changes)+".")
         parts.append("Check: "+check+".")
         return " ".join(parts)
+    # numeral-coverage gate BEFORE any done return: the
+    # stock-flow identity previously returned done before
+    # the coverage check below, silently ignoring stated
+    # start/target/multiplier numerals (false-done).
+    def _unassigned_numerals():
+        _assigned=[]
+        for n in nodes:
+            if n["role"]=="group_product":
+                _assigned += [n.get("groups"),
+                              n.get("per_group")]
+            elif n["role"]=="flow":
+                _assigned.append(n.get("stated_value"))
+                if n.get("multiplier") not in (None,1.0):
+                    _assigned.append(n["multiplier"])
+            elif n["role"] in ("reserve_fraction",):
+                if n.get("stated_value") is not None:
+                    _assigned.append(n["stated_value"])
+            else:
+                _assigned.append(n["value"])
+                if n.get("stated_value") is not None:
+                    _assigned.append(n["stated_value"])
+        if asked.get("target") is not None:
+            _assigned.append(asked["target"])
+        _assigned=[a for a in _assigned if a is not None]
+        _out=[]
+        for m in re.finditer(r"(\d+(?:\.\d+)?)(?:\s+"
+                             r"([a-z]+))?",low):
+            _v=float(m.group(1)); _w=m.group(2) or ""
+            if _w in _SQL_TIME: continue
+            if _w in ("g","gram","grams","ml"): continue
+            _hit=None
+            for i,a in enumerate(_assigned):
+                if abs(a-_v)<1e-9:
+                    _hit=i; break
+            if _hit is not None:
+                _assigned.pop(_hit)
+            elif 1900<=_v<=2100 and _v==int(_v):
+                continue
+            else:
+                _out.append((_v,_w))
+        return _out
+    def _coverage_block():
+        _un=_unassigned_numerals()
+        if not _un: return None
+        ledger["unassigned"]=[{"value":v,"noun":w}
+                              for v,w in _un]
+        _v,_w=_un[0]
+        return _sql_result("low_confidence",0.35,"",
+            "the stated "+_fmt(_v)+(" "+_w if _w else "")+
+            " is not assigned to any quantity in the "
+            "derivation, so it could bear on the answer "
+            "and a verdict would silently ignore it",
+            "What does the "+_fmt(_v)+
+            (" "+_w if _w else "")+" govern?",
+            ledger,"underdetermined")
     # ===== stock-flow identity (net accumulation) =====
     _sf_flows=[f for f in flows if stock is not None
                and f["noun"]==stock["noun"]]
@@ -14342,7 +14728,86 @@ def stated_quantity_ledger(task):
             "rate cannot be signed from what was stated",
             "Does that flow add to the stock or draw "
             "from it?",ledger,"underdetermined")
+    # duration between stated levels at the signed net rate
+    _lvl_flows=[f for f in flows if target_node is not None
+                and f["noun"]==target_node["noun"]]
+    if target_node is not None and _lvl_flows and \
+            asked["kind"] in ("duration","count_needed",
+                              "feasibility","amount"):
+        if any(not f.get("sign") for f in _lvl_flows):
+            return _sql_result("low_confidence",0.35,"",
+                "a stated flow of "+target_node["noun"]+
+                " has no governing direction in the task, "
+                "so the net rate cannot be signed",
+                "Does that flow add to the level or draw "
+                "from it?",ledger,"underdetermined")
+        _blk=_coverage_block()
+        if _blk: return _blk
+        _in_d=sum(f["value"] for f in _lvl_flows
+                  if f["sign"]>0)
+        _out_d=sum(f["value"] for f in _lvl_flows
+                   if f["sign"]<0)
+        _net_d=_in_d-_out_d
+        _init=(initial_node["value"]
+               if initial_node is not None and
+               initial_node["noun"]==target_node["noun"]
+               else 0.0)
+        _tgt=target_node["value"]; _noun=target_node["noun"]
+        _per=_lvl_flows[0].get("period") or "day"
+        _per_days=_SQL_TIME.get(_per,1.0)
+        _flow_txt="; ".join(
+            ((str(int(f["multiplier"]))+" sources x "
+              if f.get("multiplier") not in (None,1.0)
+              else "")+
+             _fmt(f["stated_value"])+" "+_noun+" per "+_per+
+             (" in" if f["sign"]>0 else " out"))
+            for f in _lvl_flows)
+        ledger["derived"]["net_per_day"]=round(_net_d,4)
+        ledger["derived"]["initial_level"]=_init
+        ledger["derived"]["target_level"]=_tgt
+        if _net_d>0 and _tgt>_init:
+            _dur_d=(_tgt-_init)/_net_d
+            _dur=_dur_d/_per_days
+            ledger["derived"]["duration_"+_per+"s"]=round(
+                _dur,4)
+            return _sql_result("done",0.68,
+                "Only the net flow moves the level: "+
+                _flow_txt+", a net gain of "+
+                _fmt(_net_d*_per_days)+" "+_noun+" per "+
+                _per+". From the stated start "+
+                _fmt(_init)+" "+_noun+" to the target "+
+                _fmt(_tgt)+" "+_noun+" is "+
+                _fmt(_tgt-_init)+" "+_noun+", which at "+
+                "that net rate takes "+_fmt(_dur)+" "+
+                _per+"s. Check first if it fills slower: "
+                "whether every inflow source is fully open, "
+                "then whether the outflow grew, because the "
+                "net is the signed difference.",
+                None,"",ledger,"feasible")
+        if _net_d<=0 and _tgt>_init:
+            return _sql_result("done",0.68,
+                "It never reaches the target at these "
+                "rates: "+_flow_txt+", so the net change is "+
+                _fmt(_net_d*_per_days)+" "+_noun+" per "+
+                _per+" and the level cannot climb from "+
+                _fmt(_init)+" to "+_fmt(_tgt)+" "+_noun+
+                " until inflow beats outflow.",
+                None,"",ledger,"infeasible")
+        if _net_d<0 and _tgt<_init:
+            _dur=(_init-_tgt)/abs(_net_d)/_per_days
+            ledger["derived"]["duration_"+_per+"s"]=round(
+                _dur,4)
+            return _sql_result("done",0.68,
+                "Only the net flow moves the level: "+
+                _flow_txt+", a net loss of "+
+                _fmt(abs(_net_d)*_per_days)+" "+_noun+
+                " per "+_per+". From "+_fmt(_init)+" to "+
+                _fmt(_tgt)+" "+_noun+" takes "+_fmt(_dur)+
+                " "+_per+"s at that net rate.",
+                None,"",ledger,"feasible")
     if stock is not None and _sf_flows:
+        _blk=_coverage_block()
+        if _blk: return _blk
         s=stock["value"]; noun=stock["noun"]
         _out=sum(f["value"] for f in _sf_flows
                  if f["sign"]<0)
