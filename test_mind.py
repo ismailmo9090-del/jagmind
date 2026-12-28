@@ -6811,9 +6811,16 @@ print("task honesty clinic/clean OK",
 from task_engine import (agent_power_contract as _apc,
                          language_sense_task_text as _lstt)
 _ap = _rc["agent_power"]
-assert _ap == _apc() and _ap["server_llm"] is False, _ap
+# contract text identical everywhere; Phase D+E adds the
+# per-task dispatches list inside agent_power (research/
+# experiment work for the calling agent to execute)
+assert {k: v for k, v in _ap.items()
+        if k != "dispatches"} == _apc(), _ap
+assert _ap["server_llm"] is False, _ap
+assert isinstance(_ap.get("dispatches"), list), _ap
 for _k in ("verbalize_first", "propose", "critic",
-           "low_confidence", "report", "translate"):
+           "low_confidence", "report", "translate",
+           "dispatch"):
     assert _ap[_k], (_k, _ap)
 _lst = _rc["language_sense_task"]
 for _phrase in ("VERBALIZE FIRST", "mind is author",
