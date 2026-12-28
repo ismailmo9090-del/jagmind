@@ -1703,10 +1703,14 @@ class Store:
                 elif t in text_words:
                     text_only.append(t)
             # expansion match: a neighbour word was encoded
-            # with the episode, for a cue term not directly
-            # matched -- best neighbour per cue term
+            # with the episode. Only for episodes with NO
+            # direct cue match: direct candidates keep their
+            # exact pre-expansion scores/ranking, expansion
+            # surfaces paraphrase-only episodes below them.
             exp_match = {}
             for w, (cue, strength, via) in expansion.items():
+                if encoded or text_only:
+                    break
                 if cue in encoded or cue in text_only:
                     continue
                 if _forms(w) & ep_words or w in text_words:
@@ -1720,12 +1724,16 @@ class Store:
         # nearly every candidate points nowhere in particular;
         # a term in one candidate is a sharp handle.
         n_cand = max(1, len(cands))
+        # diagnosticity over direct candidates only, so
+        # expansion-only episodes cannot move direct scores
         _df = {t: sum(1 for c in cands
-                       if t in c[3] or t in c[4]
-                       or t in c[5]) for t in terms}
-        _diag = {t: (math.log((n_cand + 2.0) / (_df[t] + 1.0))
-                     / math.log(n_cand + 2.0)) if _df[t] else 0.0
-                 for t in terms}
+                       if t in c[3] or t in c[4]) for t in terms}
+        _n_direct = max(1, sum(1 for c in cands
+                               if c[3] or c[4]))
+        _diag = {t: (math.log((_n_direct + 2.0)
+                              / (_df[t] + 1.0))
+                     / math.log(_n_direct + 2.0))
+                 if _df[t] else 0.0 for t in terms}
         hits = []
         for (r, ep_list, ep_words, encoded, text_only,
              exp_match) in cands:
@@ -3253,8 +3261,12 @@ class Store:
                 "abstain_reasons": reasons}
 
     def relation_count(self):
+        # typed semantic relations only: co_observed rows label
+        # adjacency/company-keeping and must not inflate the
+        # relation-coverage measure or read as arrows
         return self.db.execute(
-            "SELECT COUNT(*) c FROM relations").fetchone()["c"]
+            "SELECT COUNT(*) c FROM relations "
+            "WHERE rel<>'co_observed'").fetchone()["c"]
 
     @_locked
     def add_intervention(self, action, outcome, worked=True,
