@@ -6645,7 +6645,8 @@ def bind_properties(ledger, store=None):
     arrows={}
     if store is not None and names:
         try:
-            for row in store.typed_relations(names) or []:
+            for row in store.typed_relations(
+                    names, limit=240) or []:
                 a,b,rel=(str(row.get("a") or ""),
                          str(row.get("b") or ""),
                          str(row.get("rel") or ""))

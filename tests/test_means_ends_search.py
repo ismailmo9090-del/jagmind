@@ -93,7 +93,7 @@ print("noun swap OK")
 class FakeStore:
     def __init__(self, ev):
         self.ev = ev
-    def typed_relations(self, words):
+    def typed_relations(self, words, limit=None):
         return [{"a": "cloth", "b": "absorbent",
                  "rel": "has", "evidence": self.ev}]
 q_held = ("How can I keep the seedlings dry? "
@@ -110,7 +110,7 @@ print("provenance OK", rh["confidence"], rk["confidence"])
 # 8. designed function alone binds nothing (used-for arrow
 # suppressed): function-only resource stays partial.
 class FuncStore:
-    def typed_relations(self, words):
+    def typed_relations(self, words, limit=None):
         return [{"a": "cloth", "b": "absorbent",
                  "rel": "used-for", "evidence": "lived:1"}]
 rf = d.compose_mechanism(q_held, store=FuncStore())

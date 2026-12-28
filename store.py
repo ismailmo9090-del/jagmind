@@ -2533,7 +2533,7 @@ class Store:
                 r["source"] = "lived"; r["corroborated"] = True
         return out
 
-    def typed_relations(self, words):
+    def typed_relations(self, words, limit=None):
         """Every typed relation row touching any of `words`, raw.
 
         relations_for ranks and caps for task slates and pays an
@@ -2547,15 +2547,21 @@ class Store:
             return []
         def build():
             q = ",".join("?" * len(words))
-            rows = self.db.execute(
-                f"SELECT a,rel,b,weight,evidence,"
-                f"previous_weight,previous_evidence,"
-                f"weakened_tick,history FROM relations "
-                f"WHERE a IN ({q}) OR b IN ({q})",
-                words + words).fetchall()
+            sql = (f"SELECT a,rel,b,weight,evidence,"
+                   f"previous_weight,previous_evidence,"
+                   f"weakened_tick,history FROM relations "
+                   f"WHERE a IN ({q}) OR b IN ({q})")
+            args = words + words
+            if limit:
+                # bounded frontier for property binding:
+                # strongest arrows first, latency-capped
+                sql += " ORDER BY weight DESC LIMIT ?"
+                args = args + [int(limit)]
+            rows = self.db.execute(sql, args).fetchall()
             return [self._row_with_versions(r) for r in rows]
         return self._copy_rows(self._cached_read(
-            ("typed_relations", tuple(words)), build, ttl=120))
+            ("typed_relations", tuple(words), limit),
+            build, ttl=120))
 
     def relation_degrees(self, words):
         """Typed-relation count per word: which spelling of a
