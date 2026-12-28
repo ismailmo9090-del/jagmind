@@ -7602,7 +7602,7 @@ def _presence_intervals(low, agents):
     for agent in agents:
         a = _re.escape(agent.lower())
         opens = [m.start() for m in _re.finditer(
-            r"\b(?:the\s+)?" + a + r"\b[^.;?]{0,24}?\b(?:left|"
+            r"\b(?:the\s+)?" + a + r"\b[^.;?]{0,80}?\b(?:left|went to the|went to|"
             r"went out|was out|was away|was absent|had left|"
             r"stepped out|is gone|went away)\b", low)]
         opens += [m.start() for m in _re.finditer(
@@ -7629,6 +7629,9 @@ def _belief_headline(f):
     who = ("the " + f["agent"] if f["agent"].islower()
            else f["agent"])
     obj = f["object"] or "it"
+    for _poss in ("her ","his ","their ","my ","your "):
+        if obj.startswith(_poss):
+            obj = obj[len(_poss):]
     bel, world = f["believed_location"], f["world_location"]
     acc, chan = f["access"], f["channel"]
     if f["false_belief"]:
@@ -7696,7 +7699,8 @@ def _belief_files(task):
     for m in _re.finditer(r"\b([A-Z][a-z]{2,})\b", text):
         w = m.group(1)
         if w.lower() not in ("where","what","when","while","then",
-                "the","after","before","later","now") and w not in names:
+                "the","after","before","later","now","his",
+                "her","their","he","she","they","it") and w not in names:
             names.append(w)
     roles = []
     for m in _re.finditer(r"\b(?:the|her|his|their) ([a-z]+)\b", low):
@@ -7707,7 +7711,9 @@ def _belief_files(task):
         return None
     def _loc(raw):
         raw = _re.split(r"\b(?:while|when|before|after|unseen|"
-                        r"without|and then|then|so that|because)\b",
+                        r"without|and then|then|so that|because)\b"
+                        r"|\band\s+(?:left|went|returned|came|"
+                        r"walked|ran|headed|stepped)\b",
                         raw.strip(" .,;?"))[0].strip(" .,;?")
         raw = _re.sub(r"^(?:the|a|an)\s+", "", raw)
         return raw[:48] if 1 < len(raw) <= 48 else ""
@@ -7723,6 +7729,18 @@ def _belief_files(task):
         events.append({"pos": m.start(), "object": m.group(1).strip(),
                        "from": _loc(m.group(2)), "to": _loc(m.group(3)),
                        "kind": "move", "actor": None, "told": None})
+    for m in _re.finditer(
+            r"\b(?:moved|moves|shifted|shifts|transferred|"
+            r"took|carried|brought)\s+"
+            r"(?:the\s+|a\s+|an\s+|her\s+|his\s+|their\s+)?"
+            r"([a-z][a-z ]{1,30}?)\s+to\s+(?:the\s+)?"
+            r"([a-z][a-z ]{1,40}?)(?=[.,;?]|\s+(?:while|when|"
+            r"before|after|unseen|without)\b|$)", low):
+        if not any(abs(m.start()-e["pos"]) < 3 for e in events):
+            events.append({"pos": m.start(),
+                           "object": m.group(1).strip(), "from": "",
+                           "to": _loc(m.group(2)), "kind": "move",
+                           "actor": None, "told": None})
     for m in _re.finditer(
             r"\b(?:put|puts|placed|places|hid|hides|stored|stores|kept|keeps|left|leaves)\s+"
             r"(?:the\s+|a\s+|an\s+)?([a-z][a-z ]{1,30}?)\s+"
@@ -7844,6 +7862,15 @@ def _belief_files(task):
                 r"away|eyes closed|asleep)\b", low):
             if _binds(m.start(), ev["pos"]):
                 not_perceiving = True
+        # pronoun absence / bare unseen in the event segment:
+        # binds to every non-actor (the mover plainly saw it)
+        _s0,_e0=_seg_of(ev["pos"])
+        _seg=low[_s0:_e0]
+        if ev["actor"] and ev["actor"].lower()!=agent.lower():
+            if _re.search(r"\bwhile\s+(?:he|she|they)\s+"
+                          r"(?:was|were)\s+(?:out|away|absent|"
+                          r"gone)\b|\bunseen\b",_seg):
+                absent=True
         if saw and (absent or not_perceiving):
             return "unstated", True
         if absent:

@@ -439,3 +439,11 @@ folder with a PDF does not count as done.
   in bind_properties. Schacter & Addis; Hassabis et al.;
   Irish & Piguet semantic scaffolding.
   PDF: `JagMind-Loop99-49-Imagine-Binding-Honesty.pdf`.
+- Loop99 round 50 (`loop99-50-net-rate-conserved-work.md`):
+  signed combined rates (net flow decides fill/drain
+  duration, never-fills verdict, reorder heuristic
+  suppressed over opposing flows), conserved work
+  (agent x time inverse proportion both directions),
+  belief slot hygiene (plain move-to events, clean place
+  slots, pronoun-absence/unseen access binding).
+  PDF: `JagMind-Loop99-50-Net-Rate-Conserved-Work.pdf`.

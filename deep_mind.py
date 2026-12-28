@@ -8716,6 +8716,225 @@ def operator_candidates(task, root, words, associations,
             "mode":_mode.group(1) if _mode else "",
             "at":_m.start()})
     _mode_rates=[r for r in _rate_mentions if r["mode"]]
+    # 0A. signed combined rates + conserved work (loop99-50).
+    # Research basis: rates add, times do not; an outflow is a
+    # negative rate, so fill time divides the remaining amount
+    # by the NET rate, never by one flow alone; for a fixed job
+    # agent x time is conserved, so duration scales inversely
+    # with crew size. A single-flow reorder heuristic must
+    # never headline when opposing flows and a duration ask
+    # are stated -- that was a confident false-done.
+    _net_rate_fires=False
+    _OUT_V=("leak","leaks","leaking","lose","loses","losing",
+            "drain","drains","draining","empty","empties",
+            "outflow","escape","escapes","seep","seeps",
+            "drip","drips","draw","draws","remove","removes",
+            "consume","consumes","use","uses","using","spend",
+            "spends","burn","burns","evaporate","evaporates")
+    _IN_V=("add","adds","adding","fill","fills","filling",
+           "pour","pours","pouring","inflow","gain","gains",
+           "supply","supplies","enter","enters","bring",
+           "brings","pump","pumps","deliver","delivers",
+           "produce","produces","make","makes","collect",
+           "collects","receive","receives")
+    def _flow_sign(r):
+        _pre=_low_nc[max(0,r["at"]-64):r["at"]]
+        _post=_low_nc[r["at"]:r["at"]+64]
+        _best=None
+        for _v in _OUT_V+_IN_V:
+            for _m2 in re.finditer(r"\b"+_v+r"\b",_pre):
+                _d=len(_pre)-_m2.end()
+                if _best is None or _d<_best[0]:
+                    _best=(_d,-1 if _v in _OUT_V else 1,_v)
+            for _m2 in re.finditer(r"\b"+_v+r"\b",_post):
+                _d=_m2.start()+8
+                if _best is None or _d<_best[0]:
+                    _best=(_d,-1 if _v in _OUT_V else 1,_v)
+        return (_best[1],_best[2]) if _best else (0,"")
+    _ask_dur=bool(re.search(
+        r"\bhow (?:many|long)\b[^?]{0,40}?"
+        r"\b(?:hours?|days?|minutes?|until|to fill|to empty|"
+        r"take|last)\b|\bhow long\b",_low_nc))
+    _signed=[]
+    for _r in _rate_mentions:
+        _sgn,_verb=_flow_sign(_r)
+        if _sgn:
+            _signed.append(dict(_r,sign=_sgn,verb=_verb))
+    if _signed and _ask_dur:
+        from collections import defaultdict as _dd
+        _groups=_dd(list)
+        for _r in _signed:
+            _groups[(_r["unit"],_r["per"])].append(_r)
+        for (_unit,_per),_rs in _groups.items():
+            _ins=[r for r in _rs if r["sign"]>0]
+            _outs=[r for r in _rs if r["sign"]<0]
+            if not (_ins and _outs) and len(_ins)<2 \
+                    and not (_outs and re.search(
+                        r"\bempty\b",_low_nc)):
+                if len(_rs)<2 and not re.search(
+                        r"\b(?:full|empty|fill)\b",_low_nc):
+                    continue
+            # capacity / target amount in same unit, not a rate
+            _caps=[]
+            for _cm in re.finditer(
+                    r"(\d+(?:\.\d+)?)\s+"+re.escape(_unit)
+                    +r"s?\b(?!\s+(?:per|a|an|every)\s+"
+                    r"(?:hour|day|minute))",_low_nc):
+                _ctx=_low_nc[max(0,_cm.start()-48):
+                             _cm.end()+32]
+                _caps.append((float(_cm.group(1)),_ctx,
+                              _cm.start()))
+            if not _caps:
+                continue
+            _cap=max(_caps,key=lambda c:c[0])
+            _start=None
+            for _v,_ctx,_at in _caps:
+                if re.search(r"\b(?:already|starting with|"
+                             r"starts with|now holds|"
+                             r"currently|contains)\b",_ctx) \
+                        and _v<_cap[0]:
+                    _start=_v
+            if _start is None:
+                _start=0.0 if re.search(
+                    r"\bstarting empty\b|\bstarts empty\b|"
+                    r"\bempty at (?:the )?start\b",_low_nc) \
+                    else (_cap[0] if re.search(
+                        r"\bstarting full\b|\bstarts full\b",
+                        _low_nc) else 0.0)
+            _inflow=sum(r["value"] for r in _ins)
+            _outflow=sum(r["value"] for r in _outs)
+            _net=_inflow-_outflow
+            _unit_pl=_plur(_unit)
+            _flows="; ".join(
+                f"{_fmt(r['value'])} {_unit_pl} per {_per} "
+                f"{'in' if r['sign']>0 else 'out'} "
+                f"({r['verb']})" for r in _rs)
+            _want_empty=bool(re.search(
+                r"\buntil (?:it is |it's )?empty\b|"
+                r"\bto empty\b|\bdrain\b[^?]{0,30}\bhow\b",
+                _low_nc))
+            if _want_empty and _net<0:
+                _amt=_start if _start>0 else _cap[0]
+                _dur=_amt/abs(_net)
+                _txt=(f"The flows net against the level: "
+                      f"{_flows}, a net loss of "
+                      f"{_fmt(abs(_net))} {_unit_pl} per "
+                      f"{_per}. Emptying {_fmt(_amt)} "
+                      f"{_unit_pl} at that net rate takes "
+                      f"{_fmt(_dur)} {_per}s.")
+                _der={"net_rate":_net,"inflow":_inflow,
+                      "outflow":_outflow,"capacity":_cap[0],
+                      "duration_"+_per+"s":_dur}
+            elif not _want_empty and _net>0:
+                _rem=_cap[0]-_start
+                _dur=_rem/_net
+                _txt=(f"Only the net flow moves the level: "
+                      f"{_flows}, leaving a net gain of "
+                      f"{_fmt(_net)} {_unit_pl} per {_per}. "
+                      f"Filling the remaining {_fmt(_rem)} "
+                      f"{_unit_pl} at that net rate takes "
+                      f"{_fmt(_dur)} {_per}s.")
+                _der={"net_rate":_net,"inflow":_inflow,
+                      "outflow":_outflow,"capacity":_cap[0],
+                      "remaining":_rem,
+                      "duration_"+_per+"s":_dur}
+            elif not _want_empty and _net<=0 and _ins:
+                _txt=(f"It never fills at these rates: "
+                      f"{_flows}, so the net change is "
+                      f"{_fmt(_net)} {_unit_pl} per {_per} "
+                      f"and the level cannot climb toward "
+                      f"{_fmt(_cap[0])} {_unit_pl} until an "
+                      f"inflow beats the outflow.")
+                _der={"net_rate":_net,"inflow":_inflow,
+                      "outflow":_outflow,"capacity":_cap[0],
+                      "feasible":0}
+            else:
+                continue
+            add("net-combined-rate",_txt,
+                {"has_quantity":1,"has_rate":1,
+                 "net_rate":1,"asked_covered":1},
+                _der,
+                f"measure the level after one {_per}; it "
+                f"should move by {_fmt(_net)} {_unit_pl}, "
+                f"the signed sum, not by any single flow")
+            _net_rate_fires=True
+            break
+    # conserved work: N agents x D time for the same job
+    _AGENTS=("worker","mason","painter","person","people",
+             "man","woman","machine","pump","crew member",
+             "labourer","laborer","builder","carpenter",
+             "plumber","electrician","helper","student",
+             "volunteer","printer","oven","tap","pipe")
+    _agent_counts=[]
+    for _am in re.finditer(
+            r"(\d+(?:\.\d+)?)\s+("+"|".join(
+                a+"s?" for a in _AGENTS)+r")\b",_low_nc):
+        _agent_counts.append((float(_am.group(1)),
+                              _sing(_am.group(2)),
+                              _am.start()))
+    _dur_mentions=[(float(_dm.group(1)),_sing(_dm.group(2)),
+                    _dm.start()) for _dm in re.finditer(
+        r"(\d+(?:\.\d+)?)\s+(days?|hours?|weeks?)\b",_low_nc)
+        if not re.search(r"\bper\s*$",
+                         _low_nc[max(0,_dm.start()-8):
+                                 _dm.start()])]
+    if len(_agent_counts)>=1 and _dur_mentions and (
+            _ask_dur or re.search(r"\bhow many\b",_low_nc)):
+        _n1,_agent,_a1=_agent_counts[0]
+        _d1,_tunit,_t1=_dur_mentions[0]
+        _work=_n1*_d1
+        _others=[c for c in _agent_counts[1:]
+                 if c[1]==_agent]
+        if _others and _ask_dur:
+            _n2=_others[0][0]
+            if _n2>0 and _n2!=_n1:
+                _d2=_work/_n2
+                add("conserved-work",
+                    f"The job itself is {_fmt(_work)} "
+                    f"{_agent}-{_tunit}s of work "
+                    f"({_fmt(_n1)} {_plur(_agent)} for "
+                    f"{_fmt(_d1)} {_tunit}s), and that total "
+                    f"does not shrink when the crew changes. "
+                    f"Split among {_fmt(_n2)} "
+                    f"{_plur(_agent)} it takes {_fmt(_d2)} "
+                    f"{_tunit}s at the same rate.",
+                    {"has_quantity":1,"conserved_work":1,
+                     "asked_covered":1},
+                    {"agents_before":_n1,"duration_before":_d1,
+                     "agents_after":_n2,
+                     "total_work":_work,
+                     "duration_"+_tunit+"s":_d2},
+                    f"track finished work each {_tunit}; "
+                    f"{_fmt(_n2)} {_plur(_agent)} should "
+                    f"complete the same {_fmt(_work)} "
+                    f"{_agent}-{_tunit}s in {_fmt(_d2)} "
+                    f"{_tunit}s")
+                _net_rate_fires=True
+        elif len(_dur_mentions)>=2 and re.search(
+                r"\bhow many\b",_low_nc):
+            _d2=_dur_mentions[1][0]
+            if _d2>0 and _d2!=_d1:
+                _n2=_work/_d2
+                add("conserved-work",
+                    f"The job itself is {_fmt(_work)} "
+                    f"{_agent}-{_tunit}s of work "
+                    f"({_fmt(_n1)} {_plur(_agent)} for "
+                    f"{_fmt(_d1)} {_tunit}s). To finish "
+                    f"inside {_fmt(_d2)} {_tunit}s at the "
+                    f"same rate needs {_fmt(_n2)} "
+                    f"{_plur(_agent)}.",
+                    {"has_quantity":1,"conserved_work":1,
+                     "asked_covered":1},
+                    {"agents_before":_n1,"duration_before":_d1,
+                     "duration_after":_d2,
+                     "total_work":_work,
+                     "agents_needed":_n2},
+                    f"count output per {_tunit}; "
+                    f"{_fmt(_n2)} {_plur(_agent)} should "
+                    f"cover {_fmt(_work)} "
+                    f"{_agent}-{_tunit}s in {_fmt(_d2)} "
+                    f"{_tunit}s")
+                _net_rate_fires=True
     _budget=None
     _bm=(re.search(r"\b(?:only|just)\s+(\d+(?:\.\d+)?)\s+"
                    r"([a-z]+)(?:\s+of\s+([a-z]+))?",_low_nc)
@@ -9271,7 +9490,7 @@ def operator_candidates(task, root, words, associations,
         r"\bno (?:more|second|extra)\b[^.]{0,40}?"
         r"\b(?:arrive|arrives|come|comes|delivery|"
         r"supply|refill)\b",low))
-    if m and not _no_resupply and not _mode_rates and not _rs_fires and m.group(2) in ("cup","cups","litre","litres",
+    if m and not _no_resupply and not _mode_rates and not _rs_fires and not _net_rate_fires and m.group(2) in ("cup","cups","litre","litres",
             "liter","liters","kg","packet","packets","bottle",
             "bottles","box","boxes","sack","sacks","item",
             "items","unit","units","piece","pieces"):

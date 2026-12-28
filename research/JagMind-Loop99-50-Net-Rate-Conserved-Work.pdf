@@ -1,0 +1,43 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 2673 >>
+stream
+BT /F1 10 Tf 40 800 Td 14 TL (# Loop99 round 50 — signed combined rates, conserved work, belief slot hygiene) Tj T* () Tj T* (## Defects closed) Tj T* () Tj T* (1. **False-done net-rate round-49 Track C #1, critical.** A) Tj T* (   duration ask with opposing stated flows inflow + leak +) Tj T* (   capacity was headlined by the single-flow rate-and-reorder) Tj T* (   heuristic at confidence 0.68; the asked number never) Tj T* (   appeared. Round-50 Track C found the same family abstaining) Tj T* (   instead — either way the operator was missing.) Tj T* (2. **Inverse proportion unrouted round-49 #6.** Crew-size /) Tj T* (   duration asks agent x time conserved had no operator.) Tj T* (3. **Epistemic false justification rounds 49-50 Track C #1,) Tj T* (   critical.** A plain "moved X to Y" event no from-phrase) Tj T* (   was never parsed, so believed == world by construction and) Tj T* (   the headline asserted agreement in a false-belief scenario;) Tj T* (   the place slot also swallowed the departure clause) Tj T* (   "kitchen tin and went to the market" and the object kept) Tj T* (   its possessive "the her passport".) Tj T* () Tj T* (## Research basis verified on the web this round) Tj T* () Tj T* (- Rates add, times do not: combined work/flow is the signed) Tj T* (  sum of rates, an outflow/leak is a negative rate, and fill) Tj T* (  time is remaining amount divided by the NET rate) Tj T* (  R_net = R_in - R_drain, T = amount / R_net.) Tj T* (  https://www.mathmastery.io/learning-content/cbe-g09-cm-num-04) Tj T* (- Negative work / pipes and cisterns: inlet positive, outlet) Tj T* (  negative; net filling rate is the difference, so when) Tj T* (  outflow >= inflow the level never rises — a determined) Tj T* (  infeasibility verdict, not an abstention.) Tj T* (  https://sjmaths.com/class-11-applied-mathematics/chapter-2-numbers-in-day-to-day-life/2-3-time-and-work/) Tj T* (- Conserved work: for a fixed job, agents x time x hours) Tj T* (  is constant compound proportion invariance, so duration) Tj T* (  scales inversely with crew size and required crew scales) Tj T* (  inversely with the allowed duration.) Tj T* (  https://www.ai-teacher.in/learn/aptitude/work-rate-and-pipes) Tj T* (- Belief headline truthfulness follows the round-48 ledger) Tj T* (  contract Wimmer & Perner control logic; Birch & Bloom) Tj T* (  quarantine: a determined false belief must be reported as) Tj T* (  belief != world with the access reason, and slots must be) Tj T* (  clean task spans source monitoring.) Tj T* () Tj T* (## Mechanism) Tj T* () Tj T* (`deep_mind.operator_candidates` section 0A, before every) Tj T* (rate heuristic:) Tj T* () Tj T* ET
+endstream
+endobj
+3 0 obj
+<< /Length 2183 >>
+stream
+BT /F1 10 Tf 40 800 Td 14 TL (- Each stated rate is signed by its nearest flow verb) Tj T* (  leak/drain/lose/use... vs add/fill/pour/supply...,) Tj T* (  grouped by unit, period. Capacity is the same-unit) Tj T* (  non-rate amount; a stated starting amount is honoured.) Tj T* (  Net > 0: duration = remaining / net. Net <= 0 with an) Tj T* (  inflow present: determined "never fills" verdict with the) Tj T* (  signed flows named. Drain-to-empty symmetric. The) Tj T* (  rate-and-reorder heuristic is suppressed whenever this) Tj T* (  operator fires, so a single flow can never headline over) Tj T* (  opposing flows again. Derived fields carry net_rate,) Tj T* (  inflow, outflow, capacity, duration_<period>s; the check) Tj T* (  is a one-period level measurement against the signed sum.) Tj T* (- Conserved work: first agent count x first duration is the) Tj T* (  job size in agent-periods; a second crew size gives the) Tj T* (  inverse duration, a second duration gives the required) Tj T* (  crew. Same-size crew is not an inverse problem control.) Tj T* (- `task_engine._belief_files`: plain move-to events parse;) Tj T* (  place slots stop at departure conjunctions; pronoun) Tj T* (  absence "while she was out" and bare "unseen" bind as) Tj T* (  non-access for every non-actor in the event segment;) Tj T* (  departure intervals widen within the sentence; possessives) Tj T* (  strip from the object slot; His/Her are not agent names.) Tj T* () Tj T* (Wording composes from the task's own signed flows, amounts) Tj T* (and check; no fixed frame with swapped nouns decides the) Tj T* (answer — flip a sign or a crew size and the verdict flips) Tj T* (paired controls in tests/test_net_rate_conserved_work.py.) Tj T* () Tj T* (## Honest limits) Tj T* () Tj T* (- Flow signing is nearest-verb; a flow with no stated verb) Tj T* (  stays unsigned and the operator abstains rather than guess.) Tj T* (- Choice asks, language gate Spanish/French/German,) Tj T* (  imagine elaboration F2 and grounded qualitative depth) Tj T* (  remain open Track B/C briefs this round.) Tj T* (- Strict grade unchanged ~60-63/100, human-like ~40%.) Tj T* (  Not 99; loop continues.) Tj T* ET
+endstream
+endobj
+4 0 obj
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 612 842] /Contents 2 0 R /Resources << /Font << /F1 1 0 R >> >> >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 612 842] /Contents 3 0 R /Resources << /Font << /F1 1 0 R >> >> >>
+endobj
+6 0 obj
+<< /Type /Pages /Kids [4 0 R 5 0 R] /Count 2 >>
+endobj
+7 0 obj
+<< /Type /Catalog /Pages 6 0 R >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000079 00000 n 
+0000002804 00000 n 
+0000005039 00000 n 
+0000005165 00000 n 
+0000005291 00000 n 
+0000005354 00000 n 
+trailer
+<< /Size 8 /Root 7 0 R >>
+startxref
+5403
+%%EOF
