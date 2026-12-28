@@ -1,0 +1,54 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 3015 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL (# Loop99 round 47 ? means-ends qualitative composition \(Q1?Q3\)) Tj T* () Tj T* (Date: 2026-12-28. Core generation first \(owner priority) Tj T* (2026-12-27 16:59 IST\). No LLM inside JagMind, no new ML) Tj T* (component \(owner revocation 2026-12-27 17:13 IST\),) Tj T* (template-based generation banned.) Tj T* () Tj T* (## Defects found live \(build b42c7f8, Track C hunt 07:35 IST\)) Tj T* () Tj T* (1. **Grounded walls, resources never engaged.** A clinic) Tj T* (   cold-chain ask \(2?8°C, 72h, nightly cuts; water tank,) Tj T* (   clay pots, wet jute, solar fan stated\) abstained after) Tj T* (   11.88s naming "a grounded link for day" ? honest status,) Tj T* (   wrong missing piece, stated resources unused.) Tj T* (2. **Ask-type routing.** Epistemic and quantity asks fell) Tj T* (   through to lexical abstention \(4.5?5.9s\) instead of) Tj T* (   their operators; imagine dropped all constraint words) Tj T* (   \(seed_fidelity 0.33, bound_coverage 0.067\).) Tj T* (3. The resource/wall ledger \(round 45, M3 slice 1\) parsed) Tj T* (   resources and walls but differences were only wall) Tj T* (   kinds and no held/book property was ever bound, so no) Tj T* (   qualitative mechanism could ever compose.) Tj T* () Tj T* (## Research \(verified sources, means-ends brief 2026-12-28\)) Tj T* () Tj T* (- **Means-ends analysis** \(Newell, Shaw & Simon, GPS) Tj T* (  1957/1959\): compare current with goal state, take the) Tj T* (  most important difference, select an operator relevant) Tj T* (  to it, and turn unmet preconditions into subgoals. The) Tj T* (  documented weakness ? GPS does not find its own) Tj T* (  differences or operators ? is engineered around here:) Tj T* (  differences derive from the task's goal cues and typed) Tj T* (  walls, operator preconditions are property classes bound) Tj T* (  from stated/held/book evidence at run time.) Tj T* (  https://signalpath.in/t/means-ends-analysis) Tj T* (- **STRIPS / partial-order planning** \(Fikes & Nilsson) Tj T* (  1971\): operators as pre/add/delete lists, plans checked) Tj T* (  by simulation, threats \(a step deleting a causal link's) Tj T* (  fluent\) resolved by ordering or rejection. Here wall) Tj T* (  fluents are invariant-checked after every step ? the) Tj T* (  mechanical wall-relax ban ? and seal/cover \(deleting) Tj T* (  airflow\) cannot co-headline with ventilate.) Tj T* (  https://leanpub.com/read/AI-Prolog/planning-and-scheduling) Tj T* (- **Constraint propagation** \(Mackworth 1977 AC-3; MRV\):) Tj T* (  prune \(resource × operator\) bindings that use a) Tj T* (  prohibited means or need an unheld property before) Tj T* (  search; assign the most constrained difference first;) Tj T* (  an emptied domain names the missing property, and) Tj T* (  infeasibility is claimed only over stated/held) Tj T* (  resources, never from search exhaustion.) Tj T* (  https://www.cse.iitd.ac.in/~rohanpaul/teaching/data/2021-COL333/L05-Constraint-) Tj T* (Satisfaction.pdf) Tj T* ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 3106 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL (- **Functional fixedness / generic parts** \(Duncker 1945;) Tj T* (  McCaffrey 2012, Psychol Sci 23:215?218\): solvers overlook) Tj T* (  feature types of common objects; describing parts) Tj T* (  function-free raised insight solving 67%. A resource) Tj T* (  therefore enters search only as a property bundle) Tj T* (  \(stated adjectives, held/book property arrows\); its) Tj T* (  name/design function \(used-for arrows\) binds nothing.) Tj T* (  https://pubmed.ncbi.nlm.nih.gov/22318998/) Tj T* (- **Affordances** \(Gibson 1979; 738-study review\): action) Tj T* (  possibilities are property-grounded and competing.) Tj T* (  Bindings are ranked by provenance \(stated > held >) Tj T* (  book\); a book-only property caps confidence and is) Tj T* (  named as the assumption to verify.) Tj T* (  https://lakens.github.io/psyarxiv_metacheck/h22fh_v1/) Tj T* (- **Qualitative process reasoning** \(Forbus QP theory) Tj T* (  1984\): signed influences without numbers. Each operator) Tj T* (  carries an observable sign effect; the done headline) Tj T* (  includes a checkable intermediate \(what should already) Tj T* (  be true after step 1, and what refutes the step\).) Tj T* (  https://cdn.aaai.org/AAAI/1982/AAAI82-050.pdf) Tj T* (- **Satisficing / hierarchical planning** \(Simon; Correa) Tj T* (  et al. CogSci 2020\): depth ? 3 composed steps, node) Tj T* (  cap 200, first wall-clean complete plan headlines.) Tj T* (  Latency is a correctness property: classify-then-route) Tj T* (  runs composition before the associative walk on) Tj T* (  mechanism-ask shapes, on task and ask paths.) Tj T* (  https://pmc.ncbi.nlm.nih.gov/articles/PMC4653221/) Tj T* () Tj T* (## Mechanism implemented \(Q1?Q3 of the means-ends brief\)) Tj T* () Tj T* (`deep_mind.qualitative_differences` derives difference) Tj T* (rows \(moisture, temperature, protection, exposure,) Tj T* (separation, containment, location, access\) from goal cues) Tj T* (and typed walls, with the task's own target span.) Tj T* (`deep_mind.bind_properties` binds property classes with) Tj T* (provenance: stated adjectives, then held/book typed) Tj T* (arrows \(used-for/isa/similar suppressed\). A bare resource) Tj T* (stays bare. `deep_mind.compose_mechanism` propagates) Tj T* (domains \(prohibited means/resources pruned\), searches) Tj T* (means-ends with MRV ordering, precondition subgoal) Tj T* (\(carry across with protection open needs contain/pad) Tj T* (first\), threat check \(airflow deletion vs ventilate\),) Tj T* (depth ? 3, and a headline gate: every difference closed,) Tj T* (every wall discharged in state \(deadline walls are never) Tj T* (discharged qualitatively ? no timing is invented\),) Tj T* (checkable intermediate present. Partial results name) Tj T* (closed vs open differences and the exact missing property) Tj T* (class. Wording composes clause-per-bound-step from the) Tj T* (plan found; changing the stated property changes the) Tj T* (operator and the text \(paired anti-template test\).) Tj T* () Tj T* (Wiring: task path tier-0 after the numeric operator) Tj T* ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 1281 >>
+stream
+BT /F1 10 Tf 48 792 Td 13 TL (\(asked-sort gate preserved\), ask path for task-shaped) Tj T* (asks before the chain walk, and the wave-0 abstention) Tj T* (incumbent's resource-wall reason upgraded to the partial) Tj T* (composition. Payload gains an additive `composition`) Tj T* (field \(steps/closed/open/walls_discharged/domains\).) Tj T* () Tj T* (## Tests) Tj T* () Tj T* (`tests/test_means_ends_search.py`: property present vs) Tj T* (absent, prohibition prune, precondition chain load-bearing,) Tj T* (threat pair, anti-template property swap, noun-swap) Tj T* (invariance, held vs book provenance \(confidence cap +) Tj T* (named assumption\), used-for function-only guard,) Tj T* (non-mechanism controls. Local probes: ask done 0.01s,) Tj T* (ask partial exact 0.0s, task done 45ms \(was seconds-scale) Tj T* (wrong-reason abstention on this shape\).) Tj T* () Tj T* (## Honest grade) Tj T* () Tj T* (Strict grade unchanged ~60?63/100, human-like ~40%:) Tj T* (qualitative composition now exists for stated-property) Tj T* (shapes, but generic-parts pass 2 \(Q4\), epistemic E1) Tj T* (\(silent-wrong tier-0, brief ready\), imagine fragments,) Tj T* (and blind eval vs no-mind remain open. Not 99; loop) Tj T* (continues. Next: epistemic E1a?E1c or Q4.) Tj T* () Tj T* ET
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000197 00000 n 
+0000000323 00000 n 
+0000003390 00000 n 
+0000003516 00000 n 
+0000006674 00000 n 
+0000006800 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+8133
+%%EOF

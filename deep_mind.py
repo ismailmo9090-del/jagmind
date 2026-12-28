@@ -6502,6 +6502,400 @@ def resource_wall_ledger(task, root=None):
     return {"resources":resources,"walls":walls,
             "differences":diffs}
 
+# --- means-ends qualitative composition (loop99-47, Q1-Q3).
+# Research basis (research/loop99-47): Newell/Shaw/Simon GPS
+# means-ends (difference -> operator -> precondition subgoal);
+# Fikes & Nilsson STRIPS pre/add/delete + threat check;
+# Mackworth AC-3/MRV propagation before search; Duncker/
+# McCaffrey generic-parts (properties, not designed function);
+# Gibson affordances (property x difference, provenance-ranked);
+# Forbus qualitative sign effects for the checkable
+# intermediate. A resource discharges a difference only via a
+# property with provenance (stated adjective / held arrow /
+# book arrow); its name alone (designed function) binds
+# nothing. Wording composes clause-per-bound-step from the
+# plan actually found; no plan -> partial naming the exact
+# open difference and missing property class.
+_PROP_CLASSES={
+ "absorbent":("absorbent","porous","spongy","soaking"),
+ "soft":("soft","thick","padded","cushioned","woollen",
+         "woolen","folded","gentle"),
+ "containing":("deep","hollow","empty","lidded","closed",
+               "large","roomy"),
+ "spanning":("wide","long","broad","flat","large"),
+ "rigid":("rigid","stiff","strong","wooden","metal",
+          "iron","steel","bamboo","hard"),
+ "opaque":("opaque","thick","dark","heavy","dense"),
+ "sealing":("sealed","watertight","waterproof",
+            "airtight","lidded","tight"),
+ "open-flow":("open","airy","ventilated","sunny","breezy",
+              "shaded","cool"),
+ "carrier":("wheeled","strong","sturdy","light"),
+}
+_CLASS_OF={}
+for _cls,_ws in _PROP_CLASSES.items():
+    for _w in _ws:
+        _CLASS_OF.setdefault(_w,[]).append(_cls)
+# operator schemas: generic transformations over ledger
+# state, never sentence frames. needs = any-of classes
+# (all-of when needs_all), closes = difference kinds,
+# sign = observable direction for the check intermediate,
+# del = fluent removed (threat-checked against other steps)
+_QUAL_OPERATORS=[
+ {"name":"absorb","closes":("moisture",),
+  "needs":("absorbent",),"verb":"press against the damp",
+  "sign":"drier","del":()},
+ {"name":"ventilate","closes":("moisture","temperature"),
+  "needs":("open-flow",),"verb":"open to moving air",
+  "sign":"less damp and cooler","del":()},
+ {"name":"seal","closes":("moisture","protection"),
+  "needs":("sealing",),"verb":"seal shut",
+  "sign":"kept from the wet","del":("airflow",)},
+ {"name":"pad","closes":("protection",),
+  "needs":("soft",),"verb":"pad around",
+  "sign":"cushioned against knocks","del":()},
+ {"name":"contain","closes":("containment","protection",
+                             "exposure"),
+  "needs":("containing",),"verb":"hold inside",
+  "sign":"held together and shielded","del":()},
+ {"name":"cover","closes":("exposure","temperature",
+                           "moisture"),
+  "needs":("spanning","opaque"),"verb":"cover over",
+  "sign":"shielded from above","del":("airflow",)},
+ {"name":"shade","closes":("temperature","exposure"),
+  "needs":("opaque","spanning"),"verb":"shade",
+  "sign":"cooler in shadow","del":()},
+ {"name":"elevate","closes":("protection","moisture"),
+  "needs":("rigid","spanning"),"verb":"raise on",
+  "sign":"lifted clear of the ground","del":()},
+ {"name":"separate","closes":("separation",),
+  "needs":("spanning","containing"),
+  "verb":"keep apart with","sign":"held apart","del":()},
+ {"name":"span","closes":("location","access"),
+  "needs_all":("rigid","spanning"),"verb":"bridge across",
+  "sign":"crossable","del":()},
+ {"name":"carry","closes":("location",),
+  "needs":("carrier","containing"),"verb":"carry in",
+  "sign":"moved to the far side","del":()},
+]
+_DIFF_CUES=[
+ ("moisture",r"\b(?:dry|damp|wet|moisture|rain|soak\w*|"
+             r"waterlog\w*)\b","drier"),
+ ("temperature",r"\b(?:cool|cold|hot|heat|melt\w*|shade|"
+                r"warm|chill\w*|freeze|frozen)\b","cooler"),
+ ("protection",r"\b(?:fragile|break\w*|crack\w*|damage\w*|"
+               r"knock\w*|spoil\w*|protect\w*|safe|rot\w*)\b",
+  "undamaged"),
+ ("exposure",r"\b(?:expos\w*|cover\w*|sunlight|dust|"
+             r"outside|open air)\b","covered"),
+ ("separation",r"\b(?:separat\w*|apart|together|mix\w*|"
+               r"one at a time|never together)\b","apart"),
+ ("containment",r"\b(?:hold|contain\w*|store|keep .{0,20}"
+                r"inside|spill\w*)\b","contained"),
+ ("location",r"\b(?:move|carry|transport|bring|take .{0,24}"
+             r"to|across|deliver|shift)\b","moved"),
+ ("access",r"\b(?:reach|access|get to|cross|enter)\b",
+  "reachable"),
+]
+_WALL_DIFFS={"protection":("protection","moisture",
+                           "temperature","exposure",
+                           "containment"),
+             "exclusivity":("separation",),
+             "capacity":("containment","location"),
+             "deadline":(),"prohibition":(),
+             "stated-wall":("protection","moisture",
+                            "temperature","exposure",
+                            "separation","containment",
+                            "location","access")}
+
+def qualitative_differences(task, ledger=None):
+    """Difference rows {kind,target,goal,wall_refs} derived
+    only from the task's goal cues and typed walls. [] when
+    no goal difference is stated (non-mechanism asks run
+    their existing paths unchanged)."""
+    low=str(task or "").lower()
+    led=ledger or resource_wall_ledger(task)
+    target=""
+    m=re.search(r"\b(?:keep|protect|move|carry|store|hold|"
+                r"dry|cool|cover|separate)\s+(?:the\s+|a\s+)?"
+                r"([a-z][a-z-]{2,}(?:\s+[a-z][a-z-]{2,})?)",
+                low)
+    if m:
+        target=m.group(1).strip()
+        target=re.sub(r"\s+(?:dry|cool|safe|apart|inside|"
+                      r"covered|separate)$","",target)
+    rows=[]
+    for kind,pat,goal in _DIFF_CUES:
+        if not re.search(pat,low):
+            continue
+        refs=[w["text"] for w in led["walls"]
+              if kind in _WALL_DIFFS.get(w["kind"],())]
+        rows.append({"kind":kind,"target":target,
+                     "goal":goal,"wall_refs":refs})
+    return rows
+
+def bind_properties(ledger, store=None):
+    """Enrich each resource with property classes carrying
+    provenance: stated adjectives first, then held/book
+    typed arrows (property/part/material rels only; the
+    designed-function rel used-for never binds). A bare
+    resource stays bare -- no invented property."""
+    out=[]
+    names=[r["name"] for r in ledger["resources"]]
+    arrows={}
+    if store is not None and names:
+        try:
+            for row in store.typed_relations(names) or []:
+                a,b,rel=(str(row.get("a") or ""),
+                         str(row.get("b") or ""),
+                         str(row.get("rel") or ""))
+                if rel in ("used-for","isa","kind","similar",
+                           "related","opposite"):
+                    continue
+                ev=str(row.get("evidence") or "")
+                prov=("book" if ev.startswith(
+                    ("conceptnet:","wordnet:"))
+                    else "held")
+                for end,other in ((a,b),(b,a)):
+                    if end in names:
+                        arrows.setdefault(end,[]).append(
+                            (other,prov,rel))
+        except Exception:
+            arrows={}
+    for r in ledger["resources"]:
+        props=[]
+        for adj in r.get("properties") or []:
+            for cls in _CLASS_OF.get(adj,[]):
+                props.append({"name":adj,"class":cls,
+                              "provenance":"stated"})
+        for other,prov,rel in arrows.get(r["name"],[]):
+            for cls in _CLASS_OF.get(other,[]):
+                if not any(p["class"]==cls for p in props):
+                    props.append({"name":other,"class":cls,
+                                  "provenance":prov})
+        out.append({**r,"bound":props})
+    return out
+
+def compose_mechanism(task, root=None, store=None):
+    """Means-ends search over stated resources x property
+    bindings. Returns None when the shape is not a
+    resources+walls mechanism ask; else done (every
+    difference closed, every wall discharged in state,
+    checkable intermediate) or low_confidence partial
+    naming closed vs open differences + exact missing
+    property class. Walls are never relaxed: a binding
+    using a prohibited means is pruned in propagation."""
+    led=resource_wall_ledger(task, root)
+    if not led["resources"] or not led["walls"]:
+        return None
+    diffs=qualitative_differences(task, led)
+    if not diffs:
+        return None
+    bound=bind_properties(led, store)
+    banned=set()
+    for w in led["walls"]:
+        if w["kind"]=="prohibition":
+            banned.update(re.findall(r"[a-z][a-z-]{2,}",
+                                     w["text"].lower()))
+    banned-={"no","without","never","not","allowed"}
+    prov_rank={"stated":0,"held":1,"book":2}
+    # propagation: domains per difference, pruned bindings
+    domains={}
+    for d in diffs:
+        binds=[]
+        for op in _QUAL_OPERATORS:
+            if d["kind"] not in op["closes"]:
+                continue
+            if op["name"] in banned or op["verb"].split()[0] \
+                    in banned:
+                continue
+            for r in bound:
+                if r["name"] in banned:
+                    continue
+                have={p["class"]:p for p in r["bound"]}
+                need_all=op.get("needs_all") or ()
+                need_any=op.get("needs") or ()
+                if need_all and not all(
+                        c in have for c in need_all):
+                    continue
+                used=[have[c] for c in need_all if c in have]
+                if need_any:
+                    hit=[have[c] for c in need_any
+                         if c in have]
+                    if not hit:
+                        continue
+                    used.append(min(hit,key=lambda p:
+                        prov_rank[p["provenance"]]))
+                binds.append({"operator":op["name"],
+                    "verb":op["verb"],"sign":op["sign"],
+                    "del":op["del"],"resource":r["name"],
+                    "adjectives":r.get("properties") or [],
+                    "closes":d["kind"],
+                    "provenance":max(
+                        (p["provenance"] for p in used),
+                        key=lambda p:prov_rank[p]),
+                    "property":used[0]["name"] if used
+                               else ""})
+        binds.sort(key=lambda b:(prov_rank[b["provenance"]],
+                                 b["operator"]))
+        # one binding per operator+resource (affordance
+        # competition kept auditable via domain size)
+        seen=set(); uniq=[]
+        for b in binds:
+            k=(b["operator"],b["resource"])
+            if k not in seen:
+                seen.add(k); uniq.append(b)
+        domains[d["kind"]]=uniq
+    kinds=[d["kind"] for d in diffs]
+    best={"steps":[],"closed":[]}
+    nodes=[0]
+    def search(closed, steps):
+        nodes[0]+=1
+        if nodes[0]>200 or len(steps)>=3:
+            if len(closed)>len(best["closed"]):
+                best.update(steps=list(steps),
+                            closed=list(closed))
+            return None
+        open_k=[k for k in kinds if k not in closed]
+        if not open_k:
+            return steps
+        # MRV: most constrained open difference first
+        open_k.sort(key=lambda k:len(domains[k]))
+        k=open_k[0]
+        if not domains[k]:
+            if len(closed)>len(best["closed"]):
+                best.update(steps=list(steps),
+                            closed=list(closed))
+            return None
+        for b in domains[k]:
+            # threat: a step deleting airflow cannot join
+            # a plan whose ventilate step needs it (and
+            # vice versa) -- reorder cannot fix both
+            ops_used={s["operator"] for s in steps}
+            if "airflow" in b["del"] and \
+                    "ventilate" in ops_used:
+                continue
+            if b["operator"]=="ventilate" and any(
+                    "airflow" in s["del"] for s in steps):
+                continue
+            # precondition subgoal: carrying across while a
+            # protection difference is open needs a contain/
+            # pad step first (means-ends, load-bearing)
+            if b["operator"]=="carry" and \
+                    "protection" in kinds and \
+                    "protection" not in closed and \
+                    not (ops_used & {"contain","pad"}):
+                continue
+            got=search(closed+[k], steps+[b])
+            if got is not None:
+                return got
+        if len(closed)>len(best["closed"]):
+            best.update(steps=list(steps),
+                        closed=list(closed))
+        return None
+    plan=search([],[])
+    steps=plan if plan is not None else best["steps"]
+    closed=sorted({s["closes"] for s in steps})
+    open_k=[k for k in kinds if k not in closed]
+    # wall discharge in state, not by text mention
+    discharged=0
+    for w in led["walls"]:
+        if w["kind"]=="prohibition":
+            ok=bool(steps) and not any(
+                s["operator"] in banned or
+                s["resource"] in banned for s in steps)
+        elif w["kind"]=="deadline":
+            ok=False  # qualitative steps carry no timing
+        else:
+            ok=any(k in closed
+                   for k in _WALL_DIFFS.get(w["kind"],()))
+        discharged+=1 if ok else 0
+    target=diffs[0]["target"] or "what must be kept"
+    _act={"absorb":"press the {r} against {t}",
+          "ventilate":"give {t} the {r} so air moves "
+                      "over it",
+          "seal":"seal {t} with the {r}",
+          "pad":"pad {t} with the {r}",
+          "contain":"hold {t} inside the {r}",
+          "cover":"cover {t} with the {r}",
+          "shade":"shade {t} with the {r}",
+          "elevate":"raise {t} on the {r}",
+          "separate":"keep {t} apart with the {r}",
+          "span":"bridge the gap with the {r} for {t}",
+          "carry":"carry {t} in the {r}"}
+    clauses=[]
+    for i,s in enumerate(steps):
+        adj=(" ".join(s["adjectives"])+" "
+             if s["adjectives"] else "")
+        lead=("First " if i==0 and len(steps)>1 else
+              "then " if i else "")
+        act=_act[s["operator"]].format(
+            r=adj+s["resource"], t=target)
+        clause=(lead+act+f", leaving it {s['sign']}")
+        if s["property"] and s["property"] not in \
+                s["adjectives"]:
+            clause+=(f" (the {s['property']} property "
+                     f"does the work)")
+        clauses.append(clause[0].upper()+clause[1:])
+        if s["provenance"]=="book":
+            clauses[-1]+=(", on the book-held property "
+                          "of the "+s["resource"]
+                          +", which is the assumption "
+                          "to verify")
+    comp={"steps":[{"operator":s["operator"],
+                    "resource":s["resource"],
+                    "closes":s["closes"],
+                    "provenance":s["provenance"]}
+                   for s in steps],
+          "closed":closed,"open":open_k,
+          "walls_discharged":f"{discharged}/"
+                             f"{len(led['walls'])}",
+          "domains":{k:len(v) for k,v in domains.items()}}
+    if plan is not None and not open_k and \
+            discharged==len(led["walls"]):
+        check=(f"Check after the first step: {target} "
+               f"should already be {steps[0]['sign']}; if "
+               f"it is not, the {steps[0]['operator']} "
+               f"step is not doing the work.")
+        walls_txt="; ".join(w["text"] for w in led["walls"])
+        text=(". ".join(clauses)+". "+check+
+              f" Every stated wall is held: {walls_txt}.")
+        book=any(s["provenance"]=="book" for s in steps)
+        return {"status":"done","text":text,
+                "confidence":0.55 if book else 0.66,
+                "reason":"","curiosity":"",
+                "missing":"","composition":comp}
+    # partial: exact open difference + missing property
+    missing_bits=[]
+    for k in open_k:
+        need=sorted({c for op in _QUAL_OPERATORS
+                     if k in op["closes"]
+                     for c in (op.get("needs") or ())
+                     +(op.get("needs_all") or ())})
+        missing_bits.append(
+            f"the {k} difference (needs a stated or held "
+            f"{'/'.join(need)} property)")
+    res=", ".join(r["name"] for r in bound[:5])
+    closed_txt=(", ".join(closed) if closed
+                else "none of the differences")
+    reason=("with the stated resources ("+res+") I can "
+            "close "+closed_txt+", but not "
+            +("; ".join(missing_bits) if missing_bits
+              else "every stated wall")
+            +"; composing the rest would invent a "
+            "property no stated or held arrow gives")
+    if clauses:
+        reason=(". ".join(clauses)+". But "+reason)
+    return {"status":"low_confidence","text":"",
+            "confidence":0.32 if steps else 0.28,
+            "reason":reason,
+            "missing":("; ".join(missing_bits)
+                       or "a way to discharge every wall"),
+            "curiosity":("What property of the stated "
+                "resources matters here -- material, "
+                "shape, or what it can hold back?"),
+            "composition":comp}
+
 # --- aggregate decomposition: sub-demand ledger.
 # Research basis (research/loop99-33): HTN planning decomposes
 # a compound task into partially ordered subtasks with

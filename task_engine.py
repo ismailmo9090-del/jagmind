@@ -9260,17 +9260,31 @@ def _abstention_incumbent(task, words, ops, blocked,
         _bare=[r["name"] for r in _led["resources"]
                if r["provenance"]=="none"]
         category="resource-wall-open"
-        missing=("a held property of "+(_bare[0] if _bare
-                 else _res)+" that discharges the wall '"
-                 +_wall+"'")
-        reason=("the task states resources ("+_res+") inside "
-                "the wall '"+_wall+"', but I hold no "
-                "property of "+(_bare[0] if _bare else _res)
-                +" that discharges that wall, so composing "
-                "a mechanism would invent the property")
-        curiosity=("What property of "+(_bare[0] if _bare
-                   else _res)+" matters here -- material, "
-                   "shape, or what it can hold back?")
+        # loop99-47: partial composition names the exact
+        # open difference + missing property class (Q1/Q2),
+        # strictly better than the bare-resource reason
+        _comp=None
+        try:
+            _comp=deep_mind.compose_mechanism(
+                task, store=store)
+        except Exception:
+            _comp=None
+        if _comp and _comp["status"]!="done":
+            missing=_comp["missing"]
+            reason=_comp["reason"]
+            curiosity=_comp["curiosity"]
+        else:
+            missing=("a held property of "+(_bare[0] if _bare
+                     else _res)+" that discharges the wall '"
+                     +_wall+"'")
+            reason=("the task states resources ("+_res+") inside "
+                    "the wall '"+_wall+"', but I hold no "
+                    "property of "+(_bare[0] if _bare else _res)
+                    +" that discharges that wall, so composing "
+                    "a mechanism would invent the property")
+            curiosity=("What property of "+(_bare[0] if _bare
+                       else _res)+" matters here -- material, "
+                       "shape, or what it can hold back?")
     elif op_names:
         category="partial-structure"
         missing=("the precondition "+op_names[0]+
@@ -9644,6 +9658,36 @@ def think_task_fast(mind, agent, task, gateway=None):
                              _op0, _root0, _ops0, _dl,
                              gateway=gateway)
     _dl.mark("operator-parse")
+    # loop99-47 means-ends qualitative composition: stated
+    # resources + walls + a goal difference compose in
+    # milliseconds (propagation + MRV search over property
+    # bindings) instead of seconds of association ending in
+    # a graph-shaped abstention. Done only at the full gate
+    # (every difference closed, every wall discharged in
+    # state, checkable intermediate); a partial composition
+    # upgrades the wave-0 incumbent reason below and
+    # deliberation still runs. Numeric asks keep their
+    # operator verdict (asked-sort gate).
+    try:
+        _comp0=None
+        if not _belief_files(task) and not (
+                deep_mind.asked_quantity(task) and
+                len(deep_mind.number_values(task))>=2):
+            _comp0=deep_mind.compose_mechanism(
+                task, root=_root0, store=store)
+    except Exception:
+        _comp0=None
+    if _comp0 and _comp0["status"]=="done" and \
+            _candidate_clean(_comp0["text"], task) and \
+            not _positive_mention(_comp0["text"], _negated):
+        _dl.incumbent_at_s=_dl.elapsed()
+        return _tier0_text_result(
+            mind, agent, task, words, _comp0["text"],
+            _comp0["confidence"], "means-ends-composition",
+            _dl, gateway=gateway, status="done",
+            extra={"composition":_comp0["composition"]},
+            inner_extra={"composition":
+                         _comp0["composition"]})
     # Tier 0 underdetermined quantity (loop99-37): after
     # the operator incumbent fails, a bound relation schema
     # with missing operands abstains exactly (two verified
@@ -13222,6 +13266,47 @@ def ask_question(mind, question):
     # bread->consumption->demand->bakery,
     # food->energy->fire->cooks, shop->market->bank), not a
     # lever for the problem named.
+    # loop99-47: a task-shaped ask stating resources inside
+    # walls is decided by means-ends composition over
+    # property bindings before the chain walk -- done at
+    # the full gate, else an exact partial naming the open
+    # difference/missing property (defect D4: graph-shaped
+    # reason after seconds). Numeric asks already returned
+    # above; non-task asks never enter here.
+    if _task_shaped:
+        try:
+            _comp_q=deep_mind.compose_mechanism(
+                question, store=mind.store)
+        except Exception:
+            _comp_q=None
+        if _comp_q:
+            _done_q=_comp_q["status"]=="done"
+            return {
+                "mind_says": (_comp_q["text"] if _done_q
+                              else "low_confidence: "
+                              +_comp_q["reason"]),
+                "status": _comp_q["status"],
+                "confidence": _comp_q["confidence"],
+                "groundedness": {
+                    "composition": _comp_q["composition"],
+                    "missing": _comp_q["missing"]},
+                "low_confidence_reason": (
+                    None if _done_q else _comp_q["reason"]),
+                "language": "english",
+                "question_word": qword,
+                "chain": [], "sentence_chain": [],
+                "focus": content[0],
+                "focus_word": content[0],
+                "depth": 0, "surprise": 0.0,
+                "connection": [], "evidence": "",
+                "evidence_ranked": [], "analogies": [],
+                "relationship": None,
+                "mechanism": "means-ends-composition",
+                "hops": [], "coherence": 1.0 if _done_q
+                else 0.0,
+                "source": "composition",
+                "silent": False,
+                "content_words": content}
     _goal_forms = set()
     _goal_stop = {"without", "with", "and", "or", "to",
                   "for", "in", "on", "at", "by", "from",

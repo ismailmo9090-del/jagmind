@@ -414,3 +414,10 @@ folder with a PDF does not count as done.
   asks skip the full task loop). Simon satisficing;
   Newell & Simon means-ends classify-then-route.
   PDF: `JagMind-Loop99-46-Places-Capacity-Stopping-Gate.pdf`.
+- Loop99 round 47 (`loop99-47-means-ends-composition.md`):
+  means-ends qualitative composition Q1-Q3 — difference
+  rows, property binding with provenance, propagation +
+  MRV search, threat/precondition checks, headline gate
+  with checkable intermediate, exact partial abstention.
+  GPS/STRIPS/Mackworth/McCaffrey/Gibson/Forbus.
+  PDF: `JagMind-Loop99-47-Means-Ends-Composition.pdf`.
