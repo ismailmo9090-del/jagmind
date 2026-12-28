@@ -5969,6 +5969,34 @@ def report_dispatch(mind, dispatch_id, outcome=None,
             contradicts_ids=list(contradicts_ids))
         reflections.append(rid)
 
+    procedure_id = None
+    if not simulated and payload.get("kind") == "experiment":
+        # outcome-based procedural learning: success and
+        # failure both recorded; a failed experiment is
+        # information, and its signature blocks an unchanged
+        # repeat at the store
+        cand = payload.get("candidate") or {}
+        procedure_id = mind.store.save_procedure(
+            name="experiment:" + str(cand.get("move")
+                                     or "trial"),
+            preconditions=entities[:6],
+            steps=[{"move": cand.get("move"),
+                    "entities": cand.get("entities"),
+                    "approach": payload.get("approach")}],
+            expected_results=str(payload.get(
+                "predicted_outcome") or "")[:300],
+            failure_cases=([] if worked else
+                           [str(actual_outcome or outcome
+                                or "failed")[:300]]),
+            validation_method="agent experiment dispatch "
+                              "report",
+            support_ids=[x for x in payload.get(
+                "support_ids") or []
+                if isinstance(x, int)],
+            success=1 if worked else 0,
+            failure=0 if worked else 1,
+            provenance="experiment_dispatch",
+            words=entities)
     gap_sig = payload.get("gap_signature")
     if gap_sig:
         if worked and not simulated:
@@ -5984,7 +6012,8 @@ def report_dispatch(mind, dispatch_id, outcome=None,
             "reflection_ids": reflections,
             "learning": {
                 "counted_as_real": not simulated,
-                "procedure_updated": False,
+                "procedure_updated": procedure_id is not None,
+                "procedure_id": procedure_id,
                 "gap_resolved": bool(worked
                                      and not simulated),
                 "contradictions_preserved":
@@ -5994,6 +6023,418 @@ def report_dispatch(mind, dispatch_id, outcome=None,
                 "predicted": payload.get(
                     "predicted_outcome"),
                 "matched": bool(worked)}}
+
+
+
+# ---- Candidate composition + evaluation (sections 8/11/12,
+# Stage 7). Candidates are structured mechanism records the
+# agent verbalises: move, entities, source memories, bridge,
+# assumptions, unknowns. Generation is divergent (several
+# moves over retrieved memories); evaluation is a separate
+# scorecard pass with a feasibility veto, so novelty can
+# never outrank an impossible candidate.
+
+_CANDIDATE_MOVES = ("combination", "cross_domain_transfer",
+                    "inversion", "alternative_mechanism",
+                    "constraint_relaxation",
+                    "first_principles")
+
+
+def _candidate(move, entities, source_ids, bridge,
+               assumptions, unknowns, goal_words):
+    entities = list(dict.fromkeys(
+        str(e).lower() for e in entities if e))[:8]
+    sig = _cog_sig("candidate", move,
+                   ",".join(sorted(entities)),
+                   ",".join(str(s) for s in source_ids))
+    return {"candidate_id": sig, "move": move,
+            "entities": entities,
+            "source_memory_ids": list(source_ids),
+            "bridge": bridge,
+            "mechanism_slots": {
+                "move": move, "entities": entities,
+                "goal_entities": list(goal_words)[:6]},
+            "assumptions": assumptions,
+            "unknowns": unknowns,
+            "provenance_tier": "derived",
+            "version": 1, "version_of": None}
+
+
+def compose_candidates(mind, task, memories,
+                       associations=(), max_candidates=6):
+    """Diverse structured candidates from retrieved memories.
+    Each move binds different source material; duplicate
+    signatures merge (duplicate prevention). No candidate
+    is prose: the agent verbalises mechanism_slots."""
+    goal_words = [w for w in dict.fromkeys(words_of(task or ""))
+                  if len(w) > 2][:8]
+    mems = []
+    for m in memories or []:
+        words = [str(w).lower() for w in
+                 (m.get("words") or words_of(
+                     m.get("text") or "")) if len(str(w)) > 2]
+        if words:
+            mems.append({"id": m.get("id"), "words": words,
+                         "text": m.get("text") or ""})
+    out, seen = [], set()
+
+    def add(cand):
+        if cand and cand["candidate_id"] not in seen \
+                and len(cand["entities"]) >= 2:
+            seen.add(cand["candidate_id"])
+            out.append(cand)
+
+    # combination: two memories' entities joined for the goal
+    for i in range(len(mems)):
+        for j in range(i + 1, len(mems)):
+            a, b = mems[i], mems[j]
+            ents = list(dict.fromkeys(
+                a["words"][:3] + b["words"][:3]
+                + goal_words[:2]))
+            add(_candidate(
+                "combination", ents, [a["id"], b["id"]],
+                {"bridge_path": [a["words"][0], b["words"][0]],
+                 "relation_type": "combined_with",
+                 "why": {"shared_goal_entities":
+                         [w for w in goal_words
+                          if w in a["words"] + b["words"]]}},
+                assumptions=[{"slot": "entities_compose",
+                              "entities": ents[:4],
+                              "confidence": 0.5}],
+                unknowns=[{"slot": "interaction_effect",
+                           "entities": ents[:4]}],
+                goal_words=goal_words))
+    # cross-domain transfer: the most distant memory's
+    # mechanism applied to the goal (defensible bridge =
+    # shared entity or association path, else labelled weak)
+    if mems:
+        def distance(m):
+            return 1.0 - len(set(m["words"]) & set(goal_words)) \
+                / max(1, len(set(m["words"])))
+        far = max(mems, key=distance)
+        near = min(mems, key=distance)
+        shared = sorted(set(far["words"]) & set(near["words"]))
+        add(_candidate(
+            "cross_domain_transfer",
+            list(dict.fromkeys(far["words"][:4]
+                               + goal_words[:3])),
+            [far["id"], near["id"]],
+            {"bridge_path": [far["words"][0]]
+             + shared[:1] + [near["words"][0]],
+             "relation_type": "transferred_to",
+             "why": {"shared_entities": shared,
+                     "distance": round(distance(far), 3),
+                     "bridge_strength":
+                         "shared_entity" if shared
+                         else "goal_anchored"}},
+            assumptions=[{"slot": "mechanism_transfers",
+                          "entities": far["words"][:3],
+                          "confidence": 0.45}],
+            unknowns=[{"slot": "transfer_limits",
+                       "entities": far["words"][:3]}],
+            goal_words=goal_words))
+        # inversion: reverse the nearest memory's direction
+        add(_candidate(
+            "inversion",
+            list(dict.fromkeys(near["words"][:4]
+                               + goal_words[:2])),
+            [near["id"]],
+            {"bridge_path": list(reversed(near["words"][:3])),
+             "relation_type": "inverted",
+             "why": {"reversed_entities":
+                     near["words"][:3]}},
+            assumptions=[{"slot": "direction_reversible",
+                          "entities": near["words"][:3],
+                          "confidence": 0.4}],
+            unknowns=[{"slot": "inversion_cost",
+                       "entities": near["words"][:3]}],
+            goal_words=goal_words))
+        # alternative mechanism: a stored procedure, if any
+        try:
+            procs = mind.store.procedures_for(
+                goal_words + [w for m in mems
+                              for w in m["words"][:3]],
+                limit=2)
+        except Exception:
+            procs = []
+        for p in procs:
+            add(_candidate(
+                "alternative_mechanism",
+                list(dict.fromkeys((p.get("words") or [])[:5]
+                                   + goal_words[:2])),
+                [p.get("id")],
+                {"bridge_path": (p.get("words") or [])[:3],
+                 "relation_type": "procedure_reuse",
+                 "why": {"procedure_id": p.get("id"),
+                         "confidence": p.get("confidence")}},
+                assumptions=[{"slot": "preconditions_hold",
+                              "entities":
+                                  (p.get("preconditions")
+                                   or [])[:4],
+                              "confidence": float(
+                                  p.get("confidence")
+                                  or 0.5)}],
+                unknowns=[{"slot": "known_limitations",
+                           "entities":
+                               (p.get("limitations")
+                                or [])[:4]}],
+                goal_words=goal_words))
+        # constraint relaxation + first principles over goal
+        add(_candidate(
+            "constraint_relaxation",
+            list(dict.fromkeys(goal_words[:5]
+                               + mems[0]["words"][:2])),
+            [mems[0]["id"]],
+            {"bridge_path": goal_words[:3],
+             "relation_type": "relaxed_constraint",
+             "why": {"relaxed": "one stated constraint "
+                                "held aside, named in "
+                                "assumptions"}},
+            assumptions=[{"slot": "constraint_relaxed",
+                          "entities": goal_words[:3],
+                          "confidence": 0.35}],
+            unknowns=[{"slot": "cost_of_relaxation",
+                       "entities": goal_words[:3]}],
+            goal_words=goal_words))
+        add(_candidate(
+            "first_principles",
+            list(dict.fromkeys(goal_words[:6])),
+            [m["id"] for m in mems[:3]],
+            {"bridge_path": goal_words[:3],
+             "relation_type": "decomposed_goal",
+             "why": {"goal_entities": goal_words[:6]}},
+            assumptions=[{"slot": "goal_decomposition",
+                          "entities": goal_words[:4],
+                          "confidence": 0.5}],
+            unknowns=[{"slot": "missing_requirement",
+                       "entities": goal_words[:4]}],
+            goal_words=goal_words))
+    # diversity first: keep the most pairwise-distant set
+    out.sort(key=lambda c: c["move"])
+    selected = []
+    for cand in out:
+        if all(len(set(cand["entities"])
+                   & set(s["entities"]))
+               / max(1, len(set(cand["entities"])
+                            | set(s["entities"]))) < 0.85
+               for s in selected):
+            selected.append(cand)
+        if len(selected) >= max_candidates:
+            break
+    return selected
+
+
+def candidate_diversity(candidates):
+    """Pairwise entity distance + distinct moves: the
+    measurable form of 'several genuinely different'."""
+    dists = []
+    for i, a in enumerate(candidates):
+        for b in candidates[i + 1:]:
+            union = set(a["entities"]) | set(b["entities"])
+            inter = set(a["entities"]) & set(b["entities"])
+            dists.append(1.0 - len(inter) / max(1, len(union)))
+    return {"candidates": len(candidates),
+            "distinct_moves": len({c["move"]
+                                   for c in candidates}),
+            "mean_pairwise_distance": round(
+                sum(dists) / len(dists), 3) if dists else 0.0,
+            "min_pairwise_distance": round(
+                min(dists), 3) if dists else 0.0}
+
+
+def score_candidate(mind, cand, task, memories=(),
+                    forbidden=()):
+    """Section 11 scorecard. Novelty is memory-relative
+    only (never a global-originality claim); feasibility
+    below floor or a forbidden entity vetoes regardless
+    of every other dimension."""
+    goal_words = [w for w in dict.fromkeys(words_of(task or ""))
+                  if len(w) > 2]
+    ents = set(cand["entities"])
+    # novelty vs stored memories
+    nearest = 0.0
+    for m in memories or []:
+        mw = set(str(w).lower() for w in
+                 (m.get("words") or []))
+        if mw:
+            nearest = max(nearest, len(ents & mw)
+                          / max(1, len(ents | mw)))
+    novelty = round(1.0 - nearest, 3)
+    usefulness = round(len(ents & set(goal_words))
+                       / max(1, len(set(goal_words))), 3) \
+        if goal_words else 0.5
+    held = 0
+    for e in ents:
+        try:
+            node = mind.store.node(e)
+        except Exception:
+            node = None
+        if node and int(node.get("support") or 0):
+            held += 1
+        elif any(e in (m.get("words") or [])
+                 for m in memories or []):
+            held += 1
+    feasibility = round(held / max(1, len(ents)), 3)
+    forbidden_hit = sorted(ents & set(forbidden or []))
+    veto = bool(forbidden_hit) or feasibility < 0.3
+    complexity = round(min(1.0, len(ents) / 10.0
+                           + 0.1 * len(cand.get(
+                               "assumptions") or [])), 3)
+    support = [s for s in cand.get("source_memory_ids") or []
+               if s is not None]
+    evidence = round(min(1.0, 0.3 + 0.25 * len(support)), 3)
+    reliability = round(min(1.0, 0.4 + 0.2 * len(support)
+                            - 0.1 * len(cand.get(
+                                "unknowns") or [])), 3)
+    impact = round(0.5 * usefulness + 0.5 * novelty, 3)
+    cost = round(1.0 + complexity * 2.0, 3)
+    risks = [{"risk": "assumption_wrong",
+              "assumption": a.get("slot")}
+             for a in cand.get("assumptions") or []
+             if float(a.get("confidence") or 0) < 0.5]
+    if forbidden_hit:
+        risks.append({"risk": "forbidden_entity",
+                      "entities": forbidden_hit})
+    limitations = [{"limitation": u.get("slot"),
+                    "entities": u.get("entities")}
+                   for u in cand.get("unknowns") or []]
+    overall = round(
+        0.2 * novelty + 0.25 * usefulness
+        + 0.25 * feasibility + 0.15 * evidence
+        + 0.15 * reliability - 0.1 * complexity, 3)
+    return {"candidate_id": cand["candidate_id"],
+            "move": cand["move"], "novelty": novelty,
+            "novelty_scope": "relative_to_jagmind_memory",
+            "usefulness": usefulness,
+            "feasibility": feasibility,
+            "complexity": complexity, "cost": cost,
+            "reliability": reliability,
+            "evidence": evidence, "impact": impact,
+            "risks": risks, "limitations": limitations,
+            "veto": veto,
+            "veto_reason": ("forbidden_entity"
+                            if forbidden_hit else
+                            "feasibility_below_floor"
+                            if veto else None),
+            "overall": overall}
+
+
+def evaluate_candidates(mind, candidates, task, memories=(),
+                        forbidden=()):
+    cards = [score_candidate(mind, c, task, memories,
+                             forbidden)
+             for c in candidates]
+    ranked = sorted(cards, key=lambda c: (c["veto"],
+                                          -c["overall"]))
+    return {"scorecards": cards, "ranking": [
+        c["candidate_id"] for c in ranked],
+        "winner": next((c["candidate_id"] for c in ranked
+                        if not c["veto"]), None)}
+
+
+def critic_slots(cand, scorecard):
+    """Structured critic questions (section 11): weakest
+    assumption, existing-solution check, missing evidence,
+    simpler alternative, failure mode. Slots, not frames;
+    the agent critic verbalises and answers them."""
+    assumptions = cand.get("assumptions") or []
+    weakest = min(assumptions,
+                  key=lambda a: float(
+                      a.get("confidence") or 0),
+                  default=None)
+    return {
+        "candidate_id": cand["candidate_id"],
+        "weakest_assumption": weakest,
+        "existing_solution_check": {
+            "novelty": scorecard.get("novelty"),
+            "scope": "jagmind_memory_only",
+            "needs_external_check":
+                scorecard.get("novelty", 0) > 0.7},
+        "missing_evidence": cand.get("unknowns") or [],
+        "simpler_alternative": {
+            "entity_count": len(cand["entities"]),
+            "reducible": len(cand["entities"]) > 4},
+        "failure_modes": scorecard.get("risks") or [],
+        "usefulness_check": {
+            "usefulness": scorecard.get("usefulness")},
+        "validation_experiment": {
+            "hypothesis_entities": cand["entities"][:4],
+            "smallest_test": "one bounded trial of the "
+                             "mechanism_slots"}}
+
+
+def improve_candidate(mind, cand, critic):
+    """Improved version beside the preserved original:
+    drop the weakest assumption's entities if the critic
+    flagged them, keep provenance link version_of."""
+    weakest = (critic or {}).get("weakest_assumption") or {}
+    drop = set(weakest.get("entities") or []) \
+        if float(weakest.get("confidence") or 1) < 0.45 \
+        else set()
+    ents = [e for e in cand["entities"] if e not in drop] \
+        or list(cand["entities"])
+    improved = dict(cand)
+    improved["entities"] = ents
+    improved["mechanism_slots"] = {
+        **cand["mechanism_slots"], "entities": ents}
+    improved["version"] = int(cand.get("version") or 1) + 1
+    improved["version_of"] = cand["candidate_id"]
+    improved["candidate_id"] = _cog_sig(
+        "candidate", cand["move"], ",".join(sorted(ents)),
+        cand["candidate_id"], improved["version"])
+    # both versions preserved as derived records
+    for rec, rel in ((cand, "candidate_original"),
+                     (improved, "candidate_improved")):
+        mind.store.save_reflection(
+            claim_entities=rec["entities"],
+            claim_relations=[{"rel": rel,
+                              "candidate_id":
+                                  rec["candidate_id"],
+                              "move": rec["move"],
+                              "version_of":
+                                  rec.get("version_of")}],
+            evidence_ids=[s for s in
+                          rec.get("source_memory_ids") or []
+                          if isinstance(s, int)],
+            confidence=0.5, derived_from="candidate_version",
+            scope_words=rec["entities"])
+    return improved
+
+
+def propose_experiment(mind, cand, consequential=False,
+                       approved=False, now=None):
+    """Section 12: hypothesis + predicted outcome + small
+    experiment as an agent dispatch. A failed identical
+    experiment is refused by signature; the hypothesis or
+    approach must change. Consequential experiments carry
+    the approval flag and are not executable without it."""
+    hypothesis = {"move": cand["move"],
+                  "entities": cand["entities"],
+                  "assumptions": cand.get("assumptions")}
+    predicted = {"direction": "goal_entities_improve",
+                 "entities": cand["mechanism_slots"].get(
+                     "goal_entities"),
+                 "check": "actual outcome vs this "
+                          "prediction on report"}
+    payload = build_dispatch(
+        "experiment", cand["entities"],
+        known=[{"slot": "source_memory_ids",
+                "values": cand.get("source_memory_ids")}],
+        unknowns=cand.get("unknowns") or [],
+        hypothesis=hypothesis, predicted_outcome=predicted,
+        approach="small_trial:" + cand["move"],
+        support_ids=cand.get("source_memory_ids") or [],
+        budget_units=2.0,
+        requires_approval=bool(consequential),
+        approved=bool(approved),
+        permission_scope=("consequential_external"
+                          if consequential
+                          else "bounded_trial"),
+        candidate={"candidate_id": cand["candidate_id"],
+                   "move": cand["move"],
+                   "entities": cand["entities"]})
+    created = mind.store.create_dispatch(payload, now=now)
+    return {**payload, **created}
 
 
 def _curiosity_question(kind, a, b, detail="", facts=None):
