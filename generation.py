@@ -3254,6 +3254,67 @@ class Generator:
         return out
 
     # ---------- candidate pool ----------
+    def _record_bonus(self, chain, procs=None, refs=None):
+        """Procedural/reflection memory steering selection.
+
+        A candidate whose chain overlaps a procedure with a
+        good outcome record bids up; overlap with a
+        failure-prone procedure bids down (known limitations
+        are a risk flag, not decoration). Reflection overlap
+        bids up by its confidence. Returns (bonus,
+        procedure_support, reflection_support) with the
+        supporting record ids, so the influence is auditable.
+        """
+        words = {str(w).lower() for w in (chain or []) if w}
+        if not words:
+            return 0.0, [], []
+        if procs is None:
+            try:
+                procs = self.store.procedures_for(words, 5)
+            except Exception:
+                procs = []
+        if refs is None:
+            try:
+                refs = self.store.reflections_for(words, 5)
+            except Exception:
+                refs = []
+        bonus = 0.0
+        proc_support = []
+        for pr in procs or []:
+            overlap = len(words & set(pr.get("words") or []))
+            if overlap < 2:
+                continue
+            succ = int(pr.get("success_count") or 0)
+            fail = int(pr.get("failure_count") or 0)
+            reliability = (succ + 1.0) / (succ + fail + 2.0)
+            b = (0.08 * min(1.0, overlap / 4.0)
+                 * float(pr.get("confidence") or 0.5)
+                 * (2.0 * reliability - 1.0))
+            bonus += b
+            proc_support.append({
+                "id": pr.get("id"), "name": pr.get("name"),
+                "overlap": overlap,
+                "confidence": pr.get("confidence"),
+                "success_count": succ,
+                "failure_count": fail,
+                "bonus": round(b, 4)})
+        ref_support = []
+        for rf in refs or []:
+            overlap = len(words & set(
+                rf.get("scope_words") or []))
+            if overlap < 2:
+                continue
+            b = (0.04 * min(1.0, overlap / 3.0)
+                 * float(rf.get("confidence") or 0.5))
+            bonus += b
+            ref_support.append({
+                "id": rf.get("id"), "overlap": overlap,
+                "confidence": rf.get("confidence"),
+                "evidence_ids": rf.get("evidence_ids"),
+                "bonus": round(b, 4)})
+        return (round(max(-0.08, min(0.12, bonus)), 4),
+                proc_support, ref_support)
+
     def candidates(self, seed_words, goal_words=(), n=5,
                    broadcast=None, activity=None, need=None,
                    method_bias=None, anchored=False, anchor_words=(),
@@ -3382,6 +3443,16 @@ class Generator:
                       "reflect": "recall", "explore": "blend",
                       "wander": "walk", "blend": "blend"}.get(activity)
         _forms20 = list(recent_forms[-20:])
+        _rec_words = set(seeds) | set(goal_words or ()) | {
+            w for c in pool for w in (c.get("chain") or [])}
+        try:
+            _procs = self.store.procedures_for(_rec_words, 8)
+        except Exception:
+            _procs = []
+        try:
+            _refs = self.store.reflections_for(_rec_words, 8)
+        except Exception:
+            _refs = []
         def rank(c):
             r = bias.get(c["method"], 0.0)
             if c["method"] == act_method:
@@ -3409,6 +3480,16 @@ class Generator:
             # material already fatigued sinks in the slate
             r -= 0.05 * sum(self._fatigue(w)
                             for w in c.get("chain") or [])
+            # procedural/reflection records steer selection:
+            # proven procedure overlap bids up, failure-prone
+            # overlap bids down, before the noise term
+            _rb, _ps, _rs = self._record_bonus(
+                c.get("chain") or [], _procs, _refs)
+            if _ps or _rs:
+                c["procedure_support"] = _ps
+                c["reflection_support"] = _rs
+                c["record_bonus"] = _rb
+            r += _rb
             return r + self.rng.uniform(0, 0.18)
         # final demotion sweep: blend paths and incubation
         # chains can still route through name nodes; strip
@@ -3591,11 +3672,13 @@ class Generator:
             0.015 if _sim.get("fragments") else 0.0) + (
             0.03 if (_pm.get("wants") or _pm.get("beliefs"))
             else 0.0)
+        _rec_bonus, _proc_sup, _ref_sup = \
+            self._record_bonus(chain)
         score = round(max(0, min(1, .36 * coh + .22 * ground
                                  + _ground_bonus
                                  + .16 * novelty + .14 * value
                                  + .12 * bmatch + bias
-                                 + .04 * material
+                                 + .04 * material + _rec_bonus
                                  - .25 * max(0.0, 0.5 - fcoh)
                                  - repeat_penalty - form_penalty
                                  - name_penalty)), 3)
@@ -3603,6 +3686,9 @@ class Generator:
                 "novelty": novelty, "value": value, "score": score,
                 "paths": paths, "broadcast_match": round(bmatch, 3),
                 "field_coherence": fcoh,
+                "procedure_support": _proc_sup,
+                "reflection_support": _ref_sup,
+                "record_bonus": _rec_bonus,
                 "repeat_similarity": round(max_jac, 3)}
 
     # ---------- working-memory slate ----------

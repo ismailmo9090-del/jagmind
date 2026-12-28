@@ -1730,8 +1730,12 @@ class Mind:
         except Exception:
             _recons=None
         _others=len(hits)-1
+        try:
+            _records=self.store.recall_records(query)
+        except Exception:
+            _records={"procedures":[],"reflections":[]}
         return {"found":True,"remembered":h["text"],"source":h["source"],
-                "ts":h["ts"],"memories":hits,
+                "ts":h["ts"],"memories":hits,"records":_records,
                 "reconsolidation":_recons,
                 "answer":(f'Via {h["source"]}'
                           + (f", one of {len(hits)} matching "
@@ -4544,7 +4548,8 @@ class Mind:
             self.homeo.adjust(calm=.3,safety=.05); self._save_homeo()
             return {**r,"feelings":self.feelings.express({"activity":"reflect"})}
     def feedback(self,thought,worked,result="",provenance_id=None,agent=None,
-                 deliberate=False,action="",outcome="",prior=True,method="",fact_ids=None):
+                 deliberate=False,action="",outcome="",prior=True,method="",fact_ids=None,
+                 procedure_id=None):
         refusal=self._language_refusal(
             " ".join(x for x in (thought,result,action,outcome) if x))
         if refusal:
@@ -4663,6 +4668,72 @@ class Mind:
                          "margin":_ru.get("margin"),
                          "fictive_credit":0.65,
                          "links_adjusted":_ru_links}
+        # Procedural memory writer: a deliberate act with a
+        # reported outcome is a reusable method (or a failure
+        # case against it); a method with a repeated success
+        # record is promoted at evidence thresholds. Records
+        # are structured slots the agent verbalises, and
+        # candidate generation reads them back.
+        _procedure_written=None
+        try:
+            if procedure_id is not None:
+                _rec=self.store.record_procedure_outcome(
+                    int(procedure_id),bool(worked),
+                    failure_case=(result or outcome or None))
+                _procedure_written=(_rec or {}).get("id") \
+                    if isinstance(_rec,dict) else procedure_id
+            if deliberate and prior and (action or thought) \
+                    and (outcome or result):
+                _action_words=words_of(action or thought)
+                _outcome_words=words_of(outcome or result)
+                _procedure_written=self.store.save_procedure(
+                    name=" ".join(_action_words[:4])
+                        or method or "deliberate action",
+                    preconditions=words[:8],
+                    steps=[{"action_words":_action_words,
+                            "method":method or None}],
+                    expected_results=outcome or result,
+                    failure_cases=([] if worked else
+                                   [result or outcome]),
+                    validation_method=(
+                        "agent feedback report "
+                        "(deliberate, prior)"),
+                    support_ids=([prov["id"]] if prov
+                                 else []),
+                    success=1 if worked else 0,
+                    failure=0 if worked else 1,
+                    provenance="feedback",
+                    words=list(dict.fromkeys(
+                        words+_action_words+_outcome_words)))
+            elif method:
+                _stats=self.method_stats().get(method) or {}
+                if _stats.get("tried") in (3,6,12,24) \
+                        and _stats.get("rate",0)>=0.66:
+                    _procedure_written=\
+                        self.store.save_procedure(
+                        name=f"method:{method}",
+                        preconditions=sorted(
+                            self._context_tokens(
+                                self.homeo.top_need(),words)),
+                        steps=[{"method":method}],
+                        expected_results=(
+                            "candidate worked in feedback"),
+                        validation_method=(
+                            "repeated feedback success "
+                            f"({_stats.get('tried')} tried, "
+                            f"rate {_stats.get('rate')})"),
+                        support_ids=([prov["id"]] if prov
+                                     else []),
+                        success=int(round(
+                            _stats.get("success") or 0)),
+                        failure=max(0,int(
+                            _stats.get("tried") or 0)-int(
+                            round(_stats.get("success")
+                                  or 0))),
+                        provenance="feedback-method",
+                        words=words[:10])
+        except Exception:
+            _procedure_written=None
         self.store.add_marker(thought or "",words,self.homeo.top_need(),1.0 if worked else -1.0)
         # Work the outcome against the persisted prediction:
         # confidence + features from provenance, scored in the
@@ -4709,6 +4780,7 @@ class Mind:
                 "intervention_edges":intervention,"facts_adjusted":facts_adjusted,
                 "calibration":_calibration,
                 "metacognitive_caution":round(_caution,4),
+                "procedure_written":_procedure_written,
                 "loss_ratio":1.5,"regret":_regret,
                 "method_stats":self.method_stats()}
     def set_character(self,name):

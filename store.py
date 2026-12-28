@@ -326,6 +326,28 @@ class Store:
         self.db.execute("CREATE INDEX IF NOT EXISTS "
                         "idx_episodes_source_id "
                         "ON episodes(source, id DESC)")
+        # Procedural memory (blueprint 4D) and reflection
+        # records (section 10): structured slots, supporting
+        # memory ids, provenance. Originals are never
+        # overwritten; reflections supersede by link only.
+        self.db.executescript("""
+        CREATE TABLE IF NOT EXISTS procedures(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL,
+          updated REAL, name TEXT, preconditions TEXT,
+          steps TEXT, expected_results TEXT,
+          limitations TEXT, failure_cases TEXT,
+          validation_method TEXT, support_ids TEXT,
+          success_count INTEGER DEFAULT 0,
+          failure_count INTEGER DEFAULT 0,
+          confidence REAL DEFAULT 0.5, provenance TEXT,
+          words TEXT);
+        CREATE TABLE IF NOT EXISTS reflections(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL,
+          claim_entities TEXT, claim_relations TEXT,
+          evidence_ids TEXT, confidence REAL,
+          derived_from TEXT, scope_words TEXT,
+          contradicts_ids TEXT, superseded_by INTEGER);
+        """)
         self.db.commit()
 
     # ---- belief versioning ----
@@ -1902,7 +1924,9 @@ class Store:
                     "future_tagged": 0,
                     "mean_future_relevance": None,
                     "cue_words": sorted(cue), "cued_episodes": 0,
-                    "competitor_episodes": 0}
+                    "competitor_episodes": 0,
+                    "reflections_written": [],
+                    "procedures_written": []}
         from meaning import (REQUEST_SOURCES, request_weight,
                              pair_compatible)
         # bounded corroboration scan: pair/word counts over
@@ -1912,6 +1936,8 @@ class Store:
             "SELECT id, source, words FROM episodes "
             "ORDER BY id DESC LIMIT 1000")]
         pair_eps, word_eps = {}, {}
+        pair_ep_ids = {}
+        cooccur_eps, cooccur_ids = {}, {}
         for e in scan:
             if e["source"] in REQUEST_SOURCES:
                 # an asker's ingredient list corroborates
@@ -1925,6 +1951,16 @@ class Store:
                 if a != b:
                     k = frozenset((a, b))
                     pair_eps[k] = pair_eps.get(k, 0) + 1
+                    pair_ep_ids.setdefault(k, []).append(e["id"])
+            # reflection pattern: co-occurrence anywhere in the
+            # episode, not only adjacency -- the same company
+            # in different word order is the same pattern
+            uniq = list(dict.fromkeys(ws))[:14]
+            for i, a in enumerate(uniq):
+                for b in uniq[i + 1:]:
+                    k = frozenset((a, b))
+                    cooccur_eps[k] = cooccur_eps.get(k, 0) + 1
+                    cooccur_ids.setdefault(k, []).append(e["id"])
         markers = []
         try:
             for r in self.db.execute(
@@ -2191,6 +2227,91 @@ class Store:
         if rem_detail:
             self.set_state("rem_recombinations",
                            {"ts": now, "pairs": rem_detail})
+        # Reflection records (blueprint section 10): a word
+        # pair corroborated across >=3 distinct lived episodes
+        # becomes a structured co_observed claim with the
+        # supporting episode ids. The claim is exactly what
+        # the evidence entails -- repeated company, not a
+        # semantic relation -- and originals stay untouched.
+        reflections_written = []
+        try:
+            _pairs_ranked = sorted(
+                ((c, tuple(sorted(k))) for k, c in
+                 cooccur_eps.items() if c >= 3),
+                key=lambda x: (-x[0], x[1]))
+            for _count, (_a, _b) in _pairs_ranked[:3]:
+                _rid = self.save_reflection(
+                    claim_entities=[_a, _b],
+                    claim_relations=[{
+                        "a": _a, "rel": "co_observed",
+                        "b": _b, "episodes": _count}],
+                    evidence_ids=sorted(set(
+                        cooccur_ids.get(
+                            frozenset((_a, _b)), [])))[:20],
+                    confidence=min(0.85,
+                                   0.4 + 0.12 * _count),
+                    derived_from="consolidation",
+                    scope_words=[_a, _b])
+                reflections_written.append(_rid)
+        except Exception:
+            reflections_written = []
+        # Procedural records from repeated successful outcome
+        # markers: the same thought chain paying off at least
+        # twice is a reusable method with evidence, not a
+        # one-off. Failure markers for the same chain count
+        # against it in the same record.
+        procedures_written = []
+        try:
+            from collections import Counter as _Counter
+            _chains = {}
+            for r in self.db.execute(
+                    "SELECT chain, outcome FROM "
+                    "somatic_markers ORDER BY id DESC "
+                    "LIMIT 200"):
+                _chain = tuple(json.loads(
+                    r["chain"] or "[]")[:6])
+                if len(_chain) < 3:
+                    continue
+                slot = _chains.setdefault(
+                    _chain, {"success": 0, "failure": 0})
+                if float(r["outcome"] or 0) > 0:
+                    slot["success"] += 1
+                elif float(r["outcome"] or 0) < 0:
+                    slot["failure"] += 1
+            _ranked_chains = sorted(
+                ((v["success"], k, v) for k, v in
+                 _chains.items() if v["success"] >= 2),
+                key=lambda x: (-x[0], x[1]))
+            for _succ, _chain, _v in _ranked_chains[:2]:
+                _pid = self.save_procedure(
+                    name="chain:" + "-".join(_chain[:3]),
+                    preconditions=list(_chain[:2]),
+                    steps=[{"chain": list(_chain)}],
+                    expected_results="positive outcome marker",
+                    failure_cases=(
+                        ["negative outcome marker"]
+                        if _v["failure"] else []),
+                    validation_method=(
+                        "somatic marker outcomes in "
+                        "consolidation"),
+                    success=0, failure=0,
+                    confidence=min(0.85, 0.4 + 0.15 * _succ),
+                    provenance="consolidation",
+                    words=list(_chain))
+                # counts set from evidence, not incremented
+                # per sleep: repeated consolidation must not
+                # inflate the outcome record
+                self.db.execute(
+                    "UPDATE procedures SET success_count=?, "
+                    "failure_count=?, confidence=? WHERE id=?",
+                    (_v["success"], _v["failure"],
+                     (_v["success"] + 1.0)
+                     / (_v["success"] + _v["failure"] + 2.0),
+                     _pid))
+                self.db.commit()
+                procedures_written.append(_pid)
+        except Exception:
+            procedures_written = []
         self.set_state("sleep_consolidation",
                        {"last_ts": now,
                         "episode_watermark": max_ep_id,
@@ -2224,7 +2345,9 @@ class Store:
                 if futures else None,
                 "cue_words": sorted(cue),
                 "cued_episodes": cued_eps,
-                "competitor_episodes": competitor_eps}
+                "competitor_episodes": competitor_eps,
+                "reflections_written": reflections_written,
+                "procedures_written": procedures_written}
     @_locked
     def add_marker(self,thought,chain,need,outcome):
         self.db.execute("INSERT INTO somatic_markers(ts,thought,chain,need,outcome) VALUES(?,?,?,?,?)",
@@ -3110,6 +3233,244 @@ class Store:
                 created.append(row)
         self.db.commit()
         return created
+
+    # ---- procedural + reflection records ----
+    @staticmethod
+    def _decode_record(row, json_cols):
+        out = dict(row)
+        for c in json_cols:
+            try:
+                out[c] = json.loads(out.get(c) or "[]")
+            except Exception:
+                out[c] = []
+        return out
+
+    @_locked
+    def save_procedure(self, name, preconditions=None,
+                       steps=None, expected_results="",
+                       limitations=None, failure_cases=None,
+                       validation_method="", support_ids=None,
+                       success=0, failure=0, confidence=None,
+                       provenance="", words=None):
+        """Write/merge a procedure record. Same name+steps
+        signature merges: support ids union, success/failure
+        counts accumulate, failure cases append -- a procedure
+        is refined by outcomes, never silently replaced."""
+        name = str(name or "").strip()[:200] or "procedure"
+        steps = steps or []
+        sig = json.dumps(steps, sort_keys=True,
+                         default=str)
+        row = None
+        for r in self.db.execute(
+                "SELECT * FROM procedures WHERE name=?",
+                (name,)):
+            if json.dumps(json.loads(r["steps"] or "[]"),
+                          sort_keys=True,
+                          default=str) == sig:
+                row = r
+                break
+        now = time.time()
+        word_set = sorted({str(w).lower() for w in
+                           (words or []) if w})
+        if row is None:
+            if confidence is not None:
+                conf = max(0.0, min(1.0, float(confidence)))
+            elif int(success) + int(failure) > 0:
+                conf = ((int(success) + 1.0)
+                        / (int(success) + int(failure) + 2.0))
+            else:
+                conf = 0.5
+            cur = self.db.execute(
+                "INSERT INTO procedures(ts,updated,name,"
+                "preconditions,steps,expected_results,"
+                "limitations,failure_cases,validation_method,"
+                "support_ids,success_count,failure_count,"
+                "confidence,provenance,words) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (now, now, name,
+                 json.dumps(preconditions or []),
+                 json.dumps(steps),
+                 str(expected_results or "")[:600],
+                 json.dumps(limitations or []),
+                 json.dumps(failure_cases or []),
+                 str(validation_method or "")[:300],
+                 json.dumps(support_ids or []),
+                 int(success), int(failure), conf,
+                 str(provenance or "")[:100],
+                 json.dumps(word_set)))
+            self.db.commit()
+            return cur.lastrowid
+        support = sorted(set(json.loads(
+            row["support_ids"] or "[]")) | set(support_ids or []))
+        fails = json.loads(row["failure_cases"] or "[]")
+        for f in (failure_cases or []):
+            if f not in fails:
+                fails.append(f)
+        limits = json.loads(row["limitations"] or "[]")
+        for f in (limitations or []):
+            if f not in limits:
+                limits.append(f)
+        succ = int(row["success_count"] or 0) + int(success)
+        fail = int(row["failure_count"] or 0) + int(failure)
+        # confidence tracks the outcome record with a Laplace
+        # prior; explicit confidence only seeds a new record
+        conf = (succ + 1.0) / (succ + fail + 2.0)
+        words_merged = sorted(set(json.loads(
+            row["words"] or "[]")) | set(word_set))
+        self.db.execute(
+            "UPDATE procedures SET updated=?, support_ids=?, "
+            "failure_cases=?, limitations=?, success_count=?, "
+            "failure_count=?, confidence=?, words=?, "
+            "expected_results=CASE WHEN ?<>'' THEN ? "
+            "ELSE expected_results END WHERE id=?",
+            (now, json.dumps(support), json.dumps(fails[-20:]),
+             json.dumps(limits[-20:]), succ, fail, conf,
+             json.dumps(words_merged),
+             str(expected_results or ""),
+             str(expected_results or "")[:600], row["id"]))
+        self.db.commit()
+        return row["id"]
+
+    @_locked
+    def record_procedure_outcome(self, procedure_id, worked,
+                                 failure_case=None):
+        """Outcome report against a procedure the agent used:
+        counts and confidence move, failure case is kept."""
+        row = self.db.execute(
+            "SELECT * FROM procedures WHERE id=?",
+            (procedure_id,)).fetchone()
+        if row is None:
+            return None
+        return self.save_procedure(
+            row["name"],
+            steps=json.loads(row["steps"] or "[]"),
+            failure_cases=([failure_case] if failure_case
+                           and not worked else []),
+            success=1 if worked else 0,
+            failure=0 if worked else 1,
+            provenance=row["provenance"] or "feedback")
+
+    def procedures_for(self, words, limit=5):
+        """Procedures whose stored words overlap the cue,
+        ranked by overlap x confidence. Read by candidate
+        generation; a record nobody reads is decoration."""
+        want = {str(w).lower() for w in (words or []) if w}
+        if not want:
+            return []
+        out = []
+        for r in self.db.execute(
+                "SELECT * FROM procedures "
+                "ORDER BY updated DESC LIMIT 500"):
+            rec = self._decode_record(r, (
+                "preconditions", "steps", "limitations",
+                "failure_cases", "support_ids", "words"))
+            overlap = len(want & set(rec["words"]))
+            if overlap:
+                rec["overlap"] = overlap
+                rec["rank"] = round(
+                    overlap * float(rec["confidence"] or 0.5),
+                    4)
+                out.append(rec)
+        out.sort(key=lambda x: (-x["rank"], -x["overlap"],
+                                x["id"]))
+        return out[:limit]
+
+    @_locked
+    def save_reflection(self, claim_entities=None,
+                        claim_relations=None,
+                        evidence_ids=None, confidence=0.5,
+                        derived_from="", scope_words=None,
+                        contradicts_ids=None):
+        """Write/merge a reflection: structured claim plus the
+        memory ids that support it. Same claim signature
+        merges evidence; originals are never touched."""
+        entities = sorted({str(w).lower() for w in
+                           (claim_entities or []) if w})
+        relations = claim_relations or []
+        sig = json.dumps([entities, relations],
+                         sort_keys=True, default=str)
+        row = None
+        for r in self.db.execute(
+                "SELECT * FROM reflections "
+                "ORDER BY id DESC LIMIT 500"):
+            other = json.dumps(
+                [json.loads(r["claim_entities"] or "[]"),
+                 json.loads(r["claim_relations"] or "[]")],
+                sort_keys=True, default=str)
+            if other == sig:
+                row = r
+                break
+        now = time.time()
+        scope = sorted({str(w).lower() for w in
+                        (scope_words or entities) if w})
+        if row is None:
+            cur = self.db.execute(
+                "INSERT INTO reflections(ts,claim_entities,"
+                "claim_relations,evidence_ids,confidence,"
+                "derived_from,scope_words,contradicts_ids) "
+                "VALUES(?,?,?,?,?,?,?,?)",
+                (now, json.dumps(entities),
+                 json.dumps(relations),
+                 json.dumps(sorted(set(evidence_ids or []))),
+                 max(0.0, min(1.0, float(confidence))),
+                 str(derived_from or "")[:100],
+                 json.dumps(scope),
+                 json.dumps(sorted(set(
+                     contradicts_ids or [])))))
+            self.db.commit()
+            return cur.lastrowid
+        evidence = sorted(set(json.loads(
+            row["evidence_ids"] or "[]"))
+            | set(evidence_ids or []))
+        contra = sorted(set(json.loads(
+            row["contradicts_ids"] or "[]"))
+            | set(contradicts_ids or []))
+        conf = max(float(row["confidence"] or 0),
+                   max(0.0, min(1.0, float(confidence))))
+        if contra:
+            conf = min(conf, 0.6)
+        self.db.execute(
+            "UPDATE reflections SET evidence_ids=?, "
+            "confidence=?, contradicts_ids=? WHERE id=?",
+            (json.dumps(evidence), conf, json.dumps(contra),
+             row["id"]))
+        self.db.commit()
+        return row["id"]
+
+    def reflections_for(self, words, limit=5):
+        want = {str(w).lower() for w in (words or []) if w}
+        if not want:
+            return []
+        out = []
+        for r in self.db.execute(
+                "SELECT * FROM reflections WHERE "
+                "superseded_by IS NULL "
+                "ORDER BY ts DESC LIMIT 500"):
+            rec = self._decode_record(r, (
+                "claim_entities", "claim_relations",
+                "evidence_ids", "scope_words",
+                "contradicts_ids"))
+            overlap = len(want & set(rec["scope_words"]))
+            if overlap:
+                rec["overlap"] = overlap
+                rec["rank"] = round(
+                    overlap * float(rec["confidence"] or 0.5),
+                    4)
+                out.append(rec)
+        out.sort(key=lambda x: (-x["rank"], -x["overlap"],
+                                x["id"]))
+        return out[:limit]
+
+    def recall_records(self, query, limit=5):
+        """Typed-record recall beside episode recall:
+        procedures and reflections matching the cue words."""
+        import re as _re
+        terms = [t for t in _re.findall(
+            r"[a-z][a-z-]*", (query or "").lower())
+            if len(t) > 2][:12]
+        return {"procedures": self.procedures_for(terms, limit),
+                "reflections": self.reflections_for(terms,
+                                                    limit)}
 
     def directed_edges(self, words, limit=10):
         """Intervention arrows touching any of these words,

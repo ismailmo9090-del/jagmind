@@ -533,6 +533,7 @@ class FeedbackIn(BaseModel):
     deliberate: bool = False; action: str = _S(2000)
     outcome: str = _S(2000); prior: bool = True
     method: str = _S(200); fact_ids: list = Field(default=[], max_length=20)
+    procedure_id: int | None = None
 class TaskIn(BaseModel):
     text: str = Field(max_length=2000)
 class AgentTaskIn(BaseModel):
@@ -648,7 +649,8 @@ def feedback(body: FeedbackIn):
     r = mind.feedback(body.thought, body.worked, body.note, body.provenance_id, body.agent,
                       deliberate=body.deliberate, action=body.action,
                       outcome=body.outcome, prior=body.prior,
-                      method=body.method, fact_ids=body.fact_ids)
+                      method=body.method, fact_ids=body.fact_ids,
+                      procedure_id=body.procedure_id)
     return {"ok": True, "verdict": "strengthened" if body.worked else "weakened",
             "mood": mind.feelings.express(), **r}
 
