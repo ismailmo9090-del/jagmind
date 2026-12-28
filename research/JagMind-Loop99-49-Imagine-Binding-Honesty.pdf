@@ -1,0 +1,205 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 2956 >>
+stream
+BT /F1 9 Tf 36 756 Td 13 TL
+(# Loop99 round 49 — imagine binding honesty + novel-seed rescue \(F1\)) Tj T*
+() Tj T*
+(Date: 2026-12-28. Core generation first \(owner priority) Tj T*
+(2026-12-27 16:59 IST\): grounded mechanism, then imagination) Tj T*
+(seed fidelity. No LLM inside JagMind, no new ML component) Tj T*
+(\(owner revocation 2026-12-27 17:13 IST\), template-based) Tj T*
+(generation banned. Brief:) Tj T*
+(`q4-imagine-fragments-20261228-brief.md` slice F1, plus the) Tj T*
+(Q4a direction-aware arrow fix that rides with it.) Tj T*
+() Tj T*
+(## Defects \(reproduced read-only at da73477 by Track B\)) Tj T*
+() Tj T*
+(1. **Book material counted as bound.** Two `conceptnet`) Tj T*
+(   episodes, zero lived material: `form=bound-scene`,) Tj T*
+(   `bound_coverage 1.0`, `seed_fidelity 0.95`. `_fidelity`) Tj T*
+(   counted fragment words from any source and graph edges) Tj T*
+(   alone, although its docstring said bound means inside a) Tj T*
+(   lived fragment. A dishonest metric is a grading defect:) Tj T*
+(   every report quoting fidelity quoted a number book) Tj T*
+(   scaffold could max out.) Tj T*
+(2. **Novel-seed lived fragments structurally discarded.**) Tj T*
+(   Seed words present in two lived episodes but absent as) Tj T*
+(   graph nodes returned schematic, bound 0, fragments [],) Tj T*
+(   claiming no lived fragment binds. The early return never) Tj T*
+(   consulted the cue-retrieved episodes, and fragment-word) Tj T*
+(   selection dropped episode words with no graph node.) Tj T*
+(   Novel seeds are the most human imagining case; bound 0) Tj T*
+(   there was partly manufactured by construction.) Tj T*
+(3. **Fragments claimed roles they did not supply.** A place) Tj T*
+(   word absent from both episodes, with a graph neighbour) Tj T*
+(   present, was labelled `roles_bound: [place]` and) Tj T*
+(   verbalised as "supplies place", while fidelity's) Tj T*
+(   roles_bound disagreed inside the same payload;) Tj T*
+(   `simulation_present` could be true with the stated place) Tj T*
+(   unbound.) Tj T*
+(4. **Direction-blind property arrows \(silent-wrong\).**) Tj T*
+(   `bind_properties` read both ends of every typed arrow,) Tj T*
+(   so `absorbent -has-part-> fringe` bound absorbent onto) Tj T*
+(   the fringe and headlined done — a whole's property) Tj T*
+(   attributed to its part.) Tj T*
+() Tj T*
+(## Research \(verified on the web this round\)) Tj T*
+() Tj T*
+(- **Constructive episodic simulation** \(Schacter & Addis) Tj T*
+(  2007, Phil Trans R Soc B 362:773-786\): imagining flexibly) Tj T*
+(  extracts and recombines elements of past experiences;) Tj T*
+(  the same flexibility causes miscombination and source) Tj T*
+(  confusion. Translation: `simulation_present` claims) Tj T*
+(  lived elements recombined across distinct episodes under) Tj T*
+(  seed constraints; neighbour-of-seed material is) Tj T*
+(  miscombination risk to label, book material is scaffold,) Tj T*
+(  neither is binding.) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 3139 >>
+stream
+BT /F1 9 Tf 36 756 Td 13 TL
+(  https://pmc.ncbi.nlm.nih.gov/articles/PMC2429996/) Tj T*
+(  https://pmc.ncbi.nlm.nih.gov/articles/PMC5289412/) Tj T*
+(- **Scene construction** \(Hassabis, Kumaran & Maguire 2007,) Tj T*
+(  PNAS 104:1726-1731; J Neurosci 27:14365-14374\):) Tj T*
+(  hippocampal amnesic patients imagining new experiences) Tj T*
+(  produced fragmented images lacking spatial coherence;) Tj T*
+(  scene construction is the generation/maintenance of a) Tj T*
+(  complex spatial context into which disparate elements) Tj T*
+(  are bound, dissociable from source attribution.) Tj T*
+(  Translation: a scene whose stated place is unbound while) Tj T*
+(  objects bind is the deficit signature, not a simulation;) Tj T*
+(  construction and source attribution are separate) Tj T*
+(  mechanisms, so fidelity splits bound-by-lived /) Tj T*
+(  scaffolded-by-book / staged-from-seed.) Tj T*
+(  https://pmc.ncbi.nlm.nih.gov/articles/PMC1773058/) Tj T*
+(  https://pmc.ncbi.nlm.nih.gov/articles/PMC2571957/) Tj T*
+(- **Semantic scaffolding** \(Irish, Addis, Hodges & Piguet) Tj T*
+(  2012, Brain 135:2178-2191; Irish & Piguet 2013, Front) Tj T*
+(  Behav Neurosci 7:27\): semantic knowledge provides the) Tj T*
+(  scaffolding into which episodic details are integrated;) Tj T*
+(  novel events lean more on semantic memory, familiar) Tj T*
+(  events more on episodic. Translation: book scaffold) Tj T*
+(  legitimately supports a novel scene and is reported as) Tj T*
+(  scaffold coverage — the defect was counting it as lived) Tj T*
+(  binding, not using it.) Tj T*
+(  https://pmc.ncbi.nlm.nih.gov/articles/PMC3615221/) Tj T*
+(  https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2016.01746/full) Tj T*
+() Tj T*
+(## Mechanism landed) Tj T*
+() Tj T*
+(- **Provenance-split accounting** \(`mind.py` `_fidelity`\):) Tj T*
+(  additive `bound_lived`, `scaffold_book`, `staged_seed`,) Tj T*
+(  `edge_only`/`held_beside`, `scaffold_coverage`,) Tj T*
+(  `lived_coverage`. `bound_coverage` is redefined as) Tj T*
+(  lived-bound only \(field name kept; redefinition recorded) Tj T*
+(  here so round reports do not read the honest fidelity) Tj T*
+(  drop on scaffold shapes as regression\). Internal detail) Tj T*
+(  and the no-lived ceiling \(0.45\) now key on lived) Tj T*
+(  fragments only. `form=bound-scene` requires lived bound) Tj T*
+(  coverage; book-only scenes are schematic.) Tj T*
+(- **Two-tier roles** \(`generation.py`\): `roles_supplied`) Tj T*
+(  \(role word in the episode\) is the only tier that binds,) Tj T*
+(  verbalises as "supplies", or passes the gate;) Tj T*
+(  `roles_touched` \(neighbour contact\) stays retrieval) Tj T*
+(  evidence and a small selection bonus. Fragment payloads) Tj T*
+(  carry both tiers plus `episode_seed_words`.) Tj T*
+(- **Frame gate** \(`_sim_gate`\): a stated place must be) Tj T*
+(  lived-bound, else a stated entity; the missing frame is) Tj T*
+(  named in `simulation_missing`. Near-duplicate) Tj T*
+(  gist/word-set fragments no longer count as distinct) Tj T*
+(  episodes, in selection or in the gate.) Tj T*
+(- **Novel-seed rescue**: the early schematic return fires) Tj T*
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 2403 >>
+stream
+BT /F1 9 Tf 36 756 Td 13 TL
+(  only when no wall-filtered statement episode touches any) Tj T*
+(  seed word; stated seed words inside an episode are kept) Tj T*
+(  as fragment material without a graph node, and the) Tj T*
+(  construction pre-pass counts fragment seed coverage, not) Tj T*
+(  only chain membership. Schematic only when truly no) Tj T*
+(  lived contact.) Tj T*
+(- **Retrieval**: per-role cues whenever a ledger role is) Tj T*
+(  uncovered by the current pool \(caps unchanged: at most) Tj T*
+(  three extra recalls, limit 4\); top-12 truncation is) Tj T*
+(  coverage-aware and protects the sole supplier of a role.) Tj T*
+(- **Direction-aware arrows** \(`deep_mind.py`) Tj T*
+(  `bind_properties`\): `part`/`part-of` read part->whole) Tj T*
+(  \(the whole receives the part\); every other rel binds) Tj T*
+(  a->b only, matching `store._feature_rows`. A whole's) Tj T*
+(  property never binds its part.) Tj T*
+() Tj T*
+(## Paired controls) Tj T*
+() Tj T*
+(`tests/test_imagine_bound_coverage.py` \(new\): book-vs-lived) Tj T*
+(same material; edge-only held beside; novel seed bound vs) Tj T*
+(episodes removed; neighbour-touched place vs supplied) Tj T*
+(place \(gate names the frame, then passes\); sole place) Tj T*
+(episode among fifteen object episodes retrieved; near-) Tj T*
+(duplicate fragments fail the distinct gate while a distinct) Tj T*
+(second fragment passes; wall-violating fragment excluded) Tj T*
+(on novel and familiar paths.) Tj T*
+(`tests/test_means_ends_search.py` test 11: whole->part) Tj T*
+(property leak and reversed `has` partial naming moisture,) Tj T*
+(forward arrow composes.) Tj T*
+() Tj T*
+(## What this does not claim) Tj T*
+() Tj T*
+(No fragment integration/elaboration yet \(F2\): a bound scene) Tj T*
+(is still a labelled parts list with fragment atoms, not a) Tj T*
+(relationally integrated simulation. No generic-parts pass 2) Tj T*
+(yet \(Q4a beyond the direction fix\): a discharging property) Tj T*
+(one part/material hop away still abstains honestly. No) Tj T*
+(encoding of simulations into lived memory. Fidelity numbers) Tj T*
+(drop honestly on book/neighbour/edge shapes and rise on) Tj T*
+(novel seeds with lived material; neither move is regression) Tj T*
+(or progress by itself. Strict grade stays ~60-63/100 until) Tj T*
+(live evidence \(fresh core probes, blind eval vs no-mind\)) Tj T*
+(moves it. Not 99; loop continues.) Tj T*
+() Tj T*
+ET
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000195 00000 n 
+0000000321 00000 n 
+0000003329 00000 n 
+0000003455 00000 n 
+0000006646 00000 n 
+0000006772 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+9227
+%%EOF

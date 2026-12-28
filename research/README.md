@@ -429,3 +429,13 @@ folder with a PDF does not count as done.
   state/channel/outcome/missing additive payload.
   Wimmer & Perner; Birch & Bloom; Hogrefe et al.; DEL.
   PDF: `JagMind-Loop99-48-Epistemic-Ledger.pdf`.
+- Loop99 round 49 (`loop99-49-imagine-binding-honesty.md`):
+  imagine binding honesty F1 — provenance-split fidelity
+  (bound_lived / scaffold_book / staged_seed / edge_only,
+  bound_coverage lived-only), supplied-vs-touched roles,
+  stated-frame simulation gate, gist dedup, novel-seed
+  lived fragment rescue, per-role retrieval + sole-supplier
+  truncation protection; direction-aware property arrows
+  in bind_properties. Schacter & Addis; Hassabis et al.;
+  Irish & Piguet semantic scaffolding.
+  PDF: `JagMind-Loop99-49-Imagine-Binding-Honesty.pdf`.
