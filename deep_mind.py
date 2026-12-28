@@ -8719,7 +8719,8 @@ def operator_candidates(task, root, words, associations,
                for c in cands):
         for _pm in re.finditer(
                 r"\b(packs?|strips?|boxes|cartons?|crates?|"
-                r"sacks?|bags?|bottles?|tins?|jars?)\s+of\s+"
+                r"sacks?|bags?|bottles?|tins?|jars?|trays?|"
+                r"baskets?|bundles?|cases?)\s+of\s+"
                 r"(\d+(?:\.\d+)?)\b",low):
             _cont_n=_sing(_pm.group(1))
             _capv=float(_pm.group(2))
