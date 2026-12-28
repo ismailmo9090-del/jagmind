@@ -7557,24 +7557,130 @@ _PERSON_ROLES = {"helper","shopkeeper","owner","keeper","clerk",
     "watchman","coach","nurse","doctor","sarpanch","elder",
     "warden","head"}
 
+def _access_segments(low):
+    """Sentence segments with spans (loop99-48, epistemic E1).
+
+    Access evidence binds syntactically, never by character
+    distance: evidence in an independent earlier sentence
+    cannot bind to a later event at any distance, and
+    evidence separated from an event by another ledger
+    event in the same sentence binds to that nearer event.
+    The old 90/220-char window made the same stated facts
+    answer differently with longer clauses -- proof the
+    access element was not evidence-bound (Wimmer & Perner
+    1983 control logic; Birch & Bloom 2007 quarantine)."""
+    import re as _re
+    segs = []
+    start = 0
+    for m in _re.finditer(r"[.;?]", low):
+        segs.append((start, m.end()))
+        start = m.end()
+    if start < len(low):
+        segs.append((start, len(low)))
+    return [(s, e) for s, e in segs if low[s:e].strip()]
+
+
+def _presence_intervals(low, agents):
+    """Stated absence intervals per agent (Allen containment
+    only): an opener (left/was out/away...) with no closer
+    (returned/came back) runs to end of text. No opener
+    means presence unknown, never assumed present; a return
+    after an event never rewrites that event's access."""
+    import re as _re
+    out = {}
+    for agent in agents:
+        a = _re.escape(agent.lower())
+        opens = [m.start() for m in _re.finditer(
+            r"\b(?:the\s+)?" + a + r"\b[^.;?]{0,24}?\b(?:left|"
+            r"went out|was out|was away|was absent|had left|"
+            r"stepped out|is gone|went away)\b", low)]
+        opens += [m.start() for m in _re.finditer(
+            r"\bwhile\s+(?:the\s+)?" + a +
+            r"\b[^.;?]{0,24}?\b(?:out|away|absent|gone)\b", low)]
+        closes = [m.start() for m in _re.finditer(
+            r"\b(?:the\s+)?" + a + r"\b[^.;?]{0,24}?\b(?:came "
+            r"back|returned|is back|arrived back|came in)\b", low)]
+        ivs = []
+        for o in sorted(set(opens)):
+            end = next((c for c in sorted(closes) if c > o),
+                       len(low))
+            ivs.append((o, end))
+        if ivs:
+            out[agent.lower()] = ivs
+    return out
+
+
+def _belief_headline(f):
+    """Clause selection by (state, channel, access): acted,
+    saw, absent, present-not-perceiving and told histories
+    read structurally differently; every noun/place is a
+    task span (source monitoring, Johnson et al. 1993)."""
+    who = ("the " + f["agent"] if f["agent"].islower()
+           else f["agent"])
+    obj = f["object"] or "it"
+    bel, world = f["believed_location"], f["world_location"]
+    acc, chan = f["access"], f["channel"]
+    if f["false_belief"]:
+        if acc == "present-not-perceiving":
+            return (f"{who} will look in the {bel} first: "
+                    f"{who} was there but not looking when "
+                    f"the {obj} left for the {world}, so "
+                    f"nothing updated the earlier "
+                    f"registration -- tell {who} the {obj} "
+                    f"is in the {world} now.")
+        if chan == "told":
+            return (f"The last word {who} got put the {obj} "
+                    f"in the {bel}; the later move to the "
+                    f"{world} happened without {who}, so "
+                    f"{who} will search the {bel} first "
+                    f"unless told otherwise.")
+        if chan == "acted":
+            return (f"{who} will look in the {bel} first: "
+                    f"{who} put the {obj} there, and the "
+                    f"later move to the {world} was not "
+                    f"{who}'s to witness.")
+        return (f"{who} will look in the {bel} first: "
+                f"{who} was absent when the {obj} moved to "
+                f"the {world}, so the registration from "
+                f"before still stands -- tell {who} where "
+                f"it is before the search starts.")
+    if acc == "acted":
+        return (f"{who} will go straight to the {bel}: "
+                f"{who} moved the {obj} there personally, "
+                f"so belief and world state agree.")
+    if acc == "told" or chan == "told":
+        return (f"{who} will look in the {bel} first: "
+                f"{who} was told the {obj} is there after "
+                f"the move, and that testimony matches "
+                f"where it actually is.")
+    return (f"{who} will look in the {bel} first: {who} "
+            f"watched the {obj} arrive there, so the "
+            f"registration tracks the world state.")
+
+
 def _belief_files(task):
     """Per-agent belief files from task-stated events (ToM).
 
-    Apperly & Butterfill registrations: an agent-object-location
-    link persists until that agent encounters/told of a change.
-    Privileged world facts are quarantined (curse of knowledge:
-    Birch & Bloom 2007; Ryskin & Brown-Schmidt 2014) -- a fact
-    the agent never accessed cannot enter their file, even as a
-    prior. Belief+desire jointly predict first action (Baker,
-    Saxe & Tenenbaum 2009 inverse planning): search where the
-    believed state says the wanted object is, never where the
-    world state says. Content comes only from task clauses;
-    unstated access yields an incomplete file, not a guess.
-    """
+    Event-sourced fold (loop99-48, epistemic E1): ordered
+    events each carry actor/audience/content; agent files
+    are projections of that one log. An agent's believed
+    content is written ONLY by an event whose decided
+    audience includes that agent (acted/perceived) or by
+    testimony naming them -- privileged world facts are
+    quarantined structurally, not by intention (Birch &
+    Bloom 2007 curse of knowledge). Ignorance is not false
+    belief (Hogrefe, Wimmer & Perner 1986): an agent who
+    never accessed the initial state has no predicted
+    search location. Presence is not seeing (perceptual
+    access reasoning): present-not-perceiving is its own
+    decided non-access. Unstated access stays unstated and
+    the file abstains naming the exact missing fact;
+    conflicting stated access is inconsistent, never
+    resolved by picking a side. Content comes only from
+    task clauses; owner's examples are never seeded."""
     import re as _re
     text = " " + (task or "").strip() + " "
     low = text.lower()
-    # agents: capitalised names + person-role phrases
     names = []
     for m in _re.finditer(r"\b([A-Z][a-z]{2,})\b", text):
         w = m.group(1)
@@ -7594,110 +7700,263 @@ def _belief_files(task):
                         raw.strip(" .,;?"))[0].strip(" .,;?")
         raw = _re.sub(r"^(?:the|a|an)\s+", "", raw)
         return raw[:48] if 1 < len(raw) <= 48 else ""
-    # ordered location events: (pos, object, from_loc, to_loc, kind, actor, told_agent)
+    # ordered events as dicts: actor filled by segment syntax
     events = []
     for m in _re.finditer(
-            r"\b(?:moved|moves|shifted|shifts|transferred|took|takes|carried|carries|put|puts|"
+            r"\b(?:moved|moves|move|shifted|shifts|shift|transferred|transfers|transfer|took|takes|take|carried|carries|carry|put|puts|"
             r"placed|hid|stored|kept)\s+(?:the\s+|a\s+|an\s+)?"
             r"([a-z][a-z ]{1,30}?)\s+from\s+(?:the\s+)?"
             r"([a-z][a-z ]{1,30}?)\s+to\s+(?:the\s+)?"
             r"([a-z][a-z ]{1,40}?)(?=[.,;?]|\s+(?:while|when|"
             r"before|after|unseen)\b|$)", low):
-        events.append((m.start(), m.group(1).strip(),
-                       _loc(m.group(2)), _loc(m.group(3)),
-                       "move", None, None))
+        events.append({"pos": m.start(), "object": m.group(1).strip(),
+                       "from": _loc(m.group(2)), "to": _loc(m.group(3)),
+                       "kind": "move", "actor": None, "told": None})
     for m in _re.finditer(
             r"\b(?:put|puts|placed|places|hid|hides|stored|stores|kept|keeps|left|leaves)\s+"
             r"(?:the\s+|a\s+|an\s+)?([a-z][a-z ]{1,30}?)\s+"
             r"(?:in|on|inside|under|behind)\s+(?:the\s+)?"
             r"([a-z][a-z ]{1,40}?)(?=[.,;?]|\s+(?:while|when|"
             r"before|after|unseen)\b|$)", low):
-        if not any(abs(m.start()-e[0]) < 3 for e in events):
-            events.append((m.start(), m.group(1).strip(), "",
-                           _loc(m.group(2)), "place", None, None))
+        if not any(abs(m.start()-e["pos"]) < 3 for e in events):
+            events.append({"pos": m.start(),
+                           "object": m.group(1).strip(), "from": "",
+                           "to": _loc(m.group(2)), "kind": "place",
+                           "actor": None, "told": None})
     for m in _re.finditer(
             r"\btold\s+([A-Za-z]+|the\s+[a-z]+)\b[^.;?]*?"
             r"\b(?:in|on|inside)\s+(?:the\s+)?"
             r"([a-z][a-z ]{1,40}?)(?=[.,;?]|\s+(?:while|when|"
             r"before|after|then)\b|$)", text):
         who = m.group(1).lower().replace("the ", "").strip()
-        events.append((m.start(), "", "", _loc(m.group(2)),
-                       "told", None, who))
+        events.append({"pos": m.start(), "object": "", "from": "",
+                       "to": _loc(m.group(2)), "kind": "told",
+                       "actor": None, "told": who})
     for m in _re.finditer(
             r"\b(?:is|are|was|were)\s+(?:in|on|inside)\s+"
             r"(?:the\s+)?([a-z][a-z ]{1,40}?)"
             r"(?=[.,;?]|\s+(?:while|when|before|after)\b|$)",
             low):
-        if not any(abs(m.start()-e[0]) < 25 for e in events):
-            events.append((m.start(), "", "", _loc(m.group(1)),
-                           "state", None, None))
-    events = [e for e in sorted(events) if e[3]]
+        if not any(abs(m.start()-e["pos"]) < 25 for e in events):
+            events.append({"pos": m.start(), "object": "",
+                           "from": "", "to": _loc(m.group(1)),
+                           "kind": "state", "actor": None,
+                           "told": None})
+    events = [e for e in sorted(events, key=lambda e: e["pos"])
+              if e["to"]]
     if not events:
         return None
-    obj = next((e[1] for e in events if e[1]), "")
-    world = events[-1][3]
-    # access evidence per agent, relative to the last move/place
-    last_change = max((e[0] for e in events
-                       if e[4] in ("move", "place")), default=-1)
+    obj = next((e["object"] for e in events if e["object"]), "")
+    changes = [e for e in events if e["kind"] in ("move", "place")]
+    world = (changes[-1]["to"] if changes else events[-1]["to"])
+    segs = _access_segments(low)
+    intervals = _presence_intervals(low, agents)
+    ledger_pos = [e["pos"] for e in events
+                  if e["kind"] in ("move", "place", "told")]
+
+    def _seg_of(pos):
+        for s, e in segs:
+            if s <= pos < e:
+                return (s, e)
+        return (0, len(low))
+
+    def _binds(ev_pos, event_pos):
+        """Evidence binds iff same sentence and no other
+        ledger event stands between evidence and event."""
+        s, e = _seg_of(event_pos)
+        if not (s <= ev_pos < e):
+            return False
+        lo, hi = min(ev_pos, event_pos), max(ev_pos, event_pos)
+        return not any(lo < p < hi for p in ledger_pos
+                       if p != event_pos)
+
+    def _actor_of(ev):
+        s, _e = _seg_of(ev["pos"])
+        before = low[s:ev["pos"]]
+        # pronoun subject: refuse to guess the actor
+        if _re.search(r"\b(?:he|she|they)\s*$", before.strip()
+                      + " " if before.strip() else ""):
+            return None
+        best, best_pos = None, -1
+        for agent in agents:
+            for m in _re.finditer(r"\b(?:the\s+)?"
+                                  + _re.escape(agent.lower())
+                                  + r"\b", before):
+                p = s + m.start()
+                # an earlier ledger verb closes its clause
+                if any(p < lp < ev["pos"] for lp in ledger_pos
+                       if lp != ev["pos"]):
+                    continue
+                if p > best_pos:
+                    best, best_pos = agent, p
+        return best
+
+    for ev in events:
+        if ev["kind"] in ("move", "place", "told"):
+            ev["actor"] = _actor_of(ev)
+
+    def _access_of(ev, agent):
+        """Decided access, strict order; returns
+        (access, conflict). Explicit saw + explicit
+        non-access on one event is a conflict, not a vote."""
+        a = _re.escape(agent.lower())
+        if ev["actor"] and ev["actor"].lower() == agent.lower():
+            return "acted", False
+        saw = absent = not_perceiving = False
+        for m in _re.finditer(
+                r"\b(?:the\s+)?" + a + r"\b(?:,|\s+(?:was|"
+                r"were|is|stood|sat|just|quietly|closely|"
+                r"carefully|still))*\s+"
+                r"(?:watched|watches|watching|saw|sees|noticed|"
+                r"stood by|looked on|nods|nodded)\b", low):
+            if _binds(m.start(), ev["pos"]):
+                saw = True
+        for m in _re.finditer(
+                r"\b(?:watched|saw)\b[^.;?]{0,30}?\b(?:the\s+)?"
+                + a + r"\b", low):
+            if _binds(m.start(), ev["pos"]):
+                saw = True
+        for m in _re.finditer(
+                r"\b(?:unseen by|without)\s+(?:the\s+)?" + a
+                + r"\b|\b(?:the\s+)?" + a + r"\b\s+"
+                r"(?:was out|was away|was absent|had left|"
+                r"did not see|didn't see|never saw|was not "
+                r"there|wasn't there)\b|\bwhile\s+(?:the\s+)?"
+                + a + r"\b[^.;?]{0,30}?\b(?:out|away|absent|"
+                r"gone)\b", low):
+            if _binds(m.start(), ev["pos"]):
+                absent = True
+        for m in _re.finditer(
+                r"\b(?:the\s+)?" + a + r"(?:'s)?\b(?:\s+"
+                r"(?:was|were|sat|stood|with))?\s+"
+                r"(?:back turned|reading|not looking|looking "
+                r"away|eyes closed|asleep)\b", low):
+            if _binds(m.start(), ev["pos"]):
+                not_perceiving = True
+        if saw and (absent or not_perceiving):
+            return "unstated", True
+        if absent:
+            return "absent", False
+        if not_perceiving:
+            return "present-not-perceiving", False
+        if saw:
+            return "saw", False
+        for s, e in intervals.get(agent.lower(), []):
+            if s < ev["pos"] < e:
+                return "absent", False
+        return "unstated", False
+
     files = []
     for agent in agents[:4]:
         a = agent.lower()
-        believed, access, source = "", "unstated", ""
-        for pos, o, frm, to, kind, _actor, told in events:
-            if kind == "told" and told == a:
-                believed, access, source = to, "told", "testimony"
-            elif kind in ("move", "place"):
-                if frm and not believed:
-                    believed, source = frm, "prior-registration"
-                # witnessed? access words naming this agent near/after
-                window = low[max(0, pos-90):pos+220]
-                if _re.search(r"\b" + a + r"\b[^.;?]{0,40}\b"
-                              r"(?:watched|watching|saw|sees|present|"
-                              r"stood|nods|nodded|looked on)\b",
-                              window) or _re.search(
-                        r"\b(?:watched|saw)\b[^.;?]{0,30}\b" + a
-                        + r"\b", window):
-                    believed, access, source = to, "saw", "witnessed"
-                elif _re.search(r"\b(?:unseen by|without)\s+"
-                                r"(?:the\s+)?" + a + r"\b", window) \
-                        or _re.search(
-                        r"\b" + a + r"\b[^.;?]{0,40}\b"
-                        r"(?:was out|was away|was absent|had left|"
-                        r"did not see|didn't see|never saw|"
-                        r"was not there|wasn't there)\b", window) \
-                        or _re.search(
-                        r"\bwhile\s+(?:the\s+)?" + a +
-                        r"\b[^.;?]{0,30}\b(?:out|away|absent|gone)\b",
-                        window):
-                    access = "absent"
-                    if frm:
-                        believed, source = frm, "prior-registration"
-            elif kind == "state" and not believed:
-                believed, source = to, "stated"
-        # told after the change updates even an absent agent
-        for pos, o, frm, to, kind, _actor, told in events:
-            if kind == "told" and told == a and pos > last_change:
-                believed, access, source = to, "told", "testimony"
-        if not believed and access == "saw":
-            believed = world
-        privileged = world if (believed and believed != world) else ""
+        believed, channel, source = "", "", ""
+        history, decided, conflicts = [], {}, []
+        last_write_pos, last_change_pos = -1, -1
+        for ev in events:
+            if ev["kind"] in ("move", "place"):
+                last_change_pos = ev["pos"]
+                acc, conflict = _access_of(ev, agent)
+                decided[ev["pos"]] = acc
+                if conflict:
+                    conflicts.append(ev)
+                elif acc in ("acted", "saw"):
+                    believed = ev["to"]
+                    channel = ("acted" if acc == "acted"
+                               else "perceived")
+                    source = ("own-action" if acc == "acted"
+                              else "witnessed")
+                    history.append((ev["pos"], believed, channel))
+                    last_write_pos = ev["pos"]
+                # absent / not-perceiving / unstated write
+                # nothing: from-location and narrator state
+                # never enter an agent file (quarantine).
+            elif ev["kind"] == "told" and ev["told"] == a:
+                believed, channel, source = (ev["to"], "told",
+                                             "testimony")
+                history.append((ev["pos"], believed, channel))
+                last_write_pos = ev["pos"]
+            # state events write world only, never a file
+        # only undecided/conflicting events after the last
+        # accessed write can change the file; earlier ones
+        # are superseded by that write (fold semantics)
+        unstated_evs = [ev for ev in changes
+                        if decided.get(ev["pos"]) == "unstated"
+                        and ev not in conflicts
+                        and ev["pos"] > last_write_pos]
+        conflicts = [ev for ev in conflicts
+                      if ev["pos"] > last_write_pos]
+        if changes and last_write_pos > last_change_pos \
+                and channel == "told":
+            access = "told"
+        elif changes:
+            access = decided.get(changes[-1]["pos"], "unstated")
+        elif channel == "told":
+            access = "told"
+        else:
+            access = "unstated"
+        complete = bool(believed and world and not conflicts
+                        and not unstated_evs)
+        missing, alternatives = "", []
+        if conflicts:
+            ev = conflicts[0]
+            outcome = "inconsistent"
+            missing = (f"the task states both that {agent} "
+                       f"watched and that {agent} was absent "
+                       f"for the move of the {obj or 'object'} "
+                       f"to the {ev['to']}")
+            alternatives = [believed, ev["to"]]
+        elif unstated_evs:
+            ev = unstated_evs[-1]
+            outcome = "underdetermined"
+            missing = (f"whether {agent} saw the "
+                       f"{obj or 'object'} move to the "
+                       f"{ev['to']}, was absent for it, or "
+                       f"was told where it went")
+            alternatives = [believed, ev["to"]]
+        elif not believed:
+            outcome = "underdetermined"
+            missing = (f"whether {agent} ever accessed "
+                       f"where the {obj or 'object'} was "
+                       f"before it reached the {world} -- "
+                       f"no stated seeing, telling or own "
+                       f"action gives {agent} a registration")
+            alternatives = ["", world]
+        else:
+            outcome = "determined"
+        determined = outcome == "determined"
+        false_belief = bool(determined and believed
+                            and believed != world)
+        if not determined:
+            state = ("ignorant" if not believed
+                     and not unstated_evs and not conflicts
+                     else "unstated_access")
+        elif false_belief:
+            state = "false_belief"
+        else:
+            state = "knows"
+        privileged = world if false_belief else ""
         files.append({
             "agent": agent, "object": obj,
             "believed_location": believed,
             "world_location": world, "access": access,
             "belief_source": source,
-            "false_belief": bool(privileged),
+            "false_belief": false_belief,
             "privileged_fact": (f"{obj or 'it'} is in {world}"
                                 if privileged else ""),
-            "predicted_first_search": believed,
-            "complete": bool(believed and world
-                             and access != "unstated"),
+            "predicted_first_search": (believed if state in
+                                       ("knows", "false_belief")
+                                       else ""),
+            "complete": complete,
+            "state": state, "channel": channel,
+            "outcome": outcome, "missing": missing,
+            "alternatives": alternatives,
+            "history": [{"content": c, "channel": ch}
+                        for _p, c, ch in history],
         })
     question = bool(_re.search(
         r"\b(?:where|what)\b[^?]{0,80}\b(?:look|search|find|"
         r"tell|believe|believes|think|thinks|know|knows)\b|"
         r"\bwhat (?:should|do|does)\b[^?]{0,60}\btell\b", low))
-    # focal agent: named in the question clause, else first
     focal = files[0]
     qpos = low.rfind("?")
     qclause = low[max(0, qpos-160):qpos+1] if qpos >= 0 else ""
@@ -7715,6 +7974,7 @@ def _belief_files(task):
     return {"files": files, "focal": focal,
             "mental_state_question": question,
             "object": obj, "world_location": world}
+
 
 def _rehearsal_register(task):
     """Verbatim rehearsal register (language / inner speech).
@@ -9455,25 +9715,13 @@ def think_task_fast(mind, agent, task, gateway=None):
             "false_belief":_f0["false_belief"],
             "search_first":_f0["predicted_first_search"],
             "tell_them":_f0["privileged_fact"],
-            "complete":_f0["complete"]}}
+            "complete":_f0["complete"],
+            "state":_f0["state"],"channel":_f0["channel"],
+            "outcome":_f0["outcome"],
+            **({"missing":_f0["missing"]}
+               if _f0["missing"] else {})}}
         if _f0["complete"]:
-            _who0=("the "+_f0["agent"]
-                   if _f0["agent"].islower() else _f0["agent"])
-            _obj0=_f0["object"] or "it"
-            if _f0["false_belief"]:
-                _idea0=(f"{_who0} will look in the "
-                    f"{_f0['believed_location']} first: "
-                    f"{_f0['access']} access left that "
-                    f"registration standing, while the {_obj0} "
-                    f"is actually in the {_f0['world_location']}"
-                    f" -- tell {_who0} that before the search "
-                    "starts.")
-            else:
-                _idea0=(f"{_who0} will look in the "
-                    f"{_f0['believed_location']} first: "
-                    f"{_f0['access']} access updated the "
-                    f"registration to where the {_obj0} "
-                    "actually is.")
+            _idea0=_belief_headline(_f0)
             _dl.incumbent_at_s=_dl.elapsed()
             return _tier0_text_result(
                 mind, agent, task, words, _idea0, 0.74,
@@ -9482,14 +9730,13 @@ def think_task_fast(mind, agent, task, gateway=None):
         return _tier0_text_result(
             mind, agent, task, words, "", 0.35, "belief-file",
             _dl, gateway=gateway, status="low_confidence",
-            reason=(f"access for {_f0['agent']} is unstated; "
-                    "separating belief from world state needs "
-                    "that access fact"),
-            curiosity=(f"Did {_f0['agent']} see the "
+            reason=(_f0["missing"] or
+                    f"access for {_f0['agent']} is unstated"),
+            curiosity=(f"What settles it: {_f0['missing']}?"
+                if _f0["missing"] else
+                f"Did {_f0['agent']} see the "
                 f"{_f0['object'] or 'object'} move, or was "
-                f"{_f0['agent']} told where it went? Without "
-                "that access fact I cannot separate what "
-                f"{_f0['agent']} believes from where it is."),
+                f"{_f0['agent']} told where it went?"),
             extra=_extra0)
     # Tier 0 world elimination (loop99-37): a stated
     # seeing/hearing + announcement/denial structure is
@@ -12735,23 +12982,7 @@ def think_task_fast(mind, agent, task, gateway=None):
     if _tom and _tom["mental_state_question"]:
         _f=_tom["focal"]
         if _f["complete"]:
-            _who=("the "+_f["agent"] if _f["agent"].islower()
-                  else _f["agent"])
-            _obj=_f["object"] or "it"
-            if _f["false_belief"]:
-                _idea=(f"{_who} will look in the "
-                       f"{_f['believed_location']} first: "
-                       f"{_f['access']} access left that "
-                       f"registration standing, while the "
-                       f"{_obj} is actually in the "
-                       f"{_f['world_location']} -- tell "
-                       f"{_who} that before the search starts.")
-            else:
-                _idea=(f"{_who} will look in the "
-                       f"{_f['believed_location']} first: "
-                       f"{_f['access']} access updated the "
-                       f"registration to where the {_obj} "
-                       f"actually is.")
+            _idea=_belief_headline(_f)
             status="done"; low_reason=None
             _new_idea=_idea; candidates=[_idea]
             candidate_ranking=[{"kind":"belief-file",
@@ -12768,11 +12999,11 @@ def think_task_fast(mind, agent, task, gateway=None):
             curiosity_question=""
         elif status!="done":
             curiosity_question=(
+                f"What settles it: {_f['missing']}?"
+                if _f["missing"] else
                 f"Did {_f['agent']} see the "
                 f"{_f['object'] or 'object'} move, or was "
-                f"{_f['agent']} told where it went? Without "
-                "that access fact I cannot separate what "
-                f"{_f['agent']} believes from where it is.")
+                f"{_f['agent']} told where it went?")
     # Inner speech: verbatim rehearsal register. An intact
     # register answers with the exact item and the chunk
     # refresh that held it; a decayed/suppressed register
@@ -12950,7 +13181,12 @@ def think_task_fast(mind, agent, task, gateway=None):
              "search_first":
                  _tom["focal"]["predicted_first_search"],
              "tell_them":_tom["focal"]["privileged_fact"],
-             "complete":_tom["focal"]["complete"]}}
+             "complete":_tom["focal"]["complete"],
+             "state":_tom["focal"]["state"],
+             "channel":_tom["focal"]["channel"],
+             "outcome":_tom["focal"]["outcome"],
+             **({"missing":_tom["focal"]["missing"]}
+                if _tom["focal"]["missing"] else {})}}
            if _tom else {}),
         # compact rehearsal reading; the exact item/chunks
         # are published only when the register is intact --

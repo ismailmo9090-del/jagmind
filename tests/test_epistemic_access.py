@@ -66,9 +66,11 @@ assert dt < 2.0, dt
 print("OK unstated access abstains at Tier-0")
 
 # belief-file question answered at Tier-0, not full pipeline
-r, dt = run("A keeper moved the ledger from the front desk "
-            "to the locked cabinet while the assistant was "
-            "out. Where will the assistant look first?")
+r, dt = run("The keeper put the ledger on the front desk "
+            "while the assistant watched. Then the keeper "
+            "moved the ledger from the front desk to the "
+            "locked cabinet while the assistant was out. "
+            "Where will the assistant look first?")
 assert r["status"] == "done" and "front desk" in r["new_idea"], r
 assert r["latency"]["tier"] == "tier0-epistemic", r["latency"]
 assert r["theory_of_mind"]["false_belief"], r

@@ -421,3 +421,11 @@ folder with a PDF does not count as done.
   with checkable intermediate, exact partial abstention.
   GPS/STRIPS/Mackworth/McCaffrey/Gibson/Forbus.
   PDF: `JagMind-Loop99-47-Means-Ends-Composition.pdf`.
+- Loop99 round 48 (`loop99-48-epistemic-ledger.md`):
+  epistemic ledger E1 — event-sourced belief fold,
+  access bound by sentence/event locality (character
+  window deleted), presence intervals, actor binding,
+  fold quarantine (ignorance != false belief),
+  state/channel/outcome/missing additive payload.
+  Wimmer & Perner; Birch & Bloom; Hogrefe et al.; DEL.
+  PDF: `JagMind-Loop99-48-Epistemic-Ledger.pdf`.

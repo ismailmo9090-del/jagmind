@@ -20,8 +20,10 @@ def focal(task):
     return r["focal"]
 
 # absent at the move -> stale registration, false belief
-f = focal("A keeper moved the ledger from the front desk to "
-          "the locked cabinet while the assistant was out. "
+f = focal("The keeper put the ledger on the front desk "
+          "while the assistant watched. Then the keeper moved "
+          "the ledger from the front desk to the locked "
+          "cabinet while the assistant was out. "
           "Where will the assistant look first?")
 assert f["agent"] == "assistant" and f["access"] == "absent", f
 assert f["predicted_first_search"] == "front desk", f
@@ -69,5 +71,14 @@ print("OK unstated access -> incomplete, abstain/ask")
 assert _belief_files(
     "Jonas needs a plan to sell more bread at his bakery "
     "without discounts.") is None
+# no prior access + absent at move -> ignorance, not false
+# belief (Hogrefe et al. 1986; loop99-48 quarantine)
+f = focal("A keeper moved the ledger from the front desk to "
+          "the locked cabinet while the assistant was out. "
+          "Where will the assistant look first?")
+assert f["state"] == "ignorant" and not f["complete"], f
+assert f["predicted_first_search"] == "" and not f["false_belief"], f
+assert "ever accessed" in f["missing"], f
+print("OK ignorant agent -> no invented registration")
 print("OK non-mental-state task -> no belief file")
 print("ALL OK")
