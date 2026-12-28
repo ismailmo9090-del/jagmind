@@ -4314,6 +4314,18 @@ class Mind:
                     "No lived fragment binds: "
                     +", ".join(_unbound)+".")
             _parts.append(reason)
+            # chain/text faithfulness: every chain word is
+            # named in the emitted text, never carried
+            # silently beside it
+            _named=set(re.findall(r"[a-z]+",
+                                  " ".join(_parts).lower()))
+            _missing=[w for w in _chain
+                      if not set(re.findall(
+                          r"[a-z]+",w.lower())) <= _named]
+            if _missing:
+                _parts.append(
+                    "Also bound into the scene chain: "+
+                    ", ".join(_missing)+".")
             _text=" ".join(_parts)
             _sim_ok,_sim_missing=_sim_gate(_frags,_fid,_text)
             if bound and not _sim_ok:
