@@ -138,4 +138,29 @@ assert d.compose_mechanism("What is a school used for?") \
 assert d.compose_mechanism(
     "How many trips are needed for 95 pupils?") is None
 print("non-mechanism control OK")
+
+# 11. direction-aware arrows (round 49): a whole's property
+# never binds its part, and a reversed has arrow binds
+# nothing; the same arrow in the right direction composes.
+class DirStore:
+    def __init__(self, a, rel, b):
+        self.row = {"a": a, "b": b, "rel": rel,
+                    "evidence": "lived:1"}
+    def typed_relations(self, words, limit=None):
+        return [self.row]
+q_fringe = ("How can I keep the seedlings dry? "
+            "I have a fringe. No electricity.")
+r_leak = d.compose_mechanism(
+    q_fringe, store=DirStore("absorbent", "has-part",
+                             "fringe"))
+assert r_leak and r_leak["status"] == "low_confidence", \
+    r_leak
+assert "moisture" in r_leak["missing"], r_leak["missing"]
+r_rev = d.compose_mechanism(
+    q_held, store=DirStore("absorbent", "has", "cloth"))
+assert r_rev and r_rev["status"] == "low_confidence", r_rev
+r_fwd = d.compose_mechanism(
+    q_fringe, store=DirStore("fringe", "has", "absorbent"))
+assert r_fwd and r_fwd["status"] == "done", r_fwd
+print("direction-aware arrow pair OK")
 print("ALL OK")

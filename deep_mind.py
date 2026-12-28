@@ -6642,7 +6642,14 @@ def bind_properties(ledger, store=None):
     provenance: stated adjectives first, then held/book
     typed arrows (property/part/material rels only; the
     designed-function rel used-for never binds). A bare
-    resource stays bare -- no invented property."""
+    resource stays bare -- no invented property.
+    Arrows are read in their direction (round 49): a
+    whole's property never binds its part -- the
+    direction-blind read let ``absorbent -has-part->
+    fringe`` headline the fringe as absorbent. ``part``/
+    ``part-of`` point part->whole, so the whole receives
+    the part; every other rel binds a->b only, matching
+    store._feature_rows."""
     out=[]
     names=[r["name"] for r in ledger["resources"]]
     arrows={}
@@ -6660,10 +6667,13 @@ def bind_properties(ledger, store=None):
                 prov=("book" if ev.startswith(
                     ("conceptnet:","wordnet:"))
                     else "held")
-                for end,other in ((a,b),(b,a)):
-                    if end in names:
-                        arrows.setdefault(end,[]).append(
-                            (other,prov,rel))
+                if rel in ("part","part-of"):
+                    end,other=b,a
+                else:
+                    end,other=a,b
+                if end in names:
+                    arrows.setdefault(end,[]).append(
+                        (other,prov,rel))
         except Exception:
             arrows={}
     for r in ledger["resources"]:
