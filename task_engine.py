@@ -5568,6 +5568,12 @@ def detect_gaps(mind, task, result=None):
     gaps = []
 
     # missing information: task entities the mind does not hold
+    try:
+        _episode_words = {w for ep in
+                          store.recent_episodes(60)
+                          for w in (ep.get("words") or [])}
+    except Exception:
+        _episode_words = set()
     missing = []
     for w in words:
         try:
@@ -5577,11 +5583,7 @@ def detect_gaps(mind, task, result=None):
         if not node or not int(node.get("support") or 0):
             # a word an episode taught is held even at
             # support 0 in a fresh graph
-            try:
-                held = bool(store.recall(w, limit=1))
-            except Exception:
-                held = False
-            if not held:
+            if w not in _episode_words:
                 missing.append(w)
     if missing:
         known = [w for w in words if w not in missing]
@@ -6544,6 +6546,7 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
     route = classify_task(task)
     plan = route["operation_plan"]
     dl = _Deadline(budget_s)
+    dl.reserve_s = 0.02
     stages_ms = {}
     out = {"controller": route, "partial": False,
            "skipped_stages": [], "stages_ms": stages_ms}
@@ -6567,7 +6570,12 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
         return value
 
     def _retrieve():
-        hits = mind.store.recall(task, limit=8) or []
+        inner_mem = ((result or {}).get("inner_state")
+                     or {}).get("activated_memories") or []
+        hits = [dict(h) for h in inner_mem
+                if isinstance(h, dict) and h.get("words")]
+        if not hits:
+            hits = mind.store.recall(task, limit=8) or []
         for h in hits:
             h["retrieval_mode"] = "direct"
         if "retrieve_diverse" in plan:
@@ -17658,9 +17666,12 @@ def think_task_fast(mind, agent, task, gateway=None):
     ).startswith("input does not match known concepts"):
         return result
     try:
+        _spent = float((result.get("latency") or {}).get(
+            "thought_ms") or 0) / 1000.0
         loop = cognitive_loop(
             mind, task, result,
-            budget_s=max(0.2, route["budget_s"]))
+            budget_s=min(0.8, max(
+                0.15, route["budget_s"] - _spent)))
         compact = _compact_loop(
             loop, lite=len(json.dumps(result, default=str))
             > 11000)
