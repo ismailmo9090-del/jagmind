@@ -927,8 +927,27 @@ def agent_ask(body: AskIn):
             body.question)[0]
     except Exception:
         question_surprise = mind.last_surprise
-    result = think_task_fast(mind, body.agent, body.question,
-                             gateway)
+    # loop99-46 stopping rule: when the scoped ask already
+    # decided done through a gated operator (anchor/wall/
+    # clean gates passed in ask_question), the full task
+    # loop cannot change the headline -- it only appended
+    # filtered evidence/associations at 13-20s wall cost
+    # live. Satisficing (Simon): search stops once a
+    # candidate clears the aspiration threshold; here the
+    # threshold is the operator gate, not a guess. Every
+    # other scoped outcome still runs think_task_fast
+    # exactly as before (evidence, feelings, provenance).
+    _operator_decided = (
+        scoped.get("status") == "done"
+        and scoped.get("source") == "operator")
+    if _operator_decided:
+        result = {"inner_state": {}, "activated": [],
+                  "agent_power": agent_power_contract(),
+                  "provenance_id": None,
+                  "feelings": mind.feelings.express()}
+    else:
+        result = think_task_fast(mind, body.agent,
+                                 body.question, gateway)
     inner = result.get("inner_state") or {}
     ev = dict(inner.get("evidence") or {})
     # ask evidence must touch THIS question's chain/focus:
@@ -1052,8 +1071,14 @@ def agent_ask(body: AskIn):
                          or (inner.get("feelings_deep")
                              or {}).get("dominant")
                          or mind.feelings.express()),
-            "instruction": _ask_instruction(
-                status, focus, cases, book, chain)}
+            "decided_by": ("operator" if _operator_decided
+                           else "scoped+task"),
+            "instruction": (
+                "Answer from the operator derivation above "
+                "(stated numbers only), then POST "
+                "/agent/report with whether it worked."
+                if _operator_decided else _ask_instruction(
+                    status, focus, cases, book, chain))}
 
 def _ask_instruction(status, focus, cases, book, chain):
     ids = [c.get("id") for c in cases if c.get("id") is not None]

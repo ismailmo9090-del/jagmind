@@ -407,3 +407,10 @@ folder with a PDF does not count as done.
   Duncker/Frank & Ramscar functional fixedness; Mackworth
   constraint propagation; Kintsch & Greeno situation model.
   PDF: `JagMind-Loop99-45-Batch-Remainder-Ledger.pdf`.
+- Loop99 round 46 (`loop99-46-places-capacity-stopping-gate.md`):
+  places-capacity operator (seats/berths x people),
+  self-concession definition false-done gate for
+  quantity/belief asks, ask stopping rule (operator-decided
+  asks skip the full task loop). Simon satisficing;
+  Newell & Simon means-ends classify-then-route.
+  PDF: `JagMind-Loop99-46-Places-Capacity-Stopping-Gate.pdf`.

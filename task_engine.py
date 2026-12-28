@@ -15211,6 +15211,64 @@ def ask_question(mind, question):
                     + "; a fact about one side is not a "
                       "comparison of the two.")
                 says = _low
+        if _status == "done" and kind != "between" \
+                and _low is None:
+            # loop99-46 self-concession gate: a chain that
+            # touches only the focus while the ask's own
+            # core terms stay unjoined is not an answer,
+            # however firm the one link is. Live defect:
+            # epistemic and determined-quantity asks both
+            # headlined "School is used for learning"
+            # done 0.736, their own text conceding no chain
+            # joins school to the ask's terms. A definition
+            # (used-for/isa/has-part) beside >=3 unjoined
+            # core terms, or any such chain on a quantity
+            # or belief ask, abstains naming the missing
+            # operator instead.
+            _reached_g = set(nodes) | {
+                r[k] for r in rows for k in ("a", "b")}
+            _unjoined_g = [
+                w for w in _pool_words if w != focus
+                and canon(w)[0] not in _reached_g
+                and w not in _reached_g]
+            _qtoks_g = set(_re_q.findall(
+                r"[a-z]+", (question or "").lower()))
+            _quantity_g = bool(
+                deep_mind.number_values(question)) and bool(
+                _re_q.search(r"\bhow (?:many|much)\b",
+                             (question or "").lower()))
+            _belief_g = bool(_qtoks_g & {
+                "know", "knows", "believe", "believes",
+                "think", "thinks", "search", "searches",
+                "look", "looks", "told", "lie", "lied",
+                "hid", "hidden", "false", "believed"})
+            if len(_unjoined_g) >= 3 and (
+                    relationship in ("used-for", "isa",
+                                     "has-part",
+                                     "capable-of")
+                    or _quantity_g or _belief_g):
+                _status = "low_confidence"
+                _named_g = ", ".join(_unjoined_g[:5])
+                if _quantity_g:
+                    _miss_g = (
+                        "the stated numbers were not "
+                        "consumed by any operator I hold "
+                        "for this shape")
+                elif _belief_g:
+                    _miss_g = (
+                        "no belief-tracking chain I hold "
+                        "joins who knows what to who was "
+                        "told what here")
+                else:
+                    _miss_g = (
+                        f"a definition of {focus} does "
+                        f"not join it to them")
+                _low = (
+                    f"low_confidence: the closest chain "
+                    f"I hold, {path}, never reaches "
+                    f"{_named_g}, and {_miss_g}; I will "
+                    f"not headline that as an answer.")
+                says = _low
         if _status == "done" and _task_shaped and \
                 not _task_chain_ok(rows, nodes):
             # belt over every book path: a definitional

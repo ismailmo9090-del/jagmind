@@ -8757,6 +8757,63 @@ def operator_candidates(task, root, words, associations,
                 f"planned; {_fmt(_spare)} {_unit}s should "
                 f"remain after the need is met")
             break
+    # 1c. places capacity (loop99-46): "bus has 36 seats,
+    # 214 students must travel, how many trips, seats empty
+    # on the last" -- capacity counts PLACES, demand counts
+    # PEOPLE, so same-noun grouping never sees the pair and
+    # the ask fell to a definition chain ("school is used
+    # for learning", false done live). One person per place
+    # is the stated affordance of a seat/berth/bed; the
+    # operator fires only when trips/loads are asked (or
+    # empty places on the last trip), never for a hall that
+    # merely has seats beside a headcount.
+    if not any(c["operator"]=="batch-by-capacity"
+               for c in cands) and re.search(
+            r"\bhow many (?:trips|loads|journeys|rounds)\b"
+            r"|\b(?:seats|places|berths|beds) (?:are )?empty\b",
+            low):
+        _places={"seat","berth","bed","place","spot","bunk"}
+        _people={"student","passenger","rider","person",
+                 "child","visitor","guest","patient",
+                 "worker","traveller","traveler","pupil"}
+        # seat/student parse as units, berth/passenger as
+        # nouns -- the counted thing is whichever is held
+        _cap_q=[q for q in qs
+                if _sing(q["unit"] or q["noun"]) in _places]
+        _tot_q=[q for q in qs
+                if _sing(q["unit"] or q["noun"]) in _people]
+        if _cap_q and _tot_q:
+            _capq=max(_cap_q,key=lambda q:q["value"])
+            _totq=max(_tot_q,key=lambda q:q["value"])
+            if 0<_capq["value"]<_totq["value"]:
+                _trips=_math.ceil(
+                    _totq["value"]/_capq["value"])
+                _last=_totq["value"]-_capq["value"]*(
+                    _trips-1)
+                _spare=_trips*_capq["value"]-_totq["value"]
+                _pn=_sing(_capq["unit"] or _capq["noun"])
+                _dn=_sing(_totq["unit"] or _totq["noun"])
+                add("batch-by-capacity",
+                    f"{_trips} trips are needed: split the "
+                    f"{_fmt(_totq['value'])} {_dn}s into "
+                    f"{_trips} loads of at most "
+                    f"{_fmt(_capq['value'])} {_dn}s, one "
+                    f"per {_pn} -- {_trips-1} full loads "
+                    f"and a final load of {_fmt(_last)} "
+                    f"{_dn}s, leaving {_fmt(_spare)} "
+                    f"{_pn}s empty on the last trip.",
+                    {"has_quantity":1,"has_capacity":1,
+                     "capacity_named":1,
+                     "trips":min(1,_trips/8)},
+                    {"total":_totq["value"],
+                     "capacity":_capq["value"],
+                     "trips":_trips,"final_load":_last,
+                     "spare_capacity":_spare},
+                    f"count {_dn}s boarding each trip "
+                    f"against {_fmt(_capq['value'])} "
+                    f"{_pn}s; the final trip should carry "
+                    f"{_fmt(_last)} with {_fmt(_spare)} "
+                    f"{_pn}s empty")
     # 2. split-by-category: total + >=2 named subgroups
     totals=[q for q in qs if q["value"]>=20]
     subs=[q for q in qs if 2<=q["value"]<20 or

@@ -1,0 +1,54 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 2732 >>
+stream
+BT /F1 10 Tf 40 800 Td 13 TL (# Loop99 round 46 — places capacity, self-concession gate, ask stopping rule) Tj T* () Tj T* (Date: 2026-12-28. Core generation first \(owner priority) Tj T* (2026-12-27\). No LLM inside JagMind, no new ML component) Tj T* (\(owner revocation 2026-12-27 17:13 IST\), template-based) Tj T* (generation banned.) Tj T* () Tj T* (## Defects found live \(build 19e74ee, Track C hunt 07:10 IST\)) Tj T* () Tj T* (1. **Definition false-done, twice, identical.** An) Tj T* (   epistemic/deception ask and a determined-quantity ask) Tj T* (   \(bus, 36 seats, 214 students; correct 6 trips, 2 empty\)) Tj T* (   both returned `done` conf 0.736 headlined "School is) Tj T* (   used for learning", their own text conceding no held) Tj T* (   chain joins school to the ask's core terms. Neither) Tj T* (   consumed a stated fact or number. One high-degree) Tj T* (   focus word outranked ask classification.) Tj T* (2. **Places capacity invisible to grouping.** Batch) Tj T* (   grouping keys quantities by counted noun; "36 seats") Tj T* (   counts places while "214 students" counts people, so) Tj T* (   the pair never grouped and no operator fired.) Tj T* (3. **Ask latency.** Operator-decided asks still ran the) Tj T* (   full task loop after the scoped ask had decided) Tj T* (   \(13-20s wall live\); the loop could not change the) Tj T* (   headline, only append filtered evidence.) Tj T* () Tj T* (## Research) Tj T* () Tj T* (- **Satisficing / stopping rules \(Simon\).** Bounded) Tj T* (  rationality: search through alternatives until one) Tj T* (  meets an aspiration threshold, then stop; continued) Tj T* (  search has real cost and is rational only while its) Tj T* (  expected gain exceeds that cost. Verified this round) Tj T* (  via web search \(Simon 1955, QJE 69\(1\) 99-118 summaries;) Tj T* (  https://www.theorempath.com/topics/bounded-rationality ;) Tj T* (  https://learnings.n14n.dev/plans/satisficing-anti-perfectionism/01-foundations-satisficing/\).) Tj T* (  JagMind mapping: the aspiration threshold is not a) Tj T* (  guess — it is the operator gate \(anchor + wall + clean\)) Tj T* (  already passed inside the scoped ask. Once cleared,) Tj T* (  re-running the associative task loop is search past) Tj T* (  the stopping point. Non-operator asks keep the full) Tj T* (  loop unchanged.) Tj T* (- **Means-ends difference \(Newell & Simon\), prepared) Tj T* (  brief.** Track B's means-ends operator-search brief) Tj T* (  \(parallel-briefs, 2026-12-28\) verified GPS difference) Tj T* (  tables, STRIPS pre/add/delete, Mackworth propagation,) Tj T* (  Duncker/McCaffrey generic-parts, Gibson affordances.) Tj T* (  This round applies its classify-then-route slice in) Tj T* ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 2471 >>
+stream
+BT /F1 10 Tf 40 800 Td 13 TL (  miniature: quantity and belief asks are recognised by) Tj T* (  their difference shape \(numbers + how-many; who) Tj T* (  knows/told/searches\) before a definition chain may) Tj T* (  headline them.) Tj T* (- **Affordance of a place.** A seat/berth/bed affords) Tj T* (  one occupant; capacity stated in places and demand) Tj T* (  stated in people are the same difference in two) Tj T* (  vocabularies. The operator binds them only when trips) Tj T* (  are asked or empty places on the last trip are asked —) Tj T* (  a hall with seats beside a headcount is not transport.) Tj T* () Tj T* (## Changes) Tj T* () Tj T* (- `deep_mind.operator_candidates` 1c places-capacity:) Tj T* (  place nouns \(seat/berth/bed/place/spot/bunk, parsed as) Tj T* (  unit or noun\) x people nouns \(student/passenger/) Tj T* (  rider/person/child/visitor/guest/patient/worker/) Tj T* (  traveller/pupil\), trips/empty-places ask required;) Tj T* (  derives trips, final load, spare places, composed) Tj T* (  from the stated nouns.) Tj T* (- `task_engine.ask_question` self-concession gate: a) Tj T* (  non-between chain touching only the focus with >=3) Tj T* (  unjoined core terms abstains when the relation is) Tj T* (  definitional \(used-for/isa/has-part/capable-of\) or) Tj T* (  the ask is quantity-shaped or belief-shaped; the) Tj T* (  abstention names the unjoined terms and the missing) Tj T* (  operator \(numbers unconsumed / belief-tracking chain) Tj T* (  absent / definition does not join\). Confidence caps) Tj T* (  at the existing abstention ceiling.) Tj T* (- `api.agent_ask` stopping rule: scoped operator-decided) Tj T* (  done skips `think_task_fast`, returns the same shape) Tj T* (  plus `decided_by: operator`; every other outcome runs) Tj T* (  the full loop exactly as before.) Tj T* () Tj T* (## Tests) Tj T* () Tj T* (- tests/test_places_capacity.py: minibus seats/pupils) Tj T* (  \(7 trips, 3 empty\), berth/passenger noun swap, hall) Tj T* (  control \(no trips asked -> no candidate\). ALL OK.) Tj T* (- tests/test_ask_latency_operator.py: operator ask) Tj T* (  decided_by=operator with task loop untouched \(0.06s) Tj T* (  local\), non-operator control still runs it. ALL OK.) Tj T* () Tj T* (## Honest limits) Tj T* () Tj T* (Grounded-walls asks still abstain with graph-shaped) Tj T* (reasons and never engage stated resources \(Track C D2\);) Tj T* (that is the means-ends Q1-Q3 work in Track B's brief,) Tj T* ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 213 >>
+stream
+BT /F1 10 Tf 40 800 Td 13 TL (not this round. Imagine constraint core still dropped) Tj T* (\(D3\). Strict grade unchanged ~60-63/100, human-like) Tj T* (~40%, until fresh live core probes pass.) Tj T* () Tj T* ET
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000197 00000 n 
+0000000323 00000 n 
+0000003107 00000 n 
+0000003233 00000 n 
+0000005756 00000 n 
+0000005882 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+6146
+%%EOF
