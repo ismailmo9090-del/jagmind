@@ -8227,6 +8227,10 @@ def operator_candidates(task, root, words, associations,
             text=text.rstrip(".")+(f", worked around the "
                                    f"{_who} already there.")
         for _wall in walls:
+            if _wall.strip().lower() in (
+                    "empty","full","left","remaining",
+                    "spare","free"):
+                continue
             # function words do not name a wall: "only one
             # helper can" counted as named because the text
             # said "only 40 bun is exposed", so the helper
@@ -8676,8 +8680,15 @@ def operator_candidates(task, root, words, associations,
                     if _spare>0 else
                     "the final load is exactly full, with "
                     "no places unfilled")
+                _aq_b=asked_quantity(t) or {}
+                _asked_unit=(_aq_b.get("noun") or "")
+                _unit_head=(f"{trips} {_asked_unit}s are "
+                    f"needed: " if _asked_unit in
+                    ("trip","load","journey","round",
+                     "batch") else "")
                 add("batch-by-capacity",
-                    f"Split the {_fmt(total['value'])} {unit} "
+                    _unit_head+
+                    f"split the {_fmt(total['value'])} {unit} "
                     f"{noun+' ' if noun else ''}into {trips} loads: {trips-1} full "
                     f"loads of {_fmt(cap['value'])} {unit} and a "
                     f"final load of {_fmt(last)} {unit}, so "

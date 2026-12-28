@@ -13079,6 +13079,63 @@ def ask_question(mind, question):
                 "relationship": None, "mechanism": "",
                 "hops": [], "coherence": 0.0, "source": None,
                 "silent": True, "content_words": []}
+    # loop99-45: a determined quantity ask is decided by
+    # the operator parse over the stated numbers, not by
+    # a graph chain between its words. Without this, the
+    # ask path headlined definition chains ("children are
+    # capable of walking", conf 0.67) over a batch operator
+    # that had already derived the exact trips/spare, and
+    # pack asks abstained beside a derived answer. Gate is
+    # the same anchor/wall/clean gate tier0 applies; a
+    # candidate that fails it falls through to the chain
+    # walk exactly as before.
+    try:
+        _aq_q = deep_mind.asked_quantity(question)
+        if _aq_q and len(deep_mind.number_values(
+                question)) >= 2:
+            _root_q = deep_mind.problem_root(
+                question, content, [])
+            for _op_q in deep_mind.operator_candidates(
+                    question, _root_q, content, []):
+                if not any(isinstance(v, (int, float))
+                           for v in (_op_q.get("derived")
+                                     or {}).values()):
+                    continue
+                if not (_op_q.get("wall_check")
+                        or {}).get("pass"):
+                    continue
+                if not _candidate_clean(_op_q["text"],
+                                        question):
+                    continue
+                _ok_q, _miss_q = _idea_anchor_gate(
+                    _op_q["text"], question, content,
+                    _root_q)
+                if not _ok_q:
+                    continue
+                return {
+                    "mind_says": _op_q["text"],
+                    "status": "done", "confidence": 0.68,
+                    "groundedness": {
+                        "operator": _op_q["operator"],
+                        "derived": _op_q.get("derived")},
+                    "low_confidence_reason": None,
+                    "language": "english",
+                    "question_word": qword,
+                    "chain": [], "sentence_chain": [],
+                    "focus": _aq_q.get("noun") or content[0],
+                    "focus_word": _aq_q.get("noun")
+                                  or content[0],
+                    "depth": 0, "surprise": 0.0,
+                    "connection": [], "evidence": "",
+                    "evidence_ranked": [], "analogies": [],
+                    "relationship": None,
+                    "mechanism": _op_q["operator"],
+                    "hops": [], "coherence": 1.0,
+                    "source": "operator",
+                    "silent": False,
+                    "content_words": content}
+    except Exception:
+        pass
     store = mind.store
     from meaning import (FIELD_LEXICON, is_lexicon_word,
                          grounded_existing)
