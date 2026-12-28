@@ -1269,7 +1269,33 @@ def build_associations(lit, fill_nodes, field_of, rel_by_word,
                      and _token_in(why, anchor)
                      and _token_in(why, word) else [word])
             _versions = []
+        # Associative output contract (blueprint section 6):
+        # every result carries memory IDs, relation type,
+        # confidence, potential usefulness and a structured
+        # why-connected bridge path -- not a frame sentence.
+        # Relation rows have composite PK (a,rel,b), so the
+        # ID names that row exactly; co-activation has no
+        # stored row and says so with an empty list.
+        _mem_ids=([f"relation:{rel['a']}|{rel['rel']}|"
+                   f"{rel['b']}"] if rel else [])
+        _tier_map={"relation":"stored",
+                   "book-relation":"book",
+                   "request-relation":"stated",
+                   "co-activation":"speculative"}
         out.append({
+            "memory_ids": _mem_ids,
+            "relation_type": (rel["rel"] if rel
+                              else "co_activation"),
+            "provenance_tier": _tier_map.get(_tier,
+                                             "speculative"),
+            "potential_usefulness": round(
+                _conf*(0.5+0.5*min(1.0,strength)),3),
+            "why_connected": {
+                "bridge_path": _conn,
+                "via": kind or "spread",
+                "relation": (rel["rel"] if rel else None),
+                "anchor": anchor or None,
+                "evidence_tier": _tier},
             "word": word, "field": field,
             "strength": round(min(1.0, strength), 3),
             "relation": ((f"book: {rel['a']} --{rel['rel']}--> "
@@ -6112,6 +6138,33 @@ def idea_skeletons(task, words, root, associations, memories,
     # ~4-chunk focus of attention should publish them
     # ranked, not truncate to the human limit it is meant
     # to exceed. Duplicate-method fill still caps at five.
+    # Skeleton-as-idea retirement: a transferred arrow/gist
+    # is an association cue, not a composed mechanism. Label
+    # it honestly with its provenance tier; only
+    # general_composition / operator arithmetic may claim
+    # is_mechanism. Text fields stay for API compatibility.
+    _sk_tier={"book-relation":"book","relation":"stored",
+              "memory":"stored","failure-memory":"stored",
+              "request-relation":"stated"}
+    for sk in picked:
+        _src=sk.get("structure_source","")
+        sk["kind"]="association_cue"
+        sk["is_mechanism"]=False
+        sk["provenance_tier"]=_sk_tier.get(
+            _src,"speculative")
+        _aa,_ar,_ab=(sk.get("arrow_a"),sk.get("arrow_rel"),
+                     sk.get("arrow_b"))
+        sk["memory_ids"]=(
+            [f"relation:{_aa}|{_ar}|{_ab}"]
+            if _aa and _ar and _ab else [])
+        sk["why_connected"]={
+            "bridge_path":[x for x in (_aa,_ab) if x] or
+                list(sk.get("provenance_words") or [])[-2:],
+            "via":sk.get("method",""),
+            "relation":_ar,"evidence_tier":_src}
+        sk["potential_usefulness"]=round(
+            float(sk.get("confidence") or 0)*
+            float(sk.get("score") or 0),3)
     return picked[:5]
 
 
