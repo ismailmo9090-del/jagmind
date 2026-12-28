@@ -30,6 +30,21 @@ except Exception as _e:
 start_autosave(store.db_path, every=60)
 mind = Mind(store)
 gateway = Gateway(store.db)
+# Auth posture is env-driven and unchanged by this warning:
+# OWNER_KEY unset -> owner-gated memory routes stay open;
+# JAGMIND_REQUIRE_KEY!=1 -> keyless legacy agents stay allowed
+# (presented wrong keys are still rejected). Say so loudly at
+# startup so an unset dashboard env is never a silent surprise.
+if not os.environ.get("OWNER_KEY"):
+    print("[auth] WARNING: OWNER_KEY is not set -- owner-gated "
+          "memory routes (/episodes, /recall, /tasks, "
+          "/life-story, /agent/log, /inner-speech, /word) are "
+          "OPEN to anyone who knows the URL. Set OWNER_KEY in "
+          "the deployment environment to gate them.")
+if os.environ.get("JAGMIND_REQUIRE_KEY") != "1":
+    print("[auth] JAGMIND_REQUIRE_KEY is not 1 -- keyless "
+          "legacy agents remain allowed; presented wrong keys "
+          "are still rejected.")
 store.set_state("awake_since", time.time())
 
 @asynccontextmanager

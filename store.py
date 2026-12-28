@@ -136,7 +136,11 @@ class Store:
                             timeout=30), self.lock, self)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA busy_timeout=5000")
-        self.db.execute("PRAGMA synchronous=OFF")
+        # NORMAL with WAL: fsync at checkpoint, not per commit.
+        # OFF could lose or corrupt recent commits on a crash;
+        # NORMAL keeps durability at near-OFF cost for this
+        # write pattern (many small commits per tick/observe).
+        self.db.execute("PRAGMA synchronous=NORMAL")
         self.db.execute("PRAGMA cache_size=-8000")
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
@@ -281,6 +285,18 @@ class Store:
                     self.db.execute(
                         f"ALTER TABLE {_table} ADD COLUMN "
                         f"{_col} {_type}")
+        # updated_ts stamps lived graph learning so the
+        # persistence journal can carry graph/fact/provenance
+        # rows changed since the base snapshot instead of
+        # losing up to a fold window of learning on redeploy.
+        # Book/corpus rows stay NULL and are never journaled.
+        for _table in ("nodes", "edges", "relations"):
+            _cols = [r[1] for r in self.db.execute(
+                f"PRAGMA table_info({_table})")]
+            if "updated_ts" not in _cols:
+                self.db.execute(
+                    f"ALTER TABLE {_table} ADD COLUMN "
+                    f"updated_ts REAL")
         self.db.execute("CREATE INDEX IF NOT EXISTS idx_relations_a "
                         "ON relations(a)")
         self.db.execute("CREATE INDEX IF NOT EXISTS idx_relations_b "
@@ -393,7 +409,8 @@ class Store:
         if name in STOP:
             return name
         self.db.execute(
-            "INSERT INTO nodes(name,field,novelty,created) VALUES(?,?,?,?) "
+            "INSERT INTO nodes(name,field,novelty,created,"
+            "updated_ts) VALUES(?,?,?,?,?) "
             "ON CONFLICT(name) DO UPDATE SET "
             "novelty=MAX(novelty,excluded.novelty), "
             # general upgrades to any real field; the weak sensed
@@ -409,8 +426,9 @@ class Store:
             "OR (source IN ('conceptnet','wordnet') "
             "AND lived_support<2 AND excluded.field NOT IN "
             "('general','world','name','chunk','coined')) "
-            "THEN excluded.field ELSE field END",
-            (name, field, novelty, time.time()))
+            "THEN excluded.field ELSE field END, "
+            "updated_ts=excluded.updated_ts",
+            (name, field, novelty, time.time(), time.time()))
         self.db.commit()
         return name
 
@@ -596,10 +614,12 @@ class Store:
             return
         for x, y in ((a, b), (b, a)):
             self.db.execute(
-                "INSERT INTO edges(a,b,weight,lived) VALUES(?,?,?,1) "
+                "INSERT INTO edges(a,b,weight,lived,updated_ts) "
+                "VALUES(?,?,?,1,?) "
                 "ON CONFLICT(a,b) DO UPDATE SET "
-                "weight=weight+excluded.weight, lived=1, faded=0",
-                (x, y, w))
+                "weight=weight+excluded.weight, lived=1, faded=0, "
+                "updated_ts=excluded.updated_ts",
+                (x, y, w, time.time()))
         self.db.commit()
 
 
@@ -1116,7 +1136,8 @@ class Store:
         for w in set(words):
             self.db.execute(
                 "UPDATE nodes SET support=support+1, "
-                "lived_support=lived_support+1 WHERE name=?", (w,))
+                "lived_support=lived_support+1, updated_ts=? "
+                "WHERE name=?", (time.time(), w))
         self.db.commit()
         cache = getattr(self, "_recall_cache", None)
         if cache:
@@ -1265,11 +1286,13 @@ class Store:
         ev = "co_observed:" + str(evidence or "")[:180]
         for x, y in ((a, b), (b, a)):
             self.db.execute(
-                "INSERT INTO relations(a,rel,b,weight,evidence) "
-                "VALUES(?,'co_observed',?,0.2,?) "
+                "INSERT INTO relations(a,rel,b,weight,evidence,"
+                "updated_ts) VALUES(?,'co_observed',?,0.2,?,?) "
                 "ON CONFLICT(a,rel,b) DO UPDATE SET "
                 "weight=MIN(0.6, weight+0.05), "
-                "evidence=excluded.evidence", (x, y, ev))
+                "evidence=excluded.evidence, "
+                "updated_ts=excluded.updated_ts",
+                (x, y, ev, time.time()))
         self.db.commit()
 
     def seen_episode(self, source, text):
@@ -2522,15 +2545,17 @@ class Store:
             # overwrite lived/book evidence; a lived sighting
             # upgrades a request-tagged row's evidence.
             self.db.execute(
-                "INSERT INTO relations(a,rel,b,weight,evidence) "
-                "VALUES(?,?,?,?,?) ON CONFLICT(a,rel,b) DO UPDATE SET "
+                "INSERT INTO relations(a,rel,b,weight,evidence,"
+                "updated_ts) VALUES(?,?,?,?,?,?) "
+                "ON CONFLICT(a,rel,b) DO UPDATE SET "
                 "weight=weight+CASE WHEN excluded.evidence "
                 "LIKE 'request:%' THEN 0.1 ELSE 0.3 END, "
                 "evidence=CASE WHEN excluded.evidence "
                 "LIKE 'request:%' AND relations.evidence "
                 "NOT LIKE 'request:%' THEN relations.evidence "
-                "ELSE excluded.evidence END",
-                (a, rel, b, 1.0, ev))
+                "ELSE excluded.evidence END, "
+                "updated_ts=excluded.updated_ts",
+                (a, rel, b, 1.0, ev, time.time()))
             n += 1
         self.db.commit()
         return n
@@ -3047,9 +3072,9 @@ class Store:
                 if _old is None:
                     self.db.execute(
                         "INSERT INTO relations"
-                        "(a,rel,b,weight,evidence) "
-                        "VALUES(?,'intervention',?,?,?)",
-                        (a, b, weight, evidence))
+                        "(a,rel,b,weight,evidence,updated_ts) "
+                        "VALUES(?,'intervention',?,?,?,?)",
+                        (a, b, weight, evidence, time.time()))
                 else:
                     _new_w = (max(0.05, _old["weight"] * 0.6)
                               if not worked else
@@ -3063,7 +3088,7 @@ class Store:
                         "UPDATE relations SET weight=?, "
                         "evidence=?, previous_weight=?, "
                         "previous_evidence=?, weakened_tick=?, "
-                        "history=? WHERE a=? AND "
+                        "history=?, updated_ts=? WHERE a=? AND "
                         "rel='intervention' AND b=?",
                         (_new_w, evidence, _old["weight"],
                          _old["evidence"], _tick,
@@ -3073,7 +3098,7 @@ class Store:
                                  _old["weight"],
                                  _old["evidence"], _tick,
                                  reason=_reason)),
-                         a, b))
+                         time.time(), a, b))
                 stored = self.db.execute(
                     "SELECT a, rel, b, weight, evidence, "
                     "previous_weight, previous_evidence, "
@@ -3570,8 +3595,9 @@ class Store:
             if old is None:
                 new_w = max(0.01, delta) if delta > 0 else 0.01
                 self.db.execute(
-                    "INSERT INTO edges(a,b,weight) VALUES(?,?,?)",
-                    (x, y, new_w))
+                    "INSERT INTO edges(a,b,weight,updated_ts) "
+                    "VALUES(?,?,?,?)",
+                    (x, y, new_w, time.time()))
                 row = {"a": x, "b": y, "weight": new_w}
             else:
                 new_w = max(0.01, old["weight"] + delta)
@@ -3589,10 +3615,12 @@ class Store:
                         "UPDATE edges SET weight=?, faded=0, "
                         "previous_weight=?, "
                         "previous_evidence=?, weakened_tick=?, "
-                        "history=? WHERE a=? AND b=?",
+                        "history=?, updated_ts=? "
+                        "WHERE a=? AND b=?",
                         (new_w, old["weight"], _ev, _tick,
                          self._append_history(
-                             old["history"], entry), x, y))
+                             old["history"], entry),
+                         time.time(), x, y))
                     row = {"a": x, "b": y, "weight": new_w,
                            "previous_weight": old["weight"],
                            "weakened_tick": _tick}
@@ -3637,10 +3665,10 @@ class Store:
         hist = self._append_history(old["history"], entry)
         self.db.execute(
             "UPDATE relations SET weight=?, previous_weight=?, "
-            "previous_evidence=?, weakened_tick=?, history=? "
-            "WHERE a=? AND rel=? AND b=?",
+            "previous_evidence=?, weakened_tick=?, history=?, "
+            "updated_ts=? WHERE a=? AND rel=? AND b=?",
             (new_w, old["weight"], old["evidence"], _tick,
-             hist, a, rel, b))
+             hist, time.time(), a, rel, b))
         self.db.commit()
         return {"a": a, "rel": rel, "b": b, "weight": new_w,
                 "evidence": old["evidence"],

@@ -6,10 +6,13 @@ memory in Supabase Postgres (mind_snapshot: id, data, updated_at):
   - id=1: full snapshot of the SQLite memory, corpus stripped
     (book knowledge ships with the code and is re-ingested on boot)
   - id=2: a small journal of what was lived since that snapshot --
-    new thoughts/episodes and the state rows (tick count, mood) --
-    uploaded soon after thought emission, so a redeploy rewinds
-    seconds of life, not the whole autosave interval. The journal
-    folds into a fresh full snapshot when it grows or ages.
+    new thoughts/episodes, the state rows (tick count, mood),
+    and lived graph/fact/provenance learning stamped after the
+    base snapshot (nodes/edges/relations by updated_ts, facts/
+    provenance/feedback/procedures/reflections by ts) -- uploaded
+    soon after thought emission, so a redeploy rewinds seconds
+    of life, not the whole autosave interval. The journal folds
+    into a fresh full snapshot when it grows or ages (15 min).
 Restore never rewinds: a local DB or journal that is ahead of the
 snapshot wins, tick count is floored at the newest evidence, and a
 snapshot is only replaced by a local memory at least as lived --
@@ -34,6 +37,7 @@ _last_delta_save = 0.0            # last successful journal upload
 _last_fail = 0.0
 _last_payload_kb = 0
 _base_marker = None               # marker the id=1 snapshot holds
+_base_ts = None                   # when that snapshot was taken
 _base_remote = False              # id=1 row known to exist remote
 _uploaded_sig = None              # signature last safely remote
 _remote_floor = None              # marker we must not overwrite
@@ -192,12 +196,37 @@ def _floor_tick(path, floor):
 # ---- journal (id=2): life since the full snapshot -----------------
 _STATE_SKIP = ("corpus_version", "corpus_counts",
                "corpus_ingested_at", "field_propagation_done",
-               "awake_since")
+               "awake_since", "persistence_base_ts")
 
-def _journal(db_path, base_marker):
+# Lived learning journaled by timestamp since the base snapshot.
+# (table, ts column, extra WHERE, row cap) -- past a cap the
+# journal overflows and the caller folds a full snapshot, so a
+# burst of learning can never silently truncate.
+_GRAPH_JOURNAL = (
+    ("nodes", "updated_ts", "source='lived'", 2000),
+    ("edges", "updated_ts", "lived=1", 4000),
+    ("relations", "updated_ts",
+     "evidence NOT LIKE 'conceptnet:%' AND "
+     "evidence NOT LIKE 'wordnet:%'", 3000),
+)
+_RECORD_JOURNAL = (
+    ("facts", "ts", 500),
+    ("provenance", "ts", 500),
+    ("feedback_records", "ts", 500),
+    ("somatic_markers", "ts", 500),
+    ("procedures", "updated", 500),
+    ("reflections", "ts", 500),
+)
+_GRAPH_PK = {"nodes": ("name",), "edges": ("a", "b"),
+             "relations": ("a", "rel", "b")}
+
+def _journal(db_path, base_marker, base_ts=None):
     """Rows lived since base_marker, or None if there is no base
     to journal against yet. Capped: past the cap the caller folds
-    into a full snapshot instead of growing the journal."""
+    into a full snapshot instead of growing the journal.
+    Graph/record learning is included when base_ts is known
+    (snapshots taken before base_ts existed journal thoughts/
+    episodes/state only until the next fold establishes it)."""
     if base_marker is None:
         return None
     marker = _marker(db_path)
@@ -227,10 +256,55 @@ def _journal(db_path, base_marker):
                     state[k] = v
         except Exception:
             pass
-        return {"base": list(base_marker), "marker": list(marker),
-                "thought_cols": t_cols, "thoughts": thoughts,
-                "episode_cols": e_cols, "episodes": episodes,
-                "state": state}
+        journal = {"base": list(base_marker),
+                   "marker": list(marker),
+                   "base_ts": base_ts,
+                   "thought_cols": t_cols, "thoughts": thoughts,
+                   "episode_cols": e_cols, "episodes": episodes,
+                   "state": state}
+        if base_ts:
+            tables = {r[0] for r in db.execute(
+                "SELECT name FROM sqlite_master "
+                "WHERE type='table'")}
+            graph = {}
+            for table, ts_col, where, cap in _GRAPH_JOURNAL:
+                if table not in tables:
+                    continue
+                cols = [r[1] for r in db.execute(
+                    f"PRAGMA table_info({table})")]
+                if ts_col not in cols:
+                    continue
+                rows = db.execute(
+                    f"SELECT * FROM {table} WHERE {where} "
+                    f"AND {ts_col}>? ORDER BY {ts_col} "
+                    f"LIMIT ?", (base_ts, cap + 1)).fetchall()
+                if len(rows) > cap:
+                    return {"overflow": True}
+                if rows:
+                    graph[table] = {
+                        "cols": cols,
+                        "rows": [list(r) for r in rows]}
+            records = {}
+            for table, ts_col, cap in _RECORD_JOURNAL:
+                if table not in tables:
+                    continue
+                cols = [r[1] for r in db.execute(
+                    f"PRAGMA table_info({table})")]
+                if ts_col not in cols:
+                    continue
+                rows = db.execute(
+                    f"SELECT * FROM {table} WHERE {ts_col}>? "
+                    f"ORDER BY {ts_col} LIMIT ?",
+                    (base_ts, cap + 1)).fetchall()
+                if len(rows) > cap:
+                    return {"overflow": True}
+                if rows:
+                    records[table] = {
+                        "cols": cols,
+                        "rows": [list(r) for r in rows]}
+            journal["graph"] = graph
+            journal["records"] = records
+        return journal
     finally:
         db.close()
 
@@ -257,6 +331,51 @@ def _replay_journal(db_path, journal):
                    f"({','.join(cols)}) VALUES "
                    f"({','.join('?' * len(cols))})")
             for row in journal.get(rows_key) or []:
+                db.execute(sql, [row[i] for i in idx])
+        # lived graph learning: upsert by primary key, but only
+        # where the journal row is at least as new as the local
+        # row, so replaying onto a local-ahead DB cannot rewind
+        # weights it learned after the journal was taken
+        for table, section in (journal.get("graph")
+                               or {}).items():
+            pk = _GRAPH_PK.get(table)
+            if not pk:
+                continue
+            cols = section.get("cols") or []
+            have = {r[1] for r in db.execute(
+                f"PRAGMA table_info({table})")}
+            cols = [c for c in cols if c in have]
+            if not cols or not set(pk) <= set(cols):
+                continue
+            idx = [(section["cols"]).index(c) for c in cols]
+            updates = [c for c in cols if c not in pk]
+            sql = (f"INSERT INTO {table}({','.join(cols)}) "
+                   f"VALUES ({','.join('?' * len(cols))}) "
+                   f"ON CONFLICT({','.join(pk)}) DO UPDATE SET "
+                   + ",".join(f"{c}=excluded.{c}"
+                              for c in updates))
+            if "updated_ts" in cols:
+                sql += (f" WHERE excluded.updated_ts >= "
+                        f"COALESCE({table}.updated_ts, 0)")
+            for row in section.get("rows") or []:
+                db.execute(sql, [row[i] for i in idx])
+        # fact/provenance/feedback/procedure/reflection rows:
+        # insert-or-ignore by id, like thoughts/episodes
+        for table, section in (journal.get("records")
+                               or {}).items():
+            cols = section.get("cols") or []
+            have = {r[1] for r in db.execute(
+                f"PRAGMA table_info({table})")}
+            if not have:
+                continue
+            cols = [c for c in cols if c in have]
+            if not cols or "id" not in cols:
+                continue
+            idx = [(section["cols"]).index(c) for c in cols]
+            sql = (f"INSERT OR IGNORE INTO {table}"
+                   f"({','.join(cols)}) VALUES "
+                   f"({','.join('?' * len(cols))})")
+            for row in section.get("rows") or []:
                 db.execute(sql, [row[i] for i in idx])
         local_tick = 0
         row = db.execute("SELECT value FROM state WHERE "
@@ -290,7 +409,7 @@ def restore(db_path):
     of the snapshot is kept (the journal still replays onto it):
     restarting must never rewind lived continuity."""
     global _base_marker, _base_remote, _uploaded_sig, _known_stamp
-    global _last_base_save
+    global _last_base_save, _base_ts
     if not ENABLED:
         return False
     installed = False
@@ -336,6 +455,8 @@ def restore(db_path):
         if rows and rows[0].get("data"):
             _known_stamp[2] = rows[0].get("updated_at")
             journal = json.loads(_decode(rows[0]["data"]))
+            if journal.get("base_ts"):
+                _base_ts = journal["base_ts"]
             if os.path.exists(db_path) and \
                     _replay_journal(db_path, journal):
                 marker = _marker(db_path)
@@ -347,9 +468,25 @@ def restore(db_path):
         marker = _marker(db_path)
         if marker:
             _floor_tick(db_path, marker[1])
+        if _base_ts is None:
+            # snapshot taken by this code carries its base time
+            try:
+                db = sqlite3.connect(
+                    f"file:{db_path}?mode=ro", uri=True,
+                    timeout=10)
+                try:
+                    row = db.execute(
+                        "SELECT value FROM state WHERE "
+                        "key='persistence_base_ts'").fetchone()
+                    if row:
+                        _base_ts = float(json.loads(row[0]))
+                finally:
+                    db.close()
+            except Exception:
+                pass
     if _base_remote:
         # the base is remote and current enough to journal
-        # against; the next full fold is due in half an hour,
+        # against; the next full fold is due in 15 minutes,
         # not on the first new thought
         _last_base_save = time.time()
     # local life ahead of the snapshot is NOT safely remote:
@@ -428,7 +565,7 @@ def _post(row_id, data):
 def _upload_base(db_path):
     global _tmp_seq, _last_base_save, _last_payload_kb
     global _base_marker, _base_remote, _uploaded_sig, _remote_floor
-    global _last_delta_save
+    global _last_delta_save, _base_ts
     _tmp_seq += 1
     tmp = f"{db_path}.snap{os.getpid()}-{_tmp_seq}"
     try:
@@ -438,6 +575,20 @@ def _upload_base(db_path):
         dst.close()
         src.close()
         _strip_corpus(tmp)
+        base_ts = time.time()
+        try:
+            db = sqlite3.connect(tmp, timeout=10)
+            try:
+                db.execute(
+                    "INSERT INTO state(key,value) VALUES"
+                    "('persistence_base_ts',?) ON CONFLICT(key) "
+                    "DO UPDATE SET value=excluded.value",
+                    (json.dumps(base_ts),))
+                db.commit()
+            finally:
+                db.close()
+        except Exception:
+            pass
         marker = _marker(tmp)
         if marker is None:
             return False
@@ -446,6 +597,7 @@ def _upload_base(db_path):
         with open(tmp, "rb") as f:
             data = _encode(f.read())
         _post(1, data)
+        _base_ts = base_ts
         _last_base_save = time.time()
         _last_payload_kb = len(data) // 1024
         _base_marker = marker
@@ -462,6 +614,7 @@ def _upload_base(db_path):
             if not _ahead(remote_journal, marker):
                 _post(2, _encode(json.dumps(
                     {"base": list(marker), "marker": list(marker),
+                     "base_ts": _base_ts,
                      "thoughts": [], "episodes": [],
                      "state": {}}).encode()))
                 _last_delta_save = time.time()
@@ -478,7 +631,8 @@ def _upload_delta(db_path):
     global _last_delta_save, _uploaded_sig
     if not _base_remote:
         return "base"
-    journal = _journal(db_path, _base_marker)
+    journal = _journal(db_path, _base_marker,
+                       base_ts=_base_ts)
     if journal is None:
         return "base"
     if journal.get("overflow"):
@@ -561,7 +715,7 @@ def save(db_path, force=False):
 
 def start_autosave(db_path, every=240):
     """Watch for lived change and journal it promptly; fold into
-    a full snapshot when the journal ages past half an hour.
+    a full snapshot when the journal ages past 15 minutes.
     Nothing changed -> nothing uploaded (free tier is finite)."""
     if not ENABLED:
         print("[persistence] Supabase not configured; "
@@ -578,7 +732,7 @@ def start_autosave(db_path, every=240):
                 if now - _last_fail < 30:
                     continue
                 base_due = not _base_remote or \
-                    now - _last_base_save > 1800
+                    now - _last_base_save > 900
                 if base_due and now - _last_base_save \
                         >= _min_interval():
                     save(db_path, force=True)
