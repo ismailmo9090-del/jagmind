@@ -1483,7 +1483,12 @@ class Mind:
                     "curiosity_resolved":None,
                     "feelings":self.feelings.express(
                         {"focus":words[0] if words else None})}
-            if _contradictions or _keep>=0.27:
+            # full/gist boundary calibrated on lived
+            # declaratives: a novel actor episode (payer,
+            # rent, budget) scores ~0.27 and must encode
+            # full or its typed relations never exist for
+            # perspective seats to name the operator from
+            if _contradictions or _keep>=0.26:
                 _encoding="full"
             elif _keep>=0.17:
                 _encoding="gist"
@@ -1519,15 +1524,21 @@ class Mind:
                     "curiosity_resolved":None,
                     "feelings":self.feelings.express(
                         {"focus":words[0] if words else None})}
-            # gist words: the meaning-bearing subset (known or
-            # relation endpoints first), bounded
+            # gist words: the meaning-bearing subset, bounded.
+            # Relation endpoints and NOVEL words rank first:
+            # novelty is why the episode was kept at all, and
+            # dropping a new actor word (shopkeeper) erased
+            # who the gist was about. Known filler ranks last.
             _rel_words={x for a,r,b,ev in (rels or [])
                         for x in (a,b)}
+            def _gist_rank(w):
+                return (3 if w in _rel_words else
+                        2 if not _nodes.get(w) else 1)
+            _gist_words=sorted(
+                _enc_words,
+                key=lambda w:-_gist_rank(w))[:8]
             _gist_words=[w for w in _enc_words
-                         if w in _rel_words or _nodes.get(w)]
-            if len(_gist_words)<3:
-                _gist_words=_enc_words[:8]
-            _gist_words=_gist_words[:10]
+                         if w in set(_gist_words)]
             field_of_source={"news":"world","knowledge":"education",
               "weather":"nature","sport":"sport","cinema":"art",
               "tech":"tech","science":"science","agent":"general",
