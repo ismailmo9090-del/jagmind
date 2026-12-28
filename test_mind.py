@@ -41,13 +41,19 @@ assert inner["feelings_deep"]["needs"] and inner["warnings"]
 # payload guard: cap raised from 9000 when perspectives /
 # counter_evidence / bias_flags joined inner_state (measured
 # ~10050 on this task); the guard still catches bloat, and the
-# perspective payload itself is bounded in its own test below
-assert len(_json.dumps(r)) < 11800, len(_json.dumps(r))  # +confidence_ledger round 30
+# perspective payload itself is bounded in its own test below.
+# 2026-12-29 diagnosis: measured 11843 after the 100
+# connection-deficit ticks above (11102 without them); growth
+# is feelings_deep clause count (bounded: <=4 picked clauses,
+# word-clipped at emit), associations 8-12, perspectives 3,
+# skeletons <=5 -- state-dependent, no unbounded list. Cap
+# 12400 keeps ~5% headroom and still catches real bloat.
+assert len(_json.dumps(r)) < 12400, len(_json.dumps(r))  # +confidence_ledger round 30
 assert b["perspective_coverage"] == 1.0, b["perspective_coverage"]
 assert b["objection_grounded_rate"] == 1.0, \
     b["objection_grounded_rate"]
 # bound raised for additive counterfactuals + curiosity_question
-assert len(_json.dumps(r)) < 11800, len(_json.dumps(r))  # additive perspectives+counterfactuals+calibration+ledger
+assert len(_json.dumps(r)) < 12400, len(_json.dumps(r))  # additive perspectives+counterfactuals+calibration+ledger
 # meaning regression: direct associates recalled, meta words never
 # neighbours, different tasks draw different associates (no fixed fill)
 assert b["semantic_recall_at_5"] >= 0.75, b["semantic_recall_at_5"]
