@@ -7185,9 +7185,13 @@ def _idea_anchor_gate(text, task, words, root):
                 r"\d+(?:\.\d+)?\s*(?:minutes?|hours?|"
                 r"days?)\b", _tl))
         elif _aq["kind"] == "feasibility":
+            # loop99-44: a composed verdict states spare/
+            # over/short with its number, or opens Yes/No --
+            # exact feasibility verdict syntax, not a pace
             _asked_ok = bool(_re_g.search(
                 r"\b(?:cannot fit|can deliver|short|"
-                r"enough|to spare|infeasible)\b", _tl)) \
+                r"enough|spare|over|infeasible)\b", _tl)
+                or _re_g.match(r"\s*(?:yes|no)\b", _tl)) \
                 and bool(_re_g.search(r"\d", _tl))
         else:
             _noun = _aq["noun"]
@@ -8978,6 +8982,8 @@ def _tier0_operator(task, words, negated):
                 import re as _re_w0
                 for _wall0 in (root.get("constraints")
                                or []):
+                    if _wall0 == "none stated":
+                        continue
                     _ww0=[w for w in _re_w0.findall(
                               r"[a-z]+", _wall0.lower())
                           if len(w)>3 and w not in (

@@ -124,3 +124,18 @@ assert any(o["operator"] == "rate-schedule"
            for o in ops(pace, ["bakery", "loaf", "oven"]))
 print("pace control kept OK")
 print("ALL OK")
+
+# tier-0 acceptance: composed verdict headlines (anchor
+# gate recognises spare/over verdict syntax), no garble wall
+from task_engine import _tier0_operator
+fresh = ("A cooperative must shift 260 sacks of grain. One "
+         "tractor trailer holds 35 sacks, each round trip "
+         "takes 28 minutes, and the gate stays open for 4 "
+         "hours. Can one trailer do it in time?")
+op, root, _ops = _tier0_operator(
+    fresh, ["cooperative", "sack", "grain", "tractor",
+            "trailer", "gate"], [])
+assert op and op["operator"] == "mechanism-composition", op
+assert "none stated" not in op["text"], op["text"]
+assert "trailer" in op["text"]
+print("tier0 composition headline OK")

@@ -7746,7 +7746,8 @@ def _composition_pass(t, low, cands, add):
         trips, total, cap = d["trips"], d["total"], d["capacity"]
         load_noun = noun_after(total) or "load"
         cm = re.search(r"\b(?:one|single|the|a|an)\s+"
-                       r"([a-z]+)\s+(?:holds|carries|fits)\b",
+                       r"(?:[a-z]+\s+)?([a-z]+)\s+"
+                       r"(?:holds|carries|fits)\b",
                        low_nc)
         carrier = cm.group(1) if cm else "carrier"
         dur = None
