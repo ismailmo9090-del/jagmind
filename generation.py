@@ -2093,16 +2093,22 @@ class Generator:
                 "provenance_episodes": provenance,
                 "perspective_word": perspective}
 
-    def _fragment_words(self, episode, prefer, limit):
+    def _fragment_words(self, episode, prefer, limit,
+                        keep=()):
         """Words borrowed from one lived episode, in the
         episode's own order, preferring anchor/need/shared
         material -- a fragment, not the whole memory."""
         allow = re.findall(
             r"[a-z]+",
             str(episode.get("person") or "").lower())
+        # keep: stated seed words present in the episode
+        # are fragment material even when the graph holds
+        # no node for them (novel-seed rescue, round 49);
+        # dropping them manufactured bound=0 by construction
+        _keep = set(keep or ())
         words = [w for w in self._clean_chain(
                     episode.get("words") or [], allow)
-                 if self.store.node(w)
+                 if (self.store.node(w) or w in _keep)
                  and " " not in w
                  and w not in _NON_ENGLISH_STRONG]
         if not words:
@@ -2275,30 +2281,37 @@ class Generator:
             except Exception:
                 _cue_eps = []
             _stmt = self._statement_episodes(_cue_eps)
-            if len(_stmt) < 3:
-                _role_words = [w for w in (
-                    [_ledger.get("place"),
-                     _ledger.get("entity")]
-                    + list(_ledger.get("objects") or []))
-                    if w]
-                _covered = set()
-                for _e in _stmt:
-                    _covered |= set(_e.get("words") or [])
-                _extra = 0
-                for _rw in _role_words:
-                    if _extra >= 3:
-                        break
-                    if _rw in _covered:
-                        continue
-                    try:
-                        _more = self.store.recall(
-                            _rw, limit=4,
-                            context_words=_anchors_l) or []
-                    except Exception:
-                        _more = []
-                    if _more:
-                        _cue_eps += _more
-                        _extra += 1
+            # per-role cues whenever a ledger role is
+            # uncovered by the current pool, not only
+            # when the pool is small (round 49: a joined
+            # query returning 3+ object episodes never
+            # retrieved the sole place episode)
+            _role_words = [w for w in (
+                [_ledger.get("place"),
+                 _ledger.get("entity")]
+                + list(_ledger.get("objects") or []))
+                if w]
+            _covered = set()
+            for _e in _stmt:
+                _covered |= set(_e.get("words") or [])
+            _extra = 0
+            for _rw in _role_words:
+                if _extra >= 3:
+                    break
+                if _rw in _covered:
+                    continue
+                try:
+                    _more = self.store.recall(
+                        _rw, limit=4,
+                        context_words=_anchors_l) or []
+                except Exception:
+                    _more = []
+                if _more:
+                    _cue_eps += _more
+                    _extra += 1
+                    for _me in _more:
+                        _covered |= set(
+                            _me.get("words") or [])
             if _cue_eps:
                 _retrieval = "cue"
         _wall_clauses = list(_ledger.get("wall_clauses") or [])
@@ -2375,7 +2388,11 @@ class Generator:
                    if w not in _seed_nodes]
         if _ledger:
             _contact |= set(anchor_words)
-        if anchor_words and not _seed_nodes:
+        _novel_contact = bool(anchor_words) and any(
+            set(e.get("words") or []) & set(anchor_words)
+            for e in eps)
+        if (anchor_words and not _seed_nodes
+                and not _novel_contact):
             if not _ledger:
                 return None
             _chain = list(dict.fromkeys(anchor_words))[:7]
@@ -2526,11 +2543,35 @@ class Generator:
         # phase, elaboration the optional one).
         if len(eps) > 12:
             _need_set = set(need_words)
-            eps = sorted(eps, key=lambda e: -(
+            _ranked = sorted(eps, key=lambda e: -(
                 2 * len(set(e.get("words") or []) & _contact)
                 + len(set(e.get("words") or []) & _need_set)
                 - 1.6 * self._fatigue(
-                    "ep:" + str(e.get("text", ""))[:60])))[:12]
+                    "ep:" + str(e.get("text", ""))[:60])))
+            eps = _ranked[:12]
+            # coverage-aware eviction (round 49): the sole
+            # supplier of a stated role (e.g. the only place
+            # episode among many object episodes) must not
+            # be truncated away before role coverage runs
+            _role_ws = [w for w in (
+                [_ledger.get("place"), _ledger.get("entity")]
+                + list(_ledger.get("objects") or [])
+                + ([_ledger.get("time")]
+                   if isinstance(_ledger.get("time"), str)
+                   else [])) if w]
+            _protected = []
+            for _rw in _role_ws:
+                _sup = [e for e in _ranked
+                        if _rw in set(e.get("words") or [])]
+                if len(_sup) == 1:
+                    _protected.append(_sup[0])
+            for _sup0 in _protected:
+                if not any(e is _sup0 for e in eps):
+                    for _i in range(len(eps) - 1, -1, -1):
+                        if not any(eps[_i] is _p
+                                   for _p in _protected):
+                            eps[_i] = _sup0
+                            break
         # Every seed anchor steers fragment choice (round
         # 39): previously only the first anchor earned
         # preference, so later seed roles were dropped by
@@ -2609,6 +2650,7 @@ class Generator:
             frag_b = max(rest, key=_b_score)
         frag_c = None
         _frag_roles = {}
+        _frag_touched = {}
         _frag_continuity = {}
         def _source_kind(e):
             _src = str(e.get("source") or "lived")
@@ -2625,12 +2667,21 @@ class Generator:
             # role restaged is not recombination (Schacter
             # & Addis: distinct episodes, flexibly bound).
             _nb_memo = {}
-            def _roles_of(e):
+            def _roles_supplied(e):
+                # role word itself in the episode: the only
+                # tier that may claim "supplies" / bind
+                # (round 49; neighbour contact was claimed
+                # as role supply, disagreeing with fidelity)
+                _ws = set(e.get("words") or [])
+                return [_role for _role, _rw
+                        in _role_map.items() if _rw in _ws]
+            def _roles_touched(e):
+                # neighbour contact: retrieval evidence only,
+                # never binding, never verbalised as supply
                 _ws = set(e.get("words") or [])
                 _out = []
                 for _role, _rw in _role_map.items():
                     if _rw in _ws:
-                        _out.append(_role)
                         continue
                     if _rw not in _nb_memo:
                         _nb_memo[_rw] = {
@@ -2639,6 +2690,7 @@ class Generator:
                     if _ws & _nb_memo[_rw]:
                         _out.append(_role)
                 return _out
+            _roles_of = _roles_supplied
             def _continuity(e, chosen_words):
                 _ws = set(e.get("words") or [])
                 _dims = []
@@ -2657,10 +2709,32 @@ class Generator:
                     _dims.append("feeling")
                 return _dims
             _chosen, _covered = [], set()
+            def _near_dup(e):
+                # near-identical gist/word-set fragments are
+                # one fragment restaged, not recombination
+                # across distinct episodes (round 49)
+                _ws = set(e.get("words") or [])
+                _g = " ".join(str(
+                    e.get("text") or "").lower().split())
+                for _ce in _chosen:
+                    _cw = set(_ce.get("words") or [])
+                    if _ws and _cw and len(_ws & _cw) / \
+                            max(1, len(_ws | _cw)) >= 0.75:
+                        return True
+                    _cg = " ".join(str(
+                        _ce.get("text") or "").lower().split())
+                    if _g and _g == _cg:
+                        return True
+                return False
             _pool_eps = [e for e in eps
                          if set(e.get("words") or [])
-                         & _contact or _roles_of(e)]
+                         & _contact or _roles_of(e)
+                         or _roles_touched(e)]
             while len(_chosen) < 3 and _pool_eps:
+                _pool_eps = [e for e in _pool_eps
+                             if not _near_dup(e)]
+                if not _pool_eps:
+                    break
                 _chosen_words = set()
                 for _ce in _chosen:
                     _chosen_words |= set(
@@ -2680,6 +2754,9 @@ class Generator:
                                 & _chosen_words:
                             _bridge = 0.6
                     return (2.0 * len(_new)
+                            + 0.3 * len([
+                                r for r in _roles_touched(e)
+                                if r not in _covered])
                             + 1.0 * len(_continuity(
                                 e, _chosen_words))
                             + _diag + _bridge
@@ -2707,6 +2784,8 @@ class Generator:
                 _cw = set()
                 for _ce in _chosen:
                     _frag_roles[id(_ce)] = _roles_of(_ce)
+                    _frag_touched[id(_ce)] = \
+                        _roles_touched(_ce)
                     _frag_continuity[id(_ce)] = _continuity(
                         _ce, _cw)
                     _cw |= set(_ce.get("words") or [])
@@ -2742,16 +2821,19 @@ class Generator:
             # when lived material existed (Levine internal
             # detail is what fidelity measures)
             _budget = max(3, min(5, _budget + 2))
-        words_a = self._fragment_words(frag_a, prefer, _budget)
+        words_a = self._fragment_words(
+            frag_a, prefer, _budget, keep=anchor_words)
         words_b = (self._fragment_words(
                        frag_b,
                        (prefer - set(words_a))
-                       | set(shared[:1]), _budget)
+                       | set(shared[:1]), _budget,
+                       keep=anchor_words)
                    if frag_b else [])
         words_c = (self._fragment_words(
                        frag_c,
                        (prefer - set(words_a) - set(words_b))
-                       | set(shared[:1]), _budget)
+                       | set(shared[:1]), _budget,
+                       keep=anchor_words)
                    if frag_c else [])
         frag_words = list(dict.fromkeys(
             words_a + words_b + words_c))
@@ -2944,6 +3026,12 @@ class Generator:
                 "emotion": e.get("emotion"),
                 "words": ws,
                 "roles_bound": _roles_e,
+                "roles_supplied": list(_roles_e),
+                "roles_touched": _frag_touched.get(
+                    id(e), []),
+                "episode_seed_words": [
+                    w for w in anchor_words
+                    if w in set(e.get("words") or [])],
                 "internal_words": [w for w in ws
                                    if w not in anchor_words],
                 "continuity": _frag_continuity.get(id(e), []),
@@ -3028,6 +3116,10 @@ class Generator:
                       "roles_bound": sorted({
                           r for f in fragments
                           for r in f.get("roles_bound") or []}),
+                      "roles_touched": sorted({
+                          r for f in fragments
+                          for r in f.get("roles_touched")
+                          or []}),
                       "scene_slots": {
                           "who": _who or (
                               [_ledger.get("entity")]

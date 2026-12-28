@@ -3420,8 +3420,9 @@ class Mind:
             """Honest fidelity decomposition (round 30).
 
             Presence is not binding: a seed word counts
-            bound only inside a lived fragment or edged to
-            another scene element, and words the schematic
+            bound only inside a lived fragment (book
+            scaffold and graph edges are reported apart,
+            round 49), and words the schematic
             path inserted into the chain are external
             details (Levine/Addis internal vs external),
             never bound. Coherence is bound adjacent pairs
@@ -3432,11 +3433,30 @@ class Mind:
             if not _seed_words_all:
                 return None
             _frags=fragments or []
+            # Provenance-split binding (round 49, F1):
+            # book scaffold and graph edges were counted
+            # as lived binding, so fidelity could max out
+            # with zero lived material. Bound now means
+            # inside a LIVED fragment only; book material
+            # is scaffold coverage, edge-only seed words
+            # are held beside the scene, inserted seed
+            # words are staged. Semantic scaffold supports
+            # a novel scene (Irish & Piguet 2013) -- the
+            # defect was counting it as lived binding.
+            _lived_words=[]; _book_words=[]
             _frag_words=[]
             for _f in _frags:
-                for _w in (_f.get("words") or []):
+                _kind=_f.get("source_kind","lived")
+                _target=(_lived_words if _kind=="lived"
+                         else _book_words)
+                for _w in list(_f.get("words") or [])+list(
+                        _f.get("episode_seed_words") or []):
+                    if _w not in _target:
+                        _target.append(_w)
                     if _w not in _frag_words:
                         _frag_words.append(_w)
+            _lived_set=set(_lived_words)
+            _book_set=set(_book_words)
             def _edged(_x,_y):
                 try:
                     return bool(
@@ -3447,30 +3467,46 @@ class Mind:
             _present=[w for w in _seed_words_all
                       if w in chain]
             _bound=[w for w in _present
-                    if w not in inserted
-                    and (w in _frag_words
-                         or any(_edged(w,_o) for _o in chain
-                                if _o!=w))]
+                    if w in _lived_set]
+            _scaffold=[w for w in _present
+                       if w not in _bound
+                       and w in _book_set]
+            _edge_only=[w for w in _present
+                        if w not in _bound
+                        and w not in _scaffold
+                        and any(_edged(w,_o)
+                                for _o in chain
+                                if _o!=w)]
+            _staged=[w for w in _present
+                     if w in inserted
+                     and w not in _bound
+                     and w not in _scaffold
+                     and w not in _edge_only]
             _pairs=list(zip(chain,chain[1:]))
             _bound_pairs=sum(1 for _x,_y in _pairs
                              if _edged(_x,_y)
-                             or (_x in _frag_words
-                                 and _y in _frag_words))
+                             or (_x in _lived_set
+                                 and _y in _lived_set))
             _coherence=round(_bound_pairs/max(1,len(_pairs)),4) \
                 if _pairs else 0.0
             _internal=len(set(_bound)|{
-                w for w in _frag_words if w not in _walls})
+                w for w in _lived_words
+                if w not in _walls})
             _external=len([w for w in chain
-                           if w in inserted
-                           or (w not in _seed_words_all
-                               and w not in _frag_words
-                               and not any(
-                                   _edged(w,_a)
-                                   for _a in _seed_words))])
+                           if w not in _lived_set
+                           and (w in _book_set
+                                or w in inserted
+                                or (w not in _seed_words_all
+                                    and not any(
+                                        _edged(w,_a)
+                                        for _a in
+                                        _seed_words)))])
             _detail=round(_internal/max(
                 1,_internal+_external),4)
             _bound_cov=round(
                 len(_bound)/len(_seed_words_all),4)
+            _scaffold_cov=round(
+                len(_scaffold)/len(_seed_words_all),4)
             _violations=[w for w in _walls if w in chain]
             # Wall clauses (round 39): violation is checked
             # against the clause, not one word -- material
@@ -3502,7 +3538,8 @@ class Mind:
                     "condition":_c.get("condition"),
                     "respected":not _viol})
             _ceiling=0.95
-            if not _frags:
+            if not any(_f.get("source_kind","lived")
+                       =="lived" for _f in _frags):
                 _ceiling=min(_ceiling,0.45)
             if _bound_cov<0.5:
                 _ceiling=min(_ceiling,0.65)
@@ -3520,10 +3557,10 @@ class Mind:
                          "dusk","midnight","tomorrow",
                          "winter","summer","monsoon",
                          "future","past"}
-            if any(w in _bound or w in _frag_words
+            if any(w in _bound or w in _lived_set
                    for w in _time_words):
                 _dims.append("time")
-            if _frags and len(_bound)>=2:
+            if _lived_words and len(_bound)>=2:
                 _dims.append("causation")
             _unbound=[w for w in _seed_words_all
                       if w not in _bound]
@@ -3535,6 +3572,13 @@ class Mind:
             return {"seed_coverage":round(
                         len(_present)/len(_seed_words_all),4),
                     "bound_coverage":_bound_cov,
+                    "bound_lived":list(_bound),
+                    "lived_coverage":_bound_cov,
+                    "scaffold_book":list(_scaffold),
+                    "scaffold_coverage":_scaffold_cov,
+                    "staged_seed":list(_staged),
+                    "edge_only":list(_edge_only),
+                    "held_beside":list(_edge_only),
                     "detail_ratio":_detail,
                     "coherence":_coherence,
                     "internal_details":_internal,
@@ -3551,7 +3595,7 @@ class Mind:
                     "wall_clauses":_wall_report,
                     "roles_bound":_roles_bound,
                     "internal_detail_count":len([
-                        w for w in _frag_words
+                        w for w in _lived_words
                         if w not in _seed_words_all]),
                     "broken_dimension":(
                         "space" if _ledger
@@ -3571,7 +3615,28 @@ class Mind:
             piece named (flag overclaim was the defect)."""
             _lived=[f for f in frags
                     if f.get("source_kind","lived")=="lived"]
-            _ids={f.get("episode_id") for f in _lived
+            # distinct means distinct material: near-
+            # duplicate gist/word-set fragments from
+            # different ids are one fragment restaged
+            _distinct=[]
+            for _f in _lived:
+                _ws=set(_f.get("words") or [])|set(
+                    _f.get("episode_seed_words") or [])
+                _g=" ".join(str(
+                    _f.get("gist") or "").lower().split())
+                _dup=False
+                for _o in _distinct:
+                    _ow=set(_o.get("words") or [])|set(
+                        _o.get("episode_seed_words") or [])
+                    _og=" ".join(str(
+                        _o.get("gist") or "").lower().split())
+                    if ((_ws and _ow and len(_ws&_ow)
+                         /max(1,len(_ws|_ow))>=0.8)
+                            or (_g and _g==_og)):
+                        _dup=True; break
+                if not _dup:
+                    _distinct.append(_f)
+            _ids={f.get("episode_id") for f in _distinct
                   if f.get("episode_id") is not None}
             _internal=[w for f in _lived
                        for w in (f.get("internal_words")
@@ -3580,7 +3645,7 @@ class Mind:
                                      if x not in _seed_words])]
             _low=text.lower()
             _missing=[]
-            if len(_lived)<2 or len(_ids)<2:
+            if len(_distinct)<2 or len(_ids)<2:
                 _missing.append(
                     "fewer than two lived fragments from "
                     "distinct episodes")
@@ -3590,6 +3655,23 @@ class Mind:
             if len((fid or {}).get("roles_bound") or [])<2:
                 _missing.append(
                     "fewer than two seed roles bound")
+            # frame requirement (round 49, Hassabis scene
+            # construction): the stated spatial frame is
+            # the binding act; objects bound in no stated
+            # place is the fragmented signature, not a
+            # simulation. Place first, else entity.
+            _bound_lived=set(
+                (fid or {}).get("bound_lived") or [])
+            if _ledger and _ledger.get("place"):
+                if _ledger["place"] not in _bound_lived:
+                    _missing.append(
+                        "stated place not bound by "
+                        "lived material")
+            elif _ledger and _ledger.get("entity"):
+                if _ledger["entity"] not in _bound_lived:
+                    _missing.append(
+                        "stated entity not bound by "
+                        "lived material")
             if not any(w in _low for w in _internal):
                 _missing.append(
                     "no fragment internal detail in the "
@@ -3641,8 +3723,14 @@ class Mind:
             _inserted=[w for w in _inserted if w in _chain]
             _fid=_fidelity(_chain,fragments=_frags,
                            inserted=_inserted)
+            _lived_bound=bool(bound and _fid
+                              and _fid.get("bound_coverage")
+                              and any(
+                                  _f.get("source_kind",
+                                         "lived")=="lived"
+                                  for _f in _frags))
             _sim.update({"label":"simulated","lived":False,
-                         "schematic":not bound,
+                         "schematic":not _lived_bound,
                          "seed_ledger":_ledger,
                          "fidelity":_fid})
             _sim.setdefault("fragments",[])
@@ -3729,7 +3817,7 @@ class Mind:
                     "coherence":(_fid or {}).get(
                         "coherence",0),
                     "evidence":None,"connection":None,
-                    "form":("bound-scene" if bound
+                    "form":("bound-scene" if _lived_bound
                             else "schematic"),
                     "method":"imagine",
                     "activity":"imagine",
@@ -3746,9 +3834,11 @@ class Mind:
                     "construction":{
                         "phase":"construction",
                         "fragments":len(_frags),
-                        "schematic":not bound,
+                        "schematic":not _lived_bound,
                         "retrieval":_sim.get("retrieval"),
-                        "source":("lived-fragments" if _frags
+                        "source":("lived-fragments" if any(
+                            _f.get("source_kind","lived")
+                            =="lived" for _f in _frags)
                                   else "semantic-scaffold")},
                     "seed_fidelity":(_fid or {}).get(
                         "seed_fidelity",0.0),
@@ -3817,9 +3907,14 @@ class Mind:
                     "schematic scene only.")
             _psim=_pre.get("simulation") or {}
             _pchain=_pre.get("chain") or []
+            _frag_seed={w for _f in
+                        _psim.get("fragments") or []
+                        for w in _f.get(
+                            "episode_seed_words") or []}
             if (_psim.get("fragments")
                     and len([w for w in _seed_words
-                             if w in _pchain])
+                             if w in _pchain
+                             or w in _frag_seed])
                     >= max(1,len(_seed_words)//2)):
                 # Construction bound a lived scene: it is
                 # the incumbent and returns directly.
@@ -3833,9 +3928,15 @@ class Mind:
                     for _w in _f.get("words") or []:
                         if _w not in _frag_words:
                             _frag_words.append(_w)
+                _any_lived=any(
+                    _f.get("source_kind","lived")=="lived"
+                    for _f in _psim.get("fragments") or [])
                 return _schematic(
-                    _pre,"Fragment material bound into the "
-                    "scene: "+", ".join(_frag_words[:6])+".",
+                    _pre,("Fragment material bound into "
+                    "the scene: " if _any_lived else
+                    "Read scaffold material beside the "
+                    "scene, not lived binding: ")
+                    +", ".join(_frag_words[:6])+".",
                     bound=True)
             if not _psim.get("fragments"):
                 _where=(_ledger or {}).get("place") or _seed
