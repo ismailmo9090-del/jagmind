@@ -6690,7 +6690,7 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
     return out
 
 
-def _compact_loop(loop):
+def _compact_loop(loop, lite=False):
     """Compact projection for the task response payload:
     full records live in the store / cognitive_loop. Slot
     names and numbers ride along; prose-sized detail does
@@ -6764,6 +6764,54 @@ def _compact_loop(loop):
             "research_performed": False,
             "report_via": "/agent/report dispatch_id + "
                           "simulated flag"}
+    if lite:
+        # payload budget: base response already large, so
+        # only ids/classes ride along; full records are in
+        # the store and cognitive_loop
+        obs = loop.get("observability") or {}
+        return {
+            "controller": {
+                "task_class": loop["controller"]["task_class"],
+                "operation_plan":
+                    loop["controller"]["operation_plan"],
+                "budget_s": loop["controller"]["budget_s"]},
+            "curiosity_structured": [
+                {"signature": g["signature"],
+                 "gap_type": g["gap_type"],
+                 "entities": g["entities"],
+                 "priority": g["priority"]}
+                for g in queue[:1]],
+            "candidates_structured": [
+                {"candidate_id": c["candidate_id"],
+                 "move": c["move"],
+                 "entities": c["entities"]}
+                for c in (loop.get("candidates") or [])[:2]],
+            "evaluation": {
+                "winner": evaluation.get("winner"),
+                "ranking": evaluation.get("ranking") or []},
+            "critic": compact_critic,
+            "dispatches": [
+                {"dispatch_id": d.get("dispatch_id"),
+                 "kind": d.get("kind"),
+                 "executable": d.get("executable"),
+                 "requires_approval":
+                     d.get("requires_approval"),
+                 "research_performed": False}
+                for d in all_dispatches[:2]],
+            "observability": {
+                "memories_retrieved_ids":
+                    obs.get("memories_retrieved_ids"),
+                "exploration_questions_selected":
+                    obs.get("exploration_questions_selected"),
+                "candidate_evaluation":
+                    obs.get("candidate_evaluation"),
+                "task_class": obs.get("task_class"),
+                "operation_plan": obs.get("operation_plan"),
+                "partial": obs.get("partial")},
+            "feelings_structured": {
+                "top_need": (loop.get("feelings_structured")
+                             or {}).get("top_need")},
+            "partial": loop.get("partial", False)}
     return {
         "controller": {
             "task_class": loop["controller"]["task_class"],
@@ -17613,7 +17661,9 @@ def think_task_fast(mind, agent, task, gateway=None):
         loop = cognitive_loop(
             mind, task, result,
             budget_s=max(0.2, route["budget_s"]))
-        compact = _compact_loop(loop)
+        compact = _compact_loop(
+            loop, lite=len(json.dumps(result, default=str))
+            > 11000)
         result["controller"] = compact["controller"]
         result["curiosity_structured"] = compact[
             "curiosity_structured"]
