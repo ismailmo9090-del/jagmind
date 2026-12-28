@@ -7555,7 +7555,18 @@ _PERSON_ROLES = {"helper","shopkeeper","owner","keeper","clerk",
     "girl","boy","woman","man","neighbour","neighbor","partner",
     "colleague","guard","driver","cook","baker","farmer",
     "watchman","coach","nurse","doctor","sarpanch","elder",
-    "warden","head"}
+    "warden","head","librarian","gardener","weaver","potter",
+    "tailor","plumber","electrician","mechanic","carpenter",
+    "mason","painter","singer","actor","writer","fisherman",
+    "sailor","pilot","soldier","officer","principal",
+    "professor","scientist","engineer","architect",
+    "pharmacist","surgeon","dentist","lawyer","judge",
+    "captain","chief","king","queen","prince","princess",
+    "baby","grandmother","grandfather","aunt","uncle",
+    "cousin","wife","husband","daughter","son","lady",
+    "gentleman","visitor","guest","passenger","traveller",
+    "traveler","merchant","vendor","hawker","cobbler",
+    "blacksmith","goldsmith","midwife","servant","maid"}
 
 def _access_segments(low):
     """Sentence segments with spans (loop99-48, epistemic E1).
