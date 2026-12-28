@@ -588,8 +588,13 @@ class Store:
                 req_pairs |= pairs
             else:
                 lived_pairs |= pairs
+        # co_observed rows label adjacency itself; they are
+        # not typed-relation evidence and must not exempt a
+        # request-only weld from decay
         rel_pairs = {frozenset((r["a"], r["b"])) for r in
-                     self.db.execute("SELECT a, b FROM relations")}
+                     self.db.execute(
+                         "SELECT a, b FROM relations "
+                         "WHERE rel<>'co_observed'")}
         book = {r["name"] for r in self.db.execute(
             "SELECT name FROM nodes WHERE source IN "
             "('conceptnet','wordnet') AND NOT lived_support")}

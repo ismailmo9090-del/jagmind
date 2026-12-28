@@ -1440,9 +1440,14 @@ class Mind:
                     for a,b in zip(words,words[1:]):
                         if frozenset((a,b)) in _typed:
                             continue
+                        _pw=req_w
+                        if is_request and not pair_compatible(
+                                known.get(a) or "general",
+                                known.get(b) or "general"):
+                            _pw=min(_pw,REQUEST_WEIGHT)
                         self.store.link_co_observed(
                             a,b,(.25+.35*surprise)
-                            *req_w*learning_rate,
+                            *_pw*learning_rate,
                             evidence=f"{source}:{text[:120]}")
                     self.predictor.learn_sequence(
                         words,weight=(.5+surprise)
