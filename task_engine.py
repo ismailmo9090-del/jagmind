@@ -9107,6 +9107,7 @@ def _tier0_result(mind, agent, task, words, op, root, ops,
                              "abstained":False},
             "idea_skeletons":[],
             "asked_quantity":deep_mind.asked_quantity(task),
+            "composition":op.get("composition"),
             "asked_quantities":deep_mind.asked_quantities(task),
             "operators":[{k:o.get(k) for k in
                 ("operator","text","derived","check",

@@ -6398,6 +6398,19 @@ def asked_quantity(task):
                          r"rise|fall)\b",low):
         return {"kind":"feasibility","noun":"",
                 "direction":"at_least","form":"interval"}
+    # loop99-44 feasibility ask forms: "can one X do it in
+    # time / within budget", "will X manage" -- the asked
+    # difference is a verdict, so pace fragments must not
+    # headline over it (asked-sort gate, brief M2).
+    if re.search(r"\b(?:can|will|could)\b[^?]{0,64}?\b"
+                 r"(?:do it|manage|make it|get it done)\b",low) \
+            or re.search(r"\b(?:can|will)\b[^?]{0,64}?\b"
+                         r"(?:finish|complete)\b[^?]{0,32}?\b"
+                         r"(?:in time|within|before|by)\b",low) \
+            or re.search(r"\bcan\b[^?]{0,48}?\bwithin "
+                         r"(?:the )?budget\b",low):
+        return {"kind":"feasibility","noun":"",
+                "direction":"at_least","form":"manage"}
     m=re.search(r"\bhow much\s+(?:good\s+)?"
                 r"([a-z][a-z-]{2,})\b",low)
     if m and m.group(1) not in _ASKED_ABSTRACT:
@@ -7638,6 +7651,430 @@ def _roster_candidate(task):
                   if max_consec else "the stated walls"),
         "features":{"has_quantity":1,"roster_roles":6,
                     "feasible":1}}
+
+
+# --- mechanism composition: depth-2 chaining (loop99-44) --
+# Research basis (research/loop99-44): means-ends analysis
+# names the difference first and selects an operator relevant
+# to it; an unmet precondition becomes a subgoal solved by
+# the same method (Newell & Simon, GPS; Human Problem Solving
+# 1972). STRIPS operators are precondition + add/delete over
+# a world model, composed so one operator's effect satisfies
+# the next operator's precondition (Fikes & Nilsson 1971,
+# Artificial Intelligence 2:189-208). Here derived outputs
+# are typed nodes (sort + noun); a chain fires only where
+# sorts cancel to the asked feasibility verdict, every
+# stated numeral is consumed by a named role, and a
+# checkable intermediate exists (counterfactual check).
+# Wording is the chain trace itself -- this task's numbers,
+# nouns and binding wall -- never a fixed frame: flip the
+# verdict direction or swap the nouns and the text changes
+# with the evidence. Untyped derived values never chain.
+def _composition_pass(t, low, cands, add):
+    aq = asked_quantity(t)
+    if not aq or aq.get("kind") != "feasibility":
+        return
+    low_nc = low.replace(",", "")
+    numerals = [float(m.group(0)) for m in
+                re.finditer(r"\d+(?:\.\d+)?", low_nc)]
+    if len(numerals) < 3:
+        return
+    # typed derived nodes from existing operators
+    nodes = []
+    batch = None
+    for c in cands:
+        d = c.get("derived") or {}
+        if c["operator"] == "batch-by-capacity" \
+                and isinstance(d.get("trips"), (int, float)):
+            batch = c
+            nodes.append({"role": "trips", "value": d["trips"],
+                          "sort": "count[trip]"})
+            nodes.append({"role": "final_load",
+                          "value": d.get("final_load"),
+                          "sort": "count[load]"})
+            c.setdefault("typed_derived", nodes[-2:])
+        elif c["operator"] == "capacity-rotation" \
+                and d.get("slots_per_resource") is not None:
+            c.setdefault("typed_derived", [{
+                "role": "slots",
+                "value": d["slots_per_resource"],
+                "sort": "count[slot]"}])
+        elif c["operator"] == "rate-schedule" \
+                and isinstance(d.get("required_rate"),
+                               (int, float)):
+            c.setdefault("typed_derived", [{
+                "role": "required_rate",
+                "value": d["required_rate"],
+                "sort": "count/time"}])
+
+    def coverage(roles):
+        # every stated numeral consumed exactly once by role
+        return sorted(roles) == sorted(numerals)
+
+    def fire(text, derived, check, links, binding):
+        # asked-sort gate: pace fragments answer a schedule
+        # question nobody asked once a verdict chain exists
+        pace = ("deadline-sequencing", "checkpoint-feedback")
+        supp = [c["operator"] for c in cands
+                if c["operator"] in pace or (
+                    c["operator"] == "rate-schedule"
+                    and (c.get("features") or {}).get(
+                        "total_work")
+                    and not (c.get("features") or {}).get(
+                        "schedule_blocks"))]
+        cands[:] = [c for c in cands
+                    if c["operator"] not in supp]
+        add("mechanism-composition", text,
+            {"has_quantity": 1, "composition_links": len(links),
+             "feasible": derived.get("feasible", 0)},
+            derived, check)
+        cands[-1]["composition"] = {
+            "links": links, "binding": binding,
+            "check": check}
+        if supp:
+            cands[-1].setdefault("suppressed_operators", supp)
+
+    def noun_after(value):
+        m = re.search(r"\b" + re.escape(_fmt(value)) +
+                      r"\s+(?:good\s+|finished\s+)?"
+                      r"([a-z][a-z-]{2,})", low_nc)
+        return m.group(1) if m else ""
+
+    # A/B: batch trips composed against duration or cost
+    if batch is not None:
+        d = batch["derived"]
+        trips, total, cap = d["trips"], d["total"], d["capacity"]
+        load_noun = noun_after(total) or "load"
+        cm = re.search(r"\b(?:one|single|the|a|an)\s+"
+                       r"([a-z]+)\s+(?:holds|carries|fits)\b",
+                       low_nc)
+        carrier = cm.group(1) if cm else "carrier"
+        dur = None
+        for pat in (
+                r"(?:each|per|every)\s+(?:round\s+)?"
+                r"(?:trip|load|journey|run)\b[^.]{0,36}?"
+                r"(\d+(?:\.\d+)?)\s*(minutes?|hours?|mins?|hrs?)",
+                r"(?:trip|load|journey|run)\s+"
+                r"(?:takes|lasts|needs)\s+"
+                r"(\d+(?:\.\d+)?)\s*(minutes?|hours?|mins?|hrs?)",
+                r"(\d+(?:\.\d+)?)\s*(minutes?|hours?|mins?|hrs?)"
+                r"\s+(?:per|each|a)\s+(?:round\s+)?"
+                r"(?:trip|load|journey|run)\b"):
+            m = re.search(pat, low_nc)
+            if m:
+                dur = (float(m.group(1)), m.group(2), m.span(1))
+                break
+        if dur:
+            dmin = dur[0] * (60 if dur[1].startswith(
+                ("hour", "hr")) else 1)
+            win = None
+            for m in re.finditer(
+                    r"(\d+(?:\.\d+)?)\s*-?\s*"
+                    r"(hours?|minutes?|hrs?|mins?)\b", low_nc):
+                if m.span(1) == dur[2]:
+                    continue
+                ctx = low_nc[max(0, m.start() - 40):m.start()]
+                post = low_nc[m.end():m.end() + 24]
+                if re.search(r"\b(open|available|window|within|"
+                             r"in|for|have|has|only|left)\b"
+                             r"[^.]*$", ctx) or re.search(
+                        r"^\s*(?:window|shift|available|open|"
+                        r"left)\b", post):
+                    win = (float(m.group(1)), m.group(2))
+                    break
+            if win and coverage([total, cap, dur[0], win[0]]):
+                wmin = win[0] * (60 if win[1].startswith(
+                    ("hour", "hr")) else 1)
+                need = trips * dmin
+                feas = need <= wmin + 1e-9
+                final = d.get("final_load")
+                chain = (f"{_fmt(total)} {load_noun} at "
+                         f"{_fmt(cap)} per load is {trips} "
+                         f"trips for the {carrier} (final load "
+                         f"{_fmt(final)}), and {trips} trips at "
+                         f"{_fmt(dmin)} minutes each need "
+                         f"{_fmt(need)} minutes against the "
+                         f"{_fmt(wmin)}-minute window")
+                if feas:
+                    text = (f"Yes: {chain}, leaving "
+                            f"{_fmt(wmin - need)} minutes spare; "
+                            f"run the trips back to back and "
+                            f"keep the spare as one pooled "
+                            f"buffer at the end, not spread "
+                            f"over every trip.")
+                    binding = "window"
+                else:
+                    slots = int(wmin // dmin) if dmin else 0
+                    cap_need = (_math.ceil(total / slots)
+                                if slots else None)
+                    close = (f"the window must grow by "
+                             f"{_fmt(need - wmin)} minutes")
+                    if cap_need and cap_need > cap:
+                        close += (f", or the {carrier} must "
+                                  f"hold {_fmt(cap_need)} "
+                                  f"{load_noun} so {slots} "
+                                  f"trips suffice")
+                    elif slots == 0:
+                        close += (f"; even one "
+                                  f"{_fmt(dmin)}-minute trip "
+                                  f"does not fit the window")
+                    text = (f"No: {chain}, "
+                            f"{_fmt(need - wmin)} minutes over; "
+                            f"inside the stated walls it "
+                            f"cannot finish -- {close}.")
+                    binding = "window"
+                fire(text,
+                     {"trips": trips, "total": total,
+                      "capacity": cap, "trip_min": dmin,
+                      "window_min": wmin, "need_min": need,
+                      "feasible": 1 if feas else 0,
+                      "asked_rule": "composition_trips_window"},
+                     f"after the first trip, elapsed time "
+                     f"against {_fmt(dmin)} minutes decides "
+                     f"it: if trip one overruns, the "
+                     f"{_fmt(wmin)}-minute window verdict "
+                     f"above is refuted",
+                     ["batch-by-capacity", "trips-x-duration"],
+                     binding)
+                return
+        cost = None
+        for pat in (
+                r"(?:each|per|every)\s+(?:round\s+)?"
+                r"(?:trip|load|journey|run)\b[^.]{0,32}?"
+                r"(\d+(?:\.\d+)?)\s*"
+                r"(rupees?|rs|dollars?|pounds?|euros?)",
+                r"(\d+(?:\.\d+)?)\s*"
+                r"(rupees?|rs|dollars?|pounds?|euros?)\s+"
+                r"(?:per|each|a)\s+(?:round\s+)?"
+                r"(?:trip|load|journey|run)\b"):
+            m = re.search(pat, low_nc)
+            if m:
+                cost = (float(m.group(1)), m.group(2))
+                break
+        bud = None
+        for pat in (
+                r"budget[^.]{0,28}?(\d+(?:\.\d+)?)\s*"
+                r"(rupees?|rs|dollars?|pounds?|euros?)",
+                r"(\d+(?:\.\d+)?)\s*"
+                r"(rupees?|rs|dollars?|pounds?|euros?)\s+"
+                r"(?:budget|available|in total|altogether)\b",
+                r"(?:only|just)\s+(\d+(?:\.\d+)?)\s*"
+                r"(rupees?|rs|dollars?|pounds?|euros?)"):
+            m = re.search(pat, low_nc)
+            if m and (cost is None
+                      or float(m.group(1)) != cost[0]):
+                bud = (float(m.group(1)), m.group(2))
+                break
+        if cost and bud and coverage(
+                [total, cap, cost[0], bud[0]]):
+            spend = trips * cost[0]
+            feas = spend <= bud[0] + 1e-9
+            money = bud[1]
+            chain = (f"{_fmt(total)} {load_noun} at "
+                     f"{_fmt(cap)} per load is {trips} trips "
+                     f"for the {carrier}, and {trips} trips "
+                     f"at {_fmt(cost[0])} {money} each cost "
+                     f"{_fmt(spend)} {money} against the "
+                     f"{_fmt(bud[0])} {money} budget")
+            if feas:
+                text = (f"Yes: {chain}, leaving "
+                        f"{_fmt(bud[0] - spend)} {money} "
+                        f"unspent; the binding wall is the "
+                        f"load size, so keep every load full "
+                        f"except the final "
+                        f"{_fmt(d.get('final_load'))}.")
+            else:
+                afford = int(bud[0] // cost[0]) if cost[0] else 0
+                cap_need = (_math.ceil(total / afford)
+                            if afford else None)
+                close = (f"the budget must grow by "
+                         f"{_fmt(spend - bud[0])} {money}")
+                if cap_need and cap_need > cap:
+                    close += (f", or the {carrier} must hold "
+                              f"{_fmt(cap_need)} {load_noun} "
+                              f"so {afford} paid trips "
+                              f"suffice")
+                text = (f"No: {chain}, "
+                        f"{_fmt(spend - bud[0])} {money} over; "
+                        f"inside the stated walls it cannot "
+                        f"be paid for -- {close}.")
+            fire(text,
+                 {"trips": trips, "total": total,
+                  "capacity": cap, "trip_cost": cost[0],
+                  "budget": bud[0], "spend": spend,
+                  "feasible": 1 if feas else 0,
+                  "asked_rule": "composition_trips_budget"},
+                 f"after the first paid trip, spend against "
+                 f"{_fmt(cost[0])} {money} decides it: a "
+                 f"higher first-trip cost refutes the "
+                 f"{_fmt(spend)} {money} total",
+                 ["batch-by-capacity", "trips-x-cost"],
+                 "budget")
+            return
+
+    # C: resources x per-period yield x periods vs demand
+    m = re.search(
+        r"(\d+(?:\.\d+)?)\s+([a-z][a-z-]{2,})\s+each\s+"
+        r"(?:\w+\s+){0,2}?(\d+(?:\.\d+)?)\s+"
+        r"([a-z][a-z-]{2,})\s+(?:per|a|every|each)\s+"
+        r"(shift|day|hour|week|morning|night)\b", low_nc) \
+        or re.search(
+        r"each of (?:the\s+)?(\d+(?:\.\d+)?)\s+"
+        r"([a-z][a-z-]{2,})\b[^.]{0,32}?"
+        r"(\d+(?:\.\d+)?)\s+([a-z][a-z-]{2,})\s+"
+        r"(?:per|a|every|each)\s+"
+        r"(shift|day|hour|week|morning|night)\b", low_nc)
+    if m:
+        res_n, res_noun = float(m.group(1)), m.group(2)
+        yld, y_noun, per = (float(m.group(3)), m.group(4),
+                            m.group(5))
+        pm = re.search(r"(\d+(?:\.\d+)?)\s+" + per +
+                       r"s\b", low_nc)
+        dm = re.search(
+            r"(?:needs?|needed|order|demand|requires?|"
+            r"must have|wants?)\b[^.]{0,36}?"
+            r"(\d+(?:\.\d+)?)\s+(?:good\s+|finished\s+)?"
+            r"([a-z][a-z-]{2,})", low_nc)
+        if pm and dm and dm.group(2).rstrip("s") == \
+                y_noun.rstrip("s"):
+            periods, demand = float(pm.group(1)), \
+                float(dm.group(1))
+            if coverage([res_n, yld, periods, demand]):
+                made = res_n * yld * periods
+                feas = made >= demand - 1e-9
+                chain = (f"{_fmt(res_n)} {res_noun} at "
+                         f"{_fmt(yld)} {y_noun} each per "
+                         f"{per} make "
+                         f"{_fmt(res_n * yld)} {y_noun} per "
+                         f"{per}, and over {_fmt(periods)} "
+                         f"{per}s that is {_fmt(made)} "
+                         f"{y_noun} against the "
+                         f"{_fmt(demand)} needed")
+                if feas:
+                    text = (f"Yes: {chain}, "
+                            f"{_fmt(made - demand)} to spare; "
+                            f"the spare absorbs one weak "
+                            f"{per} before the demand is at "
+                            f"risk.")
+                else:
+                    extra_p = _math.ceil(
+                        (demand - made) / (res_n * yld)) \
+                        if res_n * yld else 0
+                    extra_r = _math.ceil(
+                        demand / (yld * periods)) - res_n \
+                        if yld * periods else 0
+                    text = (f"No: {chain}, "
+                            f"{_fmt(demand - made)} short; "
+                            f"inside the stated walls it "
+                            f"cannot be met -- it needs "
+                            f"{extra_p} more {per}"
+                            f"{'s' if extra_p != 1 else ''} "
+                            f"or {_fmt(extra_r)} more "
+                            f"{res_noun} at the same yield.")
+                fire(text,
+                     {"resources": res_n, "yield_each": yld,
+                      "periods": periods, "demand": demand,
+                      "made": made,
+                      "feasible": 1 if feas else 0,
+                      "asked_rule": "composition_yield_demand"},
+                     f"count {y_noun} after the first {per} "
+                     f"against {_fmt(res_n * yld)}: below "
+                     f"that, the {_fmt(made)} total is "
+                     f"refuted",
+                     ["yield-per-resource", "periods-x-yield"],
+                     "demand")
+                return
+
+    # D: rate x horizon x good-fraction vs demand
+    rm = re.search(
+        r"(\d+(?:\.\d+)?)\s+([a-z][a-z-]{2,})\s+"
+        r"(?:per|a|every)\s+(day|hour|shift)\b", low_nc)
+    if rm:
+        rate, r_noun, per = (float(rm.group(1)), rm.group(2),
+                             rm.group(3))
+        good = None
+        pct = None
+        gm = re.search(r"(\d+(?:\.\d+)?)\s*(?:%|percent)\b"
+                       r"[^.]{0,24}?\b(?:good|usable|pass|"
+                       r"survive|kept)\b", low_nc)
+        lm = re.search(
+            r"(\d+(?:\.\d+)?)\s*(?:%|percent)\b[^.]{0,32}?"
+            r"\b(?:crack\w*|fail\w*|spoil\w*|reject\w*|"
+            r"break\w*|wast\w*|lost|loss|damag\w*)\b",
+            low_nc) or re.search(
+            r"\b(?:crack\w*|fail\w*|spoil\w*|reject\w*|"
+            r"break\w*|wast\w*|lost|loss|damag\w*)\b"
+            r"[^.]{0,24}?(\d+(?:\.\d+)?)\s*(?:%|percent)\b",
+            low_nc)
+        if gm and not lm:
+            pct = float(gm.group(1)); good = pct / 100.0
+        elif lm and not gm:
+            pct = float(lm.group(1)); good = 1 - pct / 100.0
+        dm = re.search(
+            r"(?:needs?|needed|order|demand|requires?|"
+            r"must have|wants?)\b[^.]{0,36}?"
+            r"(\d+(?:\.\d+)?)\s+(?:good\s+|finished\s+)?"
+            r"([a-z][a-z-]{2,})", low_nc)
+        hm = re.search(r"(?:in|within|over)\s+"
+                       r"(\d+(?:\.\d+)?)\s+" + per + r"s\b",
+                       low_nc) or re.search(
+            r"(\d+(?:\.\d+)?)\s+" + per +
+            r"s\s+(?:left|available|before)\b", low_nc)
+        if good is not None and dm and hm and \
+                dm.group(2).rstrip("s") == r_noun.rstrip("s"):
+            demand, horizon = float(dm.group(1)), \
+                float(hm.group(1))
+            if coverage([rate, pct, demand, horizon]) \
+                    and 0 < good <= 1:
+                good_rate = rate * good
+                made = good_rate * horizon
+                feas = made >= demand - 1e-9
+                chain = (f"{_fmt(rate)} {r_noun} per {per} "
+                         f"with {_fmt(pct)} percent "
+                         f"{'good' if gm else 'lost'} leaves "
+                         f"{_fmt(round(good_rate, 2))} good "
+                         f"{r_noun} per {per}, and over "
+                         f"{_fmt(horizon)} {per}s that is "
+                         f"{_fmt(round(made, 2))} against "
+                         f"the {_fmt(demand)} needed")
+                if feas:
+                    text = (f"Yes: {chain}, "
+                            f"{_fmt(round(made - demand, 2))} "
+                            f"to spare; judge progress by "
+                            f"good {r_noun} only, never by "
+                            f"the raw {_fmt(rate)} rate.")
+                else:
+                    extra = _math.ceil(
+                        (demand - made) / good_rate) \
+                        if good_rate else 0
+                    rate_need = _math.ceil(
+                        demand / (horizon * good)) \
+                        if horizon * good else 0
+                    text = (f"No: {chain}, "
+                            f"{_fmt(round(demand - made, 2))} "
+                            f"short; inside the stated walls "
+                            f"it cannot finish -- it needs "
+                            f"{extra} more {per}"
+                            f"{'s' if extra != 1 else ''} at "
+                            f"this yield, or "
+                            f"{_fmt(rate_need)} {r_noun} per "
+                            f"{per} at the same loss rate.")
+                fire(text,
+                     {"rate": rate, "percent": pct,
+                      "good_rate": round(good_rate, 4),
+                      "horizon": horizon, "demand": demand,
+                      "made_good": round(made, 4),
+                      "feasible": 1 if feas else 0,
+                      "asked_rule": "composition_rate_loss"},
+                     f"count good {r_noun} after the first "
+                     f"{per} against "
+                     f"{_fmt(round(good_rate, 2))}: below "
+                     f"that, the "
+                     f"{_fmt(round(made, 2))} total is "
+                     f"refuted",
+                     ["rate-x-good-fraction",
+                      "horizon-x-good-rate"],
+                     "demand")
 
 
 def operator_candidates(task, root, words, associations,
@@ -10350,6 +10787,13 @@ def operator_candidates(task, root, words, associations,
                         f"the allocation is exact only "
                         f"while those yields hold")
 
+    # loop99-44: depth-2 composition over typed derived
+    # nodes; a verdict chain outranks pace fragments on a
+    # feasibility ask (asked-sort gate inside the pass)
+    try:
+        _composition_pass(t, low, cands, add)
+    except Exception:
+        pass
     # loop99-40 choice-shape gate: two alternatives + >=2
     # criterion dimensions + a decision ask means the asked
     # difference is WHICH alternative (means-ends relevance,

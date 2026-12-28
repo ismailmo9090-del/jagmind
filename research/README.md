@@ -387,3 +387,15 @@ folder with a PDF does not count as done.
   Hansen & Zilberstein 2001; Harbison/Davelaar/Dougherty
   failure stopping; Hussey et al. 2014.
   PDF: `JagMind-Loop99-43-Wave-Gates.pdf`.
+- Loop99 round 44 (`loop99-44-mechanism-composition.md`):
+  mechanism composition M1+M2 — typed derived nodes
+  (trips/final_load/slots/required_rate), depth-2 chaining
+  schemas (trips x duration vs window, trips x cost vs
+  budget, resources x yield x periods vs demand, rate x
+  horizon x good-fraction vs demand) with full numeral
+  coverage, exact spare/shortfall, computed closing change
+  and counterfactual intermediate check; feasibility ask
+  forms + asked-sort gate suppressing pace fragments once a
+  verdict chain exists. Newell & Simon means-ends; Fikes &
+  Nilsson STRIPS; Nau et al. SHOP2; Kintsch & Greeno.
+  PDF: `JagMind-Loop99-44-Mechanism-Composition.pdf`.

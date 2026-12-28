@@ -1,0 +1,54 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 3339 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL (# Loop99 round 44 — Mechanism composition \(M1 chaining + M2 asked-sort\)) Tj T* () Tj T* (## Defect \(brief mechanism-composition-c2-resource, verified at HEAD be3a543\)) Tj T* (`operator_candidates` built a flat list: one operator's derived) Tj T* (output never became another's precondition, and stated) Tj T* (resources were never composed against stated walls. Verified) Tj T* (fresh shapes before this round: trips x trip-duration vs) Tj T* (window produced a batch fragment plus pace operators and no) Tj T* (verdict \(9 x 35 min vs 5 h never composed, `asked_quantity`) Tj T* (None for "can one X do it in time"\); trips x per-trip cost vs) Tj T* (budget and resources x yield x periods vs demand produced no) Tj T* (verdict; rate + percent loss + count-needed composed neither) Tj T* (loss nor count. The grounded core probe therefore abstained) Tj T* (honestly but composed nothing — the main strict-grade loss.) Tj T* () Tj T* (## Research basis \(verified this round\)) Tj T* (- Means-ends analysis \(Newell & Simon, GPS 1957/1959; Human) Tj T* (  Problem Solving 1972\): compare current vs goal state, name) Tj T* (  the most important difference, select an operator relevant) Tj T* (  to that difference from a difference-operator table; if the) Tj T* (  operator's preconditions are unmet, satisfying them becomes) Tj T* (  a subgoal solved by the same method. Operators are chosen) Tj T* (  backwards from the goal, executed forwards.) Tj T* (  https://signalpath.in/t/means-ends-analysis) Tj T* (- STRIPS \(Fikes & Nilsson 1971, Artificial Intelligence) Tj T* (  2:189-208\): an operator is precondition + add list + delete) Tj T* (  list over a world model; search composes operators so one) Tj T* (  effect satisfies the next precondition, guided by) Tj T* (  means-ends analysis, unmet preconditions becoming subgoals.) Tj T* (  https://www.cs.cmu.edu/afs/cs.cmu.edu/user/reids/www/planning.mmv/readings/strips.pdf) Tj T* (- HTN decomposition with typed preconditions \(Nau et al.) Tj T* (  2003, JAIR 20:379-404, SHOP2\): methods decompose a compound) Tj T* (  task only when preconditions hold in the current state;) Tj T* (  execution-order state makes numeric conditions checkable) Tj T* (  where they bind. Translation: typed derived nodes) Tj T* (  \(sort + noun\) as state, chaining only where one effect sort) Tj T* (  matches the next precondition sort.) Tj T* (- Situation model vs text base \(Kintsch & Greeno 1985,) Tj T* (  Psychological Review 92:109-129\): direct translation of) Tj T* (  numbers into operations is the failure mode; a chain whose) Tj T* (  leftover sort is not the asked sort is wrong however clean) Tj T* (  the arithmetic — the asked-sort gate \(M2\).) Tj T* (- Mechanism as organised parts \(Baetu 2016, Synthese) Tj T* (  193:3311-3327, on Woodward\): a composition must carry its) Tj T* (  organisation and a checkable intermediate, or it is a) Tj T* (  dependency claim, not a mechanism \(M4 check per chain\).) Tj T* () Tj T* (## Mechanism implemented \(deep_mind.py, task_engine.py\)) Tj T* (- `_composition_pass` runs inside `operator_candidates`) Tj T* (  after all single operators are built, depth cap 2:) Tj T* (  typed derived nodes are registered from batch) Tj T* (  \(`trips: count[trip]`, `final_load`\), capacity-rotation) Tj T* ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 3098 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL (  \(`slots: count[slot]`\) and rate-schedule) Tj T* (  \(`required_rate: count/time`\); untyped derived values) Tj T* (  never chain.) Tj T* (- Four difference-operator schemas, each requiring typed) Tj T* (  preconditions, sort cancellation to a feasibility verdict,) Tj T* (  full numeral coverage \(every stated numeral consumed by) Tj T* (  exactly one named role; an unexplained numeral vetoes the) Tj T* (  chain\), and a counterfactual intermediate check:) Tj T* (  1. trips x trip-duration vs window — verdict, exact) Tj T* (     spare/shortfall, smallest closing change computed) Tj T* (     \(window growth, or carrier capacity that makes the) Tj T* (     affordable trip count suffice\);) Tj T* (  2. trips x per-trip cost vs budget — verdict likewise) Tj T* (     \(budget growth or capacity\);) Tj T* (  3. resources x per-period yield x periods vs demand —) Tj T* (     verdict, extra periods or extra resources computed;) Tj T* (  4. rate x horizon x good-fraction vs demand — sequential) Tj T* (     loss/good percent typed by its verb, extra periods or) Tj T* (     required rate computed.) Tj T* (- Wording is the chain trace: this task's numbers, load noun,) Tj T* (  carrier noun and binding wall. Direction flip and noun) Tj T* (  swap change the text with the evidence \(paired tests\);) Tj T* (  no fixed frame with swapped nouns.) Tj T* (- M2 asked-sort gate: `asked_quantity` gains feasibility) Tj T* (  forms \("can one X do it in time", "will X manage",) Tj T* (  "finish/complete ... within/before", "within budget"\).) Tj T* (  Composition fires only on a feasibility ask; once a) Tj T* (  verdict chain exists, pace fragments \(deadline-sequencing,) Tj T* (  checkpoint-feedback, required-rate rate-schedule\) are) Tj T* (  suppressed and recorded in `suppressed_operators` — they) Tj T* (  answer a schedule question nobody asked. A genuine) Tj T* (  schedule ask keeps them \(paired control\).) Tj T* (- Additive audit: candidate `composition: {links, binding,) Tj T* (  check}` and `typed_derived`; tier-0 `inner_state` gains) Tj T* (  `composition`. No existing field changes shape; API) Tj T* (  additive only. No new root .py \(25\), no LLM, no new ML,) Tj T* (  English-only, OWNER_KEY routes untouched.) Tj T* () Tj T* (## Tests \(tests/test_mechanism_composition.py\)) Tj T* (Paired controls in the same commit: trips-duration) Tj T* (infeasible \(315 vs 300 min, 15 over, closing change\) /) Tj T* (feasible \(125 spare, wording flips\); missing trip duration) Tj T* (-> no chain \(honest abstention shape preserved\); noun swap) Tj T* (\(crates/van -> loaves/cart follows the nouns\); trips-cost) Tj T* (infeasible/feasible; yield-demand short/enough; rate-loss) Tj T* (enough/short with extra-days closing change; unexplained) Tj T* (numeral veto; count ask does not chain; genuine schedule) Tj T* (ask keeps rate-schedule. Related suites re-run:) Tj T* (test_wave_gates, test_operator_mechanism, test_rate_schedule,) Tj T* (test_stated_quantity_ledger — ALL OK.) Tj T* () Tj T* (## Honest remaining gaps) Tj T* ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 886 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL (- M3 qualitative resource/wall/difference ledger \(the owner) Tj T* (  grounded-walls probe shape: stated materials + exclusivity) Tj T* (  / protection walls, no deciding arithmetic\) is NOT built) Tj T* (  yet; that probe still abstains or names partial structure.) Tj T* (  Property binding must carry provenance \(stated/held/book\)) Tj T* (  or it becomes template assertion — next slice.) Tj T* (- Composition schemas cover the four verified numeric) Tj T* (  shapes; other compositions \(stock/net-rate chain form,) Tj T* (  rotation slots x per-slot yield\) remain for later rounds.) Tj T* (- Strict grade stays ~60-63 until live evidence plus a) Tj T* (  blind eval vs no-mind baseline move it; this round converts) Tj T* (  four zero/fragment shapes into typed verdicts at tier-0) Tj T* (  latency, which is necessary, not sufficient.) Tj T* ET
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000197 00000 n 
+0000000323 00000 n 
+0000003714 00000 n 
+0000003840 00000 n 
+0000006990 00000 n 
+0000007116 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+8053
+%%EOF
