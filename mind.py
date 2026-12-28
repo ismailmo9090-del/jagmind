@@ -3537,7 +3537,113 @@ class Mind:
                 "feelings":self.feelings.express(
                     {"activity":r["activity"],
                      "focus":(t.get("chain") or [None])[0]})}
-    def imagine(self,seed=None,horizon_days=None):
+    def _bound_scene(self, ledger, seed_words, chain,
+                     fragments=(), walls=()):
+        """Bound scene state (blueprint section 8, Phase E):
+        entities with roles/provenance, relations among
+        them, causal steps stepped over stored arrows, and
+        drift measured against the seed's own people/place/
+        objects. Invented chain words are labelled drift,
+        never silently absorbed into the scene. Simulated
+        flag is mandatory: a scene is not a memory."""
+        ledger = ledger or {}
+        roles = ledger.get("roles") or {}
+        provenance = ledger.get("provenance") or {}
+        frag_words = []
+        for f in fragments or []:
+            for w in list(f.get("words") or []) + list(
+                    f.get("episode_seed_words") or []):
+                if w not in frag_words:
+                    frag_words.append(w)
+        entities = []
+        for w in seed_words or []:
+            entities.append({
+                "name": w, "role": roles.get(w, "object"),
+                "provenance": provenance.get(
+                    w, "held" if self.store.node(w)
+                    else "stated-in-seed"),
+                "present_in_chain": w in (chain or [])})
+        entity_names = [e["name"] for e in entities]
+        relations = []
+        try:
+            rels = self.store.typed_relations(
+                entity_names, limit=30)
+        except Exception:
+            rels = []
+        for r in rels or []:
+            a, b = r.get("a"), r.get("b")
+            if a in entity_names and b in entity_names:
+                relations.append({
+                    "a": a, "rel": r.get("rel"), "b": b,
+                    "weight": r.get("weight"),
+                    "provenance": ("book" if "conceptnet"
+                                   in str(r.get("evidence")
+                                          or "")
+                                   else "stored")})
+        # fragment co-occurrence relations: entities that
+        # lived in one episode are bound in the scene with
+        # that provenance, distinct from typed arrows
+        _seen_rel={(r["a"],r["rel"],r["b"]) for r in relations}
+        for f in fragments or []:
+            _fw=[w for w in list(f.get("words") or [])
+                 +list(f.get("episode_seed_words") or [])
+                 if w in entity_names]
+            for _a in _fw:
+                for _b in _fw:
+                    if _a<_b and (_a,"co_observed",_b) \
+                            not in _seen_rel:
+                        _seen_rel.add((_a,"co_observed",_b))
+                        relations.append({
+                            "a":_a,"rel":"co_observed",
+                            "b":_b,"weight":None,
+                            "provenance":f.get(
+                                "source_kind","lived"),
+                            "episode_id":f.get(
+                                "episode_id")})
+        # causal steps: walk cause/intervention/enables
+        # arrows among scene entities, state = which
+        # entities are active after each step
+        causal_rels = {"cause", "causes", "intervention",
+                       "enables", "leads-to", "requires"}
+        steps = []
+        active = set(entity_names[:1])
+        for r in relations:
+            if r["rel"] in causal_rels and len(steps) < 4:
+                before = sorted(active)
+                active.add(r["a"]); active.add(r["b"])
+                steps.append({
+                    "step": len(steps) + 1, "from": r["a"],
+                    "relation": r["rel"], "to": r["b"],
+                    "active_before": before,
+                    "active_after": sorted(active)})
+        seed_set = set(seed_words or [])
+        drift_words = [w for w in (chain or [])
+                       if w not in seed_set
+                       and w not in frag_words
+                       and w not in (walls or [])]
+        kept = [w for w in seed_set if w in (chain or [])]
+        return {
+            "simulated": True, "is_memory": False,
+            "entities": entities,
+            "place": ledger.get("place"),
+            "entity": ledger.get("entity"),
+            "objects": ledger.get("objects") or [],
+            "relations": relations[:12],
+            "causal_steps": steps,
+            "walls": list(walls or []),
+            "seed_fidelity_ledger": {
+                "seed_words": list(seed_words or []),
+                "kept_in_chain": sorted(kept),
+                "dropped": sorted(seed_set - set(chain or [])),
+                "provenance": provenance},
+            "drift": {
+                "drift_words": drift_words,
+                "drift_ratio": round(
+                    len(drift_words)
+                    / max(1, len(chain or [])), 3),
+                "labelled": True}}
+
+    def imagine(self,seed=None,horizon_days=None,deadline_s=2.5):
         # An explicit seed anchors the simulation: it heads
         # the candidate pool's anchored filter, the imagine
         # candidate's fragment choice, and every gate retry;
@@ -3726,6 +3832,7 @@ class Mind:
                      "seed_words_used":list(_seed_words),
                      "dropped_seed":list(_dropped)}
         _t0=time.time()
+        _deadline_s=float(deadline_s or 2.5)
         def _fidelity(chain,text="",fragments=None,
                       inserted=()):
             """Honest fidelity decomposition (round 30).
@@ -4157,6 +4264,15 @@ class Mind:
                     "simulation":_sim,"person_model":None,
                     "seed_ledger":_ledger,
                     "fidelity":_sim["fidelity"],
+                    "scene_state":self._bound_scene(
+                        _ledger,_seed_words,_chain,_frags,
+                        _walls),
+                    "simulated":True,
+                    "partial":bool(
+                        time.time()-_t0>_deadline_s),
+                    "latency":{"budget_s":_deadline_s,
+                               "elapsed_ms":round(
+                                   (time.time()-_t0)*1000)},
                     "thought_ms":round(
                         (time.time()-_t0)*1000),
                     "feelings":self.feelings.express(
@@ -4266,6 +4382,40 @@ class Mind:
                     "only weakly, so the scene stays "
                     "schematic rather than claiming a bound "
                     "simulation.")
+        if time.time()-_t0>_deadline_s:
+            # imagine deadline: incumbent schematic returns
+            # partial instead of burning a gated tick
+            if _pre is not None:
+                _r=_schematic(
+                    _pre,"Imagine deadline reached; the "
+                    "constructed seed scene is returned "
+                    "partial instead of elaborating.")
+                _r["partial"]=True
+                return _r
+            if _seed_words:
+                _r=_schematic(
+                    {"chain":list(_seed_words),
+                     "simulation":{"fragments":[],
+                                   "retrieval":"deadline"}},
+                    "Imagine deadline reached before "
+                    "construction; seed elements staged "
+                    "partial.")
+                _r["partial"]=True
+                return _r
+            return {"idea":"","thought":"","chain":[],
+                    "silent":True,"partial":True,
+                    "simulated":True,
+                    "silent_reason":"imagine deadline "
+                    "reached before construction",
+                    "scene_state":self._bound_scene(
+                        _ledger,_seed_words,[],[],_walls),
+                    "latency":{"budget_s":_deadline_s,
+                               "elapsed_ms":round(
+                                   (time.time()-_t0)*1000)},
+                    "thought_ms":round(
+                        (time.time()-_t0)*1000),
+                    "feelings":self.feelings.express(
+                        {"activity":"imagine"})}
         _prev_horizon=getattr(self.generator,
                               "sim_horizon_days",None)
         self.generator.sim_horizon_days=horizon_days
@@ -4349,6 +4499,13 @@ class Mind:
                 "person_model":t.get("person_model"),
                 "seed_ledger":_ledger,
                 "fidelity":_efid,
+                "scene_state":self._bound_scene(
+                    _ledger,_seed_words,chain,_efrags,_walls),
+                "simulated":True,
+                "partial":bool(time.time()-_t0>_deadline_s),
+                "latency":{"budget_s":_deadline_s,
+                           "elapsed_ms":round(
+                               (time.time()-_t0)*1000)},
                 "thought_ms":round((time.time()-_t0)*1000),
                 "feelings":self.feelings.express(
                     {"activity":"imagine",
