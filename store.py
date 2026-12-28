@@ -1539,7 +1539,16 @@ class Store:
         unspecified emotion/context is neutral (match 0.5,
         factor 1.0). Each hit carries recall_score, its
         score_parts, and the completed episode words a partial
-        cue reinstated (pattern completion), source attached."""
+        cue reinstated (pattern completion), source attached.
+
+        Semantic expansion (Stage 2): cue terms expand through
+        PPMI meaning neighbours and graph neighbours BEFORE the
+        lexical pool is fetched, so a paraphrased cue sharing
+        no content words with the stored wording can still
+        retrieve it. Expansion matches weigh less than direct
+        encoded cues and are labelled in score_parts; direct
+        ranking is unchanged. Score components expose the
+        relevance/recency/importance triad explicitly."""
         import re as _re
         terms = list(dict.fromkeys(
             t for t in _re.findall(r"[a-z][a-z-]*",
@@ -1561,6 +1570,58 @@ class Store:
         hit = cached.get(cache_key)
         if hit and time.time() - hit[0] < 30:
             return [dict(h) for h in hit[1]]
+        # Semantic expansion of cue terms: PPMI neighbours
+        # (shared contexts -- paraphrase/synonym shape) plus
+        # graph neighbours (direct association), strongest
+        # first, capped. Embeddings are rebuilt once when a
+        # small lived store has none yet; at corpus scale the
+        # task/dream paths keep them fresh and recall never
+        # pays a rebuild.
+        expansion = {}  # word -> (cue, strength, via)
+        try:
+            _emb_n = self.db.execute(
+                "SELECT COUNT(*) c FROM embeddings"
+            ).fetchone()["c"]
+            if not _emb_n and 0 < self.episode_count() <= 2000:
+                self.rebuild_embeddings()
+        except Exception:
+            pass
+        try:
+            from meaning import is_meta
+            for t in terms:
+                cand = {}
+                try:
+                    for nb in self.semantic_neighbours(t, 6):
+                        cand[nb["name"]] = max(
+                            cand.get(nb["name"], 0.0),
+                            float(nb["similarity"]))
+                except Exception:
+                    pass
+                try:
+                    for nb in self.neighbours_light(t, 8):
+                        cand[nb["name"]] = max(
+                            cand.get(nb["name"], 0.0),
+                            min(1.0, float(
+                                nb["weight"] or 0) / 3.0)
+                            * 0.8)
+                except Exception:
+                    pass
+                for w, strength in cand.items():
+                    w = str(w).lower()
+                    if (w in terms or len(w) <= 2
+                            or " " in w or is_meta(w)
+                            or strength < 0.05):
+                        continue
+                    if w not in expansion or \
+                            strength > expansion[w][1]:
+                        expansion[w] = (t, round(strength, 4),
+                                        "ppmi/graph")
+            if len(expansion) > 24:
+                expansion = dict(sorted(
+                    expansion.items(),
+                    key=lambda kv: -kv[1][1])[:24])
+        except Exception:
+            expansion = {}
         # SQL pre-filter over ALL episodes, not a recent window:
         # a floor in the formula cannot surface an old episode
         # the fetch already dropped.
@@ -1594,6 +1655,24 @@ class Store:
             rows = self.db.execute(
                 "SELECT * FROM episodes ORDER BY id DESC "
                 "LIMIT 1000").fetchall()
+        if expansion:
+            _exp_terms = [w for w in expansion
+                          if all(c.isalnum() or c == "-"
+                                 for c in w)]
+            if _exp_terms:
+                _where = " OR ".join(
+                    "text LIKE ?" for _ in _exp_terms)
+                _overlap = " + ".join(
+                    "(text LIKE ?)" for _ in _exp_terms)
+                _seen_ids = {r["id"] for r in rows}
+                for r in self.db.execute(
+                        f"SELECT * FROM episodes WHERE {_where} "
+                        f"ORDER BY ({_overlap}) DESC, id DESC "
+                        f"LIMIT 300",
+                        [f"%{t}%" for t in _exp_terms] * 2):
+                    if r["id"] not in _seen_ids:
+                        rows.append(r)
+                        _seen_ids.add(r["id"])
         context = {str(w).lower() for w in (context_words or [])
                    if w}
         want_emotion = (str(emotion).strip().lower()
@@ -1623,20 +1702,33 @@ class Store:
                     encoded.append(t)
                 elif t in text_words:
                     text_only.append(t)
-            if encoded or text_only:
+            # expansion match: a neighbour word was encoded
+            # with the episode, for a cue term not directly
+            # matched -- best neighbour per cue term
+            exp_match = {}
+            for w, (cue, strength, via) in expansion.items():
+                if cue in encoded or cue in text_only:
+                    continue
+                if _forms(w) & ep_words or w in text_words:
+                    if cue not in exp_match or \
+                            strength > exp_match[cue][1]:
+                        exp_match[cue] = (w, strength, via)
+            if encoded or text_only or exp_match:
                 cands.append((r, ep_list, ep_words,
-                              encoded, text_only))
+                              encoded, text_only, exp_match))
         # Cue diagnosticity over the candidate set: a term in
         # nearly every candidate points nowhere in particular;
         # a term in one candidate is a sharp handle.
         n_cand = max(1, len(cands))
         _df = {t: sum(1 for c in cands
-                       if t in c[3] or t in c[4]) for t in terms}
+                       if t in c[3] or t in c[4]
+                       or t in c[5]) for t in terms}
         _diag = {t: (math.log((n_cand + 2.0) / (_df[t] + 1.0))
                      / math.log(n_cand + 2.0)) if _df[t] else 0.0
                  for t in terms}
         hits = []
-        for (r, ep_list, ep_words, encoded, text_only) in cands:
+        for (r, ep_list, ep_words, encoded, text_only,
+             exp_match) in cands:
             matched = encoded + text_only
             overlap = len(matched)
             if r["ts"]:
@@ -1671,9 +1763,25 @@ class Store:
             cue_weight = (
                 sum(0.35 + 0.65 * _diag[t] for t in encoded)
                 + 0.5 * sum(0.35 + 0.65 * _diag[t]
-                            for t in text_only))
+                            for t in text_only)
+                # expansion cues weigh by neighbour strength
+                # and below any direct cue: paraphrase retrieves,
+                # verbatim still wins
+                + 0.55 * sum(
+                    strength * (0.35 + 0.65 * _diag[cue])
+                    for cue, (_w, strength, _via)
+                    in exp_match.items()))
             diag_mean = (sum(_diag[t] for t in matched)
                          / overlap) if overlap else 0.0
+            _importance = r["utility"]
+            if _importance is None:
+                _importance = min(
+                    1.0, (r["stability"] or 12.0) / 30.0)
+            _importance = round(max(0.0, min(1.0,
+                0.7 * float(_importance)
+                + 0.3 * float(r["future_relevance"] or 0.0)
+                if "future_relevance" in r.keys()
+                else float(_importance))), 4)
             score = (cue_weight * (0.35 + 0.65 * r_eff)
                      * (0.7 + 0.6 * emotion_match)
                      * (0.7 + 0.6 * workspace_match))
@@ -1682,7 +1790,8 @@ class Store:
                          emotion_match, workspace_match,
                          retr, r_eff, gist, ep_list, ep_words,
                          encoded, text_only, diag_mean, 0.0, [],
-                         "low", 1.0])
+                         "low", 1.0, exp_match, _importance,
+                         round(cue_weight, 4)])
         hits.sort(key=lambda h: (-h[0], -h[1]))
         # Pattern separation against the nearest lure among
         # the leading candidates (separation only penalises,
@@ -1718,6 +1827,11 @@ class Store:
         out = [{**dict(r),
                 "words": ep_list,
                 "matched_terms": matched,
+                "expansion_matched_terms": [
+                    {"cue": cue, "via_word": w,
+                     "strength": strength, "via": via}
+                    for cue, (w, strength, via)
+                    in sorted(exp_match.items())],
                 "recall_score": score,
                 "score_parts": {
                     "overlap": overlap,
@@ -1741,12 +1855,24 @@ class Store:
                     "utility": r["utility"],
                     "stability_days": r["stability"],
                     "gist_words": gist,
+                    "expansion_terms": [
+                        {"cue": cue, "via_word": w,
+                         "strength": strength, "via": via}
+                        for cue, (w, strength, via)
+                        in sorted(exp_match.items())],
+                    "components": {
+                        "relevance": round(
+                            cue_weight / max(1, len(terms)),
+                            4),
+                        "recency": round(recency, 4),
+                        "importance": importance},
                     "faded": bool(r["faded"])}}
                for (score, _ts, r, matched, overlap, recency,
                     emotion_match, workspace_match, retr,
                     r_eff, gist, ep_list, _ep_words,
                     encoded, text_only, diag_mean, lure_sim,
-                    distinguishing, lure_risk, separation)
+                    distinguishing, lure_risk, separation,
+                    exp_match, importance, cue_weight)
                in hits[:limit]]
         if len(cached) > 128:
             cached.clear()
