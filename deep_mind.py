@@ -9463,7 +9463,10 @@ def operator_candidates(task, root, words, associations,
                          r"(?:hour|day|minute|second|week)",
                          _low_nc)}
         _crit=[u for u in _unused
-               if _sing(u["noun"]) in _rate_units]
+               if _sing(u["noun"]) in _rate_units
+               and _sing(u["noun"]) not in (
+                   "hour","day","minute","second","week",
+                   "month","time")]
         cands.append({"operator":op,"text":text,
                       "unaccounted_quantities":_unused,
                       "unaccounted_critical":_crit,

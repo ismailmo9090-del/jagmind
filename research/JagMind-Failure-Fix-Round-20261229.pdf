@@ -1,0 +1,144 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 3132 >>
+stream
+BT /F1 10 Tf 48 780 Td 13 TL
+() Tj T*
+(JAGMIND FAILURE-FIX ROUND \(2026-12-29\)) Tj T*
+() Tj T*
+() Tj T*
+(This round fixed mechanism classes exposed by the verification) Tj T*
+(round after the blueprint implementation \(HEAD c634788\), without) Tj T*
+(tuning on any blind or probe task wording. Every fix was tested) Tj T*
+(with newly invented fresh domains, and a new 14-task mini blind) Tj T*
+(\(tasks and no-JagMind answers written before any code change\)) Tj T*
+(measured the result. Constraints unchanged: no LLM inside, no) Tj T*
+(templates, no ML component, English-only, 25 root .py files,) Tj T*
+(additive API, provenance honesty, association is not proof.) Tj T*
+() Tj T*
+() Tj T*
+(EVIDENCE AND FIXES) Tj T*
+() Tj T*
+() Tj T*
+(1. False-done arithmetic. Root causes found in code: flow sign) Tj T*
+(   was searched across clause boundaries \(commas are stripped) Tj T*
+(   in the normalised text, so an inflow was signed by the next) Tj T*
+(   clause's leak verb and vice versa\); per-source multipliers) Tj T*
+(   \("three pipes each let in 40 per minute"\) were ignored;) Tj T*
+(   initial and target levels were not typed quantities; and) Tj T*
+(   the stated-quantity ledger returned stock-flow done before) Tj T*
+(   its numeral-coverage gate ran. Fixes: clause-bounded) Tj T*
+(   governing-verb signing with conjunction boundaries, signed) Tj T*
+(   inflow/outflow accounting with multipliers in both the) Tj T*
+(   operator path and the ledger, typed initial/target level) Tj T*
+(   nodes with duration-between-levels computation, coverage) Tj T*
+(   gate before any stock-flow done, and an unaccounted-) Tj T*
+(   quantity guard on every operator emit \(every stated numeral) Tj T*
+(   used or listed unused; an unused rate-unit numeral is) Tj T*
+(   critical and tier-0/full/ask paths reject the candidate\).) Tj T*
+(2. Aggregate misrouting. "What is / how many" aggregates routed) Tj T*
+(   to simple_recall \(retrieval only, no dispatch, 1 s budget\).) Tj T*
+(   Controller routing now overrides simple_recall when three) Tj T*
+(   or more quantities, or two quantities with aggregate) Tj T*
+(   signals, are stated. A typed aggregate ledger composes) Tj T*
+(   count x unit-price products against fixed and per-unit) Tj T*
+(   costs, per-event x frequency x window capacity chains, and) Tj T*
+(   parallel rates with a stated outage, under full numeral) Tj T*
+(   accounting. Aggregate composition runs before the ledger) Tj T*
+(   abstention path that previously pre-empted it.) Tj T*
+(3. General composition not firing. Slot parsing widened) Tj T*
+(   generally, without domain nouns: each-group rates, number-) Tj T*
+(   word group counts with adjectives, clause-level protected) Tj T*
+(   subsets \(must never / reserved / priority forms\), generic) Tj T*
+(   capacity stock phrasings, refill/top-up interval variants,) Tj T*
+(   second/minute periods. Stock plus protected/demand without) Tj T*
+(   a stated rate now emits a speculative-tier reserve/ration/) Tj T*
+(   threshold mechanism with the missing rate named in unknowns) Tj T*
+(   instead of abstaining; no number is invented. Candidate) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 2686 >>
+stream
+BT /F1 10 Tf 48 780 Td 13 TL
+(   generation anchors to current-task entities: prior-task) Tj T*
+(   request memories and unbridged distant words no longer) Tj T*
+(   enter candidate entity lists.) Tj T*
+(4. Contradiction merge. Word sets drop negation markers, so a) Tj T*
+(   near-identical negated observation merged as a duplicate.) Tj T*
+(   Dedup now checks polarity: opposite polarity is a) Tj T*
+(   contradiction candidate, both sides stored, linked with a) Tj T*
+(   contradicts relation, keep score raised; exact duplicates) Tj T*
+(   still merge.) Tj T*
+(5. Dispatch empty under partial budgets. Gap detection and) Tj T*
+(   dispatch now run before expensive retrieval/candidate) Tj T*
+(   enrichment in the cognitive loop, an abstention always) Tj T*
+(   earns ask+explore whatever the surface class, and the loop) Tj T*
+(   budget floor rose so dispatch survives a partial main) Tj T*
+(   pipeline. Verified locally with a 0.06 s budget simulation:) Tj T*
+(   dispatch and curiosity queue present, retrieval skipped.) Tj T*
+(6. Imagine bound coverage zero. Seed entities now bind by) Tj T*
+(   stated-in-seed spatial/action relations parsed from the) Tj T*
+(   seed text, reported as seed_bound_coverage beside the) Tj T*
+(   lived bound_coverage. Fidelity ceilings and the schematic) Tj T*
+(   form are unchanged: seed binding is never claimed as lived) Tj T*
+(   simulation.) Tj T*
+() Tj T*
+() Tj T*
+(MEASUREMENT) Tj T*
+() Tj T*
+() Tj T*
+(Mini blind 2 \(14 fresh tasks, answers written first, sequential) Tj T*
+(run, as-run scores\): mechanism supplied 4/14 \(one an) Tj T*
+(infeasibility verdict naming protected need and shortfall, not) Tj T*
+(a proposed mechanism\), light cue 3/14, wrong-rescue 0/14,) Tj T*
+(abstain 7/14. Baselines: 2026-12-28 blind mechanism 1/24,) Tj T*
+(abstain 17/24; 2026-12-29 mini blind mechanism 0/14, light cue) Tj T*
+(1/14, wrong-rescue 1/14, abstain 12/14. The improvement is) Tj T*
+(concentrated in grounded arithmetic and composition classes) Tj T*
+(\(net flow, capacity chain, aggregate profit, protected-subset) Tj T*
+(feasibility\). Imagine-scene, tradeoff, epistemic and creative) Tj T*
+(recombination tasks still abstain or cue only, and one) Tj T*
+(contamination instance \("via litres"\) remained in a done) Tj T*
+(headline. No false-done occurred in the blind run.) Tj T*
+() Tj T*
+(Strict grade, evidence-based: about 63-66/100, human-like) Tj T*
+(about 42%. The arithmetic/composition contribution is now) Tj T*
+(real on fresh wordings; scene imagination, tradeoff judgement) Tj T*
+(and recombination remain agent-rescued. This is a measured) Tj T*
+(step from the 60-63 strict baseline, not a transformation.) Tj T*
+() Tj T*
+ET
+endstream
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000191 00000 n 
+0000000317 00000 n 
+0000003501 00000 n 
+0000003627 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+6365
+%%EOF

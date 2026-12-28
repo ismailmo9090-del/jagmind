@@ -11369,6 +11369,23 @@ def _think_task_fast_impl(mind, agent, task, gateway=None, budget_s=2.5):
                     "moment would let the register hold it "
                     "intact."),
                 extra=_extra_i)
+    # Tier 0 aggregate multi-part ledger: count x price
+    # products vs costs, capacity chains, piecewise rates.
+    # Full numeral accounting inside; None falls through.
+    try:
+        _agg0=deep_mind.aggregate_ledger(task)
+    except Exception:
+        _agg0=None
+    if _agg0:
+        _dl.incumbent_at_s=_dl.elapsed()
+        return _tier0_text_result(
+            mind, agent, task, words, _agg0["text"],
+            _agg0["confidence"], "aggregate-ledger",
+            _dl, gateway=gateway, status=_agg0["status"],
+            extra={"quantity_ledger":
+                   _agg0["quantity_ledger"]},
+            inner_extra={"quantity_ledger":
+                         _agg0["quantity_ledger"]})
     # Tier 0 stated-quantity ledger (loop99-38): stated
     # operands under stated relations decide stock-flow,
     # capacity-product and aggregate shapes by role+unit
@@ -11420,23 +11437,6 @@ def _think_task_fast_impl(mind, agent, task, gateway=None, budget_s=2.5):
                          "asked_quantities":
                          _dec0["decomposition"].get(
                              "asked_quantities",[])})
-    # Tier 0 aggregate multi-part ledger: count x price
-    # products vs costs, capacity chains, piecewise rates.
-    # Full numeral accounting inside; None falls through.
-    try:
-        _agg0=deep_mind.aggregate_ledger(task)
-    except Exception:
-        _agg0=None
-    if _agg0:
-        _dl.incumbent_at_s=_dl.elapsed()
-        return _tier0_text_result(
-            mind, agent, task, words, _agg0["text"],
-            _agg0["confidence"], "aggregate-ledger",
-            _dl, gateway=gateway, status=_agg0["status"],
-            extra={"quantity_ledger":
-                   _agg0["quantity_ledger"]},
-            inner_extra={"quantity_ledger":
-                         _agg0["quantity_ledger"]})
     # Full-slot general composition outranks a single-rate
     # operator headline: when stock, per-group rate, group
     # count and a protected subset all bind, the composed
