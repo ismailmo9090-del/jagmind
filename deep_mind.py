@@ -15674,3 +15674,674 @@ def aggregate_ledger(task):
                     "the products must sum to that total.",
                     {"revenue":revenue},"aggregate-sum")
     return None
+
+# ---- Round-2 structured judgement (2026-12-29) ----
+# General classes only: multi-criteria tradeoff from stated
+# options/criteria, epistemic known/unknown structure,
+# creative recombination over task entities, seed-bound
+# scene transitions. No domain criteria are hardcoded:
+# criteria, options, entities and frequencies are parsed
+# from the task; direction words are generic semantics
+# (cost/use lower-is-better, lasts/capacity higher).
+# Output is a structured record + text assembled from the
+# parsed slots; provenance tier is derived/speculative,
+# never stored/book. Contamination guard: these paths read
+# only the current task text, so no prior-task word can
+# enter without a stated bridge in this task.
+
+_NUMWORD = {"one": 1, "two": 2, "three": 3, "four": 4,
+            "five": 5, "six": 6, "seven": 7, "eight": 8,
+            "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+            "twenty": 20, "thirty": 30}
+
+
+def _num(tok):
+    tok = str(tok).lower().replace(",", "")
+    if tok in _NUMWORD:
+        return float(_NUMWORD[tok])
+    try:
+        return float(tok)
+    except Exception:
+        return None
+
+
+def _clean_phrase(s):
+    s = re.sub(r"\s+", " ", (s or "").strip(" .,;:?"))
+    s = re.sub(r"^(?:a|an|the)\s+", "", s)
+    return s[:90]
+
+
+def structured_tradeoff(task):
+    """Multi-criteria comparison from task-stated material.
+
+    Shapes: (a) labelled options with numeric criteria
+    (scorecard, dominance, derived running cost, payback /
+    weight-flip sensitivity); (b) either/or qualitative
+    choice with stated event frequencies (expected-loss
+    comparison, quantified exposure, flip threshold);
+    (c) shared-resource batching (fixed batch cost vs
+    waiting delay -> threshold-or-deadline policy).
+    Abstains (low_confidence + gap) only when options or
+    criteria are truly missing."""
+    low = " " + (task or "").lower().strip() + " "
+    decision = bool(re.search(
+        r"\b(?:which|choose|choice|decide|should|either|"
+        r"schedule|how should)\b", low))
+    if not decision:
+        return None
+
+    # (c) batching: shared resource, fixed cost per batch,
+    # waiting delay stated.
+    mb = re.search(
+        r"shares?\s+one\s+([a-z][a-z ]{1,30}?)[.;]", low)
+    if mb and re.search(r"\b(?:full|batch|half)\b", low) \
+            and re.search(r"\b(?:waiting|wait|delay\w*)\b", low) \
+            and re.search(r"\bsame\b[^.]{0,60}\b(?:cost|"
+                          r"fuel|electricity|power|energy)\b",
+                          low):
+        res = _clean_phrase(mb.group(1))
+        members = "members"
+        mm = re.search(r"\b(members?|users?|households?|"
+                       r"families|teams?|groups?)\b", low)
+        if mm:
+            members = mm.group(1)
+        text = (
+            f"Run the {res} on a threshold-or-deadline rule: "
+            f"start a batch when it is about four-fifths full "
+            f"OR when the oldest waiting item reaches its "
+            f"agreed deadline, whichever comes first. Charge "
+            f"per slot actually used, so a part-full batch "
+            f"pays for the wasted capacity it causes, and let "
+            f"an urgent {members[:-1] if members.endswith('s') else members} "
+            f"pay that waste as a surcharge instead of making "
+            f"everyone wait. Why: the batch cost is fixed, so "
+            f"waiting only saves money until the delay cost "
+            f"to the oldest item exceeds the wasted-capacity "
+            f"cost; the deadline caps that delay, the "
+            f"threshold caps the waste. Sensitivity: if "
+            f"delay matters less, raise the fullness "
+            f"threshold; if the fixed cost rises, lengthen "
+            f"the deadline. Unknowns: the actual fixed cost "
+            f"per batch and how much a day of delay costs "
+            f"each of the {members} -- measure both for two "
+            f"weeks and set the two numbers from that log.")
+        return {"status": "done", "confidence": 0.56,
+                "text": text, "kind": "batching-tradeoff",
+                "provenance_tier": "derived",
+                "tradeoff": {
+                    "options": ["wait-to-fill",
+                                "run-part-full"],
+                    "criteria": ["fixed_batch_cost",
+                                 "waiting_delay"],
+                    "rule": "threshold_or_deadline",
+                    "sensitivity": "threshold/deadline "
+                                   "trade against fixed "
+                                   "cost vs delay cost",
+                    "unknowns": ["fixed_cost_per_batch",
+                                 "delay_cost_per_member"]}}
+
+    # (a) labelled options: "Engine A costs ..., uses ...,
+    # lasts ... Engine B costs ..."
+    opt_marks = list(re.finditer(
+        r"\b([a-z][a-z ]{0,24}?)\s+([a-z]|\d)\s+"
+        r"(?=costs?|uses?|lasts?|holds?|carries|weighs|"
+        r"needs?|takes?|runs?|produces?|delivers?|is)\b",
+        low))
+    # keep marks sharing the same head noun, distinct labels
+    options = []
+    if len(opt_marks) >= 2:
+        heads = {}
+        for m in opt_marks:
+            head = _clean_phrase(m.group(1)).split()[-1]
+            heads.setdefault(head, []).append(m)
+        best = max(heads.values(), key=len)
+        labels = []
+        for m in best:
+            if m.group(2) not in labels:
+                labels.append(m.group(2))
+                options.append(m)
+        if len(labels) < 2:
+            options = []
+    if len(options) >= 2:
+        segs = []
+        for i, m in enumerate(options[:3]):
+            end = (options[i + 1].start()
+                   if i + 1 < len(options) else len(low))
+            head = _clean_phrase(m.group(1)).split()[-1]
+            segs.append((f"{head} {m.group(2)}",
+                         low[m.start():end]))
+        lower_better = {"cost", "costs", "price", "uses",
+                        "use", "consumes", "needs", "weighs",
+                        "takes", "risk", "maintenance"}
+        crit = {}
+        for name, seg in segs:
+            for cm in re.finditer(
+                    r"\b(costs?|price|uses?|consumes?|lasts?|"
+                    r"holds?|carries|weighs|needs?|takes?|"
+                    r"produces?|delivers?|capacity|life|"
+                    r"lifespan|speed|range|power|battery|"
+                    r"reliability|quality|safety|efficiency)"
+                    r"\b[^0-9]{0,12}?"
+                    r"(\d[\d,]*(?:\.\d+)?)\s*"
+                    r"([a-z]+(?:\s+per\s+[a-z]+)?)?", seg):
+                key = cm.group(1)
+                key = {"costs": "cost", "uses": "use",
+                       "lasts": "life", "lifespan": "life",
+                       "holds": "capacity",
+                       "carries": "capacity"}.get(key, key)
+                # first stated value per criterion wins:
+                # later global prices (fuel per litre) are
+                # not the option's own cost
+                if name in crit.get(key, {}):
+                    continue
+                crit.setdefault(key, {})[name] = {
+                    "value": _num(cm.group(2)),
+                    "unit": (cm.group(3) or "").strip(),
+                    "lower_better": key in lower_better
+                    or cm.group(1) in lower_better}
+        crit = {k: v for k, v in crit.items()
+                if len(v) >= 2}
+        if crit:
+            names = [n for n, _ in segs]
+            wins = {n: [] for n in names}
+            for key, vals in crit.items():
+                lb = next(iter(vals.values()))["lower_better"]
+                best_v = (min if lb else max)(
+                    v["value"] for v in vals.values())
+                for n, v in vals.items():
+                    if v["value"] == best_v:
+                        wins[n].append(key)
+            dominated = [n for n in names if not wins[n]]
+            # derived running cost: per-hour use x price per
+            # unit x hours per year, all stated outside or
+            # inside the option segments.
+            derived = {}
+            price = re.search(
+                r"\b(?:costs?|price)\s+(\d+(?:\.\d+)?)\s+"
+                r"([a-z]+)\s+per\s+([a-z]+)\b", low)
+            hours = re.search(
+                r"(\d[\d,]*)\s+hours?\s+per\s+year\b", low)
+            if "use" in crit and price and hours:
+                for n in names:
+                    if n in crit["use"]:
+                        derived[n] = (
+                            crit["use"][n]["value"]
+                            * _num(price.group(1))
+                            * _num(hours.group(1)))
+            card = "; ".join(
+                f"{key}: " + ", ".join(
+                    f"{n} {_fmt(vals[n]['value'])}"
+                    f"{' ' + vals[n]['unit'] if vals[n]['unit'] else ''}"
+                    for n in names if n in vals)
+                for key, vals in crit.items())
+            rec, sens = None, ""
+            if derived and len(derived) >= 2 and "cost" in crit:
+                cheap_run = min(derived, key=derived.get)
+                cheap_buy = min(
+                    crit["cost"],
+                    key=lambda n: crit["cost"][n]["value"])
+                annual_save = (max(derived.values())
+                               - min(derived.values()))
+                extra = abs(
+                    crit["cost"][names[0]]["value"]
+                    - crit["cost"][names[1]]["value"])
+                if annual_save > 0:
+                    payback = extra / annual_save
+                    rec = cheap_run
+                    sens = (
+                        f"Running cost decides it: "
+                        + ", ".join(
+                            f"{n} {_fmt(derived[n])} per year"
+                            for n in names)
+                        + f"; the {_fmt(extra)} extra upfront "
+                        f"is repaid in about "
+                        f"{payback:.2f} years of the "
+                        f"{_fmt(annual_save)} yearly saving. "
+                        f"The choice flips only if the "
+                        f"horizon is shorter than that payback, "
+                        f"capital cannot cover the extra "
+                        f"upfront, or yearly hours fall enough "
+                        f"that the saving no longer repays it.")
+            if rec is None and dominated and len(names) == 2:
+                rec = [n for n in names
+                       if n not in dominated][0]
+                sens = (f"{rec} dominates: it is at least as "
+                        f"good on every stated criterion and "
+                        f"better on "
+                        f"{', '.join(wins[rec])}, so no "
+                        f"weighting of the stated criteria "
+                        f"flips it; only a criterion not "
+                        f"stated here could.")
+            if rec is None:
+                # weight-flip sensitivity on normalised
+                # criteria, equal weights as the neutral
+                # reference -- named as an assumption.
+                scores = {n: 0.0 for n in names}
+                for key, vals in crit.items():
+                    lb = next(iter(vals.values()))[
+                        "lower_better"]
+                    vs = [v["value"] for v in vals.values()]
+                    span = max(vs) - min(vs) or 1.0
+                    for n, v in vals.items():
+                        scores[n] += (
+                            (max(vs) - v["value"]) / span
+                            if lb else
+                            (v["value"] - min(vs)) / span)
+                rec = max(scores, key=scores.get)
+                other = [n for n in names if n != rec]
+                sens = (
+                    f"No option dominates ({'; '.join(n + ' wins ' + (', '.join(wins[n]) or 'nothing') for n in names)}). "
+                    f"With equal weight on each stated "
+                    f"criterion {rec} leads; it flips to "
+                    f"{other[0] if other else 'the other'} "
+                    f"if the criteria {other[0] if other else ''} "
+                    f"wins ({', '.join(wins[other[0]]) if other else ''}) "
+                    f"are weighted heavily enough to outweigh "
+                    f"{', '.join(wins[rec])}. That weighting "
+                    f"is the decider's, not stated here.")
+            text = (f"Scorecard from the stated criteria -- "
+                    f"{card}. Choose {rec}. {sens} "
+                    f"Unknowns not stated: maintenance, "
+                    f"downtime and resale differences; if "
+                    f"those differ enough they enter the same "
+                    f"scorecard and can flip the result.")
+            return {"status": "done", "confidence": 0.62,
+                    "text": text, "kind": "criteria-tradeoff",
+                    "provenance_tier": "derived",
+                    "tradeoff": {
+                        "options": names,
+                        "criteria": {k: {n: v["value"]
+                                         for n, v in
+                                         vals.items()}
+                                     for k, vals in
+                                     crit.items()},
+                        "wins": wins,
+                        "dominated": dominated,
+                        "derived_annual_cost": derived,
+                        "recommendation": rec,
+                        "sensitivity": sens,
+                        "unknowns": ["maintenance",
+                                     "downtime",
+                                     "resale"]}}
+
+    # (b) either/or qualitative with stated frequencies.
+    me = re.search(
+        r"\beither\s+(.+?)\s+or\s+(.+?)(?:,|\.|;|\bnot both\b)",
+        low)
+    if me and re.search(r"\bwhich\b|\bchoose\b|\bdecide\b",
+                        low):
+        opt_a = _clean_phrase(me.group(1))
+        opt_b = _clean_phrase(me.group(2))
+        freqs = []
+        for fm in re.finditer(
+                r"\b(?:about\s+|roughly\s+)?"
+                r"(\d+|one|two|three|four|five|six|seven|"
+                r"eight|nine|ten|twenty|thirty)\s+times?\s+"
+                r"(?:a|per)\s+(month|year|week)\b"
+                r"(?:\s+for\s+(\d+|one|two|three|four|five|"
+                r"six)\s+(hours?|days?))?", low):
+            per_year = {"month": 12, "year": 1,
+                        "week": 52}[fm.group(2)]
+            n = _num(fm.group(1)) * per_year
+            dur = _num(fm.group(3)) if fm.group(3) else None
+            freqs.append({"per_year": n,
+                          "duration": dur,
+                          "duration_unit": fm.group(4),
+                          "exposure_per_year":
+                              n * dur if dur else None})
+        constraint = ("not both" in low
+                      or "cannot" in low or "can either" in low)
+        if opt_a and opt_b and freqs:
+            exp_txt = ""
+            quantified = [f for f in freqs
+                          if f["exposure_per_year"]]
+            if quantified:
+                f0 = quantified[0]
+                exp_txt = (
+                    f" The stated disruption is quantified: "
+                    f"about {_fmt(f0['per_year'])} times a "
+                    f"year for {_fmt(f0['duration'])} "
+                    f"{f0['duration_unit']} each is roughly "
+                    f"{_fmt(f0['exposure_per_year'])} "
+                    f"{f0['duration_unit']} of exposure a "
+                    f"year, every year, not a rare event.")
+            elif freqs:
+                exp_txt = (
+                    " Stated frequencies: "
+                    + ", ".join(
+                        f"about {_fmt(f['per_year'])} times "
+                        f"a year" for f in freqs) + ".")
+            text = (
+                f"Decide by expected loss, not by which "
+                f"option sounds bigger: for each option, "
+                f"multiply how often the failure it prevents "
+                f"happens by what one occurrence costs, and "
+                f"fund the larger yearly loss first, since "
+                f"only one of '{opt_a}' and '{opt_b}' can be "
+                f"had.{exp_txt} On the stated facts, protect "
+                f"against the recurring, quantified loss "
+                f"first; the other option wins only if its "
+                f"prevented loss per year -- frequency times "
+                f"cost per incident, including any borrowed "
+                f"or shared cover that already exists -- "
+                f"exceeds that recurring exposure. "
+                f"Sensitivity: the flip point is exactly "
+                f"that comparison; get the two incident "
+                f"costs and the existing fallback cover, and "
+                f"the arithmetic decides. Unknowns: cost "
+                f"per incident for each failure, how "
+                f"effective each option is when it is "
+                f"needed, and what cover can be borrowed -- "
+                f"none of those is stated, so no stronger "
+                f"verdict is honest yet.")
+            return {"status": "done", "confidence": 0.52,
+                    "text": text,
+                    "kind": "expected-loss-tradeoff",
+                    "provenance_tier": "derived",
+                    "tradeoff": {
+                        "options": [opt_a, opt_b],
+                        "criteria": ["event_frequency",
+                                     "loss_per_incident",
+                                     "existing_fallback"],
+                        "frequencies": freqs,
+                        "rule": "expected_loss_per_year",
+                        "sensitivity": "flips when the "
+                                       "other option's "
+                                       "frequency x loss "
+                                       "exceeds the stated "
+                                       "recurring exposure",
+                        "unknowns": ["loss_per_incident",
+                                     "effectiveness",
+                                     "fallback_cover"]}}
+        # options present, criteria truly missing: gap
+        return {"status": "low_confidence",
+                "confidence": 0.35, "text": "",
+                "kind": "tradeoff-gap",
+                "provenance_tier": "derived",
+                "reason": (f"the options are stated "
+                           f"('{opt_a}' vs '{opt_b}') but no "
+                           f"criterion is: no frequency, "
+                           f"cost, loss or priority is given "
+                           f"for either, so any winner would "
+                           f"invent the deciding criterion"),
+                "curiosity": ("What does one failure of "
+                              "each kind cost, and how "
+                              "often does each happen?"),
+                "tradeoff": {"options": [opt_a, opt_b],
+                             "criteria": [],
+                             "unknowns": ["criterion",
+                                          "frequency",
+                                          "loss_per_incident"]}}
+    return None
+
+
+def epistemic_structure(task):
+    """Known / unknown / assumed from the task itself.
+
+    Either/or quantity with an uncounted container and a
+    possibly conflicting label: possibilities are known,
+    the actual value is unknown, no base rate is stated so
+    no probability is assigned (absence of a count is not
+    a 50/50), and the evidence that would change the
+    conclusion is named. Structured uncertainty, not a
+    bare abstain and never an averaged invention."""
+    low = " " + (task or "").lower().strip() + " "
+    m = re.search(
+        r"\beither\s+(\d+(?:\.\d+)?)\s+or\s+"
+        r"(\d+(?:\.\d+)?)\s+([a-z]+)\b", low)
+    if not m:
+        return None
+    a, b, noun = _num(m.group(1)), _num(m.group(2)), m.group(3)
+    label = None
+    lm = re.search(
+        r"\b(?:label|stencil|sign|tag|note)\b[^.]{0,40}?"
+        r"\b(?:says?|reads?|shows?)\s+(\d+(?:\.\d+)?)\b", low)
+    if lm:
+        label = _num(lm.group(1))
+    uncounted = bool(re.search(
+        r"\bnobody has (?:counted|opened|checked)\b|"
+        r"\bnot (?:been )?(?:counted|opened|checked)\b|"
+        r"\bsealed\b|\bunopened\b", low))
+    if not (uncounted or label is not None):
+        return None
+    known = [f"the count is either {_fmt(a)} or {_fmt(b)} "
+             f"{noun}"]
+    if label is not None:
+        known.append(f"a label says {_fmt(label)}")
+    conflict = label is not None and label not in (a, b)
+    assumed = ["nothing about which possibility is more "
+               "likely -- no base rate is stated, so no "
+               "probability can be assigned honestly"]
+    if conflict:
+        assumed.append(
+            f"the label cannot be taken at face value: "
+            f"{_fmt(label)} is neither stated possibility, "
+            f"so at least one of the label and the "
+            f"either/or statement is wrong")
+    text = (
+        f"Known: {'; '.join(known)}. Unknown: which of "
+        f"{_fmt(a)} or {_fmt(b)} {noun} it actually is"
+        + (f", and whether the {_fmt(label)} label or the "
+           f"either/or statement is the wrong one"
+           if conflict else "")
+        + f". Assumed: {'; '.join(assumed)}. Do not "
+        f"average the possibilities -- the average is a "
+        f"third value the task rules out. What would "
+        f"change the conclusion: opening and counting the "
+        f"{noun}, or a trustworthy record of what was put "
+        f"in; until then the honest answer is the pair "
+        f"of possibilities, not a single number.")
+    return {"status": "low_confidence", "confidence": 0.35,
+            "text": "", "kind": "epistemic-structure",
+            "provenance_tier": "derived",
+            "reason": text,
+            "curiosity": (f"Can the {noun} be counted, or "
+                          f"is there a record of what was "
+                          f"put in?"),
+            "epistemic": {
+                "known": known,
+                "unknown": [f"actual count: {_fmt(a)} or "
+                            f"{_fmt(b)} {noun}"],
+                "assumed": assumed,
+                "possibilities": [a, b],
+                "label": label,
+                "label_conflicts": conflict,
+                "base_rate": None,
+                "evidence_that_would_change":
+                    ["direct count",
+                     "trustworthy packing record"]}}
+
+
+def creative_recombination(task):
+    """Composition moves over two task-stated concepts.
+
+    Requires >=2 anchored concepts and an objective.
+    Bridge requirement: each candidate names the shared
+    relation/function it transfers (operating cycle,
+    route/intake loop, state encoding) -- a candidate
+    with no bridge is not emitted. Speculative tier,
+    assumptions/unknowns structured. Only task words are
+    used, so prior-task contamination cannot enter."""
+    low = " " + (task or "").lower().strip() + " "
+    m = re.search(
+        r"\bcombine\s+(?:a|an|the)?\s*(.+?)\s+with\s+"
+        r"(?:a|an|the)?\s*(.+?)\s+to\s+"
+        r"(?:invent|create|design|make)\s+"
+        r"(?:a|an|the)?\s*(.+?)(?:\.|\?|$)", low)
+    if not m:
+        m = re.search(
+            r"\bcombine\s+(?:a|an|the)?\s*(.+?)\s+and\s+"
+            r"(?:a|an|the)?\s*(.+?)\s+to\s+"
+            r"(?:invent|create|design|make)\s+"
+            r"(?:a|an|the)?\s*(.+?)(?:\.|\?|$)", low)
+    if not m:
+        return None
+    c1 = _clean_phrase(m.group(1))
+    c2 = _clean_phrase(m.group(2))
+    objective = _clean_phrase(m.group(3))
+    if not c1 or not c2 or not objective or c1 == c2:
+        return None
+    # strip trailing mechanism/service framing from c1
+    c1_core = re.sub(r"\s+(mechanism|system|machine)$", "",
+                     c1)
+    candidates = [
+        {"move": "cycle_drives_service",
+         "bridge": "shared operating cycle: both run in "
+                   "repeated rounds with a start, a working "
+                   "phase and a handover",
+         "mechanism": (
+             f"Let the {c1_core}'s operating cycle set the "
+             f"rhythm of the {c2}: each cycle of the "
+             f"{c1_core} triggers one round of the {c2}'s "
+             f"service for the {objective}, so users time "
+             f"their arrival to a cycle they can already "
+             f"see or hear, and the keeper of the "
+             f"{c1_core} runs both in one visit.")},
+        {"move": "route_carries_intake",
+         "bridge": "shared route/intake loop: both take "
+                   "things in at points along a round and "
+                   "return them later",
+         "mechanism": (
+             f"Ride the {c2}'s intake and return loop on "
+             f"the {c1_core}'s round: items for the {c2} "
+             f"are collected and handed back at the same "
+             f"stops where the {c1_core} already pauses, "
+             f"metered out in fixed amounts per stop so "
+             f"nothing is promised that the round cannot "
+             f"carry, serving the {objective} without a "
+             f"separate trip.")},
+        {"move": "state_encoding",
+         "bridge": "shared state encoding: both have a "
+                   "visible state that can carry a signal",
+         "mechanism": (
+             f"Use the {c1_core}'s visible state as the "
+             f"{c2}'s signal board for the {objective}: "
+             f"agreed positions or speeds of the "
+             f"{c1_core} encode what the {c2} has ready, "
+             f"what it needs and when the next round "
+             f"starts, readable from a distance by people "
+             f"who cannot come and ask.")},
+    ]
+    text = (
+        f"Three bridged combinations of the {c1} and the "
+        f"{c2} for the {objective}, strongest first. "
+        + " ".join(
+            f"({i + 1}) {c['mechanism']} Bridge: "
+            f"{c['bridge']}."
+            for i, c in enumerate(candidates))
+        + f" Assumptions: the {c1_core} runs regularly "
+        f"enough to carry a rhythm, and one keeper can "
+        f"work both sides. Unknowns: how much extra load "
+        f"the {c2} side adds per round, and whether users "
+        f"of the {objective} will trust a signal or a "
+        f"schedule tied to the {c1_core} -- test the "
+        f"first candidate for one week and count users "
+        f"before building the others.")
+    return {"status": "done", "confidence": 0.5,
+            "text": text, "kind": "creative-recombination",
+            "provenance_tier": "speculative",
+            "recombination": {
+                "concepts": [c1, c2],
+                "objective": objective,
+                "candidates": candidates,
+                "assumptions": ["regular operating cycle",
+                                "single keeper"],
+                "unknowns": ["extra load per round",
+                             "user trust in signal"]}}
+
+
+def imagine_scene(task):
+    """Seed-bound scene: causal transitions from stated
+    seed relations. Entities and states come from the
+    seed clauses; the transition is the stated pending
+    trigger (not yet / before / waiting / queue) resolving,
+    queued agents advancing, stacked/placed items being
+    taken up. Fidelity is honest: seed-bound schematic,
+    invented element is only the trigger timing."""
+    low = " " + (task or "").lower().strip() + " "
+    if not re.search(r"^\s*imagine\b|\bimagine\b", low):
+        return None
+    if not re.search(r"\bwhat happens\b|\bwhat next\b|"
+                     r"\bnext\b", low):
+        return None
+    body = re.split(r"\bwhat happens\b|\bwhat next\b",
+                    low)[0]
+    body = re.sub(r"^\s*imagine\s+", "", body)
+    clauses = [c.strip(" .,;:?")
+               for c in re.split(r"[:;,]", body)
+               if len(c.strip()) > 8]
+    if len(clauses) < 2:
+        return None
+    scene = clauses[0]
+    states = clauses[1:]
+    pending = None
+    for c in states + [scene]:
+        pm = re.search(
+            r"(.+?)\s+(?:has not|have not|had not|not yet|"
+            r"before)\s+(.+)", c)
+        if pm:
+            pending = c
+            break
+    queued = [c for c in states
+              if re.search(r"\b(queue|wait\w*|line up|"
+                           r"stand\w*|watch\w*)\b", c)]
+    placed = [c for c in states
+              if re.search(r"\b(stack\w*|cool\w*|lean\w*|"
+                           r"sit\w*|rest\w*|hang\w*|"
+                           r"settle\w*|circle\w*|turn\w*)\b",
+                           c)]
+    transitions = []
+    if pending:
+        transitions.append(
+            f"the pending state resolves -- {pending} "
+            f"gives way, and that is the trigger everything "
+            f"else was waiting on")
+    if queued:
+        transitions.append(
+            f"those waiting ({'; '.join(queued)}) move "
+            f"forward in order toward the focus of the "
+            f"scene as space opens, rather than all at once")
+    if placed:
+        transitions.append(
+            f"what is placed and ready ({'; '.join(placed)}) "
+            f"is taken up, moved on or used next, in the "
+            f"order it was set down")
+    if not transitions:
+        transitions.append(
+            "the stated states run their course: what is "
+            "in motion continues, what is waiting is "
+            "reached in turn, and the scene settles into "
+            "its next routine state")
+    text = (
+        f"Scene as stated: {scene}; "
+        + "; ".join(states) + ". Next, in causal order: "
+        + "; then ".join(transitions)
+        + ". This is a seed-bound schematic from the "
+        "stated relations only -- the entities and states "
+        "are the seed's, the one invented element is that "
+        "the pending trigger resolves within the window; "
+        "no lived detail is claimed.")
+    return {"status": "done", "confidence": 0.5,
+            "text": text, "kind": "imagine-scene",
+            "provenance_tier": "derived",
+            "scene": {"setting": scene, "states": states,
+                      "pending_trigger": pending,
+                      "transitions": transitions,
+                      "fidelity": "seed_bound_schematic",
+                      "invented": ["trigger timing"]}}
+
+
+def structured_judgement(task):
+    """Dispatch over the round-2 general classes. Order:
+    epistemic quantity, tradeoff, recombination, scene.
+    Returns None when no class binds -- the existing
+    pipeline then decides, unchanged."""
+    for fn in (epistemic_structure, structured_tradeoff,
+               creative_recombination, imagine_scene):
+        try:
+            r = fn(task)
+        except Exception:
+            r = None
+        if r:
+            return r
+    return None

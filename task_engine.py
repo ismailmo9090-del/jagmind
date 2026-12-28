@@ -4778,9 +4778,23 @@ def _hypothesis_idea(words, root, associations, grounded,
                  f"{drivers[1]['word']} "
                  f"({drivers[1]['field']}): ")
     elif _anchored:
-        label = (f"Hypothesis anchored on "
-                 f"{_anchored[0]['anchor']} via "
-                 f"{_drv_words} ({_drv_fields}): ")
+        # contamination guard: a driver word is named in
+        # the label only with a provenance bridge to this
+        # task (typed relation, or the word itself is a
+        # task word); an unbridged associate (prior-task
+        # residue such as a unit word) never headlines.
+        _bridged = [d for d in drivers
+                    if d.get("anchor") and (d.get("rel")
+                    or d["word"] in slot_domain
+                    or d["word"] in domain_forms)]
+        if _bridged:
+            label = (f"Hypothesis anchored on "
+                     f"{_anchored[0]['anchor']} via "
+                     f"{_bridged[0]['word']} "
+                     f"({_bridged[0]['field']}): ")
+        else:
+            label = (f"Hypothesis anchored on "
+                     f"{_anchored[0]['anchor']}: ")
     elif len(drivers) == 1:
         label = (f"Hypothesis from {_drv_words} alone "
                  f"({_drv_fields}): ")
@@ -9086,14 +9100,14 @@ def _presence_intervals(low, agents):
         a = _re.escape(agent.lower())
         opens = [m.start() for m in _re.finditer(
             r"\b(?:the\s+)?" + a + r"\b[^.;?]{0,80}?\b(?:left|went to the|went to|"
-            r"went out|was out|was away|was absent|had left|"
+            r"went out|was out|was away|was absent|had left|goes to|goes out|"
             r"stepped out|is gone|went away)\b", low)]
         opens += [m.start() for m in _re.finditer(
             r"\bwhile\s+(?:the\s+)?" + a +
             r"\b[^.;?]{0,24}?\b(?:out|away|absent|gone)\b", low)]
         closes = [m.start() for m in _re.finditer(
             r"\b(?:the\s+)?" + a + r"\b[^.;?]{0,24}?\b(?:came "
-            r"back|returned|is back|arrived back|came in)\b", low)]
+            r"back|returned|is back|arrived back|came in|comes home|came home|arrives home)\b", low)]
         ivs = []
         for o in sorted(set(opens)):
             end = next((c for c in sorted(closes) if c > o),
@@ -9196,7 +9210,8 @@ def _belief_files(task):
         raw = _re.split(r"\b(?:while|when|before|after|unseen|"
                         r"without|and then|then|so that|because)\b"
                         r"|\band\s+(?:left|went|returned|came|"
-                        r"walked|ran|headed|stepped)\b",
+                        r"walked|ran|headed|stepped|tells|told|"
+                        r"comes|goes)\b",
                         raw.strip(" .,;?"))[0].strip(" .,;?")
         raw = _re.sub(r"^(?:the|a|an)\s+", "", raw)
         return raw[:48] if 1 < len(raw) <= 48 else ""
@@ -9226,7 +9241,7 @@ def _belief_files(task):
                            "actor": None, "told": None})
     for m in _re.finditer(
             r"\b(?:put|puts|placed|places|hid|hides|stored|stores|kept|keeps|left|leaves)\s+"
-            r"(?:the\s+|a\s+|an\s+)?([a-z][a-z ]{1,30}?)\s+"
+            r"(?:the\s+|a\s+|an\s+|her\s+|his\s+|their\s+)?([a-z][a-z ]{1,30}?)\s+"
             r"(?:in|on|inside|under|behind)\s+(?:the\s+)?"
             r"([a-z][a-z ]{1,40}?)(?=[.,;?]|\s+(?:while|when|"
             r"before|after|unseen)\b|$)", low):
@@ -9351,8 +9366,10 @@ def _belief_files(task):
         _seg=low[_s0:_e0]
         if ev["actor"] and ev["actor"].lower()!=agent.lower():
             if _re.search(r"\bwhile\s+(?:he|she|they)\s+"
-                          r"(?:was|were)\s+(?:out|away|absent|"
-                          r"gone)\b|\bunseen\b",_seg):
+                          r"(?:was|were|is|are)\s+(?:out|away|absent|"
+                          r"gone)\b|\bunseen\b|"
+                          r"\btells nobody\b|\btold nobody\b|"
+                          r"\bwithout telling\b",_seg):
                 absent=True
         if saw and (absent or not_perceiving):
             return "unstated", True
@@ -11369,6 +11386,31 @@ def _think_task_fast_impl(mind, agent, task, gateway=None, budget_s=2.5):
                     "moment would let the register hold it "
                     "intact."),
                 extra=_extra_i)
+    # Tier 0 structured judgement (round 2): tradeoff
+    # scorecard / expected-loss / batching, epistemic
+    # known-unknown structure, bridged recombination and
+    # seed-bound scene transitions are decided by the
+    # task-stated options, criteria, concepts and seed
+    # relations alone. Pure task text: no prior-task word
+    # can enter (contamination guard by construction).
+    try:
+        _sj0=deep_mind.structured_judgement(task)
+    except Exception:
+        _sj0=None
+    if _sj0:
+        _dl.incumbent_at_s=_dl.elapsed()
+        _extra_sj={"provenance_tier":_sj0["provenance_tier"]}
+        for _k in ("tradeoff","epistemic","recombination",
+                   "scene"):
+            if _k in _sj0:
+                _extra_sj[_k]=_sj0[_k]
+        return _tier0_text_result(
+            mind, agent, task, words, _sj0.get("text") or "",
+            _sj0["confidence"], _sj0["kind"], _dl,
+            gateway=gateway, status=_sj0["status"],
+            reason=_sj0.get("reason"),
+            curiosity=_sj0.get("curiosity") or "",
+            extra=_extra_sj, inner_extra=_extra_sj)
     # Tier 0 aggregate multi-part ledger: count x price
     # products vs costs, capacity chains, piecewise rates.
     # Full numeral accounting inside; None falls through.
