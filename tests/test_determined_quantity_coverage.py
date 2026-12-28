@@ -170,3 +170,14 @@ assert asked_quantity(
     "What range of price works?")["form"] == "interval"
 print("coverage + choice guard OK")
 print("ALL OK")
+
+# regression: cover ask must not be stolen by can-make cap
+# clause; two-word demand noun (modifier + event head)
+r = stated_quantity_ledger(
+    "A depot has 12 couriers. 3 are away. Each courier can "
+    "make at most 5 parcel runs. 50 parcel runs must be "
+    "covered. Can the team cover 50 parcel runs?")
+assert r["status"] == "done", r
+assert r["quantity_ledger"]["derived"][
+    "supply_ceiling"] == 45, r["quantity_ledger"]
+print("cover-ask precedence OK")

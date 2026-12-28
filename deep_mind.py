@@ -6308,6 +6308,18 @@ def asked_quantity(task):
                 "noun":_sing_word(_n) if _n and _n not in
                        _ASKED_ABSTRACT else "",
                 "direction":"maximise"}
+    m=re.search(r"\bcan\b[^?]{0,60}?\b(?:cover|meet|handle|"
+                r"staff)\b[^?]{0,30}?(\d+(?:\.\d+)?)\s+"
+                r"(?:[a-z]+\s+)?([a-z][a-z-]{2,})",low)
+    if m and m.group(2) not in _ASKED_ABSTRACT:
+        return {"kind":"feasibility",
+                "noun":_sing_word(m.group(2)),
+                "direction":"at_least","form":"cover",
+                "target":float(m.group(1))}
+    if re.search(r"\bcan\b[^?]{0,60}?\b(?:cover|meet|handle|"
+                 r"staff)\b",low):
+        return {"kind":"feasibility","noun":"",
+                "direction":"at_least","form":"cover"}
     m=re.search(r"\bcan\b[^?]{0,60}?\b(?:deliver|finish|"
                 r"make|produce|bake|carry|fit|complete)\b"
                 r"[^?]{0,40}?(\d+(?:\.\d+)?)\s+"
@@ -6366,18 +6378,6 @@ def asked_quantity(task):
     # Without an asked unknown the ledger never enters, so a
     # fully determined task abstained after seconds of
     # association (brief 2.2/2.5).
-    m=re.search(r"\bcan\b[^?]{0,60}?\b(?:cover|meet|handle|"
-                r"staff)\b[^?]{0,30}?(\d+(?:\.\d+)?)\s+"
-                r"(?:[a-z]+\s+)?([a-z][a-z-]{2,})",low)
-    if m and m.group(2) not in _ASKED_ABSTRACT:
-        return {"kind":"feasibility",
-                "noun":_sing_word(m.group(2)),
-                "direction":"at_least","form":"cover",
-                "target":float(m.group(1))}
-    if re.search(r"\bcan\b[^?]{0,60}?\b(?:cover|meet|handle|"
-                 r"staff)\b",low):
-        return {"kind":"feasibility","noun":"",
-                "direction":"at_least","form":"cover"}
     if re.search(r"\b(?:are|will)\b[^?]{0,60}?\benough\b",low):
         return {"kind":"feasibility","noun":"",
                 "direction":"at_least","form":"enough"}
@@ -12089,9 +12089,15 @@ def stated_quantity_ledger(task):
     for m in re.finditer(
             r"\b(?:must|needs? to|have to|has to|move|"
             r"carry|deliver|transport|serve|shift)\s+"
-            r"(?:all\s+)?(\d+(?:\.\d+)?)\s+([a-z]+)\b",low):
+            r"(?:all\s+)?(\d+(?:\.\d+)?)\s+([a-z]+)"
+            r"(?:\s+([a-z]+))?\b",low):
         noun=_sql_norm_noun(m.group(2))
-        if noun in _SQL_STOP or noun in _SQL_EVENTS: continue
+        _phrase=False
+        if noun in _SQL_EVENTS and m.group(3) and \
+                _sql_norm_noun(m.group(3)) not in _SQL_STOP:
+            noun=_sql_norm_noun(m.group(3)); _phrase=True
+        if noun in _SQL_STOP or (noun in _SQL_EVENTS
+                and not _phrase): continue
         if any(m.group(0) in s or s in m.group(0)
                for s in used_spans): continue
         demand=node("demand",float(m.group(1)),noun,
@@ -12099,11 +12105,19 @@ def stated_quantity_ledger(task):
         break
     if demand is None:
         for m in re.finditer(
-                r"(\d+(?:\.\d+)?)\s+([a-z]+)\b[^.]{0,30}?"
+                r"(\d+(?:\.\d+)?)\s+([a-z]+)"
+                r"(?:\s+([a-z]+))?\b[^.]{0,30}?"
                 r"\b(?:must|waiting|to move|to carry|"
                 r"in total|in all|altogether)\b",low):
             noun=_sql_norm_noun(m.group(2))
-            if noun in _SQL_STOP or noun in _SQL_EVENTS or \
+            _phrase=False
+            if noun in _SQL_EVENTS and m.group(3) and \
+                    _sql_norm_noun(m.group(3)) \
+                    not in _SQL_STOP:
+                noun=_sql_norm_noun(m.group(3))
+                _phrase=True
+            if noun in _SQL_STOP or (noun in _SQL_EVENTS
+                    and not _phrase) or \
                     noun in _SQL_TIME: continue
             if any(str(int(float(m.group(1)))) in s and
                    noun in s for s in used_spans): continue
