@@ -19851,9 +19851,6 @@ def _enforce_payload_cap(result, cap=15500):
             _bound_mech(_keep, _n)
             if _size() < cap:
                 break
-            _bound_obj(result.get("agent_power"), _keep, _n)
-            if _size() < cap:
-                break
             _bound_obj(result.get("hypotheses"), _keep, _n)
             if _size() < cap:
                 break
@@ -19902,15 +19899,6 @@ def _enforce_payload_cap(result, cap=15500):
             inner.clear()
             if _honesty:
                 inner["warnings"] = [str(_honesty[0])[:80]]
-            _power = result.get("agent_power")
-            if isinstance(_power, dict):
-                for _k, _v in list(_power.items()):
-                    if isinstance(_v, str):
-                        _power[_k] = _v[:24]
-                    elif isinstance(_v, list):
-                        _power[_k] = []
-                    elif isinstance(_v, dict):
-                        _power[_k] = {}
             _hyps = result.get("hypotheses")
             if isinstance(_hyps, list) and _hyps:
                 _h0 = _hyps[0]
@@ -19943,10 +19931,12 @@ def _enforce_payload_cap(result, cap=15500):
             _skel["inner_state"] = {"warnings": [
                 str(_honesty[0])[:80]]} if _honesty else {}
             _power = result.get("agent_power")
+            # contract text identical everywhere: never
+            # truncated, even in the minimal skeleton
             _skel["agent_power"] = {
-                k: v for k, v in _power.items()
-                if isinstance(v, (bool, int, float))
-                or v is None} if isinstance(
+                k: (v[:2] if k == "dispatches"
+                    and isinstance(v, list) else v)
+                for k, v in _power.items()} if isinstance(
                     _power, dict) else {}
             for _k in ("new_idea", "mind_says",
                        "low_confidence_reason"):
