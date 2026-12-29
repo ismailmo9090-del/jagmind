@@ -2393,17 +2393,29 @@ _PROJECTION_CLAUSES = {
                    "letting {a} drive {b} because the "
                    "chain runs through it",
                    "{b} follows once {a} is in place "
-                   "because {a} causes it"),
+                   "because {a} causes it",
+                   "{a} brings {b} about because {a} "
+                   "causes the first step",
+                   "{b} comes from {a} because {a} "
+                   "leads there directly"),
     ("prevent", -1): ("{a} blocks {b}",
                       "putting {a} in place so it "
                       "blocks {b}",
                       "{b} stays down while {a} stands "
-                      "because {a} prevents it"),
+                      "because {a} prevents it",
+                      "{a} keeps {b} from landing "
+                      "because it blocks the path",
+                      "with {a} standing guard, {b} "
+                      "stays blocked"),
     ("enable", 1): ("{a} enables {b}",
                     "{b} becomes possible once {a} is "
                     "in place because {b} requires it",
                     "with {a} ready, {b} can happen "
-                    "because {a} enables it"),
+                    "because {a} enables it",
+                    "{a} opens the way for {b} because "
+                    "{b} requires that opening",
+                    "{b} can proceed once {a} enables "
+                    "the first step"),
     ("contain", 0): ("{a} holds {b} where it is needed",
                      "keeping {b} inside {a}",
                      "{b} stays gathered in {a}"),
@@ -2459,7 +2471,7 @@ def compose_analogy_headline(record, target_frame,
               "outcome_first")
     _eligible = list(range(len(clauses)))
     if proj["adaptation"] and len(clauses) > 1:
-        _eligible = [1, 0, 2][:len(clauses)]
+        _eligible = [1, 0, 2, 3, 4][:len(clauses)]
     _pick = _eligible[_seed % len(_eligible)]
     clause = clauses[_pick]
     construction = _names[min(_pick, 2)]
@@ -2488,7 +2500,10 @@ def compose_analogy_headline(record, target_frame,
         text = f"{wall_phrase}, {clause}"
         anchor = "wall_first"
         if beneficiary and goal_phrase:
-            text += f" for {beneficiary} to {goal_phrase}"
+            text += (f" for {beneficiary} to {goal_phrase}"
+                     if _seed % 2 else
+                     f", so {beneficiary} can "
+                     f"{goal_phrase}")
         elif beneficiary:
             text += f" for {beneficiary}"
         elif goal_phrase:
@@ -2497,14 +2512,19 @@ def compose_analogy_headline(record, target_frame,
         text = f"For {beneficiary}, {clause}"
         anchor = "beneficiary_first"
         if goal_phrase:
-            text += f", so they can {goal_phrase}"
+            text += (f", so they can {goal_phrase}"
+                     if _seed % 2 else
+                     f" -- the route to {goal_phrase}")
         if wall_phrase:
             text += f", {wall_phrase}"
     else:
         text = clause[:1].upper() + clause[1:]
         anchor = "cause_first"
         if goal_phrase:
-            text += f" -- the lever to {goal_phrase}"
+            text += (f" -- the lever to {goal_phrase}",
+                     f", aimed to {goal_phrase}",
+                     f" so the aim, to {goal_phrase}, "
+                     f"is reachable")[_seed % 3]
         if wall_phrase:
             text += f", {wall_phrase}"
     text = text.rstrip(".") + "."
