@@ -7623,6 +7623,7 @@ def _compact_loop(loop, lite=False):
                 "candidate_evaluation":
                     obs.get("candidate_evaluation"),
                 "task_class": obs.get("task_class"),
+                "operation_plan": obs.get("operation_plan"),
                 "partial": obs.get("partial")},
             "feelings_structured": {
                 "top_need": (loop.get("feelings_structured")
