@@ -11334,16 +11334,28 @@ def _rehearsal_register(task):
     import re as _re
     text = (task or "").strip()
     low = text.lower()
-    if not _re.search(
-            r"\b(?:remember|hold|keep in mind|repeat|recall)\b"
-            r"[^.;?]{0,60}\b(?:exactly|exact|word for word|"
-            r"verbatim|code|digit|number|instruction|steps?)\b"
-            r"|\b(?:exactly|word for word|verbatim)\b", low):
+    # A bare exactly/verbatim is NOT a hold instruction:
+    # "exactly how many passengers ... in 2028?" asks a
+    # quantity, it does not ask the register to hold the
+    # year. The register opens only when a hold/repeat
+    # verb governs the item, with exactness/code marking
+    # or a quoted item to repeat.
+    _hold = _re.search(
+        r"\b(?:remember|hold|keep in mind|repeat|recall|"
+        r"memorise|memorize)\b", low)
+    if not _hold:
+        return None
+    _quoted = _re.search(r"[\"“]([^\"”]{3,160})[\"”]", text)
+    _marking = _re.search(
+        r"\b(?:exactly|exact|word for word|verbatim|code|"
+        r"digits?|pin|instruction|steps?)\b", low)
+    if not _marking and not _quoted:
         return None
     item = ""
-    m = _re.search(r"[\"“]([^\"”]{3,160})[\"”]", text)
-    if m:
-        item = m.group(1).strip()
+    _item_quoted = False
+    if _quoted:
+        item = _quoted.group(1).strip()
+        _item_quoted = True
     if not item:
         cands = _re.findall(
             r"\b(?=[A-Za-z0-9-]*\d)[A-Za-z]{1,4}"
@@ -11360,6 +11372,37 @@ def _rehearsal_register(task):
             item = m.group(1).strip()
     if not item:
         return None
+    # Item role: a bare digit string is a code to hold
+    # only when the task frames it as one (adjacent
+    # code/digit/pin wording, a hyphenated code shape, or
+    # a quoted item). A year, room number or price that
+    # merely sits inside an exact-quantity question is an
+    # operand of that question, never register contents:
+    # quantity asks outrank rehearsal.
+    if not _item_quoted and item.replace("-", "").isalnum():
+        _pos = low.find(item.lower())
+        _window = low[max(0, _pos - 48):_pos + len(item) + 24] \
+            if _pos >= 0 else low
+        _code_framed = bool(_re.search(
+            r"\b(?:code|digits?|pin|passcode|combination)\b",
+            _window)) or "-" in item and any(
+                ch.isalpha() for ch in item)
+        try:
+            _aq = deep_mind.asked_quantity(text)
+        except Exception:
+            _aq = None
+        if _aq and _aq.get("direction") == "exact" and \
+                _aq.get("kind") in ("count_needed", "amount",
+                                    "duration", "length") \
+                and not _code_framed:
+            return None
+        # date/room/price role beside the digits, with no
+        # code framing, is not a hold item either
+        if not _code_framed and _re.search(
+                r"\b(?:room|year|in|during|on|by|before|"
+                r"after|price|rupees?|rs)\s*$",
+                low[max(0, _pos - 16):_pos]) and _aq:
+            return None
     # chunk by the task's own separators first
     if _re.search(r"\bthen\b|;", item.lower()):
         chunks = [c.strip(" ,") for c in _re.split(
@@ -12513,13 +12556,41 @@ def _tier0_text_result(mind, agent, task, words, text, conf,
                "embedding-rebuild","graph-rebuild"):
         deadline.mark(st, False, skip_reason)
     deadline.mark("epistemic-parse")
+    # Tier-0 confidence goes through the evidence ledger
+    # with its real route, like every other route: the
+    # caller's number is an upper claim, never a literal
+    # that bypasses support/counter accounting (register
+    # strength is support for recall fidelity, priced by
+    # the ledger, not 0.55+0.3*strength by fiat).
+    _route0 = {"rehearsal-register": "rehearsal-register",
+               "belief-file": "belief-file",
+               "stated-quantity-ledger": "tier0-operator",
+               "aggregate-ledger": "tier0-operator"}.get(
+                   kind, "tier0-epistemic")
+    _led_route = {"rehearsal-register": "rehearsal",
+                  "belief-file": "belief"}.get(
+                      kind, "tier0-operator")
+    _cal0 = {"evidence": 2.0, "kind": kind,
+             "known_ratio": 1.0, "hypothesis": False}
+    _strength0 = ((extra or {}).get("inner_speech")
+                  or {}).get("strength")
+    if _strength0 is not None:
+        _cal0["register_strength"] = _strength0
+    _ledger0 = _confidence_ledger(
+        _cal0, status, False, named=True, route=_led_route)
+    if status == "done":
+        conf = round(min(float(conf),
+                         _ledger0["confidence"]), 3)
+    else:
+        conf = round(min(float(conf), 0.35), 3)
     provenance_id=None
     try:
         provenance_id=store.save_provenance(
             agent, task, text or reason or "", words[:8], [], [],
             confidence=conf,
             features={"status":status,"kind":kind,
-                      "tier":deadline.tier},
+                      "tier":deadline.tier,
+                      "route":_route0},
             agent_id=_caller_agent_id())
     except Exception:
         provenance_id=None
@@ -12537,8 +12608,8 @@ def _tier0_text_result(mind, agent, task, words, text, conf,
     result={
         "agent":agent,"task":task,"status":status,
         "confidence":conf,
-        "calibration":{"evidence":2.0,"kind":kind,
-                       "known_ratio":1.0,"hypothesis":False},
+        "calibration":_cal0,
+        "confidence_ledger":_compact_ledger(_ledger0),
         "metacognition":None,
         "low_confidence_reason":reason,
         "curiosity_question":curiosity,"language":"english",
@@ -12600,7 +12671,11 @@ def _tier0_operator(task, words, negated):
     Anything weaker returns None and deliberation proceeds
     exactly as before; abstention stays honest."""
     try:
-        if _belief_files(task) or _rehearsal_register(task):
+        # No rehearsal veto: a genuine hold ask is served
+        # by the rehearsal branch before this operator is
+        # reached, and a register misfire must never stand
+        # down a real numeric derivation.
+        if _belief_files(task):
             return None, None, []
         root=deep_mind.problem_root(task, words, [])
         # numeric derived only: a qualitative operator
@@ -12707,7 +12782,8 @@ def _tier0_result(mind, agent, task, words, op, root, ops,
             features={**calibration,"status":"done",
                       "operator":op["operator"],
                       "operator_features":op.get("features"),
-                      "tier":"tier0-operator"},
+                      "tier":"tier0-operator",
+                      "route":"tier0-operator"},
             agent_id=_caller_agent_id())
     except Exception:
         provenance_id=None
@@ -13223,7 +13299,11 @@ def _think_task_fast_impl(mind, agent, task, gateway=None, budget_s=2.5):
                     f"strength {_inner0['strength']}); refresh "
                     "each chunk in order between interruptions "
                     "rather than repeating the whole string.")
-                _conf_i=round(0.55+0.3*_inner0["strength"],3)
+                _conf_i=_calibrated_confidence(
+                    {"register_strength": _inner0["strength"],
+                     "known_ratio": 1.0},
+                    "done", False, named=True,
+                    route="rehearsal")
                 _dl.incumbent_at_s=_dl.elapsed()
                 return _tier0_text_result(
                     mind, agent, task, words, _held0, _conf_i,
@@ -16590,9 +16670,6 @@ def _think_task_fast_impl(mind, agent, task, gateway=None, budget_s=2.5):
                 _held=_held+" "+_new_idea
             status="done"; low_reason=None
             _new_idea=_held; candidates=[_held]
-            candidate_ranking=[{"kind":"rehearsal-register",
-                "score":round(0.55+0.3*_inner["strength"],3),
-                "task_words":[],"grounded_neighbours":[]}]
             _hypothesis=False
             _conf_route="rehearsal"; _named=True
             _conf_extra={"register_strength":
@@ -16600,6 +16677,9 @@ def _think_task_fast_impl(mind, agent, task, gateway=None, budget_s=2.5):
             _final_confidence=_calibrated_confidence(
                 {**calibration,**_conf_extra},
                 "done",False,named=True,route="rehearsal")
+            candidate_ranking=[{"kind":"rehearsal-register",
+                "score":_final_confidence,
+                "task_words":[],"grounded_neighbours":[]}]
             curiosity_question=""
         else:
             status="low_confidence"
@@ -16652,6 +16732,12 @@ def _think_task_fast_impl(mind, agent, task, gateway=None, budget_s=2.5):
                 provenance_id,_final_confidence,
                 {**calibration,"hypothesis":bool(_hypothesis),
                  "status":status,"runner_up":_runner_up,
+                 "route": {"rehearsal":
+                           "rehearsal-register",
+                           "belief": "belief-file",
+                           "tier0-operator":
+                           "tier0-operator"}.get(
+                               _conf_route, _conf_route),
                  "operator":(_operator_used or {}).get(
                      "operator"),
                  "operator_features":(_operator_used or {}
@@ -20794,6 +20880,343 @@ _MECHANISM_VERBS = set(
     "open opens close closes draw draws catch catches touch touches hold holds wait waits absorb absorbed absorbs answer answers ask asks because block blocked blocks borrow borrowed borrows bought bring brings broke brought built buy buys came carried carries carry caught cause caused causes check checked checks chose concentrate concentrates cool cools count counted counts cut cuts depend depended depends display displayed displays drove enable enabled enables explain explains fade faded fades fed feed feeds follow followed follows forget forgets forgot found gave give gives greet greeted greets grew grip grips grow grows heat heats held help helped helps hold holds increase increased increases keep keeps kept lead leads learn learned learns leave leaves left lend lends lent listen listens lose loses lost made mark marked marks notice noticed notices order ordered orders paid pay pays prepare prepared prepares prevent prevented prevents protect protected protects queue queued queues raise raises ran reach reached reaches read receive received receives recommend recommended recommends recruit recruits reduce reduced reduces refill refilled refills release released releases remember remembered remembers repair repairs require required requires return returned returns rise rises rose rotate rotated rotates run runs seek seeks sell sells send sends sent share shared shares shelter shelters show showed shows signal signalled signals sold solve solved solves sort sorted sorts space spaced spaces speak speaks spent split splits spoke sprinkle sprinkles stop stops store stored stores surround surrounds switch switched switches talk talked talks tame tames taught took track tracked tracks trap traps trust trusted trusts understand understands understood wait waited waits waste wasted wastes welcome welcomed welcomes won write writes wrote".split())
 
 
+# --- numeric headline gate (exact-quantity false-done) ---
+# An exact quantity ask keeps done only with a derived
+# value bound to the asked noun/unit AND a derivation
+# proof whose operands trace to stated quantities (or a
+# corrected/seeded value stated in memory). Route labels
+# exempt nothing: the audit keys on task shape, so a
+# rehearsal/belief/tier0 headline answering an exact
+# count question is judged like any other headline.
+_UNIT_CONVERSIONS = {
+    "duration": {"second", "seconds", "minute", "minutes",
+                 "hour", "hours", "day", "days", "week",
+                 "weeks", "month", "months", "year",
+                 "years"},
+    "length": {"mm", "cm", "metre", "metres", "meter",
+               "meters", "km", "kilometre", "kilometres",
+               "kilometer", "kilometers", "mile", "miles",
+               "foot", "feet", "inch", "inches"},
+    "amount": {"litre", "litres", "liter", "liters", "kg",
+               "gram", "grams", "rupee", "rupees", "rs",
+               "percent", "%"},
+    "count_needed": set(),
+}
+
+
+def _exact_quantity_ask(task):
+    """Exact quantity ask {kind,noun} or None. Covers the
+    asked_quantity shapes plus exact-number-of phrasing
+    that parser does not name."""
+    try:
+        aq = deep_mind.asked_quantity(task)
+    except Exception:
+        aq = None
+    if aq and aq.get("direction") == "exact" and \
+            aq.get("kind") in ("count_needed", "amount",
+                               "duration", "length"):
+        return aq
+    import re as _re_eq
+    low = str(task or "").lower()
+    m = _re_eq.search(
+        r"\b(?:exact|precise)\s+(?:number|count|amount|"
+        r"total)\s+of\s+([a-z][a-z-]{2,})", low)
+    if m:
+        return {"kind": "count_needed",
+                "noun": m.group(1).rstrip("s"),
+                "direction": "exact"}
+    m = _re_eq.search(
+        r"\bhow\s+(?:many|much)\b[^?]{0,40}?\bexactly\b",
+        low)
+    if m and aq:
+        return aq
+    return None
+
+
+def _number_spans(text):
+    """[(value, start, end)] digit numbers in text."""
+    import re as _re_ns
+    out = []
+    for m in _re_ns.finditer(
+            r"\d[\d,]*(?:\.\d+)?", str(text or "")):
+        try:
+            out.append((float(m.group(0).replace(",", "")),
+                        m.start(), m.end()))
+        except ValueError:
+            continue
+    return out
+
+
+def _bound_values(task, headline, aq):
+    """Headline numbers bound to the asked noun/unit (or
+    a stated unit conversion): the unit word sits within
+    three tokens after, or two before, the number."""
+    import re as _re_bv
+    noun = str(aq.get("noun") or "")
+    forms = {noun, noun + "s", noun.rstrip("s")} - {""}
+    forms |= _UNIT_CONVERSIONS.get(aq.get("kind"), set())
+    # units the task itself states beside its numbers
+    for m in _re_bv.finditer(
+            r"\d[\d,]*(?:\.\d+)?\s*(?:per\s+|a\s+|an\s+)?"
+            r"([a-z][a-z-]{1,})", str(task or "").lower()):
+        forms.add(m.group(1))
+        forms.add(m.group(1).rstrip("s"))
+    toks = [(m.group(0), m.start())
+            for m in _re_bv.finditer(
+                r"[a-z][a-z-]*", headline.lower())]
+    bound = []
+    for value, start, end in _number_spans(headline):
+        after = [t for t, p in toks if p >= end][:3]
+        before = [t for t, p in toks if p < start][-2:]
+        if any(t in forms or t.rstrip("s") in forms
+               for t in after + before):
+            bound.append(value)
+    # number-word answers ("twenty chairs") count too
+    try:
+        word_vals = deep_mind.number_values(headline)
+    except Exception:
+        word_vals = set()
+    if word_vals and any(
+            t in forms or t.rstrip("s") in forms
+            for t, _p in toks):
+        for v in word_vals:
+            if float(v) not in bound and \
+                    str(v) not in headline:
+                bound.append(float(v))
+    return bound
+
+
+def _close(a, b):
+    return abs(float(a) - float(b)) <= max(
+        0.011, 0.006 * abs(float(b)))
+
+
+def _flatten_numbers(obj, depth=0):
+    vals = []
+    if depth > 4:
+        return vals
+    if isinstance(obj, bool):
+        return vals
+    if isinstance(obj, (int, float)):
+        return [float(obj)]
+    if isinstance(obj, dict):
+        for v in obj.values():
+            vals += _flatten_numbers(v, depth + 1)
+    elif isinstance(obj, (list, tuple)):
+        for v in obj:
+            vals += _flatten_numbers(v, depth + 1)
+    return vals
+
+
+def _derivation_proof(mind, task, result, bound):
+    """Proof kind string or None: a derivation whose
+    result matches a bound headline value and whose
+    operands trace to stated quantities, a checked
+    operator, a stated-quantity ledger, headline
+    arithmetic over stated operands, or a corrected
+    value stated in memory."""
+    if not bound:
+        return None
+    task_nums = [v for v, _s, _e in _number_spans(task)]
+    try:
+        task_nums += [float(v) for v in
+                      deep_mind.number_values(task)]
+    except Exception:
+        pass
+
+    def _matches(vals):
+        return any(_close(b, v) for b in bound
+                   for v in vals)
+
+    def _traceable(vals):
+        return any(_close(v, t) for v in vals
+                   for t in task_nums)
+
+    operative = result.get("operative") or {}
+    if isinstance(operative, dict) and operative:
+        missing = set(operative.get("missing_slots")
+                      or []) | set(
+                          operative.get(
+                              "flow_missing_slots") or [])
+        nums = _flatten_numbers(
+            operative.get("numbers") or {})
+        if nums and not missing and _matches(nums) and \
+                (_traceable(nums) or len(nums) >= 2):
+            return "operative-numbers"
+    inner = result.get("inner_state") or {}
+    operators = []
+    if isinstance(inner, dict):
+        operators += inner.get("operators") or []
+    operators += result.get("operators") or []
+    for op in operators:
+        if not isinstance(op, dict):
+            continue
+        derived = _flatten_numbers(op.get("derived") or {})
+        if not derived or not op.get("check"):
+            continue
+        wall = op.get("wall_check") or {}
+        if wall and not wall.get("pass"):
+            continue
+        if op.get("unaccounted_critical"):
+            continue
+        operands = _flatten_numbers(
+            op.get("numbers") or op.get("operands") or {})
+        if _matches(derived) and (
+                _traceable(operands)
+                or len(task_nums) >= 2):
+            return "operator-derived"
+    for holder in (result, inner):
+        if isinstance(holder, dict):
+            ledger = holder.get("quantity_ledger")
+            if isinstance(ledger, dict) and ledger:
+                nums = _flatten_numbers(ledger)
+                if _matches(nums) and task_nums:
+                    return "quantity-ledger"
+    # stated-quantity ledger recomputed from the task's
+    # own operands: traceable by construction
+    try:
+        led = deep_mind.stated_quantity_ledger(task)
+    except Exception:
+        led = None
+    if led and led.get("status") == "done":
+        nums = _flatten_numbers(
+            led.get("quantity_ledger") or {})
+        nums += [v for v, _s, _e in
+                 _number_spans(led.get("text") or "")]
+        if _matches(nums):
+            return "stated-quantity-ledger"
+    # headline arithmetic over stated operands:
+    # "240 litres at 12 an hour = 20 hours"
+    headline = str(result.get("new_idea") or "")
+    head_nums = [v for v, _s, _e in _number_spans(headline)]
+    for b in bound:
+        operands = [v for v in head_nums
+                    if not _close(v, b)
+                    and _traceable([v])]
+        for i, a in enumerate(operands):
+            for c in operands[i + 1:]:
+                for r in (a + c, a - c, c - a, a * c,
+                          a / c if c else None,
+                          c / a if a else None):
+                    if r is not None and _close(r, b):
+                        return "headline-arithmetic"
+    # corrected/seeded recall: value+unit stated in a
+    # stored episode, headline carries it as correction
+    prov = result.get("new_idea_provenance") or {}
+    if prov.get("tier") == "correction":
+        try:
+            episodes = mind.store.recent_episodes(40)
+        except Exception:
+            episodes = []
+        for ep in episodes:
+            ep_nums = [v for v, _s, _e in
+                       _number_spans(ep.get("text") or "")]
+            if _matches(ep_nums):
+                return "correction-recall"
+    return None
+
+
+def _numeric_gate(mind, task, result):
+    """None to pass, else {action, reason, missing,
+    curiosity}: demote an exact-quantity headline with
+    no derived value bound to the asked unit, or no
+    derivation proof behind the value it states."""
+    status = result.get("status")
+    headline = str(result.get("new_idea") or "")
+    if status not in ("done", "derived") or not headline:
+        return None
+    aq = _exact_quantity_ask(task)
+    if not aq:
+        return None
+    noun = aq.get("noun") or "quantity"
+    # genuine hold ask about the held item itself
+    if noun in ("digit", "code", "number", "pin"):
+        try:
+            reg = _rehearsal_register(task)
+        except Exception:
+            reg = None
+        if reg and reg["item"] in headline:
+            return None
+    bound = _bound_values(task, headline, aq)
+    proof = _derivation_proof(mind, task, result, bound)
+    if bound and proof:
+        prov = dict(result.get("new_idea_provenance")
+                    or {})
+        prov["numeric_gate"] = {
+            "asked": noun, "bound_value": bound[0],
+            "proof": proof}
+        result["new_idea_provenance"] = prov
+        return None
+    task_nums = _number_spans(task)
+    if not task_nums:
+        missing = ("a base count or rate that determines "
+                   "the " + noun)
+    elif len(task_nums) == 1:
+        missing = ("the rate or second operand that turns "
+                   "the stated quantity into " + noun)
+    else:
+        missing = ("a stated relation connecting the "
+                   "given quantities to the " + noun)
+    if not bound:
+        reason = ("exact " + noun + " asked but the "
+                  "headline states no derived value in "
+                  + noun + "; missing " + missing)
+    else:
+        reason = ("exact " + noun + " asked and a value "
+                  "is stated, but no derivation from "
+                  "stated quantities earns it; missing "
+                  + missing)
+    curiosity = ("What base count or rate determines "
+                 "the " + noun + " here, so it can be "
+                 "derived rather than guessed?")
+    if status == "derived":
+        labelled = any(w in (headline + " " + str(
+            result.get("low_confidence_reason") or ""))
+            .lower() for w in (
+                "missing", "unknown", "cannot", "can't",
+                "no stated", "not stated", "underdetermined"))
+        if labelled and bound:
+            return None
+        return {"action": "low_confidence",
+                "reason": reason, "missing": missing,
+                "curiosity": curiosity}
+    low = headline.lower()
+    process = any(m in low for m in (
+        "held as", "syllables", "articulation",
+        "register strength", "verbal load")) or any(
+            m in low for m in _META_HEADLINE)
+    anchors = _gate_content(headline) & _gate_content(task)
+    if not process and len(anchors) >= 2 and \
+            _mechanism_named(headline):
+        return {"action": "derived", "reason": reason,
+                "missing": missing,
+                "curiosity": curiosity}
+    return {"action": "low_confidence", "reason": reason,
+            "missing": missing, "curiosity": curiosity}
+
+
+def _persist_route_features(mind, result, route):
+    """Write the final route back into provenance
+    features (merged, not replaced) so judged feedback
+    records carry features.route and route_reliability
+    counts real outcomes instead of staying at n=0."""
+    pid = result.get("provenance_id")
+    if not pid:
+        return
+    try:
+        prov = mind.store.get_provenance(pid) or {}
+        feats = prov.get("features")
+        feats = dict(feats) if isinstance(feats, dict) \
+            else {}
+        feats["route"] = route
+        feats["status"] = result.get("status")
+        mind.store.update_provenance_confidence(
+            pid, float(result.get("confidence") or 0.0),
+            feats)
+    except Exception:
+        pass
+
+
 def _final_done_gate(mind, task, result):
     """Audit the headline every emit path produced.
 
@@ -20840,6 +21263,49 @@ def _final_done_gate(mind, task, result):
             result.get("epistemic_worlds")) or str(
             (result.get("latency") or {}).get(
                 "tier") or "").startswith("tier0")
+    # Numeric headline gate BEFORE the grounded-route
+    # exemption: an exact quantity ask is audited on task
+    # shape whatever route produced the headline. A
+    # genuine hold ask, a correction stating value+unit,
+    # and a derivation from stated operands pass inside
+    # the gate itself; route labels pass nothing.
+    _num = _numeric_gate(mind, task, result)
+    if _num:
+        prov = dict(result.get("new_idea_provenance")
+                    or {})
+        prov.update({"tier": "derived",
+                     "demoted_from": status,
+                     "demotion_reason": _num["reason"],
+                     "numeric_gate": {
+                         "missing": _num["missing"]}})
+        result["new_idea_provenance"] = prov
+        result["low_confidence_reason"] = _num["reason"]
+        if not result.get("curiosity_question"):
+            result["curiosity_question"] = \
+                _num["curiosity"]
+        if _num["action"] == "derived":
+            result["status"] = "derived"
+            result["candidates"] = [headline]
+            result["candidate_provenance"] = [{
+                "kind": "cue:numeric-gate",
+                "tier": "derived",
+                "reason": _num["reason"]}]
+            result["confidence"] = min(
+                0.4, float(result.get("confidence")
+                           or 0.4))
+        else:
+            result["status"] = "low_confidence"
+            result["new_idea"] = ""
+            result["mind_says"] = ""
+            result["candidates"] = [
+                c for c in result.get("candidates")
+                or [] if c != headline][:3]
+            result["confidence"] = min(
+                0.35, float(result.get("confidence")
+                            or 0.35))
+            headline = ""
+        status = result["status"]
+        prov = result.get("new_idea_provenance") or {}
     if status == "done" and headline \
             and not grounded_route:
         import re as _re_fg
@@ -21176,23 +21642,42 @@ def _final_done_gate(mind, task, result):
         result["confidence"] = round(min(conf, 0.35), 3)
     # per-route reliability + monitor discrimination:
     # confidence must rank right above wrong, not pile at
-    # the tier cap. Route reliability is Beta counting
-    # over judged report-back outcomes; until n>=20 it is
-    # labelled uncalibrated and caps stand. Within
-    # composed done, monitor features (endpoint anchoring,
-    # distinctive coverage) discount weak headlines.
+    # the tier cap. Route reliability is a Beta(2,2)
+    # posterior over judged report-back outcomes, capped
+    # by judged n (n<10: 0.50; 10<=n<30: posterior mean;
+    # n>=30: upper 80% credible bound) so no route
+    # outclaims its record -- a rehearsal/tier0 headline
+    # pools in its own route, never inside composed.
+    # Within composed done, monitor features (endpoint
+    # anchoring, distinctive coverage) discount weak
+    # headlines.
     _prov_now = dict(result.get(
         "new_idea_provenance") or {})
+    _lat_tier = str((result.get("latency") or {}).get(
+        "tier") or "")
     if operative:
         _route = "operative"
     elif _prov_now.get("tier") == "correction":
         _route = "correction"
+    elif "rehearsal-register" in kinds:
+        _route = "rehearsal-register"
+    elif "belief-file" in kinds:
+        _route = "belief-file"
+    elif any(k.startswith("operator:") for k in kinds) \
+            or kinds & {"stated-quantity-ledger",
+                        "aggregate-ledger"} \
+            or _lat_tier == "tier0-operator":
+        _route = "tier0-operator"
     elif _prov_now.get("status_kind") == \
             "seeded_composition":
-        _route = "seeded-composition"
+        _route = ("derived-transfer"
+                  if _prov_now.get("transfer")
+                  else "derived-same-domain")
     elif _prov_now.get("status_kind") == \
             "analogy_hypothesis":
         _route = "analogy-derived"
+    elif _lat_tier.startswith("tier0"):
+        _route = "tier0-epistemic"
     elif str(result.get("new_idea") or "").lower(
             ).startswith("hypothesis"):
         _route = "hypothesis"
@@ -21205,13 +21690,16 @@ def _final_done_gate(mind, task, result):
     try:
         _rel = mind.store.route_reliability(_route)
     except Exception:
-        _rel = {"n": 0, "beta_mean": 0.5,
+        _rel = {"n": 0, "beta_mean": 0.5, "cap": 0.5,
                 "calibrated": False}
-    if _rel.get("calibrated") and result.get(
-            "status") in ("done", "derived"):
+    if result.get("status") in ("done", "derived"):
+        _beta_cap = _rel.get("cap")
+        if _beta_cap is None:
+            _beta_cap = (0.5 if _rel.get("n", 0) < 10
+                         else _rel.get("beta_mean", 0.5))
         result["confidence"] = round(min(
             float(result.get("confidence") or 0),
-            float(_rel["beta_mean"])), 3)
+            float(_beta_cap)), 3)
     _mon = locals().get("_monitor_local")
     if _mon and result.get("status") == "done" \
             and _route in ("composed", "hypothesis"):
@@ -21224,10 +21712,12 @@ def _final_done_gate(mind, task, result):
         _prov_now["monitor"] = _mon
     _prov_now["confidence_route"] = _route
     _prov_now["reliability_n"] = _rel.get("n", 0)
+    _prov_now["reliability_cap"] = _rel.get("cap")
     _prov_now["confidence_calibration"] = (
-        "beta_route" if _rel.get("calibrated")
+        "beta_route" if _rel.get("n", 0) >= 10
         else "uncalibrated_small_n")
     result["new_idea_provenance"] = _prov_now
+    _persist_route_features(mind, result, _route)
     return result
 
 
@@ -21775,7 +22265,8 @@ def _headline_moves(text):
     low = str(text or "").lower()
     m = _re_mv.search(
         r"\bmoves\s*(?:are\s+to|are|:|=)\s*([^.!?]*)",
-        low)
+        low) or _re_mv.search(
+        r"\bhow it can\s+([^.!?]*)", low)
     if not m:
         return []
     seg = _re_mv.split(

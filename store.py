@@ -5079,9 +5079,17 @@ class Store:
     def route_reliability(self, route, limit=1000):
         """Per-route empirical reliability from judged
         report-back outcomes only (feedback_records whose
-        features name the route): Beta(1,1) posterior mean
-        of worked, with n. Counting, not a fitted model.
-        Small n is labelled, never silently precise."""
+        features name the route): Beta(2,2) prior updated
+        by judged successes/failures, posterior mean with
+        n. Counting, not a fitted model. Confidence caps
+        follow the judged record, pre-registered: n<10
+        caps at 0.50 (no route outclaims a thin record),
+        10<=n<30 caps at the posterior mean, n>=30 caps
+        at the upper bound of the 80% credible interval
+        (normal approximation to the Beta posterior,
+        labelled as such). Small n is labelled, never
+        silently precise."""
+        import math as _math
         worked = n = 0
         for r in self.feedback_records(limit):
             feats = r.get("features") or {}
@@ -5089,8 +5097,24 @@ class Store:
                     feats.get("route") == route:
                 n += 1
                 worked += 1 if r.get("worked") else 0
+        alpha, beta = 2.0 + worked, 2.0 + (n - worked)
+        mean = alpha / (alpha + beta)
+        var = (alpha * beta) / (
+            (alpha + beta) ** 2 * (alpha + beta + 1))
+        half = 1.2816 * _math.sqrt(var)
+        ci80 = [round(max(0.0, mean - half), 3),
+                round(min(1.0, mean + half), 3)]
+        if n < 10:
+            cap = 0.50
+        elif n < 30:
+            cap = mean
+        else:
+            cap = ci80[1]
         return {"route": route, "n": n, "worked": worked,
-                "beta_mean": round((worked + 1) / (n + 2), 3),
+                "alpha": alpha, "beta": beta,
+                "beta_mean": round(mean, 3),
+                "posterior_mean": round(mean, 3),
+                "ci80": ci80, "cap": round(cap, 3),
                 "calibrated": n >= 20}
 
     def calibration_summary(self, limit=500):
