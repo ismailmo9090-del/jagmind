@@ -19455,9 +19455,7 @@ def _enforce_payload_cap(result, cap=15500):
                       ("curiosity_structured", 1)):
         if isinstance(result.get(key), list):
             result[key] = result[key][:keep]
-    lat = result.get("latency")
-    if isinstance(lat, dict):
-        lat.pop("controller_stages_ms", None)
+    # latency controller_stages_ms is contract: kept
     # observability operation_plan is contract: kept
     if _size() < cap:
         return result
@@ -19518,7 +19516,9 @@ def _enforce_payload_cap(result, cap=15500):
                     "metacognition",
                     "candidates_structured", "calibration",
                     "confidence_ledger", "feelings",
-                    "evaluation", "world"):
+                    "evaluation", "world",
+                    "thinking_strategy",
+                    "curiosity_structured"):
             if key in result:
                 result[key] = None
     _round_floats(inner)
