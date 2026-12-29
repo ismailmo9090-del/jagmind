@@ -22051,9 +22051,22 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
                 "where does '{a}' touch '{b}' in a way "
                 "I can measure?",
                 "what joins '{a}' to '{b}' that I can "
-                "verify?")
+                "verify?",
+                "does '{a}' move '{b}' at all, and how "
+                "would that show?",
+                "what evidence would tie '{a}' to '{b}' "
+                "directly?",
+                "in what way might '{a}' reach '{b}' "
+                "here?",
+                "which observation separates '{a}' "
+                "helping '{b}' from coincidence?",
+                "how would '{b}' differ if '{a}' were "
+                "absent?",
+                "what carries any effect from '{a}' "
+                "across to '{b}'?")
             _pick = _frames[sum(
-                ord(ch) for ch in "".join(_anch))
+                ord(ch) for ch in
+                str(task or "") + "".join(_anch))
                 % len(_frames)]
             result["curiosity_question"] = _pick.format(
                 a=_anch[0], b=_anch[1])
