@@ -20273,6 +20273,22 @@ def _enforce_payload_cap(result, cap=15500):
                     and isinstance(v, list) else v)
                 for k, v in _power.items()} if isinstance(
                     _power, dict) else {}
+            # headline room is guaranteed: optional keys
+            # yield before the headline disappears
+            for _k in ("candidates_structured",
+                       "thinking_strategy", "critic",
+                       "evaluation", "idea_development",
+                       "world", "analogy", "calibration",
+                       "latency", "observability",
+                       "controller", "candidate_ranking",
+                       "curiosity_structured",
+                       "new_idea_provenance",
+                       "candidate_provenance",
+                       "candidates"):
+                if cap - len(json.dumps(
+                        _skel, default=str)) > 400:
+                    break
+                _skel.pop(_k, None)
             for _k in ("new_idea", "mind_says",
                        "low_confidence_reason"):
                 if isinstance(result.get(_k), str):
