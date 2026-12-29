@@ -19569,6 +19569,176 @@ def _enforce_payload_cap(result, cap=15500):
                     "curiosity_structured", "critic"):
             if key in result:
                 result[key] = None
+    # FINAL bounding stage (re-audit 5): the stages above
+    # compact but do not guarantee -- grown lived state
+    # (30 observes + 100 ticks) still returned 16k-17k.
+    # This stage bounds progressively until under cap:
+    # inner_state, then agent_power, then hypotheses
+    # strings/lists shrink level by level; headline,
+    # status/confidence, provenance and honesty warnings
+    # are preserved (warnings keep their labelled text,
+    # truncated only as levels tighten). Secondary
+    # projections go next, then a budget-fitted contract
+    # skeleton, so the response is <= cap by construction
+    # whatever the state size. Cap is never raised.
+    if _size() >= cap:
+        _round_floats(result)
+    if _size() >= cap:
+        _honesty = [
+            w for w in (inner.get("warnings") or [])
+            if any(t in str(w).lower() for t in (
+                "not a lived fact", "hypothesis", "sceptic",
+                "simulated", "not evidenced"))]
+        _protected = {
+            "status", "confidence", "new_idea", "mind_says",
+            "low_confidence_reason", "new_idea_provenance",
+            "candidate_provenance", "candidates",
+            "candidate_ranking", "analogy", "language",
+            "partial", "inner_state", "agent_power",
+            "hypotheses"}
+
+        def _bound_obj(obj, keep, n, skip=()):
+            if isinstance(obj, dict):
+                for k, v in list(obj.items()):
+                    if k in skip:
+                        continue
+                    if isinstance(v, str):
+                        obj[k] = v[:n]
+                    elif isinstance(v, list):
+                        del v[keep:]
+                        for item in v:
+                            _bound_obj(item, keep, n, skip)
+                    else:
+                        _bound_obj(v, keep, n, skip)
+            elif isinstance(obj, list):
+                del obj[keep:]
+                for item in obj:
+                    _bound_obj(item, keep, n, skip)
+
+        # inner projections tighten first: agent_power is
+        # contract text, cut only if inner alone cannot fit
+        for _keep, _n in ((8, 72), (6, 56), (4, 40),
+                          (3, 28)):
+            _bound_obj(inner, _keep, _n, skip=("warnings",))
+            if _size() < cap:
+                break
+        for _keep, _n in ((6, 56), (4, 40), (3, 28),
+                          (2, 20), (1, 14), (1, 8), (0, 4)):
+            if _size() < cap:
+                break
+            _bound_obj(inner, _keep, _n, skip=("warnings",))
+            if _size() < cap:
+                break
+            _bound_obj(result.get("agent_power"), _keep, _n)
+            if _size() < cap:
+                break
+            _bound_obj(result.get("hypotheses"), _keep, _n)
+            if _size() < cap:
+                break
+            if _honesty:
+                inner["warnings"] = [
+                    str(w)[:max(_n, 24)]
+                    for w in _honesty[:2]]
+            elif isinstance(inner.get("warnings"), list) \
+                    and inner["warnings"]:
+                inner["warnings"] = [
+                    str(inner["warnings"][0])[:max(_n, 24)]]
+            if _size() < cap:
+                break
+        if _size() >= cap:
+            # secondary projections (incl. static contract
+            # text) shrink only after inner/agent/hypotheses
+            for _keep, _n in ((4, 48), (2, 24), (1, 12),
+                              (0, 4)):
+                for _k, _v in list(result.items()):
+                    if _k in _protected:
+                        continue
+                    if isinstance(_v, str):
+                        result[_k] = _v[:_n]
+                    else:
+                        _bound_obj(_v, _keep, _n)
+                if _size() < cap:
+                    break
+        if _size() >= cap:
+            for _k in sorted(
+                    (k for k in result
+                     if k not in _protected),
+                    key=lambda k: -len(json.dumps(
+                        result[k], default=str))):
+                _v = result[_k]
+                result[_k] = [] if isinstance(_v, list) \
+                    else {} if isinstance(_v, dict) else None
+                if _size() < cap:
+                    break
+        if _size() >= cap:
+            # identifying skeleton for the bulky projections;
+            # honesty warning and agent_power keys/flags and
+            # hypothesis labels (simulated/status) survive
+            inner.clear()
+            if _honesty:
+                inner["warnings"] = [str(_honesty[0])[:80]]
+            _power = result.get("agent_power")
+            if isinstance(_power, dict):
+                for _k, _v in list(_power.items()):
+                    if isinstance(_v, str):
+                        _power[_k] = _v[:24]
+                    elif isinstance(_v, list):
+                        _power[_k] = []
+                    elif isinstance(_v, dict):
+                        _power[_k] = {}
+            _hyps = result.get("hypotheses")
+            if isinstance(_hyps, list) and _hyps:
+                _h0 = _hyps[0]
+                result["hypotheses"] = [{
+                    k: (v[:24] if isinstance(v, str) else v)
+                    for k, v in _h0.items()
+                    if not isinstance(v, (list, dict))}] \
+                    if isinstance(_h0, dict) else []
+        if _size() >= cap:
+            # protected prose bounds last, headline latest
+            for _k in ("candidates", "candidate_ranking",
+                       "candidate_provenance",
+                       "new_idea_provenance", "analogy",
+                       "low_confidence_reason", "mind_says",
+                       "new_idea"):
+                _v = result.get(_k)
+                if isinstance(_v, str):
+                    result[_k] = _v[:240]
+                else:
+                    _bound_obj(_v, 1, 80)
+                if _size() < cap:
+                    break
+        if _size() >= cap:
+            # budget-fitted minimal contract skeleton:
+            # guaranteed under cap by construction
+            _skel = {k: result[k] for k in (
+                "status", "confidence", "language",
+                "partial") if k in result}
+            _skel["hypotheses"] = []
+            _skel["inner_state"] = {"warnings": [
+                str(_honesty[0])[:80]]} if _honesty else {}
+            _power = result.get("agent_power")
+            _skel["agent_power"] = {
+                k: v for k, v in _power.items()
+                if isinstance(v, (bool, int, float))
+                or v is None} if isinstance(
+                    _power, dict) else {}
+            for _k in ("new_idea", "mind_says",
+                       "low_confidence_reason"):
+                if isinstance(result.get(_k), str):
+                    _room = cap - len(json.dumps(
+                        _skel, default=str)) - len(_k) - 8
+                    if _room > 0:
+                        _skel[_k] = result[_k][:_room]
+            while len(json.dumps(_skel, default=str)) >= cap \
+                    and _skel.get("new_idea"):
+                _skel["new_idea"] = _skel["new_idea"][
+                    :len(_skel["new_idea"]) // 2]
+                if "mind_says" in _skel:
+                    _skel["mind_says"] = _skel["new_idea"]
+            result.clear()
+            result.update(_skel)
+            inner = result.get("inner_state") or {}
     # perspective evidence words must stay words the
     # published inner_state actually holds after
     # compaction; unlit words are dropped, not invented
