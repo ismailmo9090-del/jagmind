@@ -19482,7 +19482,7 @@ def _enforce_payload_cap(result, cap=15500):
         if isinstance(sk, dict):
             for k in ("mechanism", "first_step"):
                 if k in sk:
-                    sk[k] = _tr(sk[k], 76)
+                    sk[k] = _tr(sk[k], 96)
             for k in ("core_concept", "why_it_works"):
                 if k in sk:
                     sk[k] = _tr(sk[k], 52)
