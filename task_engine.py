@@ -20032,7 +20032,9 @@ def _enforce_payload_cap(result, cap=15500):
                                 "grounding_evidence",
                                 "kind", "is_mechanism",
                                 "score", "confidence",
-                                "memory_ids"):
+                                "memory_ids", "feeling_fit",
+                                "usefulness", "coherence",
+                                "potential_usefulness"):
                             _sk.pop(_k, None)
                         elif isinstance(_sk.get(_k), str):
                             _sk[_k] = _sk[_k][:48]
