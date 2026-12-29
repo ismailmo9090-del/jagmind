@@ -21763,7 +21763,10 @@ def _normalise_number_words(text):
            "subtract", "shared", "split",
            "equally", "among", "fold"} | set(
                _FRACTION_WORDS) | {
-               w + "s" for w in _FRACTION_WORDS}
+               w + "s" for w in _FRACTION_WORDS} | {
+               w + "s" for w in _NUM_WORDS} | {
+               "apiece", "each", "amount", "amounts",
+               "together", "than", "across"}
     out, i, last = [], 0, 0
     while i < len(words):
         tok = words[i][0]
@@ -22219,6 +22222,179 @@ def _arith_expressions(text):
             + num, low):
         a, b = float(m.group(1)), float(m.group(2))
         add(m, a + b, [b, a], "added onto")
+    # --- general operator constructions (fix round):
+    # detection/verification by configuration, not by
+    # relation-word inventory. Distributive group:
+    # Q apiece/per-unit/to-a-unit across N units, and
+    # N units at Q apiece/each -- multiplication by
+    # the distributive construction itself.
+    for m in _re_ax.finditer(
+            num + r"\s+(?:apiece|each|per\s+[a-z]+|"
+            r"to\s+an?\s+[a-z]+)\b[^0-9]{0,40}?"
+            r"\b(?:across|in|among|for|over)\s+"
+            + num + r"(?:\s+[a-z]+s)?", low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, a * b, [a, b], "distributive group")
+    for m in _re_ax.finditer(
+            num + r"\s+[a-z]+s\s+(?:at|with)\s+"
+            + num + r"\s+(?:apiece|each)\b", low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, a * b, [a, b], "distributive group")
+    # dimension product: Q by Q
+    for m in _re_ax.finditer(
+            num + r"\s+by\s+" + num, low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, a * b, [a, b], "by product")
+    # spelled quantity of spelled quantity
+    for m in _re_ax.finditer(
+            r"\b(" + _nw + r")\s+(" + _nw + r")s\b",
+            low):
+        a = float(_NUM_WORDS[m.group(1)])
+        b = float(_NUM_WORDS[m.group(2)])
+        add(m, a * b, [a, b], "quantity of quantity")
+    # source/goal verb frames: the preposition, not
+    # the verb identity, decides the operation --
+    # V A from/off B subtracts, V A to/onto B adds,
+    # whatever removal/addition verb fills V.
+    for m in _re_ax.finditer(
+            r"\b([a-z]+(?:ing|ed|s)?)\s+" + num
+            + r"\s+(?:away\s+)?(from|off)\s+" + num,
+            low):
+        if not any(_valid_move(c) for c in
+                   _lemma_candidates(m.group(1))):
+            continue
+        a, b = float(m.group(2)), float(m.group(4))
+        add(m, b - a, [b, a], "source frame")
+    for m in _re_ax.finditer(
+            r"\b([a-z]+(?:ing|ed|s)?)\s+" + num
+            + r"\s+(?:on\s+to|onto|to)\s+" + num,
+            low):
+        if not any(_valid_move(c) for c in
+                   _lemma_candidates(m.group(1))):
+            continue
+        a, b = float(m.group(2)), float(m.group(3))
+        add(m, a + b, [b, a], "goal frame")
+    # comparative quantity construction: A less/more
+    # than B is B -/+ A by the comparative itself
+    for m in _re_ax.finditer(
+            num + r"\s+(less|fewer|more|greater)\s+"
+            r"than\s+" + num, low):
+        a, b = float(m.group(1)), float(m.group(3))
+        val = b - a if m.group(2) in ("less", "fewer") \
+            else b + a
+        add(m, val, [b, a], m.group(2) + " than")
+    # change-verb frame: polarity from the existing
+    # verb-class lexicon (increases/decreases), in
+    # both active (increase B by A) and passive/
+    # participial (B increased by A) positions; an
+    # unclassed change verb stays unproved, never
+    # guessed.
+    for m in _re_ax.finditer(
+            r"\b([a-z]+)\s+" + num + r"\s+by\s+"
+            + num + r"\s*(percent|%)?", low):
+        _lem = _lemma_candidates(m.group(1))[0]
+        _cls = _VERB_CLASS.get(_lem)
+        if _cls not in ("increases", "decreases"):
+            continue
+        a, b = float(m.group(2)), float(m.group(3))
+        delta = a * b / 100.0 if m.group(4) else b
+        add(m, a + delta if _cls == "increases"
+            else a - delta, [a, b], _lem + " by")
+    for m in _re_ax.finditer(
+            num + r"\s+([a-z]+(?:ed|en))\s+by\s+"
+            + num + r"\s*(percent|%)?", low):
+        _lem = next((c for c in _lemma_candidates(
+            m.group(2))
+            if _VERB_CLASS.get(c) in (
+                "increases", "decreases")), None)
+        if not _lem:
+            continue
+        a, b = float(m.group(1)), float(m.group(3))
+        delta = a * b / 100.0 if m.group(4) else b
+        add(m, a + delta
+            if _VERB_CLASS[_lem] == "increases"
+            else a - delta, [a, b], _lem + " by")
+    # coordinated quantities: A and B (together) sum
+    for m in _re_ax.finditer(
+            num + r"\s+and\s+" + num
+            + r"(\s+together)?", low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, a + b, [a, b], "coordinated sum")
+    # sequential percent composition: a base quantity
+    # followed by one or more percent adjustments,
+    # each with a direction cue in its local window
+    # (percent off / discount ... percent subtracts;
+    # percent tax/added/more adds), compose in order.
+    # A percent with no direction cue is unproved.
+    _pct_matches = list(_re_ax.finditer(
+        num + r"\s*(?:percent|%)", low))
+    if _pct_matches:
+        _first_pct = _pct_matches[0]
+        _base_m = None
+        for _bm in _re_ax.finditer(num, low):
+            if _bm.end() <= _first_pct.start() and \
+                    not _re_ax.match(
+                        r"\s*(?:percent|%)",
+                        low[_bm.end():]):
+                _base_m = _bm
+        if _base_m is not None:
+            _val = float(_base_m.group(1))
+            _ops = [_val]
+            _end = _base_m.end()
+            _ok_seq = True
+            for _pm in _pct_matches:
+                if _pm.start() < _base_m.end():
+                    continue
+                _win = low[max(0, _pm.start() - 30):
+                           _pm.end() + 30]
+                _after = low[_pm.end():_pm.end() + 24]
+                _before_w = low[max(
+                    0, _pm.start() - 30):_pm.start()]
+                # direction cue is local to THIS
+                # percent: the token right after it, or
+                # the cue phrase right before its number
+                # (never a previous adjustment's cue)
+                _before_local = " ".join(
+                    _before_w.split()[-3:])
+                if _re_ax.search(
+                        r"^\s*(?:off|less|discount|"
+                        r"reduction|rebate)\b", _after):
+                    _sign = -1
+                elif _re_ax.search(
+                        r"^\s*(?:tax|added|more|extra|"
+                        r"surcharge|increase|on)\b",
+                        _after):
+                    _sign = 1
+                elif _re_ax.search(
+                        r"\b(?:discount|reduction|"
+                        r"off|less)\b[^0-9]*$",
+                        _before_local):
+                    _sign = -1
+                elif _re_ax.search(
+                        r"\b(?:tax|added|increase|"
+                        r"surcharge)\b[^0-9]*$",
+                        _before_local):
+                    _sign = 1
+                else:
+                    _ok_seq = False
+                    break
+                _pct = float(_pm.group(1))
+                _val = _val * (1 + _sign * _pct / 100.0)
+                _ops.append(_pct)
+                _end = _pm.end()
+                _cue = _re_ax.match(
+                    r"\s*(?:off|tax|added|more|less|"
+                    r"extra|surcharge|discount)\b",
+                    low[_end:])
+                if _cue:
+                    _end += _cue.end()
+            if _ok_seq and len(_ops) >= 2:
+                found.append({
+                    "value": _val, "operands": _ops[:2],
+                    "label": "sequential percent",
+                    "start": _base_m.start(),
+                    "end": _end,
+                    "text": low[_base_m.start():_end]})
     # ratio claim: a for every b gives c for every d
     for m in _re_ax.finditer(
             num + r"\s+for\s+every\s+" + num
@@ -22274,52 +22450,99 @@ def _explicit_equations(headline):
             continue
         before = low[max(0, e["start"] - 60):e["start"]]
         # reported-as-wrong guard is clause-scoped:
-        # a ; or , boundary ends the reported clause
-        _cut = max(before.rfind(";"), before.rfind(","),
-                   before.rfind("."),
-                   before.rfind(" and "),
-                   before.rfind(" but "))
+        # ANY clause boundary ends the reported scope --
+        # punctuation, parenthesis, or a coordinating
+        # conjunction (closed class) / sequence marker.
+        # A marker in a neighbouring conjunct does not
+        # scope over this claim.
+        _cut = max([before.rfind(_b) for _b in (
+            ";", ",", ".", ":", " - ", "(", ")",
+            " and ", " but ", " yet ", " so ",
+            " nor ", " or ", " then ")])
         if _cut >= 0:
             before = before[_cut + 1:]
-        if _re_ee.search(
+        # an independent coordinated clause after the
+        # claim endorses/asserts outside the report:
+        # report scope does not cover the whole
+        # headline, so the exemption is unproved
+        _endorsed = bool(_re_ee.search(
+            r"\b(?:and|but|yet|so)\s+"
+            r"(?:she|he|they|we|it|the\s+[a-z]+)\s+"
+            r"(?:is|are|was|were|has|have|had)\b",
+            low[e["end"]:]))
+        if not _endorsed and _re_ee.search(
                 r"\b(?:wrong|incorrect|mistake|error|"
                 r"claimed|wrote|said)\b[^.]*$", before):
             continue
         claimed, ok = None, None
+        # Relation wording is NOT an inventory: any
+        # short predicate span between expression and
+        # claimed value -- verb/copula plus function
+        # words, pronouns, prepositions, adverbs and
+        # result nouns ("adds up to", "works out at",
+        # "gives you", "you get", "the answer is",
+        # "amount to") -- states the same equality.
+        # A content noun in the span breaks it.
         m = _re_ee.match(
-            r"\s*(?:is|are|was|were|equals?|gives?|"
-            r"makes?|totals?|comes|works|amounts|"
-            r"yields?|produces?|leaves?|=|isn\'t|"
-            r"\u2260)\b"
-            r"(?:\s+(?:out|up|to|exactly|precisely|"
-            r"equal|a|an|the|total|sum|of|in|all|"
-            r"altogether))*\s+"
+            r"\s*([:=])?\s*"
+            r"((?:[a-z][a-z'-]*\s+){0,5}?)"
             r"(not\s+|never\s+)?"
             r"(about\s+|roughly\s+|around\s+|nearly\s+|"
             r"almost\s+|approximately\s+)?"
             r"(?:between\s+" + num + r"\s+and\s+" + num
             + r"|" + num + r")",
             low[e["end"]:])
-        if m and (m.group(1) or "isn't" in m.group(0)
+        if m:
+            _span_toks = m.group(2).split()
+            _func = {
+                "the", "a", "an", "this", "that", "it",
+                "you", "we", "they", "he", "she", "me",
+                "us", "them", "him", "her", "to", "at",
+                "in", "on", "of", "for", "with", "up",
+                "out", "off", "over", "into", "all",
+                "altogether", "exactly", "precisely",
+                "equal", "together", "answer", "result",
+                "total", "sum", "value", "amount",
+                "count", "is", "are", "was", "were",
+                "be", "been", "being", "isn't", "aren't"}
+            try:
+                from meaning import VERB_LEMMAS as _vl_ee
+            except Exception:
+                _vl_ee = set()
+            def _is_verb_tok(t):
+                return t in _func and t in (
+                    "is", "are", "was", "were") or any(
+                    c in _vl_ee
+                    for c in _lemma_candidates(t))
+            _span_ok = bool(m.group(1)) or (
+                _span_toks and any(
+                    _is_verb_tok(t)
+                    for t in _span_toks) and all(
+                    t in _func or t.endswith("ly")
+                    or _is_verb_tok(t)
+                    for t in _span_toks))
+            if not _span_ok:
+                m = None
+        if m and (m.group(3) or "isn't" in m.group(0)
                   or "\u2260" in m.group(0)):
             # negated claim evaluated, not skipped:
             # "is not 102" for 102 is false and
             # demotes; "is not 112" is a true
             # refutation and stands
-            if m.group(5) is not None:
-                claimed = float(m.group(5))
+            if m.group(7) is not None:
+                claimed = float(m.group(7))
                 ok = abs(claimed - val) > max(
                     0.011, 0.006 * abs(val))
         elif m:
-            if m.group(3) is not None:
+            if m.group(5) is not None:
                 lo_b, hi_b = sorted(
-                    (float(m.group(3)),
-                     float(m.group(4))))
+                    (float(m.group(5)),
+                     float(m.group(6))))
                 claimed = lo_b if val < lo_b else hi_b
                 ok = lo_b - 0.011 <= val <= hi_b + 0.011
             else:
-                claimed = float(m.group(5))
-                if m.group(2):
+                claimed = float(m.group(7))
+                if m.group(4):
                     ok = abs(claimed - val) <= max(
                         1.0, 0.05 * abs(val))
                 else:
@@ -22330,7 +22553,7 @@ def _explicit_equations(headline):
                     from fractions import Fraction as _Fr
                     ok = (_Fr(val).limit_denominator(
                         1000000)
-                        == _Fr(str(m.group(5)))
+                        == _Fr(str(m.group(7)))
                         or abs(claimed - val) <= 0.011)
         if claimed is None:
             _cm = _re_ee.match(
@@ -22411,37 +22634,59 @@ def _explicit_equations(headline):
 
 def _numeric_claims(headline):
     """Claim-shaped quantity configurations in a
-    headline: [{claimed, clause}]. Detection is
-    inverted (brief 4.3): >=2 quantity mentions in
-    one clause in a relational configuration --
-    operand quantities, an arithmetic-structure
-    link between them (operator token, adjacent
-    quantity-of-quantity, group construction, or a
-    clause-initial multiplier), then a result
-    quantity asserted after a verb -- creates a
-    proof obligation whatever the relation wording.
-    Bare givens (quantities with no result-side
-    assertion) create none. Reported-as-wrong scope
-    is clause/conjunction scoped."""
+    headline: [{claimed, clause}]. Detection does
+    NOT depend on relation wording (fix round):
+    any >=2 operand quantities in one clause in a
+    relational configuration -- operands, then a
+    short result-predicate span (verb/copula plus
+    function words), then a result quantity in
+    clause-final position -- creates a proof
+    obligation whatever words fill the span
+    ("you get", "amount to", "apiece across",
+    "together make", verb frames, comparatives).
+    One operand suffices under a multiplier/
+    fraction/percent structure. Bare givens --
+    quantities with no result predicate, or a
+    result quantity buried mid-clause inside a
+    mechanism narrative -- create none.
+    Reported-as-wrong scope ends at any clause
+    boundary (coordinator, sequence marker,
+    punctuation, parenthesis) and an independent
+    coordinated clause after the claim endorses it
+    outside the report, so the exemption fails."""
     import re as _re_nc
     low = _normalise_number_words(headline)
     claims = []
-    _op_tokens = {"times", "plus", "minus",
-                  "each", "percent", "%",
-                  "divided", "multiplied",
-                  "containing", "holding",
-                  "away", "onto",
-                  "increased", "decreased", "raised",
-                  "reduced", "added", "taken",
-                  "x", "*", "+", "fold"}
+    try:
+        from meaning import VERB_LEMMAS as _vl_nc
+    except Exception:
+        _vl_nc = set()
+    _func = {
+        "the", "a", "an", "this", "that", "it", "you",
+        "we", "they", "he", "she", "me", "us", "them",
+        "him", "her", "to", "at", "in", "on", "of",
+        "for", "with", "up", "out", "off", "over",
+        "into", "all", "altogether", "exactly",
+        "precisely", "equal", "together", "each",
+        "answer", "result", "total", "sum", "value",
+        "amount", "count", "percent", "is", "are",
+        "was", "were", "be", "been", "being", "="}
+    _coord = {"and", "but", "yet", "so", "nor", "or"}
+
+    def _is_verb_tok(t):
+        return t in ("is", "are", "was", "were",
+                     "equals", "=") or any(
+            c in _vl_nc for c in _lemma_candidates(t))
+
     for clause in _re_nc.split(
             r"(?<!\d)\.(?!\d)|[;\n]", low):
         if "held as" in clause or \
                 "register strength" in clause:
             continue
         toks = _re_nc.findall(
-            r"\d+(?:\.\d+)?|[a-z][a-z-]*|[%+*/=]",
+            r"\d+(?:\.\d+)?|[a-z][a-z-]*|[%+*/=():-]",
             clause)
+
         def _is_num(t):
             return bool(_re_nc.fullmatch(
                 r"\d+(?:\.\d+)?", t)) or \
@@ -22449,72 +22694,117 @@ def _numeric_claims(headline):
                 (t.endswith("s")
                  and t[:-1] in _NUM_WORDS
                  and t[:-1] != "one")
+
         def _num_val(t):
             if _re_nc.fullmatch(r"\d+(?:\.\d+)?", t):
                 return float(t)
             if t in _NUM_WORDS:
                 return float(_NUM_WORDS[t])
             return float(_NUM_WORDS[t[:-1]])
+
         num_idx = [i for i, t in enumerate(toks)
                    if _is_num(t)]
         if len(num_idx) < 2:
             continue
-        # result side: last quantity with a verb in
-        # the 5 tokens before it and >=2 operand
-        # quantities before that verb (or 1 operand
-        # under a clause-initial multiplier)
         for ri in reversed(num_idx):
             if ri == num_idx[0]:
                 continue
-            verb_idx = None
-            for j in range(ri - 1, max(-1, ri - 6), -1):
-                t = toks[j]
-                if _is_num(t):
-                    break
-                if t in ("is", "are", "was", "were",
-                         "equals", "equal", "gives",
-                         "give", "makes", "make",
-                         "totals", "total", "comes",
-                         "works", "amounts", "yields",
-                         "produces", "leaves", "than",
-                         "=") or _valid_move(
-                             _lemma_candidates(t)[0]):
-                    verb_idx = j
-                    break
-            if verb_idx is None:
+            operands = [i for i in num_idx if i < ri]
+            if len(operands) < 2:
+                _mult = bool(toks) and (
+                    toks[0].endswith("fold")
+                    or _re_nc.fullmatch(
+                        r"(?:doub|trip|quadrup|quintup|"
+                        r"sextup|septup|octup|nonup|"
+                        r"decup)le|treble", toks[0])
+                    or toks[0] in _FRACTION_WORDS
+                    or toks[0] in ("twice", "thrice"))
+                if not (_mult and operands):
+                    continue
+            last_op = operands[-1]
+            span = toks[last_op + 1:ri]
+            if not span or len(span) > 6:
                 continue
-            operands = [i for i in num_idx
-                        if i < verb_idx]
-            _mult_initial = bool(toks) and (
-                toks[0].endswith(("ple", "fold"))
-                or toks[0] in _FRACTION_WORDS
-                or toks[0] in ("twice", "thrice"))
-            if len(operands) < 2 and not (
-                    _mult_initial and operands):
+            if any(_is_num(t) for t in span):
                 continue
-            # arithmetic-structure evidence between
-            # first operand and the result verb
-            _span = toks[operands[0]:verb_idx]
-            _adjacent = any(
-                b == a + 1 for a, b in zip(
-                    operands, operands[1:]))
-            if not (_adjacent or _mult_initial
-                    or any(t in _op_tokens
-                           or t.endswith("fold")
-                           for t in _span)):
+            if any(t in _coord for t in span):
                 continue
-            # reported-as-wrong scope: a wrong-marker
-            # in the same conjunct before the claim
-            _pre = " ".join(toks[:operands[0]])
-            _cut = max(_pre.rfind(" and "),
-                       _pre.rfind(" but "),
-                       _pre.rfind(","))
-            _pre = _pre[_cut + 1:] if _cut >= 0 \
-                else _pre
-            if _re_nc.search(
+            # result predicate: a verb/copula in the
+            # span; tokens before it may be unit nouns
+            # of the last operand ("14 crates is"),
+            # percent/tax tail, or function words;
+            # tokens after it only function words,
+            # pronouns, prepositions, adverbs, result
+            # nouns. A content noun after the verb
+            # ("keep moisture for 9") is a mechanism
+            # narrative, not a result predicate.
+            verb_pos = [j for j, t in enumerate(span)
+                        if _is_verb_tok(t)]
+            if not verb_pos:
+                continue
+            vj = verb_pos[0]
+            if any(not (t in _func or t.endswith("ly")
+                        or _is_verb_tok(t))
+                   for t in span[vj:]):
+                continue
+            if any(t in _coord for t in span[:vj]):
+                continue
+            # operand configuration: no independent
+            # clause boundary between first operand
+            # and result predicate -- a coordinator
+            # is allowed only between quantities
+            # ("73 and 19 together make") or inside a
+            # percent sequence ("off then 5 percent")
+            _op_span = toks[operands[0]:ri]
+            _boundary = False
+            for _j, _t in enumerate(_op_span):
+                if _t in _coord:
+                    _prev = _op_span[_j - 1] \
+                        if _j else ""
+                    _next = _op_span[_j + 1] \
+                        if _j + 1 < len(_op_span) else ""
+                    if not (_is_num(_prev)
+                            and _is_num(_next)):
+                        _boundary = True
+            if _boundary:
+                continue
+            # result quantity clause-final: only unit
+            # nouns / percent after it, or an
+            # endorsing coordinated clause (which
+            # still leaves the claim asserted)
+            tail = toks[ri + 1:]
+            _endorsed = bool(_re_nc.search(
+                r"\b(?:and|but|yet|so)\s+"
+                r"(?:she|he|they|we|it|the\s+[a-z]+)\s+"
+                r"(?:is|are|was|were|has|have|had)\b",
+                " ".join(tail)))
+            if tail and not _endorsed:
+                if len(tail) > 2 or any(
+                        _is_verb_tok(t) or t in _coord
+                        for t in tail):
+                    continue
+            # reported-as-wrong scope: marker in the
+            # same conjunct before the operands;
+            # scope ends at any coordinator, sequence
+            # marker or parenthesis boundary
+            pre = toks[:operands[0]]
+            _cut = -1
+            for _j, _t in enumerate(pre):
+                if _t in _coord or _t in (
+                        "then", "(", ")", ":", "-"):
+                    _cut = _j
+            pre = pre[_cut + 1:]
+            if not _endorsed and _re_nc.search(
                     r"\b(?:wrong|incorrect|mistake|"
                     r"error|claimed|wrote|said)\b",
-                    _pre):
+                    " ".join(pre)):
+                continue
+            # a question/hypothetical frame asserts
+            # no result: interrogative or conditional
+            # clause-initial structure
+            if toks and toks[0] in (
+                    "if", "whether", "suppose",
+                    "imagine") or "?" in clause:
                 continue
             claims.append({
                 "claimed": _num_val(toks[ri]),
