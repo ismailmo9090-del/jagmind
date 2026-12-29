@@ -871,15 +871,55 @@ def _verb_lemma_at(toks, i):
     return None
 
 
-def _wh_after_verb(toks, i):
-    """toks[i] is a verb; optional phrasal particle and
-    addressee/PP chunks, then an embedded wh/whether
-    clause -- the grammatical shape of an indirect
-    question, whatever the reporting verb is."""
-    j = i + 1
-    if j < len(toks) and toks[j] in _PARTICLES:
+def _is_adverb(tok):
+    """Generic adverb slot: any -ly adverb plus the
+    non-ly discourse adverbs that lead or interrupt an
+    imperative (just/simply/next/finally/also...)."""
+    return tok in (
+        "just", "simply", "next", "finally", "also",
+        "first", "now", "then", "again", "still",
+        "please", "kindly", "today", "tomorrow",
+        "well", "soon", "once", "twice") or (
+        tok.endswith("ly") and len(tok) > 3)
+
+
+def _skip_adverbs(toks, j):
+    while j < len(toks) and _is_adverb(toks[j]):
         j += 1
-    for _ in range(2):
+    return j
+
+
+def _wh_after_verb(toks, i):
+    """toks[i] is a verb; optional phrasal particle,
+    adverb slot, addressee/PP chunks, idiom shape
+    (verb + noun/adj + prep, verb + prep + noun:
+    shed light on, make sense of, get clear on, bring
+    to light), or infinitive complement (remember/try/
+    make sure to + verb), then an embedded wh/whether
+    clause -- the grammatical shape of an indirect
+    question, whatever the reporting verb is. A
+    that-complement never matches."""
+    j = _skip_adverbs(toks, i + 1)
+    # infinitive complement: (sure) to + verb + wh,
+    # or pronoun + verb + wh (ensure you establish how)
+    k = j
+    if k < len(toks) and toks[k] in ("sure", "certain"):
+        k += 1
+    if k < len(toks) and toks[k] == "to":
+        k = _skip_adverbs(toks, k + 1)
+        if _verb_lemma_at(toks, k) and \
+                _wh_after_verb(toks, k):
+            return True
+    if k < len(toks) and toks[k] in (
+            "you", "us", "me", "them", "him", "her"):
+        k2 = _skip_adverbs(toks, k + 1)
+        if _verb_lemma_at(toks, k2) and \
+                _wh_after_verb(toks, k2):
+            return True
+    if j < len(toks) and toks[j] in _PARTICLES:
+        j = _skip_adverbs(toks, j + 1)
+    for _ in range(3):
+        j = _skip_adverbs(toks, j)
         if j < len(toks) and toks[j] in (
                 "me", "us", "them", "him", "her",
                 "everyone"):
@@ -890,22 +930,56 @@ def _wh_after_verb(toks, i):
             j += 2
         elif j + 1 < len(toks) and toks[j] in (
                 "for", "to", "with", "on", "into",
-                "about"):
+                "about", "of"):
             if toks[j + 1] in ("me", "us", "them",
                                "him", "her"):
                 j += 2
             elif j + 2 < len(toks) and toks[j + 1] in (
                     "the", "a", "an"):
                 j += 3
-            elif toks[j] in ("on", "into", "about"):
+            elif toks[j] in ("on", "into", "about",
+                             "of"):
                 j += 1
             else:
                 break
         else:
             break
+        j = _skip_adverbs(toks, j)
         if j < len(toks) and toks[j] in _PARTICLES:
             j += 1
-    return j < len(toks) and toks[j] in _WH_EMB_SET
+    j = _skip_adverbs(toks, j)
+    if j < len(toks) and toks[j] in _WH_EMB_SET:
+        return True
+    # idiom shape: verb + 1-2 content words + prep + wh
+    # (shed light on how, make sense of how, get clear
+    # on how, gain clarity on how), or verb + prep +
+    # content word + wh (bring to light how, bring
+    # into focus how). Content words are not wh/aux/
+    # pronoun/that, so a that-complement assertion
+    # ("establish that smoke...") cannot match.
+    _preps = {"on", "of", "to", "into", "about",
+              "over", "through", "at", "for"}
+    _stop = _WH_EMB_SET | _AUX | {
+        "that", "me", "us", "them", "him", "her",
+        "you", "it", "the", "a", "an"}
+    j = _skip_adverbs(toks, i + 1)
+    if j < len(toks) and toks[j] in _preps:
+        # verb + prep + noun + wh
+        if j + 2 < len(toks) and \
+                toks[j + 1] not in _stop and \
+                toks[j + 2] in _WH_EMB_SET:
+            return True
+    for span in (1, 2):
+        seg = toks[j:j + span]
+        if len(seg) < span or any(
+                t in _stop or t in _preps for t in seg):
+            continue
+        k = j + span
+        if k < len(toks) and toks[k] in _preps:
+            k = _skip_adverbs(toks, k + 1)
+            if k < len(toks) and toks[k] in _WH_EMB_SET:
+                return True
+    return False
 
 
 def _indirect_question_grammar(toks):
@@ -915,22 +989,18 @@ def _indirect_question_grammar(toks):
     clause, with lead-ins and embedded frames. Subject-
     initial assertions never match: their first token
     is a subject, and a that-complement is not a wh
-    clause."""
-    i = 0
-    # lead-ins: politeness/order adverbs, time PP,
-    # task frames, modal-you, help/go-and frames
-    while i < len(toks) and toks[i] in (
-            "please", "kindly", "first", "now", "then",
-            "today", "tomorrow"):
-        i += 1
+    clause. Modal frames (the team should X, your job
+    is to X, remember/make sure/be sure/try to X) are
+    requests about the wh clause, not assertions of
+    it, whatever subject fills the frame."""
+    i = _skip_adverbs(toks, 0)
     if i + 1 < len(toks) and toks[i] in (
             "before", "after", "by"):
-        i += 2
-        while i < len(toks) and toks[i] in (
-                "please", "kindly", "first", "now"):
-            i += 1
+        i = _skip_adverbs(toks, i + 2)
     if toks[i:i + 2] in (["our", "job"], ["the", "job"],
-                         ["our", "task"], ["the", "task"]):
+                         ["our", "task"], ["the", "task"],
+                         ["your", "job"], ["your", "task"],
+                         ["your", "role"], ["the", "role"]):
         i += 2
     if toks[i:i + 2] == ["is", "to"]:
         i += 2
@@ -941,39 +1011,54 @@ def _indirect_question_grammar(toks):
     elif toks[i:i + 4] in (["we", "need", "you", "to"],
                            ["i", "need", "you", "to"]):
         i += 4
-    elif toks[i] == "help" if i < len(toks) else False:
+    elif i < len(toks) and toks[i] == "help":
         i += 1
         if i < len(toks) and toks[i] in (
                 "us", "me", "them"):
             i += 1
     elif i < len(toks) and toks[i] == "to":
         i += 1
+    i = _skip_adverbs(toks, i)
     if _verb_lemma_at(toks, i) and _wh_after_verb(
             toks, i):
         return True
-    # embedded frames anywhere: want/need/would-like/
-    # help/should/task-is-to + verb lemma + wh clause;
-    # aux + you + verb lemma + wh
+    # embedded frames anywhere: want/need/would-like,
+    # modal should/must (the team should X), job/task/
+    # role/duty is to X, remember/try/make sure/be sure
+    # to X, aux + you + verb lemma + wh clause. The
+    # scan starts after the trigger's own tokens and
+    # skips to/adverb slots before the verb.
     for k in range(len(toks)):
         window = toks[k:k + 4]
-        trig = (
-            toks[k] in ("want", "wants", "need", "needs")
-            or window[:2] in (["would", "like"],
-                              ["you", "should"],
-                              ["you", "must"])
-            or window[:3] in (["task", "is", "to"],
-                              ["job", "is", "to"])
-            or (toks[k] in _AUX and k + 1 < len(toks)
-                and toks[k + 1] == "you"))
-        if not trig:
+        trig_len = 0
+        if toks[k] in ("want", "wants", "need",
+                       "needs", "remember", "try",
+                       "should", "must"):
+            trig_len = 1
+        elif window[:2] in (["would", "like"],
+                            ["make", "sure"],
+                            ["be", "sure"],
+                            ["make", "certain"],
+                            ["be", "certain"]):
+            trig_len = 2
+        elif window[:3] in (["task", "is", "to"],
+                            ["job", "is", "to"],
+                            ["role", "is", "to"],
+                            ["duty", "is", "to"]):
+            trig_len = 3
+        elif toks[k] in _AUX and k + 1 < len(toks) \
+                and toks[k + 1] == "you":
+            trig_len = 2
+        if not trig_len:
             continue
-        for j in range(k + 1, min(k + 5, len(toks))):
-            if toks[j] == "to":
-                continue
-            if _verb_lemma_at(toks, j) and \
-                    _wh_after_verb(toks, j):
-                return True
-            break
+        j = k + trig_len
+        while j < len(toks) and (
+                toks[j] in ("to", "you")
+                or _is_adverb(toks[j])):
+            j += 1
+        if _verb_lemma_at(toks, j) and \
+                _wh_after_verb(toks, j):
+            return True
     return False
 
 

@@ -13405,6 +13405,28 @@ def _think_task_fast_impl(mind, agent, task, gateway=None, budget_s=2.5):
                          _sql0["quantity_ledger"],
                          "quantity_verdict":
                          _sql0["quantity_verdict"]})
+    # Plain product/quotient over stated operands
+    # (14 rows of 16 chairs; 96 metres into 8 equal
+    # pieces): derivable by construction, so it is
+    # done with its derivation shown, not an
+    # abstention for want of a grounded noun. Narrow
+    # shape only; the ledger above keeps richer cases.
+    if not _sql0 or _sql0.get("status") != "done":
+        try:
+            _pa0 = _plain_arithmetic(task)
+        except Exception:
+            _pa0 = None
+        if _pa0:
+            _dl.incumbent_at_s = _dl.elapsed()
+            _ql = {"operands": _pa0["operands"],
+                   "op": _pa0["op"],
+                   "value": _pa0["value"]}
+            return _tier0_text_result(
+                mind, agent, task, words, _pa0["text"],
+                0.68, "plain-arithmetic", _dl,
+                gateway=gateway, status="done",
+                extra={"quantity_ledger": _ql},
+                inner_extra={"quantity_ledger": _ql})
     # Tier 0 decomposition: an aggregate demand states its
     # own sub-demands (HTN/unpacking, research/loop99-33);
     # the ledger is decidable from the text, so partial
@@ -21159,6 +21181,176 @@ def _derivation_proof(mind, task, result, bound):
     return None
 
 
+def _fmt_num(v):
+    v = float(v)
+    return str(int(v)) if v.is_integer() else (
+        f"{v:.4f}".rstrip("0").rstrip("."))
+
+
+def _plain_arithmetic(task):
+    """Plain product/quotient from stated operands, or
+    None. Narrow by construction: an exact-quantity
+    ask, exactly two stated numbers, no approximation
+    or bound words, and one unambiguous relation --
+    NUM GROUP of NUM NOUN (14 rows of 16 chairs),
+    NUM UNIT split/cut/shared into NUM equal parts
+    (96 metres into 8 equal pieces), or an explicit
+    operator (14 x 16, 96 divided by 8). Anything
+    richer belongs to the stated-quantity ledger;
+    anything looser abstains as before."""
+    import re as _re_pa
+    aq = _exact_quantity_ask(task)
+    if not aq:
+        return None
+    low = str(task or "").lower().replace(",", "")
+    nums = _number_spans(low)
+    if len(nums) != 2:
+        return None
+    if _re_pa.search(
+            r"\b(?:about|roughly|around|nearly|almost|"
+            r"approx\w*|at most|at least|up to|more than|"
+            r"less than|over|under)\s+\d", low):
+        return None
+    noun = str(aq.get("noun") or "")
+    def _sing(w):
+        return w[:-1] if w.endswith("s") and len(w) > 3 \
+            else w
+    # explicit operator
+    m = _re_pa.search(
+        r"(\d+(?:\.\d+)?)\s*(?:x|\u00d7|\*|times|"
+        r"multiplied by)\s*(\d+(?:\.\d+)?)", low)
+    if m:
+        a, b = float(m.group(1)), float(m.group(2))
+        val = a * b
+        unit = noun + "s" if noun and not noun.endswith(
+            "s") else noun
+        return {"value": val, "operands": [a, b],
+                "op": "product",
+                "text": (f"{_fmt_num(a)} x {_fmt_num(b)} "
+                         f"= {_fmt_num(val)}"
+                         + (f" {unit}" if unit else "")
+                         + ".")}
+    m = _re_pa.search(
+        r"(\d+(?:\.\d+)?)\s*(?:/|\u00f7|divided by)"
+        r"\s*(\d+(?:\.\d+)?)", low)
+    if m and float(m.group(2)):
+        a, b = float(m.group(1)), float(m.group(2))
+        val = a / b
+        unit = noun + "s" if noun and not noun.endswith(
+            "s") else noun
+        return {"value": val, "operands": [a, b],
+                "op": "quotient",
+                "text": (f"{_fmt_num(a)} / {_fmt_num(b)} "
+                         f"= {_fmt_num(val)}"
+                         + (f" {unit}" if unit else "")
+                         + ".")}
+    # group product: NUM GROUP of NUM NOUN, asked noun
+    # is the counted noun
+    m = _re_pa.search(
+        r"(\d+(?:\.\d+)?)\s+([a-z][a-z-]*)\s+of\s+"
+        r"(\d+(?:\.\d+)?)\s+([a-z][a-z-]*)\b", low)
+    if m and _sing(m.group(4)) == _sing(noun):
+        a, b = float(m.group(1)), float(m.group(3))
+        val = a * b
+        return {"value": val, "operands": [a, b],
+                "op": "product",
+                "text": (f"{_fmt_num(a)} {m.group(2)} of "
+                         f"{_fmt_num(b)} {m.group(4)} "
+                         f"give {_fmt_num(val)} "
+                         f"{m.group(4)}: {_fmt_num(a)} x "
+                         f"{_fmt_num(b)} = "
+                         f"{_fmt_num(val)} {m.group(4)}.") }
+    # NUM NOUN in each of NUM GROUP / each GROUP holds
+    # NUM NOUN with NUM GROUP stated
+    m = _re_pa.search(
+        r"(\d+(?:\.\d+)?)\s+([a-z][a-z-]*)\s+in each "
+        r"of\s+(\d+(?:\.\d+)?)\s+([a-z][a-z-]*)\b",
+        low)
+    if m and _sing(m.group(2)) == _sing(noun):
+        b, a = float(m.group(1)), float(m.group(3))
+        val = a * b
+        return {"value": val, "operands": [a, b],
+                "op": "product",
+                "text": (f"{_fmt_num(b)} {m.group(2)} in "
+                         f"each of {_fmt_num(a)} "
+                         f"{m.group(4)} give "
+                         f"{_fmt_num(val)} {m.group(2)}: "
+                         f"{_fmt_num(a)} x {_fmt_num(b)} "
+                         f"= {_fmt_num(val)} "
+                         f"{m.group(2)}.") }
+    # equal split: NUM UNIT ... cut/divided/split/
+    # shared into/among/between NUM (equal) parts
+    m = _re_pa.search(
+        r"(\d+(?:\.\d+)?)\s+([a-z][a-z-]*)\b[^?]{0,60}?"
+        r"\b(?:cut|divided|split|shared|separated)\b"
+        r"[^?]{0,30}?\b(?:into|among|between)\s+"
+        r"(\d+(?:\.\d+)?)\b", low)
+    if m and float(m.group(3)) and _re_pa.search(
+            r"\b(?:equal|equally|each)\b", low):
+        a, b = float(m.group(1)), float(m.group(3))
+        val = a / b
+        return {"value": val, "operands": [a, b],
+                "op": "quotient",
+                "text": (f"{_fmt_num(a)} {m.group(2)} "
+                         f"shared equally among "
+                         f"{_fmt_num(b)} give "
+                         f"{_fmt_num(val)} {m.group(2)} "
+                         f"each: {_fmt_num(a)} / "
+                         f"{_fmt_num(b)} = "
+                         f"{_fmt_num(val)} {m.group(2)}.") }
+    return None
+
+
+def _wrong_arithmetic(task, headline, bound):
+    """Correct value when the headline's bound value
+    contradicts arithmetic over stated operands, else
+    None. A wrong value must not survive even as a
+    derived headline: derivation is checkable, so a
+    contradiction demotes to abstention, not a hedge."""
+    import re as _re_wa
+    if not bound:
+        return None
+    plain = _plain_arithmetic(task)
+    if plain and not any(
+            _close(b, plain["value"]) for b in bound):
+        return plain["value"]
+    low = str(headline or "").lower().replace(",", "")
+    # explicit equation in the headline itself
+    for m in _re_wa.finditer(
+            r"(\d+(?:\.\d+)?)\s*(x|\u00d7|\*|times|/|"
+            r"\u00f7|divided by|\+|-)\s*"
+            r"(\d+(?:\.\d+)?)\s*=\s*"
+            r"(\d+(?:\.\d+)?)", low):
+        a, op, b, c = (float(m.group(1)), m.group(2),
+                       float(m.group(3)),
+                       float(m.group(4)))
+        val = {"x": a * b, "\u00d7": a * b, "*": a * b,
+               "times": a * b,
+               "/": a / b if b else None,
+               "\u00f7": a / b if b else None,
+               "divided by": a / b if b else None,
+               "+": a + b, "-": a - b}[op]
+        if val is not None and not _close(c, val) and \
+                not any(_close(x, val) for x in bound):
+            return val
+    # group-of / equal-split stated in the headline
+    # with a trailing bound value that is not the
+    # product/quotient ("12 rows of 15 chairs give
+    # 200 chairs")
+    m = _re_wa.search(
+        r"(\d+(?:\.\d+)?)\s+[a-z][a-z-]*\s+of\s+"
+        r"(\d+(?:\.\d+)?)\s+([a-z][a-z-]*)\b", low)
+    if m:
+        val = float(m.group(1)) * float(m.group(2))
+        rest = [v for v, _s, _e in _number_spans(
+            low[m.end():])]
+        if rest and not any(_close(v, val)
+                            for v in rest) and \
+                not any(_close(x, val) for x in bound):
+            return val
+    return None
+
+
 def _numeric_gate(mind, task, result):
     """None to pass, else {action, reason, missing,
     curiosity}: demote an exact-quantity headline with
@@ -21182,6 +21374,24 @@ def _numeric_gate(mind, task, result):
             return None
     bound = _bound_values(task, headline, aq)
     proof = _derivation_proof(mind, task, result, bound)
+    _wrong = _wrong_arithmetic(task, headline, bound)
+    if _wrong is not None:
+        # wrong arithmetic is checkable, not a hedge:
+        # the wrong value does not survive as derived
+        return {"action": "low_confidence",
+                "reason": ("exact " + noun + " asked and "
+                           "the stated value contradicts "
+                           "the stated operands; the "
+                           "derivation gives "
+                           + _fmt_num(_wrong) + " " + noun
+                           + ", so the wrong value cannot "
+                           "stand even as derived"),
+                "missing": ("a value consistent with "
+                            "the stated operands"),
+                "curiosity": ("Should the answer be "
+                              + _fmt_num(_wrong) + " "
+                              + noun + ", as the stated "
+                              "operands derive?")}
     if bound and proof:
         prov = dict(result.get("new_idea_provenance")
                     or {})
@@ -23393,6 +23603,88 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
     source_c = set()
     for clause in check_clauses:
         source_c |= _gate_content(clause)
+    # bare source-concept list padding must not dilute
+    # dominance or license source nouns: a list/clause
+    # of mostly source concepts bolted before (or after)
+    # the ask clause is stripped, and dominance, shared
+    # credit and task-named nouns are computed on the
+    # ask clause alone ("mangrove roots silt tide
+    # shore: design a rota for librarians" is a rota
+    # ask, not a mangrove ask). A recall ask keeps its
+    # shared concepts inside its own clause, so it is
+    # untouched.
+    _task_eff = str(task or "")
+    _creative_re = (
+        r"\b(?:invent|design|devise|propose|create|"
+        r"build|plan|routine|rota|blueprint|manner|"
+        r"organise|organize|arrange|sketch|draft|"
+        r"schedule|new use|how could|imagine)\b")
+    def _mostly_source(text):
+        _c = _gate_content(text) - _framing
+        return len(_c) >= 3 and \
+            len(_c & source_c) * 2 >= len(_c)
+    def _is_ask_clause(text):
+        _low = str(text or "").lower()
+        if _re_tl.search(_creative_re, _low) or \
+                _re_tl.search(
+                    r"\b(?:how|what|why|which|where|"
+                    r"when|who)\b", _low):
+            return True
+        _toks = _re_tl.findall(r"[a-z][a-z-]*", _low)
+        try:
+            from meaning import VERB_LEMMAS as _vl_tl
+        except Exception:
+            _vl_tl = set()
+        return bool(_toks and _toks[0] in _vl_tl)
+    for _sep in (":", ";", "\u2014"):
+        if _sep in _task_eff:
+            _head, _tail = _task_eff.split(_sep, 1)
+            if _mostly_source(_head) and \
+                    _is_ask_clause(_tail):
+                _task_eff = _tail.strip()
+                break
+            if _mostly_source(_tail) and \
+                    _is_ask_clause(_head):
+                _task_eff = _head.strip()
+                break
+    if _task_eff == str(task or ""):
+        _words = list(_re_tl.finditer(
+            r"[a-z][a-z-]*", _task_eff.lower()))
+        _stem = lambda w: w[:-1] if w.endswith("s") \
+            and len(w) > 4 else w
+        # leading bare run of source concepts before a
+        # creative verb, no separator needed
+        for _idx, _m in enumerate(_words):
+            if _idx >= 3 and _re_tl.fullmatch(
+                    r"(?:invent|design|devise|propose|"
+                    r"create|build|plan|organise|"
+                    r"organize|arrange|sketch|draft|"
+                    r"schedule|imagine)",
+                    _m.group(0)):
+                _lead = [_stem(w.group(0))
+                         for w in _words[:_idx]]
+                if all(w in source_c for w in _lead):
+                    _task_eff = _task_eff[_m.start():]
+                break
+        # trailing bare run after a creative ask clause
+        if _task_eff == str(task or "") and _re_tl.search(
+                _creative_re, _task_eff.lower()):
+            _run = 0
+            for _m in reversed(_words):
+                if _stem(_m.group(0)) in source_c:
+                    _run += 1
+                else:
+                    break
+            if _run >= 3 and _run < len(_words):
+                _cut = _words[len(_words) - _run].start()
+                _rest = _task_eff[:_cut].strip(" ,;:")
+                if _re_tl.search(_creative_re,
+                                 _rest.lower()) and \
+                        (_gate_content(_rest)
+                         - source_c - _framing):
+                    _task_eff = _rest
+    if _task_eff != str(task or ""):
+        task_c = _gate_content(_task_eff)
     # novel target domain: concept entities the task
     # names that the source episodes do not. Two or
     # more beside a verbatim/source-noun headline is
@@ -23418,10 +23710,7 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
     # the grounded answer, however many constraint
     # words surround the shared entities.
     _creative = bool(_re_tl.search(
-        r"\b(?:invent|design|devise|propose|create|"
-        r"build|plan|routine|rota|blueprint|manner|"
-        r"new use|how could|imagine)\b",
-        str(task or "").lower()))
+        _creative_re, _task_eff.lower()))
     _domain_shift = (
         (len(novel_target) >= 2 and _creative
          and len(novel_target) * 2
@@ -23439,10 +23728,18 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
     # the source episodes share cannot be same-domain
     # recall, however few novel entities it names --
     # quoting the source there is leakage into an
-    # unnamed target, not a grounded answer
+    # unnamed target, not a grounded answer. One
+    # incidental shared concept beside a novel target
+    # ("organise the storm cupboard" beside mangrove
+    # episodes) is the same hole: recall and same-
+    # domain composition share several concepts, an
+    # incidental overlap shares at most one.
+    _shared_concepts = _task_concepts & source_c
     leak_applies = (
         transfer or _domain_shift
-        or not (_task_concepts & source_c)
+        or not _shared_concepts
+        or (novel_target
+            and len(_shared_concepts) <= 1)
         or prov.get("status_kind") in (
             "seeded_composition", "analogy_hypothesis"))
     def _grams(text, n):
@@ -23450,7 +23747,8 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
                            str(text).lower())
         return {" ".join(w[i:i + n])
                 for i in range(len(w) - n + 1)}
-    task_grams = _grams(task, 4) | _grams(task, 5)
+    task_grams = _grams(_task_eff, 4) | _grams(
+        _task_eff, 5)
     from meaning import is_concept as _ic_tl
     def _surface_leak(text):
         """(verbatim, leaked_nouns, garbled) for one

@@ -781,15 +781,41 @@ def _is_reserved_name(raw_name):
     after normalisation -- NFKC, casefold, combining/
     format marks stripped, every non-alphanumeric
     removed -- so punctuation, separator, zero-width,
-    fullwidth and accent variants cannot wear the name
-    either. Token policy: a name whose first normalised
+    fullwidth, accent and Cyrillic/Greek homoglyph
+    variants cannot wear the name either. Token policy: a name whose first normalised
     token is a reserved name is blocked ("owner
     agent"); a reserved token later in the name ("the
     owner") is a description, not the identity, and
     passes. Near-names ("owners", "owner-1") pass."""
+    # UTS #39-style confusables skeleton: Cyrillic /
+    # Greek / Latin-extended lookalikes fold to the
+    # Latin letter they impersonate before comparing,
+    # so a homoglyph "owner" (Cyrillic o/e, Greek
+    # omicron) cannot wear the reserved identity. The
+    # map is compare-only; a name folding to anything
+    # else passes and is stored as given.
+    _confusables = str.maketrans({
+        "\u0430": "a", "\u0435": "e", "\u043e": "o",
+        "\u0440": "p", "\u0441": "c", "\u0443": "y",
+        "\u0445": "x", "\u0456": "i", "\u0458": "j",
+        "\u0455": "s", "\u04bb": "h", "\u043a": "k",
+        "\u043c": "m", "\u043d": "h", "\u0442": "t",
+        "\u0432": "b", "\u0454": "e", "\u0491": "r",
+        "\u03b1": "a", "\u03b2": "b", "\u03b5": "e",
+        "\u03b7": "n", "\u03b9": "i", "\u03ba": "k",
+        "\u03bc": "u", "\u03bd": "v", "\u03bf": "o",
+        "\u03c1": "p", "\u03c4": "t", "\u03c5": "u",
+        "\u03c7": "x", "\u03c9": "w", "\u03f2": "c",
+        "\u03f3": "j", "\u0251": "a", "\u0433": "r",
+        "\u0561": "a", "\u0565": "e", "\u0585": "o",
+        "\u0578": "n", "\u057d": "u", "\u057f": "t",
+        "\u1d0f": "o", "\u1d07": "e", "\u0280": "r",
+        "\u0274": "n", "\u1d1c": "u", "\u1d20": "v",
+        "\u026a": "i", "\u029f": "l", "\u028f": "y"})
     _norm = unicodedata.normalize(
         "NFKD", unicodedata.normalize(
-            "NFKC", str(raw_name or "")).casefold())
+            "NFKC", str(raw_name or "")).casefold()
+        .translate(_confusables))
     _norm = "".join(
         ch for ch in _norm
         if not unicodedata.combining(ch)
