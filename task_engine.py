@@ -19408,9 +19408,9 @@ def _enforce_payload_cap(result, cap=15500):
                 "learned", "feelings"):
         _truncate_strings(result.get(key), 56)
     if isinstance(result.get("candidates"), list):
-        result["candidates"] = [
-            _tr(c, 220) if isinstance(c, str) else c
-            for c in result["candidates"][:4]]
+        # candidate text is headline material: count may
+        # shrink, wording never truncates mid-clause
+        result["candidates"] = result["candidates"][:4]
     if _size() < cap:
         return result
     # stage 3: list lengths, then tighter secondary text;
