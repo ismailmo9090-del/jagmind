@@ -19595,7 +19595,7 @@ def _enforce_payload_cap(result, cap=15500):
             "candidate_provenance", "candidates",
             "candidate_ranking", "analogy", "language",
             "partial", "inner_state", "agent_power",
-            "hypotheses"}
+            "hypotheses", "mechanism_candidates"}
 
         def _bound_obj(obj, keep, n, skip=()):
             if isinstance(obj, dict):
@@ -19615,18 +19615,36 @@ def _enforce_payload_cap(result, cap=15500):
                 for item in obj:
                     _bound_obj(item, keep, n, skip)
 
+        def _bound_mech(keep, n):
+            # mechanism candidate COUNT is contract (a later
+            # candidate may carry the countermeasure); only
+            # strings/nested lists inside each candidate bound
+            for _c in result.get("mechanism_candidates") \
+                    or []:
+                _bound_obj(_c, keep, n)
+
         # inner projections tighten first: agent_power is
         # contract text, cut only if inner alone cannot fit
         for _keep, _n in ((8, 72), (6, 56), (4, 40),
                           (3, 28)):
-            _bound_obj(inner, _keep, _n, skip=("warnings",))
+            _bound_obj(inner, _keep, _n,
+                       skip=("warnings",
+                             "mechanism_candidates"))
+            if _size() < cap:
+                break
+            _bound_mech(_keep, _n)
             if _size() < cap:
                 break
         for _keep, _n in ((6, 56), (4, 40), (3, 28),
                           (2, 20), (1, 14), (1, 8), (0, 4)):
             if _size() < cap:
                 break
-            _bound_obj(inner, _keep, _n, skip=("warnings",))
+            _bound_obj(inner, _keep, _n,
+                       skip=("warnings",
+                             "mechanism_candidates"))
+            if _size() < cap:
+                break
+            _bound_mech(_keep, _n)
             if _size() < cap:
                 break
             _bound_obj(result.get("agent_power"), _keep, _n)
@@ -19650,6 +19668,9 @@ def _enforce_payload_cap(result, cap=15500):
             # text) shrink only after inner/agent/hypotheses
             for _keep, _n in ((4, 48), (2, 24), (1, 12),
                               (0, 4)):
+                _bound_mech(_keep, _n)
+                if _size() < cap:
+                    break
                 for _k, _v in list(result.items()):
                     if _k in _protected:
                         continue
