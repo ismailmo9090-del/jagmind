@@ -201,11 +201,13 @@ def _job_provenance_id(principal, job, claimed_pid):
     """A report may cite provenance only when it belongs
     to a job owned by the caller (or the owner), or --
     for the jobless POST /agent/task flow -- when the
-    provenance row was recorded under the caller's own
-    credential-derived agent name. A claimed provenance_id
-    naming another agent's work is ignored, not honoured
-    (Mahnoor F3): feedback must never adjust links the
-    reporter did not earn."""
+    provenance row is bound to the caller's own agent id.
+    Binding is by id, never display name (Mahnoor F3): a
+    second agent connecting under the same name inherits
+    nothing, and an unbound legacy row is owner-only. A
+    claimed provenance_id naming another agent's work is
+    ignored, not honoured: feedback must never adjust
+    links the reporter did not earn."""
     def _owns_job(j):
         owner = _job_owners.get(j, "missing")
         return principal["kind"] == "owner" or (
@@ -231,7 +233,10 @@ def _job_provenance_id(principal, job, claimed_pid):
                 claimed_pid) else None
         if principal["kind"] == "agent":
             row = store.get_provenance(claimed_pid)
-            if row and row.get("agent") == principal["name"]:
+            if row and row.get("agent_id") is not None \
+                    and principal.get("id") is not None \
+                    and int(row["agent_id"]) == \
+                    int(principal["id"]):
                 return claimed_pid
         return None
     if not job:
@@ -391,12 +396,18 @@ async def _security(request, call_next):
             (request.method == "POST" or path.startswith("/agent/")) \
             and path not in ("/agent/protocol",) \
             and not _poll_ok \
-            and not presented and not _owner_presented(request):
-        from fastapi.responses import JSONResponse
-        return JSONResponse(
-            {"error": "api key required: owner-approved "
-                      "POST /connect, then send X-API-Key"},
-            401)
+            and not _owner_presented(request):
+        # A presented key is not enough in require-key
+        # mode (Mahnoor F4): a pending-scope (untrusted)
+        # key opens no POST/agent route, exactly like no
+        # key at all -- only owner or trusted-agent scope.
+        if _principal(request)["kind"] not in (
+                "owner", "agent"):
+            from fastapi.responses import JSONResponse
+            return JSONResponse(
+                {"error": "api key required: owner-approved "
+                          "POST /connect, then send X-API-Key"},
+                401)
     # Production fail-closed (Mahnoor F4): a production
     # deployment whose OWNER_KEY was never set must not
     # serve task ingestion or control routes to anyone --
@@ -407,7 +418,10 @@ async def _security(request, call_next):
     if _production() and not os.environ.get("OWNER_KEY") \
             and (path in ("/agent/task", "/agent/ask",
                           "/think", "/task",
-                          "/agents/register")
+                          "/agents/register",
+                          "/world/simulate", "/imagine",
+                          "/own-thought", "/sentence-chain",
+                          "/sentence-dive")
                  or path.startswith("/ctrl/")):
         from fastapi.responses import JSONResponse
         return JSONResponse(
@@ -771,6 +785,15 @@ def connect(body: ConnectIn, request: Request):
     if _auth_configured() and principal["kind"] != "owner":
         raise HTTPException(
             401, "owner key required to connect an agent")
+    # Reserved identities (Mahnoor F3): "owner" and
+    # "untrusted" are server-derived principal labels, so
+    # no connected agent may wear either name and blur
+    # provenance/report identity in stored episodes.
+    if str(body.name or "").strip().lower() in (
+            "owner", "untrusted"):
+        raise HTTPException(
+            400, "that name is reserved for a server "
+                 "identity; connect under another name")
     if body.character not in CHARACTERS:
         raise HTTPException(400, f"character must be one of {list(CHARACTERS)}")
     scope = "agent" if principal["kind"] == "owner" \
@@ -1691,7 +1714,8 @@ def agent_report_get(request: Request, agent: str = "agent",
         result_rec = report_dispatch(
             mind, dispatch_id, outcome=result[:4000],
             worked=worked, simulated=simulated,
-            actual_outcome=outcome[:2000] or None)
+            actual_outcome=outcome[:2000] or None,
+            reporter=_reporter(_prin))
         gateway.log(_agent, "dispatch-report", "agent->mind",
                     question="", answer=result[:4000],
                     power=power[:2000],

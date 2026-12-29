@@ -1032,15 +1032,21 @@ def simulate(model, scenario="normal", plan=None,
                           if c.get("executable"))
               if s is not None]
     outcomes_met = sum(1 for o in outcome_rows if o["met"])
-    feasible = not failures and (
-        not outcome_rows
-        or outcomes_met == len(outcome_rows))
+    # No parsed outcomes: feasibility was never tested
+    # against a stated outcome, so feasible/feasibility
+    # are null (not vacuously True/1.0) and explicitly
+    # not meaningful -- same honesty as robustness null.
+    feasible = (bool(not failures
+                     and outcomes_met == len(outcome_rows))
+                if outcome_rows else None)
     metrics = {
-        "feasible": bool(feasible),
-        "feasibility": round(
+        "feasible": feasible,
+        "feasibility": (round(
             (1.0 if not failures else 0.0) * 0.5
-            + (outcomes_met / len(outcome_rows)
-               if outcome_rows else 1.0) * 0.5, 4),
+            + (outcomes_met / len(outcome_rows)) * 0.5, 4)
+            if outcome_rows else None),
+        "feasible_meaningful": bool(outcome_rows),
+        "feasibility_meaningful": bool(outcome_rows),
         "margin": round(min(slacks), 4) if slacks else None,
         "cost": round(total_cost, 4),
         "failures": len(failures),
@@ -1094,6 +1100,8 @@ def simulate_scenarios(model, scenarios=None, deadline=None):
                              / max(1, len(informative)), 4)
                        if outcomes_total else None),
         "robustness_meaningful": bool(outcomes_total),
+        "feasible_meaningful": bool(outcomes_total),
+        "feasibility_meaningful": bool(outcomes_total),
         "outcomes_total": outcomes_total,
         **({} if outcomes_total else {
             "robustness_note": "not meaningful: no "
@@ -1417,9 +1425,13 @@ def counterfactual(model, flip, deadline=None):
             "base_metrics": base["metrics"],
             "counterfactual_metrics": cf["metrics"],
             "outcome_delta": {
-                "feasibility": round(
+                "feasibility": (round(
                     cf["metrics"]["feasibility"]
-                    - base["metrics"]["feasibility"], 4),
+                    - base["metrics"]["feasibility"], 4)
+                    if cf["metrics"]["feasibility"]
+                    is not None
+                    and base["metrics"]["feasibility"]
+                    is not None else None),
                 "margin": (round(
                     cf["metrics"]["margin"]
                     - base["metrics"]["margin"], 4)
@@ -1614,6 +1626,11 @@ def recombine_mechanisms(sources, target_entities,
         confidence = round(min(0.85, 0.3 + 0.08 * structure
                                + (0.2 if _rob is not None
                                   else 0.0)), 4)
+        if simulation is not None and _rob is None:
+            # simulated against no parsed outcome: the
+            # prediction confidence may not dress vacuous
+            # feasibility up as better-than-even belief
+            confidence = min(confidence, 0.5)
         rank = round(0.35 * min(1.0, structure / 6.0)
                      + (0.65 * _rob
                         if _rob is not None else 0.0), 4)

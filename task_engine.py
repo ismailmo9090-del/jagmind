@@ -52,6 +52,15 @@ def set_caller_identity(principal):
 def caller_identity():
     return _caller_identity.get()
 
+def _caller_agent_id():
+    """Earning agent's id for provenance binding (F3):
+    only a trusted-agent credential carries one; owner /
+    anonymous / internal rows stay unbound (owner-only
+    citation), never bound by a claimed name."""
+    ident = _caller_identity.get() or {}
+    return ident.get("id") if ident.get("kind") == "agent" \
+        else None
+
 def _timed(fn, seconds, default=None, deadline=None):
     """Run inline under a cooperative hard budget.
 
@@ -8046,7 +8055,9 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
             if constraint is None:
                 return None
             robustness = sim_comparison.get("robustness")
-            confidence = 0.55 if robustness is None else \
+            # null robustness (no outcomes parsed) caps
+            # prediction confidence at even odds
+            confidence = 0.5 if robustness is None else \
                 round(0.5 + 0.4 * float(robustness), 4)
             evidence = []
             if experiment and experiment.get("dispatch_id"):
@@ -8353,7 +8364,8 @@ def _compact_loop(loop, lite=False):
         # outcomes/failures/winner must survive compaction
         # inside the existing payload cap
         _sim_summary[_r.get("scenario")] = [
-            1 if _m.get("feasible") else 0,
+            (None if _m.get("feasible") is None
+             else 1 if _m.get("feasible") else 0),
             _m.get("failures"),
             round(_m["margin"], 3)
             if _m.get("margin") is not None else None]
@@ -12460,7 +12472,8 @@ def _tier0_text_result(mind, agent, task, words, text, conf,
             agent, task, text or reason or "", words[:8], [], [],
             confidence=conf,
             features={"status":status,"kind":kind,
-                      "tier":deadline.tier})
+                      "tier":deadline.tier},
+            agent_id=_caller_agent_id())
     except Exception:
         provenance_id=None
     learned={"from_task":False,"new_words":[]}
@@ -12647,7 +12660,8 @@ def _tier0_result(mind, agent, task, words, op, root, ops,
             features={**calibration,"status":"done",
                       "operator":op["operator"],
                       "operator_features":op.get("features"),
-                      "tier":"tier0-operator"})
+                      "tier":"tier0-operator"},
+            agent_id=_caller_agent_id())
     except Exception:
         provenance_id=None
     learned={"from_task":False,"new_words":[]}
@@ -14921,7 +14935,8 @@ def _think_task_fast_impl(mind, agent, task, gateway=None, budget_s=2.5):
              for r in headline_rels[:4]],
             confidence=_calibrated_confidence(
                 calibration,"done",False),
-            features=dict(calibration))
+            features=dict(calibration),
+            agent_id=_caller_agent_id())
     except Exception:
         provenance_id=None
     learned={"from_task": False, "new_words": []}

@@ -260,6 +260,14 @@ class Store:
             self.db.execute(
                 "ALTER TABLE provenance ADD COLUMN "
                 "features TEXT")
+        if "agent_id" not in pcols:
+            # Provenance is bound to the earning agent's id,
+            # never its display name (Mahnoor F3): a second
+            # agent connecting under the same name must not
+            # inherit the first agent's provenance rows.
+            self.db.execute(
+                "ALTER TABLE provenance ADD COLUMN "
+                "agent_id INTEGER")
         ncols=[r[1] for r in self.db.execute("PRAGMA table_info(nodes)")]
         if "source" not in ncols:
             # Provenance: 'lived' (sensed/task) vs book knowledge
@@ -4828,14 +4836,30 @@ class Store:
 
     @_locked
     def save_provenance(self, agent, task, candidate, words, links,
-                        rels, confidence=None, features=None):
+                        rels, confidence=None, features=None,
+                        agent_id=None):
+        if agent_id is None and agent:
+            # Bind by id even when the caller only named the
+            # agent -- but only when that name is unambiguous.
+            # Duplicate names resolve to no id (fail closed:
+            # owner-only citation) rather than guessing which
+            # same-named agent earned the row.
+            try:
+                rows = self.db.execute(
+                    "SELECT id FROM agents WHERE name=?",
+                    (agent,)).fetchall()
+                if len(rows) == 1:
+                    agent_id = rows[0][0]
+            except Exception:
+                agent_id = None
         cur = self.db.execute(
             "INSERT INTO provenance(ts,agent,task,candidate,words,links,"
-            "relations,confidence,features) VALUES(?,?,?,?,?,?,?,?,?)",
+            "relations,confidence,features,agent_id) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?)",
             (time.time(), agent, task, candidate, json.dumps(words),
              json.dumps(links), json.dumps(rels), confidence,
              json.dumps(features) if features is not None
-             else None))
+             else None, agent_id))
         self.db.commit()
         return cur.lastrowid
 
