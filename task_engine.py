@@ -19430,7 +19430,9 @@ def _enforce_payload_cap(result, cap=15500):
             and len(inner["associations"]) > 10:
         inner["associations"] = inner["associations"][:10]
     if isinstance(inner.get("perspectives"), list):
-        inner["perspectives"] = inner["perspectives"][:3]
+        # perspective seats are contract (beneficiary /
+        # operator / sceptic / known person): keep 4
+        inner["perspectives"] = inner["perspectives"][:4]
     for sk in inner.get("idea_skeletons") or []:
         if isinstance(sk, dict):
             for k in ("core_concept", "why_it_works"):
