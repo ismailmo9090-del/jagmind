@@ -19512,8 +19512,8 @@ def _enforce_payload_cap(result, cap=15500):
     if _size() >= cap:
         # last projections to go: duplicate summaries whose
         # content rides elsewhere in the response
-        for key in ("loop", "remote_associates",
-                    "metacognition",
+        for key in ("loop", "metacognition",
+                    "learned",
                     "candidates_structured", "calibration",
                     "confidence_ledger", "feelings",
                     "evaluation", "world",
