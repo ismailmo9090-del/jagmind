@@ -19401,7 +19401,8 @@ def _enforce_payload_cap(result, cap=15500):
     if isinstance(dev, dict) and isinstance(
             dev.get("developed_ideas"), list):
         dev["developed_ideas"] = dev["developed_ideas"][:2]
-    for key in ("idea_development", "hypotheses",
+    # hypotheses wording/constraint are contract
+    for key in ("idea_development",
                 "candidates_structured", "observability",
                 "critic", "evaluation", "world",
                 "curiosity_structured", "latency",
