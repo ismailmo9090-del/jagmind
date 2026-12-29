@@ -19908,6 +19908,21 @@ def _enforce_payload_cap(result, cap=15500):
                 for item in obj:
                     _bound_obj(item, keep, n, skip)
 
+        # protected but bulky projections bound to
+        # identifying size (honesty booleans untouched):
+        # protecting them whole pushed ordinary payloads
+        # over cap into the skeleton collapse
+        for _k in ("idea_development",
+                   "candidates_structured", "evaluation",
+                   "critic", "curiosity_structured",
+                   "thinking_strategy", "world",
+                   "hypotheses", "mechanism_candidates"):
+            _bound_obj(result.get(_k), 3, 48)
+        _power_b = result.get("agent_power")
+        if isinstance(_power_b, dict) and isinstance(
+                _power_b.get("dispatches"), list):
+            _bound_obj(_power_b["dispatches"], 3, 64)
+
         def _bound_mech(keep, n):
             # mechanism candidate COUNT is contract (a later
             # candidate may carry the countermeasure); only
