@@ -22013,20 +22013,26 @@ def _salad_gate(mind, task, result):
     abstract time object held/moved, and no clause
     binding a subject to a distinct task-concept
     object through a generic mechanism verb."""
-    if result.get("status") != "derived":
+    # coherence is a property of the headline, not
+    # the tier: done is the unhedged tier and gets
+    # the same structural check (Mahnoor reaudit5:
+    # salad input as done stood done)
+    if result.get("status") not in ("derived", "done"):
         return result
+    _orig_status = result.get("status")
     headline = str(result.get("new_idea") or "")
     if not headline:
         return result
     prov = result.get("new_idea_provenance") or {}
     if prov.get("tier") == "correction" or \
             prov.get("operative_kind") or \
-            prov.get("status_kind") == \
-            "analogy_hypothesis" or \
+            prov.get("numeric_gate") or \
             result.get("operative"):
-        # analogy promotion carries its own anchor
-        # gate and hedged tier; salad shape is judged
-        # there, not by clause grammar here
+        # exemptions only on proof elsewhere:
+        # correction on record, operative computed
+        # value.  Analogy provenance exempts nothing
+        # -- an analogy headline must still bind
+        # target entities coherently
         return result
     import re as _re_sg
     lead = _re_sg.split(
@@ -22045,6 +22051,8 @@ def _salad_gate(mind, task, result):
                if len(c.split()) >= 2]
     signals = []
     bound_clause = False
+    _clause_graph = []
+    _bound_novel = False
     for clause in clauses:
         toks = _re_sg.findall(r"[a-z][a-z-]*",
                               clause.lower())
@@ -22059,8 +22067,15 @@ def _salad_gate(mind, task, result):
         # else first generic mechanism verb or verb
         # lemma after the subject token(s)
         vi = None
+        # imperative verb-first, unless the first
+        # token is a plural subject and the second
+        # is its verb (routes move books)
         if _lemma_candidates(toks[0])[0] in \
-                _generic_verbs:
+                _generic_verbs and not (
+                    len(toks) > 1
+                    and toks[0].endswith("s")
+                    and _lemma_candidates(toks[1])[0]
+                    in _generic_verbs):
             vi = 0
         else:
             for i in range(1, len(toks)):
@@ -22099,7 +22114,9 @@ def _salad_gate(mind, task, result):
             w = _stem(w)
             if w.endswith("ie"):
                 return w[:-2] + "y"
-            return w[:-1] if w.endswith("e") else w
+            w = w[:-1] if w.endswith("e") else w
+            return w[:-1] + "v" if w.endswith("f") \
+                else w
         if subj.endswith("s") and _valid_move(
                 _lemma_candidates(subj)[0]) and \
                 _sing_sg(subj) not in {
@@ -22111,25 +22128,52 @@ def _salad_gate(mind, task, result):
                 "signal"):
             signals.append("abstract object " + obj_s)
         _task_sing = {_sing_sg(t) for t in task_c}
-        if obj and subj_s != obj_s and (
-                _sing_sg(obj) in _task_sing) and (
-                _sing_sg(subj) in _task_sing
-                or subj_s in _generic_subj) and \
-                lemma in _generic_verbs:
+        _clause_graph.append((subj_s, lemma, obj_s))
+        _subj_bound = (
+            _sing_sg(subj) in _task_sing
+            or subj_s in _generic_subj
+            or any(subj_s == o for _s2, _v2, o
+                   in _clause_graph[:-1] if o))
+        if obj and subj_s != obj_s and _subj_bound \
+                and lemma in _generic_verbs and (
+                    _sing_sg(obj) in _task_sing
+                    or obj_s not in _generic_subj):
             bound_clause = True
+        # bound novel property: a task entity bound
+        # through a mechanism verb to something the
+        # task did not name, in argument position --
+        # a stray property word elsewhere in the
+        # lead does not disarm salad signals
+        if obj and subj_s != obj_s and \
+                _sing_sg(subj) in _task_sing and \
+                _sing_sg(obj) not in _task_sing and \
+                obj_s not in _generic_subj and \
+                _sing_sg(obj) != _sing_sg(lemma) and \
+                lemma in _generic_verbs:
+            _bound_novel = True
+    # connectivity: clauses must share an argument
+    # (a list of fragments is not a system)
+    if len(_clause_graph) > 1:
+        _ents = [{a, c} - {""}
+                 for a, _v, c in _clause_graph]
+        _connected = any(
+            _ents[i] & _ents[j]
+            for i in range(len(_ents))
+            for j in range(i + 1, len(_ents)))
+        if not _connected and len(_clause_graph) > 2:
+            # two bound clauses can be a cue; a longer
+            # list with no shared argument is salad
+            signals.append("disconnected clauses")
+    if bound_clause:
+        signals = [x for x in signals
+                   if not x.startswith("noun-as-verb")]
     bound_targets = _gate_content(lead) & task_c
     reason = ""
     if not bound_clause:
         reason = ("derived headline binds no subject "
                   "to a distinct task target through "
                   "a mechanism verb")
-    elif signals and not (
-            _gate_content(lead) - task_c
-            - _generic_verbs - _generic_subj
-            - {"check", "whether", "round", "first",
-               "actually", "analogy", "proof",
-               "still", "held", "could", "then",
-               "meanwhile", "instead"}):
+    elif signals and not _bound_novel:
         reason = ("derived headline is fragment "
                   "salad (" + ", ".join(signals[:3])
                   + ") naming no on-topic property "
@@ -22155,7 +22199,7 @@ def _salad_gate(mind, task, result):
         0.35, float(result.get("confidence") or 0.35))
     prov = dict(prov)
     prov.update({"tier": "derived",
-                 "demoted_from": "derived",
+                 "demoted_from": _orig_status,
                  "demotion_reason": reason,
                  "analogy_is_proof": False})
     result["new_idea_provenance"] = prov
@@ -23052,7 +23096,10 @@ def _noun_candidate(tok):
             or tok in _SIGNAL_NOUNS:
         return True
     if len(tok) < 3 or tok in _MOVE_STOP or \
-            tok.endswith("ly") or tok in (
+            (tok.endswith("ly") and tok not in (
+                "family", "assembly", "supply",
+                "reply", "butterfly", "dragonfly")) \
+            or tok in (
                 "dry", "moist", "damp", "sideways",
                 "upwards", "downwards", "inwards",
                 "outwards", "backwards", "forwards",
@@ -23271,8 +23318,10 @@ def _parse_relation_graph(clauses):
                 # clearly stronger: English SVO order,
                 # and a later noun-as-verb reading would
                 # leave a verb inside the subject NP
+                _hyst = 4 if lemma in _VERB_CLASS \
+                    else 2
                 if verb_idx is None or \
-                        score > best_score + 2:
+                        score > best_score + _hyst:
                     verb_idx, lemma = i, cand
                     best_score = max(best_score, score)
                 elif score > best_score:
@@ -23987,6 +24036,20 @@ def _composed_transfer(mind, task, result, seeded,
             [_eff_t])["props"]
     except Exception:
         _target_props = []
+    if (transfer or _re_ct.search(
+            r"\b(?:design|invent|devise|create|"
+            r"propose|imagine)\b", low)) and not any(
+            tp["class"] != "acts"
+            or tp["verb"] in _VERB_CLASS
+            or tp["verb"] in _MECHANISM_VERBS
+            for tp in _target_props) and \
+            "how should" not in low and \
+            "how could" not in low:
+        return abstain(
+            "F6", "the task names entities but states "
+            "no target relation or goal to map onto "
+            "(no_structured_target); composition "
+            "would bind source roles to a noun list")
     _synonyms = [
         {"water", "flow", "stream", "runoff", "river"},
         {"email", "message", "mail"},

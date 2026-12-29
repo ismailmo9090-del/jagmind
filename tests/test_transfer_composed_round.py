@@ -136,8 +136,8 @@ for name, seeds, ask, banned in PROBES:
     if name in ("estuary-onboarding",):
         assert r["status"] == "low_confidence", \
             (name, r["status"], head)
-        assert "F7" in r["low_confidence_reason"] or \
-            "F3" in r["low_confidence_reason"], \
+        assert any(c in r["low_confidence_reason"]
+                   for c in ("F7", "F3", "F6")), \
             (name, r["low_confidence_reason"])
         print("OK probe", name, r["status"],
               "named abstain")
