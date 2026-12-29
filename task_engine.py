@@ -11692,16 +11692,29 @@ def _epistemic_access(task):
                             _knowers.append(teller)
                     elif teller not in _knowers and \
                             teller not in _false:
-                        # asserted a false claim without
-                        # stated belief or perception:
-                        # asserting is not believing, so the
-                        # teller's own state stays unstated
-                        # (deceiver only when they held the
-                        # fact first, handled above)
-                        _flag(teller,"via",
-                              "asserted_false_claim")
-                        _flag(teller,
-                              "belief_unstated",True)
+                        if teller.lower() in not_told or \
+                                teller.lower() in absent:
+                            # correction never reached the
+                            # teller and they assert the
+                            # superseded version: stale
+                            # belief is evidenced, not
+                            # inferred from asserting alone
+                            _false.append(teller)
+                            _flag(teller,"via",
+                                  "stale_assertion")
+                        else:
+                            # asserted a false claim with
+                            # no stated belief, perception,
+                            # or missed correction:
+                            # asserting is not believing,
+                            # so the teller's own state
+                            # stays unstated (deceiver only
+                            # when they held the fact
+                            # first, handled above)
+                            _flag(teller,"via",
+                                  "asserted_false_claim")
+                            _flag(teller,
+                                  "belief_unstated",True)
                 elif _toks(clause)&_toks(_fact):
                     # testimony: knowledge only if teller held
                     if teller in _held and _held[teller]<pos:
@@ -11974,8 +11987,10 @@ def _epistemic_access(task):
             fact=clauses[-1].strip(" .,")
             topic=fact.split()[1] if fact.startswith("the ") \
                 and len(fact.split())>1 else fact.split()[0]
-    if not fact or not agents:
+    if not fact or (not agents and not (common or design)):
         return None
+    # a public-announcement/common-ground design needs no
+    # named agent: "everyone" is the audience, not a knower
     knowers=[]; false_b=[]; ignorant=[]; unstated=[]
     for a in agents:
         al=a.lower()
@@ -12027,7 +12042,7 @@ def _epistemic_access(task):
                 false_b.append(_disp_w)
                 if _disp_w in unstated:
                     unstated.remove(_disp_w)
-    common_ground=[fact] if (public and knowers) else []
+    common_ground=[fact] if (public and (knowers or common)) else []
     # asked-about agent with unstated access: cheap abstain
     asked=[a for a in unstated if _re.search(
         r"\bdoes "+a.lower()+r" know\b|\bwill "+a.lower()+r"\b",
