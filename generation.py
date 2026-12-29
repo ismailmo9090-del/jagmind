@@ -659,6 +659,23 @@ def question_echo(text):
             continue
         if "memory" in m.group(1).lower():
             return True
+        # declarative relative clause (", where general
+        # turns into feelings") is not an embedded
+        # question; an interrogative inverts or fronts an
+        # auxiliary (", where do magnets go")
+        _wh = re.search(
+            r"(how|why|what|when|where|who|which|can|"
+            r"could|does|do|should|would)\s*$",
+            text[:m.end()].lower())
+        if _wh and _wh.group(1) in ("where", "when"):
+            _next = re.match(r"\s+([a-z']+)", _tail)
+            if _next and _next.group(1) not in (
+                    "do", "does", "did", "can", "could",
+                    "should", "would", "is", "are", "was",
+                    "were", "will", "has", "have", "i",
+                    "you", "he", "she", "it", "we",
+                    "they"):
+                continue
         # sentence end, ignoring decimal points in numbers
         # ("reach pump at 0.00, or stop?") which are not ends
         end = re.search(r"(?<!\d)[.!?]|[.!?](?!\d)",
