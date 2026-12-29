@@ -972,9 +972,16 @@ def _is_reserved_name(raw_name):
     # so "the owner" (description) passes while
     # "the owner agent" (identity) blocks
     _idx = 0
-    while _idx < len(_stream) and _stream[_idx] in (
-            "the", "a", "an", "my", "our", "your"):
-        _idx += 1
+    # hyphen-joined determiner is a compound
+    # description (my-owner-bot passes); a spaced
+    # determiner phrase is the identity shape
+    if not re.match(r"\s*(?:the|a|an|my|our|your)-",
+                    str(raw_name or "").lower()):
+        while _idx < len(_stream) and \
+                _stream[_idx] in (
+                    "the", "a", "an", "my", "our",
+                    "your"):
+            _idx += 1
     if _idx and _idx >= len(_stream) - 1:
         _idx = 0
     if not _matches(_stream[_idx], _reserved):

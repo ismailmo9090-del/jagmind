@@ -22134,10 +22134,15 @@ def _salad_gate(mind, task, result):
     if not headline:
         return result
     prov = result.get("new_idea_provenance") or {}
+    _sources = prov.get("sources") or []
     if prov.get("tier") == "correction" or \
             prov.get("operative_kind") or \
             prov.get("numeric_gate") or \
-            result.get("operative"):
+            result.get("operative") or \
+            result.get("operators") or \
+            any(str(x).startswith(
+                ("operator:", "rehearsal"))
+                for x in _sources):
         # exemptions only on proof elsewhere:
         # correction on record, operative computed
         # value.  Analogy provenance exempts nothing
@@ -22181,15 +22186,24 @@ def _salad_gate(mind, task, result):
         # imperative verb-first, unless the first
         # token is a plural subject and the second
         # is its verb (routes move books)
+        _aux_sg = {
+            "do", "does", "did", "not", "never",
+            "can", "could", "should", "would",
+            "is", "are", "was", "were", "has",
+            "have", "had", "will", "shall", "may",
+            "might", "must"}
         if _lemma_candidates(toks[0])[0] in \
                 _generic_verbs and not (
                     len(toks) > 1
                     and toks[0].endswith("s")
-                    and _lemma_candidates(toks[1])[0]
-                    in _generic_verbs):
+                    and (_lemma_candidates(toks[1])[0]
+                         in _generic_verbs
+                         or toks[1] in _aux_sg)):
             vi = 0
         else:
             for i in range(1, len(toks)):
+                if toks[i] in _aux_sg:
+                    continue
                 lemma = _lemma_candidates(toks[i])[0]
                 if lemma in _generic_verbs or \
                         _valid_move(lemma):
@@ -22198,7 +22212,10 @@ def _salad_gate(mind, task, result):
         if vi is None:
             signals.append("no-verb clause")
             continue
-        subj = toks[vi - 1] if vi else "barrier"
+        _si = vi - 1
+        while _si > 0 and toks[_si] in _aux_sg:
+            _si -= 1
+        subj = toks[_si] if vi else "barrier"
         verb = toks[vi]
         lemma = _lemma_candidates(verb)[0]
         rest = [t for t in toks[vi + 1:]
@@ -23724,10 +23741,11 @@ def _target_entities(task, transfer):
             j += 1
         head = group[-1]
         for member in group[:-1]:
-            if _entity_role(member) in (
+            if (_entity_role(member) in (
                     "person", "flow", "buffer", "path",
-                    "signal", "place") and \
-                    _stem(member) not in seen:
+                    "signal", "place")
+                    or _stem(member) in _noun_heads_te) \
+                    and _stem(member) not in seen:
                 seen.add(_stem(member))
                 out.append(member)
         stem = _stem(head)
@@ -23767,14 +23785,17 @@ def _target_entities(task, transfer):
                         _stem(_e) not in [
                             _stem(x) for x in _parsed]:
                     _parsed.append(_e)
-        _verb_stems = {_stem(_pr["verb"])
+        # exact verb surface only: a plural noun
+        # homograph (place stalls) is a target
+        # entity, not the verb lemma (stall)
+        _verb_words = {_pr["verb"].lower()
                        for _pr in _tg["props"]}
         _merged = _parsed + [t for t in out
                              if _stem(t) not in [
                                  _stem(x)
                                  for x in _parsed]
-                             and _stem(t)
-                             not in _verb_stems]
+                             and t.lower()
+                             not in _verb_words]
         return _merged[:10]
     except Exception:
         return out
@@ -24155,7 +24176,10 @@ def _composed_transfer(mind, task, result, seeded,
             or tp["verb"] in _MECHANISM_VERBS
             for tp in _target_props) and \
             "how should" not in low and \
-            "how could" not in low:
+            "how could" not in low and \
+            "teach" not in low and \
+            "teach" not in str(task or "").lower() \
+            and "apply" not in low:
         return abstain(
             "F6", "the task names entities but states "
             "no target relation or goal to map onto "
@@ -24287,6 +24311,7 @@ def _composed_transfer(mind, task, result, seeded,
                             if v in goal_ids])
         score += 2.0 * goal_reach_c
         score += 1.0 * len(covered)
+        score -= 2.0 * len(set(targets) - covered)
         score -= 3.0 * len(introduced_c)
         return score, named_clauses, specific, covered
 
@@ -24324,7 +24349,7 @@ def _composed_transfer(mind, task, result, seeded,
         if not _next:
             break
         _next.sort(key=lambda x: -x[0])
-        _beam = _next[:64]
+        _beam = _next[:256]
     _cands = []
     for _bs, _bm, _bu, _bi in _beam:
         _cs, _nc, _sp, _cov = _candidate_score(_bm, _bi)
@@ -24366,7 +24391,7 @@ def _composed_transfer(mind, task, result, seeded,
             + " have no role-compatible target entity; "
             "introducing them would invent the answer "
             "(unmapped_load_bearing_role)")
-    if _best[0] < 4.5:
+    if _best[0] < 3.5:
         return abstain(
             "F7", "the best candidate score is below "
             "the structural bar (verb-argument fit, "
