@@ -14126,8 +14126,8 @@ def stated_quantity_ledger(task):
     # Cronin, Gonzalez & Sterman 2009). Nearest verb wins;
     # every signed flow of the stock noun enters the net.
     flow=None; flows=[]
-    _IN_V=r"(?:arriv\w*|refill\w*|deliver\w*|add\w*|bring\w*|suppl\w*|pump\w*|fill\w*|pour\w*|flow\w* in|comes? in|gain\w*|let\w* in|allow\w* in|admit\w*|feed\w*|return\w*|enter\w*)"
-    _OUT_V=r"(?:us\w*|burn\w*|eat\w*|consum\w*|need\w*|draw\w*|spend\w*|drink\w*|lose\w*|leak\w*|drain\w*|goes through|runs? on|takes?|sell\w*|ship\w*|seep\w*|escap\w*|evaporat\w*|vent\w*|overflow\w*|spill\w*|drip\w*)"
+    _IN_V=r"(?:arriv\w*|refill\w*|deliver\w*|add\w*|bring\w*|suppl\w*|pump\w*|fill\w*|pour\w*|flow\w* in|comes? in|gain\w*|let\w* in|allow\w* in|admit\w*|feed\w*|return\w*|enter\w*|inflow|in-flow|intake|replenish\w*|inbound|charging)"
+    _OUT_V=r"(?:us\w*|burn\w*|eat\w*|consum\w*|need\w*|draw\w*|spend\w*|drink\w*|lose\w*|loss|leak\w*|drain\w*|goes through|runs? on|takes?|sell\w*|ship\w*|seep\w*|escap\w*|evaporat\w*|vent\w*|overflow\w*|spill\w*|drip\w*|outflow|out-flow|discharge\w*|remov\w*|outbound|withdraw\w*)"
     for m in re.finditer(
             r"(\d+(?:\.\d+)?)\s+([a-z]+)(?:\s+of\s+[a-z]+)?"
             r"\s+(?:a|an|per|every|each)\s+"
@@ -14147,12 +14147,16 @@ def stated_quantity_ledger(task):
             post=low[m.end():m.end()+45]
             if re.search(r"\b(?:are|is|were|was)?\s*"
                          r"(?:added|delivered|brought|"
-                         r"supplied|refilled)\b",post):
+                         r"supplied|refilled)\b",post) or \
+                    re.search(r"\b(?:flow\w*|enter\w*|"
+                              r"comes?)\s+in\b",post):
                 sign=1
             elif re.search(r"\b(?:are|is|were|was)?\s*"
                            r"(?:used|consumed|burned|"
                            r"drawn|lost|leaked|drained)\b",
-                           post):
+                           post) or \
+                    re.search(r"\b(?:flow\w*|leak\w*|"
+                              r"drains?|goes?)\s+out\b",post):
                 sign=-1
             else:
                 sign=0

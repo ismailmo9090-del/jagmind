@@ -18636,9 +18636,20 @@ def think_task_fast(mind, agent, task, gateway=None):
                 if (str(int(v)) if float(v).is_integer()
                     else f"{v:.2f}".rstrip("0").rstrip("."))
                 in headline)
-            if result.get("status") != "done" \
-                    or surface.get("feasible") is False \
-                    or carried < 2:
+            # falsifier gate: an operative verdict built on
+            # a missing rate slot (labelled assumption) must
+            # not override an existing done headline; it may
+            # still rescue an abstention, assumption named
+            _surf_missing = set(
+                surface.get("missing_slots") or []) | set(
+                surface.get("flow_missing_slots") or [])
+            _rate_missing = bool(_surf_missing & {
+                "inflow_rate", "outflow_or_demand_rate"})
+            if (result.get("status") != "done"
+                    or surface.get("feasible") is False
+                    or carried < 2) and not (
+                    _rate_missing
+                    and result.get("status") == "done"):
                 result["status"] = "done"
                 result["new_idea"] = surface["headline"]
                 result["mind_says"] = surface["headline"]

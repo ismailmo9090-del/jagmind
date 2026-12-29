@@ -2323,13 +2323,15 @@ _IN_VERBS = ("refill", "refills", "add", "adds", "collect",
              "bakes", "baking", "make", "makes", "fill",
              "fills", "supply", "supplies", "generate",
              "generates", "moving", "move", "moves",
-             "deliver", "delivers", "pump", "pumps")
+             "deliver", "delivers", "pump", "pumps",
+             "enter", "enters", "gain", "gains")
 _OUT_VERBS = ("draw", "draws", "use", "uses", "consume",
               "consumes", "drain", "drains", "need", "needs",
               "take", "takes", "sell", "sells", "lose",
               "loses", "ship", "ships", "dispatch",
               "dispatches", "send", "sends", "export",
-              "exports")
+              "exports", "remove", "removes", "leak",
+              "leaks", "discharge", "discharges")
 _SERVE_VERBS = ("see", "seeing", "handle", "handling",
                 "serve", "serves", "serving", "process",
                 "processing", "treat", "treating", "bake",
@@ -2398,18 +2400,23 @@ def parse_resource_flow(task):
         r"(?:(?P<each1>each)\s+)?per\s+"
         r"(?P<period>minute|min|hour|hr|day|week)s?"
         r"(?:\s+(?P<each2>each))?")
+    _counted_spans = []
     for m in pat.finditer(low):
+        _counted_spans.append(m.span())
         count, verb = _nval(m.group("count")), m.group("verb")
         each = bool(m.group("each1") or m.group("each2"))
         total = rate(m, "val", "period",
                      count=count if each else 1.0)
         if verb in _OUT_VERBS and verb not in _SERVE_VERBS:
-            f["outflow_per_hour"] = total
+            # multiple stated sources sum, never last-wins
+            f["outflow_per_hour"] = \
+                (f["outflow_per_hour"] or 0.0) + total
             f["group_count"] = count
             f["per_unit_per_hour"] = total / count
             f["unit"] = f["unit"] or m.group("unit")
         elif verb in _IN_VERBS and verb not in _SERVE_VERBS:
-            f["inflow_per_hour"] = total
+            f["inflow_per_hour"] = \
+                (f["inflow_per_hour"] or 0.0) + total
             f["unit"] = f["unit"] or m.group("unit")
         else:
             f["servers"] = count
@@ -2438,16 +2445,36 @@ def parse_resource_flow(task):
                 f["servers"] = float(total_n)
         if f["servers"] is None:
             f["servers"] = 1.0
-    # single inflow / outflow rates
+    # single inflow / outflow rates: every stated source
+    # sums (spans already counted above are not re-added)
     for verbs, key in ((_IN_VERBS, "inflow_per_hour"),
                        (_OUT_VERBS, "outflow_per_hour")):
+        for m in re.finditer(
+                r"\b(?:" + "|".join(verbs) + r")\s+"
+                r"(?P<val>\d+(?:\.\d+)?)\s*"
+                r"(?P<unit>[a-z][a-z-]*)?\s*(?:each\s+)?per\s+"
+                r"(?P<period>minute|min|hour|hr|day|week)s?",
+                low):
+            if any(s <= m.start() < e
+                   for s, e in _counted_spans):
+                continue
+            f[key] = (f[key] or 0.0) + rate(
+                m, "val", "period")
+            f["unit"] = f["unit"] or m.group("unit")
+    # verb-at rates: "water enters at 20 litres per hour",
+    # "leaks out at 5 per hour", "flows in at 12 per day"
+    for pattern, key in (
+            (r"\b(?:enters?|flows?\s+in|comes?\s+in|"
+             r"pours?\s+in)\s+at\s+", "inflow_per_hour"),
+            (r"\b(?:leaks?\s+out|flows?\s+out|drains?\s+out|"
+             r"goes?\s+out)\s+at\s+", "outflow_per_hour")):
         if f[key] is not None:
             continue
         m = re.search(
-            r"\b(?:" + "|".join(verbs) + r")\s+"
-            r"(?P<val>\d+(?:\.\d+)?)\s*"
-            r"(?P<unit>[a-z][a-z-]*)?\s*(?:each\s+)?per\s+"
-            r"(?P<period>minute|min|hour|hr|day|week)s?", low)
+            pattern + r"(?P<val>\d+(?:\.\d+)?)\s*"
+            r"(?P<unit>[a-z][a-z-]*)?\s*(?:per\s+|/)"
+            r"(?P<period>minute|min|hour|hr|day|week)s?\b",
+            low)
         if m:
             f[key] = rate(m, "val", "period")
             f["unit"] = f["unit"] or m.group("unit")
@@ -2602,7 +2629,8 @@ def parse_resource_flow(task):
     if f["initial"] is None:
         # "starting 100", "begins with 100", "full now"
         # (initial = stated capacity), "half full"
-        m = re.search(r"\b(?:starting|begins?|beginning)"
+        m = re.search(r"\b(?:starting|begins?|beginning|"
+                      r"starts?|holds?\s+currently)"
                       r"(?:\s+with|\s+at)?\s+"
                       r"(\d+(?:\.\d+)?)\s*([a-z-]+)?", low)
         if m:
@@ -2954,6 +2982,9 @@ def _verdict(kind, headline, numbers, mechanism,
 
 def _flow_verdict(task, f):
     low = str(task or "").lower()
+    # missing inflow is NOT zero: verdicts that need it must
+    # label the no-inflow assumption and name the slot
+    inflow_stated = f["inflow_per_hour"] is not None
     inflow = f["inflow_per_hour"] or 0.0
     outflow = f["outflow_per_hour"]
     if outflow is None:
@@ -3240,6 +3271,27 @@ def _flow_verdict(task, f):
             missing=["initial_stock"])
     # stock flow: net rate decides stock-out / fill time
     if f["initial"] is not None and outflow is not None:
+        # contradictory stated levels: no verdict on bad slots
+        if f["capacity"] is not None \
+                and f["initial"] > f["capacity"]:
+            return _verdict(
+                "stock_flow_contradiction",
+                f"Stated initial {_fmt(f['initial'])} {unit} "
+                f"exceeds stated capacity "
+                f"{_fmt(f['capacity'])} {unit}; resolve which "
+                f"figure is right before any drain/fill time "
+                f"can be computed.",
+                {"initial": f["initial"],
+                 "capacity": f["capacity"],
+                 "excess": round(
+                     f["initial"] - f["capacity"], 4)},
+                {"slots": ["initial", "capacity",
+                           "contradiction"]},
+                feasible=None, confidence=0.62)
+        _assume = ("" if inflow_stated else
+                   " Assuming no inflow (none was stated).")
+        _missing = [] if inflow_stated else ["inflow_rate"]
+        _conf = 0.68 if inflow_stated else 0.55
         net = inflow - outflow
         numbers = {"initial": f["initial"],
                    "inflow_per_hour": round(inflow, 4),
@@ -3257,12 +3309,23 @@ def _flow_verdict(task, f):
             t_out = f["initial"] / -net
             numbers["stock_out_hours"] = round(t_out, 4)
             feasible = bool(horizon and t_out >= horizon)
-            head = (
-                f"Stock runs out after {_fmt(t_out)} hours: "
-                f"inflow {_fmt(inflow)} {unit}/hour against "
-                f"outflow {_fmt(outflow)} {unit}/hour is a "
-                f"net {_fmt(net)}/hour, draining the "
-                f"starting {_fmt(f['initial'])} {unit}.")
+            if horizon and t_out >= horizon:
+                head = (
+                    f"Stock lasts the stated "
+                    f"{_fmt(horizon)}-hour horizon: net "
+                    f"{_fmt(net)}/hour drains "
+                    f"{_fmt(f['initial'])} {unit} only after "
+                    f"{_fmt(t_out)} hours, ending at "
+                    f"{_fmt(numbers['end_level'])} {unit}.")
+            else:
+                head = (
+                    f"Stock runs out after {_fmt(t_out)} "
+                    f"hours: inflow {_fmt(inflow)} "
+                    f"{unit}/hour against outflow "
+                    f"{_fmt(outflow)} {unit}/hour is a net "
+                    f"{_fmt(net)}/hour, draining the starting "
+                    f"{_fmt(f['initial'])} {unit}.")
+            head += _assume
             if horizon:
                 head += (
                     f" Over the stated {_fmt(horizon)}-hour "
@@ -3275,7 +3338,8 @@ def _flow_verdict(task, f):
                 {"slots": ["inflow", "outflow", "net_rate",
                            "initial", "stock_out_time",
                            "shortfall"]},
-                feasible=feasible if horizon else False)
+                feasible=feasible if horizon else False,
+                confidence=_conf, missing=_missing)
         if net > 0 and f["capacity"] is not None:
             t_fill = (f["capacity"] - f["initial"]) / net
             numbers["fill_hours"] = round(t_fill, 4)
@@ -3286,25 +3350,27 @@ def _flow_verdict(task, f):
                 f"+{_fmt(net)}/hour, covering the "
                 f"{_fmt(f['capacity'] - f['initial'])} {unit} "
                 f"gap from {_fmt(f['initial'])} to capacity "
-                f"{_fmt(f['capacity'])} {unit}.")
+                f"{_fmt(f['capacity'])} {unit}.") + _assume
             return _verdict(
                 "stock_flow", head, numbers,
                 {"slots": ["inflow", "outflow", "net_rate",
                            "initial", "capacity",
                            "fill_time"]},
-                feasible=True)
+                feasible=True, confidence=_conf,
+                missing=_missing)
         if net >= 0:
             head = (
                 f"Stock does not run out: inflow "
                 f"{_fmt(inflow)} {unit}/hour meets outflow "
                 f"{_fmt(outflow)} {unit}/hour (net "
                 f"{_fmt(net)}/hour) from a starting "
-                f"{_fmt(f['initial'])} {unit}.")
+                f"{_fmt(f['initial'])} {unit}.") + _assume
             return _verdict(
                 "stock_flow", head, numbers,
                 {"slots": ["inflow", "outflow", "net_rate",
                            "initial"]},
-                feasible=True)
+                feasible=True, confidence=_conf,
+                missing=_missing)
     return None
 
 
@@ -3493,6 +3559,84 @@ def _impossible_verdict(task):
                        "conservation", "external_source_"
                        "required"]},
             feasible=False, confidence=0.68)
+    return None
+
+
+def _arithmetic_verdict(task):
+    """Stated arithmetic that cannot hold: part-whole sums
+    and exact divisibility. Done with feasible=False and
+    the derivation, consistent with operative semantics --
+    not an abstention."""
+    low = str(task or "").lower()
+    # part-whole: "total of 30, made of 18 and 15",
+    # "30 in all: 18 plus 15", "18 + 15 = 30"
+    m = re.search(
+        r"(\d+(?:\.\d+)?)\s*(?:\+|plus)\s*"
+        r"(\d+(?:\.\d+)?)\s*(?:=|equals?|is)\s*"
+        r"(\d+(?:\.\d+)?)", low)
+    if m:
+        a, b, total = (float(m.group(i)) for i in (1, 2, 3))
+        if abs(a + b - total) > 1e-9:
+            return _verdict(
+                "arithmetic_contradiction",
+                f"Infeasible as stated: {_fmt(a)} + "
+                f"{_fmt(b)} = {_fmt(a + b)}, not "
+                f"{_fmt(total)}. The gap is "
+                f"{_fmt(abs(a + b - total))}; one of the "
+                f"three figures must change by that much.",
+                {"part_a": a, "part_b": b,
+                 "stated_total": total,
+                 "computed_total": a + b,
+                 "gap": abs(a + b - total)},
+                {"slots": ["parts", "total", "sum_check"]},
+                feasible=False, confidence=0.68)
+    m = re.search(
+        r"(?:total|in all|altogether|combined)\D{0,20}?"
+        r"(\d+(?:\.\d+)?)\D{0,40}?"
+        r"(?:made of|consists? of|split into|parts? of|"
+        r"comprising|:)\s*(\d+(?:\.\d+)?)\s*(?:and|\+|plus)"
+        r"\s*(\d+(?:\.\d+)?)", low)
+    if m:
+        total, a, b = (float(m.group(i)) for i in (1, 2, 3))
+        if abs(a + b - total) > 1e-9:
+            return _verdict(
+                "arithmetic_contradiction",
+                f"Infeasible as stated: parts {_fmt(a)} and "
+                f"{_fmt(b)} sum to {_fmt(a + b)}, not the "
+                f"stated total {_fmt(total)}. The gap is "
+                f"{_fmt(abs(a + b - total))}; one figure "
+                f"must change by that much.",
+                {"part_a": a, "part_b": b,
+                 "stated_total": total,
+                 "computed_total": a + b,
+                 "gap": abs(a + b - total)},
+                {"slots": ["parts", "total", "sum_check"]},
+                feasible=False, confidence=0.68)
+    # exact divisibility: "17 indivisible items shared
+    # equally among 5 people, none left over"
+    m = re.search(
+        r"(\d+)\s+(?:indivisible\s+)?[a-z-]+\s+"
+        r"(?:shared|split|divided|distributed)\s+"
+        r"(?:equally\s+)?(?:among|between|into|by)\s+"
+        r"(\d+)", low)
+    if m and re.search(
+            r"none\s+(?:left|remaining)|no\s+remainder|"
+            r"exactly|indivisible|whole\s+items?\s+only",
+            low):
+        n, d = int(m.group(1)), int(m.group(2))
+        if d and n % d:
+            return _verdict(
+                "arithmetic_contradiction",
+                f"Infeasible as stated: {n} whole items "
+                f"cannot split equally among {d} with none "
+                f"left -- {n} = {d} x {n // d} + {n % d}, "
+                f"so {n % d} would remain. Change the count "
+                f"to {n - n % d} or {n + (d - n % d)}, or "
+                f"allow a remainder.",
+                {"items": n, "shares": d,
+                 "each": n // d, "remainder": n % d},
+                {"slots": ["items", "shares", "remainder"]},
+                feasible=False, confidence=0.68)
     return None
 
 
@@ -3961,7 +4105,8 @@ def surface_task(task):
     structured-record asks."""
     if not task or len(str(task).split()) < 4:
         return None
-    verdict = _impossible_verdict(task)
+    verdict = _impossible_verdict(task) \
+        or _arithmetic_verdict(task)
     if verdict:
         return verdict
     flow = parse_resource_flow(task)
