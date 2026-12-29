@@ -3198,12 +3198,15 @@ class Store:
                                         if x not in (
                                             "the", "a",
                                             "an")]
-                                    _rest = [
-                                        x for x in _rest
-                                        if x not in (
-                                            "so", "when",
-                                            "because",
-                                            "and")]
+                                    _cut = next(
+                                        (i for i, x in
+                                         enumerate(_rest)
+                                         if x in (
+                                             "so", "when",
+                                             "because",
+                                             "and")),
+                                        len(_rest))
+                                    _rest = _rest[:_cut]
                                     if _rest:
                                         _arg3 = _rest[-1]
                                     break

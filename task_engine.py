@@ -22169,6 +22169,7 @@ def _salad_gate(mind, task, result):
         toks = [t for t in toks if t not in (
             "the", "a", "an", "could", "would",
             "then", "meanwhile", "instead", "with",
+            "so", "next", "together", "first",
             "that", "as", "builds", "next", "first",
             "together")]
         if len(toks) < 2:
@@ -22293,7 +22294,7 @@ def _salad_gate(mind, task, result):
                   "salad (" + ", ".join(signals[:3])
                   + ") with no on-topic property "
                   "beyond its check tail")
-    elif len(bound_targets) < 2:
+    elif len(bound_targets) < 2 and not _bound_novel:
         reason = ("derived headline names fewer than "
                   "two bound target entities")
     if not reason:
