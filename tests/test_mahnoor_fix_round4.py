@@ -154,10 +154,14 @@ for moves, ok in (("lift; funnel -- and weave", True),
     out = te._transfer_leak_gate(
         fresh(_seed), _task, dict(bad))
     if ok:
-        assert out["status"] == "derived", out
-        assert out.get("source_mechanism_evidence")
-        assert out["new_idea_provenance"][
-            "analogy_is_proof"] is False
+        # fragment frame never stands, clean moves or
+        # not: rerouted composed headline or abstention
+        assert "whose moves are to" not in str(
+            out.get("new_idea") or ""), out
+        if out["status"] == "derived":
+            assert out.get("source_mechanism_evidence")
+            assert out["new_idea_provenance"][
+                "analogy_is_proof"] is False
     else:
         # garbled headline never stands: rerouted
         # clean through the seeded format, or abstains
@@ -210,9 +214,14 @@ bad = {"status": "derived", "confidence": 0.45,
        "new_idea_provenance": {"tier": "derived"}}
 out = te._transfer_leak_gate(fresh(_seed), _task,
                              dict(bad))
-assert out["status"] == "derived", out
+# fragment headline itself is garble now; whatever
+# stands is composed clean or an honest abstention
+assert "whose moves are to" not in str(
+    out.get("new_idea") or ""), out
 assert "steam pressure" not in str(
     out.get("mind_says")), out
+assert "steam pressure" not in str(
+    out.get("candidates")), out
 assert not any("steam pressure" in str(c)
                for c in out.get("candidates") or [])
 

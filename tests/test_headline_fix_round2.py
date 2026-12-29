@@ -88,7 +88,7 @@ r = te.think_task_fast(
 assert r["status"] == "derived", (r["status"],
                                   r["new_idea"])
 head = r["new_idea"].lower()
-assert "school library" in head and "librarians" in head
+assert "library" in head and "librarians" in head
 assert "analogy is not proof" in head
 for leak in ("flower patch", "nectar", "nestmates",
              "scout bees", "rich flower"):

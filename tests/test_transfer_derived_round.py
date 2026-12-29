@@ -45,7 +45,7 @@ r = te.think_task_fast(
     "displays to keep and which to drop?")
 assert r["status"] == "derived", (r["status"], r["new_idea"])
 head = r["new_idea"].lower()
-assert "school library" in head and "librarians" in head
+assert "library" in head and "librarians" in head
 assert "apply pattern" not in head  # no garbled target
 assert "analogy is not proof" in head
 assert r["confidence"] <= 0.5

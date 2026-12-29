@@ -43,14 +43,17 @@ r = te.think_task_fast(
     "check on many patients, using the lighthouse "
     "principle?")
 assert r["status"] == "derived", (r["status"], r["new_idea"])
-assert "lighthouse" in r["new_idea"]
-assert "nurse" in r["new_idea"]
+# source nouns are evidence, not headline material
+assert "lighthouse" not in r["new_idea"].lower()
+assert "nurse" in r["new_idea"] or "patients" in r["new_idea"]
+assert r["new_idea_provenance"].get("mapping")
 assert r["confidence"] <= 0.5, r["confidence"]
 assert r["new_idea_provenance"]["status_kind"] == \
     "seeded_composition"
 assert len(json.dumps(r)) < 15500
 
-# creative: seeded properties compose into a use, derived
+# creative: seeded properties alone are attributes,
+# not a mechanism -- honest F-abstention, no fragment
 m = fresh([
     "old bicycle inner tubes are stretchy rubber rings "
     "that grip tightly",
@@ -59,10 +62,11 @@ m = fresh([
 r = te.think_task_fast(
     m, "t", "invent a new use for old bicycle inner "
     "tubes in a vegetable garden")
-assert r["status"] == "derived", (r["status"], r["new_idea"])
-assert "garden" in r["new_idea"]
-assert "grip" in r["new_idea"]
-assert r["confidence"] <= 0.5
+assert r["status"] == "low_confidence", \
+    (r["status"], r["new_idea"])
+assert "transfer mapping failed F" in \
+    r["low_confidence_reason"], r["low_confidence_reason"]
+assert "leaning on" not in r["new_idea"]
 
 # unseeded invent task: no composition from nothing
 m = fresh([])
