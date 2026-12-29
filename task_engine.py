@@ -20109,13 +20109,38 @@ def _enforce_payload_cap(result, cap=15500):
                 if _size() < cap:
                     break
         if _size() >= cap:
-            # identifying skeleton for the bulky projections;
-            # honesty warning and agent_power keys/flags and
-            # hypothesis labels (simulated/status) survive
+            # identifying skeleton for the bulky
+            # projections: inner contract keys survive in
+            # slim form (associations/memories/skeletons/
+            # perspectives), never a warnings-only shell;
+            # honesty warning and agent_power keys/flags
+            # and hypothesis labels survive too
+            _slim_inner = {
+                "associations": (
+                    inner.get("associations") or [])[:4],
+                "activated_memories": (
+                    inner.get("activated_memories")
+                    or [])[:2],
+                "idea_skeletons": (
+                    inner.get("idea_skeletons") or [])[:2],
+                "perspectives": (
+                    inner.get("perspectives") or [])[:3],
+                "counterfactuals": (
+                    inner.get("counterfactuals") or [])[:1],
+                "counter_evidence": (
+                    inner.get("counter_evidence") or [])[:2],
+                "bias_flags": (
+                    inner.get("bias_flags") or [])[:2],
+                "problem_root": inner.get("problem_root"),
+                "evidence": inner.get("evidence"),
+                "warnings": ([str(_honesty[0])[:240]]
+                             if _honesty else
+                             (inner.get("warnings")
+                              or [])[:1])}
+            _bound_obj(_slim_inner, 4, 48, skip=(
+                "alternative_path", "evidence_words"))
             inner.clear()
-            if _honesty:
-                inner["warnings"] = [
-                    str(_honesty[0])[:240]]
+            inner.update(_slim_inner)
             _hyps = result.get("hypotheses")
             if isinstance(_hyps, list) and _hyps:
                 _h0 = _hyps[0]
@@ -20145,8 +20170,20 @@ def _enforce_payload_cap(result, cap=15500):
                 "status", "confidence", "language",
                 "partial") if k in result}
             _skel["hypotheses"] = []
-            _skel["inner_state"] = {"warnings": [
-                str(_honesty[0])[:240]]} if _honesty else {}
+            _skel["inner_state"] = {
+                k: (inner.get(k) or [])[:2]
+                for k in ("associations",
+                          "activated_memories",
+                          "idea_skeletons",
+                          "perspectives",
+                          "counterfactuals")}
+            _skel["inner_state"]["warnings"] = (
+                [str(_honesty[0])[:240]] if _honesty
+                else (inner.get("warnings") or [])[:1])
+            _skel["inner_state"]["problem_root"] = \
+                inner.get("problem_root")
+            _skel["inner_state"]["evidence"] = \
+                inner.get("evidence")
             if isinstance(result.get(
                     "language_sense_task"), str):
                 _skel["language_sense_task"] = result[
