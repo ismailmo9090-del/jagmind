@@ -1115,6 +1115,21 @@ class Mind:
                             {"focus":None})}
             refusal=self._language_refusal(text)
             if refusal: return refusal
+            # Correction supersession, recorded BEFORE the
+            # corrected claim itself is stored, so the prior
+            # beliefs it replaces are identified against the
+            # state that actually held them. A request asking
+            # about a correction asserts nothing.
+            if source not in ("agent-task", "agent-ask"):
+                try:
+                    from meaning import detect_correction
+                    _corr=detect_correction(text)
+                    if _corr:
+                        self.store.record_correction(
+                            _corr["assertion"],
+                            _corr.get("negated") or "")
+                except Exception:
+                    pass
             surprise,expected=self.predictor.surprise(text)
             self.last_surprise=surprise
             self.surprise_level=.8*self.surprise_level+.2*surprise

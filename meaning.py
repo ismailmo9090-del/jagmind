@@ -1069,6 +1069,73 @@ def extract_relations(text, from_request=False):
                 _head(m.group(2)))
     return out[:10]
 
+def detect_correction(text):
+    """A stated correction superseding an earlier belief.
+
+    Returns {assertion, negated} or None. Only explicit
+    correction language counts -- a plain new fact that
+    merely disagrees is a contradiction to keep both sides
+    of, not a supersession. The assertion is the corrected
+    claim in the speaker's own words (marker stripped); the
+    negated fragment, when stated, names what it replaces.
+    """
+    raw = " ".join(str(text or "").split()).strip()
+    if not raw or raw.endswith("?"):
+        return None
+    low = raw.lower()
+    assertion = None
+    m = re.match(r"correction\s*[:,\-]\s*(.+)$", low)
+    if m:
+        assertion = m.group(1)
+    if assertion is None:
+        m = re.search(
+            r"\b(?:that|this|it)\s+(?:was|is)\s+"
+            r"(?:wrong|incorrect|false)\b[\s,;:.\-]*(.+)$",
+            low)
+        if m:
+            assertion = m.group(1)
+    if assertion is None:
+        m = re.search(
+            r"\bi\s+was\s+wrong\b[\s,;:.\-]*(.+)$", low)
+        if m:
+            assertion = m.group(1)
+    if assertion is None:
+        m = re.search(r"\bactually[\s,]+(.+?)\s+instead\b",
+                      low)
+        if m:
+            assertion = m.group(1)
+    negated = ""
+    if assertion is None:
+        # "the capital is not Northgate, it is Southfield":
+        # reconstruct the corrected claim from its subject
+        m = re.match(
+            r"(.+?)\s+is\s+not\s+([^,;.]+)[,;]\s*"
+            r"(?:it\s+is|it's|its)\s+(.+)$", low)
+        if m:
+            assertion = f"{m.group(1)} is {m.group(3)}"
+            negated = m.group(2).strip()
+    if not assertion:
+        return None
+    # nested marker inside the assertion ("correction: that
+    # was wrong, X") strips to the claim itself
+    assertion = re.sub(
+        r"^(?:that|this|it)\s+(?:was|is)\s+"
+        r"(?:wrong|incorrect|false)\b[\s,;:.\-]*",
+        "", assertion).strip(" .")
+    if len(assertion.split()) < 3:
+        return None
+    if not negated:
+        m = re.search(r"\bnot\s+([^,;.]+)", assertion)
+        if m:
+            negated = m.group(1).strip()
+        else:
+            m = re.search(r"\binstead\s+of\s+([^,;.]+)",
+                          assertion)
+            if m:
+                negated = m.group(1).strip()
+    return {"assertion": assertion, "negated": negated}
+
+
 # ---- phrase concepts: modifier+head units and negations ----
 # Single words lose the unit the sentence actually built: "happy
 # students" and "sad students" light the same node, "protects

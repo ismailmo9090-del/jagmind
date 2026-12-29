@@ -19816,6 +19816,288 @@ def _truncate_strings(obj, n):
                 _truncate_strings(v, n)
 
 
+# ---- final headline gate (false-done / correction /
+# confidence calibration) ----
+# Every done emit path -- composed headline, belief file,
+# rehearsal register, operative promotion, analogy derived
+# -- passes this gate last, before the payload cap. Done
+# asserts an operative mechanism or verdict grounded in
+# the task's givens; cue-level scaffolding, skeleton-only
+# material, a restated assertion, meta narration about the
+# mind's own process, and a superseded belief are demoted
+# with the reason named. Confidence is capped by tier and
+# provenance here too, so no upstream shift can re-inflate
+# a demoted or unproven headline.
+_GATE_STOP = set(
+    "the and for with that this from when what more very "
+    "much into over under than then them they their there "
+    "where how why who which would could should can will "
+    "does did are was were been being have has had not "
+    "but all any one two get gets make makes use using "
+    "used way ways thing things".split())
+_META_HEADLINE = (
+    "strongest associates", "decides the channel",
+    "channel for", "association_cue", "idea skeleton",
+    "grounding beside", "candidate ranking",
+    "association, strongest", "skeleton mechanism")
+
+
+def _gate_content(text):
+    import re as _re_gc
+    out = set()
+    for w in _re_gc.findall(r"[a-z][a-z-]{2,}",
+                            str(text or "").lower()):
+        if w in _GATE_STOP:
+            continue
+        out.add(w[:-1] if w.endswith("s") and len(w) > 4
+                else w)
+    return out
+
+
+def _correction_gate(mind, task, result):
+    """Corrected belief supersedes the prior in headline
+    generation. The contradiction store is consulted
+    before the headline stands: a headline restating a
+    superseded assertion is replaced by the correction
+    when the task is about the corrected anchors, and
+    demoted otherwise; stale candidates are scrubbed."""
+    try:
+        corrections = mind.store.corrections()
+    except Exception:
+        corrections = []
+    if not corrections:
+        return result
+    task_c = _gate_content(task)
+    headline = str(result.get("new_idea") or "")
+    head_c = _gate_content(headline)
+    for corr in reversed(corrections):
+        anchors = set(corr.get("anchors") or [])
+        assertion = str(corr.get("assertion") or "")
+        if not assertion or not anchors:
+            continue
+        assert_c = _gate_content(assertion)
+        stale_texts = [str(s.get("text") or "")
+                       for s in corr.get("superseded")
+                       or []]
+        if corr.get("negated"):
+            stale_texts.append(str(corr["negated"]))
+
+        def _stale(text):
+            tc = _gate_content(text)
+            if not tc:
+                return False
+            for st in stale_texts:
+                sc = _gate_content(st)
+                if len(sc) < 2:
+                    continue
+                # distinctive stale words: in the old
+                # belief, absent from the correction
+                distinctive = sc - assert_c
+                overlap = len(tc & sc) / max(1, len(sc))
+                if overlap >= 0.5 and (
+                        tc & distinctive
+                        or overlap >= 0.8):
+                    # a headline that also carries the
+                    # correction's distinctive content is
+                    # reporting the correction, not the
+                    # stale belief
+                    if len(tc & (assert_c - sc)) >= 2:
+                        continue
+                    return True
+            return False
+
+        relevant = len(anchors & task_c) >= 2
+        head_stale = bool(headline) and _stale(headline)
+        if not relevant and not head_stale:
+            continue
+        # scrub stale candidates whatever else happens
+        cands = [c for c in result.get("candidates") or []
+                 if not _stale(str(c))]
+        if relevant and (head_stale
+                         or result.get("status")
+                         != "done"
+                         or not headline):
+            text = assertion[:1].upper() + assertion[1:]
+            if not text.endswith("."):
+                text += "."
+            result["status"] = "done"
+            result["new_idea"] = text
+            result["mind_says"] = text
+            result["confidence"] = min(
+                0.58, max(0.45, float(
+                    result.get("confidence") or 0.5)))
+            result["low_confidence_reason"] = None
+            result.pop("abstention", None)
+            prov = dict(result.get(
+                "new_idea_provenance") or {})
+            prov.update({
+                "tier": "correction",
+                "status_kind": "corrected_belief",
+                "superseded_count": len(
+                    corr.get("superseded") or []),
+                "correction_ts": corr.get("ts")})
+            result["new_idea_provenance"] = prov
+            result["candidates"] = [text] + [
+                c for c in cands if c != text][:3]
+            return result
+        if head_stale:
+            result["status"] = "low_confidence"
+            result["new_idea"] = ""
+            result["mind_says"] = ""
+            result["confidence"] = min(
+                0.35, float(result.get("confidence")
+                            or 0.35))
+            result["low_confidence_reason"] = (
+                "the headline restated a belief a later "
+                "correction superseded, so it cannot stand "
+                "as the answer")
+            result["candidates"] = cands[:3]
+            return result
+        result["candidates"] = cands[:4]
+        return result
+    return result
+
+
+def _final_done_gate(mind, task, result):
+    """Audit the headline every emit path produced.
+
+    Operative verdicts (computed from stated quantities),
+    belief files and rehearsal registers are grounded in
+    the task itself and pass on their own provenance.
+    Everything else claiming done must show an operative
+    link: task anchors named, a mechanism relation stated,
+    no meta narration, and content beyond restating one
+    stored assertion. Failures demote to derived (cue
+    scaffolding kept, hedged by status + named reason) or
+    low_confidence (off-task/meta, headline cleared)."""
+    status = result.get("status")
+    headline = str(result.get("new_idea") or "")
+    prov = result.get("new_idea_provenance") or {}
+    kinds = {str(r.get("kind") or "")
+             for r in result.get("candidate_ranking")
+             or [] if isinstance(r, dict)}
+    operative = bool(result.get("operative")) or \
+        prov.get("operative_kind")
+    grounded_route = operative or bool(kinds & {
+        "belief-file", "rehearsal-register"}) or \
+        prov.get("tier") == "correction"
+    if status == "done" and headline \
+            and not grounded_route:
+        import re as _re_fg
+        low = headline.lower()
+        task_c = _gate_content(task)
+        head_c = _gate_content(headline)
+        anchors_hit = head_c & task_c
+        meta = [m for m in _META_HEADLINE if m in low]
+        quoted = _re_fg.findall(r"'([a-z][a-z-]*)'", low)
+        if len(quoted) >= 3:
+            meta.append("quoted-word-list")
+        mechanism = _mechanism_named(headline)
+        # recall-of-assertion: the headline adds almost
+        # nothing beyond one stored episode and the task
+        # is not a direct recall question -- restating a
+        # given is not applying it
+        restated = False
+        direct_recall = bool(_re_fg.match(
+            r"\s*(?:which|what|who|where)\b[^?]*\bis\b",
+            str(task or "").lower()))
+        if not direct_recall:
+            try:
+                episodes = mind.store.recent_episodes(40)
+            except Exception:
+                episodes = []
+            for ep in episodes:
+                if str(ep.get("source") or "") in (
+                        "agent-task", "agent-ask"):
+                    continue
+                ep_c = _gate_content(ep.get("text"))
+                if len(ep_c) < 4:
+                    continue
+                overlap = len(head_c & ep_c) / len(ep_c)
+                added = head_c - ep_c - task_c
+                if overlap >= 0.75 and len(added) < 3:
+                    restated = True
+                    break
+        reason = None
+        hard = False
+        if meta:
+            reason = ("meta narration about my own "
+                      "process (" + meta[0] + ") is not "
+                      "a mechanism for this task")
+            hard = True
+        elif len(anchors_hit) == 0:
+            reason = ("the headline names none of this "
+                      "task's anchors; it is off-task "
+                      "scaffolding, not a mechanism")
+            hard = True
+        elif restated:
+            reason = ("the headline restates a stored "
+                      "assertion without applying it to "
+                      "the question; recall is not a "
+                      "mechanism")
+        elif len(anchors_hit) < 2:
+            reason = ("cue-level headline: it names only "
+                      + ", ".join(sorted(anchors_hit))
+                      + " from this task and states no "
+                      "operative link to the rest")
+        elif not mechanism:
+            reason = ("cue-level headline: it names task "
+                      "anchors but states no mechanism "
+                      "relation between them")
+        if reason:
+            if hard:
+                result["status"] = "low_confidence"
+                result["new_idea"] = ""
+                result["mind_says"] = ""
+                result["candidates"] = [
+                    c for c in result.get("candidates")
+                    or [] if c != headline][:3]
+            else:
+                result["status"] = "derived"
+                result["candidates"] = [headline]
+                result["candidate_provenance"] = [{
+                    "kind": "cue:demoted-done",
+                    "tier": "derived",
+                    "reason": reason}]
+            result["low_confidence_reason"] = reason
+            prov = dict(prov)
+            prov.update({"tier": "derived",
+                         "demoted_from": "done",
+                         "demotion_reason": reason})
+            result["new_idea_provenance"] = prov
+            result["confidence"] = min(
+                0.4, float(result.get("confidence")
+                           or 0.4))
+            status = result["status"]
+    # confidence caps by tier/provenance, applied last
+    try:
+        conf = float(result.get("confidence") or 0.0)
+    except Exception:
+        conf = 0.0
+    if result.get("status") == "done":
+        if operative:
+            missing = set((result.get("operative")
+                           or {}).get("missing_slots")
+                          or [])
+            cap = 0.5 if missing else 0.68
+        elif prov.get("tier") == "correction":
+            cap = 0.58
+        elif str(result.get("new_idea") or "").lower(
+                ).startswith("hypothesis"):
+            cap = 0.48
+        elif grounded_route:
+            cap = 0.68
+        else:
+            # composed/recall done without operative proof
+            cap = 0.55
+        result["confidence"] = round(min(conf, cap), 3)
+    elif result.get("status") == "derived":
+        result["confidence"] = round(min(conf, 0.5), 3)
+    elif result.get("status") == "low_confidence":
+        result["confidence"] = round(min(conf, 0.35), 3)
+    return result
+
+
 def think_task_fast(mind, agent, task, gateway=None):
     """Controller wrapper (section 13): classify, run the
     existing pipeline under the class budget, then run the
@@ -20040,4 +20322,13 @@ def think_task_fast(mind, agent, task, gateway=None):
             "operation_plan": route["operation_plan"],
             "budget_s": route["budget_s"],
             "routing_reason": route["routing_reason"]})
+    # final gate over every emit path (composed, operative,
+    # analogy-derived, belief, rehearsal): correction
+    # supersession first, then false-done demotion and
+    # tier/provenance confidence caps
+    try:
+        result = _correction_gate(mind, task, result)
+        result = _final_done_gate(mind, task, result)
+    except Exception:
+        pass
     return _enforce_payload_cap(result)

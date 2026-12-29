@@ -1388,6 +1388,84 @@ class Store:
                                 "reverse_arrow": True})
         return out
 
+    # ---- corrections: superseded beliefs ----
+    def corrections(self):
+        """Stated corrections, oldest first. Each record
+        carries the corrected assertion, the negated
+        fragment, the prior episode texts it supersedes
+        (provenance + time), and its anchors -- so headline
+        generation can consult the contradiction store
+        before a stale assertion headlines."""
+        try:
+            rows = self.get_state("corrections_v1", []) or []
+        except Exception:
+            rows = []
+        return rows if isinstance(rows, list) else []
+
+    @_locked
+    def record_correction(self, assertion, negated=""):
+        """Record a correction and the prior beliefs it
+        supersedes: earlier episodes sharing >=2 content
+        anchors with the corrected claim (or naming the
+        negated fragment) are marked superseded by it.
+        Both sides stay stored; supersession is provenance,
+        not deletion."""
+        from predict import STOP as _STOP_C
+        def content(t):
+            return {w[:-1] if w.endswith("s") and len(w) > 4
+                    else w
+                    for w in re.findall(r"[a-z][a-z-]{2,}",
+                                        str(t or "").lower())
+                    if w not in _STOP_C}
+        anchors = content(assertion) | content(negated)
+        if len(anchors) < 2:
+            return None
+        superseded = []
+        try:
+            rows = self.db.execute(
+                "SELECT id, ts, text FROM episodes "
+                "ORDER BY id DESC LIMIT 200").fetchall()
+        except Exception:
+            rows = []
+        for r in rows:
+            txt = str(r["text"] or "")
+            if txt.lower().startswith("correction"):
+                continue
+            shared = anchors & content(txt)
+            neg_hit = bool(negated) and bool(
+                content(negated) & content(txt))
+            if len(shared) >= 2 or neg_hit:
+                superseded.append({
+                    "episode_id": r["id"], "ts": r["ts"],
+                    "text": txt[:240],
+                    "shared_anchors": sorted(shared)})
+            if len(superseded) >= 3:
+                break
+        record = {
+            "assertion": str(assertion)[:300],
+            "negated": str(negated or "")[:160],
+            "anchors": sorted(anchors),
+            "superseded": superseded,
+            "ts": time.time()}
+        rows = self.corrections()
+        # an identical correction re-stated refreshes its
+        # timestamp instead of stacking duplicates
+        rows = [r for r in rows
+                if r.get("assertion") != record["assertion"]]
+        rows.append(record)
+        self.set_state("corrections_v1", rows[-50:])
+        return record
+
+    def recent_episodes(self, limit=60):
+        try:
+            rows = self.db.execute(
+                "SELECT id, ts, source, text FROM episodes "
+                "ORDER BY id DESC LIMIT ?",
+                (int(limit),)).fetchall()
+        except Exception:
+            return []
+        return [dict(r) for r in rows]
+
     @_locked
     def link_co_observed(self, a, b, w=0.1, evidence=""):
         """Co-occurrence link, explicitly typed and low
