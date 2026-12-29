@@ -19990,18 +19990,16 @@ def _enforce_payload_cap(result, cap=15500):
             # these are contract surface callers read
             if isinstance(inner.get("associations"), list):
                 inner["associations"] = [
-                    {k: (v[:24] if k == "why"
+                    {k: (v[:12] if k == "why"
                          and isinstance(v, str)
                          else v[:2] if k == "memory_ids"
                          and isinstance(v, list) else v)
                      for k, v in a.items()
                      if k in ("word", "field", "why",
                               "memory_ids", "strength",
-                              "relevance", "confidence",
+                              "confidence",
                               "relation_type",
-                              "provenance_tier",
-                              "raw_activation",
-                              "potential_usefulness")}
+                              "provenance_tier")}
                     if isinstance(a, dict) else a
                     for a in inner["associations"][:8]]
             for _p in inner.get("perspectives") or []:
@@ -20009,7 +20007,7 @@ def _enforce_payload_cap(result, cap=15500):
                     for _k in ("wants", "fears",
                                "objection"):
                         if isinstance(_p.get(_k), str):
-                            _p[_k] = _p[_k][:40]
+                            _p[_k] = _p[_k][:28]
             for _sk in inner.get("idea_skeletons") or []:
                 if isinstance(_sk, dict):
                     for _k in list(_sk):
@@ -20032,16 +20030,12 @@ def _enforce_payload_cap(result, cap=15500):
                                 "core_concept", "method",
                                 "structure_source",
                                 "grounding_evidence",
-                                "who_it_serves",
-                                "why_it_works", "risk",
                                 "kind", "is_mechanism",
                                 "score", "confidence",
-                                "usefulness", "coherence",
-                                "memory_ids",
-                                "potential_usefulness"):
+                                "memory_ids"):
                             _sk.pop(_k, None)
                         elif isinstance(_sk.get(_k), str):
-                            _sk[_k] = _sk[_k][:72]
+                            _sk[_k] = _sk[_k][:48]
             if isinstance(inner.get("idea_skeletons"),
                           list):
                 inner["idea_skeletons"] = \
@@ -20053,11 +20047,10 @@ def _enforce_payload_cap(result, cap=15500):
                         if _k not in ("gist", "source",
                                       "id", "why_lit",
                                       "when", "strength",
-                                      "confidence",
-                                      "shared_anchors"):
+                                      "confidence"):
                             _m.pop(_k, None)
                         elif isinstance(_m.get(_k), str):
-                            _m[_k] = _m[_k][:56]
+                            _m[_k] = _m[_k][:40]
             if isinstance(inner.get(
                     "activated_memories"), list):
                 inner["activated_memories"] = \
@@ -20076,8 +20069,8 @@ def _enforce_payload_cap(result, cap=15500):
                             _cf["alternative_path"] = (
                                 _ap[:3] + _ap[-1:]
                                 if len(_ap) > 4 else _ap)
-            _bound_obj(inner.get("problem_root"), 3, 40)
-            _bound_obj(inner.get("evidence"), 3, 40)
+            _bound_obj(inner.get("problem_root"), 3, 32)
+            _bound_obj(inner.get("evidence"), 3, 32)
         if _size() >= cap:
             # secondary projections (incl. static contract
             # text) shrink only after inner/agent/hypotheses
