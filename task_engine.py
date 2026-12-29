@@ -20387,7 +20387,9 @@ def _final_done_gate(mind, task, result):
                       "day", "time", "thing", "way",
                       "during", "before", "after", "each",
                       "every", "little", "small", "more",
-                      "many", "much", "often", "always"}
+                      "many", "much", "often", "always",
+                      "get", "gets", "make", "makes",
+                      "without"}
         # constraint-segment words ("without hiring more
         # staff") name what must NOT be used; a mechanism
         # respecting the wall need not repeat them
