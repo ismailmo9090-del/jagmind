@@ -19981,7 +19981,12 @@ def _enforce_payload_cap(result, cap=15500):
                          and isinstance(v, list) else v)
                      for k, v in a.items()
                      if k in ("word", "field", "why",
-                              "memory_ids", "strength")}
+                              "memory_ids", "strength",
+                              "relevance", "confidence",
+                              "relation_type",
+                              "provenance_tier",
+                              "raw_activation",
+                              "potential_usefulness")}
                     if isinstance(a, dict) else a
                     for a in inner["associations"][:8]]
             for _p in inner.get("perspectives") or []:
@@ -19993,22 +19998,48 @@ def _enforce_payload_cap(result, cap=15500):
             for _sk in inner.get("idea_skeletons") or []:
                 if isinstance(_sk, dict):
                     for _k in list(_sk):
-                        if _k not in ("mechanism",
-                                      "first_step",
-                                      "core_concept"):
+                        if _k == "creativity" and \
+                                isinstance(_sk[_k], dict):
+                            _sk[_k] = {
+                                kk: vv for kk, vv
+                                in _sk[_k].items()
+                                if isinstance(
+                                    vv, (int, float))}
+                        elif _k == "why_connected" and \
+                                isinstance(_sk[_k], dict):
+                            _sk[_k] = {
+                                kk: vv for kk, vv
+                                in _sk[_k].items()
+                                if kk in ("bridge_path",
+                                          "via")}
+                        elif _k not in (
+                                "mechanism", "first_step",
+                                "core_concept", "method",
+                                "structure_source",
+                                "grounding_evidence",
+                                "who_it_serves",
+                                "why_it_works", "risk",
+                                "kind", "is_mechanism",
+                                "score", "confidence",
+                                "usefulness", "coherence",
+                                "memory_ids",
+                                "potential_usefulness"):
                             _sk.pop(_k, None)
                         elif isinstance(_sk.get(_k), str):
                             _sk[_k] = _sk[_k][:72]
             if isinstance(inner.get("idea_skeletons"),
                           list):
                 inner["idea_skeletons"] = \
-                    inner["idea_skeletons"][:2]
+                    inner["idea_skeletons"][:3]
             for _m in inner.get("activated_memories") \
                     or []:
                 if isinstance(_m, dict):
                     for _k in list(_m):
                         if _k not in ("gist", "source",
-                                      "id", "why_lit"):
+                                      "id", "why_lit",
+                                      "when", "strength",
+                                      "confidence",
+                                      "shared_anchors"):
                             _m.pop(_k, None)
                         elif isinstance(_m.get(_k), str):
                             _m[_k] = _m[_k][:56]
