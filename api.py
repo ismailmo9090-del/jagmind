@@ -872,10 +872,14 @@ def _is_reserved_name(raw_name):
         "NFKD", unicodedata.normalize(
             "NFKC", "".join(_folded)).casefold()
         .translate(_confusables))
+    # default-ignorables are separators in the split
+    # reading (owner<ZWJ>agent = owner agent) and
+    # vanish in the joined reading (owneragent);
+    # both readings are compared below
     _norm = "".join(
-        ch for ch in _norm
-        if not unicodedata.combining(ch)
-        and unicodedata.category(ch) != "Cf")
+        " " if unicodedata.category(ch) == "Cf"
+        else ch for ch in _norm
+        if not unicodedata.combining(ch))
     # leetspeak fold in the reserved compare only
     # (Mahnoor r4): 0->o, 3->e, 5->s, 7->t, @->a and
     # 1->l/i are the classic impersonation spellings
@@ -886,34 +890,118 @@ def _is_reserved_name(raw_name):
     # suffix policy below reads the original tokens,
     # so numbering near-names (owner-1, owner-1a,
     # owner-2a) keep passing.
-    def _leet(tok, one):
-        return tok.translate(str.maketrans({
-            "0": "o", "3": "e", "5": "s", "7": "t",
-            "@": "a", "1": one}))
-    _tokens = [t for t in re.split(
-        r"[^a-z0-9@]+", _norm) if t]
-    _squashed = "".join(
-        ch for ch in _norm if ch.isalnum() or ch == "@")
-    if any(_leet(_squashed, one) in
-           ("owner", "untrusted")
-           for one in ("l", "i")):
-        return True
-    if not _tokens or not any(
-            _leet(_tokens[0], one) in
-            ("owner", "untrusted")
-            for one in ("l", "i")):
+    def _leet_variants(tok):
+        # leet fold uniformly over every token, with
+        # ambiguous digits branching; a fold counts
+        # only when it lands exactly on a reserved
+        # or role word, so near-names still pass
+        base = tok.translate(str.maketrans({
+            "0": "o", "3": "e", "4": "a", "5": "s",
+            "7": "t", "@": "a", "$": "s", "!": "i",
+            "+": "t", "8": "b"}))
+        variants = {base}
+        for src, dsts in (("1", ("l", "i")),
+                          ("6", ("g", "b")),
+                          ("9", ("g",))):
+            nxt = set()
+            for v in variants:
+                if src in v:
+                    for d in dsts:
+                        nxt.add(v.replace(src, d))
+                else:
+                    nxt.add(v)
+            variants = nxt
+        # multi-character confusable: vv reads as w
+        variants |= {v.replace("vv", "w")
+                     for v in list(variants)}
+        return variants
+
+    def _matches(tok, words):
+        if _leet_variants(tok) & set(words):
+            return True
+        # mixed-script wildcard skeleton: a token the
+        # same length as a reserved/role word that
+        # differs only at non-Latin alphabetic
+        # positions is that word wearing a lookalike
+        # glyph from some script (Cherokee, Osage,
+        # Canadian Aboriginal, ...), audited as a
+        # class rather than script by script
+        for w in words:
+            if len(tok) != len(w):
+                continue
+            if all(a == b or (a.isalpha()
+                              and ord(a) > 127)
+                   for a, b in zip(tok, w)):
+                return True
         return False
-    # second token: an alpha-led token wears the name
-    # with a suffix (owner agent2/bot2/a1 blocked),
-    # and so does a digit-led token carrying a letter
-    # run (owner 2agent); a bare number or
-    # single-letter suffix is numbering (owner 2)
+
+    _reserved = ("owner", "untrusted")
+    _roles = ("agent", "bot", "ai", "assistant",
+              "system", "admin", "root", "server",
+              "mind")
+    # raw tokens keep non-Latin glyphs for the
+    # wildcard skeleton; normalised tokens carry
+    # the confusable fold
+    _raw_norm = unicodedata.normalize(
+        "NFKC", "".join(_folded)).casefold()
+    _raw_tokens = [t for t in re.split(
+        r"[^\w@$!+]+", _raw_norm, flags=re.UNICODE)
+        if t]
+    _tokens = [t for t in re.split(
+        r"[^a-z0-9@$!+]+", _norm) if t]
+    # align raw/normalised token streams by position
+    # where lengths agree; otherwise trust normalised
+    _stream = _tokens
+    if len(_raw_tokens) == len(_tokens):
+        _stream = [r if any(ord(c) > 127 for c in r)
+                   else n for r, n in
+                   zip(_raw_tokens, _tokens)]
+    _squashed = "".join(
+        ch for ch in _norm if ch.isalnum()
+        or ch in "@$!+")
+    if _matches(_squashed, _reserved):
+        return True
+    if any(_matches(_squashed, (r + role,))
+           for r in _reserved for role in _roles):
+        return True
+    if not _stream:
+        return False
+    # identity-phrase grammar:
+    # DETERMINER* RESERVED (ROLE|SUFFIX)*
+    # determiners strip only when a suffix follows,
+    # so "the owner" (description) passes while
+    # "the owner agent" (identity) blocks
+    _idx = 0
+    while _idx < len(_stream) and _stream[_idx] in (
+            "the", "a", "an", "my", "our", "your"):
+        _idx += 1
+    if _idx and _idx >= len(_stream) - 1:
+        _idx = 0
+    if not _matches(_stream[_idx], _reserved):
+        return False
+    _number_words = {
+        "one", "two", "three", "four", "five",
+        "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve", "first", "second",
+        "third"}
     def _suffix_wears(tok):
+        if tok in _number_words or len(tok) == 1:
+            return False
+        if _matches(tok, _roles):
+            return True
         if tok[0].isalpha():
             return True
         run = re.search(r"[a-z]+", tok)
         return bool(run and len(run.group(0)) >= 2)
-    return any(_suffix_wears(t) for t in _tokens[1:])
+    _rest = _stream[_idx + 1:]
+    # possessive clitic alone is description
+    # (owner's passes, owner's agent blocks)
+    if _rest and _rest[0] == "s":
+        _rest = _rest[1:]
+        if not _rest:
+            return False
+    return any(_suffix_wears(t) for t in _rest)
+
 
 
 @app.post("/connect")

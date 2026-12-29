@@ -315,6 +315,23 @@ class Store:
                 self.db.execute(
                     f"ALTER TABLE {_table} ADD COLUMN "
                     f"updated_ts REAL")
+        # mechanism-pool fidelity (Zoya, 2026-12-30):
+        # typed relations retain the specific verb,
+        # third argument, preposition, polarity,
+        # connective and source kind, not only the
+        # collapsed rel class; additive, old rows NULL
+        _rcols = [r[1] for r in self.db.execute(
+            "PRAGMA table_info(relations)")]
+        for _col, _type in (("verb", "TEXT"),
+                            ("arg3", "TEXT"),
+                            ("prep", "TEXT"),
+                            ("polarity", "INTEGER"),
+                            ("connective", "TEXT"),
+                            ("source_kind", "TEXT")):
+            if _col not in _rcols:
+                self.db.execute(
+                    f"ALTER TABLE relations ADD COLUMN "
+                    f"{_col} {_type}")
         self.db.execute("CREATE INDEX IF NOT EXISTS idx_relations_a "
                         "ON relations(a)")
         self.db.execute("CREATE INDEX IF NOT EXISTS idx_relations_b "
@@ -3127,15 +3144,80 @@ class Store:
     def add_relations(self, rels):
         n = 0
         from predict import STOP
-        for a, rel, b, ev in rels:
+        for _r in rels:
+            if isinstance(_r, dict):
+                a, rel, b = _r["a"], _r["rel"], _r["b"]
+                ev = _r.get("evidence") or ""
+                _verb = _r.get("verb")
+                _arg3 = _r.get("arg3")
+                _prep = _r.get("prep")
+                _pol = _r.get("polarity")
+                _conn = _r.get("connective")
+                _sk = _r.get("source_kind")
+            else:
+                a, rel, b, ev = _r
+                _verb = _arg3 = _prep = _conn = _sk = None
+                _pol = None
             if a in STOP or b in STOP:
                 continue
+            if _verb is None and ev:
+                # fidelity enrichment from the evidence
+                # clause itself: the specific verb
+                # between the endpoints and the
+                # prepositional third argument survive
+                # storage instead of collapsing to rel
+                try:
+                    import re as _re_fid
+                    from meaning import VERB_LEMMAS \
+                        as _vl_fid
+                    _toks = _re_fid.findall(
+                        r"[a-z][a-z-]*",
+                        str(ev).lower())
+                    for _i, _t in enumerate(_toks):
+                        _lem = _t[:-1] if _t.endswith(
+                            "s") and len(_t) > 3 else _t
+                        if _lem in _vl_fid and _t not in (
+                                a, b) and _lem not in (
+                                a, b):
+                            _verb = _lem
+                            for _j in range(
+                                    _i + 1,
+                                    min(len(_toks),
+                                        _i + 6)):
+                                if _toks[_j] in (
+                                        "through", "into",
+                                        "from", "to",
+                                        "for", "with",
+                                        "against",
+                                        "between",
+                                        "over", "under"):
+                                    _prep = _toks[_j]
+                                    _rest = [
+                                        x for x in
+                                        _toks[_j + 1:]
+                                        if x not in (
+                                            "the", "a",
+                                            "an")]
+                                    _rest = [
+                                        x for x in _rest
+                                        if x not in (
+                                            "so", "when",
+                                            "because",
+                                            "and")]
+                                    if _rest:
+                                        _arg3 = _rest[-1]
+                                    break
+                            break
+                except Exception:
+                    pass
             # Request-asserted arrows weigh less and never
             # overwrite lived/book evidence; a lived sighting
             # upgrades a request-tagged row's evidence.
             self.db.execute(
                 "INSERT INTO relations(a,rel,b,weight,evidence,"
-                "updated_ts) VALUES(?,?,?,?,?,?) "
+                "updated_ts,verb,arg3,prep,polarity,"
+                "connective,source_kind) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?) "
                 "ON CONFLICT(a,rel,b) DO UPDATE SET "
                 "weight=weight+CASE WHEN excluded.evidence "
                 "LIKE 'request:%' THEN 0.1 ELSE 0.3 END, "
@@ -3143,8 +3225,18 @@ class Store:
                 "LIKE 'request:%' AND relations.evidence "
                 "NOT LIKE 'request:%' THEN relations.evidence "
                 "ELSE excluded.evidence END, "
+                "verb=COALESCE(excluded.verb, relations.verb), "
+                "arg3=COALESCE(excluded.arg3, relations.arg3), "
+                "prep=COALESCE(excluded.prep, relations.prep), "
+                "polarity=COALESCE(excluded.polarity, "
+                "relations.polarity), "
+                "connective=COALESCE(excluded.connective, "
+                "relations.connective), "
+                "source_kind=COALESCE(excluded.source_kind, "
+                "relations.source_kind), "
                 "updated_ts=excluded.updated_ts",
-                (a, rel, b, 1.0, ev, time.time()))
+                (a, rel, b, 1.0, ev, time.time(),
+                 _verb, _arg3, _prep, _pol, _conn, _sk))
             n += 1
         self.db.commit()
         return n
@@ -3347,7 +3439,9 @@ class Store:
                 "AND rel<>'co_observed'"
             sql = (f"SELECT a,rel,b,weight,evidence,"
                    f"previous_weight,previous_evidence,"
-                   f"weakened_tick,history FROM relations "
+                   f"weakened_tick,history,verb,arg3,prep,"
+                   f"polarity,connective,source_kind "
+                   f"FROM relations "
                    f"WHERE (a IN ({q}) OR b IN ({q})) {_co}")
             args = words + words
             if limit:
@@ -3379,7 +3473,8 @@ class Store:
         speculation never becomes fact here. Bounded scan;
         systems with <2 relations are not mechanisms."""
         rows = self.db.execute(
-            "SELECT a,rel,b,weight,evidence,updated_ts "
+            "SELECT a,rel,b,weight,evidence,updated_ts,"
+            "verb,arg3,prep,polarity,connective "
             "FROM relations WHERE rel<>'co_observed' "
             "AND evidence NOT LIKE 'conceptnet:%' "
             "AND evidence NOT LIKE 'wordnet:%' "
@@ -3398,7 +3493,11 @@ class Store:
             systems[ev].append({
                 "a": r["a"], "rel": r["rel"], "b": r["b"],
                 "evidence": ev[:200], "source": "lived",
-                "weight": r["weight"]})
+                "weight": r["weight"],
+                "verb": r["verb"], "arg3": r["arg3"],
+                "prep": r["prep"],
+                "polarity": r["polarity"],
+                "connective": r["connective"]})
         # Merge evidence groups that share an endpoint:
         # givens seeded across several observations in one
         # session ("a lighthouse rotates its beam...";

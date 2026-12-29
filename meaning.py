@@ -1373,6 +1373,94 @@ def _indirect_question_grammar(toks):
             and len(toks) >= 4 \
             and toks[-4:-1] == ["is", "to", "be"]:
         return True
+    # Principled default (Mahnoor design 2026-12-30):
+    # a wh complement is merely mentioned unless
+    # there is positive factive evidence -- governor
+    # verb in indicative form (3sg/past), asserted
+    # matrix, no modal/imperative/passive/deontic
+    # operator scoping over it.  Frames built from
+    # the closed modal/mood inventory then fail safe
+    # instead of leaking one neighbouring shape at
+    # a time.  That-complements never reach here.
+    _wh_idx = next((k for k, t in enumerate(toks)
+                    if t in _WH_EMB_SET), None)
+    if _wh_idx is None:
+        return False
+    _modals = {"must", "should", "ought", "shall",
+               "will", "would", "can", "could", "may",
+               "might", "better"}
+    _rogative = {"ask", "asks", "asked", "wonder",
+                 "wonders", "wondered", "inquire",
+                 "inquires", "question", "questions"}
+    if _wh_idx == 0:
+        # wh-clause as subject (cleft): assertion
+        # only under a factive matrix predicate
+        _factive = {"known", "established",
+                    "explained", "documented",
+                    "clear", "understood", "proven"}
+        if any(t in _factive for t in toks):
+            return False
+        if any(t in ("is", "are", "was", "were",
+                     "needs", "need", "must",
+                     "should") for t in toks[1:]):
+            return True
+        return False
+    _before = toks[:_wh_idx]
+    if any(t in _modals for t in _before):
+        return True
+    if any(t in _rogative for t in _before):
+        return True
+    # deontic that/for-to frame, any adjective:
+    # it is ADJ that NP V-wh / it is ADJ for NP to V
+    if _before[:2] in (["it", "is"], ["it", "was"]) \
+            and ("that" in _before
+                 or "for" in _before):
+        return True
+    # passive tasking: be/get + participle + with/by/
+    # for + gerund/infinitive governing the wh
+    if any(t in ("been", "be", "is", "are", "was",
+                 "were", "get", "gets", "got")
+           for t in _before) and any(
+            t.endswith("ing") for t in _before):
+        return True
+    if any(t in ("supposed", "expected", "meant",
+                 "required", "obliged", "tasked",
+                 "assigned", "charged", "entrusted")
+           for t in _before):
+        return True
+    # governor verb form decides: bare lemma or
+    # gerund governing wh = directive/mention;
+    # 3sg/past indicative = factive assertion
+    _gov = None
+    for k in range(_wh_idx - 1, -1, -1):
+        if _verb_lemma_at(toks, k):
+            _gov = k
+            break
+        if toks[k] in ("out", "up", "on", "off",
+                       "in", "for", "to", "with",
+                       "all", "once", "detail", "and",
+                       "length", "full"):
+            continue
+        break
+    if _gov is not None:
+        _gt = toks[_gov]
+        _lemma = _verb_lemma_at(toks, _gov)
+        if _gt.endswith("ing"):
+            return True
+        if _gt == _lemma:
+            # bare lemma: imperative/directive, or
+            # plural-subject indicative only when a
+            # plural subject noun directly precedes
+            # and no directive frame is present --
+            # agreement is the assertion control
+            _subj = toks[_gov - 1] if _gov else ""
+            if _subj.endswith("s") and _subj not in (
+                    "this", "its", "all", "hands") \
+                    and _gov >= 2:
+                return False
+            return True
+        # inflected indicative (explains/established)
+        return False
     return False
 
 
@@ -1459,9 +1547,19 @@ def extract_relations(text, from_request=False):
     for sent in re.findall(r"[^.!?;\n]+[.!?;]?",
                            (text or "").lower()):
         s = sent.strip().rstrip(".!;").strip()
-        if not s or sent.strip().endswith("?") \
-                or _is_question(s):
+        if not s or sent.strip().endswith("?"):
             continue
+        if _is_question(s):
+            # assertion is per-proposition: an
+            # independent declarative clause beside a
+            # mentioned wh clause still mints
+            _mixed = re.split(r",\s*(?:and|but)\s+",
+                              s)
+            _decl = [c for c in _mixed[1:]
+                     if c and not _is_question(c)]
+            if not _decl:
+                continue
+            s = _decl[-1]
         # hypothetical / conditional / desired statements
         # mint NO relations (Mahnoor fix 6 + re-audit 6):
         # mood, not the wished-for noun, decides -- "wish

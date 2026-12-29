@@ -21592,7 +21592,12 @@ def _normalise_number_words(text):
            "multiplied", "equals", "equal", "is", "of",
            "and", "squared", "cubed", "percent",
            "between", "root", "power", "gives",
-           "makes", "x", "*", "+", "-", "/"} | set(
+           "makes", "x", "*", "+", "-", "/",
+           "double", "triple", "quadruple", "twice",
+           "thrice", "groups", "lots", "sets",
+           "rows", "batches", "increased",
+           "decreased", "more", "less", "exceeds",
+           "dozen", "half", "quarter"} | set(
                _FRACTION_WORDS) | {
                w + "s" for w in _FRACTION_WORDS}
     out, i, last = [], 0, 0
@@ -21727,6 +21732,67 @@ def _arith_expressions(text):
             low):
         a, b = float(m.group(1)), float(m.group(2))
         add(m, a * b / 100.0, [a, b], "percent of")
+    # compositional productions (Mahnoor numeric
+    # design): multiplier words, group quantifiers,
+    # increased/decreased-by, percent change, verb
+    # square/cube, ordinal powers -- grammar, not
+    # shape list; nested forms compose because the
+    # longest span wins below
+    _mult = {"double": 2, "twice": 2, "triple": 3,
+             "thrice": 3, "quadruple": 4,
+             "half": 0.5, "quarter": 0.25}
+    for m in _re_ax.finditer(
+            r"\b(double|triple|quadruple|twice|"
+            r"thrice|half|quarter)(?:\s+of)?\s+"
+            + num, low):
+        a = float(m.group(2))
+        add(m, _mult[m.group(1)] * a, [a],
+            m.group(1))
+    for m in _re_ax.finditer(
+            num + r"\s+(?:groups?|lots?|sets?|rows?|"
+            r"batches|dozen)\s+of\s+" + num, low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, a * b, [a, b], "groups of")
+    for m in _re_ax.finditer(
+            r"\b(?:a\s+)?dozen\s+(?:lots?\s+of\s+)?"
+            + num, low):
+        a = float(m.group(1))
+        add(m, 12 * a, [12, a], "dozen lots of")
+    for m in _re_ax.finditer(
+            num + r"\s+in\s+each\s+of\s+" + num
+            + r"(?:\s+\w+)?", low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, a * b, [a, b], "in each of")
+    for m in _re_ax.finditer(
+            num + r"\s+(increased|decreased)\s+by\s+"
+            + num + r"\s*(percent|%)?", low):
+        a, b = float(m.group(1)), float(m.group(3))
+        delta = a * b / 100.0 if m.group(4) else b
+        val = a + delta if m.group(2) == "increased" \
+            else a - delta
+        add(m, val, [a, b], m.group(2) + " by")
+    for m in _re_ax.finditer(
+            num + r"\s*(?:percent|%)\s+(more|less)"
+            r"\s+than\s+" + num, low):
+        pct, base = float(m.group(1)), float(m.group(3))
+        val = base * (1 + pct / 100.0) \
+            if m.group(2) == "more" \
+            else base * (1 - pct / 100.0)
+        add(m, val, [base, pct],
+            "percent " + m.group(2) + " than")
+    for m in _re_ax.finditer(
+            r"\b(square|cube)\s+" + num, low):
+        a = float(m.group(2))
+        add(m, a * a if m.group(1) == "square"
+            else a ** 3, [a], m.group(1))
+    for m in _re_ax.finditer(
+            num + r"\s+to\s+the\s+"
+            r"(second|third|fourth|fifth)\s+power",
+            low):
+        a = float(m.group(1))
+        pw = {"second": 2, "third": 3, "fourth": 4,
+              "fifth": 5}[m.group(2)]
+        add(m, a ** pw, [a, pw], "to the power")
     _ops = {
         "times": lambda a, b: a * b,
         "x": lambda a, b: a * b,
@@ -21790,7 +21856,16 @@ def _explicit_equations(headline):
             r"(?:between\s+" + num + r"\s+and\s+" + num
             + r"|" + num + r")",
             low[e["end"]:])
-        if m and not m.group(1):
+        if m and m.group(1):
+            # negated claim evaluated, not skipped:
+            # "is not 102" for 102 is false and
+            # demotes; "is not 112" is a true
+            # refutation and stands
+            if m.group(5) is not None:
+                claimed = float(m.group(5))
+                ok = abs(claimed - val) > max(
+                    0.011, 0.006 * abs(val))
+        elif m:
             if m.group(3) is not None:
                 lo_b, hi_b = sorted(
                     (float(m.group(3)),
@@ -21803,7 +21878,42 @@ def _explicit_equations(headline):
                 ok = abs(claimed - val) <= max(
                     1.0 if m.group(2) else 0.011,
                     tol * abs(val))
-        else:
+        if claimed is None:
+            _cm = _re_ee.match(
+                r"\s*(?:is\s+)?(more|greater|bigger|"
+                r"less|smaller|fewer)\s+than\s+"
+                + num
+                + r"|\s*(?:is\s+)?(at\s+least|at\s+most|"
+                r"under|over|above|below|exceeds)\s+"
+                + num
+                + r"|\s*(>=|<=|>|<)\s*" + num,
+                low[e["end"]:])
+            if _cm:
+                if _cm.group(1):
+                    claimed = float(_cm.group(2))
+                    ok = val > claimed if _cm.group(1) \
+                        in ("more", "greater", "bigger") \
+                        else val < claimed
+                elif _cm.group(3):
+                    claimed = float(_cm.group(4))
+                    _rel = _cm.group(3)
+                    ok = {
+                        "at least": val >= claimed,
+                        "at most": val <= claimed,
+                        "under": val < claimed,
+                        "below": val < claimed,
+                        "over": val > claimed,
+                        "above": val > claimed,
+                        "exceeds": val > claimed,
+                    }[_rel]
+                else:
+                    claimed = float(_cm.group(6))
+                    ok = {">": val > claimed,
+                          "<": val < claimed,
+                          ">=": val >= claimed,
+                          "<=": val <= claimed}[
+                              _cm.group(5)]
+        if claimed is None:
             # reversed: claimed equals/is expression
             m = _re_ee.search(
                 r"(about\s+|roughly\s+|around\s+|"
