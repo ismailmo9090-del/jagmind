@@ -826,26 +826,96 @@ def extract_relations(text, from_request=False):
                 or _is_question(s):
             continue
         # hypothetical / conditional / desired statements
-        # mint NO relations (Mahnoor fix 6): "hypothetically
-        # a register prevents shortage", "if the dam
-        # prevents flooding", "we need a way that prevents
-        # shortage", "farmers want a system that stores
-        # water" are wishes and suppositions, not lived
-        # structure. A stated mechanism in the same text
-        # still asserts in its own sentence.
+        # mint NO relations (Mahnoor fix 6 + re-audit 6):
+        # mood, not the wished-for noun, decides -- "wish
+        # for a cellar that prevents mould", "hope to build
+        # a beacon that holds a lamp", "want a hoop that
+        # holds staves", "unless the sluice prevents
+        # flooding" are wishes/conditions whatever concrete
+        # object they name, not lived structure. The guard
+        # is clause-scoped so soft factual assertions are
+        # not killed with them: a because/since reason, a
+        # though/although concession, an independent
+        # ", and/but" clause, or a plain clause before the
+        # desired one still asserts ("smoke calms bees,
+        # though beekeepers want a hive that prevents
+        # stings"; "want calm bees, and smoke calms bees").
+        # A conditional's main clause is contingent, so it
+        # drops with its condition. Noun uses stay factual:
+        # "hope helps patients", "the council provided a
+        # tank that holds water", "the bridge needs repair"
+        # and "farmers need rain" (a stated precondition,
+        # not a wished-for object) all still extract; only
+        # need + indefinite object + function clause
+        # ("need a channel that carries water") is desire.
         if re.search(r"\b(?:hypothetically|suppose|"
                      r"supposing|imagine|imagining|"
                      r"would|could|might)\b", s):
             continue
-        if re.match(r"(?:if|were|had)\b", s) or \
-                re.search(r",\s*if\b", s):
-            continue
-        if re.search(r"\b(?:need|needs|want|wants|wish|"
-                     r"wishes|hope|hopes|looking for|"
-                     r"searching for)\b[^.;?]*\b(?:way|"
-                     r"system|tool|method|idea|solution|"
-                     r"device)\b[^.;?]*\bthat\b", s):
-            continue
+        _cond = re.compile(
+            r"\b(?:unless|if|whether|in case|only if|"
+            r"even if|as long as|on condition that|"
+            r"in the event that|assuming|provided that|"
+            r"providing that)\b"
+            r"|^\s*(?:provided|providing|were|had)\b[^,]*,"
+            r"|,\s*(?:provided|providing)\b")
+        _desire = re.compile(
+            r"\bwant(?:s|ed|ing)?\b"
+            r"|\b(?:wish|wishes|wished|hope|hopes|hoped)\s+"
+            r"(?:for|to|that|upon|the|a|an|it|they|we|he|"
+            r"she|you|there)\b"
+            r"|\b(?:wishing|hoping)\b"
+            r"|\bdesired\b"
+            r"|\bdesir(?:e|es|ing)\s+(?:a|an|the|to|that|for)\b"
+            r"|\b(?:long|longs|longed|longing|yearn|yearns|"
+            r"yearned)\s+for\b"
+            r"|\bcrav(?:e|es|ed|ing)\b"
+            r"|\bdream(?:s|ed|ing)?\s+(?:of|about)\b"
+            r"|\bseek(?:s|ing)?\b|\bsought\b"
+            r"|\baim(?:s|ed|ing)?\s+(?:to|for)\b"
+            r"|\bintend(?:s|ed|ing)?\s+to\b"
+            r"|\bplan(?:s|ned|ning)?\s+to\b"
+            r"|\b(?:looking|searching|hunting)\s+for\b"
+            r"|\bneed(?:s|ed)?\s+an?\s+\w+(?:\s+\w+)?\s+"
+            r"(?:that|which|to)\b"
+            r"|\bneed(?:s|ed)?\s+to\b"
+            r"|\bin need of\s+an?\b"
+            r"|\b(?:wish|hope|desire|dream|aim|goal)\s+"
+            r"(?:is|was)\b"
+            r"|\b(?:hopefully|ideally)\b")
+        if _cond.search(s) or _desire.search(s):
+            _has_cond = bool(_cond.search(s))
+            _parts = re.split(
+                r"(,?\s*\b(?:because|since|though|although|"
+                r"whereas|while)\b|,\s*(?:and|but)\b)", s)
+            _kept = []
+            for _i in range(0, len(_parts), 2):
+                _seg = _parts[_i].strip(" ,")
+                _delim = _parts[_i - 1] if _i else ""
+                if not _seg or _cond.search(_seg) \
+                        or _desire.search(_seg):
+                    continue
+                _kind = re.search(
+                    r"\b(because|since|though|although|"
+                    r"whereas|while|and|but)\b", _delim)
+                _kind = _kind.group(1) if _kind else ""
+                if _kind in ("because", "since", "though",
+                             "although", "whereas"):
+                    _kept.append(_seg)
+                elif _has_cond:
+                    continue  # contingent main clause
+                elif _kind in ("and", "but", "while"):
+                    # an indefinite noun phrase after ", and"
+                    # is still part of the wished-for list,
+                    # not an independent assertion
+                    if not re.match(r"(?:a|an|that|which|to)\b",
+                                    _seg):
+                        _kept.append(_seg)
+                elif _i == 0:
+                    _kept.append(_seg)
+            s = ", ".join(_kept)
+            if not s:
+                continue
         # leading subordinate clause: "because/when/if/without B, A"
         m = re.match(r"(because|since|when|if|without|thanks to|"
                      r"due to)\b(.+?),(.+)$", s)
