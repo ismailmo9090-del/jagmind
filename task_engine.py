@@ -23124,6 +23124,30 @@ def _salad_gate(mind, task, result):
             "then", "meanwhile", "instead", "so",
             "next", "together", "first", "that",
             "as", "with", "and", "but")]
+        if len(content) < 2 and _re_sg.match(
+                r"(?:as|when|while|if|once|before|"
+                r"after|until)\b", _seg_low) and any(
+                _lemma_candidates(t)[0] in _VERB_CLASS
+                or _valid_move(_lemma_candidates(t)[0])
+                for t in toks):
+            # subordinate clause with anaphoric
+            # subject ("as that builds"): a clause
+            # linked by its subordinator, not a
+            # verbless fragment
+            _vb = next(t for t in toks
+                       if _lemma_candidates(t)[0]
+                       in _VERB_CLASS
+                       or _valid_move(
+                           _lemma_candidates(t)[0]))
+            clauses.append({
+                "seg": seg, "verb": _vb,
+                "class": _VERB_CLASS.get(
+                    _lemma_candidates(_vb)[0], "acts"),
+                "subject": "", "object": "",
+                "arg3": "",
+                "ents": {_stem(_vb)},
+                "imperative": False})
+            continue
         if len(content) < 2:
             # a verbless novel-entity fragment is not
             # a clause and proves no coherence; it is
@@ -23392,7 +23416,7 @@ def _salad_gate(mind, task, result):
             r"hence|until|when|before|after|if|"
             r"unless|while|although|whereas)\b",
             seg.lower())) or bool(_re_sg.match(
-            r"\s*(?:and|but|or|yet|nor)\b",
+            r"\s*(?:and|but|or|yet|nor|as|once)\b",
             seg.lower()))
     def _outcome_seg(seg):
         low_s = seg.lower()
