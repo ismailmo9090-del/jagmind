@@ -20267,6 +20267,76 @@ def _final_done_gate(mind, task, result):
                 if overlap >= 0.75 and len(added) < 3:
                     restated = True
                     break
+        # monitor features (independent of generator
+        # score): mechanism clause endpoints must be
+        # task-anchored, and the headline must cover the
+        # task's distinctive matter, not only its actor/
+        # place nouns with a generic move swapped in
+        _framing_g = {"pattern", "principle", "mechanism",
+                      "apply", "borrow", "transfer",
+                      "adapt", "teach", "decide",
+                      "design", "invent", "devise",
+                      "idea", "way", "how", "should",
+                      "could", "would", "imagine",
+                      "describe", "explain"}
+        _source_g = _source_segment_words(task)
+        _target_c = task_c - _framing_g - _source_g
+        _strong = {"cause", "causes", "because",
+                   "prevent", "prevents", "enable",
+                   "enables", "block", "blocks", "hold",
+                   "holds", "feed", "feeds", "return",
+                   "returns", "share", "shares", "keep",
+                   "keeps", "give", "gives", "bring",
+                   "brings", "reduce", "reduces",
+                   "increase", "increases", "protect",
+                   "protects", "help", "helps", "lead",
+                   "leads", "require", "requires",
+                   "depend", "depends", "absorb",
+                   "absorbs", "release", "releases",
+                   "rotate", "rotates", "sort", "sorts",
+                   "split", "splits", "queue", "check",
+                   "checks", "remember", "forget",
+                   "forgets", "learn", "learns", "grow",
+                   "grows", "follow", "follows", "mark",
+                   "marks", "fade", "fades", "notice",
+                   "notices", "signal", "signals"}
+        _clauses = _re_fg.split(r"[.;]", low)
+        endpoint_ok = False
+        for _cl in _clauses:
+            _cl_c = _gate_content(_cl)
+            _cl_toks = set(_re_fg.findall(
+                r"[a-z]+", _cl))
+            if _cl_toks & _strong and len(
+                    _cl_c & _target_c) >= 2:
+                endpoint_ok = True
+                break
+        _generic_g = {"people", "person", "town",
+                      "city", "village", "place", "home",
+                      "day", "time", "thing", "way"}
+        _distinctive = _target_c - _generic_g
+        _covered = head_c & _distinctive
+        coverage = (len(_covered) / len(_distinctive)
+                    if _distinctive else 1.0)
+        _tail_frames = (
+            "is the sign", "outcome that counts",
+            "while the rest stays put",
+            "separates this from noise",
+            "scope beyond that waits",
+            "scale it has to hold",
+            "redesign that moment around",
+            "step unaided", "is the reading",
+            "beside mechanism")
+        tail_frame = next(
+            (t for t in _tail_frames if t in low), "")
+        monitor = {
+            "anchors_hit": len(anchors_hit),
+            "endpoint_anchored": endpoint_ok,
+            "distinctive_covered": len(_covered),
+            "distinctive_total": len(_distinctive),
+            "coverage": round(coverage, 3),
+            "restated": restated,
+            "tail_frame": bool(tail_frame)}
+        _monitor_local = monitor
         reason = None
         hard = False
         if meta:
@@ -20289,10 +20359,30 @@ def _final_done_gate(mind, task, result):
                       + ", ".join(sorted(anchors_hit))
                       + " from this task and states no "
                       "operative link to the rest")
+        elif tail_frame:
+            reason = ("cue-level headline: a composer "
+                      "tail frame (" + tail_frame + ") "
+                      "stands where the mechanism for "
+                      "this task should be")
         elif not mechanism:
             reason = ("cue-level headline: it names task "
                       "anchors but states no mechanism "
                       "relation between them")
+        elif len(_distinctive) >= 5 and \
+                len(_covered) < 3:
+            reason = ("cue-level headline: it names the "
+                      "setting but covers only "
+                      + str(len(_covered)) + " of this "
+                      "task's distinctive matter ("
+                      + ", ".join(sorted(
+                          _distinctive - _covered)[:4])
+                      + " unaddressed)")
+        elif not endpoint_ok and not direct_recall:
+            reason = ("cue-level headline: no mechanism "
+                      "clause connects two of this "
+                      "task's own anchors; the relation "
+                      "stated is not anchored in the "
+                      "target domain")
         if reason:
             if hard:
                 result["status"] = "low_confidence"
@@ -20344,12 +20434,63 @@ def _final_done_gate(mind, task, result):
         result["confidence"] = round(min(conf, 0.5), 3)
     elif result.get("status") == "low_confidence":
         result["confidence"] = round(min(conf, 0.35), 3)
+    # per-route reliability + monitor discrimination:
+    # confidence must rank right above wrong, not pile at
+    # the tier cap. Route reliability is Beta counting
+    # over judged report-back outcomes; until n>=20 it is
+    # labelled uncalibrated and caps stand. Within
+    # composed done, monitor features (endpoint anchoring,
+    # distinctive coverage) discount weak headlines.
+    _prov_now = dict(result.get(
+        "new_idea_provenance") or {})
+    if operative:
+        _route = "operative"
+    elif _prov_now.get("tier") == "correction":
+        _route = "correction"
+    elif _prov_now.get("status_kind") == \
+            "seeded_composition":
+        _route = "seeded-composition"
+    elif _prov_now.get("status_kind") == \
+            "analogy_hypothesis":
+        _route = "analogy-derived"
+    elif str(result.get("new_idea") or "").lower(
+            ).startswith("hypothesis"):
+        _route = "hypothesis"
+    elif result.get("status") == "derived":
+        _route = "derived"
+    elif result.get("status") == "done":
+        _route = "composed"
+    else:
+        _route = "abstain"
+    try:
+        _rel = mind.store.route_reliability(_route)
+    except Exception:
+        _rel = {"n": 0, "beta_mean": 0.5,
+                "calibrated": False}
+    if _rel.get("calibrated") and result.get(
+            "status") in ("done", "derived"):
+        result["confidence"] = round(min(
+            float(result.get("confidence") or 0),
+            float(_rel["beta_mean"])), 3)
+    _mon = locals().get("_monitor_local")
+    if _mon and result.get("status") == "done" \
+            and _route in ("composed", "hypothesis"):
+        _score = (0.5 * (1.0 if _mon["endpoint_anchored"]
+                         else 0.0)
+                  + 0.5 * _mon["coverage"])
+        result["confidence"] = round(min(
+            float(result.get("confidence") or 0),
+            0.38 + 0.2 * _score), 3)
+        _prov_now["monitor"] = _mon
+    _prov_now["confidence_route"] = _route
+    _prov_now["reliability_n"] = _rel.get("n", 0)
+    _prov_now["confidence_calibration"] = (
+        "beta_route" if _rel.get("calibrated")
+        else "uncalibrated_small_n")
+    result["new_idea_provenance"] = _prov_now
     return result
 
 
-# affordance verbs for stated properties: general English
-# function words, read off the seeded givens themselves --
-# a property with no known affordance composes without one
 def _seeded_composition(mind, task, result):
     """Derived-transfer / creative composition from seeded
     givens. When the task asks to invent/transfer and the
@@ -20436,6 +20577,8 @@ def _seeded_composition(mind, task, result):
                 "devise", "idea", "way", "use", "using",
                 "how", "should", "could", "would", "which",
                 "keep", "drop", "check", "place", "works",
+                "sort", "sorts", "checks", "returns",
+                "lends", "improve", "improves",
                 "still", "many", "one", "small", "single"}
     target_ids = []
     _stems = set()
@@ -20465,16 +20608,32 @@ def _seeded_composition(mind, task, result):
                 and _words[i + 1] in target_ids:
             target_phrase = _words[i] + " " + _words[i + 1]
             break
-    actor = next(
+    _person_ids = [t for t in target_ids
+                   if t.rstrip("s") in _PERSON_ROLES
+                   or t in ("staff", "member", "team",
+                            "crew")]
+    _person_ids.sort(key=lambda t: _words.index(t)
+                     if t in _words else 99)
+    actor = _person_ids[0] if _person_ids else next(
         (e["id"] for e in frame.get("entities") or []
          if e.get("role") == "beneficiary"
          and e["id"] in target_ids), target_ids[0])
+    _ben = next(
+        (e["id"] for e in frame.get("entities") or []
+         if e.get("role") == "beneficiary"
+         and e["id"] in target_ids
+         and e["id"].rstrip("s") != actor.rstrip("s")),
+        None)
     _res = [e["id"] for e in frame.get("entities") or []
             if e.get("role") == "resource"
             and e["id"] in target_ids]
-    obj = next((t for t in _res + target_ids
-                if t.rstrip("s") != actor.rstrip("s")
-                and t not in target_phrase.split()),
+    _goal_ids = [e["id"] for e in frame.get(
+        "entities") or [] if e.get("role") == "goal"
+        and e["id"] in target_ids]
+    obj = next((t for t in ([_ben] if _ben else [])
+                + _goal_ids + _res + target_ids
+                if t and t.rstrip("s") != actor.rstrip("s")
+                and t not in target_phrase.split()[:-1]),
                next((t for t in target_ids
                      if t.rstrip("s")
                      != actor.rstrip("s")),

@@ -4971,6 +4971,23 @@ class Store:
             return None
         return json.loads(row["record"] or "null")
 
+    def route_reliability(self, route, limit=1000):
+        """Per-route empirical reliability from judged
+        report-back outcomes only (feedback_records whose
+        features name the route): Beta(1,1) posterior mean
+        of worked, with n. Counting, not a fitted model.
+        Small n is labelled, never silently precise."""
+        worked = n = 0
+        for r in self.feedback_records(limit):
+            feats = r.get("features") or {}
+            if isinstance(feats, dict) and \
+                    feats.get("route") == route:
+                n += 1
+                worked += 1 if r.get("worked") else 0
+        return {"route": route, "n": n, "worked": worked,
+                "beta_mean": round((worked + 1) / (n + 2), 3),
+                "calibrated": n >= 20}
+
     def calibration_summary(self, limit=500):
         """Worked-against-prediction calibration from feedback
         records that carried a confidence: Brier score and
