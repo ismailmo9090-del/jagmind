@@ -19412,8 +19412,12 @@ def _enforce_payload_cap(result, cap=15500):
         # shrink, wording never truncates mid-clause
         result["candidates"] = result["candidates"][:4]
     for key in ("evidence", "problem_root",
-                "counterfactuals", "activated_memories"):
+                "counterfactuals"):
         _truncate_strings(inner.get(key), 48)
+    for m in inner.get("activated_memories") or []:
+        if isinstance(m, dict):
+            m["gist"] = _tr(m.get("gist"), 80)
+            m["why_lit"] = _tr(m.get("why_lit"), 48)
     if _size() < cap:
         return result
     # stage 3: list lengths, then tighter secondary text;
@@ -19494,7 +19498,7 @@ def _enforce_payload_cap(result, cap=15500):
                 a["why"] = _tr(a["why"], 24)
     for m in inner.get("activated_memories") or []:
         if isinstance(m, dict):
-            m["gist"] = _tr(m.get("gist"), 72)
+            m["gist"] = _tr(m.get("gist"), 80)
             m["why_lit"] = _tr(m.get("why_lit"), 36)
             m.pop("shared_anchors", None)
             m.pop("matched_numbers", None)
