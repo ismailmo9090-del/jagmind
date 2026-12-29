@@ -19306,11 +19306,12 @@ def ask_question(mind, question):
 def _enforce_payload_cap(result, cap=15500):
     """Deep-task payload guard (Mahnoor fix 5): the total
     response stays under the cap by progressively
-    compacting prose-heavy projections -- inner_state
-    skeletons/associations/perspectives first, then the
-    duplicated static contract text, then list lengths.
-    Structure, ids, numbers and the headline are never
-    trimmed; the cap itself is never raised to pass."""
+    compacting prose-heavy projections. Skeleton
+    mechanism/core/why/first_step are content the caller
+    acts on -- they are truncated last and never below a
+    readable floor; duplicated static contract text,
+    association prose and score detail go first. The cap
+    itself is never raised to pass."""
     if not isinstance(result, dict):
         return result
 
@@ -19325,48 +19326,9 @@ def _enforce_payload_cap(result, cap=15500):
             else v
 
     inner = result.get("inner_state")
-    if isinstance(inner, dict):
-        for sk in inner.get("idea_skeletons") or []:
-            if isinstance(sk, dict):
-                for k in ("core_concept", "mechanism",
-                          "why_it_works", "first_step",
-                          "risk"):
-                    if k in sk:
-                        sk[k] = _tr(sk[k], 90)
-                sk.pop("why_connected", None)
-                if isinstance(sk.get("creativity"), dict):
-                    sk["creativity"] = {
-                        k: v for k, v in
-                        sk["creativity"].items()
-                        if isinstance(v, (int, float))}
-        for a in inner.get("associations") or []:
-            if isinstance(a, dict):
-                if "why" in a:
-                    a["why"] = _tr(a["why"], 60)
-                if isinstance(a.get("why_connected"), dict):
-                    a["why_connected"] = {
-                        k: a["why_connected"].get(k)
-                        for k in ("bridge_path", "via")
-                        if a["why_connected"].get(k)}
-        for p in inner.get("perspectives") or []:
-            if isinstance(p, dict):
-                for k in ("wants", "fears", "objection"):
-                    if k in p:
-                        p[k] = _tr(p[k], 80)
-        for op in inner.get("operators") or []:
-            if isinstance(op, dict):
-                op["text"] = _tr(op.get("text"), 160)
-                op["check"] = _tr(op.get("check"), 60)
-        for w in inner.get("warnings") or []:
-            pass
-        if isinstance(inner.get("warnings"), list):
-            inner["warnings"] = [
-                _tr(w, 90) for w in inner["warnings"][:3]]
-    if _size() < cap:
-        return result
-    # static contract text is duplicated in agent_power;
-    # the pointer keeps the instruction reachable via the
-    # contract fields without paying for it twice
+    if not isinstance(inner, dict):
+        inner = {}
+    # stage 1: duplicated static contract + detail fields
     if isinstance(result.get("language_sense_task"), str) \
             and len(result["language_sense_task"]) > 240:
         result["language_sense_task"] = (
@@ -19377,61 +19339,142 @@ def _enforce_payload_cap(result, cap=15500):
     if isinstance(power, dict):
         for k, v in list(power.items()):
             if isinstance(v, str):
-                power[k] = _tr(v, 140)
+                power[k] = _tr(v, 110)
         if isinstance(power.get("dispatches"), list):
             power["dispatches"] = power["dispatches"][:2]
+    for sk in inner.get("idea_skeletons") or []:
+        if isinstance(sk, dict):
+            sk["risk"] = _tr(sk.get("risk"), 70)
+            if isinstance(sk.get("creativity"), dict):
+                sk["creativity"] = {
+                    k: v for k, v in
+                    sk["creativity"].items()
+                    if isinstance(v, (int, float))}
+            if isinstance(sk.get("why_connected"), dict):
+                sk["why_connected"] = {
+                    k: sk["why_connected"].get(k)
+                    for k in ("bridge_path", "via")
+                    if sk["why_connected"].get(k)}
+    for a in inner.get("associations") or []:
+        if isinstance(a, dict):
+            a.pop("why", None)
+            if isinstance(a.get("why_connected"), dict):
+                a["why_connected"] = {
+                    k: a["why_connected"].get(k)
+                    for k in ("bridge_path", "via",
+                              "shared_entities")
+                    if a["why_connected"].get(k)}
+    for p in inner.get("perspectives") or []:
+        if isinstance(p, dict):
+            for k in ("wants", "fears", "objection"):
+                if k in p:
+                    p[k] = _tr(p[k], 64)
+    for op in inner.get("operators") or []:
+        if isinstance(op, dict):
+            op["text"] = _tr(op.get("text"), 150)
+            op["check"] = _tr(op.get("check"), 56)
+    if isinstance(inner.get("warnings"), list):
+        inner["warnings"] = [
+            _tr(w, 80) for w in inner["warnings"][:3]]
     if _size() < cap:
         return result
-    if isinstance(inner, dict):
-        if isinstance(inner.get("idea_skeletons"), list):
-            inner["idea_skeletons"] = \
-                inner["idea_skeletons"][:3]
-        if isinstance(inner.get("associations"), list) \
-                and len(inner["associations"]) > 10:
-            inner["associations"] = \
-                inner["associations"][:10]
-        if isinstance(inner.get("perspectives"), list):
-            inner["perspectives"] = \
-                inner["perspectives"][:3]
-        fd = inner.get("feelings_deep")
-        if isinstance(fd, dict):
-            for k, v in list(fd.items()):
-                if isinstance(v, str):
-                    fd[k] = _tr(v, 80)
+    # stage 2: secondary projections shrink; skeleton
+    # content fields keep a 90-char readable floor
+    for sk in inner.get("idea_skeletons") or []:
+        if isinstance(sk, dict):
+            for k in ("core_concept", "mechanism",
+                      "why_it_works", "first_step"):
+                if k in sk:
+                    sk[k] = _tr(sk[k], 110)
+    fd = inner.get("feelings_deep")
+    if isinstance(fd, dict):
+        for k, v in list(fd.items()):
+            if isinstance(v, str):
+                fd[k] = _tr(v, 64)
+            elif isinstance(v, dict):
+                for kk, vv in list(v.items()):
+                    if isinstance(vv, str):
+                        v[kk] = _tr(vv, 48)
     dev = result.get("idea_development")
     if isinstance(dev, dict) and isinstance(
             dev.get("developed_ideas"), list):
         dev["developed_ideas"] = dev["developed_ideas"][:2]
+    for key in ("idea_development", "hypotheses",
+                "candidates_structured", "observability",
+                "critic", "evaluation", "world",
+                "curiosity_structured", "latency",
+                "learned", "feelings"):
+        _truncate_strings(result.get(key), 56)
     if isinstance(result.get("candidates"), list):
         result["candidates"] = [
             _tr(c, 220) if isinstance(c, str) else c
             for c in result["candidates"][:4]]
     if _size() < cap:
         return result
-    # last resort: progressively truncate long strings in
-    # bulky projection fields only -- headline/status/ids
-    # stay; iterate tighter until the cap holds
-    for limit in (70, 48, 34, 24):
-        if _size() < cap:
-            break
-        for key in ("inner_state", "idea_development",
-                    "hypotheses", "candidates_structured",
-                    "observability", "critic", "evaluation",
-                    "world", "curiosity_structured",
-                    "agent_power", "latency", "learned",
-                    "feelings", "candidate_ranking"):
-            _truncate_strings(result.get(key), limit)
-    if _size() >= cap and isinstance(inner, dict):
-        # ultimate bound: bulky inner projections shrink
-        # to their identifying fields; the answer fields
-        # outside inner_state are untouched
-        inner["operators"] = (inner.get("operators")
-                              or [])[:1]
-        inner["warnings"] = (inner.get("warnings")
-                             or [])[:1]
-        _truncate_strings(inner, 18)
+    # stage 3: list lengths, then tighter secondary text;
+    # skeleton mechanism/first_step floor stays 90
+    if isinstance(inner.get("idea_skeletons"), list):
+        inner["idea_skeletons"] = \
+            inner["idea_skeletons"][:3]
+    if isinstance(inner.get("associations"), list) \
+            and len(inner["associations"]) > 10:
+        inner["associations"] = inner["associations"][:10]
+    if isinstance(inner.get("perspectives"), list):
+        inner["perspectives"] = inner["perspectives"][:3]
+    for sk in inner.get("idea_skeletons") or []:
+        if isinstance(sk, dict):
+            for k in ("core_concept", "why_it_works"):
+                if k in sk:
+                    sk[k] = _tr(sk[k], 80)
+            for k in ("mechanism", "first_step"):
+                if k in sk:
+                    sk[k] = _tr(sk[k], 96)
+    for key in ("idea_development", "hypotheses",
+                "candidates_structured", "observability",
+                "critic", "evaluation", "world",
+                "agent_power"):
+        _truncate_strings(result.get(key), 40)
+    if _size() < cap:
+        return result
+    # stage 4: structural compaction of secondary lists
+    # and score detail (skeleton content still floored)
+    for sk in inner.get("idea_skeletons") or []:
+        if isinstance(sk, dict):
+            for k in ("structure_source", "who_it_serves",
+                      "kind", "is_mechanism",
+                      "feeling_fit"):
+                sk.pop(k, None)
+            if isinstance(sk.get("creativity"), dict):
+                sk["creativity"] = {
+                    k: sk["creativity"][k]
+                    for k in ("novelty", "groundedness")
+                    if k in sk["creativity"]}
+    dev = result.get("idea_development")
+    if isinstance(dev, dict) and isinstance(
+            dev.get("developed_ideas"), list):
+        dev["developed_ideas"] = dev["developed_ideas"][:1]
+    for key, keep in (("hypotheses", 2),
+                      ("candidates_structured", 1),
+                      ("learned", 5),
+                      ("curiosity_structured", 1)):
+        if isinstance(result.get(key), list):
+            result[key] = result[key][:keep]
+    lat = result.get("latency")
+    if isinstance(lat, dict):
+        lat.pop("controller_stages_ms", None)
+    obs = result.get("observability")
+    if isinstance(obs, dict):
+        obs.pop("operation_plan", None)
+    if _size() < cap:
+        return result
+    # ultimate bound: bulky inner projections shrink to
+    # identifying fields; answer fields stay untouched
+    inner["operators"] = (inner.get("operators") or [])[:1]
+    inner["warnings"] = (inner.get("warnings") or [])[:1]
+    for key in ("perspectives", "feelings_deep",
+                "problem_root", "evidence"):
+        _truncate_strings(inner.get(key), 36)
     return result
-
 
 def _truncate_strings(obj, n):
     if isinstance(obj, dict):
