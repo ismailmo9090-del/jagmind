@@ -14,6 +14,8 @@ from predict import (words_of, build_world_model,
                      make_prediction, score_prediction,
                      prediction_calibration,
                      evaluate_process, consolidation_pass,
+                     idea_development, thinking_strategy,
+                     branching_futures,
                      surface_task,
                      counterfactual as world_counterfactual)
 from meaning import (field_weight, is_junk, is_grounded, is_concept,
@@ -6933,7 +6935,7 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
         if name not in plan and name not in (
                 "retrieve", "respond",
                 "simulate_candidates", "recombine",
-                "hypotheses_final"):
+                "hypotheses_final", "idea_development"):
             return default
         if not dl.afford(name, est_s, p_changes):
             out["skipped_stages"].append(name)
@@ -7174,6 +7176,25 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
     out["candidates"] = candidates
     out["candidate_diversity"] = candidate_diversity(
         candidates)
+    # Phase 3 Stages 18-25: developed ideas with critical
+    # evaluation + how-to-achieve (thinking only), branching
+    # futures, adaptive strategy -- deep tasks only
+    out["thinking_strategy"] = thinking_strategy(
+        route["task_class"],
+        (result or {}).get("status"))
+    if deep and candidates:
+        out["idea_development"] = stage(
+            "idea_development", 0.02, 0.6,
+            lambda: idea_development(
+                task, candidates[:3], memories), None)
+        out["branching_futures"] = branching_futures(
+            out.get("simulation"),
+            assumptions=[
+                a for c in candidates[:2]
+                for a in c.get("assumptions") or []])
+    else:
+        out["idea_development"] = None
+        out["branching_futures"] = None
     out["evaluation"] = evaluation
     out["critic"] = critic
     out["experiment_dispatch"] = experiment
@@ -7449,6 +7470,33 @@ def _compact_feelings_deep(fd):
     return out
 
 
+def _compact_idea_development(dev):
+    if not dev:
+        return None
+    ideas = []
+    for idea in (dev.get("developed_ideas") or [])[:2]:
+        how = idea.get("how_to_achieve") or {}
+        crit = idea.get("critical_evaluation") or {}
+        ideas.append({
+            "candidate_id": idea.get("candidate_id"),
+            "move": idea.get("move"),
+            "maturity": how.get("maturity"),
+            "execution_boundary": "thinking_only",
+            "components": (how.get("components") or [])[:4],
+            "unknown_slots": [
+                u.get("slot") for u in
+                idea.get("unknowns") or []][:3],
+            "critical_verdict": crit.get("verdict"),
+            "failed_perspectives": crit.get(
+                "failed_perspectives"),
+            "auto_approved": False,
+            "cost_known": (how.get("cost") or {}).get(
+                "known")})
+    return {"developed_ideas": ideas,
+            "discovery_record": dev.get(
+                "discovery_record")}
+
+
 def _compact_loop(loop, lite=False):
     """Compact projection for the task response payload:
     full records live in the store / cognitive_loop. Slot
@@ -7690,6 +7738,10 @@ def _compact_loop(loop, lite=False):
                      for k in ("function", "causal_step",
                                "thin")}}
                 for c in (loop.get("candidates") or [])[:2]],
+            "idea_development": _compact_idea_development(
+                loop.get("idea_development")),
+            "thinking_strategy": loop.get(
+                "thinking_strategy"),
             "evaluation": {
                 "winner": evaluation.get("winner"),
                 "ranking": evaluation.get("ranking") or []},
@@ -7740,6 +7792,9 @@ def _compact_loop(loop, lite=False):
                                c["unknowns"]][:2],
              "mechanism_slots": c.get("mechanism_slots")}
             for c in (loop.get("candidates") or [])[:2]],
+        "idea_development": _compact_idea_development(
+            loop.get("idea_development")),
+        "thinking_strategy": loop.get("thinking_strategy"),
         "evaluation": {
             "ranking": evaluation.get("ranking") or [],
             "winner": evaluation.get("winner"),
@@ -18632,6 +18687,10 @@ def think_task_fast(mind, agent, task, gateway=None):
         result["candidates_structured"] = compact[
             "candidates_structured"]
         result["evaluation"] = compact["evaluation"]
+        result["idea_development"] = compact.get(
+            "idea_development")
+        result["thinking_strategy"] = compact.get(
+            "thinking_strategy")
         result["critic"] = compact["critic"]
         result["observability"] = compact["observability"]
         result["feelings_structured"] = compact[

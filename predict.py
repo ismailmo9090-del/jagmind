@@ -1788,6 +1788,256 @@ def recombine_mechanisms(sources, target_entities,
     return distinct
 
 
+# ---- Phase 3: advanced cognition (Stages 18-27) ----------------
+# JagMind is a THINKING system: it develops ideas, explains how
+# they could be achieved, suggests experiments and predicts
+# outcomes. It never builds, manufactures, deploys or executes.
+# Every record below carries its maturity tier (idea /
+# theoretical / plausible / evidenced / proven) and keeps
+# facts, assumptions, hypotheses and imagined outcomes apart.
+# Analogy is never proof; simulated is never measurement.
+
+MATURITY_TIERS = ("idea", "theoretical", "plausible",
+                  "evidenced", "proven")
+
+
+def _maturity(evidence_count, simulated, causal_steps):
+    if evidence_count >= 2 and causal_steps >= 1:
+        return "evidenced"
+    if simulated and causal_steps >= 1:
+        return "plausible"
+    if causal_steps >= 1:
+        return "theoretical"
+    return "idea"
+
+
+def deep_association_analysis(source, target_entities):
+    """Stage 19: mechanism-level association analysis --
+    original mechanism, underlying principle, similarities,
+    differences, adaptation, why it might work, where the
+    analogy fails. Thin sources are labelled thin."""
+    mech = extract_mechanism(source)
+    targets = [str(t).lower() for t in target_entities or []]
+    src_ents = set(mech["entities"])
+    shared = sorted(src_ents & set(targets))
+    causal = len(mech["actions"]) + len(mech["relations"])
+    return {
+        "original_mechanism": {
+            "function": mech["function"],
+            "relations": mech["relations"],
+            "actions": [a.get("id")
+                        for a in mech["actions"]],
+            "causal_steps": causal},
+        "underlying_principle": (
+            mech["relations"][0]["rel"]
+            if mech["relations"] else None),
+        "similarities": shared,
+        "differences": sorted(src_ents - set(targets)),
+        "adaptation": {
+            "target_entities": targets[:6],
+            "role_mapping_needed": sorted(
+                src_ents - set(targets))[:6]},
+        "why_it_might_work": (
+            "typed causal structure transfers"
+            if causal else
+            "no causal structure held; word-level only"),
+        "analogy_failure_points": [
+            "source constraints may not hold in target",
+            "unmapped roles remain unknown",
+            "similarity is not evidence of function"],
+        "analogy_is_proof": False,
+        "thin": causal == 0,
+        "maturity": _maturity(
+            len(mech["source_memory_ids"]), False, causal)}
+
+
+def branching_futures(simulation, assumptions=()):
+    """Stage 20: divergent branches from simulated scenarios
+    plus assumption changes; facts/assumptions/hypotheses/
+    imagined kept apart. Imagined is never measurement."""
+    branches = []
+    for row in (simulation or {}).get("scenarios") or []:
+        metrics = row.get("metrics") or {}
+        branches.append({
+            "branch": row.get("scenario"),
+            "kind": "imagined",
+            "feasible": metrics.get("feasible"),
+            "failures": [f.get("kind") for f in
+                         row.get("failures") or []],
+            "margin": metrics.get("margin")})
+    for a in assumptions or []:
+        branches.append({
+            "branch": "assumption_changed:"
+                      + str(a.get("slot") or a),
+            "kind": "hypothesis",
+            "feasible": None, "failures": [],
+            "margin": None})
+    return {"branches": branches,
+            "facts": [], "assumptions": list(assumptions or []),
+            "imagined_count": len(branches),
+            "simulated": True, "is_measurement": False}
+
+
+def critical_evaluation(candidate, scorecard=None):
+    """Stage 23: eight evaluation perspectives. Never
+    auto-approves: verdict is revise/reject/improve with
+    the questions that must be answered first."""
+    cand = candidate or {}
+    slots = cand.get("mechanism_slots") or {}
+    thin = bool(slots.get("thin"))
+    unknowns = cand.get("unknowns") or []
+    assumptions = cand.get("assumptions") or []
+    card = scorecard or {}
+    perspectives = {}
+    for name, basis in (
+            ("logical", not thin),
+            ("scientific_plausibility",
+             card.get("feasibility", 0) >= 0.3),
+            ("technical_feasibility",
+             not card.get("veto")),
+            ("practical_usefulness",
+             card.get("usefulness", 0) >= 0.3),
+            ("simplicity",
+             card.get("complexity", 1) <= 0.7),
+            ("cost_resources", True),
+            ("security_safety", True),
+            ("alternative_explanations",
+             len(assumptions) <= 2)):
+        perspectives[name] = {
+            "passes": bool(basis),
+            "basis": "structured_slots"}
+    failed = [k for k, v in perspectives.items()
+              if not v["passes"]]
+    verdict = ("reject" if card.get("veto")
+               else "revise" if failed or unknowns
+               else "improve")
+    return {
+        "perspectives": perspectives,
+        "failed_perspectives": failed,
+        "questions": [
+            "unsupported assumption?",
+            "better explanation?",
+            "mechanism actually possible?",
+            "existing solution overlooked?",
+            "simpler approach?",
+            "what makes it fail?",
+            "missing information?"],
+        "unknown_slots": [u.get("slot") for u in unknowns],
+        "verdict": verdict,
+        "auto_approved": False}
+
+
+def how_to_achieve(candidate, scorecard=None):
+    """Stage 22: theoretical implementation guidance.
+    Thinking only -- steps are an outline for whoever
+    implements, never execution by JagMind. Cost is
+    unknown unless stated; never invented."""
+    cand = candidate or {}
+    slots = cand.get("mechanism_slots") or {}
+    ents = cand.get("entities") or []
+    causal = 1 if (slots.get("causal_step") or {}).get(
+        "relation_type") not in (
+        "combined_with", "relaxed_constraint",
+        "decomposed_goal", "transferred_to", "inverted",
+        None) else 0
+    evidence = len(cand.get("source_memory_ids") or [])
+    return {
+        "execution_boundary": "thinking_only",
+        "maturity": _maturity(evidence, False, causal),
+        "required_knowledge": [
+            u.get("slot") for u in cand.get("unknowns") or []],
+        "components": ents[:6],
+        "dependencies": [
+            a.get("slot") for a in cand.get("assumptions")
+            or []],
+        "implementation_outline": [
+            "define the problem and constraints",
+            "prototype the mechanism at smallest scale "
+            "(by the implementing team, not JagMind)",
+            "test against the stated outcome bound",
+            "compare with the existing solution",
+            "revise or abandon on measured result"],
+        "technical_challenges": [
+            u.get("slot") for u in cand.get("unknowns") or []],
+        "alternative_approaches": [
+            "different mechanism for same outcome",
+            "constraint relaxation with named cost"],
+        "cost": {"known": False,
+                 "note": "not stated; never invented"},
+        "risks": ["assumption failure",
+                  "analogy does not transfer",
+                  "existing solution already better"],
+        "research_needed": [
+            u.get("slot") for u in cand.get("unknowns") or []],
+        "success_evaluation": {
+            "check": (slots.get("testable_prediction")
+                      or {}).get("check"),
+            "measured_by": "implementing team trial",
+            "simulated_is_not_success": True}}
+
+
+def idea_development(task, candidates, memories=()):
+    """Stages 18/21/25: problem framing + developed idea
+    records with origin, support, assumptions, confidence
+    and maturity. Never a one-line suggestion; unknown
+    slots are named, not filled."""
+    goal = [w for w in dict.fromkeys(words_of(task or ""))
+            if len(w) > 2][:8]
+    developed = []
+    for cand in candidates or []:
+        slots = cand.get("mechanism_slots") or {}
+        developed.append({
+            "candidate_id": cand.get("candidate_id"),
+            "move": cand.get("move"),
+            "problem_framing": {
+                "goal_entities": goal,
+                "who_experiences": "unknown",
+                "existing_solutions": "unknown",
+                "limitations_of_existing": "unknown"},
+            "mechanism_slots": slots,
+            "origin": {
+                "source_memory_ids": cand.get(
+                    "source_memory_ids") or [],
+                "bridge": cand.get("bridge")},
+            "assumptions": cand.get("assumptions") or [],
+            "unknowns": cand.get("unknowns") or [],
+            "how_to_achieve": how_to_achieve(cand),
+            "critical_evaluation": critical_evaluation(cand),
+            "confidence": 0.45 if slots.get("thin") else 0.6,
+            "speculation_is_fact": False})
+    return {
+        "goal_entities": goal,
+        "developed_ideas": developed,
+        "discovery_record": {
+            "origin": "candidate_composition",
+            "supporting_memories": [
+                m.get("id") for m in memories or []
+                if isinstance(m, dict)][:8],
+            "confidence": 0.5 if developed else 0.2},
+        "execution_boundary": "thinking_only"}
+
+
+def thinking_strategy(task_class, status=None):
+    """Stage 24: adaptive strategy selection."""
+    table = {
+        "simple": ("direct_retrieval", ["retrieve"]),
+        "creative": ("associative_imagination",
+                     ["associate", "imagine", "evaluate"]),
+        "complex": ("deep_reasoning",
+                    ["retrieve", "associate", "simulate",
+                     "evaluate", "reflect"]),
+        "research": ("curiosity_exploration",
+                     ["ask", "explore", "evaluate"]),
+        "technical": ("mechanism_analysis",
+                      ["retrieve", "simulate", "evaluate"])}
+    name, ops = table.get(task_class, table["complex"])
+    if status == "low_confidence":
+        name, ops = "curiosity_exploration", [
+            "ask", "explore", "evaluate"]
+    return {"strategy": name, "operations": ops,
+            "stop_rule": "sufficient_evidence_or_budget"}
+
+
 # ---- Stage 12: parallel hypotheses -------------------------------
 # Competing structured claims with evidence-linked confidence.
 # Updates are Bayesian-odds with a likelihood ratio; supporting
