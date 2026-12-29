@@ -23179,7 +23179,8 @@ def _salad_gate(mind, task, result):
                     "imperative": imperative})
                 if not _re_sg.search(r"\d", seg):
                     if p["object"] and \
-                            _stem(p["subject"]) == \
+                            p.get("voice") != "passive" \
+                            and _stem(p["subject"]) == \
                             _stem(p["object"]):
                         # reflexive/tautological clause
                         # in any predicate class, task
@@ -24208,11 +24209,16 @@ def _lemma_candidates(tok):
         "met": "meet", "sat": "sit", "stood": "stand",
         "understood": "understand", "sent": "send",
         "built": "build", "left": "leave",
-        "found": "find", "thought": "think"}
+        "found": "find", "thought": "think",
+        "said": "say", "told": "tell",
+        "saw": "see", "knew": "know",
+        "understood": "understand"}
     if tok in _irregular:
         return [_irregular[tok], tok]
     out = []
-    if tok.endswith("ies") and len(tok) > 4:
+    if tok.endswith("ied") and len(tok) > 4:
+        out.append(tok[:-3] + "y")
+    elif tok.endswith("ies") and len(tok) > 4:
         out.append(tok[:-3] + "y")
     elif tok.endswith("ing") and len(tok) > 5:
         stem = tok[:-3]
@@ -24571,8 +24577,9 @@ def _parse_relation_graph(clauses):
     _connectives = (
         "because", "so that", "so", "when", "if",
         "until", "unless", "while", "then", "and",
-        "but", "though", "instead of", "before",
-        "after", "where")
+        "but", "though", "although", "whereas",
+        "instead of", "before", "after", "where",
+        "whenever", "provided")
     _split = _re_rg.compile(
         r"\s*(?:,|;)\s*|\s+(" +
         "|".join(_connectives) + r")\s+")
@@ -24589,7 +24596,9 @@ def _parse_relation_graph(clauses):
              "towards", "against", "between", "beneath",
              "below", "above", "around", "off", "out",
              "behind", "beside", "beyond", "within",
-             "without", "upon", "onto", "per"}
+             "without", "upon", "onto", "per",
+             "during", "before", "after", "until",
+             "since", "amid", "among", "despite"}
     _particle = {"back", "up", "down", "away", "off",
                  "over", "out", "apart", "aside"}
     _aux = {"can", "could", "will", "would", "should",
@@ -24612,6 +24621,7 @@ def _parse_relation_graph(clauses):
                 segments.append((pending, part))
                 pending = ""
         prev_subject = ""
+        _pending_adjuncts = []
         for connective, seg in segments:
             toks = _re_rg.findall(r"[a-z][a-z-]*", seg)
             # interrogative frame is not a clause:
@@ -24623,7 +24633,53 @@ def _parse_relation_graph(clauses):
                     "design", "invent", "devise"):
                 toks = toks[1:]
             if len(toks) < 2:
+                # temporal adjunct segment ("before
+                # dawn" split as connective + dawn):
+                # retain as adjunct, never drop it
+                if toks and connective in (
+                        "before", "after", "until",
+                        "when", "whenever") and \
+                        _noun_candidate(toks[0]):
+                    _adj = {"prep": connective,
+                            "entity": toks[0]}
+                    if props:
+                        props[-1].setdefault(
+                            "adjuncts", []).append(_adj)
+                    else:
+                        _pending_adjuncts.append(_adj)
                 continue
+            # adjunct PP segment with no finite verb
+            # ("in the morning", "during the dry
+            # season", temporal "before dawn" as a
+            # segment): retain as a typed adjunct of
+            # the neighbouring proposition, never drop
+            _seg_has_verb = any(
+                _valid_move(c)
+                for t in toks
+                for c in _lemma_candidates(t)
+                if t not in _aux)
+            if not _seg_has_verb and (
+                    toks[0] in _prep or connective in (
+                        "before", "after", "until",
+                        "when", "whenever")):
+                _adj_ent = next(
+                    (t for t in reversed(toks)
+                     if _noun_candidate(t)
+                     and t not in _prep), "")
+                if _adj_ent:
+                    _adj = {
+                        "prep": toks[0]
+                        if toks[0] in _prep
+                        else connective,
+                        "entity": _adj_ent}
+                    if props and connective in (
+                            "before", "after",
+                            "until"):
+                        props[-1].setdefault(
+                            "adjuncts", []).append(_adj)
+                    else:
+                        _pending_adjuncts.append(_adj)
+                    continue
             # adjective-initial segment with no subject
             # noun is an attribute of the prior subject
             # (bamboo is light, hollow and strong;
@@ -24644,14 +24700,30 @@ def _parse_relation_graph(clauses):
             # verb of its own is an attribute system
             # (nets are strong, umbrellas have springy
             # ribs): recorded, never mapped as a verb
-            if any(t in ("is", "are", "was", "were",
-                         "have", "has") for t in toks) and \
-                    not any(_lemma_candidates(t)[0]
-                            in _VERB_CLASS
-                            for t in toks
-                            if t not in ("is", "are", "was",
-                                         "were", "have",
-                                         "has")):
+            _cop_adj = any(
+                toks[i] in ("is", "are", "was", "were")
+                and i + 1 < len(toks)
+                and toks[i + 1] in _pa_rg
+                and not any(
+                    t in ("by", "with")
+                    for t in toks[i + 2:])
+                for i in range(len(toks)))
+            if _cop_adj or (any(
+                    t in ("is", "are", "was", "were",
+                          "have", "has") for t in toks)
+                    and not any(
+                        c in _VERB_CLASS
+                        for t in toks
+                        if t not in (
+                            "is", "are", "was", "were",
+                            "have", "has")
+                        for c in _lemma_candidates(t))
+                    and not any(
+                        toks[i - 1] in (
+                            "is", "are", "was", "were",
+                            "be", "been")
+                        and toks[i].endswith(("ed", "en"))
+                        for i in range(1, len(toks)))):
                 attributes.append(seg)
                 _subj_c = next(
                     (t for t in toks
@@ -24811,6 +24883,64 @@ def _parse_relation_graph(clauses):
             if verb_idx is None or best_score < 2:
                 verb_idx, lemma = None, None
             if verb_idx is None:
+                # structural plain-transitive fallback:
+                # NP + inflected/base verb-shaped token
+                # + NP is a transitive clause by grammar
+                # position even when the verb lemma is
+                # outside the lexicon ("the warden
+                # unlatched the hatch") -- zero
+                # extraction there is a fidelity loss,
+                # not caution. Object noun homographs
+                # are excluded by position: the verb
+                # slot is between subject and object NPs.
+                for _vi in range(1, len(toks) - 1):
+                    _vt = toks[_vi]
+                    if _vt in _det or _vt in _prep or \
+                            _vt in _aux or len(_vt) < 3:
+                        continue
+                    _subj_ok = any(
+                        _noun_candidate(t)
+                        for t in toks[:_vi]
+                        if t not in _det)
+                    _obj_toks = [t for t in
+                                 toks[_vi + 1:_vi + 4]
+                                 if t not in _det]
+                    _obj_ok = bool(_obj_toks) and \
+                        _noun_candidate(_obj_toks[0])
+                    _inflected = _vt.endswith(
+                        ("ed", "en")) or (
+                        _vt.endswith("s")
+                        and _lemma_candidates(_vt)[0]
+                        != _vt)
+                    _base_plural = any(
+                        t.endswith("s")
+                        and _noun_candidate(t)
+                        for t in toks[:_vi])
+                    if _subj_ok and _obj_ok and (
+                            _inflected or _base_plural):
+                        verb_idx = _vi
+                        lemma = next(
+                            (c for c in
+                             _lemma_candidates(_vt)
+                             if _valid_move(c)),
+                            _lemma_candidates(_vt)[0])
+                        break
+            if verb_idx is None and len(toks) >= 2:
+                # imperative: verb-first + object NP,
+                # implied addressee agent
+                _vt = toks[0]
+                _obj_toks = [t for t in toks[1:4]
+                             if t not in _det]
+                if _vt not in _det and _vt not in _prep \
+                        and _obj_toks and \
+                        _noun_candidate(_obj_toks[0]) \
+                        and any(_valid_move(c) for c in
+                                _lemma_candidates(_vt)):
+                    verb_idx = 0
+                    lemma = next(
+                        c for c in _lemma_candidates(_vt)
+                        if _valid_move(c))
+            if verb_idx is None:
                 # copula/attribute segment: recorded,
                 # never mapped (attributes do not transfer)
                 if any(t in ("is", "are", "was", "were")
@@ -24838,12 +24968,19 @@ def _parse_relation_graph(clauses):
                 for tok in reversed(toks[:verb_idx]):
                     if tok in _prep:
                         break
+                    if tok in ("she", "he", "they",
+                               "we", "it", "you", "i"):
+                        subject = tok
+                        break
                     if _noun_candidate(tok) and \
                             tok not in _aux:
                         subject = tok
                         break
             if not subject:
                 subject = prev_subject
+            _imperative = verb_idx == 0 and not subject
+            if _imperative:
+                subject = "addressee"
             if not subject:
                 continue
             prev_subject = subject
@@ -24892,12 +25029,31 @@ def _parse_relation_graph(clauses):
                     if k - verb_idx > 6:
                         break
                 return head, max(k, verb_idx + 1)
+            _adjuncts = list(_pending_adjuncts)
+            _pending_adjuncts = []
             while j < len(toks):
                 tok = toks[j]
-                if tok in _prep:
-                    prep = tok
-                    arg3, j = _np_head(j + 1)
+                # clausal complement boundary: a wh /
+                # that complement is not a direct
+                # object, and its verb is not an object
+                # noun ("explains how pumps work")
+                if tok in ("how", "whether", "why",
+                           "what", "which", "where",
+                           "when", "who", "that"):
                     break
+                if tok in _prep:
+                    _p_ent, _j2 = _np_head(j + 1)
+                    if not arg3:
+                        prep = tok
+                        arg3 = _p_ent
+                    elif _p_ent:
+                        # further PPs are retained as
+                        # typed adjuncts, never dropped
+                        _adjuncts.append({
+                            "prep": tok,
+                            "entity": _p_ent})
+                    j = _j2 if _j2 > j else j + 1
+                    continue
                 if tok in _det or tok in _aux or \
                         not _noun_candidate(tok):
                     j += 1
@@ -24925,17 +25081,51 @@ def _parse_relation_graph(clauses):
                 t in ("not", "no", "never", "cannot",
                       "can't", "without")
                 for t in toks[:verb_idx + 1]) else 1
-            modality = "can" if any(
-                t in ("can", "could", "may", "might")
-                for t in toks[:verb_idx + 1]) else ""
+            _pre_verb = toks[:verb_idx + 1]
+            if _imperative:
+                modality = "imperative"
+            elif any(t in ("must", "should", "ought")
+                   for t in _pre_verb):
+                modality = "must"
+            elif any(t in ("could", "may", "might",
+                           "would")
+                     for t in _pre_verb):
+                modality = "could"
+            elif "can" in _pre_verb:
+                modality = "can"
+            else:
+                modality = ""
             cls = _VERB_CLASS.get(lemma, "acts")
             if cls == "decreases" and connective in (
                     "when", "until") and polarity < 0:
                 cls = "feedback-damps"
+            # passive canonicalisation (PropS): surface
+            # subject is patient, by-phrase is agent;
+            # other PPs stay adjuncts. Agentless
+            # passive keeps patient as subject with
+            # voice marked, never invents an agent.
+            _voice = "active"
+            if _passive is not None and \
+                    verb_idx == _passive:
+                _voice = "passive"
+                _patient = subject
+                if prep == "by" and arg3:
+                    subject, obj = arg3, _patient
+                    # next adjunct becomes arg3
+                    if _adjuncts:
+                        _first_adj = _adjuncts.pop(0)
+                        prep = _first_adj["prep"]
+                        arg3 = _first_adj["entity"]
+                    else:
+                        prep, arg3 = "", ""
+                else:
+                    obj = obj or _patient
             props.append({
                 "subject": subject, "verb": lemma,
                 "class": cls, "object": obj,
                 "arg3": arg3, "prep": prep,
+                "adjuncts": _adjuncts,
+                "voice": _voice,
                 "polarity": polarity,
                 "modality": modality,
                 "connective": connective,
@@ -26114,29 +26304,94 @@ def _composed_transfer(mind, task, result, seeded,
 def typed_propositions(text, episode_id=None):
     """Typed proposition schema (brief Work 2):
     clause-first parse with verb/args/arg3/prep/
-    polarity/connective/modality preserved to the
-    mechanism pool; assertion status and proof state
-    from scope (mentioned/attributed/questioned
-    never mint as asserted). Additive, serialisable."""
+    adjuncts/polarity/connective/modality/voice
+    preserved; assertion status per proposition
+    from embedding scope -- matrix assertion,
+    factive-presupposed complement, plug-attributed
+    or unknown-governor mentioned complement,
+    conditional hypothetical, imperative directive
+    (mentioned/unproved never mint as asserted).
+    Additive, serialisable."""
     import hashlib as _hl_tp
     import re as _re_tp
-    from meaning import extract_relations as _er_tp
     txt = " ".join(str(text or "").split())
+    low = txt.lower()
     graph = _parse_relation_graph([txt])
-    # wh/whether complement that extraction refuses
-    # to mint is mention, not assertion (F8 proof)
-    mentioned = bool(_re_tp.search(
-        r"\b(?:how|whether|why|what|which|where|"
-        r"when|who)\b", txt.lower())) and not _er_tp(txt)
-    attributed = bool(_re_tp.search(
-        r"\b(?:said|says|claimed|claims|reported|"
-        r"reports|alleged|believes|believed|thinks|"
-        r"thought)\b", txt.lower()))
+    props = list(graph["props"])
     questioned = txt.rstrip().endswith("?")
+    # embedding scope: wh/that complement after a
+    # governing predicate. Matrix and embedded
+    # propositions carry different assertion status;
+    # whole-text status was the fidelity error.
+    _assertive = {"know", "realise", "realize",
+                  "discover", "regret", "notice",
+                  "understand", "establish", "prove",
+                  "confirm", "determine", "explain",
+                  "describe", "show", "clarify",
+                  "state", "document", "record",
+                  "answer", "see", "check",
+                  "investigate", "tell", "find"}
+    _attributive = {"say", "claim", "report",
+                    "allege", "believe", "think"}
+    _embedded_tuples = set()
+    _embedded_status = None
+    _wh_m = _re_tp.search(
+        r"\b(how|whether|why|what|which|where|who|"
+        r"that)\b", low)
+    if _wh_m and _wh_m.start() > 0:
+        _head = txt[:_wh_m.start()].strip(" ,")
+        _tail = txt[_wh_m.end():].strip(" ,")
+        _head_toks = _re_tp.findall(
+            r"[a-z][a-z-]*", _head.lower())
+        _gov = None
+        for _t in reversed(_head_toks):
+            _cands = [c for c in _lemma_candidates(_t)
+                      if _valid_move(c)]
+            if _cands:
+                _gov = _cands[0]
+                break
+        if _gov and _tail:
+            if _gov in _assertive:
+                _embedded_status = "presupposed"
+            elif _gov in _attributive:
+                _embedded_status = "attributed"
+            else:
+                # unknown/plug governor defaults to
+                # mention (F8 proof obligation)
+                _embedded_status = "mentioned"
+            _have = {(p["subject"], p["verb"],
+                      p["object"]) for p in props}
+            for _p in _parse_relation_graph(
+                    [_head])["props"]:
+                _key = (_p["subject"], _p["verb"],
+                        _p["object"])
+                if _key not in _have:
+                    props.insert(0, _p)
+                    _have.add(_key)
+            for _p in _parse_relation_graph(
+                    [_tail])["props"]:
+                _key = (_p["subject"], _p["verb"],
+                        _p["object"])
+                _embedded_tuples.add(_key)
+                if _key not in _have:
+                    props.append(_p)
+                    _have.add(_key)
+    _conditional = bool(_re_tp.match(
+        r"\s*(?:if|unless|provided)\b", low)) or any(
+        p.get("connective") in ("if", "unless",
+                                "provided")
+        for p in props)
     out = []
-    for i, p in enumerate(graph["props"]):
-        args = [{"role": "agent",
-                 "entity": p["subject"], "prep": None}]
+    for i, p in enumerate(props):
+        _key = (p["subject"], p["verb"], p["object"])
+        _agentless_passive = (
+            p.get("voice") == "passive"
+            and p["subject"] == p["object"])
+        args = []
+        if p["subject"] and not _agentless_passive:
+            args.append({"role": "agent",
+                         "entity": p["subject"],
+                         "prep": None})
         if p["object"]:
             args.append({"role": "patient",
                          "entity": p["object"],
@@ -26145,10 +26400,23 @@ def typed_propositions(text, episode_id=None):
             args.append({"role": "arg3",
                          "entity": p["arg3"],
                          "prep": p["prep"] or None})
-        status = ("questioned" if questioned else
-                  "mentioned" if mentioned else
-                  "attributed" if attributed else
-                  "asserted")
+        for _adj in p.get("adjuncts") or []:
+            args.append({"role": "adjunct",
+                         "entity": _adj["entity"],
+                         "prep": _adj["prep"]})
+        modality = p["modality"] or "stated"
+        if questioned:
+            status = "questioned"
+        elif _conditional:
+            status = "mentioned"
+            modality = "hypothetical"
+        elif _key in _embedded_tuples and \
+                _embedded_status:
+            status = _embedded_status
+        elif modality == "imperative":
+            status = "mentioned"
+        else:
+            status = "asserted"
         out.append({
             "id": _hl_tp.sha1((
                 txt + "|" + str(i)).encode()
@@ -26158,11 +26426,14 @@ def typed_propositions(text, episode_id=None):
             "args": args,
             "arg3": p["arg3"] or None,
             "prep": p["prep"] or None,
+            "adjuncts": p.get("adjuncts") or [],
+            "voice": p.get("voice") or "active",
             "polarity": p["polarity"],
-            "modality": p["modality"] or "stated",
+            "modality": modality,
             "assertion_status": status,
             "proof_state": (
-                "proved" if status == "asserted"
+                "proved" if status in (
+                    "asserted", "presupposed")
                 else "unproved"),
             "order": 1,
             "higher_args": [],
@@ -26172,35 +26443,58 @@ def typed_propositions(text, episode_id=None):
             "parse_confidence": 0.8 if p["object"]
                 else 0.6,
             "surface": txt})
-    # higher-order connective propositions
-    for i in range(1, len(out)):
-        conn = out[i]["connective"]
-        if conn in ("because", "so", "until",
-                    "when", "but", "then"):
-            kind = {"because": "CAUSE", "so": "CAUSE",
-                    "until": "CONDITION",
-                    "when": "CONDITION",
-                    "but": "CONTRAST",
-                    "then": "SEQUENCE"}[conn]
-            out.append({
-                "id": _hl_tp.sha1((
-                    txt + "|ho" + str(i)).encode()
-                ).hexdigest()[:12],
-                "predicate": kind, "family": "higher",
-                "args": [], "arg3": None,
-                "prep": None, "polarity": 1,
-                "modality": "stated",
-                "assertion_status":
-                    out[i]["assertion_status"],
-                "proof_state": out[i]["proof_state"],
-                "order": 2,
-                "higher_args": [out[i - 1]["id"],
-                                out[i]["id"]],
-                "connective": conn,
-                "episode_id": episode_id,
-                "evidence_ids": [],
-                "parse_confidence": 0.75,
-                "surface": txt})
+    # higher-order connective propositions; a
+    # clause-initial conditional/concessive
+    # connective on the first proposition links it
+    # to the main clause that follows
+    _ho_kind = {"because": "CAUSE", "so": "CAUSE",
+                "until": "CONDITION",
+                "when": "CONDITION",
+                "whenever": "CONDITION",
+                "if": "CONDITION",
+                "unless": "CONDITION",
+                "provided": "CONDITION",
+                "but": "CONTRAST",
+                "though": "CONTRAST",
+                "although": "CONTRAST",
+                "whereas": "CONTRAST",
+                "then": "SEQUENCE",
+                "before": "SEQUENCE",
+                "after": "SEQUENCE"}
+    _order1 = [o for o in out if o["order"] == 1]
+    for i in range(len(_order1)):
+        conn = _order1[i]["connective"]
+        if conn not in _ho_kind:
+            continue
+        if i == 0:
+            if len(_order1) < 2:
+                continue
+            _a, _b = _order1[0], _order1[1]
+        else:
+            _a, _b = _order1[i - 1], _order1[i]
+        out.append({
+            "id": _hl_tp.sha1((
+                txt + "|ho" + str(i)).encode()
+            ).hexdigest()[:12],
+            "predicate": _ho_kind[conn],
+            "family": "higher",
+            "args": [], "arg3": None,
+            "prep": None, "adjuncts": [],
+            "voice": "active",
+            "polarity": 1,
+            "modality": ("hypothetical"
+                         if _conditional
+                         else "stated"),
+            "assertion_status":
+                _b["assertion_status"],
+            "proof_state": _b["proof_state"],
+            "order": 2,
+            "higher_args": [_a["id"], _b["id"]],
+            "connective": conn,
+            "episode_id": episode_id,
+            "evidence_ids": [],
+            "parse_confidence": 0.75,
+            "surface": txt})
     return out
 
 
