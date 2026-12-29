@@ -1,0 +1,1687 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R 11 0 R 13 0 R 15 0 R 17 0 R 19 0 R 21 0 R 23 0 R 25 0 R 27 0 R 29 0 R 31 0 R 33 0 R 35 0 R 37 0 R 39 0 R 41 0 R 43 0 R 45 0 R 47 0 R 49 0 R 51 0 R 53 0 R 55 0 R] /Count 26 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Length 3490 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(JagMind Generation Quality - Research Brief) Tj T*
+() Tj T*
+(Departments: Arham \(Research\) + Ayaan \(Creative & Imagination\)) Tj T*
+(Owner: Mohammad Ismail) Tj T*
+(Date: 2026-12-30) Tj T*
+(Repo inspected read-only: ~/workspace/jagmind at HEAD bd85f93) Tj T*
+(Status: Research and design only. No repo code was edited. No LLM, ML model, or) Tj T*
+(word-template mechanism is proposed as the generator.) Tj T*
+() Tj T*
+(Executive verdict) Tj T*
+() Tj T*
+(JagMind's present problem is not mainly that a post-generation "salad gate" is too) Tj T*
+(weak. The deeper problem is that the main seeded-composition path does not yet) Tj T*
+(perform the operation that the analogy literature calls mapping:) Tj T*
+() Tj T*
+(1. It parses source clauses into flat subject-verb-object triples.) Tj T*
+(2. It reduces the target mostly to an ordered list of noun candidates.) Tj T*
+(3. It assigns source entities to target entities greedily, largely by coarse noun) Tj T*
+(   class, task order, and same-stem bonus.) Tj T*
+(4. It projects up to three source propositions after replacing source-specific) Tj T*
+(   verbs and unmapped entities with generic class verbs and generic nouns.) Tj T*
+(5. It then asks a grammatical surface gate to decide whether the resulting) Tj T*
+(   sentence looks like salad.) Tj T*
+() Tj T*
+(That is entity assignment plus relexicalisation, not structure mapping. A target) Tj T*
+(with no parsed relational structure gives the aligner nothing structural to align) Tj T*
+(against. Consequently, even when the source relations were real, the composed) Tj T*
+(headline can be incoherent: the wrong target entity can occupy a causal role, a) Tj T*
+(property that made the mechanism work can be discarded as an "attribute", the) Tj T*
+(specific verb can be replaced by move/cause/hold, and an invented generic) Tj T*
+(entity \(barrier, route, reserve, arrangement, keeper\) can become the) Tj T*
+(actor. The sentence remains grammatical enough to pass some gates while naming) Tj T*
+(no usable mechanism.) Tj T*
+() Tj T*
+(The fix proposed here is therefore generation by construction:) Tj T*
+() Tj T*
+(- Represent both source and target as typed relational systems, including) Tj T*
+(  higher-order relations such as CAUSE\(prop1, prop2\), states/properties,) Tj T*
+(  constraints, goals, forbidden means, and provenance.) Tj T*
+(- Retrieve candidate sources cheaply by predicate-family content, but judge them) Tj T*
+(  only by structural alignment. Retrieval similarity must never count as evidence) Tj T*
+(  of inferential soundness.) Tj T*
+(- Enumerate competing alignments under hard one-to-one and parallel-connectivity) Tj T*
+(  constraints; do not commit greedily to the first entity assignment.) Tj T*
+(- Generate candidate inferences only at the border of a matched system: a) Tj T*
+(  proposition not already in the target, supported by matched substructure.) Tj T*
+(- Score candidates lexicographically: hard structural validity first, then) Tj T*
+(  systematicity/support, target-goal and constraint coverage, coherence,) Tj T*
+(  falsifiability, non-obviousness, and source-leak penalties. A high novelty) Tj T*
+(  score must never compensate for incoherence.) Tj T*
+(- Define salad structurally, before verbalisation. If a candidate cannot satisfy) Tj T*
+(  the structural definition of a mechanism, it is not verbalised as one; the) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 1/26) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 4 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+6 0 obj
+<< /Length 3464 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(  system emits a cue or abstains and names the missing structure.) Tj T*
+(- Verbalise only from the validated candidate graph, preserving predicate) Tj T*
+(  specificity, argument roles, polarity, modality, mapping, assumptions, a) Tj T*
+(  falsifiable check, and a named failure point. Then round-trip-check that the) Tj T*
+(  verbalisation still unpacks to the same graph.) Tj T*
+() Tj T*
+(This will probably reduce the number of derived headlines at first. That is) Tj T*
+(the honest trade. The current derived tier is majority-empty at class level;) Tj T*
+(converting empty derived output into named abstention is progress, but it is not) Tj T*
+(yet generation. Generation improves only when more candidates pass the structural) Tj T*
+(bar *and* state a target mechanism a calling agent can use.) Tj T*
+() Tj T*
+(1. Evidence used, and its limits) Tj T*
+() Tj T*
+(Only class-level evidence from the two reports supplied for this brief was used) Tj T*
+(for diagnosis. No blind task was used as a design target, and no rule below is) Tj T*
+(tuned to a particular blind wording, domain, or expected answer.) Tj T*
+() Tj T*
+(Class-level facts taken as given:) Tj T*
+() Tj T*
+(- Cross-domain transfer produced no mechanism in five consecutive blinds) Tj T*
+(  \(0/2 in the latest\).) Tj T*
+(- Derived headlines were majority salad/empty in the latest blind) Tj T*
+(  \(8 derived: 0 mechanism, 3 weak cue, 5 wrong under the judge's rubric\).) Tj T*
+(- Abstention was frequent \(14/24\), often with specific named gates.) Tj T*
+(- Both mechanisms in the latest blind \(2/24\) were correction recall, not composed) Tj T*
+(  generation.) Tj T*
+(- Fresh neighbouring salad shapes can still stand as derived, and some salad) Tj T*
+(  shapes stand as done at gate level; an analogy-hypothesis exemption bypasses) Tj T*
+(  the clause salad gate.) Tj T*
+(- Transfer source-noun leakage is currently controlled in the audited fresh) Tj T*
+(  cases, but derived transfer cues remain thin/garbled.) Tj T*
+(- Confidence did not rank correctness within answered tasks: derived answers sat) Tj T*
+(  at a flat 0.5 while a true correction mechanism sat below that.) Tj T*
+() Tj T*
+(Interpretation, stated plainly: safety/filtering and correction override are) Tj T*
+(ahead of generation. The generator is being asked to compose mechanisms from) Tj T*
+(representations that often do not contain the mechanism in a form that can be) Tj T*
+(mapped. More gate clauses will continue the pattern Mahnoor identified: exact) Tj T*
+(reported shapes get fixed, neighbouring shapes leak, and legitimate answers get) Tj T*
+(over-demoted. The principled move is to make invalid candidates unrepresentable) Tj T*
+(as mechanism headlines.) Tj T*
+() Tj T*
+(Blueprint constraints honoured in this design:) Tj T*
+() Tj T*
+(- Phase 2 \(paise_2.txt\): combine mechanisms, relationships, functions,) Tj T*
+(  constraints and causal structures, not object names; every recombination) Tj T*
+(  records sources, transformation, assumptions, confidence and a testable) Tj T*
+(  prediction; never confuse text generation with simulation, analogy with proof,) Tj T*
+(  or a hypothetical with a result.) Tj T*
+(- Phase 3 \(JAGMind_Phase3.txt\): JagMind is a thinking system, not an execution) Tj T*
+(  system; creative thinking must emerge from knowledge, associations, mechanisms,) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 2/26) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 6 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+8 0 obj
+<< /Length 3406 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(  context and reasoning, not random generation; deep association must identify) Tj T*
+(  mechanism, principle, similarities, differences, adaptation, why it might work,) Tj T*
+(  and where the analogy might fail; ideas must be developed, challenged, and) Tj T*
+(  accompanied by how-to-achieve reasoning and uncertainty.) Tj T*
+(- Standing JagMind rules from memory: English-only mind, no LLM inside, no new ML) Tj T*
+(  component, nothing template-based in the sense of fixed frames with nouns) Tj T*
+(  swapped, every mechanism must influence the thinking loop, honest grades and) Tj T*
+(  blind numbers, no tuning on blind tasks.) Tj T*
+() Tj T*
+(2. Literature: what is verified, what is not, and what each source licenses) Tj T*
+() Tj T*
+(Verification labels used below:) Tj T*
+() Tj T*
+(- FULL TEXT READ - primary PDF opened and relevant sections read.) Tj T*
+(- PRIMARY TEXT IN SEARCH RESULT - primary PDF text returned by search and) Tj T*
+(  inspected, but not every page read.) Tj T*
+(- ABSTRACT / SECONDARY ONLY - bibliographic details and abstract or a) Tj T*
+(  reputable secondary summary verified; full text not read. Such sources are) Tj T*
+(  excluded from design decisions except where explicitly noted as background) Tj T*
+(  terminology. The algorithm does not depend on them.) Tj T*
+() Tj T*
+(2.1 Structure-mapping and systematicity - Gentner \(1983\) [FULL TEXT READ]) Tj T*
+() Tj T*
+(Gentner, D. \(1983\). Structure-mapping: A theoretical framework for analogy.) Tj T*
+(*Cognitive Science, 7*\(2\), 155-170. https://doi.org/10.1207/s15516709cog0702_3) Tj T*
+(Primary PDF: https://groups.psych.northwestern.edu/gentner/papers/Gentner83.2b.pdf) Tj T*
+() Tj T*
+(Verified claims used:) Tj T*
+() Tj T*
+(- A domain is represented as objects, one-place attributes, and relations) Tj T*
+(  between objects; higher-order predicates take propositions as arguments) Tj T*
+(  \(e.g. CAUSE[COLLIDE\(x,y\), STRIKE\(y,z\)]\).) Tj T*
+(- Mapping rules: discard object attributes; try to preserve relations; by the) Tj T*
+(  systematicity principle, prefer systems of relations connected by higher-order) Tj T*
+(  relations over isolated relations.) Tj T*
+(- Object correspondences generate candidate inferences by carrying base) Tj T*
+(  predicates across under node substitution.) Tj T*
+(- Analogy is distinguished from literal similarity \(attributes + relations\) and) Tj T*
+(  abstraction by which predicate types are shared.) Tj T*
+() Tj T*
+(Design licence: JagMind needs first-order *and* higher-order propositions.) Tj T*
+(A flat triple list with a connective string is not enough, because systematicity) Tj T*
+(is about relations governing relations. Attributes should not transfer as) Tj T*
+(analogy, but - important qualification for engineering - a *state/property that) Tj T*
+(participates in a causal relation* \(a level, a threshold, a capacity\) is not a) Tj T*
+(decorative attribute; it must be represented as an argument of a relation or a) Tj T*
+(state node, or the mechanism loses its working part.) Tj T*
+() Tj T*
+(Limit: Gentner \(1983\) is a theory of interpretation, not a complete generator and) Tj T*
+(not a guarantee that a systematic candidate inference is true or useful in the) Tj T*
+(target. Systematicity is a preference, not proof.) Tj T*
+() Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 3/26) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 8 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+10 0 obj
+<< /Length 3292 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(2.2 SME and structural evaluation - Falkenhainer, Forbus & Gentner \(1989\); Forbus & Gentner) Tj T*
+(  \(1989\) [PRIMARY TEXT IN SEARCH RESULT]) Tj T*
+() Tj T*
+(Falkenhainer, B., Forbus, K. D., & Gentner, D. \(1989\). The structure-mapping) Tj T*
+(engine: Algorithm and examples. *Artificial Intelligence, 41*\(1\), 1-63.) Tj T*
+(https://doi.org/10.1016/0004-3702\(89\)90077-5) Tj T*
+(Primary PDF:) Tj T*
+(  https://ia801406.us.archive.org/18/items/gentner_dedre/FalkenhainerForbusGentner89.pdf) Tj T*
+() Tj T*
+(Forbus, K. D., & Gentner, D. \(1989\). Structural evaluation of analogies: What) Tj T*
+(counts? *Proceedings of the Eleventh Annual Conference of the Cognitive Science) Tj T*
+(Society*.) Tj T*
+(Primary PDF: https://www.qrg.northwestern.edu/papers/Files/esenfin%28searchable%29.pdf) Tj T*
+() Tj T*
+(Verified claims used:) Tj T*
+() Tj T*
+(- SME builds local match hypotheses, combines them into globally consistent) Tj T*
+(  interpretations \(gmaps\) under one-to-one correspondence and parallel) Tj T*
+(  connectivity, and structurally evaluates each interpretation.) Tj T*
+(- Each gmap carries correspondences and the candidate inferences sanctioned by) Tj T*
+(  the match.) Tj T*
+(- Structural evaluation should favour deep, interconnected systems; the) Tj T*
+(  "trickle-down" cascade \(evidence passed from a predicate match to its argument) Tj T*
+(  matches\) with result normalisation fit human soundness data better than simple) Tj T*
+(  order-scoring in Forbus & Gentner's computational experiments.) Tj T*
+(- The Specificity Conjecture: naturalistic representations contain much) Tj T*
+(  appearance/low-order information, so evaluation must be normalised; raw counts) Tj T*
+(  of matched items mislead when domain sizes differ.) Tj T*
+() Tj T*
+(Design licence: enumerate competing gmaps; score with a normalised trickle-down) Tj T*
+(systematicity, not 2*links + 1.5*chain_length. Keep match rules explicit and) Tj T*
+(changeable so evaluation choices are accountable and testable.) Tj T*
+() Tj T*
+(Limit: SME assumes both descriptions are already represented as structured) Tj T*
+(propositions. It does not solve JagMind's parsing/representation problem, and its) Tj T*
+(structural score does not measure factual correctness or goal relevance.) Tj T*
+() Tj T*
+(2.3 Candidate inference quality: support and extrapolation - Forbus, Gentner, Everett & Wu) Tj T*
+(  \(1997\) [FULL TEXT READ]) Tj T*
+() Tj T*
+(Forbus, K. D., Gentner, D., Everett, J. O., & Wu, M. \(1997\). Towards a) Tj T*
+(computational model of evaluating and using analogical inferences. *Proceedings) Tj T*
+(of the Nineteenth Annual Conference of the Cognitive Science Society*, 229-234.) Tj T*
+(Primary PDF:) Tj T*
+(  https://groups.psych.northwestern.edu/gentner/newpdfpapers/ForbusGentnerEvWu97.pdf) Tj T*
+() Tj T*
+(Verified claims used:) Tj T*
+() Tj T*
+(- A candidate inference is generated where a root proposition of the base is not) Tj T*
+(  itself in the mapping but has subexpressions that are; the inference is that) Tj T*
+(  root with substitutions from the correspondences, introducing skolem-like) Tj T*
+(  placeholders for base constants with no correspondence.) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 4/26) Tj ET
+endstream
+endobj
+11 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 10 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+12 0 obj
+<< /Length 3575 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(- Two distinct evaluation dimensions: support \(how much structural support) Tj T*
+(  the inference derives from the mapping; more is better\) and extrapolation) Tj T*
+(  \(how far it goes beyond that support; desirable for brainstorming, risky for) Tj T*
+(  familiar within-domain use\). Extrapolation is roughly new structure divided by) Tj T*
+(  total inference structure, computed with trickle-down weights; 0 means nothing) Tj T*
+(  new, 1 means unsupported.) Tj T*
+(- Analogical inference is not deductively valid; each candidate inference needs) Tj T*
+(  its own plausibility status and must be retractable independently.) Tj T*
+() Tj T*
+(Design licence: this is the single most directly usable result for JagMind's) Tj T*
+("non-obviousness vs restatement" problem. A projected proposition that is already) Tj T*
+(stated in the task/seeds has extrapolation near 0 - it is restatement, not) Tj T*
+(generation. A projection with no matched substructure has extrapolation near 1 -) Tj T*
+(it is unsupported invention. Mechanism-tier generation should live in between,) Tj T*
+(with support above a floor. Skolem/introduced entities are legitimate only as) Tj T*
+(explicit placeholders tied to the inference, not as free generic actors.) Tj T*
+() Tj T*
+(Limit: support/extrapolation are structural estimates of promise, not measures of) Tj T*
+(truth. They must be combined with target constraints and falsifiability.) Tj T*
+() Tj T*
+(2.4 Retrieval is not mapping - Gentner, Rattermann & Forbus \(1993\); Forbus, Gentner & Law) Tj T*
+(  \(1995\) [PRIMARY TEXT IN SEARCH RESULT]) Tj T*
+() Tj T*
+(Gentner, D., Rattermann, M. J., & Forbus, K. D. \(1993\). The roles of similarity) Tj T*
+(in transfer: Separating retrievability from inferential soundness. *Cognitive) Tj T*
+(Psychology, 25*\(4\), 524-575.) Tj T*
+(Primary PDF: https://groups.psych.northwestern.edu/gentner/papers/GentnerRattForbus93.pdf) Tj T*
+() Tj T*
+(Forbus, K. D., Gentner, D., & Law, K. \(1995\). MAC/FAC: A model of) Tj T*
+(similarity-based retrieval. *Cognitive Science, 19*\(2\), 141-205.) Tj T*
+(Primary PDF: https://dn720003.ca.archive.org/0/items/gentner_dedre/ForbusGentnerLaw95.3b.pdf) Tj T*
+() Tj T*
+(Verified claims used:) Tj T*
+() Tj T*
+(- Dissociation: surface similarity chiefly governs retrievability from memory;) Tj T*
+(  shared relational structure, especially higher-order/causal structure, governs) Tj T*
+(  judged soundness of a match once both are in working memory.) Tj T*
+(- MAC/FAC models this in two stages: MAC, a cheap non-structural content-vector) Tj T*
+(  filter over many memory items; FAC, full structural matching \(SME\) over the) Tj T*
+(  handful that survive.) Tj T*
+() Tj T*
+(Design licence: JagMind may retrieve by shared words/predicate families for) Tj T*
+(speed, but that score must be quarantined. It may shortlist; it may never raise) Tj T*
+(confidence, satisfy a tier bar, or substitute for alignment. Conversely, a) Tj T*
+(source with low surface overlap but the right predicate system must be) Tj T*
+(retrievable - content vectors over *predicate families and higher-order) Tj T*
+(relations*, not only shared nouns, are the cheap filter that can find it.) Tj T*
+() Tj T*
+(Limit: MAC/FAC is a model of human reminding, including its failures. JagMind) Tj T*
+(should copy the two-stage architecture, not the human surface bias.) Tj T*
+() Tj T*
+(2.5 Multiconstraint mapping and coherence - Holyoak & Thagard \(1989\); Thagard \(1989\)) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 5/26) Tj ET
+endstream
+endobj
+13 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 12 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+14 0 obj
+<< /Length 3151 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(  [PRIMARY TEXT IN SEARCH RESULT]) Tj T*
+() Tj T*
+(Holyoak, K. J., & Thagard, P. \(1989\). Analogical mapping by constraint) Tj T*
+(satisfaction. *Cognitive Science, 13*\(3\), 295-355.) Tj T*
+(https://doi.org/10.1207/s15516709cog1303_1) Tj T*
+(Primary PDF: http://cogsci.uwaterloo.ca/Articles/holyoak.analogical.cogsci.1989.pdf) Tj T*
+() Tj T*
+(Thagard, P. \(1989\). Explanatory coherence. *Behavioral and Brain Sciences,) Tj T*
+(12*\(3\), 435-467.) Tj T*
+(Primary PDF: https://gwern.net/doc/philosophy/epistemology/1989-thagard.pdf) Tj T*
+() Tj T*
+(Verified claims used:) Tj T*
+() Tj T*
+(- Analogical mapping is jointly constrained by structural isomorphism, semantic) Tj T*
+(  similarity of mapped predicates, and pragmatic centrality \(importance for the) Tj T*
+(  purpose of the analogy\). ACME implements these as interacting supporting and) Tj T*
+(  competing mapping hypotheses.) Tj T*
+(- Explanatory coherence: a hypothesis coheres with what it explains, what) Tj T*
+(  explains it, co-explanations, and analogous explanations; contradictory) Tj T*
+(  propositions are incoherent; observation propositions have independent) Tj T*
+(  acceptability; evaluation is constraint satisfaction over the whole network,) Tj T*
+(  integrating breadth, simplicity and analogy. ECHO implements this with) Tj T*
+(  excitatory/inhibitory links.) Tj T*
+() Tj T*
+(Design licence: alignment scoring needs three separate terms - structure,) Tj T*
+(predicate-meaning similarity, and goal/pragmatic centrality - and candidate) Tj T*
+(evaluation needs a coherence term over the candidate plus target givens:) Tj T*
+(explains the stated problem/goal, does not contradict stated constraints, does) Tj T*
+(not require many auxiliary inventions \(simplicity\), and competes with rival) Tj T*
+(candidates rather than being accepted in isolation.) Tj T*
+() Tj T*
+(Limit: ACME/ECHO are connectionist constraint-satisfaction models. JagMind does) Tj T*
+(not need a neural network to use the principle; the same objective can be) Tj T*
+(optimised by deterministic beam/branch-and-bound search over small graphs, which) Tj T*
+(is more auditable. Coherence is also not truth: a coherent false mechanism is) Tj T*
+(possible, hence falsifiable checks remain mandatory.) Tj T*
+() Tj T*
+(2.6 Conceptual blending constraints - Fauconnier & Turner \(1998\) [FULL TEXT READ, optimality) Tj T*
+(  section]) Tj T*
+() Tj T*
+(Fauconnier, G., & Turner, M. \(1998\). Conceptual integration networks. *Cognitive) Tj T*
+(Science, 22*\(2\), 133-187. https://doi.org/10.1016/S0364-0213\(99\)80038-X) Tj T*
+(Primary PDF: https://markturner.org/cinLEA.pdf) Tj T*
+() Tj T*
+(Verified claims used \(Section VI, optimality principles\):) Tj T*
+() Tj T*
+(- Integration: the blend must be a tightly integrated scene manipulable as a) Tj T*
+(  unit.) Tj T*
+(- Topology: relations of an element in the blend should match relations of) Tj T*
+(  its counterpart in the input.) Tj T*
+(- Web: manipulating the blend must maintain appropriate connections to the) Tj T*
+(  inputs.) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 6/26) Tj ET
+endstream
+endobj
+15 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 14 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+16 0 obj
+<< /Length 3423 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(- Unpacking: from the blend alone, the understander should be able to) Tj T*
+(  reconstruct inputs, cross-space mapping, generic space and connections.) Tj T*
+(- Good reason: if an element appears in the blend, there is pressure for it) Tj T*
+(  to have significance - relevant links and a function in running the blend.) Tj T*
+(- The principles compete; blends are selectively projected, completed and) Tj T*
+(  elaborated, and are not predictable solely from input structure.) Tj T*
+() Tj T*
+(Design licence: these five principles operationalise almost directly as) Tj T*
+(candidate checks \(Section 7\): connectedness \(integration\), relation preservation) Tj T*
+(\(topology\), provenance links \(web\), round-trip reconstruction \(unpacking\), and a) Tj T*
+(removal test for every element \(good reason\). They are especially useful when) Tj T*
+(two sources are combined, where pure one-source projection cannot describe the) Tj T*
+(candidate.) Tj T*
+() Tj T*
+(Limit: blending theory is descriptive and explicitly not a compositional) Tj T*
+(algorithm. JagMind should use the optimality principles as evaluation) Tj T*
+(constraints, not claim to implement human blending. Emergent structure must be) Tj T*
+(labelled as assumption/hypothesis, never smuggled in as mapped fact.) Tj T*
+() Tj T*
+(2.7 Creativity evaluation: novelty is not enough - Runco & Jaeger \(2012\) [PRIMARY TEXT IN) Tj T*
+(  SEARCH RESULT]) Tj T*
+() Tj T*
+(Runco, M. A., & Jaeger, G. J. \(2012\). The standard definition of creativity.) Tj T*
+(*Creativity Research Journal, 24*\(1\), 92-96.) Tj T*
+(https://doi.org/10.1080/10400419.2012.650092) Tj T*
+(Primary PDF:) Tj T*
+(  https://www.jonkolko.com/pdf/phd/runco_the_standard_definition_of_creativity.pdf) Tj T*
+() Tj T*
+(Verified claims used:) Tj T*
+() Tj T*
+(- The standard definition is bipartite: creativity requires both originality) Tj T*
+(  \(novelty\) and effectiveness \(usefulness, fit, appropriateness, or value\).) Tj T*
+(- Originality alone is insufficient; merely original output can be useless, and) Tj T*
+(  the paper's own example of original-but-not-creative output is word salad.) Tj T*
+() Tj T*
+(Design licence: novelty and effectiveness must combine multiplicatively \(or by) Tj T*
+(minimum\), never additively. In an additive score, salad can win on novelty while) Tj T*
+(scoring zero on usefulness. For JagMind, effectiveness is operationalised as) Tj T*
+(goal/constraint coverage plus a falsifiable mechanism; novelty as extrapolation) Tj T*
+(plus relational distance from the inspiring set of already-stated relations.) Tj T*
+() Tj T*
+(Limit: the standard definition is a definition, not a measurement procedure.) Tj T*
+(JagMind must state its own operational measures and not claim that passing them) Tj T*
+(proves creativity in any historical sense.) Tj T*
+() Tj T*
+(2.8 Sources marked abstract/secondary only and excluded from design) Tj T*
+() Tj T*
+(- Ritchie, G. \(2007\). Some empirical criteria for attributing creativity to a) Tj T*
+(  computer program. *Minds and Machines, 17*\(1\), 67-99.) Tj T*
+(  https://doi.org/10.1007/s11023-007-9066-2 - ABSTRACT / SECONDARY ONLY) Tj T*
+(  \(abstract and secondary summaries inspected; full text not read\).) Tj T*
+(  Typicality/novelty/value ratios over an output set are plausible evaluation) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 7/26) Tj ET
+endstream
+endobj
+17 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 16 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+18 0 obj
+<< /Length 3713 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(  ideas, but because the full criteria were not verified here, no threshold or) Tj T*
+(  formula below depends on Ritchie. Farhan may adopt output-set ratios later) Tj T*
+(  after Arham verifies the paper in full.) Tj T*
+(- Boden, M. A. \(2004\). *The Creative Mind: Myths and Mechanisms* \(2nd ed.\).) Tj T*
+(  Routledge. - SECONDARY ONLY \(publisher/bibliographic details and summaries) Tj T*
+(  inspected; book not read\). The combinational/exploratory/transformational) Tj T*
+(  labels are used below only as descriptive names for operator families already) Tj T*
+(  required by the blueprints, not as a verified theoretical foundation.) Tj T*
+(- Popper, K. R. \(1959\). *The Logic of Scientific Discovery*. Hutchinson.) Tj T*
+(  \(German original 1934.\) - SECONDARY ONLY via Stanford Encyclopedia of) Tj T*
+(  Philosophy summaries \(https://plato.stanford.edu/archives/win2015/entries/popper/\).) Tj T*
+(  Falsifiability below is an engineering definition \(a stated observation that) Tj T*
+(  would count against the candidate\), not an exegesis of Popper, and no design) Tj T*
+(  choice depends on demarcation philosophy.) Tj T*
+() Tj T*
+(No other literature is relied on. In particular, no claim below depends on) Tj T*
+(unverified papers about LLM creativity, embeddings, or neural analogy models;) Tj T*
+(those are also outside JagMind's no-LLM/no-ML constraint.) Tj T*
+() Tj T*
+() Tj T*
+(3. Diagnosis from the code at bd85f93) Tj T*
+() Tj T*
+(Two generation paths matter, plus skeletons. They are not equally weak, and the) Tj T*
+(brief distinguishes them because the fix should preserve the stronger path's) Tj T*
+(invariants and replace the weaker path's core.) Tj T*
+() Tj T*
+(3.1 Path A: seeded composition \(task_engine.py, _seeded_composition -> _composed_transfer\)) Tj T*
+() Tj T*
+(This is the path that produces most derived headlines from seeded givens.) Tj T*
+() Tj T*
+(Source pool is thin and surface-retrieved. _seeded_composition takes recent) Tj T*
+(episodes \(40\), keeps those sharing a content word of length >=4 with the task,) Tj T*
+(adds a second hop sharing a word with that system, then keeps at most three,) Tj T*
+(reversed into stated order. Retrieval is therefore dominated by shared nouns -) Tj T*
+(exactly the surface signal that Gentner, Rattermann & Forbus \(1993\) show governs) Tj T*
+(reminding but not soundness. A structurally perfect source with different nouns) Tj T*
+(is invisible; a surface-similar source with no causal system is admitted and must) Tj T*
+(later be rejected by gates. The pool is also capped at three clauses, so a) Tj T*
+(mechanism whose system spans more givens is truncated before mapping begins.) Tj T*
+() Tj T*
+(Relations are flat triples with a coarse class. _parse_relation_graph) Tj T*
+(extracts {subject, verb, class, object, arg3, prep, polarity, modality,) Tj T*
+(connective, clause, order}. There is no higher-order proposition node:) Tj T*
+(because/so/when survive only as a connective string on a triple, so) Tj T*
+(CAUSE\(R1, R2\) cannot be matched, scored, or projected as a unit. Verb class) Tj T*
+(comes from _REL_CLASSES lexicon sets with first-match wins) Tj T*
+(\(_VERB_CLASS.setdefault\), so polysemous verbs are forced into one class:) Tj T*
+(hold is prevents \(before contains is reached\), break/jump are) Tj T*
+(prevents, follow/reach/enter/leave/take are transfers,) Tj T*
+(lay/light/play/check/watch are signals, and anything unlisted is) Tj T*
+(acts. The class is then used both for linking and for verbalisation, so a) Tj T*
+(classification error becomes a meaning error in the headline.) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 8/26) Tj ET
+endstream
+endobj
+19 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 18 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+20 0 obj
+<< /Length 3876 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+() Tj T*
+(Attributes are discarded, including working properties. One-place and) Tj T*
+(copula/adjective segments go to attributes and never map. That follows) Tj T*
+(Gentner's rule for decorative attributes, but the parser cannot distinguish) Tj T*
+("is yellow" from a state that does causal work \(a level, density, height,) Tj T*
+(capacity, rate\). When the working property is discarded, the remaining triples) Tj T*
+(often say only that something moves/holds/causes something else - the skeleton) Tj T*
+(of salad.) Tj T*
+() Tj T*
+(The target is an entity bag, not a relational system. _target_entities) Tj T*
+(returns noun-candidate heads in task order, minus a framing stoplist and source) Tj T*
+(segment words. The target's own relations, goal, beneficiary, wall/constraint,) Tj T*
+(resources and forbidden means are mostly not parsed in this path \(forbidden) Tj T*
+(means and antonym goals are handled by small regex/lexicon checks later\).) Tj T*
+(Structure mapping requires two structured descriptions; here one side is a list.) Tj T*
+(Alignment therefore cannot be "which source system matches which target system") Tj T*
+(and degenerates into "which target noun should occupy each source slot".) Tj T*
+() Tj T*
+(Alignment is greedy assignment by coarse role and order. Source entities are) Tj T*
+(sorted by degree; each is bound to the best remaining target by: same stem +5,) Tj T*
+(same coarse role +3 \(roles are noun-list lookups: person/path/buffer/) Tj T*
+(signal/place/flow/thing in _entity_role\), person-mismatch penalties,) Tj T*
+(goal bonus +1, and ?0.1 per task-order position. Binding is accepted if) Tj T*
+(best_score > -4, which almost any target satisfies. There is no enumeration of) Tj T*
+(competing mappings, no backtracking, no predicate-semantic similarity, no) Tj T*
+(parallel-connectivity test against target relations \(there are none\), and no) Tj T*
+(margin between best and second-best mapping. Up to two unmapped source entities) Tj T*
+(are "introduced" as generic nouns by role \(route/reserve/signal/area/) Tj T*
+(flow/keeper/arrangement, or barrier for a preventing subject\). These) Tj T*
+(generic actors then do generic verbs in the headline. That is the salad) Tj T*
+(signature: a generic subject, a class verb, and task nouns as objects, connected) Tj T*
+(by joiners.) Tj T*
+() Tj T*
+(Chain and SES inflate systematicity. _linked treats two propositions as) Tj T*
+(linked if they share an entity, *or* merely share a verb, *or* share a non-acts) Tj T*
+(class across clauses; connective adjacency also links. Same-class recurrence is) Tj T*
+(not a higher-order relation. The largest such component is the "system", up to) Tj T*
+(three propositions are greedily projected, and SES is) Tj T*
+(2*links + 1.5*len\(chain\) + goal_reach ? 0.5*unmapped ? introduced, with a) Tj T*
+(pass bar of 2.0. Any two-proposition chain passes easily. SES counts the whole) Tj T*
+(chain, not the projected subset; it is unnormalised \(the Specificity problem\);) Tj T*
+(it contains no support/extrapolation distinction; and goal_reach counts mapped) Tj T*
+(values appearing in a goal-entity list, not coverage of the stated goal or) Tj T*
+(constraints.) Tj T*
+() Tj T*
+(Projection includes restatement and destroys specificity. Every projected) Tj T*
+(proposition is verbalised, whether it was already stated in the target, matched,) Tj T*
+(or genuinely new; there is no border/root analysis. If the verb is not in) Tj T*
+(_MECHANISM_VERBS, or looks source-bound, it is replaced by the class verb) Tj T*
+(\(_CLASS_VERB: transfers->move, acts->move, contains->hold,) Tj T*
+(causes->cause, prevents->block, ?\). Reflexive objects are silently dropped.) Tj T*
+(Clauses are joined by class joiners \(then, next, so, instead,) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 9/26) Tj ET
+endstream
+endobj
+21 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 20 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+22 0 obj
+<< /Length 3757 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(as that builds, ?\) regardless of the actual higher-order relation, because) Tj T*
+(that relation was never represented. The check clause is generated from the) Tj T*
+(terminal relation's class via a direction table, and the failure clause is a) Tj T*
+(fixed shape. Neither names a measured variable, comparator, or specific failure) Tj T*
+(condition derived from the mapping. The result can read as a mechanism while) Tj T*
+(containing only class verbs and task nouns.) Tj T*
+() Tj T*
+(Coverage and confidence do not measure mechanism quality. The final coverage) Tj T*
+(test is "at least two named target entities appear in the headline". Confidence) Tj T*
+(is route reliability capped at 0.5, which in practice is flat. Neither separates) Tj T*
+(a real composed mechanism from salad, which matches the class-level confidence) Tj T*
+(finding.) Tj T*
+() Tj T*
+(3.2 Path B: analogical alignment \(predict.py, align_mechanisms / analogical_headline\)) Tj T*
+() Tj T*
+(This path is structurally much closer to the literature and should be the base) Tj T*
+(for the new generator:) Tj T*
+() Tj T*
+(- Typed relations only \(_canon_relation rejects attributes/untyped rows and) Tj T*
+(  reflexive relations\); connected-system extraction; MAC-like family-count) Tj T*
+(  filter then FAC-like alignment; one-to-one and parallel connectivity as hard) Tj T*
+(  constraints in the greedy kernel merge; slot matches distinguished from) Tj T*
+(  relation-relation matches; slot-only alignment cannot reach mechanism tier;) Tj T*
+(  projections must be distinct from matched relations; organ substitution into) Tj T*
+(  beneficiary/goal slots cannot headline; forbidden-means and goal-blocking) Tj T*
+(  projections are rejected; source-noun fixation guard on verbalisation;) Tj T*
+(  schema-only and provenance-free sources are demoted.) Tj T*
+() Tj T*
+(Remaining weaknesses, in order of importance:) Tj T*
+() Tj T*
+(1. Greedy kernel merge, no competing gmaps. Match hypotheses are taken in) Tj T*
+(   score order; alternative global mappings are never represented, so there is) Tj T*
+(   no mapping margin and no way to know the alignment was ambiguous.) Tj T*
+(2. Coarse relation families. Same-family-only matching with semantic score) Tj T*
+(   1.0 \(same verb\) or 0.7 \(same family\) cannot express predicate similarity) Tj T*
+(   gradients or argument-type compatibility. A family match can still bind) Tj T*
+(   entities whose types make the projected relation nonsensical in the target.) Tj T*
+(3. Additive systematicity. systematicity sums per-match weights; it is not) Tj T*
+(   trickle-down and not normalised by source/target size, so larger shallow) Tj T*
+(   systems can outscore smaller deep ones.) Tj T*
+(4. No support/extrapolation scoring of projections. Distinctness from) Tj T*
+(   matched relations is checked, but restatement of task-stated content and) Tj T*
+(   unsupported extrapolation are not measured on a continuum.) Tj T*
+(5. Target frame quality is assumed. Alignment is only as good as) Tj T*
+(   _analogy_target_frame; if the frame's entities/roles/relations are wrong,) Tj T*
+(   hard constraints faithfully protect a wrong mapping.) Tj T*
+(6. Verbalisation by family clause table. _PROJECTION_CLAUSES selects) Tj T*
+(   wording by \(family, polarity\) with slots filled by entity phrases. However) Tj T*
+(   carefully the variant is chosen, this is the template shape JagMind must) Tj T*
+(   avoid: same family, same sentence skeleton, nouns swapped. It also headlines) Tj T*
+(   at most two projections and does not state mapping, assumptions, check, or) Tj T*
+(   failure point in the headline itself.) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 10/26) Tj ET
+endstream
+endobj
+23 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 22 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+24 0 obj
+<< /Length 3465 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(7. Tier overclaim is possible at the edges. Class-level evidence includes an) Tj T*
+(   analogy tier self-labelled mechanism attached to empty hypothesis text on) Tj T*
+(   an abstained task. Tier must be derived from the validated candidate object,) Tj T*
+(   never from a route label.) Tj T*
+() Tj T*
+(3.3 Skeletons \(deep_mind.py, idea_skeletons\)) Tj T*
+() Tj T*
+(Skeletons correctly self-label is_mechanism=false and are association cues.) Tj T*
+(That honesty should be preserved. The risk is downstream: a single association) Tj T*
+(arrow must never be promoted to a mechanism headline without passing the same) Tj T*
+(candidate validation as every other path. One validator for all routes is a) Tj T*
+(design requirement below.) Tj T*
+() Tj T*
+(3.4 The salad gate \(task_engine.py, _salad_gate / _final_done_gate\)) Tj T*
+() Tj T*
+(The gate is a post-hoc grammatical filter over the lead sentence: bound-clause) Tj T*
+(detection, reflexive/verb-object/abstract-object signals, property-word presence.) Tj T*
+(It demotes some salad to abstention, which is real safety progress. But:) Tj T*
+() Tj T*
+(- It judges surface grammar, not the candidate graph. A structurally empty) Tj T*
+(  candidate with one bound clause and one on-topic property word passes.) Tj T*
+(- It applies only to derived, not to done headlines \(gate-level hole\).) Tj T*
+(- It exempts analogy_hypothesis, operative and correction provenance; for) Tj T*
+(  analogy headlines, quality then rests entirely on an anchor gate.) Tj T*
+(- Its bound-clause definition is narrow in both directions, so it both passes) Tj T*
+(  fresh salad and demotes legitimate bound cues whose nouns are not task words.) Tj T*
+() Tj T*
+(Conclusion: keep a surface gate as a last line of defence, but move the real) Tj T*
+(decision into candidate construction. If the graph is salad, there should be no) Tj T*
+(headline for the gate to catch.) Tj T*
+() Tj T*
+(3.5 Direct answers to the diagnostic questions) Tj T*
+() Tj T*
+(| Question | Answer |) Tj T*
+(|---|---|) Tj T*
+(| Are the relations real? | Partly. Source triples usually come from real seeded clauses,) Tj T*
+(  but verb-class forcing, flat representation, attribute/state discarding, and noun-head) Tj T*
+(  parsing mean the *typed relation system* is often not the mechanism that was stated. |) Tj T*
+(| Is composition incoherent? | Yes, primarily. Entity assignment to an entity-bag target,) Tj T*
+(  without target relations, competing mappings, argument-type checks, or higher-order) Tj T*
+(  structure, cannot guarantee a coherent mechanism. |) Tj T*
+(| Is the source pool thin / typed wrongly? | Both. Surface-word retrieval, three-clause cap,) Tj T*
+(  coarse verb classes, and discarded states make the pool thin where it matters and noisy) Tj T*
+(  where it does not. |) Tj T*
+(| Is alignment surface? | In Path A, yes: coarse noun role + task order + same stem. In Path) Tj T*
+(  B, alignment is genuinely structural but greedy, coarse-family, and frame-dependent. |) Tj T*
+(| Does verbalisation destroy structure? | Yes. Class-verb substitution, generic introduced) Tj T*
+(  actors, class joiners, dropped reflexive objects, and boilerplate check/failure tails remove) Tj T*
+(  exactly the specificity that would make a headline usable - or expose it as empty. |) Tj T*
+() Tj T*
+(4. Design principles) Tj T*
+() Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 11/26) Tj ET
+endstream
+endobj
+25 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 24 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+26 0 obj
+<< /Length 3594 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(1. One candidate object, one validator. Every route \(seeded composition,) Tj T*
+(   analogy, skeleton promotion, recombination, same-domain derivation\) must) Tj T*
+(   produce the same Candidate structure and pass the same hard gates before it) Tj T*
+(   can headline at mechanism/derived tier. Route labels confer nothing.) Tj T*
+(2. Hard constraints before scores. One-to-one, parallel connectivity,) Tj T*
+(   argument-type compatibility, forbidden means, goal polarity, source leak,) Tj T*
+(   and connectedness are pass/fail. Scores rank only candidates that pass.) Tj T*
+(   Novelty never compensates for incoherence \(Runco & Jaeger, 2012\).) Tj T*
+(3. Both sides structured. No mechanism headline from an entity-bag target.) Tj T*
+(   If the target frame has no relations/goal/constraints, the honest output is) Tj T*
+(   a cue or an abstention naming the missing target structure.) Tj T*
+(4. Retrieval quarantined. Cheap retrieval shortlists; structural alignment) Tj T*
+(   judges. Surface overlap contributes zero to confidence or tier.) Tj T*
+(5. Candidate inference at the border. Generation means a proposition not) Tj T*
+(   already stated, supported by matched substructure \(Forbus et al., 1997\).) Tj T*
+(   Restatement is recall; unsupported projection is invention; neither is) Tj T*
+(   mechanism-tier generation.) Tj T*
+(6. Every element load-bearing. Removal test \(good reason\): delete any) Tj T*
+(   entity/proposition from the candidate; if goal coverage, connectivity and) Tj T*
+(   the check are unchanged, that element was decoration and the candidate is) Tj T*
+(   simplified or rejected.) Tj T*
+(7. Falsifiable or cue. A mechanism headline must state what observation) Tj T*
+(   would count against it, in target terms, with a comparator. Otherwise it is) Tj T*
+(   at most a cue.) Tj T*
+(8. Abstention names missing structure. Not "low confidence" in general, but) Tj T*
+(   the specific missing slot: no higher-order relation, no role-compatible) Tj T*
+(   target entity, no observable, ambiguous mapping, and so on.) Tj T*
+(9. Verbalisation is a rendering of the graph, then verified. Wording is) Tj T*
+(   composed from predicate, roles, polarity, modality and mapping - not selected) Tj T*
+(   from a family template - and must round-trip to the same graph \(unpacking\).) Tj T*
+(10. Deterministic and auditable. Beam/branch-and-bound search over small) Tj T*
+(    graphs, explicit lexicon/ontology tables, recorded scores and rejected) Tj T*
+(    alternatives. No LLM, no ML, no hidden weights that cannot be inspected.) Tj T*
+() Tj T*
+() Tj T*
+(5. Candidate representation) Tj T*
+() Tj T*
+(All structures are plain dicts/dataclasses serialisable into provenance. IDs are) Tj T*
+(stable within a task. Every element carries provenance; nothing enters a) Tj T*
+(candidate without a source \(task-stated, seed/memory-stated, mapped, introduced) Tj T*
+(skolem, or operator assumption\).) Tj T*
+() Tj T*
+(python) Tj T*
+(Entity = {) Tj T*
+(  "id": str,                 # stable id, e.g. "t:valve", "s:gate", "x:skolem1") Tj T*
+(  "phrase": str,             # target/source surface phrase for verbalisation) Tj T*
+(  "types": [str],            # ontology types, e.g. ["agent"], ["resource","flow"]) Tj T*
+(  "roles": [str],            # frame roles: goal|wall|beneficiary|resource|object|agent) Tj T*
+(  "provenance": str,         # task|seed|memory|mapped|introduced|assumption) Tj T*
+(  "evidence_ids": [str],) Tj T*
+(}) Tj T*
+() Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 12/26) Tj ET
+endstream
+endobj
+27 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 26 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+28 0 obj
+<< /Length 3279 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(Argument = {"role": str, "entity": str}   # role: agent|patient|theme|source|goal|) Tj T*
+(        # instrument|location|quantity|state_holder) Tj T*
+() Tj T*
+(Proposition = {) Tj T*
+(  "id": str,) Tj T*
+(  "predicate": str,          # specific lemma, never only a class verb) Tj T*
+(  "family": str,             # cause|enable|prevent|increase|decrease|transfer|) Tj T*
+(        # contain|signal|cycle|require|compete|cooperate|...) Tj T*
+(  "args": [Argument],        # >=2 for a relation; 1 only for state/property) Tj T*
+(  "polarity": +1 | -1,) Tj T*
+(  "modality": "stated|can|could|must|hypothetical",) Tj T*
+(  "order": 1 | 2,            # 2 = higher-order, args reference proposition ids) Tj T*
+(  "higher_args": [str],      # proposition ids when order == 2) Tj T*
+(  "state": {...} | None,     # {property, direction, threshold, unit} if applicable) Tj T*
+(  "evidence_ids": [str],) Tj T*
+(  "parse_confidence": float, # parser certainty, kept separate from candidate confidence) Tj T*
+(}) Tj T*
+() Tj T*
+(Constraint = {) Tj T*
+(  "kind": "forbidden_means|resource_limit|goal_polarity|must_include|must_avoid",) Tj T*
+(  "entities": [str], "predicate_family": str | None,) Tj T*
+(  "provenance": "task", "evidence_ids": [str],) Tj T*
+(}) Tj T*
+() Tj T*
+(Frame = {                    # source frame and target frame have the same shape) Tj T*
+(  "entities": [Entity],) Tj T*
+(  "propositions": [Proposition],   # includes higher-order propositions) Tj T*
+(  "goal": {"entities": [str], "desired": Proposition | None,) Tj T*
+(        "problem": Proposition | None},) Tj T*
+(  "constraints": [Constraint],) Tj T*
+(  "observables": [           # things that could be checked in target terms) Tj T*
+(     {"entity": str, "property": str, "unit": str | None,) Tj T*
+(      "provenance": "task|seed|derived"}],) Tj T*
+(}) Tj T*
+() Tj T*
+(Candidate = {) Tj T*
+(  "operator": str,           # projection|blend|inversion|replacement|...) Tj T*
+(  "mapping": {source_entity_id: target_entity_id},) Tj T*
+(  "matched": [               # relation-relation correspondences \(the common system\)) Tj T*
+(     {"source_prop": str, "target_prop": str, "semantic_sim": float}],) Tj T*
+(  "projected": [Proposition],        # candidate inferences, in target terms) Tj T*
+(  "introduced": [Entity],            # skolems, each with defining relation) Tj T*
+(  "assumptions": [                   # explicit, typed, each falsifiable in principle) Tj T*
+(     {"kind": "organ_substitution|state_transfer|scale|completion",) Tj T*
+(      "statement": str, "fills_role": str, "confidence": float}],) Tj T*
+(  "differences": [                   # alignable differences / where analogy fails) Tj T*
+(     {"kind": str, "source": str, "target": str, "consequence": str}],) Tj T*
+(  "check": {                         # falsifiable check, target terms only) Tj T*
+(     "intervention": str, "observable": str, "direction": "rise|fall|appear|stop",) Tj T*
+(     "comparator": str, "scope": str} | None,) Tj T*
+(  "failure_point": str | None,       # specific weakest link, from the graph) Tj T*
+(  "scores": {...},                   # Section 7, all components recorded) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 13/26) Tj ET
+endstream
+endobj
+29 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 28 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+30 0 obj
+<< /Length 3687 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(  "tier": "abstain|cue|derived_mechanism|grounded",) Tj T*
+(  "missing": [str],                  # named missing structure when tier < derived) Tj T*
+(  "provenance": {"source_ids": [...], "evidence_ids": [...],) Tj T*
+(        "analogy_is_proof": False},) Tj T*
+(}) Tj T*
+() Tj T*
+() Tj T*
+(Representation rules:) Tj T*
+() Tj T*
+(- Higher-order propositions are first-class. CAUSE\(p1,p2\),) Tj T*
+(  ENABLE\(p1,p2\), PREVENT\(p1,p2\), REQUIRE\(p1,p2\) are propositions whose) Tj T*
+(  arguments are proposition ids. Connectives in text \(because, so that,) Tj T*
+(  until, when\) parse into these, with parse confidence recorded. Same verb) Tj T*
+(  or same class recurrence is *not* a higher-order relation.) Tj T*
+(- States/properties are arguments, not decoration. A property that a) Tj T*
+(  relation depends on is a state node: LEVEL\(entity, property\) with direction) Tj T*
+(  and threshold where stated. Decorative attributes remain unmapped, per) Tj T*
+(  Gentner \(1983\); load-bearing states map with their governing relation or the) Tj T*
+(  candidate records their absence as a difference/assumption.) Tj T*
+(- Predicate specificity is preserved. family is for retrieval/matching;) Tj T*
+(  predicate is the specific lemma with its argument-role signature from a) Tj T*
+(  small explicit lexicon: allowed agent/patient types, polarity behaviour,) Tj T*
+(  observable consequence. If the specific predicate cannot apply to the target) Tj T*
+(  argument types, the candidate fails or records an organ-substitution) Tj T*
+(  assumption - it is never silently replaced by move/cause.) Tj T*
+(- Types are a small explicit ontology, not noun-list roles alone:) Tj T*
+(  agent, person, organisation, resource, flow, signal, container, barrier,) Tj T*
+(  path, place, quantity, state, event, artefact. An entity may have several) Tj T*
+(  types with provenance. Unknown type is unknown, which blocks mechanism tier) Tj T*
+(  for load-bearing roles rather than defaulting to thing.) Tj T*
+(- Introduced entities are skolems with a job description. Each introduced) Tj T*
+(  entity must have: a type, at least one defining relation to a named target) Tj T*
+(  entity, a function in the mechanism, and an assumption record. A bare generic) Tj T*
+(  noun \(arrangement, keeper\) with no defining relation is invalid by) Tj T*
+(  construction. At most one introduced entity for derived-mechanism tier; two) Tj T*
+(  or more demotes to cue unless each is independently defined and load-bearing.) Tj T*
+() Tj T*
+(6. Generation operators) Tj T*
+() Tj T*
+(Each operator is a graph transformation with preconditions and invariants.) Tj T*
+(Operators never emit text; they emit Candidate graphs for validation.) Tj T*
+() Tj T*
+(1. Projection \(structure mapping\). Precondition: source and target frames) Tj T*
+(   both structured; at least one relation-relation match. Align competing) Tj T*
+(   gmaps \(Section 10\), project border propositions. Invariant: one-to-one,) Tj T*
+(   parallel connectivity, topology preserved for projected elements.) Tj T*
+(2. Blend \(two-source integration\). Precondition: two sources each match a) Tj T*
+(   different part of the target frame, or one source supplies the organ the) Tj T*
+(   other lacks. Project selectively from both; shared role interface must be) Tj T*
+(   type-compatible. Invariants: integration \(one connected graph\), topology,) Tj T*
+(   web \(provenance to both inputs\), unpacking, good reason for every element.) Tj T*
+(   Emergent/completion structure is recorded as assumption, never as matched.) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 14/26) Tj ET
+endstream
+endobj
+31 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 30 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+32 0 obj
+<< /Length 3915 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(3. Mechanism replacement. Keep target goal and constraints; replace the) Tj T*
+(   governing higher-order relation \(e.g. prevent-by-barrier -> prevent-by-signal,) Tj T*
+(   cause-by-push -> enable-by-removing-wall\) using a source system with the same) Tj T*
+(   goal polarity. Precondition: replacement system reaches the same goal entity.) Tj T*
+(4. Inversion. Reverse a stated direction/polarity/role assignment in the) Tj T*
+(   target frame \(who acts on whom, what is scarce, what is signal vs noise\) and) Tj T*
+(   search sources for the inverted system. The inversion itself is recorded as) Tj T*
+(   the creative move; the candidate must still map and check normally.) Tj T*
+(5. Constraint tightening / relaxation. Tighten a resource limit or relax a) Tj T*
+(   stated wall *explicitly as a hypothetical*, then re-run projection under the) Tj T*
+(   changed constraint. Output must label the changed constraint; a candidate) Tj T*
+(   that only works by silently violating a stated constraint is invalid.) Tj T*
+(6. Abstraction and reinstantiation. From >=2 aligned sources, intersect their) Tj T*
+(   matched relation systems into a schema with role variables and per-relation) Tj T*
+(   support; instantiate the schema on the target. Schema alone never headlines;) Tj T*
+(   it must project a border proposition and pass all gates. Support count and) Tj T*
+(   evidence ids are recorded; speculation is never consolidated as fact.) Tj T*
+(7. Graph splice at a typed interface \(recombination\). Join two mechanism) Tj T*
+(   graphs at a shared typed role \(e.g. output state of one = input state of the) Tj T*
+(   other, same property and direction\). Precondition: interface types and state) Tj T*
+(   directions match; the spliced graph remains connected and acyclic in its) Tj T*
+(   causal order unless a feedback higher-order relation is explicitly present.) Tj T*
+(8. Counterfactual toggle. Take a grounded same-domain system, toggle one) Tj T*
+(   assumption/entity/relation, propagate consequences through higher-order) Tj T*
+(   relations, and report what changes. Labelled hypothetical throughout.) Tj T*
+() Tj T*
+(Operators 1-3 are the near-term priority \(they repair transfer\). Operators 4-8) Tj T*
+(reuse the same validator; none gets a weaker bar because it is "creative".) Tj T*
+() Tj T*
+(Retrieval for all operators is MAC-like: content vectors over predicate) Tj T*
+(families, higher-order families, goal polarity and state properties shortlist) Tj T*
+(sources from memory/seeds/corpus. Surface noun overlap may be one component of) Tj T*
+(the cheap filter but is capped so it cannot dominate, and it is discarded after) Tj T*
+(shortlisting.) Tj T*
+() Tj T*
+(7. Scoring: hard gates, then lexicographic ranking) Tj T*
+() Tj T*
+(7.1 Hard gates \(any failure ? not mechanism tier\)) Tj T*
+() Tj T*
+(- G1 Structured target: target frame has >=1 relation or goal proposition and) Tj T*
+(  >=2 typed entities; otherwise cue/abstain naming missing target structure.) Tj T*
+(- G2 One-to-one + parallel connectivity: mapping is injective; if a) Tj T*
+(  proposition correspondence is in the matched system, its argument) Tj T*
+(  correspondences are in the mapping.) Tj T*
+(- G3 Connected matched system: matched relation-relation correspondences form) Tj T*
+(  one connected system \(shared arguments or higher-order links\), size >=2, or) Tj T*
+(  size 1 with a higher-order relation governing a projected proposition.) Tj T*
+(  Slot-only matches never satisfy G3.) Tj T*
+(- G4 Border projection: >=1 projected proposition that is not already stated) Tj T*
+(  in task/target givens \(graph-level, not string-level\) and whose substructure) Tj T*
+(  intersects the matched system.) Tj T*
+(- G5 Argument-type compatibility: every projected proposition's argument) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 15/26) Tj ET
+endstream
+endobj
+33 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 32 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+34 0 obj
+<< /Length 3907 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(  types satisfy its predicate signature, or the mismatch is an explicit) Tj T*
+(  organ-substitution assumption with a defined introduced entity.) Tj T*
+(- G6 Constraint respect: no forbidden means, no goal-polarity reversal) Tj T*
+(  \(preventing the goal / causing the problem\), no silent resource-limit breach.) Tj T*
+(- G7 Connected candidate: projected propositions plus matched system form one) Tj T*
+(  connected graph under shared arguments/higher-order links; no orphan clause.) Tj T*
+(- G8 Load-bearing elements: removal test passes for every entity and) Tj T*
+(  projected proposition \(good reason\).) Tj T*
+(- G9 Falsifiable check: check is present with intervention, observable in) Tj T*
+(  target terms, direction, and comparator. \(Cue tier may lack G9; mechanism) Tj T*
+(  tier may not.\)) Tj T*
+(- G10 No source leak: no source-only entity phrase, source-bound predicate,) Tj T*
+(  or source-specific state appears in projected propositions or verbalisation,) Tj T*
+(  except entities/predicates the task itself stated.) Tj T*
+(- G11 Introduced-entity discipline: <=1 introduced entity, defined by a) Tj T*
+(  relation to a named target entity, with assumption recorded.) Tj T*
+(- G12 Unpacking: verbalisation round-trips to the same projected graph) Tj T*
+(  \(same predicates, roles, polarity\) under the system's own parser; mapping and) Tj T*
+(  assumptions are stated in provenance and, for derived tier, in the output's) Tj T*
+(  supporting fields.) Tj T*
+() Tj T*
+(7.2 Soft scores \(rank only gate-passing candidates\)) Tj T*
+() Tj T*
+(All components in [0,1], recorded individually. Ranking is lexicographic by) Tj T*
+(tier-relevant bands first \(see 7.3\), then by the weighted score; weights are) Tj T*
+(explicit constants in one place, chosen a priori, not fitted to blind tasks.) Tj T*
+() Tj T*
+(- Systematicity \(normalised trickle-down\). Initial weight per matched) Tj T*
+(  correspondence from predicate semantic similarity; trickle-down increments) Tj T*
+(  argument correspondences from governing proposition matches \(factor ?, e.g.) Tj T*
+(  0.4, capped at 1.0, after Forbus & Gentner, 1989\); sum, then normalise by the) Tj T*
+(  smaller of source/target system size \(Specificity normalisation\). Deep systems) Tj T*
+(  outscore shallow systems of equal match count.) Tj T*
+(- Support. Trickle-down score of the matched substructure supporting the) Tj T*
+(  projected propositions \(Forbus et al., 1997\). More is better.) Tj T*
+(- Extrapolation. New-structure weight / total projected-structure weight.) Tj T*
+(  Mechanism band: roughly 0.15-0.85. Below band = restatement; above band =) Tj T*
+(  unsupported. Score peaks mid-band; it is a band score, not "more is better".) Tj T*
+(- Target coverage. Weighted fraction of stated target structure addressed:) Tj T*
+(  goal proposition reached, problem proposition opposed, beneficiary affected,) Tj T*
+(  wall/constraint respected-or-addressed, resource limits honoured. Naming two) Tj T*
+(  target nouns is not coverage.) Tj T*
+(- Coherence. Constraint-satisfaction objective over candidate + target) Tj T*
+(  givens \(Holyoak & Thagard, 1989; Thagard, 1989\): + explains problem/goal,) Tj T*
+(  + co-explains with stated givens, ? contradicts a given, ? auxiliary) Tj T*
+(  assumptions required \(simplicity\), ? alignable differences that touch) Tj T*
+(  load-bearing roles. Computed exactly over the small graph.) Tj T*
+(- Predicate semantic fit. Mean semantic similarity of matched/projected) Tj T*
+(  predicates from an explicit predicate ontology \(same predicate 1.0, same) Tj T*
+(  subfamily high, same family lower, cross-family only via a stated operator\).) Tj T*
+(  Replaces the flat 1.0/0.7.) Tj T*
+(- Pragmatic centrality. Fraction of matched/projected structure touching) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 16/26) Tj ET
+endstream
+endobj
+35 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 34 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+36 0 obj
+<< /Length 3299 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(  goal/wall/beneficiary entities \(Holyoak & Thagard's purpose constraint\).) Tj T*
+(- Falsifiability strength. Observable is task-stated \(strong\) vs derived) Tj T*
+(  \(weaker\); direction and comparator specific; intervention is a toggle the) Tj T*
+(  calling agent could actually perform or observe. Vague checks score low even) Tj T*
+(  if G9 passes.) Tj T*
+(- Novelty \(effectiveness-gated\). Relational distance from the inspiring set) Tj T*
+(  \(task-stated + seed-stated relation systems\): fraction of projected relation) Tj T*
+(  structure not present in that set, combined as) Tj T*
+(  creativity_proxy = min\(novelty, effectiveness\) where effectiveness =) Tj T*
+(  coverage × coherence × falsifiability. Multiplicative/min combination per) Tj T*
+(  Runco & Jaeger \(2012\); salad with zero effectiveness scores zero however) Tj T*
+(  novel.) Tj T*
+(- Penalties. Introduced entities, organ substitutions, parse-confidence) Tj T*
+(  lows on load-bearing propositions, mapping ambiguity \(small margin to the) Tj T*
+(  second-best gmap\), source-leak near-misses, generic-predicate use.) Tj T*
+() Tj T*
+(7.3 Ranking rule) Tj T*
+() Tj T*
+() Tj T*
+(rank_key = \(tier_band, coverage_band, support_band, weighted_score\)) Tj T*
+() Tj T*
+() Tj T*
+(Bands prevent a candidate with marginally higher weighted score but materially) Tj T*
+(worse coverage/support from winning on novelty. The runner-up candidate and the) Tj T*
+(margin are recorded; a near-tie between incompatible mappings is itself a) Tj T*
+(reason to demote to cue and name the ambiguity, rather than headline a coin) Tj T*
+(flip.) Tj T*
+() Tj T*
+(8. Structural definition of salad, and rejection by construction) Tj T*
+() Tj T*
+(A candidate is structural salad if any of the following hold. These are) Tj T*
+(properties of the graph, checked before verbalisation:) Tj T*
+() Tj T*
+(1. Unbound projection: a projected proposition whose arguments are not in the) Tj T*
+(   mapping, not named target entities, and not defined introduced entities.) Tj T*
+(2. Generic-actor mechanism: the load-bearing subject is an introduced entity) Tj T*
+(   with no defining relation to a named target entity, or a generic noun whose) Tj T*
+(   only content is its role label.) Tj T*
+(3. Class-verb mechanism: removing family-level verbs \(move, cause,) Tj T*
+(   hold, affect\) leaves no specific predicate that states how the effect) Tj T*
+(   happens.) Tj T*
+(4. Disconnected clauses: projected propositions share no argument and no) Tj T*
+(   higher-order link with each other or with the matched system \(a list, not a) Tj T*
+(   system\).) Tj T*
+(5. Restatement dressed as generation: extrapolation below band - projected) Tj T*
+(   structure is already stated in task/givens.) Tj T*
+(6. Unsupported invention: extrapolation above band or support below floor -) Tj T*
+(   projection with no matched substructure.) Tj T*
+(7. Goal-free composition: projected system reaches no goal/problem/) Tj T*
+(   beneficiary entity and addresses no stated constraint.) Tj T*
+(8. Type-violating relation: predicate argument types incompatible with the) Tj T*
+(   bound entities and no explicit organ-substitution assumption.) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 17/26) Tj ET
+endstream
+endobj
+37 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 36 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+38 0 obj
+<< /Length 3290 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(9. Decoration: any element fails the removal test.) Tj T*
+(10. Unfalsifiable mechanism claim: no observable/direction/comparator, or a) Tj T*
+(    check that would pass under every outcome.) Tj T*
+(11. Source leak: source-only entities/predicates/states in the projection.) Tj T*
+(12. Unpackable headline: verbalisation does not round-trip to the candidate) Tj T*
+(    graph.) Tj T*
+() Tj T*
+(Rejection by construction means: the generator's output type for mechanism tier) Tj T*
+(is a Candidate that has passed G1-G12; there is no code path that verbalises) Tj T*
+(an unvalidated graph as a mechanism, and no provenance exemption. The existing) Tj T*
+(surface salad gate remains as defence-in-depth over *all* tiers including) Tj T*
+(done, with no analogy exemption - but it should become almost never triggered) Tj T*
+(by the new path, and its trigger rate is itself a Farhan metric. If the surface) Tj T*
+(gate fires on a gate-passing candidate, that is a bug in verbalisation or in the) Tj T*
+(gate, to be investigated, not a routine demotion.) Tj T*
+() Tj T*
+(One-word evasion and bound-clause gaming disappear under this definition,) Tj T*
+(because a property word in the sentence cannot create a matched system, a border) Tj T*
+(projection, coverage, or a check in the graph.) Tj T*
+() Tj T*
+(9. Abstain criteria and confidence tiers) Tj T*
+() Tj T*
+(9.1 Abstention must name the missing structure) Tj T*
+() Tj T*
+(Every non-mechanism outcome carries missing: [...] with specific codes, e.g.:) Tj T*
+() Tj T*
+(- no_structured_target - task names entities but no relation/goal to map onto.) Tj T*
+(- no_typed_source - retrieved material is attributes/word-bag, no relation) Tj T*
+(  system.) Tj T*
+(- no_connected_matched_system - only isolated or slot matches.) Tj T*
+(- no_border_projection - everything mappable is already stated \(restatement\).) Tj T*
+(- unsupported_projection - projection exists but support below floor.) Tj T*
+(- unmapped_load_bearing_role:<role> - a source role with no type-compatible) Tj T*
+(  target entity and no definable introduced entity.) Tj T*
+(- ambiguous_mapping - two incompatible gmaps within margin.) Tj T*
+(- constraint_conflict:<constraint> - best candidate violates a stated wall /) Tj T*
+(  forbidden means / goal polarity.) Tj T*
+(- no_observable - mechanism graph exists but no target observable for a check.) Tj T*
+(- parse_uncertain:<prop> - load-bearing proposition parse confidence too low.) Tj T*
+(- source_leak_unavoidable - projection cannot be stated without source terms.) Tj T*
+() Tj T*
+(The curiosity question, where emitted, asks for exactly that missing structure) Tj T*
+(\("what relation connects X to Y here?", "what could be observed to tell whether) Tj T*
+(??"\), not a generic prompt.) Tj T*
+() Tj T*
+(9.2 Tiers) Tj T*
+() Tj T*
+(| Tier | Meaning | Requirements | Confidence |) Tj T*
+(|---|---|---|---|) Tj T*
+(| abstain | No candidate worth stating | - | <=0.35, from missing-structure severity |) Tj T*
+(| cue | On-topic scaffolding: a matched fragment, property, signal, or partial system a) Tj T*
+(  calling agent could build on | Connected fragment or slot match; no leak; labelled cue,) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 18/26) Tj ET
+endstream
+endobj
+39 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 38 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+40 0 obj
+<< /Length 2790 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(  is_mechanism=false | 0.35-0.45, ranked by support/coverage |) Tj T*
+(| derived_mechanism | Composed mechanism hypothesis from mapping/blend/operators | G1-G12) Tj T*
+(  all pass; analogy/operator provenance; check + failure point stated | 0.45-0.65, computed) Tj T*
+(  \(below\), never flat |) Tj T*
+(| grounded | Same-domain derivation, correction recall, operative computation | Grounded) Tj T*
+(  provenance + applicable gates; analogy never qualifies | Existing grounded rules; may reach) Tj T*
+(  done |) Tj T*
+() Tj T*
+(Analogy/operator candidates never reach done, however strong. done remains) Tj T*
+(for grounded routes only. This preserves the current safety shape while giving) Tj T*
+(generation a real tier to earn.) Tj T*
+() Tj T*
+(9.3 Confidence computation) Tj T*
+() Tj T*
+(Confidence is a recorded function of candidate evidence, not a route constant:) Tj T*
+() Tj T*
+() Tj T*
+(conf = clamp\() Tj T*
+(    0.45) Tj T*
+(  + 0.08 * systematicity_norm) Tj T*
+(  + 0.05 * support_norm) Tj T*
+(  + 0.05 * coverage) Tj T*
+(  + 0.04 * coherence_norm) Tj T*
+(  + 0.03 * falsifiability_strength) Tj T*
+(  - 0.04 * introduced_count) Tj T*
+(  - 0.03 * assumption_count) Tj T*
+(  - 0.05 * ambiguity          # 1 - normalised margin to runner-up gmap) Tj T*
+(  - 0.04 * parse_uncertainty  # on load-bearing propositions) Tj T*
+(, 0.45, 0.65\)   # derived_mechanism band) Tj T*
+() Tj T*
+() Tj T*
+(Cue confidence uses the same components scaled into its band, so a strong cue) Tj T*
+(outranks a weak cue and every derived mechanism outranks every cue, and grounded) Tj T*
+(corrections are not ranked below salad by construction. Constants are a priori) Tj T*
+(and must be calibrated only on Farhan's synthetic/property tests and future) Tj T*
+(blind *aggregate* calibration \(reliability by tier\), never fitted to individual) Tj T*
+(blind tasks. Calibration target: within-tier ranking correlates with judged) Tj T*
+(mechanism/cue/wrong; if it does not, the components - not the judge - are wrong.) Tj T*
+() Tj T*
+() Tj T*
+(10. Pseudocode) Tj T*
+() Tj T*
+(python) Tj T*
+(def generate\(task, memory, budget\):) Tj T*
+(    target = parse_frame\(task\)          # entities, relations, higher-order,) Tj T*
+(        # goal/problem, constraints, observables) Tj T*
+(    if not structured\(target\):          # G1 pre-check) Tj T*
+(        return abstain_or_cue\(missing=["no_structured_target"], target=target\)) Tj T*
+() Tj T*
+(    # MAC: cheap shortlist by predicate-family content vector.) Tj T*
+(    # Surface noun overlap capped; score discarded after shortlisting.) Tj T*
+(    probe_vec = content_vector\(target\)  # families + higher-order + goal polarity) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 19/26) Tj ET
+endstream
+endobj
+41 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 40 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+42 0 obj
+<< /Length 3297 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(    sources = []) Tj T*
+(    for item in memory.candidate_items\(\):        # seeds, episodes, corpus, schemas) Tj T*
+(        frame = parse_frame\(item.text, provenance=item.provenance\)) Tj T*
+(        if not has_relation_system\(frame\):) Tj T*
+(        continue                             # attributes/word-bag never source) Tj T*
+(        sources.append\(\(dot\(probe_vec, content_vector\(frame\)\), frame, item\)\)) Tj T*
+(    sources = top_k\(sources, k=budget.sources\)   # e.g. 12) Tj T*
+() Tj T*
+(    candidates = []) Tj T*
+(    for _, source, item in sources:) Tj T*
+(        for gmap in align\(source, target, beam=budget.beam\):   # competing gmaps) Tj T*
+(        cand = project_border\(source, target, gmap, operator="projection"\)) Tj T*
+(        candidates.append\(cand\)) Tj T*
+(    # Blend / replacement / inversion / splice reuse align\(\) on transformed) Tj T*
+(    # frames or paired sources; same candidate type, same validator.) Tj T*
+(    candidates += blend_candidates\(sources, target, budget\)) Tj T*
+(    candidates += operator_candidates\(sources, target, budget\)) Tj T*
+() Tj T*
+(    validated = []) Tj T*
+(    for cand in candidates:) Tj T*
+(        cand.scores = score\(cand, target\)        # Section 7.2 components) Tj T*
+(        cand.missing = hard_gate_failures\(cand, target\)   # G1..G11 \(G12 later\)) Tj T*
+(        cand.tier = assign_tier\(cand\)            # abstain|cue|derived_mechanism) Tj T*
+(        validated.append\(cand\)) Tj T*
+() Tj T*
+(    validated.sort\(key=rank_key, reverse=True\)   # lexicographic bands, Sec. 7.3) Tj T*
+(    best = validated[0] if validated else None) Tj T*
+(    if best is None or best.tier == "abstain":) Tj T*
+(        return abstain\(missing=union_of_missing\(validated\),) Tj T*
+(        curiosity=question_for_missing\(validated, target\)\)) Tj T*
+(    if ambiguous\(validated\):                     # incompatible near-tie at top) Tj T*
+(        return cue\(validated[:2], missing=["ambiguous_mapping"]\)) Tj T*
+() Tj T*
+(    text = verbalise\(best, target\)               # Section 11 contract) Tj T*
+(    if not round_trip_ok\(text, best\):            # G12 unpacking) Tj T*
+(        return cue_or_abstain\(best, missing=["unpackable_headline"]\)) Tj T*
+(    if source_leak\(text, best, target\):          # G10 re-checked on surface) Tj T*
+(        return cue_or_abstain\(best, missing=["source_leak_unavoidable"]\)) Tj T*
+(    return emit\(best, text,) Tj T*
+(        runner_up=validated[1] if len\(validated\) > 1 else None\)) Tj T*
+() Tj T*
+() Tj T*
+(def align\(source, target, beam\):) Tj T*
+(    """Enumerate competing globally consistent mappings \(gmaps\).) Tj T*
+(    Match hypotheses: relation-relation pairs with compatible family and) Tj T*
+(    argument types. Hard: one-to-one, parallel connectivity.) Tj T*
+(    Soft: semantic similarity + pragmatic centrality + trickle-down potential.) Tj T*
+(    Beam/branch-and-bound over hypotheses sorted by upper bound; deterministic) Tj T*
+(    tie-breaking by ids. Returns top gmaps with scores and margin.""") Tj T*
+(    hyps = []) Tj T*
+(    for sp in source.propositions:) Tj T*
+(        for tp in target.propositions:) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 20/26) Tj ET
+endstream
+endobj
+43 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 42 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+44 0 obj
+<< /Length 3272 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(        sim = predicate_similarity\(sp, tp\)   # explicit ontology, 0..1) Tj T*
+(        if sim <= 0 or not argument_types_compatible\(sp, tp\):) Tj T*
+(        continue) Tj T*
+(        hyps.append\(MatchHyp\(sp, tp, sim,) Tj T*
+(        pragmatic=centrality\(tp, target\)\)\)) Tj T*
+(    # Search: state = \(mapping, matched, used_source, used_target, score_ub\)) Tj T*
+(    # Expand by adding a hypothesis whose forced argument correspondences do) Tj T*
+(    # not contradict the mapping; prune by upper bound; keep beam states.) Tj T*
+(    # Slot matches are generated separately and can only support cue tier.) Tj T*
+(    return beam_search\(hyps, beam=beam\)) Tj T*
+() Tj T*
+() Tj T*
+(def project_border\(source, target, gmap, operator\):) Tj T*
+(    """Candidate inferences: source roots not in the mapping whose) Tj T*
+(    subexpressions intersect it \(Forbus et al., 1997\). Substitute mapped) Tj T*
+(    entities; unmapped load-bearing roles become defined skolems or recorded) Tj T*
+(    missing roles. Already-stated target propositions are matched, not) Tj T*
+(    projected. Returns a Candidate with matched/projected/assumptions/) Tj T*
+(    differences/check skeleton for scoring.""") Tj T*
+(    matched_src = {m.source_prop for m in gmap.matched}) Tj T*
+(    projected, introduced, assumptions, missing = [], [], [], []) Tj T*
+(    for root in roots\(source.propositions\):) Tj T*
+(        if root.id in matched_src:) Tj T*
+(        continue) Tj T*
+(        if not intersects_mapping\(root, gmap\):) Tj T*
+(        continue                      # unsupported: not a candidate inference) Tj T*
+(        prop = substitute\(root, gmap.mapping\)) Tj T*
+(        for arg in unmapped_arguments\(prop\):) Tj T*
+(        skolem = define_skolem\(arg, target\)   # type + defining relation) Tj T*
+(        if skolem is None:) Tj T*
+(        missing.append\(f"unmapped_load_bearing_role:{arg.role}"\)) Tj T*
+(        else:) Tj T*
+(        introduced.append\(skolem.entity\)) Tj T*
+(        assumptions.append\(skolem.assumption\)) Tj T*
+(        prop = bind\(prop, arg, skolem.entity\)) Tj T*
+(        if already_stated\(prop, target\):) Tj T*
+(        continue                      # restatement: extrapolation ~ 0) Tj T*
+(        projected.append\(prop\)) Tj T*
+(    return Candidate\(operator=operator, mapping=gmap.mapping,) Tj T*
+(        matched=gmap.matched, projected=projected,) Tj T*
+(        introduced=introduced, assumptions=assumptions,) Tj T*
+(        differences=alignable_differences\(source, target, gmap\),) Tj T*
+(        check=derive_check\(projected, target\),) Tj T*
+(        failure_point=weakest_link\(projected, gmap\),) Tj T*
+(        missing=missing\)) Tj T*
+() Tj T*
+() Tj T*
+(Complexity: frames are small \(task + seeded givens\). With <=12 sources, beam <=16,) Tj T*
+(and <=20 propositions per frame, alignment is trivially within current latency) Tj T*
+(\(median ~0.09s in the latest blind; budget headroom is large\). Deterministic) Tj T*
+(tie-breaking by stable ids keeps runs reproducible. Payload: record scores,) Tj T*
+(mapping, matched/projected ids and missing codes compactly; full graphs stay in) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 21/26) Tj ET
+endstream
+endobj
+45 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 44 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+46 0 obj
+<< /Length 3854 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(provenance, headline + check + failure point in the visible fields, respecting) Tj T*
+(the existing payload cap.) Tj T*
+() Tj T*
+(11. Verbalisation contract) Tj T*
+() Tj T*
+(Verbalisation renders the validated graph; it does not invent content.) Tj T*
+() Tj T*
+(- Lead with the mechanism in target terms: intervention/actor, specific) Tj T*
+(  predicate, patient/goal, and the governing higher-order relation. Example) Tj T*
+(  shape \(illustrative only, not a template\): a sentence stating that changing X) Tj T*
+(  changes Y *because* the projected relation connects them, with polarity and) Tj T*
+(  modality preserved \(could for derived tier, never bare assertion\).) Tj T*
+(- State the mapping where it matters: which target entity fills which role,) Tj T*
+(  especially any introduced entity and its defining relation. The calling agent) Tj T*
+(  must be able to unpack the headline without reading provenance JSON.) Tj T*
+(- State assumptions and differences: organ substitutions, state transfers,) Tj T*
+(  and the alignable difference most likely to break the analogy.) Tj T*
+(- State the check and failure point: observable, direction, comparator,) Tj T*
+(  scope; and the specific weakest link \("if X cannot do Y, the projected) Tj T*
+(  relation fails first"\), derived from the graph - never a fixed tail.) Tj T*
+(- No family clause table. Sentence construction is compositional from) Tj T*
+(  predicate argument structure: predicate lexicon entry supplies argument roles) Tj T*
+(  and verb morphology; connectives come from higher-order propositions actually) Tj T*
+(  in the graph \(because only for CAUSE, until only for a threshold/state) Tj T*
+(  relation, etc.\). Same graph ? same wording is honest; different graph ?) Tj T*
+(  different wording by construction. Anti-template audit: skeleton diversity) Tj T*
+(  over headlines must come from graph diversity, measured by Farhan.) Tj T*
+(- Hedging by tier: derived mechanism is a hypothesis \("could", "check) Tj T*
+(  whether"\); cue is labelled scaffolding; analogy is never proof. Hedging must) Tj T*
+(  not be used to launder salad - a hedged empty graph is still rejected in) Tj T*
+(  Section 8 before verbalisation.) Tj T*
+() Tj T*
+(12. Implementation sequence for Kabir \(coordinator checkpoints; no repo edit in this brief\)) Tj T*
+() Tj T*
+(1. Frame parser upgrade. Higher-order propositions from connectives;) Tj T*
+(   state/property nodes; target goal/problem/constraint/observable parsing;) Tj T*
+(   predicate lexicon with argument signatures and semantic-similarity ontology.) Tj T*
+(   Keep parse confidence per proposition. This is the foundation; without it,) Tj T*
+(   later stages faithfully process the wrong representation.) Tj T*
+(2. Candidate type + validator. Implement Candidate, hard gates G1-G12,) Tj T*
+(   structural salad definition, tier assignment, missing-structure codes.) Tj T*
+(   Route Path B output through it first \(it is closest\), then Path A, then) Tj T*
+(   skeleton promotion. Remove provenance exemptions from the surface gate and) Tj T*
+(   extend it to done as defence-in-depth.) Tj T*
+(3. Competing alignment. Replace greedy kernel merge / greedy entity) Tj T*
+(   assignment with beam-search gmaps, normalised trickle-down systematicity,) Tj T*
+(   support/extrapolation, mapping margin. Delete SES as a pass bar; keep its) Tj T*
+(   components only as recorded diagnostics if useful.) Tj T*
+(4. Retrieval quarantine. MAC content vectors over predicate families;) Tj T*
+(   surface overlap capped and discarded; source pool no longer limited to) Tj T*
+(   three surface-sharing clauses when structured sources exist in memory.) Tj T*
+(5. Verbalisation from graph + round-trip check. Retire class-verb) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 22/26) Tj ET
+endstream
+endobj
+47 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 46 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+48 0 obj
+<< /Length 3335 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(   substitution, generic introduced actors, class joiners, boilerplate) Tj T*
+(   check/failure tails, and family clause tables for mechanism headlines.) Tj T*
+(6. Operators. Blend, mechanism replacement, inversion, constraint) Tj T*
+(   toggle, splice, schema instantiation - each behind the same validator,) Tj T*
+(   in that order, each with Farhan tests before the next.) Tj T*
+(7. Confidence recalibration. Tier-banded computed confidence; aggregate) Tj T*
+(   calibration reporting by tier after each blind, without fitting to tasks.) Tj T*
+() Tj T*
+(Expected honest trajectory: derived count falls first \(salad -> named) Tj T*
+(abstention\), cue quality rises \(real fragments, labelled\), then derived) Tj T*
+(mechanism appears when target frames and source systems are rich enough.) Tj T*
+(A rise in derived count without a rise in judged mechanism is regression, not) Tj T*
+(progress, and should be reported as such.) Tj T*
+() Tj T*
+(13. Tests Farhan should add) Tj T*
+() Tj T*
+(All tests are class-level / property-based / synthetic. None uses blind tasks,) Tj T*
+(blind domains, or expected blind answers.) Tj T*
+() Tj T*
+(Representation and parsing) Tj T*
+(1. Connective parsing: because/so that/until/when clauses produce higher-order) Tj T*
+(   propositions with correct argument proposition ids; same-verb recurrence) Tj T*
+(   produces none.) Tj T*
+(2. State preservation: a load-bearing property/threshold in a source clause) Tj T*
+(   survives as a state node; a decorative attribute does not map.) Tj T*
+(3. Predicate specificity: polysemous verbs keep distinct predicate entries;) Tj T*
+(   class alone never verbalises.) Tj T*
+(4. Target frame: goal/problem/wall/beneficiary/forbidden/observable extraction) Tj T*
+(   on synthetic tasks, including negation scope.) Tj T*
+() Tj T*
+(Alignment invariants \(property-based\)) Tj T*
+(5. One-to-one and parallel connectivity hold for every emitted gmap, over) Tj T*
+(   randomly generated small frames.) Tj T*
+(6. Renaming invariance: renaming all entities consistently does not change) Tj T*
+(   tier/scores \(no same-stem or noun-list dependence for mechanism tier\).) Tj T*
+(7. Clause-order invariance: permuting source clause order does not change the) Tj T*
+(   best candidate's graph \(up to ids\).) Tj T*
+(8. Attribute irrelevance: adding decorative attributes to source/target does) Tj T*
+(   not change alignment or tier.) Tj T*
+(9. Surface-trap: a surface-similar source with no causal system loses to a) Tj T*
+(   surface-distant source with the matching system; retrieval score alone never) Tj T*
+(   raises tier.) Tj T*
+(10. Ambiguity: two equally good incompatible mappings demote to cue with) Tj T*
+(    ambiguous_mapping, deterministically.) Tj T*
+() Tj T*
+(Candidate quality gates) Tj T*
+(11. Restatement: projecting only already-stated propositions cannot reach) Tj T*
+(    derived mechanism \(extrapolation below band\).) Tj T*
+(12. Unsupported invention: projection with no matched substructure cannot reach) Tj T*
+(    derived mechanism \(support below floor\).) Tj T*
+(13. Disconnected clauses: two projected propositions with no shared argument /) Tj T*
+(    higher-order link are rejected as salad by construction.) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 23/26) Tj ET
+endstream
+endobj
+49 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 48 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+50 0 obj
+<< /Length 3723 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(14. Generic actor: introduced entity without defining relation is rejected;) Tj T*
+(    with defining relation + assumption it may pass, counted in penalties.) Tj T*
+(15. Removal test: decorative entity/proposition causes simplification/rejection.) Tj T*
+(16. Constraint respect: forbidden means, goal-blocking, problem-causing and) Tj T*
+(    resource-breaching candidates are rejected, not reworded.) Tj T*
+(17. Type violation: predicate applied to incompatible argument types is) Tj T*
+(    rejected or demoted with organ-substitution assumption; never class-verb) Tj T*
+(    laundered.) Tj T*
+(18. Falsifiability: mechanism candidate without observable/direction/comparator) Tj T*
+(    demotes to cue with no_observable; check that passes under all outcomes) Tj T*
+(    is rejected.) Tj T*
+(19. Source leak fuzz: source-only nouns/predicates/states never appear in) Tj T*
+(    headline, mind_says, candidates, or supporting fields, across operators.) Tj T*
+(20. One-word evasion regression class: adding a single on-topic property word) Tj T*
+(    to a salad graph does not change tier \(graph judged, not sentence\).) Tj T*
+(21. Tier honesty: analogy/operator candidate never emits done; tier label) Tj T*
+(    always matches validator output; empty hypothesis text cannot carry) Tj T*
+(    mechanism tier.) Tj T*
+(22. Surface gate defence-in-depth: salad shapes input as done and as) Tj T*
+(    analogy-hypothesis are demoted; trigger rate on new-path output reported.) Tj T*
+() Tj T*
+(Scoring and confidence) Tj T*
+(23. Systematicity ordering: deep connected system outscores shallow system with) Tj T*
+(    equal match count; normalisation prevents large-domain count inflation.) Tj T*
+(24. Support/extrapolation ordering: border projection with strong matched) Tj T*
+(    substructure outranks weak-support and restatement variants.) Tj T*
+(25. Novelty×effectiveness: high-novelty zero-coverage candidate scores below) Tj T*
+(    moderate-novelty high-coverage candidate; salad creativity proxy is zero.) Tj T*
+(26. Confidence ranking: synthetic mechanism > strong cue > weak cue >) Tj T*
+(    abstention; no flat confidence across unlike candidates; derived band) Tj T*
+(    never overlaps grounded correction ranking in a way that puts salad above) Tj T*
+(    correction \(salad cannot be in the band at all\).) Tj T*
+(27. Margin recording: runner-up candidate and margin present in provenance;) Tj T*
+(    near-tie behaviour deterministic.) Tj T*
+() Tj T*
+(Verbalisation) Tj T*
+(28. Round-trip: headline parses back to the same projected graph \(predicates,) Tj T*
+(    roles, polarity, modality\) for synthetic candidates across operators.) Tj T*
+(29. Anti-template: headlines from structurally different graphs have different) Tj T*
+(    skeletons; headlines from the same graph with renamed entities differ only) Tj T*
+(    in entity phrases; skeleton diversity reported over a synthetic suite.) Tj T*
+(30. Check/failure specificity: check names the candidate's observable and) Tj T*
+(    comparator; failure point names the weakest link in the graph; neither is) Tj T*
+(    a fixed string across unlike candidates.) Tj T*
+() Tj T*
+(Abstention and robustness) Tj T*
+(31. Missing-structure naming: each abstain/cue code in Section 9.1 is produced) Tj T*
+(    by a synthetic case that lacks exactly that structure, and the curiosity) Tj T*
+(    question asks for it.) Tj T*
+(32. Determinism: same input, same output, across runs and dict orderings.) Tj T*
+(33. Latency/payload: worst-case synthetic frames within budget; payload under) Tj T*
+(    cap with scores/mapping recorded.) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 24/26) Tj ET
+endstream
+endobj
+51 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 50 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+52 0 obj
+<< /Length 3624 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(34. Regression suite: all existing tests still pass; correction override,) Tj T*
+(    numeric gate, reserved-name, and transfer leak protections unchanged in) Tj T*
+(    behaviour except where this brief explicitly strengthens them.) Tj T*
+() Tj T*
+(14. Risks, limits, and what not to claim) Tj T*
+() Tj T*
+(- Parsing is the bottleneck. Without an LLM, frame parsing from free English) Tj T*
+(  will remain error-prone. Parse confidence and abstention on uncertain) Tj T*
+(  load-bearing propositions are therefore part of the design, not an afterthought.) Tj T*
+(  Seeded/structured givens will generate before free-text memory does; say so.) Tj T*
+(- Ontology/lexicon coverage. Predicate signatures and semantic similarity) Tj T*
+(  need a maintained explicit lexicon. Coverage gaps must demote, not default to) Tj T*
+(  generic verbs. Lexicon growth is engineering work with tests, not prompt work.) Tj T*
+(- Structural quality ? truth. A systematic, coherent, falsifiable candidate) Tj T*
+(  can still be wrong in the target. Derived tier, checks, failure points and) Tj T*
+(  retraction on contradiction exist for this reason. Analogy is not proof.) Tj T*
+(- Creativity claims. Passing novelty×effectiveness proxies does not prove) Tj T*
+(  creativity in any historical or human sense. Claim only: composed mechanism) Tj T*
+(  hypotheses with measured support, coverage and falsifiability.) Tj T*
+(- Abstention may rise before generation does. That is acceptable only if) Tj T*
+(  missing-structure naming shows exactly what representation/retrieval work) Tj T*
+(  would convert abstentions into candidates. Silence without diagnosis is not) Tj T*
+(  progress.) Tj T*
+(- No consciousness/human-like claims. Nothing here changes the honest grade) Tj T*
+(  by itself. Grade movement requires future blind evidence: mechanism from) Tj T*
+(  composed generation, transfer mechanism at last, derived tier majority) Tj T*
+(  non-salad, confidence ranking correctness.) Tj T*
+() Tj T*
+(References) Tj T*
+() Tj T*
+(Verification status is stated per source in Section 2. Only sources marked) Tj T*
+(FULL TEXT READ or PRIMARY TEXT IN SEARCH RESULT support design decisions.) Tj T*
+() Tj T*
+(- Falkenhainer, B., Forbus, K. D., & Gentner, D. \(1989\). The structure-mapping) Tj T*
+(  engine: Algorithm and examples. *Artificial Intelligence, 41*\(1\), 1-63.) Tj T*
+(  https://doi.org/10.1016/0004-3702\(89\)90077-5) Tj T*
+(- Fauconnier, G., & Turner, M. \(1998\). Conceptual integration networks.) Tj T*
+(  *Cognitive Science, 22*\(2\), 133-187.) Tj T*
+(  https://doi.org/10.1016/S0364-0213\(99\)80038-X) Tj T*
+(- Forbus, K. D., & Gentner, D. \(1989\). Structural evaluation of analogies: What) Tj T*
+(  counts? *Proceedings of the Eleventh Annual Conference of the Cognitive) Tj T*
+(  Science Society*.) Tj T*
+(- Forbus, K. D., Gentner, D., Everett, J. O., & Wu, M. \(1997\). Towards a) Tj T*
+(  computational model of evaluating and using analogical inferences.) Tj T*
+(  *Proceedings of the Nineteenth Annual Conference of the Cognitive Science) Tj T*
+(  Society*, 229-234.) Tj T*
+(- Forbus, K. D., Gentner, D., & Law, K. \(1995\). MAC/FAC: A model of) Tj T*
+(  similarity-based retrieval. *Cognitive Science, 19*\(2\), 141-205.) Tj T*
+(- Gentner, D. \(1983\). Structure-mapping: A theoretical framework for analogy.) Tj T*
+(  *Cognitive Science, 7*\(2\), 155-170.) Tj T*
+(  https://doi.org/10.1207/s15516709cog0702_3) Tj T*
+(- Gentner, D., Rattermann, M. J., & Forbus, K. D. \(1993\). The roles of) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 25/26) Tj ET
+endstream
+endobj
+53 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 52 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+54 0 obj
+<< /Length 1825 >>
+stream
+BT /F1 9 Tf 48 792 Td 13 TL
+(  similarity in transfer: Separating retrievability from inferential soundness.) Tj T*
+(  *Cognitive Psychology, 25*\(4\), 524-575.) Tj T*
+(- Holyoak, K. J., & Thagard, P. \(1989\). Analogical mapping by constraint) Tj T*
+(  satisfaction. *Cognitive Science, 13*\(3\), 295-355.) Tj T*
+(  https://doi.org/10.1207/s15516709cog1303_1) Tj T*
+(- Runco, M. A., & Jaeger, G. J. \(2012\). The standard definition of creativity.) Tj T*
+(  *Creativity Research Journal, 24*\(1\), 92-96.) Tj T*
+(  https://doi.org/10.1080/10400419.2012.650092) Tj T*
+(- Thagard, P. \(1989\). Explanatory coherence. *Behavioral and Brain Sciences,) Tj T*
+(  12*\(3\), 435-467.) Tj T*
+() Tj T*
+(Abstract/secondary only, excluded from design \(Section 2.8\):) Tj T*
+() Tj T*
+(- Boden, M. A. \(2004\). *The Creative Mind: Myths and Mechanisms* \(2nd ed.\).) Tj T*
+(  Routledge.) Tj T*
+(- Popper, K. R. \(1959\). *The Logic of Scientific Discovery*. Hutchinson.) Tj T*
+(- Ritchie, G. \(2007\). Some empirical criteria for attributing creativity to a) Tj T*
+(  computer program. *Minds and Machines, 17*\(1\), 67-99.) Tj T*
+(  https://doi.org/10.1007/s11023-007-9066-2) Tj T*
+() Tj T*
+(Internal sources: team roster ~/workspace/jagmind-team-roster.md; blueprints) Tj T*
+(~/workspace/user/files/paise_2.txt \(Phase 2, Parts 1-18\) and) Tj T*
+(~/workspace/user/files/JAGMind_Phase3.txt \(Phase 3, Stages 18-27\); class-level) Tj T*
+(evidence from qazi-blind5-20261230.md and mahnoor-reaudit5-20261230.md;) Tj T*
+(read-only code inspection of task_engine.py, predict.py, deep_mind.py at) Tj T*
+(HEAD bd85f93. No blind task content was used as a design target.) Tj T*
+() Tj T*
+(- Arham \(Research\) + Ayaan \(Creative & Imagination\)) Tj T*
+ET
+BT /F1 8 Tf 48 36 Td (JagMind generation-quality brief - Arham + Ayaan - page 26/26) Tj ET
+endstream
+endobj
+55 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 54 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+xref
+0 56
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000289 00000 n 
+0000000359 00000 n 
+0000003901 00000 n 
+0000004027 00000 n 
+0000007543 00000 n 
+0000007669 00000 n 
+0000011127 00000 n 
+0000011253 00000 n 
+0000014598 00000 n 
+0000014726 00000 n 
+0000018354 00000 n 
+0000018482 00000 n 
+0000021686 00000 n 
+0000021814 00000 n 
+0000025290 00000 n 
+0000025418 00000 n 
+0000029184 00000 n 
+0000029312 00000 n 
+0000033241 00000 n 
+0000033369 00000 n 
+0000037179 00000 n 
+0000037307 00000 n 
+0000040825 00000 n 
+0000040953 00000 n 
+0000044600 00000 n 
+0000044728 00000 n 
+0000048060 00000 n 
+0000048188 00000 n 
+0000051928 00000 n 
+0000052056 00000 n 
+0000056024 00000 n 
+0000056152 00000 n 
+0000060112 00000 n 
+0000060240 00000 n 
+0000063592 00000 n 
+0000063720 00000 n 
+0000067063 00000 n 
+0000067191 00000 n 
+0000070034 00000 n 
+0000070162 00000 n 
+0000073512 00000 n 
+0000073640 00000 n 
+0000076965 00000 n 
+0000077093 00000 n 
+0000081000 00000 n 
+0000081128 00000 n 
+0000084516 00000 n 
+0000084644 00000 n 
+0000088420 00000 n 
+0000088548 00000 n 
+0000092225 00000 n 
+0000092353 00000 n 
+0000094231 00000 n 
+trailer
+<< /Size 56 /Root 1 0 R >>
+startxref
+94359
+%%EOF
