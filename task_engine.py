@@ -6984,50 +6984,97 @@ def _source_segment_words(task):
     garbled targets. General English patterns only."""
     import re as _re_ss
     low = str(task or "").lower()
-    seg = ""
-    m = _re_ss.search(
-        r"\b(?:apply|borrow|transfer|adapt|use|using)\s+"
+    # One shared source-segment grammar for every
+    # transfer phrasing (Mahnoor F6): the source may be
+    # named after a transfer verb (apply/mimic/port/
+    # translate/copy X to/for/into Y), after a framing
+    # noun (style/example/template/inspiration of/from
+    # X), after model-on, or as the subject of copy-how.
+    # Order matters: model-the-classroom-on-X names the
+    # source last, so it is tried before verb-first forms.
+    _end = (r"(?:\s*(?::|,|;|\bwhen\b|\bto\b|\bfor\b|"
+            r"\bin\b|\bon\b|\binto\b|\bso\b|\babout\b|"
+            r"\bcould\b|\bcan\b|\bhelp\b|\bimprove\b)|$)")
+    patterns = (
+        # model/pattern the target on/after the source
+        r"\b(?:model|modelled|modeled|pattern|patterned|"
+        r"based)\b[^:?]*?\b(?:on|after)\s+"
+        r"(?:the\s+|a\s+|an\s+)?([a-z][a-z- ]{2,40}?)" + _end,
+        # framing noun of/from the source: style of X,
+        # example of X, inspiration from X, template of X
+        r"\b(?:style|example|template|inspiration|lesson|"
+        r"lessons|principle|pattern|mechanism)\s+"
+        r"(?:of|from)\s+(?:the\s+|a\s+|an\s+)?"
+        r"([a-z][a-z- ]{2,40}?)" + _end,
+        r"\binspired\s+by\s+(?:the\s+|a\s+|an\s+)?"
+        r"([a-z][a-z- ]{2,40}?)" + _end,
+        r"\bfollow\s+(?:the\s+)?(?:example|lead)\s+of\s+"
+        r"(?:the\s+|a\s+)?([a-z][a-z- ]{2,40}?)" + _end,
+        # borrow/copy/mimic how X works / how X <verb>s
+        r"\b(?:borrow|apply|adapt|use|copy|mimic|learn)\s+"
+        r"how\s+(?:the\s+|a\s+)?"
+        r"([a-z][a-z-]{2,}(?:\s+[a-z][a-z-]*s)?)\s+\w+",
+        # transfer verb + source + target preposition
+        r"\b(?:apply|borrow|transfer|adapt|use|using|"
+        r"mimic|imitate|emulate|port|translate|convert|"
+        r"copy|follow)\s+"
+        r"(?!(?:for|to|in|on|into|when|so|as)\b)"
         r"(?:the\s+|a\s+)?(?:principle|pattern|mechanism|"
-        r"idea)?\s*(?:of\s+|from\s+)?(?:the\s+|a\s+)?"
-        r"([a-z][a-z- ]{2,40}?)\s+(?:to|for|in|on)\s+"
-        r"(?:a\s+|the\s+|an\s+)?[a-z]", low)
-    if m:
-        seg = m.group(1)
-    if not seg:
-        m = _re_ss.search(
-            r"\b(?:principle|pattern|mechanism)\s+"
-            r"(?:of|from)\s+(?:the\s+|a\s+)?"
-            r"([a-z][a-z- ]{2,40}?)\s+"
-            r"(?:could|can|to|for|improve|help)\b", low)
+        r"idea|approach|design|example)?\s*"
+        r"(?:of\s+|from\s+)?(?:the\s+|a\s+|an\s+)?"
+        r"([a-z][a-z- ]{2,40}?)\s+"
+        r"(?:to|for|in|on|into|when|so|as)\s+"
+        r"(?:a\s+|the\s+|an\s+)?[a-z]",
+        # what does X teach/tell/show
+        r"\bwhat\s+(?:does|do|can)\s+(?:the\s+|a\s+)?"
+        r"([a-z][a-z- ]{2,40}?)\s+"
+        r"(?:teach|tell|show)\b",
+        # learn/take inspiration/lessons from X
+        r"\b(?:learn|take|draw|get)\s+"
+        r"(?:inspiration\s+|lessons?\s+|ideas?\s+)?from\s+"
+        r"(?:the\s+|a\s+|an\s+)?([a-z][a-z- ]{2,40}?)" + _end,
+    )
+    seg = ""
+    for pat in patterns:
+        m = _re_ss.search(pat, low)
         if m:
             seg = m.group(1)
-    if not seg:
-        m = _re_ss.search(
-            r"\bwhat\s+(?:does|do|can)\s+(?:the\s+|a\s+)?"
-            r"([a-z][a-z- ]{2,40}?)\s+"
-            r"(?:teach|tell|show)\b", low)
-        if m:
-            seg = m.group(1)
-    if not seg:
-        # neighbouring phrasings of the same ask: "learn
-        # from beehives about...", "copy beehives when...",
-        # "borrow how antibodies work so..."
-        m = _re_ss.search(
-            r"\blearn\s+from\s+(?:the\s+|a\s+)?"
-            r"([a-z][a-z-]{2,30}?)\s+"
-            r"(?:about|to|for|when)\b", low) or _re_ss.search(
-            r"\bcopy\s+(?:the\s+|a\s+)?"
-            r"([a-z][a-z-]{2,30}?)\s+"
-            r"(?:when|to|for|in)\b", low) or _re_ss.search(
-            r"\b(?:borrow|apply|adapt|use)\s+how\s+"
-            r"(?:the\s+|a\s+)?([a-z][a-z-]{2,30}?)\s+"
-            r"(?:work|works|behave|behaves)\b", low)
-        if m:
-            seg = m.group(1)
+            break
     stop = {"pattern", "principle", "mechanism", "idea",
-            "way", "how", "works", "work", "lesson"}
+            "way", "how", "works", "work", "lesson",
+            "lessons", "approach", "design", "template",
+            "style", "example", "inspiration", "model",
+            "as", "the", "a", "an"}
     return {w for w in _re_ss.findall(r"[a-z][a-z-]{2,}", seg)
             if w not in stop}
+
+
+def _is_transfer_ask(task):
+    """Shared transfer-ask detector (Mahnoor F6): source
+    segment named, or any transfer framing -- mimic,
+    model-on, port, translate, follow the example,
+    inspiration from, suggest in the style of, copy how,
+    template. One helper for seeded composition and the
+    leak gate, so a neighbouring phrasing cannot slip
+    between two private regexes. The gate additionally
+    leak-checks every derived/done headline whether or
+    not this fires, so this is framing, not the guard."""
+    import re as _re_ta
+    low = str(task or "").lower()
+    if _source_segment_words(task):
+        return True
+    return bool(_re_ta.search(
+        r"\b(?:mimic|imitate|emulate|port|translate|"
+        r"convert)\b|\bmodel(?:led|led)?\b[^?]*\bon\b|"
+        r"\bfollow\s+(?:the\s+)?(?:example|lead)\b|"
+        r"\binspiration\s+from\b|\binspired\s+by\b|"
+        r"\bstyle\s+of\b|\btemplate\b|"
+        r"\bcopy\s+how\b|\blearn\s+from\b|"
+        r"\b(?:apply|borrow|transfer|adapt)\b[^?]*"
+        r"\b(?:pattern|principle|mechanism|way|lesson)\b|"
+        r"\bteach(?:es)?\b[^?]*\babout\b|"
+        r"\busing\s+the\b[^?]*\b(?:principle|pattern|"
+        r"mechanism)\b|\blike\s+(?:a|the)\b", low))
 
 
 def _analogy_target_frame(task, words, root):
@@ -21256,6 +21303,39 @@ def _plausible_lemma(word):
         ("e", "er", "le", "ate", "ify", "ise", "ize",
          "ish", "age", "own", "aw", "ow", "ay", "ey"))
 
+_MOVE_PARTICLES = {
+    "off", "up", "out", "down", "away", "back", "over",
+    "under", "through", "along", "across", "around",
+    "about", "apart", "aside", "forth", "onward"}
+
+def _valid_move(word):
+    """A headline move validated against the verb lexicon
+    (WordNet verb lemmas + mechanism verbs), not word
+    shape (Mahnoor F6): funnelle (non-word), bubbling
+    (-ing form), woven (participle), sticky (adjective)
+    and off (particle) are not moves however plausible
+    they look; lift/funnel/weave are. NON_NOUN alone
+    admitted the adjective/participle class and missed
+    noun-verb lemmas, so it is only a fallback for base
+    forms with no adjective morphology."""
+    w = str(word or "").lower()
+    if len(w) < 3 or w in _MOVE_STOP \
+            or w in _MOVE_PARTICLES:
+        return False
+    try:
+        from pos_lexicon import VERB_LEMMAS
+        if w in VERB_LEMMAS:
+            return True
+    except Exception:
+        pass
+    if w in _MECHANISM_VERBS and not w.endswith("s"):
+        return True
+    if w.endswith(("ing", "en", "ed", "ly", "y",
+                   "ous", "ful", "less", "ive",
+                   "able", "ible", "ic")):
+        return False
+    return _known_verb(w) and _plausible_lemma(w)
+
 def _move_lemma(tok, prev, prevprev, nxt):
     """Validated mechanism move from one seeded token in
     context, or None. Grammar decides POS: a plural noun
@@ -21280,14 +21360,20 @@ def _move_lemma(tok, prev, prevprev, nxt):
              "over", "under", "into", "at", "by", "as",
              "when", "while", "and", "or", "but", "so"}
     cands = _lemma_candidates(tok)
-    lemma = next((c for c in cands if _known_verb(c)),
+    # verb-lexicon validation first (lift/funnel/weave),
+    # known-verb shape only as fallback; a lemma that is
+    # not a valid move never enters a headline, so the
+    # leak gate cannot demote our own seeded format
+    lemma = next((c for c in cands if _valid_move(c)),
                  None)
     inflected = lemma is not None and lemma != tok or \
         (cands and cands[0] != tok)
     if lemma is None:
         lemma = next((c for c in cands
-                      if _plausible_lemma(c)), None)
-    if lemma is None or lemma in _MOVE_STOP:
+                      if _known_verb(c)
+                      and _valid_move(c)), None)
+    if lemma is None or lemma in _MOVE_STOP \
+            or not _valid_move(lemma):
         return None
     # next token is a verb: this token is its subject
     if nxt and not nxt.endswith("ed") and (
@@ -21380,13 +21466,12 @@ def _seeded_composition(mind, task, result):
         return result
     import re as _re_sc
     low = str(task or "").lower()
-    transfer = bool(_re_sc.search(
-        r"\b(?:principle|pattern|mechanism)\b|"
-        r"\b(?:apply|borrow|transfer|adapt)\b|"
-        r"\blike\s+(?:a|the)\b|"
-        r"\bteach(?:es)?\b[^?]*\babout\b|"
-        r"\blearn\s+from\b|\busing\s+the\b[^?]*"
-        r"\b(?:principle|pattern|mechanism)\b", low))
+    # shared transfer framing (mimic/model-on/port/
+    # translate/follow-example/inspiration/style/template/
+    # copy-how included), not a private regex
+    transfer = _is_transfer_ask(task) or bool(
+        _re_sc.search(
+            r"\b(?:principle|pattern|mechanism)\b", low))
     if not (transfer or _re_sc.search(
             r"\b(?:invent|design|devise|new use|hidden "
             r"use|how could|how should|imagine|describe "
@@ -21449,7 +21534,11 @@ def _seeded_composition(mind, task, result):
                 "sort", "sorts", "checks", "returns",
                 "lends", "improve", "improves",
                 "still", "many", "one", "small", "single",
-                "work", "lesson", "copy", "learn"}
+                "work", "lesson", "copy", "learn",
+                "mimic", "imitate", "emulate", "model",
+                "port", "translate", "convert", "follow",
+                "example", "inspiration", "inspired",
+                "style", "template", "suggest", "approach"}
     _src_stems = {w.rstrip("s") for w in
                   _source_segment_words(task)}
     target_ids = []
@@ -21473,6 +21562,16 @@ def _seeded_composition(mind, task, result):
                 target_ids.append(w)
     if len(target_ids) < 2:
         return result
+    # the seeded source object is the anchor, not the
+    # target: when novel target entities exist, shared
+    # source words leave the target set ("use the bicycle
+    # in the vegetable garden", never "tubes vegetable")
+    _shared_stems = {w.rstrip("s") for w in shared_all}
+    _novel = [t for t in target_ids
+              if t not in shared_all
+              and t.rstrip("s") not in _shared_stems]
+    if len(_novel) >= 2:
+        target_ids = _novel
     # target phrase: an adjacent target pair as the task
     # itself phrases it ("school library", "clinic
     # rota", "post office"), else actor + object
@@ -21666,19 +21765,43 @@ def _seeded_composition(mind, task, result):
     return result
 
 
+def _headline_moves(text):
+    """Move list from a headline, punctuation-insensitive
+    (Mahnoor F6): "moves are to lift; funnel -- and
+    weave." parses exactly like the comma form, and
+    "moves: lift / funnel" too. The list ends at the
+    sentence end or the check/failure clause."""
+    import re as _re_mv
+    low = str(text or "").lower()
+    m = _re_mv.search(
+        r"\bmoves\s+(?:are\s+to|are|:|=)\s*([^.!?]*)",
+        low)
+    if not m:
+        return []
+    seg = _re_mv.split(
+        r"\b(?:check|failure|widen|try)\b", m.group(1))[0]
+    return [w for w in _re_mv.findall(r"[a-z][a-z-]*", seg)
+            if w not in ("and", "or", "to", "the")]
+
+
 def _transfer_leak_gate(mind, task, result, _retried=False):
-    """Gate EVERY transfer/derived headline against
-    source leakage (Mahnoor F6), not only the seeded
-    composition: neighbouring transfer phrasings fell to
-    cue/analogy derived paths whose headlines quoted
-    seeded source clauses verbatim, with no evidence
-    field and no analogy flag. A derived transfer always
-    carries source_mechanism_evidence (the clauses, as
-    evidence) and analogy_is_proof=False; a headline
-    leaking verbatim source n-grams, source nouns the
-    task never named, or garbled non-word moves is
-    rerouted through the validated seeded format, and
-    abstains when that cannot compose cleanly."""
+    """Phrasing-independent leak gate (Mahnoor F6): EVERY
+    derived/done headline -- plus mind_says and every
+    candidate -- is checked against recent non-task
+    episodes sharing its content, whatever wording the
+    ask used. Transfer framing (shared helper) no longer
+    decides whether the gate runs; it only helps name
+    the source. Every derived transfer carries
+    source_mechanism_evidence (the clauses, as evidence)
+    and analogy_is_proof=False regardless of wording. A
+    headline leaking verbatim source n-grams, source
+    nouns the task never named, or garbled non-verb
+    moves is rerouted through the validated seeded
+    format, and abstains when that cannot compose
+    cleanly. A done headline that simply answers a
+    direct question about the source itself (task names
+    no novel target domain) may quote its episode --
+    recall is not transfer leakage."""
     import re as _re_tl
     status = result.get("status")
     headline = str(result.get("new_idea") or "")
@@ -21689,75 +21812,69 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
             or prov.get("operative_kind") \
             or result.get("operative"):
         return result
-    low_task = str(task or "").lower()
     source_words = _source_segment_words(task)
-    transfer = bool(source_words) or prov.get(
+    transfer = _is_transfer_ask(task) or prov.get(
         "status_kind") in ("seeded_composition",
-                           "analogy_hypothesis") or bool(
-        _re_tl.search(
-            r"\b(?:apply|borrow|transfer|adapt)\b[^?]*"
-            r"\b(?:pattern|principle|mechanism|way|"
-            r"lesson)\b|\blearn\s+from\b|"
-            r"\bteach(?:es)?\b[^?]*\babout\b|"
-            r"\busing\s+the\b[^?]*\b(?:principle|"
-            r"pattern|mechanism)\b", low_task))
-    if not transfer:
-        return result
+                           "analogy_hypothesis")
     task_c = _gate_content(task)
-    head_c = _gate_content(headline)
-    # source clauses: seeded/lived episodes tied to the
-    # named source or sharing task anchors; the result's
-    # own evidence field when already attached
+    surfaces = [headline]
+    _says = str(result.get("mind_says") or "")
+    if _says and _says != headline:
+        surfaces.append(_says)
+    _cands = [str(c) for c in result.get("candidates")
+              or [] if c]
+    surfaces += [c for c in _cands if c not in surfaces]
+    surface_c = set()
+    for _sf in surfaces:
+        surface_c |= _gate_content(_sf)
+    # source clauses: the result's own evidence plus
+    # recent non-task episodes sharing headline content
+    # (the structural check), source-segment words, or
+    # task anchors. All sharing episodes are checked;
+    # the three most relevant ride as evidence.
     clauses = [str(c) for c in
                result.get("source_mechanism_evidence")
                or [] if c]
-    if not clauses:
-        try:
-            episodes = mind.store.recent_episodes(40)
-        except Exception:
-            episodes = []
-        for ep in episodes:
-            if str(ep.get("source") or "") in (
-                    "agent-task", "agent-ask"):
-                continue
-            txt = " ".join(
-                str(ep.get("text") or "").split())
-            if not txt or txt.lower().startswith(
-                    "correction"):
-                continue
-            ep_c = _gate_content(txt)
-            if (source_words and ep_c & {
-                    w.rstrip("s") for w in source_words}) \
-                    or len(ep_c & task_c) >= 2:
-                clauses.append(txt.rstrip(".")[:160])
-            if len(clauses) >= 3:
-                break
-    # derived transfer provenance is never bare
+    _src_stems = {w.rstrip("s") for w in source_words}
+    _scored = []
+    try:
+        episodes = mind.store.recent_episodes(40)
+    except Exception:
+        episodes = []
+    for ep in episodes:
+        if str(ep.get("source") or "") in (
+                "agent-task", "agent-ask"):
+            continue
+        txt = " ".join(
+            str(ep.get("text") or "").split())
+        if not txt or txt.lower().startswith(
+                "correction"):
+            continue
+        ep_c = _gate_content(txt)
+        _share_head = len(ep_c & surface_c)
+        _share_src = len(ep_c & _src_stems)
+        _share_task = len(ep_c & task_c)
+        if _share_head >= 2 or _share_src \
+                or _share_task >= 2:
+            _scored.append((
+                _share_src * 3 + _share_head
+                + _share_task, txt.rstrip(".")[:160]))
+    _scored.sort(key=lambda kv: -kv[0])
+    for _score, _txt in _scored:
+        if _txt not in clauses:
+            clauses.append(_txt)
+    check_clauses = clauses[:12]
+    evidence = clauses[:3]
+    # derived provenance is never bare, wording or not
     if status == "derived":
-        if clauses:
-            result["source_mechanism_evidence"] = clauses[:3]
+        if evidence:
+            result["source_mechanism_evidence"] = evidence
         prov["analogy_is_proof"] = False
-        if clauses:
+        if evidence:
             prov.setdefault("source_mechanism_in",
                             "source_mechanism_evidence")
         result["new_idea_provenance"] = prov
-    # leak checks
-    def _grams(text, n):
-        w = _re_tl.findall(r"[a-z][a-z-]*",
-                           str(text).lower())
-        return {" ".join(w[i:i + n])
-                for i in range(len(w) - n + 1)}
-    task_grams = _grams(task, 4) | _grams(task, 5)
-    verbatim = []
-    for clause in clauses:
-        verbatim += sorted(
-            (_grams(headline, 5) & _grams(clause, 5))
-            - task_grams)
-        for g in sorted((_grams(headline, 4)
-                         & _grams(clause, 4))
-                        - task_grams):
-            if len(_gate_content(g) - task_c) >= 3:
-                verbatim.append(g)
+        result["analogy_is_proof"] = False
     _framing = {"derived", "transfer", "hypothesis",
                 "seeded", "pattern", "principle",
                 "mechanism", "analogy", "proof", "source",
@@ -21766,27 +21883,74 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
                 "improve", "improves", "apply", "applies",
                 "whose", "moves", "move", "idea", "use",
                 "using", "leaning", "small", "case",
-                "holds", "try", "whether", "only"}
-    _moves = []
-    _mm = _re_tl.search(
-        r"moves are to ([a-z, ]+?)(?:\.| Check\b)",
-        headline)
-    if _mm:
-        _moves = [w for w in _re_tl.findall(
-            r"[a-z][a-z-]*", _mm.group(1))
-            if w != "and"]
-    garbled = [w for w in _moves
-               if not (_known_verb(w)
-                       or _plausible_lemma(w))]
+                "holds", "try", "whether", "only",
+                "mimic", "model", "port", "translate",
+                "follow", "example", "inspiration",
+                "style", "template", "suggest", "copy",
+                "approach", "design", "lesson"}
     source_c = set()
-    for clause in clauses:
+    for clause in check_clauses:
         source_c |= _gate_content(clause)
+    # novel target domain: task content the source
+    # episodes do not name. Its presence beside a
+    # verbatim/source-noun headline is transfer leakage
+    # even when no transfer verb was used; its absence
+    # is direct recall about the source itself.
+    novel_target = task_c - source_c - _framing
+    leak_applies = (status == "derived" or transfer
+                    or len(novel_target) >= 2)
+    def _grams(text, n):
+        w = _re_tl.findall(r"[a-z][a-z-]*",
+                           str(text).lower())
+        return {" ".join(w[i:i + n])
+                for i in range(len(w) - n + 1)}
+    task_grams = _grams(task, 4) | _grams(task, 5)
     from meaning import is_concept as _ic_tl
-    leaked_nouns = sorted(
-        w for w in (head_c & source_c) - task_c - _framing
-        if w not in _moves and w not in _MECHANISM_VERBS
-        and _ic_tl(w))
-    if not verbatim and not leaked_nouns and not garbled:
+    def _surface_leak(text):
+        """(verbatim, leaked_nouns, garbled) for one
+        surface text against the checked clauses."""
+        verbatim = []
+        if leak_applies:
+            for clause in check_clauses:
+                verbatim += sorted(
+                    (_grams(text, 5)
+                     & _grams(clause, 5)) - task_grams)
+                for g in sorted(
+                        (_grams(text, 4)
+                         & _grams(clause, 4))
+                        - task_grams):
+                    if len(_gate_content(g)
+                           - task_c) >= 3:
+                        verbatim.append(g)
+        moves = _headline_moves(text)
+        garbled = [w for w in moves
+                   if not _valid_move(w)]
+        leaked = []
+        if leak_applies:
+            leaked = sorted(
+                w for w in (_gate_content(text)
+                            & source_c)
+                - task_c - _framing
+                if w not in moves
+                and w not in _MECHANISM_VERBS
+                and _ic_tl(w))
+        return verbatim, leaked, garbled
+    verbatim, leaked_nouns, garbled = \
+        _surface_leak(headline)
+    if not verbatim and not leaked_nouns \
+            and not garbled:
+        # headline stands; mind_says/candidates are
+        # held to the same check -- a leaking candidate
+        # is dropped, a leaking mind_says falls back to
+        # the clean headline
+        if _says and _says != headline and any(
+                _surface_leak(_says)):
+            result["mind_says"] = headline
+        if _cands:
+            result["candidates"] = [
+                c for c in _cands
+                if not any(_surface_leak(c))][:3] \
+                or [headline]
         return result
     reason = (
         "transfer headline leaked source material ("
@@ -21812,13 +21976,15 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
             if checked.get("status") == "derived" \
                     and checked.get("new_idea"):
                 return checked
-    # abstain rather than leak or garble
+    # abstain rather than leak or garble; candidates
+    # survive only if they pass the same check
     result["status"] = "low_confidence"
     result["new_idea"] = ""
     result["mind_says"] = ""
     result["candidates"] = [
-        c for c in result.get("candidates") or []
-        if c != headline][:3]
+        c for c in _cands
+        if c != headline
+        and not any(_surface_leak(c))][:3]
     result["low_confidence_reason"] = reason
     result["confidence"] = min(
         0.35, float(result.get("confidence") or 0.35))
@@ -21828,8 +21994,9 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
                  "demotion_reason": reason,
                  "analogy_is_proof": False})
     result["new_idea_provenance"] = prov
-    if clauses:
-        result["source_mechanism_evidence"] = clauses[:3]
+    result["analogy_is_proof"] = False
+    if evidence:
+        result["source_mechanism_evidence"] = evidence
     if not result.get("curiosity_question"):
         _anch = sorted(task_c - _framing)[:2]
         if len(_anch) == 2:
