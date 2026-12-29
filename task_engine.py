@@ -19450,16 +19450,8 @@ def _enforce_payload_cap(result, cap=15500):
         return result
     # stage 4: structural compaction of secondary lists
     # and score detail (skeleton content still floored)
-    for sk in inner.get("idea_skeletons") or []:
-        if isinstance(sk, dict):
-            # skeleton fields are contract (structure_source,
-            # feeling_fit, kind...): never popped, only the
-            # creativity score detail shrinks
-            if isinstance(sk.get("creativity"), dict):
-                sk["creativity"] = {
-                    k: sk["creativity"][k]
-                    for k in ("novelty", "groundedness")
-                    if k in sk["creativity"]}
+    # skeleton fields incl. creativity scores are
+    # contract: stage 4 shrinks secondary lists only
     dev = result.get("idea_development")
     if isinstance(dev, dict) and isinstance(
             dev.get("developed_ideas"), list):
