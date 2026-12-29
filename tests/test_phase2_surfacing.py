@@ -322,4 +322,21 @@ for t in ("What will the exact wind speed be on this "
     assert r["status"] == "low_confidence", (t, r["status"])
 print("honest abstain preserved OK")
 
+# implied-period surge + queue prediction falsifier
+v = p.surface_task(
+    "A call centre has 8 agents handling 11 calls per "
+    "hour each. Demand is 70 calls per hour normally and "
+    "110 in a storm. Simulate both and find the breaking "
+    "point.")
+assert v["numbers"]["scenarios"][1][
+    "queue_growth_per_hour"] == 22, v["numbers"]
+v = p.surface_task(
+    "A shop adds a second checkout. Predict queue change "
+    "if arrivals are 44 per hour and each checkout serves "
+    "26 per hour. Confidence and falsification?")
+assert v["numbers"]["capacity_per_hour"] == 52
+assert v["prediction"]["falsification_condition"][
+    "observed_arrivals_per_hour_above"] == 52
+print("surge scenario + queue prediction OK")
+
 print("ALL phase2 surfacing tests passed")

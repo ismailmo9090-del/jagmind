@@ -2327,7 +2327,9 @@ _IN_VERBS = ("refill", "refills", "add", "adds", "collect",
 _OUT_VERBS = ("draw", "draws", "use", "uses", "consume",
               "consumes", "drain", "drains", "need", "needs",
               "take", "takes", "sell", "sells", "lose",
-              "loses")
+              "loses", "ship", "ships", "dispatch",
+              "dispatches", "send", "sends", "export",
+              "exports")
 _SERVE_VERBS = ("see", "seeing", "handle", "handling",
                 "serve", "serves", "serving", "process",
                 "processing", "treat", "treating", "bake",
@@ -2471,7 +2473,9 @@ def parse_resource_flow(task):
         label = (m.group("label") or "").strip() \
             or "stated"
         f["demand_scenarios"].append(
-            {"label": label, "per_hour": value})
+            {"label": label, "per_hour": value,
+             "period": (m.group("period") or "hour")
+             .rstrip("s")})
         if f["demand_per_hour"] is None:
             f["demand_per_hour"] = value
         f["unit"] = f["unit"] or m.group("unit")
@@ -2485,6 +2489,20 @@ def parse_resource_flow(task):
             f["demand_scenarios"].append({
                 "label": m.group("label"),
                 "per_hour": rate(m, "val", "period")})
+    if f["demand_scenarios"]:
+        _period = f["demand_scenarios"][0].get(
+            "period") or "hour"
+        for m in re.finditer(
+                r"\band\s+(\d+(?:\.\d+)?)\s+"
+                r"(in\s+a\s+\w+|during\s+(?:an?\s+)?\w+|"
+                r"at\s+peak)\b", low):
+            if not any(sc["label"] == m.group(2)
+                       for sc in f["demand_scenarios"]):
+                f["demand_scenarios"].append({
+                    "label": m.group(2),
+                    "per_hour": _per_hour(
+                        float(m.group(1)), _period),
+                    "period": _period})
     m = re.search(r"\bdemand\s+(\d+(?:\.\d+)?)\s*"
                   r"([a-z-]+)?\s+per\s+"
                   r"(minute|hour|day)s?\s+for\s+(" + _NUM +
@@ -2782,6 +2800,15 @@ def _flow_spec(task):
             relations.append({
                 "a": _slug(f["server_noun"] or "servers"),
                 "rel": "serves", "b": "queue"})
+            if f["demand_per_hour"] is not None:
+                constraints.append({
+                    "id": "capacity_covers_demand",
+                    "entity": _slug(
+                        f["server_noun"] or "servers"),
+                    "property": "capacity_per_hour",
+                    "op": ">=",
+                    "value": round(f["demand_per_hour"],
+                                   6)})
     if f["rated_each"] and f["cap"] is not None:
         entities.append({
             "id": "shared_supply", "name": "shared supply",
@@ -3019,11 +3046,39 @@ def _flow_verdict(task, f):
                    f"{_fmt(cf['queue_growth_per_hour'])}"
                    "/hour."))
             feasible = cf["stable"]
+        extra = {}
+        if any(w in low for w in ("predict", "confidence",
+                                  "falsif")):
+            util = rows[0]["utilisation"] or 1.0
+            conf = round(min(0.9, 0.6 + 0.3 * min(
+                1.0, abs(1.0 - util))), 4)
+            extra["prediction"] = {
+                "statement": {
+                    "entity": "queue", "property": "stable",
+                    "op": "==", "value": bool(feasible)},
+                "confidence": conf,
+                "falsification_condition": {
+                    "observed_arrivals_per_hour_above":
+                        round(cap_rate, 4)
+                    if feasible else None,
+                    "observed_arrivals_per_hour_at_most":
+                        round(cap_rate, 4)
+                    if not feasible else None},
+                "assumptions": ["stated arrival rate holds",
+                                "stated service rate holds"],
+                "simulated": True, "is_measurement": False}
+            head += (f" Confidence {_fmt(conf)} on the "
+                     f"stated rates holding; proven wrong "
+                     f"if arrivals "
+                     + (f"exceed {_fmt(cap_rate)}/hour."
+                        if feasible else
+                        f"stay at or below "
+                        f"{_fmt(cap_rate)}/hour."))
         return _verdict(
             "capacity_vs_demand", head, numbers,
             {"slots": ["capacity", "demand", "utilisation",
                        "breaking_point", "queue_growth"]},
-            feasible=feasible)
+            feasible=feasible, **extra)
     # dry-stretch bound: even a full store covers only
     # capacity/outflow; initial level is not invented
     if f.get("dry_hours") and outflow \
