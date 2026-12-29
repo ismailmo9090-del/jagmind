@@ -2315,7 +2315,18 @@ def align_mechanisms(source, target_frame):
     higher_matched = any(m["source"]["family"]
                          in _HIGHER_ORDER_FAMILIES
                          for m in relation_matched)
-    matched_src_ids = {id(m["source"]) for m in matched}
+    matched_src_ids = {id(m["source"])
+                       for m in relation_matched}
+    # an endpoint mapped only by a slot match is organ
+    # substitution by another name: the beneficiary/goal
+    # was slotted into the role, not matched into it
+    slot_mapped_ends = set()
+    for m in slot_matched:
+        if m["target"].get("a") is None:
+            slot_mapped_ends.add(m["source"]["b"])
+        if m["target"].get("b") is None:
+            slot_mapped_ends.add(m["source"]["a"])
+    relation_mapped_ends = set(rel_ends)
 
     def _headline_ok(p):
         if id(p["source_relation"]) in matched_src_ids:
@@ -2326,6 +2337,16 @@ def align_mechanisms(source, target_frame):
                 return False
             if not connected_matched:
                 return False
+        for end, target_end in (
+                (p["source_relation"]["a"], p["a"]),
+                (p["source_relation"]["b"], p["b"])):
+            if end in slot_mapped_ends and end not in \
+                    relation_mapped_ends:
+                if trole.get(target_end) in (
+                        "beneficiary", "goal"):
+                    return False
+                if not connected_matched:
+                    return False
         return True
 
     headline_projections = [p for p in projections
