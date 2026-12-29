@@ -3138,6 +3138,54 @@ class Store:
              bool(include_co_observed)),
             build, ttl=120))
 
+    def relation_systems(self, limit=16):
+        """Lived typed-relation systems grouped by their
+        evidence sentence, most recent first (Zoya mechanism
+        retrieval): one episode's stated relations are one
+        connected system with provenance, so analogical
+        retrieval can notice a distant source by relational
+        shape with zero surface overlap. Book rows, request
+        assertions and co_observed adjacency are excluded --
+        a prior ask is not lived mechanism material, and
+        speculation never becomes fact here. Bounded scan;
+        systems with <2 relations are not mechanisms."""
+        rows = self.db.execute(
+            "SELECT a,rel,b,weight,evidence,updated_ts "
+            "FROM relations WHERE rel<>'co_observed' "
+            "AND evidence NOT LIKE 'conceptnet:%' "
+            "AND evidence NOT LIKE 'wordnet:%' "
+            "AND evidence NOT LIKE 'co_observed:%' "
+            "AND evidence NOT LIKE 'request:%' "
+            "AND evidence NOT LIKE 'phrase:%' "
+            "ORDER BY updated_ts DESC LIMIT 600").fetchall()
+        systems, order = {}, []
+        for r in rows:
+            ev = r["evidence"] or ""
+            if ev not in systems:
+                systems[ev] = []
+                order.append(ev)
+            systems[ev].append({
+                "a": r["a"], "rel": r["rel"], "b": r["b"],
+                "evidence": ev[:200], "source": "lived",
+                "weight": r["weight"]})
+        out = []
+        for ev in order:
+            rels = systems[ev]
+            if len(rels) < 2:
+                continue
+            ends = {}
+            for r in rels:
+                ends[r["a"]] = ends.get(r["a"], 0) + 1
+                ends[r["b"]] = ends.get(r["b"], 0) + 1
+            if not any(v >= 2 for v in ends.values()):
+                continue
+            out.append({"evidence": ev[:200],
+                        "relations": rels,
+                        "memory_ids": []})
+            if len(out) >= int(limit):
+                break
+        return out
+
     def relation_degrees(self, words):
         """Typed-relation count per word: which spelling of a
         concept the corpus actually wired up (flower carries the

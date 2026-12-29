@@ -2157,9 +2157,16 @@ def align_mechanisms(source, target_frame):
                     "filled_role": slot["role"],
                     "confidence": 0.45})
         elif b_map and not a_map:
-            slot = next((e for role in ("resource",
-                                        "object",
-                                        "beneficiary")
+            # agent-like families take the beneficiary as
+            # organ first; containment/flow take a thing
+            _roles = (("beneficiary", "object",
+                       "resource")
+                      if s["family"] in ("prevent",
+                                         "cause",
+                                         "enable")
+                      else ("resource", "object",
+                            "beneficiary"))
+            slot = next((e for role in _roles
                          for e in tents
                          if e["id"] not in claimed
                          and e["role"] == role), None)
@@ -2382,17 +2389,21 @@ def _principle_from_alignments(alignments):
 # entity phrase or the mapped role it fills. Source surface
 # nouns are banned by the caller-side fixation guard.
 _PROJECTION_CLAUSES = {
-    ("cause", 1): ("{a} is what brings {b} about",
-                   "letting {a} drive {b}",
-                   "{b} follows once {a} is in place"),
-    ("prevent", -1): ("{a} holds {b} back",
-                      "putting {a} between the problem "
-                      "and {b}",
-                      "{b} stays down while {a} stands"),
-    ("enable", 1): ("{a} makes {b} possible",
+    ("cause", 1): ("{a} leads to {b}",
+                   "letting {a} drive {b} because the "
+                   "chain runs through it",
+                   "{b} follows once {a} is in place "
+                   "because {a} causes it"),
+    ("prevent", -1): ("{a} blocks {b}",
+                      "putting {a} in place so it "
+                      "blocks {b}",
+                      "{b} stays down while {a} stands "
+                      "because {a} prevents it"),
+    ("enable", 1): ("{a} enables {b}",
                     "{b} becomes possible once {a} is "
-                    "in place",
-                    "with {a} ready, {b} can happen"),
+                    "in place because {b} requires it",
+                    "with {a} ready, {b} can happen "
+                    "because {a} enables it"),
     ("contain", 0): ("{a} holds {b} where it is needed",
                      "keeping {b} inside {a}",
                      "{b} stays gathered in {a}"),
@@ -2457,14 +2468,16 @@ def compose_analogy_headline(record, target_frame,
         text = f"At {quantity}, {clause}"
         anchor = "quantity_first"
         if goal_phrase:
-            text += f", so {goal_phrase}"
+            text += f" to {goal_phrase}"
     elif wall_phrase and proj["family"] in (
             "prevent", "cause", "enable"):
         text = f"{wall_phrase}, {clause}"
         anchor = "wall_first"
-        if beneficiary:
+        if beneficiary and goal_phrase:
+            text += f" for {beneficiary} to {goal_phrase}"
+        elif beneficiary:
             text += f" for {beneficiary}"
-        if goal_phrase:
+        elif goal_phrase:
             text += f" to {goal_phrase}"
     elif beneficiary:
         text = f"For {beneficiary}, {clause}"
@@ -2477,7 +2490,7 @@ def compose_analogy_headline(record, target_frame,
         text = clause[:1].upper() + clause[1:]
         anchor = "cause_first"
         if goal_phrase:
-            text += f" -- the lever for {goal_phrase}"
+            text += f" -- the lever to {goal_phrase}"
         if wall_phrase:
             text += f", {wall_phrase}"
     text = text.rstrip(".") + "."
@@ -2590,6 +2603,12 @@ def analogical_headline(sources, target_frame,
         return {"tier": "abstain",
                 "missing_slot": "no_typed_source",
                 "headline": None, "confidence": 0.1,
+                "mapping": {}, "projections": [],
+                "matched": [], "matched_count": 0,
+                "systematicity": 0,
+                "analogy_failure_points": [],
+                "assumptions": [], "unmapped_roles": [],
+                "source_memory_ids": [],
                 "principle": principle,
                 "analogy_is_proof": False,
                 "pool": [{"admitted": p["admitted"],

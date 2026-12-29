@@ -897,7 +897,56 @@ def extract_relations(text, from_request=False):
         if m:
             add(_last(s[:m.start()]), "property",
                 _first(s[m.end():]))
-    return out[:8]
+        # typed mechanism relations (Zoya, mechanism
+        # retrieval): a source pool of connected structure
+        # needs more than cause/opposite -- precondition
+        # (requires), function (used-for), containment
+        # (holds/stores), flow (feeds), transformation
+        # (turns into) and protection (protects Y from Z)
+        # are stated relations with named arguments, kept
+        # with their evidence sentence as provenance. A
+        # negated verb asserts the opposite and mints
+        # nothing here.
+        def _negated_before(pos):
+            before = s[max(0, pos - 24):pos]
+            return bool(re.search(
+                r"\b(?:not|never|no longer|n't|cannot|can't|can not)\b\s*"
+                r"(?:\w+\s+)?$", before))
+        for pat, rel in (
+                (r"\b(?:requires|require|needs|need)\b",
+                 "requires"),
+                (r"\b(?:holds|hold|stores|store|contains|"
+                 r"contain|carries|carry)\b", "has"),
+                (r"\b(?:feeds|feed|flows into|flow into)\b",
+                 "feeds"),
+                (r"\b(?:signals|signal|warns|warn|"
+                 r"attracts|attract)\b", "cause"),
+                (r"\b(?:repels|repel)\b", "opposite"),
+                (r"\b(?:turns into|turn into|becomes|"
+                 r"become|converts into|convert into)\b",
+                 "transforms")):
+            for m in re.finditer(pat, s):
+                if _negated_before(m.start()):
+                    continue
+                # infinitive desired outcome, not asserted
+                if re.search(r"\bto\s*$", s[:m.start()]):
+                    continue
+                add(_last(s[:m.start()]), rel,
+                    _head(s[m.end():]))
+        m = re.search(r"\bused for\b", s)
+        if m and not _negated_before(m.start()):
+            add(_last(s[:m.start()]), "used-for",
+                _head(s[m.end():]))
+        m = re.search(r"\bprotects?\b(.+?)\bfrom\b(.+)$", s)
+        if m and not _negated_before(m.start()):
+            # protection is prevention of the threat, with
+            # the protected thing as beneficiary -- both
+            # stated, both kept, direction as stated
+            add(_last(s[:m.start()]), "prevents",
+                _head(m.group(2)))
+            add(_last(s[:m.start()]), "cause",
+                _head(m.group(1)))
+    return out[:10]
 
 # ---- phrase concepts: modifier+head units and negations ----
 # Single words lose the unit the sentence actually built: "happy

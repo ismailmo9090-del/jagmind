@@ -6886,6 +6886,411 @@ def consolidate_phase2(mind, now=None, deadline=None):
     return result
 
 
+# ---- Analogical mechanism headline (Stage 19 production) ----
+# Target frame from task-stated slots only; source pool from
+# typed relational structure only (memory relation systems
+# grouped by their evidence sentence, procedures, stored
+# schemas, book relation systems). Alignment/projection in
+# predict.analogical_headline; the headline must pass the
+# same _idea_anchor_gate as every other headline, and it
+# only ever rescues an abstention -- lived evidence that
+# already headlines outranks an analogy.
+
+def _analogy_target_frame(task, words, root):
+    import re as _re_af
+    low = str(task or "").lower()
+    domain = deep_mind._domain_words(words, root, limit=8)
+    beneficiary = deep_mind._beneficiary(words)
+    if beneficiary == "people":
+        # plural role nouns (nurses, farmers) are the
+        # beneficiary the singular PEOPLE list misses
+        _hit = next((w for w in words
+                     if w.rstrip("s") in deep_mind.PEOPLE
+                     or w in deep_mind.PEOPLE
+                     or w.rstrip("s") in _PERSON_ROLES
+                     or w in _PERSON_ROLES), None)
+        beneficiary = _hit or ""
+    obj = str((root or {}).get("object") or "")
+    goal_terms = _goal_terms(task)
+    forbidden = _negated_terms(task)
+    # needed function + goal polarity from the ask's verb:
+    # reduce/prevent/stop names a problem to prevent;
+    # keep/store names containment; grow/build/reach names
+    # a cause to find. Unstated slots stay unknown.
+    problem = ""
+    problem_phrase = ""
+    m = _re_af.search(
+        r"\b(?:reduce|prevent|stop|avoid|protect|cut|"
+        r"lower|end|eliminate|remove)\s+(?:the\s+|a\s+|"
+        r"an\s+)?([a-z][a-z-]{2,})"
+        r"(?:\s+([a-z][a-z-]{2,}))?", low)
+    if m:
+        # English compounds put the head last: "prevent
+        # medicine shortage" prevents shortage, not medicine
+        _cand = [g for g in m.groups()
+                 if g and is_concept(g)
+                 and g not in ("without", "using")]
+        if _cand:
+            problem = _cand[-1]
+            problem_phrase = " ".join(_cand)
+    if problem:
+        needed = ["prevent", "enable"]
+        goal_entities = [problem]
+        goal_kind = "problem"
+    elif _re_af.search(r"\b(?:keep|maintain|hold|store|"
+                       r"preserve|retain)\b", low):
+        needed = ["contain", "enable", "cause"]
+        goal_entities = goal_terms or ([obj] if obj
+                                       else domain[:1])
+        goal_kind = "outcome"
+    elif _re_af.search(r"\b(?:grow|increase|build|reach|"
+                       r"attract|raise|improve|create|"
+                       r"design|invent|devise|combine)\b",
+                       low):
+        needed = ["cause", "flow", "enable"]
+        goal_entities = goal_terms or ([obj] if obj
+                                       else domain[:1])
+        goal_kind = "outcome"
+    else:
+        needed = ["cause", "enable"]
+        goal_entities = goal_terms or ([obj] if obj
+                                       else domain[:1])
+        goal_kind = "outcome"
+    entities, seen = [], set()
+
+    def add_ent(eid, role, phrase=None):
+        eid = str(eid or "").lower()
+        if eid and eid not in seen and eid not in forbidden:
+            seen.add(eid)
+            entities.append({"id": eid, "role": role,
+                             "phrase": phrase or eid})
+
+    if beneficiary:
+        # trait before the beneficiary head is a defining
+        # anchor (blind readers); keep it in the phrase
+        trait = ""
+        toks = _re_af.findall(r"[a-z]+", low)
+        heads = {beneficiary, beneficiary.rstrip("s")}
+        for i, t in enumerate(toks):
+            if t in heads and i > 0 and toks[i - 1] in (
+                    "blind", "shy", "quiet", "elderly",
+                    "young", "new", "small", "rural",
+                    "poor", "busy", "tired"):
+                trait = toks[i - 1] + " "
+                break
+        add_ent(beneficiary, "beneficiary",
+                trait + beneficiary)
+    for g in goal_entities:
+        add_ent(g, "goal")
+    if obj:
+        add_ent(obj, "object")
+    for w in domain:
+        if len(entities) >= 8:
+            break
+        if w in ("design", "invent", "devise", "way",
+                 "idea", "prevent", "reduce", "create",
+                 "combine", "imagine"):
+            continue  # ask framing is not an organ
+        add_ent(w, "resource" if w not in goal_entities
+                else "goal")
+    # stated relations only: asker-asserted arrows from the
+    # task text, labelled request-stated, never lived fact
+    relations = []
+    try:
+        from meaning import extract_relations as _xr_af
+        for a, rel, b, _ev in _xr_af(task,
+                                     from_request=True):
+            if a in words or b in words:
+                relations.append({
+                    "a": a, "rel": rel, "b": b,
+                    "source": "request-stated"})
+    except Exception:
+        relations = []
+    if beneficiary and goal_entities \
+            and beneficiary != goal_entities[0]:
+        relations.append({
+            "a": beneficiary, "rel": "desires",
+            "b": goal_entities[0],
+            "source": "stated_slot"})
+    constraints = [c for c in (root or {}).get(
+        "constraints") or []
+        if not (root or {}).get("constraints_inferred")
+        and c != "none stated"]
+    wall_phrase = ""
+    if constraints:
+        c0 = constraints[0]
+        if c0.startswith(("without", "no ", "never",
+                          "cannot", "offline")):
+            wall_phrase = c0[:1].upper() + c0[1:]
+    # goal verb phrase from the purpose clause, else from
+    # the ask verb + goal noun, in the task's own words
+    goal_phrase = ""
+    if problem:
+        goal_phrase = f"cut {problem_phrase or problem}"
+    m = None if problem else _re_af.search(
+        r"\bto\s+([a-z]+\s+(?:[a-z]+\s+){0,3}[a-z]+)"
+        r"(?:[.,;]|$|\s+without\b|\s+when\b)", low)
+    if m and goal_terms and any(
+            g in m.group(1) for g in goal_terms):
+        goal_phrase = m.group(1).strip()
+    elif goal_entities and not goal_phrase:
+        verb = str((root or {}).get("action") or "reach")
+        if verb in ("change", "design", "invent",
+                    "devise"):
+            verb = "reach"
+        goal_phrase = f"{verb} {goal_entities[0]}"
+    quantity = ""
+    m = _re_af.search(
+        r"(\d[\d,]*(?:\.\d+)?\s*(?:litres?|liters?|kg|"
+        r"rupees|rs|minutes?|hours?|days?|percent|%)"
+        r"(?:\s+(?:a|per)\s+(?:day|hour|week|month))?)",
+        low)
+    if m:
+        quantity = m.group(1)
+    return {
+        "entities": entities,
+        "relations": relations,
+        "goal": {"entities": goal_entities,
+                 "kind": goal_kind},
+        "needed_families": needed,
+        "forbidden": forbidden,
+        "phrases": {
+            "beneficiary": next(
+                (e["phrase"] for e in entities
+                 if e["role"] == "beneficiary"), ""),
+            "goal": goal_phrase,
+            "wall": wall_phrase,
+            "quantity": quantity}}
+
+
+def _analogy_sources(mind, task, words, memories, frame):
+    """Source pool: typed relation systems only. Lived
+    relations grouped by their evidence sentence (one
+    episode = one system, provenance kept), procedures
+    parsed for stated relations, stored analogical schemas,
+    and book relation systems around analogy subjects.
+    Word-bag candidates never enter; admission in
+    predict.analogical_headline enforces structure."""
+    sources, seen_sig = [], set()
+
+    def add(relations, memory_ids=(), function=""):
+        rels = [r for r in relations
+                if isinstance(r, dict) and r.get("a")
+                and r.get("b")]
+        if not rels:
+            return
+        sig = tuple(sorted(
+            (r["a"], r["rel"], r["b"]) for r in rels))
+        if sig in seen_sig:
+            return
+        seen_sig.add(sig)
+        sources.append({
+            "entities": sorted({r["a"] for r in rels}
+                               | {r["b"] for r in rels}),
+            "relations": rels,
+            "source_memory_ids": list(memory_ids),
+            "function": function})
+
+    store = mind.store
+    mem_by_text = {}
+    for mem in memories or []:
+        txt = (mem.get("gist") or mem.get("text") or "")
+        if txt:
+            mem_by_text[txt[:200]] = mem.get("id")
+    seed_words = list(dict.fromkeys(
+        list(words or []) + [
+            w for mem in memories or []
+            for w in (mem.get("words") or [])[:4]]))[:24]
+    try:
+        rows = store.typed_relations(seed_words, limit=240)
+    except Exception:
+        rows = []
+    by_evidence = {}
+    for r in rows:
+        ev = str(r.get("evidence") or "")
+        if ev.startswith(("conceptnet:", "wordnet:",
+                          "co_observed:", "request:")):
+            continue
+        by_evidence.setdefault(ev, []).append({
+            "a": r["a"], "rel": r["rel"], "b": r["b"],
+            "evidence": ev[:200],
+            "source": "lived"})
+    for ev, rels in by_evidence.items():
+        body = ev[len("request:"):] \
+            if ev.startswith("request:") else ev
+        mid = mem_by_text.get(body[:200])
+        add(rels, [mid] if mid else [])
+    # distant lived systems: noticing is JagMind's job --
+    # a source with zero surface overlap must still surface
+    # by relational shape (MAC stage), so recent lived
+    # relation systems join the pool beside seed-touching
+    # ones; alignment decides, word overlap does not
+    try:
+        for system in store.relation_systems(limit=16):
+            add(system["relations"],
+                system.get("memory_ids") or [])
+    except Exception:
+        pass
+    # procedures: stated steps parsed for typed relations
+    try:
+        from meaning import extract_relations as _xr_as
+        for proc in store.procedures_for(
+                list(words or []), limit=3):
+            rels = []
+            for step in proc.get("steps") or []:
+                text = step if isinstance(step, str) \
+                    else str((step or {}).get("text")
+                             or step)
+                for a, rel, b, _e in _xr_as(text):
+                    rels.append({"a": a, "rel": rel,
+                                 "b": b,
+                                 "source": "procedure"})
+            add(rels, proc.get("support_ids") or [],
+                function=str(proc.get("name") or ""))
+    except Exception:
+        pass
+    # stored schemas: role-variable relation systems with
+    # provenance; speculation labelled, never fact
+    try:
+        for ref in store.reflections_for(
+                list(frame.get("needed_families") or [])
+                + list(words or [])[:6], limit=4):
+            if ref.get("derived_from") \
+                    != "analogical_schema":
+                continue
+            rels = [r for r in
+                    ref.get("claim_relations") or []
+                    if isinstance(r, dict)]
+            add(rels, ref.get("evidence_ids") or [],
+                function="stored_schema")
+    except Exception:
+        pass
+    # book systems: same-shape subjects, then their whole
+    # typed neighbourhood as one system (bounded)
+    try:
+        for rel_name in ("cause", "prevents", "requires"):
+            for row in store.analogy_relations(
+                    rel_name, exclude=set(words or []),
+                    limit=3):
+                subj = row["a"]
+                system = [{
+                    "a": r["a"], "rel": r["rel"],
+                    "b": r["b"], "source": "book"}
+                    for r in store.typed_relations(
+                        [subj], limit=24)
+                    if not str(r.get("evidence") or "")
+                    .startswith("co_observed:")]
+                add(system)
+                if len(sources) >= 24:
+                    break
+            if len(sources) >= 24:
+                break
+    except Exception:
+        pass
+    return sources[:24]
+
+
+def _run_analogy(mind, task, words, root, memories):
+    """Stage 19 in the production path: frame -> pool ->
+    alignment/projection -> anchor gate. Returns the
+    record; tier mechanism only when the composed headline
+    passes the same gate as every other headline."""
+    from predict import analogical_headline
+    frame = _analogy_target_frame(task, words, root)
+    sources = _analogy_sources(mind, task, words,
+                               memories, frame)
+    record = analogical_headline(sources, frame,
+                                 task_words=words)
+    record["target_frame"] = {
+        "entities": frame["entities"],
+        "needed_families": frame["needed_families"],
+        "goal": frame["goal"],
+        "forbidden": frame["forbidden"]}
+    record["source_pool_size"] = len(sources)
+    if record.get("tier") == "mechanism" \
+            and record.get("headline"):
+        ok, missing = _idea_anchor_gate(
+            record["headline"], task, words, root)
+        record["anchor_gate"] = {"ok": ok,
+                                 "missing": missing}
+        if not ok:
+            record["rejected_headline"] = \
+                record["headline"]
+            record["headline"] = None
+            record["tier"] = "cue"
+            record["missing_slot"] = \
+                "anchor_gate:" + ",".join(missing[:3])
+    # schema induction compounds: a schema-tier principle
+    # from >=2 sources is stored as a reflection with
+    # provenance (derived, capped, never proven fact)
+    principle = record.get("principle") or {}
+    if record.get("tier") == "mechanism" \
+            and principle.get("kind") == "schema":
+        try:
+            role_rels = []
+            for i, r in enumerate(
+                    principle.get("relations") or []):
+                role_rels.append({
+                    "a": f"role_{i}", "rel": r["family"],
+                    "b": f"role_{i + 1}",
+                    "source": "analogical_schema"})
+            mind.store.save_reflection(
+                claim_entities=[
+                    r["family"] for r in
+                    principle.get("relations") or []],
+                claim_relations=role_rels,
+                evidence_ids=record.get(
+                    "source_memory_ids") or [],
+                confidence=min(
+                    0.6, record.get("confidence") or 0.5),
+                derived_from="analogical_schema",
+                scope_words=list(
+                    frame.get("needed_families") or [])
+                + list(words or [])[:6])
+            record["schema_stored"] = True
+        except Exception:
+            record["schema_stored"] = False
+    return record
+
+
+def _compact_analogy(record, lite=False):
+    if not record:
+        return None
+    if lite:
+        return {
+            "tier": record.get("tier"),
+            "headline": record.get("headline"),
+            "missing_slot": record.get("missing_slot"),
+            "confidence": record.get("confidence"),
+            "analogy_is_proof": False}
+    principle = record.get("principle") or {}
+    return {
+        "tier": record.get("tier"),
+        "headline": record.get("headline"),
+        "missing_slot": record.get("missing_slot"),
+        "mapping": dict(list(
+            (record.get("mapping") or {}).items())[:6]),
+        "projections": [[p["a"], p["rel"], p["b"]]
+                        for p in record.get(
+                            "projections") or []][:3],
+        "principle": {
+            "kind": principle.get("kind"),
+            "support_count": principle.get(
+                "support_count"),
+            "proven": False},
+        "confidence": record.get("confidence"),
+        "systematicity": record.get("systematicity"),
+        "failure_points": (record.get(
+            "analogy_failure_points") or [])[:2],
+        "assumptions": [a.get("slot") for a in
+                        record.get("assumptions")
+                        or []][:3],
+        "diversity_failed": record.get(
+            "diversity_failed"),
+        "maturity": record.get("maturity"),
+        "analogy_is_proof": False}
+
+
 def cognitive_loop(mind, task, result=None, budget_s=2.5,
                    dispatch=True, world_spec=None):
     """Run the controller's post-pipeline operations for a
@@ -6935,7 +7340,8 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
         if name not in plan and name not in (
                 "retrieve", "respond",
                 "simulate_candidates", "recombine",
-                "hypotheses_final", "idea_development"):
+                "hypotheses_final", "idea_development",
+                "analogy"):
             return default
         if not dl.afford(name, est_s, p_changes):
             out["skipped_stages"].append(name)
@@ -7195,6 +7601,35 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
     else:
         out["idea_development"] = None
         out["branching_futures"] = None
+    # Stage 19 production path: analogical mechanism
+    # headline over typed source systems (deep tasks only;
+    # simple recall never pays for alignment)
+    if deep:
+        _root = ((result or {}).get("inner_state") or {}
+                 ).get("problem_root") or {}
+        if not _root:
+            try:
+                _root = deep_mind.problem_root(
+                    task, goal_words, [])
+            except Exception:
+                _root = {}
+        out["analogy"] = stage(
+            "analogy", 0.03, 0.65,
+            lambda: _run_analogy(
+                mind, task, goal_words, _root, memories),
+            None)
+        _an = out.get("analogy") or {}
+        out["deep_association"] = {
+            "tier": _an.get("tier"),
+            "missing_slot": _an.get("missing_slot"),
+            "principle": (_an.get("principle") or {}
+                          ).get("kind"),
+            "failure_points": (_an.get(
+                "analogy_failure_points") or [])[:2],
+            "analogy_is_proof": False}
+    else:
+        out["analogy"] = None
+        out["deep_association"] = None
     out["evaluation"] = evaluation
     out["critic"] = critic
     out["experiment_dispatch"] = experiment
@@ -7741,6 +8176,8 @@ def _compact_loop(loop, lite=False):
                 for c in (loop.get("candidates") or [])[:2]],
             "idea_development": _compact_idea_development(
                 loop.get("idea_development")),
+            "analogy": _compact_analogy(
+                loop.get("analogy"), lite=True),
             "thinking_strategy": loop.get(
                 "thinking_strategy"),
             "evaluation": {
@@ -7795,6 +8232,7 @@ def _compact_loop(loop, lite=False):
             for c in (loop.get("candidates") or [])[:2]],
         "idea_development": _compact_idea_development(
             loop.get("idea_development")),
+        "analogy": _compact_analogy(loop.get("analogy")),
         "thinking_strategy": loop.get("thinking_strategy"),
         "evaluation": {
             "ranking": evaluation.get("ranking") or [],
@@ -9265,6 +9703,10 @@ _MECHANISM_WORDS = {
     "triggers", "loop", "opposite", "capable", "entails",
     "enables", "enable", "leads", "results", "depends",
     "mechanism", "arrow", "desires", "symbol", "part",
+    # containment/flow/transformation relation verbs: a
+    # headline stating "the tank holds water" or "the
+    # trail feeds the colony" states its mechanism
+    "holds", "feeds", "turns", "stores", "carries",
     "split", "splits", "divide", "queue", "token", "loads",
     # allocation relations: a ration/priority headline
     # states its mechanism as who gets what share by rule
@@ -18690,6 +19132,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         result["evaluation"] = compact["evaluation"]
         result["idea_development"] = compact.get(
             "idea_development")
+        result["analogy"] = compact.get("analogy")
         result["thinking_strategy"] = compact.get(
             "thinking_strategy")
         result["critic"] = compact["critic"]
@@ -18802,6 +19245,45 @@ def think_task_fast(mind, agent, task, gateway=None):
                 if surface.get("process_evaluation"):
                     result["process_evaluation"] = \
                         surface["process_evaluation"]
+        # analogical promotion: a mechanism-tier projection
+        # that passed the anchor gate headlines instead of
+        # an abstention; it never overrides a done headline
+        # or an operative verdict, and stays labelled
+        # analogy (analogy_is_proof False, confidence from
+        # the alignment, maturity capped)
+        _an = loop.get("analogy") or {}
+        if _an.get("tier") == "mechanism" \
+                and _an.get("headline") \
+                and result.get("status") != "done" \
+                and not (surface
+                         and surface.get("headline")):
+            result["status"] = "done"
+            result["new_idea"] = _an["headline"]
+            result["mind_says"] = _an["headline"]
+            result["confidence"] = _an.get(
+                "confidence", 0.45)
+            result["low_confidence_reason"] = None
+            result.pop("abstention", None)
+            prov = dict(result.get(
+                "new_idea_provenance") or {})
+            prov.update({
+                "tier": "derived",
+                "analogy_is_proof": False,
+                "analogy_tier": "mechanism",
+                "principle": (_an.get("principle")
+                              or {}).get("kind"),
+                "mapping": _an.get("mapping"),
+                "source_memory_ids": _an.get(
+                    "source_memory_ids")})
+            result["new_idea_provenance"] = prov
+            result["candidates"] = [_an["headline"]]
+            result["candidate_ranking"] = [{
+                "kind": "analogy:mechanism",
+                "score": round(
+                    10.0 * (_an.get("confidence")
+                            or 0.4), 3),
+                "task_words": [],
+                "grounded_neighbours": []}]
     except Exception:
         # enrichment must never break the task contract
         result.setdefault("controller", {

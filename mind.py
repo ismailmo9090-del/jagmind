@@ -1595,7 +1595,26 @@ class Mind:
             # not lived/sensed evidence, and questions assert
             # nothing and extract no arrows at all.
             _typed_pairs=set()
-            if rels and _encoding=="full":
+            # connected-structure retention (Zoya): a gist
+            # episode whose stated relations form a connected
+            # system (>=2 relations sharing an endpoint) keeps
+            # those typed relations with their evidence
+            # sentence as provenance -- dropping them left the
+            # mechanism source pool with word bags. Facts are
+            # still not promoted from gist, low-trust input
+            # still promotes nothing, and speculation never
+            # becomes fact: these are stated relations only.
+            _connected_rels=False
+            if rels and len(rels)>=2:
+                _ends={}
+                for _a,_r,_b,_ev in rels:
+                    _ends[_a]=_ends.get(_a,0)+1
+                    _ends[_b]=_ends.get(_b,0)+1
+                _connected_rels=any(
+                    v>=2 for v in _ends.values())
+            if rels and (_encoding=="full" or (
+                    _encoding=="gist" and _connected_rels
+                    and _trust>=0.4)):
                 self.store.add_relations(rels)
                 for a,r,b,ev in rels:
                     _typed_pairs.add(frozenset((a,b)))
