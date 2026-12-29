@@ -1427,6 +1427,25 @@ def _indirect_question_grammar(toks):
     # flooding" asserts. Only complement wh counts.
     _comp = []
     for _k in _wh_positions:
+        # temporal/locative adjunct after a complete
+        # matrix clause is not a complement of the
+        # matrix verb: "pathogens cause fever when
+        # they spread" asserts the matrix; "she knows
+        # when rain falls" (no object before when)
+        # embeds. Verb + noun object before when/
+        # where, own subject after it: adjunct.
+        if toks[_k] in ("when", "where") and _k > 1:
+            _vbefore = [j for j in range(_k)
+                        if _verb_lemma_at(toks, j)]
+            if _vbefore:
+                _lastv = _vbefore[-1]
+                _obj = [t for t in toks[_lastv + 1:_k]
+                        if t not in ("the", "a", "an",
+                                     "me", "us", "you",
+                                     "him", "her",
+                                     "them", "it")]
+                if _obj and _k + 2 < len(toks):
+                    continue
         if toks[_k] in ("which", "who", "where") \
                 and _k > 0 and _k + 1 < len(toks) \
                 and toks[_k - 1] not in _AUX \

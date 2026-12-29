@@ -23290,7 +23290,14 @@ def _salad_gate(mind, task, result):
         seg = clauses[i]["seg"].lower()
         if _re_sg.search(
                 r"\b(?:so|because|therefore|then|"
-                r"thus|hence)\b", seg) or ":" in seg:
+                r"thus|hence|if|when|unless|while|"
+                r"although|whereas|until)\b", seg) \
+                or ":" in seg:
+            return True
+        # segment-initial coordinator coordinates
+        # with the previous clause by construction
+        if i and _re_sg.match(
+                r"\s*(?:and|but|or|yet|nor)\b", seg):
             return True
         if any(_re_sg.match(
                 r"\s*(?:so|because|therefore|then|"
@@ -23341,6 +23348,10 @@ def _salad_gate(mind, task, result):
         obj = c["object"]
         if not obj or _sing(obj) in task_sing:
             continue
+        if c.get("imperative") or \
+                c.get("subject") == "addressee":
+            # instruction target, not a patient claim
+            continue
         if len(ent_clauses.get(obj, ())) > 1:
             continue
         subj = c["subject"]
@@ -23378,7 +23389,10 @@ def _salad_gate(mind, task, result):
     def _connective_seg(seg):
         return bool(_re_sg.search(
             r"\b(?:so|because|therefore|then|thus|"
-            r"hence|until|when|before|after)\b",
+            r"hence|until|when|before|after|if|"
+            r"unless|while|although|whereas)\b",
+            seg.lower())) or bool(_re_sg.match(
+            r"\s*(?:and|but|or|yet|nor)\b",
             seg.lower()))
     def _outcome_seg(seg):
         low_s = seg.lower()
@@ -23445,9 +23459,31 @@ def _salad_gate(mind, task, result):
         _components = {_find(i)
                        for i in range(len(clauses))}
         if len(_components) > 1:
-            signals.append(
-                "unlinked clauses: task binding is "
-                "not coherence")
+            # a small disconnected satellite that is
+            # NOT task-bound and is negated/numeric
+            # framing about the answer itself ("no
+            # probabilities were stated, so none were
+            # invented") is meta framing, not a
+            # mechanism clause; task-bound parallel
+            # salad still demotes
+            _by_comp = {}
+            for i in range(len(clauses)):
+                _by_comp.setdefault(
+                    _find(i), []).append(i)
+            _main = max(_by_comp.values(), key=len)
+            _sat_ok = len(_main) >= 3 and all(
+                len(idxs) <= 2 and all(
+                    not _task_bound(clauses[i])
+                    and _re_sg.search(
+                        r"\b(?:no|none|not|never)\b|\d",
+                        clauses[i]["seg"].lower())
+                    for i in idxs)
+                for idxs in _by_comp.values()
+                if idxs is not _main)
+            if not _sat_ok:
+                signals.append(
+                    "unlinked clauses: task binding "
+                    "is not coherence")
         # chain without nucleus/outcome: >=3 purely
         # declarative action clauses, no connective,
         # no state/comparative outcome, no imperative
@@ -24980,7 +25016,14 @@ def _parse_relation_graph(clauses):
                         break
                     if tok in ("she", "he", "they",
                                "we", "it", "you", "i"):
-                        subject = tok
+                        # anaphoric pronoun resolves to
+                        # the running subject when one
+                        # exists ("pathogens cause fever
+                        # when they spread")
+                        subject = prev_subject if (
+                            tok in ("she", "he", "they",
+                                    "it")
+                            and prev_subject) else tok
                         break
                     if _noun_candidate(tok) and \
                             tok not in _aux:
