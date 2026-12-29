@@ -1455,16 +1455,33 @@ def extract_mechanism(record):
                                   "b": _slug(b)})
     for r in record.get("relations") or []:
         if isinstance(r, dict) and r.get("a") and r.get("b"):
-            relations.append({
+            rel = {
                 "a": _slug(r["a"]),
                 "rel": _slug(r.get("rel") or "related_to"),
-                "b": _slug(r["b"])})
+                "b": _slug(r["b"])}
+            # provenance rides with the relation: where it
+            # was stated decides what it may later support;
+            # speculation is never promoted to fact here
+            if r.get("evidence"):
+                rel["evidence"] = str(r["evidence"])[:200]
+            if r.get("source"):
+                rel["source"] = r["source"]
+            relations.append(rel)
     actions = []
     for a in record.get("actions") or []:
         if isinstance(a, dict):
             actions.append(a)
+    # connected structure retention (Zoya): relation
+    # endpoints are entities of the mechanism even when the
+    # caller's word list dropped them -- a system whose
+    # roles were trimmed cannot align
+    for r in relations:
+        for end in (r["a"], r["b"]):
+            if end not in entities and len(entities) < 8:
+                entities.append(end)
     return {
         "mechanism_id": record.get("candidate_id")
+        or record.get("mechanism_id")
         or _wid("mech", ",".join(sorted(entities)),
                 str(record.get("move") or "")),
         "function": str(record.get("function")
@@ -1811,16 +1828,900 @@ def _maturity(evidence_count, simulated, causal_steps):
     return "idea"
 
 
-def deep_association_analysis(source, target_entities):
-    """Stage 19: mechanism-level association analysis --
-    original mechanism, underlying principle, similarities,
-    differences, adaptation, why it might work, where the
-    analogy fails. Thin sources are labelled thin."""
+# ---- Analogical mechanism-headline generation ------------------
+# Research: research/analogical-mechanism-headline-20261229.md
+# (Arham + Ayaan, 20 verified papers). Gentner structure-mapping:
+# relations map, attributes do not. SME (Falkenhainer et al.
+# 1989): match hypotheses coalesce into kernels under one-to-one
+# correspondence + parallel connectivity; systematicity (Clement
+# & Gentner 1991) prefers relations embedded in a common system
+# over isolated matches. MAC/FAC (Forbus et al. 1995): cheap
+# predicate-count filter, then structural alignment on survivors.
+# Schema induction needs comparison (Gick & Holyoak 1983): a
+# principle from >=2 sources is their intersection; one source
+# is capped single_source. The candidate inference -- a source
+# relation whose arguments map but which has no target
+# counterpart, projected onto target entities -- IS the headline
+# content. Analogy is never proof; source surface nouns never
+# headline (fixation guard, Chan et al. 2011).
+
+# rel -> (family, polarity, flip_endpoints). Direction is
+# canonicalised so "a blocked-by b" and "b prevents a" align.
+_REL_FAMILY = {
+    "cause": ("cause", 1, False), "causes": ("cause", 1, False),
+    "intervention": ("cause", 1, False),
+    "solves": ("cause", 1, False), "entails": ("cause", 1, False),
+    "creates": ("cause", 1, False), "feeds": ("cause", 1, False),
+    "opposite": ("prevent", -1, False),
+    "prevents": ("prevent", -1, False),
+    "blocked-by": ("prevent", -1, True),
+    "requires": ("enable", 1, True),
+    "used-for": ("enable", 1, False),
+    "capable": ("enable", 1, False),
+    "enables": ("enable", 1, False),
+    "has": ("contain", 0, False),
+    "has-part": ("contain", 0, False),
+    "part": ("contain", 0, True),
+    "location": ("contain", 0, False),
+    "near": ("contain", 0, False),
+    "created-by": ("transform", 1, True),
+    "transforms": ("transform", 1, False),
+    "receives": ("transform", 0, False),
+    "desires": ("goal", 1, False), "goal": ("goal", 1, False),
+    "causes-desire": ("goal", 1, False),
+    "similar": ("compare", 0, False),
+    "symbol": ("compare", 0, False),
+    "subevent": ("flow", 1, False), "flows": ("flow", 1, False),
+    "carries": ("flow", 1, False)}
+_REL_FAMILIES = {v[0] for v in _REL_FAMILY.values()}
+_HIGHER_ORDER_FAMILIES = {"cause", "prevent", "enable", "goal"}
+# attribute/category/company relations never mint mechanism
+_ATTRIBUTE_RELS = {"isa", "kind", "property", "related",
+                   "context", "derived", "manner",
+                   "co_observed", "contradicts", "related_to",
+                   "combined_with", "transferred_to",
+                   "inverted", "relaxed_constraint",
+                   "decomposed_goal", "procedure_reuse"}
+
+
+def _canon_relation(r):
+    """Typed relation -> canonical {a, rel, family, polarity,
+    b, evidence, source} or None for attribute/untyped rows.
+    Schema records store family names as rel; those pass."""
+    if not isinstance(r, dict) or not r.get("a") \
+            or not r.get("b"):
+        return None
+    rel = str(r.get("rel") or "").lower().replace("_", "-")
+    a, b = _slug(r["a"]), _slug(r["b"])
+    if a == b or rel in _ATTRIBUTE_RELS:
+        return None
+    if rel in _REL_FAMILY:
+        family, polarity, flip = _REL_FAMILY[rel]
+    elif rel in _REL_FAMILIES:
+        family = rel
+        polarity = {"cause": 1, "prevent": -1, "enable": 1,
+                    "goal": 1, "flow": 1,
+                    "transform": 1}.get(rel, 0)
+        flip = False
+    else:
+        return None
+    if flip:
+        a, b = b, a
+    return {"a": a, "rel": rel, "family": family,
+            "polarity": polarity, "b": b,
+            "evidence": r.get("evidence"),
+            "source": r.get("source")}
+
+
+def _source_relations(mech):
+    """Canonical typed relations of a mechanism, including
+    action structure: a precondition entity enables the
+    effect entity (labelled action_structure, provenance
+    kept). Word adjacency mints nothing."""
+    out, seen = [], set()
+    for r in mech.get("relations") or []:
+        c = _canon_relation(r)
+        if c and (c["a"], c["rel"], c["b"]) not in seen:
+            seen.add((c["a"], c["rel"], c["b"]))
+            out.append(c)
+    for act in mech.get("actions") or []:
+        if not isinstance(act, dict):
+            continue
+        pres = {c.get("entity") for c in
+                act.get("preconditions") or []
+                if isinstance(c, dict)}
+        effs = {c.get("entity") for c in
+                act.get("effects") or []
+                if isinstance(c, dict)}
+        for p in sorted(x for x in pres if x):
+            for e in sorted(x for x in effs if x and x != p):
+                c = _canon_relation({
+                    "a": p, "rel": "enables", "b": e,
+                    "source": "action_structure"})
+                if c and (c["a"], c["rel"], c["b"]) not in seen:
+                    seen.add((c["a"], c["rel"], c["b"]))
+                    out.append(c)
+    return out
+
+
+def _connected_system(relations):
+    """Relations forming one connected component (shared
+    endpoints), largest first -- a mechanism is a system,
+    not a pile of arrows."""
+    if not relations:
+        return []
+    parent = {}
+
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for r in relations:
+        parent[find(r["a"])] = find(r["b"])
+    groups = {}
+    for r in relations:
+        groups.setdefault(find(r["a"]), []).append(r)
+    return max(groups.values(), key=len)
+
+
+def _frame_entities(target_frame):
+    ents = []
+    for e in (target_frame or {}).get("entities") or []:
+        if isinstance(e, dict) and e.get("id"):
+            ents.append({"id": _slug(e["id"]),
+                         "role": e.get("role") or "object",
+                         "phrase": e.get("phrase")
+                         or str(e["id"]).replace("_", " ")})
+        elif e:
+            ents.append({"id": _slug(e), "role": "object",
+                         "phrase": str(e).replace("_", " ")})
+    return ents[:10]
+
+
+def align_mechanisms(source, target_frame):
+    """SME-style alignment of one source mechanism against
+    the task-stated target frame. Greedy kernel merge scored
+    by structural connectivity (systematicity) + semantic
+    family distance + pragmatic centrality (goal/wall/
+    beneficiary slots); one-to-one and parallel connectivity
+    are hard constraints, never traded for score. Returns
+    mapping, matched system, candidate-inference
+    projections, alignable differences, unmapped roles,
+    tier (mechanism/cue/abstain) and the named missing slot
+    when the tier is not mechanism."""
+    mech = extract_mechanism(source)
+    src_all = _source_relations(mech)
+    src = _connected_system(src_all)
+    frame = target_frame or {}
+    tents = _frame_entities(frame)
+    trole = {e["id"]: e["role"] for e in tents}
+    tgt = []
+    for r in frame.get("relations") or []:
+        c = _canon_relation(r)
+        if c:
+            tgt.append(c)
+    forbidden = {_slug(f) for f in frame.get("forbidden")
+                 or []}
+    goal_ents = {_slug(g) for g in
+                 (frame.get("goal") or {}).get("entities")
+                 or []}
+    degree = {}
+    for r in src:
+        degree[r["a"]] = degree.get(r["a"], 0) + 1
+        degree[r["b"]] = degree.get(r["b"], 0) + 1
+
+    def pragmatic(t):
+        score = 0.0
+        for end in (t["a"], t["b"]):
+            if trole.get(end) in ("goal", "wall",
+                                  "beneficiary"):
+                score += 0.3
+            if end in goal_ents:
+                score += 0.3
+        return score
+
+    # match hypotheses: same family only; attribute matches
+    # and word overlap score nothing (Gentner 1983). A
+    # hypothesis forces endpoint correspondences (pairs);
+    # relation-relation matches force both, slot matches
+    # (needed family landing on the goal/beneficiary slot,
+    # brief Stage A/D) force one and leave the other end as
+    # the organ to be substituted in projection.
+    needed_families = list(frame.get("needed_families")
+                           or [])
+    goal_kind = (frame.get("goal") or {}).get("kind") \
+        or "outcome"
+    beneficiary_ents = [e["id"] for e in tents
+                        if e["role"] == "beneficiary"]
+    hyps = []
+    for si, s in enumerate(src):
+        for ti, t in enumerate(tgt):
+            if s["family"] != t["family"]:
+                continue
+            semantic = 1.0 if s["rel"] == t["rel"] else 0.7
+            hyps.append({
+                "si": si, "ti": ti, "kind": "relation",
+                "source": s, "target": t,
+                "pairs": [(s["a"], t["a"]),
+                          (s["b"], t["b"])],
+                "base": semantic + pragmatic(t)
+                + 0.1 * (degree.get(s["a"], 0)
+                         + degree.get(s["b"], 0))
+                + (0.4 if s["family"]
+                   in _HIGHER_ORDER_FAMILIES else 0.0)})
+        if s["family"] in needed_families:
+            for g in sorted(goal_ents):
+                hyps.append({
+                    "si": si, "ti": ("slot", g),
+                    "kind": "slot", "source": s,
+                    "target": {"a": None, "rel": s["rel"],
+                               "family": s["family"],
+                               "b": g},
+                    "pairs": [(s["b"], g)],
+                    "base": 0.55
+                    + 0.1 * (degree.get(s["a"], 0)
+                             + degree.get(s["b"], 0))
+                    + (0.4 if s["family"]
+                       in _HIGHER_ORDER_FAMILIES
+                       else 0.0)})
+            if s["family"] in ("cause", "enable"):
+                for ben in beneficiary_ents:
+                    hyps.append({
+                        "si": si, "ti": ("slot_a", ben),
+                        "kind": "slot", "source": s,
+                        "target": {"a": ben,
+                                   "rel": s["rel"],
+                                   "family": s["family"],
+                                   "b": None},
+                        "pairs": [(s["a"], ben)],
+                        "base": 0.4
+                        + 0.1 * degree.get(s["b"], 0)})
+    mapping, inverse, matched = {}, {}, []
+    used_s, used_t = set(), set()
+    while True:
+        best, best_score = None, None
+        for h in hyps:
+            if h["si"] in used_s or h["ti"] in used_t:
+                continue
+            s = h["source"]
+            # parallel connectivity + one-to-one: the
+            # correspondences this kernel forces must not
+            # contradict or collapse the mapping so far
+            if any(mapping.get(x, y) != y
+                   or inverse.get(y, x) != x
+                   for x, y in h["pairs"]):
+                continue
+            # systematicity: a relation whose endpoints are
+            # already mapped into the common system outranks
+            # an isolated equally-plausible match
+            score = h["base"] + 0.5 * (
+                (s["a"] in mapping) + (s["b"] in mapping))
+            if best_score is None or score > best_score:
+                best, best_score = h, score
+        if best is None:
+            break
+        for x, y in best["pairs"]:
+            mapping[x] = y
+            inverse[y] = x
+        used_s.add(best["si"])
+        used_t.add(best["ti"])
+        matched.append({"source": best["source"],
+                        "target": best["target"],
+                        "kind": best["kind"],
+                        "score": round(best_score, 4)})
+    # systematicity of the matched system: connected matched
+    # relations under higher-order relations weigh more
+    matched_ends = {}
+    for m in matched:
+        for end in (m["source"]["a"], m["source"]["b"]):
+            matched_ends[end] = matched_ends.get(end, 0) + 1
+    systematicity = round(sum(
+        (0.75 if m.get("kind") == "slot" else 1.0)
+        + (0.5 if m["source"]["family"]
+           in _HIGHER_ORDER_FAMILIES else 0.0)
+        + 0.25 * sum(1 for end in (m["source"]["a"],
+                                   m["source"]["b"])
+                     if matched_ends.get(end, 0) > 1)
+        for m in matched), 4)
+    # candidate inferences: unmapped source relations whose
+    # arguments map (or land on an unclaimed goal/wall/
+    # resource slot, named as an adaptation assumption)
+    projections, rejected, dropped = [], [], []
+    claimed = set(mapping.values())
+    _slot_matched = {id(m["source"]) for m in matched
+                     if m.get("kind") == "slot"}
+    for si, s in enumerate(src):
+        # a relation-relation match is already in the
+        # target; a slot match IS the candidate inference
+        if si in used_s and id(s) not in _slot_matched:
+            continue
+        a_map, b_map = mapping.get(s["a"]), mapping.get(s["b"])
+        adaptation = []
+        if a_map and not b_map:
+            # the outcome end may only land on a stated
+            # goal/wall slot; filling it with an arbitrary
+            # object manufactures a relation nobody stated
+            slot = next((e for e in tents
+                         if e["id"] not in claimed
+                         and e["role"] in ("goal", "wall")),
+                        None)
+            if slot:
+                b_map = slot["id"]
+                adaptation.append({
+                    "slot": "organ_substitution",
+                    "source_role": s["b"],
+                    "filled_by": slot["id"],
+                    "filled_role": slot["role"],
+                    "confidence": 0.45})
+        elif b_map and not a_map:
+            slot = next((e for role in ("resource",
+                                        "object",
+                                        "beneficiary")
+                         for e in tents
+                         if e["id"] not in claimed
+                         and e["role"] == role), None)
+            if slot:
+                a_map = slot["id"]
+                adaptation.append({
+                    "slot": "organ_substitution",
+                    "source_role": s["a"],
+                    "filled_by": slot["id"],
+                    "filled_role": slot["role"],
+                    "confidence": 0.45})
+        if not (a_map and b_map) or a_map == b_map:
+            dropped.append({
+                "relation": s, "reason":
+                "unmapped_argument" if not (a_map and b_map)
+                else "many_to_one_collapse_refused"})
+            continue
+        proj = {"a": a_map, "rel": s["rel"],
+                "family": s["family"],
+                "polarity": s["polarity"], "b": b_map,
+                "source_relation": s,
+                "adaptation": adaptation}
+        # a projection contradicting the stated wall or
+        # blocking the stated goal is rejected, not reworded
+        if a_map in forbidden or b_map in forbidden:
+            rejected.append({**proj, "reason":
+                             "forbidden_means"})
+            continue
+        if s["family"] == "prevent" and b_map in goal_ents \
+                and goal_kind != "problem":
+            rejected.append({**proj, "reason":
+                             "blocks_stated_goal"})
+            continue
+        if s["family"] in ("cause", "flow") \
+                and b_map in goal_ents \
+                and goal_kind == "problem":
+            rejected.append({**proj, "reason":
+                             "causes_stated_problem"})
+            continue
+        projections.append(proj)
+        claimed.add(a_map)
+        claimed.add(b_map)
+    projections.sort(key=lambda p: (
+        bool(p["adaptation"]),
+        p["family"] not in _HIGHER_ORDER_FAMILIES,
+        trole.get(p["b"]) not in ("goal", "beneficiary"),
+        trole.get(p["a"]) not in ("beneficiary",
+                                  "resource")))
+    src_ents = {r["a"] for r in src} | {r["b"] for r in src}
+    unmapped = sorted(src_ents - set(mapping)
+                      - {p["source_relation"]["a"]
+                         for p in projections}
+                      - {p["source_relation"]["b"]
+                         for p in projections})
+    # alignable differences: differences connected to the
+    # common system (mapped role, different stated relation
+    # or wall touching it) -- these are the failure points,
+    # derived from the mapping, never fixed strings
+    differences = []
+    for m in matched:
+        if m["source"]["rel"] != m["target"]["rel"]:
+            differences.append({
+                "kind": "relation_variant",
+                "source_rel": m["source"]["rel"],
+                "target_rel": m["target"]["rel"],
+                "family": m["source"]["family"]})
+    wall_ents = {e["id"] for e in tents
+                 if e["role"] == "wall"}
+    for p in projections:
+        for end in (p["a"], p["b"]):
+            if end in wall_ents:
+                differences.append({
+                    "kind": "wall_touches_projected_role",
+                    "entity": end,
+                    "family": p["family"]})
+    failure_points = []
+    for d in differences:
+        if d["kind"] == "relation_variant":
+            failure_points.append(
+                f"mapped as {d['family']} but the source "
+                f"relation is {d['source_rel']} where the "
+                f"task states {d['target_rel']}; the "
+                f"projection inherits that difference")
+        else:
+            failure_points.append(
+                f"the stated wall touches {d['entity']}, "
+                f"one end of the projected {d['family']} "
+                f"relation; if the wall binds there the "
+                f"projection fails first")
+    for role in unmapped:
+        failure_points.append(
+            f"source role {role} has no target counterpart; "
+            f"whatever it did in the source system is "
+            f"missing here")
+    for p in projections:
+        for ad in p["adaptation"]:
+            failure_points.append(
+                f"{ad['filled_by']} must fill the source "
+                f"role {ad['source_role']}; if it cannot "
+                f"play that part the projected "
+                f"{p['family']} relation does not hold")
+    connected_matched = len(matched) >= 2 and any(
+        matched_ends.get(end, 0) > 1 for end in matched_ends)
+    higher_matched = any(m["source"]["family"]
+                         in _HIGHER_ORDER_FAMILIES
+                         for m in matched)
+    # mechanism tier: >=2 mapped connected relations, or
+    # one higher-order match (relation or slot) projecting
+    # from a connected source system of >=2 relations -- an
+    # isolated single relation never headlines
+    if projections and len(src) >= 2 and (
+            connected_matched
+            or (matched and higher_matched)):
+        tier, missing = "mechanism", None
+    elif matched or projections:
+        tier = "cue"
+        if not projections:
+            missing = "no_candidate_inference"
+        elif unmapped:
+            missing = "unmapped_load_bearing_role:" \
+                + unmapped[0]
+        else:
+            missing = "isolated_relation_only"
+    else:
+        tier = "abstain"
+        missing = ("no_typed_source" if not src
+                   else "no_shared_relation_system")
+    confidence = round(max(0.05, min(
+        0.72, 0.3 + 0.09 * systematicity
+        + 0.05 * len(projections)
+        - 0.04 * len(differences)
+        - 0.06 * sum(1 for p in projections
+                     if p["adaptation"]))), 4)
+    return {
+        "mechanism_id": mech["mechanism_id"],
+        "function": mech["function"],
+        "source_entities": sorted(src_ents),
+        "source_relations": src,
+        "source_relation_count": len(src_all),
+        "mapping": mapping,
+        "matched": matched,
+        "matched_count": len(matched),
+        "systematicity": systematicity,
+        "projections": projections,
+        "rejected_projections": rejected,
+        "dropped_relations": dropped,
+        "unmapped_roles": unmapped,
+        "alignable_differences": differences,
+        "analogy_failure_points": failure_points,
+        "tier": tier, "missing_slot": missing,
+        "confidence": confidence,
+        "thin": not src,
+        "source_memory_ids": mech["source_memory_ids"],
+        "analogy_is_proof": False}
+
+
+def _principle_from_alignments(alignments):
+    """Schema induction by comparison (Gick & Holyoak 1983;
+    SEQL progressive abstraction): >=2 aligned sources ->
+    intersection of their relation systems with role
+    variables and per-relation support proportions. One
+    source -> its governing higher-order relation, capped
+    single_source. A verbal principle alone never headlines:
+    the mapped system + projection carry the claim."""
+    usable = [a for a in alignments
+              if a["matched_count"] >= 1
+              and a["projections"]]
+    if len(usable) >= 2:
+        systems = []
+        for a in usable:
+            rels = [m["source"] for m in a["matched"]] + [
+                p["source_relation"]
+                for p in a["projections"]]
+            systems.append({(r["family"], r["polarity"])
+                            for r in rels})
+        common = set.intersection(*systems) if systems \
+            else set()
+        if common:
+            support = {}
+            for fam_pol in common:
+                support[fam_pol[0]] = round(
+                    sum(1 for s in systems
+                        if fam_pol in s) / len(systems), 4)
+            return {
+                "kind": "schema",
+                "relations": [{"family": f, "polarity": p,
+                               "support": support[f]}
+                              for f, p in sorted(common)],
+                "support_count": len(usable),
+                "source_mechanism_ids": [
+                    a["mechanism_id"] for a in usable],
+                "confidence_cap": 0.72,
+                "proven": False,
+                "speculation_is_fact": False}
+    if usable:
+        a = usable[0]
+        governing = next(
+            (m["source"] for m in a["matched"]
+             if m["source"]["family"]
+             in _HIGHER_ORDER_FAMILIES),
+            a["matched"][0]["source"] if a["matched"]
+            else None)
+        return {
+            "kind": "single_source",
+            "governing_family": governing["family"]
+            if governing else None,
+            "governing_relation": governing["rel"]
+            if governing else None,
+            "support_count": 1,
+            "source_mechanism_ids": [a["mechanism_id"]],
+            "confidence_cap": 0.62,
+            "proven": False, "speculation_is_fact": False}
+    return {"kind": "none", "support_count": 0,
+            "confidence_cap": 0.5, "proven": False,
+            "speculation_is_fact": False}
+
+
+# construction selected by projected relation family +
+# polarity + anchor kind; every content slot is a task-stated
+# entity phrase or the mapped role it fills. Source surface
+# nouns are banned by the caller-side fixation guard.
+_PROJECTION_CLAUSES = {
+    ("cause", 1): ("{a} is what brings {b} about",
+                   "letting {a} drive {b}",
+                   "{b} follows once {a} is in place"),
+    ("prevent", -1): ("{a} holds {b} back",
+                      "putting {a} between the problem "
+                      "and {b}",
+                      "{b} stays down while {a} stands"),
+    ("enable", 1): ("{a} makes {b} possible",
+                    "{b} becomes possible once {a} is "
+                    "in place",
+                    "with {a} ready, {b} can happen"),
+    ("contain", 0): ("{a} holds {b} where it is needed",
+                     "keeping {b} inside {a}",
+                     "{b} stays gathered in {a}"),
+    ("flow", 1): ("{a} feeds {b}",
+                  "{b} draws steadily from {a}",
+                  "a steady flow from {a} into {b}"),
+    ("transform", 1): ("{a} turns into {b}",
+                       "turning {a} into {b}",
+                       "{b} is what {a} becomes"),
+    ("transform", 0): ("{a} receives {b}",
+                       "{b} lands with {a}"),
+    ("goal", 1): ("{a} points at {b}",
+                  "{b} is what {a} is for"),
+    ("compare", 0): ("{a} mirrors {b}",)}
+
+
+def compose_analogy_headline(record, target_frame,
+                             task_words=()):
+    """Verbalise the candidate inference from its slots.
+    Construction varies with relation family/polarity and
+    with which anchor defines the task (stated quantity,
+    stated wall, beneficiary, or the causal lever itself);
+    returns None when a source surface noun would have to
+    appear or no projection exists -- abstain to cue tier,
+    never pad with generic words."""
+    projections = record.get("projections") or []
+    if not projections:
+        return None
+    frame = target_frame or {}
+    tents = {e["id"]: e for e in _frame_entities(frame)}
+    phrases = frame.get("phrases") or {}
+    proj = projections[0]
+    a_phrase = (tents.get(proj["a"]) or {}).get(
+        "phrase", proj["a"].replace("_", " "))
+    b_phrase = (tents.get(proj["b"]) or {}).get(
+        "phrase", proj["b"].replace("_", " "))
+    clauses = _PROJECTION_CLAUSES.get(
+        (proj["family"], proj["polarity"])) \
+        or _PROJECTION_CLAUSES.get((proj["family"], 0)) \
+        or ("{a} is tied to {b}",)
+    # clause variant by mapping shape, not by rotation:
+    # adaptation present -> the gerund/instrumental form
+    # (the filled role is an instrument); goal-endpoint ->
+    # outcome-first form; else the plain causal form
+    if proj["adaptation"] and len(clauses) > 1:
+        clause = clauses[1]
+        construction = "instrumental"
+    elif (tents.get(proj["b"]) or {}).get("role") \
+            in ("goal", "beneficiary") and len(clauses) > 2:
+        clause = clauses[2]
+        construction = "outcome_first"
+    else:
+        clause = clauses[0]
+        construction = "lever_first"
+    clause = clause.format(a=a_phrase, b=b_phrase)
+    beneficiary = phrases.get("beneficiary") or ""
+    goal_phrase = phrases.get("goal") or ""
+    wall_phrase = phrases.get("wall") or ""
+    quantity = phrases.get("quantity") or ""
+    if quantity and proj["family"] in ("flow", "contain",
+                                       "cause"):
+        text = f"At {quantity}, {clause}"
+        anchor = "quantity_first"
+        if goal_phrase:
+            text += f", so {goal_phrase}"
+    elif wall_phrase and proj["family"] in (
+            "prevent", "cause", "enable"):
+        text = f"{wall_phrase}, {clause}"
+        anchor = "wall_first"
+        if beneficiary:
+            text += f" for {beneficiary}"
+        if goal_phrase:
+            text += f" to {goal_phrase}"
+    elif beneficiary:
+        text = f"For {beneficiary}, {clause}"
+        anchor = "beneficiary_first"
+        if goal_phrase:
+            text += f", so they can {goal_phrase}"
+        if wall_phrase:
+            text += f", {wall_phrase}"
+    else:
+        text = clause[:1].upper() + clause[1:]
+        anchor = "cause_first"
+        if goal_phrase:
+            text += f" -- the lever for {goal_phrase}"
+        if wall_phrase:
+            text += f", {wall_phrase}"
+    text = text.rstrip(".") + "."
+    # fixation guard: a source surface noun that the task
+    # did not state must not appear in the headline
+    task_set = {str(w).lower() for w in task_words or ()}
+    toks = set(re.findall(r"[a-z][a-z-]*", text.lower()))
+    banned = [e for e in record.get("source_entities") or []
+              if e.replace("_", " ") not in
+              " ".join(sorted(task_set))
+              and e not in task_set
+              and e in toks]
+    if banned:
+        return {"text": None, "construction": construction,
+                "anchor": anchor,
+                "fixation_banned": banned}
+    return {
+        "text": text, "construction": construction,
+        "anchor": anchor,
+        "provenance": {
+            "task_stated": sorted(toks & task_set),
+            "mapped_roles": dict(record.get("mapping")
+                                 or {}),
+            "source_relation": proj["source_relation"],
+            "projected_relation": {
+                "a": proj["a"], "rel": proj["rel"],
+                "b": proj["b"], "family": proj["family"]}}}
+
+
+def analogical_headline(sources, target_frame,
+                        task_words=(), top_k=6):
+    """MAC/FAC retrieval + alignment + projection over a
+    source pool. Stage 1 (MAC-like): predicate-family count
+    filter against the frame's needed families -- surface
+    overlap is a cue, never evidence. Stage 2 (FAC-like):
+    full alignment on survivors. Returns the best record
+    with tier mechanism/cue/abstain, headline when the
+    mechanism tier earns one, principle/schema, blend
+    record and named missing slot otherwise."""
+    frame = target_frame or {}
+    needed = {}
+    for r in frame.get("relations") or []:
+        c = _canon_relation(r)
+        if c:
+            needed[c["family"]] = needed.get(
+                c["family"], 0) + 1
+    for fam in frame.get("needed_families") or []:
+        needed[fam] = needed.get(fam, 0) + 1
+    task_set = {str(w).lower() for w in task_words or ()}
+    pool = []
+    for src in sources or []:
+        mech = extract_mechanism(src)
+        rels = _connected_system(_source_relations(mech))
+        # admit only typed structure: >=2 connected
+        # relations, or 1 higher-order relation + action
+        higher = any(r["family"] in _HIGHER_ORDER_FAMILIES
+                     for r in rels)
+        if not (len(rels) >= 2
+                or (len(rels) >= 1 and higher
+                    and mech["actions"])):
+            pool.append({"source": src, "admitted": False,
+                         "reason": "word_bag_or_thin"})
+            continue
+        counts = {}
+        for r in rels:
+            counts[r["family"]] = counts.get(
+                r["family"], 0) + 1
+        mac = sum(min(counts.get(f, 0), n)
+                  for f, n in needed.items())
+        if any(f in counts for f in _HIGHER_ORDER_FAMILIES
+               if f in needed):
+            mac += 1
+        src_ents = {r["a"] for r in rels} | {
+            r["b"] for r in rels}
+        # transfer-to-self is not cross-domain
+        if src_ents and src_ents <= task_set:
+            pool.append({"source": src, "admitted": False,
+                         "reason": "transfer_to_self"})
+            continue
+        distance = round(1.0 - len(src_ents & task_set)
+                         / max(1, len(src_ents)), 4)
+        pool.append({"source": src, "admitted": True,
+                     "mac_score": mac, "distance": distance,
+                     "family_counts": counts})
+    admitted = [p for p in pool if p["admitted"]]
+    admitted.sort(key=lambda p: (-p["mac_score"],
+                                 -p["distance"]))
+    survivors = admitted[:top_k]
+    alignments = []
+    for p in survivors:
+        al = align_mechanisms(p["source"], frame)
+        al["mac_score"] = p["mac_score"]
+        al["distance"] = p["distance"]
+        al["noticed_because"] = {
+            "shared_families": sorted(
+                set(p["family_counts"]) & set(needed)),
+            "distance": p["distance"],
+            "surface_overlap": sorted(
+                set(al["source_entities"]) & task_set)}
+        alignments.append(al)
+    tier_rank = {"mechanism": 0, "cue": 1, "abstain": 2}
+    alignments.sort(key=lambda a: (
+        tier_rank[a["tier"]], -a["systematicity"],
+        -a["confidence"], -a["distance"]))
+    principle = _principle_from_alignments(alignments)
+    systems = {tuple(sorted(
+        m["source"]["family"] for m in a["matched"]))
+        for a in alignments if a["matched"]}
+    if not alignments:
+        return {"tier": "abstain",
+                "missing_slot": "no_typed_source",
+                "headline": None, "confidence": 0.1,
+                "principle": principle,
+                "analogy_is_proof": False,
+                "pool": [{"admitted": p["admitted"],
+                          "reason": p.get("reason")}
+                         for p in pool],
+                "diversity_failed": True,
+                "maturity": "idea"}
+    best = alignments[0]
+    confidence = min(best["confidence"],
+                     principle["confidence_cap"])
+    if principle["kind"] == "schema":
+        confidence = min(0.72, confidence + 0.05)
+    headline = None
+    tier, missing = best["tier"], best["missing_slot"]
+    if tier == "mechanism":
+        composed = compose_analogy_headline(
+            best, frame, task_words)
+        if composed and composed.get("text"):
+            headline = composed
+        else:
+            tier, missing = "cue", (
+                "fixation_guard:" + ",".join(
+                    (composed or {}).get(
+                        "fixation_banned") or [])
+                if composed else "headline_composition")
+    assumptions = [ad for p in best["projections"]
+                   for ad in p["adaptation"]]
+    if principle["kind"] == "single_source":
+        assumptions.append({
+            "slot": "single_source_principle",
+            "confidence": 0.5})
+    dropped = [{"relation": d["relation"],
+                "reason": d["reason"]}
+               for d in best["dropped_relations"]]
+    wall_touch = [d for d in best["alignable_differences"]
+                  if d["kind"]
+                  == "wall_touches_projected_role"]
+    record = {
+        "tier": tier, "missing_slot": missing,
+        "headline": headline["text"] if headline else None,
+        "headline_construction": headline,
+        "mapping": best["mapping"],
+        "matched": best["matched"],
+        "matched_count": best["matched_count"],
+        "systematicity": best["systematicity"],
+        "projections": best["projections"],
+        "rejected_projections":
+            best["rejected_projections"],
+        "principle": principle,
+        "underlying_principle": (
+            principle.get("governing_relation")
+            or (principle["relations"][0]["family"]
+                if principle.get("relations") else None)),
+        "assumptions": assumptions,
+        "analogy_failure_points":
+            best["analogy_failure_points"],
+        "alignable_differences":
+            best["alignable_differences"],
+        "unmapped_roles": best["unmapped_roles"],
+        "confidence": round(confidence, 4),
+        "noticed_because": best["noticed_because"],
+        "distance": best["distance"],
+        "source_memory_ids": best["source_memory_ids"],
+        "source_mechanism_id": best["mechanism_id"],
+        "diversity_failed": len(systems) < 2,
+        "relation_systems": [list(s) for s in systems],
+        "blend": {
+            "input_source": best["mechanism_id"],
+            "input_target_entities": [
+                e["id"] for e in _frame_entities(frame)],
+            "generic_space": principle,
+            "projected": [
+                {"a": p["a"], "rel": p["rel"], "b": p["b"]}
+                for p in best["projections"]],
+            "dropped": dropped,
+            "emergent_hypothesis": (
+                {"kind": "wall_interaction",
+                 "entity": wall_touch[0]["entity"],
+                 "label": "emergent_hypothesis"}
+                if wall_touch else None),
+            "unpacking_ok": bool(best["mapping"])},
+        "analogy_is_proof": False,
+        "thin": False,
+        "template_only": False,
+        # analogy alone is at most plausible, never evidenced
+        "maturity": ("plausible"
+                     if principle["kind"] == "schema"
+                     and tier == "mechanism"
+                     else "theoretical"
+                     if tier == "mechanism" else "idea"),
+        "alternatives": [{
+            "mechanism_id": a["mechanism_id"],
+            "tier": a["tier"],
+            "systematicity": a["systematicity"],
+            "missing_slot": a["missing_slot"]}
+            for a in alignments[1:4]]}
+    return record
+
+
+def deep_association_analysis(source, target_entities,
+                              target_frame=None):
+    """Stage 19 surface over the real alignment: original
+    mechanism, underlying principle, relational similarities
+    (surface overlap demoted to a retrieval cue), alignable
+    differences, adaptation mapping, why it might work and
+    where the analogy fails -- all derived from the mapping,
+    never fixed strings. Thin sources labelled thin."""
     mech = extract_mechanism(source)
     targets = [str(t).lower() for t in target_entities or []]
-    src_ents = set(mech["entities"])
+    frame = target_frame or {
+        "entities": [{"id": t, "role": "object"}
+                     for t in targets],
+        "relations": []}
+    al = align_mechanisms(source, frame)
+    src_ents = set(mech["entities"]) | set(
+        al["source_entities"])
     shared = sorted(src_ents & set(targets))
-    causal = len(mech["actions"]) + len(mech["relations"])
+    causal = len(al["source_relations"])
+    governing = next(
+        (r for r in al["source_relations"]
+         if r["family"] in _HIGHER_ORDER_FAMILIES),
+        al["source_relations"][0]
+        if al["source_relations"] else None)
+    failure = list(al["analogy_failure_points"])
+    if not al["source_relations"]:
+        failure.append(
+            "no typed relations held in the source; word "
+            "overlap alone cannot carry a mechanism")
+    elif not frame.get("relations"):
+        failure.append(
+            "no target relation system stated, so nothing "
+            "aligns yet; the mapping is untested")
     return {
         "original_mechanism": {
             "function": mech["function"],
@@ -1829,26 +2730,38 @@ def deep_association_analysis(source, target_entities):
                         for a in mech["actions"]],
             "causal_steps": causal},
         "underlying_principle": (
-            mech["relations"][0]["rel"]
-            if mech["relations"] else None),
+            governing["rel"] if governing else None),
+        "principle": _principle_from_alignments([al]),
         "similarities": shared,
-        "differences": sorted(src_ents - set(targets)),
+        "similarities_kind":
+            "surface_retrieval_cue_not_evidence",
+        "relational_similarities": sorted({
+            m["source"]["family"] for m in al["matched"]}),
+        "differences": al["alignable_differences"],
+        "surface_differences": sorted(
+            src_ents - set(targets)),
         "adaptation": {
             "target_entities": targets[:6],
-            "role_mapping_needed": sorted(
-                src_ents - set(targets))[:6]},
+            "mapping": al["mapping"],
+            "role_mapping_needed": al["unmapped_roles"],
+            "assumptions": [ad for p in al["projections"]
+                            for ad in p["adaptation"]]},
+        "projections": al["projections"],
+        "tier": al["tier"],
+        "missing_slot": al["missing_slot"],
+        "systematicity": al["systematicity"],
         "why_it_might_work": (
-            "typed causal structure transfers"
-            if causal else
-            "no causal structure held; word-level only"),
-        "analogy_failure_points": [
-            "source constraints may not hold in target",
-            "unmapped roles remain unknown",
-            "similarity is not evidence of function"],
+            f"{al['matched_count']} relations align as a "
+            f"connected system (systematicity "
+            f"{al['systematicity']}); the unmapped part "
+            f"projects onto target entities"
+            if al["matched_count"] else
+            "no relation system aligns yet; word-level "
+            "contact only"),
+        "analogy_failure_points": failure,
         "analogy_is_proof": False,
         "thin": causal == 0,
-        "maturity": _maturity(
-            len(mech["source_memory_ids"]), False, causal)}
+        "maturity": ("theoretical" if causal else "idea")}
 
 
 def branching_futures(simulation, assumptions=()):
@@ -2046,17 +2959,148 @@ def thinking_strategy(task_class, status=None):
 # simulated evidence is recorded but never moves confidence
 # (simulated is not real learning).
 
+def _hypothesis_content(claim):
+    """Claim text / mechanism / predicts / falsified_by
+    composed from the claim's own slots (Farhan audit §7:
+    kind tags + entity lists are not content a calling
+    agent may act on without inventing it). Each field is
+    distinct per hypothesis because its slots differ."""
+    kind = claim.get("kind") or "claim"
+    ents = [str(e) for e in claim.get("entities") or []]
+    cause = claim.get("cause") or ""
+    symptom = [str(s) for s in
+               claim.get("symptom_entities") or []]
+    gap = claim.get("gap") or {}
+    ent_txt = ", ".join(ents[:4]) or "the stated entities"
+    sym_txt = " ".join(symptom[:3]) or ent_txt
+    if claim.get("claim_text"):
+        return {k: claim[k] for k in (
+            "claim_text", "mechanism", "predicts",
+            "falsified_by") if claim.get(k)}
+    if kind == "mechanism_explains":
+        return {
+            "claim_text": f"the held mechanism over "
+                          f"{ent_txt} explains the "
+                          f"{claim.get('gap_type') or ''} "
+                          f"gap".replace("  ", " "),
+            "mechanism": f"{ent_txt} interact as held; "
+                         f"no unnamed factor is needed",
+            "predicts": f"measuring {ent_txt} in the "
+                        f"gap window shows the held "
+                        f"relation holding",
+            "falsified_by": f"{ent_txt} behave as held "
+                            f"yet the gap remains, so a "
+                            f"factor outside the mechanism "
+                            f"is load-bearing"}
+    if kind == "unknown_load_bearing":
+        slots = ", ".join(
+            str(s) for s in claim.get("unknown_slots")
+            or []) or "an unnamed slot"
+        return {
+            "claim_text": f"{slots} is load-bearing for "
+                          f"{ent_txt}; the held mechanism "
+                          f"alone does not explain the gap",
+            "mechanism": f"an unmeasured factor in "
+                         f"{slots} moves {ent_txt}",
+            "predicts": f"filling {slots} changes the "
+                        f"outcome for {ent_txt} even "
+                        f"with the held mechanism fixed",
+            "falsified_by": f"{slots} is measured and "
+                            f"varying it leaves {ent_txt} "
+                            f"unchanged"}
+    if kind == "candidate_best":
+        move = claim.get("move")
+        return {
+            "claim_text": (
+                f"candidate over {ent_txt}"
+                + (f" via {move}" if move else
+                   " (move unstated)")
+                + " beats its rivals on the stated goal"),
+            "mechanism": f"{ent_txt} compose"
+                         + (f" by {move}" if move
+                            else " by an unstated move"),
+            "predicts": f"a bounded trial of {ent_txt} "
+                        f"moves the goal entities "
+                        f"further than rival candidates",
+            "falsified_by": f"the trial of {ent_txt} "
+                            f"stalls on its named "
+                            f"assumptions or a rival "
+                            f"outperforms it"}
+    if kind in ("resource_shortfall", "demand_excess"):
+        kinds = ", ".join(claim.get("failure_kinds")
+                          or [])
+        if kind == "resource_shortfall":
+            return {
+                "claim_text": f"simulated failures "
+                              f"({kinds}) come from "
+                              f"resource supply below "
+                              f"the plan's need",
+                "mechanism": "supply binds before demand "
+                             "is served",
+                "predicts": "scaling the resource up in "
+                            "the counterfactual removes "
+                            f"{kinds}",
+                "falsified_by": "extra resource leaves "
+                                f"{kinds} unchanged; "
+                                "demand, not supply, "
+                                "binds"}
+        return {
+            "claim_text": f"simulated failures ({kinds}) "
+                          f"come from demand above the "
+                          f"plan's assumption",
+            "mechanism": "arrivals outrun the service "
+                         "rate the plan assumed",
+            "predicts": "holding demand at the assumed "
+                        f"rate removes {kinds} in the "
+                        "counterfactual",
+            "falsified_by": "demand at the assumed rate "
+                            f"still yields {kinds}; "
+                            "supply binds first"}
+    if cause:
+        gap_txt = ""
+        if gap.get("promised") is not None:
+            gap_txt = (f" (promised {_fmt(gap['promised'])}"
+                       f" vs actual "
+                       f"{_fmt(gap.get('actual'))})")
+        return {
+            "claim_text": f"{cause} explains {sym_txt}"
+                          f"{gap_txt}",
+            "mechanism": f"{cause} moves {sym_txt} in "
+                         f"the observed direction",
+            "predicts": f"{sym_txt} tracks {cause}: "
+                        f"when {cause} is present the "
+                        f"symptom appears, when held "
+                        f"fixed it eases{gap_txt}",
+            "falsified_by": f"{sym_txt} is unchanged "
+                            f"when {cause} is removed "
+                            f"or held fixed, or appears "
+                            f"at full strength without it"}
+    return {
+        "claim_text": f"{kind} over {ent_txt}",
+        "mechanism": f"{ent_txt} as stated",
+        "predicts": f"observing {ent_txt} matches the "
+                    f"claim",
+        "falsified_by": f"observing {ent_txt} "
+                        f"contradicts the claim"}
+
+
 def _hypothesis(claim, group, confidence, support=(),
                 contradict=(), investigation=None, cost=1.0):
     p = max(0.02, min(0.98, float(confidence)))
     eig = round(4.0 * p * (1.0 - p)
                 * float((investigation or {}).get(
                     "impact") or 0.6), 4)
+    content = _hypothesis_content(claim)
+    claim = {**claim, **content}
     return {
         "hypothesis_id": _wid(
             "hyp", group,
             _json.dumps(claim, sort_keys=True, default=str)),
         "claim": claim, "group": group,
+        "claim_text": content["claim_text"],
+        "mechanism": content["mechanism"],
+        "predicts": content["predicts"],
+        "falsified_by": content["falsified_by"],
         "supporting_evidence_ids": list(support),
         "contradicting_evidence_ids": list(contradict),
         "confidence": round(p, 4),
@@ -2071,7 +3115,8 @@ def generate_hypotheses(gaps=(), candidates=(),
                         sim_failures=(), max_hypotheses=8):
     out = []
     # competing explanations per gap: mechanism holds vs a
-    # named unknown is load-bearing
+    # named unknown is load-bearing; confidence from the
+    # gap's own uncertainty + support, not a constant
     for gap in list(gaps or [])[:3]:
         entities = list(gap.get("entities") or [])[:6]
         unknowns = [u.get("slot") for u in
@@ -2080,62 +3125,106 @@ def generate_hypotheses(gaps=(), candidates=(),
         group = f"gap:{gap.get('signature') or entities}"
         unc = float((gap.get("components") or {}).get(
             "uncertainty") or 0.6)
+        support = gap.get("support_ids") or []
+        mech_conf = max(0.05, min(0.9,
+                        (1.0 - unc * 0.7)
+                        + 0.04 * min(3, len(support))
+                        - 0.03 * min(3, len(unknowns))))
         out.append(_hypothesis(
-            {"kind": "mechanism_explains", "entities": entities,
+            {"kind": "mechanism_explains",
+             "entities": entities,
              "gap_type": gap.get("gap_type")},
-            group, 1.0 - unc * 0.7,
-            support=gap.get("support_ids") or [],
+            group, mech_conf,
+            support=support,
             investigation={
                 "kind": "research_dispatch",
                 "gap_signature": gap.get("signature"),
-                "unknown_slots": unknowns, "impact": 0.8},
+                "unknown_slots": unknowns, "impact": 0.8,
+                "measure": entities[:3]},
             cost=float((gap.get("components") or {}).get(
                 "cost") or 1.0)))
         out.append(_hypothesis(
             {"kind": "unknown_load_bearing",
              "entities": entities,
              "unknown_slots": unknowns},
-            group, unc * 0.7,
+            group, max(0.05, min(0.9, unc * 0.7
+                                 + 0.03 * min(
+                                     3, len(unknowns)))),
             investigation={
                 "kind": "research_dispatch",
                 "gap_signature": gap.get("signature"),
-                "unknown_slots": unknowns, "impact": 0.8},
+                "unknown_slots": unknowns, "impact": 0.8,
+                "measure": unknowns[:3] or entities[:3]},
             cost=float((gap.get("components") or {}).get(
                 "cost") or 1.0)))
-    # candidate disagreement: top moves compete
+    # candidate disagreement: top moves compete; confidence
+    # from rank + support + thinness, never uniform, and a
+    # missing move is flagged, never passed through as None
     cands = list(candidates or [])
     if len(cands) >= 2:
         group = "candidate_winner"
-        for cand in cands[:3]:
+        for rank, cand in enumerate(cands[:3]):
+            slots = cand.get("mechanism_slots") or {}
+            conf = 0.46 - 0.07 * rank \
+                + 0.03 * min(3, len(
+                    cand.get("source_memory_ids") or [])) \
+                - (0.08 if slots.get("thin") else 0.0) \
+                - (0.05 if not cand.get("move") else 0.0)
+            claim = {"kind": "candidate_best",
+                     "candidate_id":
+                         cand.get("candidate_id"),
+                     "entities": cand.get("entities")}
+            if cand.get("move"):
+                claim["move"] = cand["move"]
+            else:
+                claim["move_missing"] = True
             out.append(_hypothesis(
-                {"kind": "candidate_best",
-                 "candidate_id": cand.get("candidate_id"),
-                 "move": cand.get("move"),
-                 "entities": cand.get("entities")},
-                group, 0.4,
+                claim, group, max(0.05, conf),
                 support=cand.get("source_memory_ids") or [],
                 investigation={
                     "kind": "experiment_dispatch",
                     "candidate_id":
                         cand.get("candidate_id"),
+                    "measure": list(
+                        cand.get("entities") or [])[:3],
                     "impact": 0.7}, cost=2.0))
-    # simulation failures: resource shortfall vs demand excess
-    kinds = {f.get("kind") for f in sim_failures or []}
+    # simulation failures: resource shortfall vs demand
+    # excess, weighted by which failure kinds actually
+    # fired (resource kinds vs demand kinds), not 0.5/0.5
+    kinds = [f.get("kind") for f in sim_failures or []
+             if f.get("kind")]
     if kinds:
         group = "simulation_failure_cause"
+        res_kinds = [k for k in kinds if any(
+            w in k for w in ("resource", "capacity",
+                             "shortfall", "stock", "supply"))]
+        dem_kinds = [k for k in kinds if any(
+            w in k for w in ("demand", "queue", "overload",
+                             "arrival", "wait"))]
+        total = len(res_kinds) + len(dem_kinds)
+        res_conf = (0.25 + 0.5 * len(res_kinds) / total
+                    if total else 0.45)
+        dem_conf = (0.25 + 0.5 * len(dem_kinds) / total
+                    if total else 0.4)
         out.append(_hypothesis(
             {"kind": "resource_shortfall",
-             "failure_kinds": sorted(kinds)},
-            group, 0.5,
+             "failure_kinds": sorted(set(kinds)),
+             "entities": sorted(set(res_kinds))},
+            group, res_conf,
             investigation={"kind": "counterfactual",
                            "flip": "resource_scale",
+                           "measure": sorted(
+                               set(res_kinds))[:3],
                            "impact": 0.6}, cost=0.5))
         out.append(_hypothesis(
             {"kind": "demand_excess",
-             "failure_kinds": sorted(kinds)},
-            group, 0.5,
+             "failure_kinds": sorted(set(kinds)),
+             "entities": sorted(set(dem_kinds))},
+            group, dem_conf,
             investigation={"kind": "counterfactual",
                            "flip": "assumption_false",
+                           "measure": sorted(
+                               set(dem_kinds))[:3],
                            "impact": 0.6}, cost=0.5))
     # dedup + rank by EIG/cost: hypotheses steer which
     # investigation is worth dispatching first
@@ -4041,25 +5130,42 @@ def _split_list(text):
             if len(p.strip(" .")) > 2]
 
 
-def _hypothesis_record(cause, group, confidence, task):
+def _hypothesis_record(cause, group, confidence, task,
+                       symptom_entities=(), gap=None,
+                       test=None):
+    """One competing-cause hypothesis with content bound to
+    this task: claim text, mechanism, predicted observation
+    (direction/magnitude when a promised/actual gap is
+    stated) and falsifier all name the cause and the
+    symptom entities -- no shared generic template slots."""
     entities = [w for w in words_of(cause) if len(w) > 2][:5]
+    symptom = [str(s) for s in symptom_entities or []][:4]
+    claim = {"kind": "stated_cause", "cause": cause,
+             "entities": entities,
+             "symptom_entities": symptom}
+    if gap:
+        claim["gap"] = gap
+    content = _hypothesis_content(claim)
+    measure = (symptom[:2] + entities[:2]) or entities[:3]
     h = _hypothesis(
-        {"kind": "stated_cause", "cause": cause,
-         "entities": entities},
-        group, confidence,
+        claim, group, confidence,
         investigation={
             "kind": "discriminating_test",
             "cause": cause,
-            "measure": entities[:3],
-            "support_if": "symptom tracks " + cause,
-            "contradict_if": "symptom unchanged when "
-                             + cause + " is removed/held",
+            "measure": measure,
+            "test": test or content["predicts"],
+            "support_if": content["predicts"],
+            "contradict_if": content["falsified_by"],
             "impact": 0.8},
         cost=1.0)
-    h["support_slots"] = ["observation_matching_cause",
-                          "symptom_tracks_cause"]
-    h["contradict_slots"] = ["cause_present_symptom_absent",
-                             "cause_removed_symptom_stays"]
+    slug = _slug(cause)
+    h["support_slots"] = [
+        f"observation_matching_{slug}",
+        f"{'_'.join(symptom[:2]) or 'symptom'}"
+        f"_tracks_{slug}"]
+    h["contradict_slots"] = [
+        f"{slug}_present_symptom_absent",
+        f"{slug}_removed_symptom_stays"]
     h["investigation_dispatch"] = {
         "kind": "investigate_hypothesis",
         "hypothesis_id": h["hypothesis_id"],
@@ -4109,9 +5215,20 @@ def _hypotheses_verdict(task):
                              r"ruled out)", after):
                     eliminated.append(cause)
         group = "stated_competing_causes"
-        hyps = [_hypothesis_record(c, group,
-                                   1.0 / len(causes), task)
-                for c in causes]
+        _after_list = low.split(".", 1)[-1] \
+            if "." in low else ""
+        _symptom = [w for w in words_of(task)
+                    if len(w) > 3][:4]
+        _weights = []
+        for c in causes:
+            _key = c.split()[-1]
+            _mentions = _after_list.count(_key)
+            _weights.append(1.0 + 0.6 * min(2, _mentions))
+        _total_w = sum(_weights) or 1.0
+        hyps = [_hypothesis_record(
+                    c, group, w / _total_w, task,
+                    symptom_entities=_symptom)
+                for c, w in zip(causes, _weights)]
         if eliminated:
             elim_ids = [h["hypothesis_id"] for h, c
                         in zip(hyps, causes)
@@ -4197,14 +5314,30 @@ def _hypotheses_verdict(task):
              "check what the promised and actual clocks "
              "each start and stop on")]
     hyps = []
+    _class_prior = {
+        "service_rate_below_arrival_rate": 1.5,
+        "queueing_wait_before_service": 1.2,
+        "handoff_or_dispatch_delay": 1.0,
+        "demand_surge_beyond_plan": 0.9,
+        "measurement_definition_mismatch": 0.7,
+        "supply_side_drop": 1.2, "demand_side_peak": 1.1,
+        "restriction_or_blockage": 1.0,
+        "equipment_degradation": 0.9,
+        "measurement_error": 0.6}
+    _weights = []
     for name, test in classes:
-        h = _hypothesis_record(name.replace("_", " "),
-                               "failure_cause_classes",
-                               1.0 / len(classes), task)
+        _fit = sum(1 for w in symptom_words
+                   if w in test or w in name)
+        _weights.append(_class_prior.get(name, 1.0)
+                        + 0.35 * _fit)
+    _total_w = sum(_weights) or 1.0
+    for (name, test), _w in zip(classes, _weights):
+        h = _hypothesis_record(
+            name.replace("_", " "),
+            "failure_cause_classes", _w / _total_w, task,
+            symptom_entities=symptom_words,
+            gap=gap or None, test=test)
         h["claim"]["cause_class"] = name
-        h["claim"]["symptom_entities"] = symptom_words
-        h["required_investigation"]["test"] = test
-        h["investigation_dispatch"]["test"] = test
         hyps.append(h)
     # headline from this task's symptom evidence, not a
     # fixed frame: name the symptom entities, the two
