@@ -86,8 +86,14 @@ class Mind:
         # tier sleeps/redeploys) must not reset feelings to BASE
         try: self.homeo.restore(store.get_state("homeostasis"))
         except Exception: pass
-        self.generator=Generator(store)
-        self.character="friend"; self.rng=random.Random()
+        # one seed controls the whole mind: the generator
+        # shares the mind's rng stream family so seeded
+        # tests are deterministic end to end (Farhan §6)
+        self.rng=random.Random()
+        self.generator=Generator(
+            store, rng=random.Random(
+                self.rng.randrange(1 << 30)))
+        self.character="friend"
         self.last_surprise=0.0; self.surprise_level=.5
         self.activity="awake"; self.tick_count=0
         self.metrics=[]; self.goals=[]

@@ -7551,6 +7551,19 @@ def _rnum(s):
         "thirteen":13,"fourteen":14,"fifteen":15,"sixteen":16,
         "eighteen":18}.get(s,0)
 
+def _plural(n, word):
+    """Counted noun with correct number: 1 day, 2 days;
+    1 seat, 1 shift, 1 rest day (Farhan audit §4)."""
+    if n == 1:
+        return f"1 {word}"
+    return f"{n} {word}s"
+
+
+def _a_an(word):
+    return ("an " if str(word)[:1].lower() in "aeiou"
+            else "a ") + str(word)
+
+
 def _roster_candidate(task):
     """{text,derived,check,features} or None. All core roles
     (people, horizon, shifts, per-shift minimum, >=1 wall)
@@ -7674,12 +7687,18 @@ def _roster_candidate(task):
     if m:
         max_consec=_rnum(m.group(1)); rest_min=max(
             rest_min,_rnum(m.group(2)))
-    if re.search(r"\bno(?:body| one)?\s+(?:works?|serves?|is on)"
+    # "nobody works more than 2 consecutive days" states a
+    # cap of 2, already parsed above; the bare
+    # no-consecutive pattern must never overwrite it with 1
+    # (wrong wall reported, feasible rosters rejectable)
+    if max_consec is None and (
+       re.search(r"\bno(?:body| one)?\s+(?:works?|serves?|is on)"
+                 r"(?![^.]{0,24}\bmore than\b)"
                  r"[^.]{0,24}\bconsecutive\b",low) or \
        re.search(r"\bno consecutive\s+(?:days?|"+period+r"s?)\b",
                  low) or \
        re.search(r"\bnever\s+(?:two|2)\s+(?:days?|"+period+
-                 r"s?)\s+in a row\b",low):
+                 r"s?)\s+in a row\b",low)):
         max_consec=1
     m=re.search(r"\bat least\s+"+_ROSTER_NUM+r"\s+rest\s+"
                 r"(?:days?|"+period+r"s?)\b",low) or \
@@ -7850,14 +7869,15 @@ def _roster_candidate(task):
     skill_demand=D*S*J if skill else 0
     def cert(binding,dem,sup,detail,change):
         short=dem-sup
-        text=("No: %d %s over %d %ss with %d shift%s per %s and "
+        text=("No: %d %s over %s with %d shift%s per %s and "
               "%s %d on each shift cannot cover it inside the "
               "stated walls -- %s. Demand is %d person-shifts "
               "against a supply of at most %d, %d short; the "
               "binding wall is %s. The exact change that "
               "closes it: %s. No roster is shown because any "
               "roster here would have to relax a stated wall."
-              % (P,role_pl,D,period,S,"s" if S!=1 else "",
+              % (P,role_pl,_plural(D,period),S,
+                 "s" if S!=1 else "",
                  period,"exactly" if exact else "at least",M,
                  detail,dem,sup,short,binding,change))
         return {"text":text,
@@ -7903,28 +7923,32 @@ def _roster_candidate(task):
     if each_min and exact and P*each_min>demand:
         return cert("each %s at least %d"%(
                 role,each_min),P*each_min,demand,
-            "exactly %d on each shift gives only %d seats but "
+            "exactly %d on each shift gives only %s but "
             "each of the %d %s must work at least %d time%s"
-            %(M,demand,P,role_pl,each_min,
+            %(M,_plural(demand,"seat"),P,role_pl,each_min,
               "s" if each_min!=1 else ""),
-            "%d more seats, by raising the exact per-shift "
-            "number or adding a %s"
-            %(P*each_min-demand,period))
+            "%s more, by raising the exact per-shift "
+            "number or adding %s"
+            %(_plural(P*each_min-demand,"seat"),
+              _a_an(period)))
     if supply<total_seats:
         binding=("the %d-consecutive cap"%max_consec
                  if max_consec else
-                 "the %d rest %ss rule"%(rest_min,period)
+                 "the %s rest rule"%_plural(rest_min,period)
                  if rest_min else "stated unavailability")
         if max_consec and rest_min:
-            binding=("the %d-consecutive cap with %d rest %ss"
-                     %(max_consec,rest_min,period))
+            binding=("the %d-consecutive cap with %s rest"
+                     %(max_consec,
+                       _plural(rest_min,period)))
         one_more=max_workable(0) if P else 0
         return cert(binding,total_seats,supply,
-            "the %d %s can work at most %d shifts between "
-            "them under %s"%(P,role_pl,supply,binding),
-            "one more %s adds at most %d shifts, or the "
+            "the %d %s can work at most %s between "
+            "them under %s"%(P,role_pl,
+                             _plural(supply,"shift"),
+                             binding),
+            "one more %s adds at most %s, or the "
             "per-shift minimum down by 1 cuts demand by %d"
-            %(role,one_more,D*S))
+            %(role,_plural(one_more,"shift"),D*S))
     # construction: chronological slots, skill seats first
     slots=[]
     extra_left=extra_seats
@@ -8070,7 +8094,7 @@ def _roster_candidate(task):
         bw=" and ".join(binding) if binding else \
             "the stated walls together"
         text=("No: this roster is infeasible inside the "
-              "stated walls. %d %s over %d %ss, %d shift%s per "
+              "stated walls. %d %s over %s, %d shift%s per "
               "%s, %s %d on each shift: demand %d "
               "person-shifts against supply at most %d, so "
               "counting alone does not settle it, but an "
@@ -8079,7 +8103,8 @@ def _roster_candidate(task):
               "dropping %s would admit one, which names it "
               "as binding (diagnostic only -- that relaxed "
               "roster is not the answer)."
-              %(P,role_pl,D,period,S,"s" if S!=1 else "",
+              %(P,role_pl,_plural(D,period),S,
+                "s" if S!=1 else "",
                 period,"exactly" if exact else "at least",M,
                 total_seats,supply,bw))
         return {"text":text,
@@ -8110,7 +8135,7 @@ def _roster_candidate(task):
             for s in range(S) for i in grid[d-1][s]]
         soft_viol=len(wk)
         soft_note=(" The weekend-off preference (counting "
-                   "%ss %d and %d as the weekend, as no start "
+                   "%s %d and %d as the weekend, as no start "
                    "%s was stated) is violated %d time%s: %s."
                    %(period,D-1,D,period,soft_viol,
                      "s" if soft_viol!=1 else "",
@@ -8119,8 +8144,9 @@ def _roster_candidate(task):
     if soft_fair:
         soft_viol=max(0,load_hi-load_lo-1)
         soft_note=(" Sharing evenly leaves loads from %d to "
-                   "%d shifts, a spread of %d."
-                   %(load_lo,load_hi,load_hi-load_lo))
+                   "%s, a spread of %d."
+                   %(load_lo,_plural(load_hi,"shift"),
+                     load_hi-load_lo))
     if len(slots)<=42:
         lines=[]
         for d in range(1,D+1):
@@ -8140,13 +8166,16 @@ def _roster_candidate(task):
             for i in range(P))
     verify=[]
     if max_consec:
-        verify.append("the longest run anyone works is %d "
-                      "consecutive %ss against the cap of %d"
-                      %(max_run_obs,period,max_consec))
+        verify.append("the longest run anyone works is "
+                      "%s against the cap of %d"
+                      %(_plural(max_run_obs,
+                                "consecutive "+period),
+                        max_consec))
     if rest_min:
-        verify.append("everyone keeps at least %d rest %ss "
+        verify.append("everyone keeps at least %s rest "
                       "(fewest observed %d)"
-                      %(rest_min,period,min_rest_obs))
+                      %(_plural(rest_min,period),
+                        min_rest_obs))
     if unavail:
         verify.append("unavailable %s are absent on their "
                       "stated %ss (%s)"%(role_pl,period,
@@ -8174,14 +8203,16 @@ def _roster_candidate(task):
         verify.append("no %s shift is followed by a %s shift "
                       "for the same %s"
                       %(succession[0],succession[1],role))
-    verify.append("loads run from %d to %d shifts across "
-                  "the %d %s"%(load_lo,load_hi,P,role_pl))
-    text=("Yes, enough %s to cover it: %d %s over %d %ss, "
+    verify.append("loads run from %d to %s across "
+                  "the %d %s"%(load_lo,
+                                _plural(load_hi,"shift"),
+                                P,role_pl))
+    text=("Yes, enough %s to cover it: %d %s over %s, "
           "%d shift%s per %s, %s %d on each shift -- %d "
           "person-shifts of demand against at most %d of "
           "supply%s. Roster: %s. Checked against the stated "
           "walls: %s.%s"
-          %(role_pl,P,role_pl,D,period,S,
+          %(role_pl,P,role_pl,_plural(D,period),S,
             "s" if S!=1 else "",period,
             "exactly" if exact else "at least",M,total_seats,
             supply,named_note,roster_txt,"; ".join(verify),
@@ -15787,9 +15818,11 @@ def structured_tradeoff(task):
     # (a) labelled options: "Engine A costs ..., uses ...,
     # lasts ... Engine B costs ..."
     opt_marks = list(re.finditer(
-        r"\b([a-z][a-z ]{0,24}?)\s+([a-z]|\d)\s+"
+        r"\b([a-z][a-z ]{0,24}?)\s+([a-z]|\d)"
+        r"(?:\s+|:\s*)"
         r"(?=costs?|uses?|lasts?|holds?|carries|weighs|"
-        r"needs?|takes?|runs?|produces?|delivers?|is)\b",
+        r"needs?|takes?|runs?|produces?|delivers?|is|"
+        r"price|battery|weight|mileage|for\s+\d)\b",
         low))
     # keep marks sharing the same head noun, distinct labels
     options = []
@@ -15816,18 +15849,30 @@ def structured_tradeoff(task):
                          low[m.start():end]))
         lower_better = {"cost", "costs", "price", "uses",
                         "use", "consumes", "needs", "weighs",
-                        "takes", "risk", "maintenance"}
+                        "weight", "takes", "risk",
+                        "maintenance"}
         crit = {}
         for name, seg in segs:
+            # number group must not eat a trailing comma
+            # ("costs 40000, uses 2..." -- the comma made the
+            # unit group capture "uses" and finditer
+            # consumption silently ate the use criterion,
+            # Farhan audit §5); unit capture refuses
+            # criterion verbs and conjunctions for the
+            # same reason ("costs 2000 and uses 75 watts")
             for cm in re.finditer(
                     r"\b(costs?|price|uses?|consumes?|lasts?|"
-                    r"holds?|carries|weighs|needs?|takes?|"
-                    r"produces?|delivers?|capacity|life|"
-                    r"lifespan|speed|range|power|battery|"
-                    r"reliability|quality|safety|efficiency)"
+                    r"holds?|carries|weighs|weight|needs?|"
+                    r"takes?|produces?|delivers?|capacity|"
+                    r"life|lifespan|speed|range|power|"
+                    r"battery|mileage|reliability|quality|"
+                    r"safety|efficiency)"
                     r"\b[^0-9]{0,12}?"
-                    r"(\d[\d,]*(?:\.\d+)?)\s*"
-                    r"([a-z]+(?:\s+per\s+[a-z]+)?)?", seg):
+                    r"(\d(?:[\d,]*\d)?(?:\.\d+)?)\s*"
+                    r"((?!(?:uses?|costs?|lasts?|holds?|"
+                    r"carries|weighs|needs?|takes?|and|or|"
+                    r"with|but)\b)"
+                    r"[a-z]+(?:\s+per\s+[a-z]+)?)?", seg):
                 key = cm.group(1)
                 key = {"costs": "cost", "uses": "use",
                        "lasts": "life", "lifespan": "life",
@@ -15843,6 +15888,21 @@ def structured_tradeoff(task):
                     "unit": (cm.group(3) or "").strip(),
                     "lower_better": key in lower_better
                     or cm.group(1) in lower_better}
+        for name, seg in segs:
+            # "Scooter A for 80000 with mileage 45": the
+            # for-price is the cost criterion
+            fm = re.search(
+                r"\bfor\s+(\d(?:[\d,]*\d)?"
+                r"(?:\.\d+)?)\b", seg)
+            if fm and name not in crit.get("cost", {}):
+                crit.setdefault("cost", {})[name] = {
+                    "value": _num(fm.group(1)),
+                    "unit": "", "lower_better": True}
+        # single-sided criteria are surfaced, never silently
+        # dropped: stated for one option, unstated for the
+        # other is an unknown that can flip the choice
+        single_sided = {k: v for k, v in crit.items()
+                        if len(v) == 1}
         crit = {k: v for k, v in crit.items()
                 if len(v) >= 2}
         if crit:
@@ -15861,8 +15921,9 @@ def structured_tradeoff(task):
             # inside the option segments.
             derived = {}
             price = re.search(
-                r"\b(?:costs?|price)\s+(\d+(?:\.\d+)?)\s+"
-                r"([a-z]+)\s+per\s+([a-z]+)\b", low)
+                r"\b(?:costs?|price)\s+(\d+(?:\.\d+)?)"
+                r"\s+(?:[a-z]+\s+)?per\s+([a-z]+)\b",
+                low)
             hours = re.search(
                 r"(\d[\d,]*)\s+hours?\s+per\s+year\b", low)
             if "use" in crit and price and hours:
@@ -15933,8 +15994,15 @@ def structured_tradeoff(task):
                             (v["value"] - min(vs)) / span)
                 rec = max(scores, key=scores.get)
                 other = [n for n in names if n != rec]
+                _ratios = "; ".join(
+                    f"{key} differs "
+                    f"{max(v['value'] for v in vals.values()) / max(1e-9, min(v['value'] for v in vals.values())):.2f}x"
+                    for key, vals in crit.items()
+                    if min(v["value"]
+                           for v in vals.values()) > 0)
                 sens = (
-                    f"No option dominates ({'; '.join(n + ' wins ' + (', '.join(wins[n]) or 'nothing') for n in names)}). "
+                    f"No option dominates ({'; '.join(n + ' wins ' + (', '.join(wins[n]) or 'nothing') for n in names)}; "
+                    f"magnitudes: {_ratios}). "
                     f"With equal weight on each stated "
                     f"criterion {rec} leads; it flips to "
                     f"{other[0] if other else 'the other'} "
@@ -15943,8 +16011,26 @@ def structured_tradeoff(task):
                     f"are weighted heavily enough to outweigh "
                     f"{', '.join(wins[rec])}. That weighting "
                     f"is the decider's, not stated here.")
+            single_txt = ""
+            single_unknowns = []
+            for key, vals in single_sided.items():
+                (only_name, only_val), = vals.items()
+                missing_names = [n for n in names
+                                 if n not in vals]
+                single_txt += (
+                    f" Stated for one side only: {key} "
+                    f"{only_name} "
+                    f"{_fmt(only_val['value'])}"
+                    f"{' ' + only_val['unit'] if only_val['unit'] else ''}"
+                    f" ({', '.join(missing_names)} "
+                    f"unstated) -- not scored, and it can "
+                    f"flip the choice once stated.")
+                single_unknowns.append(
+                    f"{key}_for_"
+                    + "_".join(missing_names))
             text = (f"Scorecard from the stated criteria -- "
-                    f"{card}. Choose {rec}. {sens} "
+                    f"{card}. Choose {rec}. {sens}"
+                    f"{single_txt} "
                     f"Unknowns not stated: maintenance, "
                     f"downtime and resale differences; if "
                     f"those differ enough they enter the same "
@@ -15964,7 +16050,13 @@ def structured_tradeoff(task):
                         "derived_annual_cost": derived,
                         "recommendation": rec,
                         "sensitivity": sens,
-                        "unknowns": ["maintenance",
+                        "single_sided_criteria": {
+                            k: {n: v["value"]
+                                for n, v in vals.items()}
+                            for k, vals in
+                            single_sided.items()},
+                        "unknowns": single_unknowns + [
+                                     "maintenance",
                                      "downtime",
                                      "resale"]}}
 

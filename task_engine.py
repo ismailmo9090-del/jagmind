@@ -10439,27 +10439,33 @@ def _belief_headline(f):
         if obj.startswith(_poss):
             obj = obj[len(_poss):]
     bel, world = f["believed_location"], f["world_location"]
+    # location spans are bare; the stated preposition rides
+    # separately so "under the flower pot" / "in the
+    # mailbox" never becomes "in the flower pot" or
+    # "in inside the mailbox" (Farhan audit §3)
+    bel_p = f.get("believed_preposition") or "in"
+    world_p = f.get("world_preposition") or "in"
     acc, chan = f["access"], f["channel"]
     if f["false_belief"]:
         if acc == "present-not-perceiving":
-            return (f"{who} will look in the {bel} first: "
+            return (f"{who} will look {bel_p} the {bel} first: "
                     f"{who} was there but not looking when "
                     f"the {obj} left for the {world}, so "
                     f"nothing updated the earlier "
                     f"registration -- tell {who} the {obj} "
-                    f"is in the {world} now.")
+                    f"is {world_p} the {world} now.")
         if chan == "told":
             return (f"The last word {who} got put the {obj} "
-                    f"in the {bel}; the later move to the "
+                    f"{bel_p} the {bel}; the later move to the "
                     f"{world} happened without {who}, so "
                     f"{who} will search the {bel} first "
                     f"unless told otherwise.")
         if chan == "acted":
-            return (f"{who} will look in the {bel} first: "
+            return (f"{who} will look {bel_p} the {bel} first: "
                     f"{who} put the {obj} there, and the "
                     f"later move to the {world} was not "
                     f"{who}'s to witness.")
-        return (f"{who} will look in the {bel} first: "
+        return (f"{who} will look {bel_p} the {bel} first: "
                 f"{who} was absent when the {obj} moved to "
                 f"the {world}, so the registration from "
                 f"before still stands -- tell {who} where "
@@ -10469,7 +10475,7 @@ def _belief_headline(f):
                 f"{who} moved the {obj} there personally, "
                 f"so belief and world state agree.")
     if acc == "told" or chan == "told":
-        return (f"{who} will look in the {bel} first: "
+        return (f"{who} will look {bel_p} the {bel} first: "
                 f"{who} was told the {obj} is there after "
                 f"the move, and that testimony matches "
                 f"where it actually is.")
@@ -10506,7 +10512,12 @@ def _belief_files(task):
         w = m.group(1)
         if w.lower() not in ("where","what","when","while","then",
                 "the","after","before","later","now","his",
-                "her","their","he","she","they","it") and w not in names:
+                "her","their","he","she","they","it","who",
+                "monday","tuesday","wednesday","thursday",
+                "friday","saturday","sunday","january",
+                "february","march","april","may","june",
+                "july","august","september","october",
+                "november","december") and w not in names:
             names.append(w)
     roles = []
     for m in _re.finditer(r"\b(?:the|her|his|their) ([a-z]+)\b", low):
@@ -10523,15 +10534,21 @@ def _belief_files(task):
                         r"comes|goes)\b",
                         raw.strip(" .,;?"))[0].strip(" .,;?")
         raw = _re.sub(r"^(?:the|a|an)\s+", "", raw)
-        return raw[:48] if 1 < len(raw) <= 48 else ""
+        if len(raw) <= 1:
+            return ""
+        if len(raw) > 90:
+            # long stated span: truncate at a word boundary
+            # rather than dropping the location whole
+            raw = raw[:90].rsplit(" ", 1)[0]
+        return raw
     # ordered events as dicts: actor filled by segment syntax
     events = []
     for m in _re.finditer(
             r"\b(?:moved|moves|move|shifted|shifts|shift|transferred|transfers|transfer|took|takes|take|carried|carries|carry|put|puts|"
             r"placed|hid|stored|kept)\s+(?:the\s+|a\s+|an\s+)?"
             r"([a-z][a-z ]{1,30}?)\s+from\s+(?:the\s+)?"
-            r"([a-z][a-z ]{1,30}?)\s+to\s+(?:the\s+)?"
-            r"([a-z][a-z ]{1,40}?)(?=[.,;?]|\s+(?:while|when|"
+            r"([a-z][a-z ]{1,60}?)\s+to\s+(?:the\s+)?"
+            r"([a-z][a-z ]{1,60}?)(?=[.,;?]|\s+(?:while|when|"
             r"before|after|unseen)\b|$)", low):
         events.append({"pos": m.start(), "object": m.group(1).strip(),
                        "from": _loc(m.group(2)), "to": _loc(m.group(3)),
@@ -10541,7 +10558,7 @@ def _belief_files(task):
             r"took|carried|brought)\s+"
             r"(?:the\s+|a\s+|an\s+|her\s+|his\s+|their\s+)?"
             r"([a-z][a-z ]{1,30}?)\s+to\s+(?:the\s+)?"
-            r"([a-z][a-z ]{1,40}?)(?=[.,;?]|\s+(?:while|when|"
+            r"([a-z][a-z ]{1,60}?)(?=[.,;?]|\s+(?:while|when|"
             r"before|after|unseen|without)\b|$)", low):
         if not any(abs(m.start()-e["pos"]) < 3 for e in events):
             events.append({"pos": m.start(),
@@ -10549,37 +10566,63 @@ def _belief_files(task):
                            "to": _loc(m.group(2)), "kind": "move",
                            "actor": None, "told": None})
     for m in _re.finditer(
-            r"\b(?:put|puts|placed|places|hid|hides|stored|stores|kept|keeps|left|leaves)\s+"
+            r"\b(?:put|puts|placed|places|hid|hides|stored|stores|kept|keeps|left|leaves|moved|moves|shifted|took|carried|brought)\s+"
             r"(?:the\s+|a\s+|an\s+|her\s+|his\s+|their\s+)?([a-z][a-z ]{1,30}?)\s+"
-            r"(?:in|on|inside|under|behind)\s+(?:the\s+)?"
-            r"([a-z][a-z ]{1,40}?)(?=[.,;?]|\s+(?:while|when|"
+            r"(in|on|inside|under|behind|beside)\s+(?:the\s+)?"
+            r"([a-z][a-z ]{1,60}?)(?=[.,;?]|\s+(?:while|when|"
             r"before|after|unseen)\b|$)", low):
         if not any(abs(m.start()-e["pos"]) < 3 for e in events):
+            _prep = m.group(2)
             events.append({"pos": m.start(),
                            "object": m.group(1).strip(), "from": "",
-                           "to": _loc(m.group(2)), "kind": "place",
+                           "to": _loc(m.group(3)), "kind": "place",
+                           "prep": ("in" if _prep == "inside"
+                                    else _prep),
                            "actor": None, "told": None})
     for m in _re.finditer(
             r"\btold\s+([A-Za-z]+|the\s+[a-z]+)\b[^.;?]*?"
-            r"\b(?:in|on|inside)\s+(?:the\s+)?"
-            r"([a-z][a-z ]{1,40}?)(?=[.,;?]|\s+(?:while|when|"
+            r"\b(in|on|inside|under|behind)\s+(?:the\s+)?"
+            r"([a-z][a-z ]{1,60}?)(?=[.,;?]|\s+(?:while|when|"
             r"before|after|then)\b|$)", text):
         who = m.group(1).lower().replace("the ", "").strip()
         events.append({"pos": m.start(), "object": "", "from": "",
-                       "to": _loc(m.group(2)), "kind": "told",
+                       "to": _loc(m.group(3)), "kind": "told",
+                       "prep": ("in" if m.group(2) == "inside"
+                                else m.group(2)),
                        "actor": None, "told": who})
     for m in _re.finditer(
-            r"\b(?:is|are|was|were)\s+(?:in|on|inside)\s+"
-            r"(?:the\s+)?([a-z][a-z ]{1,40}?)"
+            r"\b(?:is|are|was|were)\s+(in|on|inside|under|behind)\s+"
+            r"(?:the\s+)?([a-z][a-z ]{1,60}?)"
             r"(?=[.,;?]|\s+(?:while|when|before|after)\b|$)",
             low):
         if not any(abs(m.start()-e["pos"]) < 25 for e in events):
             events.append({"pos": m.start(), "object": "",
-                           "from": "", "to": _loc(m.group(1)),
-                           "kind": "state", "actor": None,
-                           "told": None})
+                           "from": "", "to": _loc(m.group(2)),
+                           "kind": "state",
+                           "prep": ("in" if m.group(1) == "inside"
+                                    else m.group(1)),
+                           "actor": None, "told": None})
+    _clock = {"one","two","three","four","five","six","seven",
+              "eight","nine","ten","eleven","twelve","morning",
+              "evening","afternoon","night","noon","midnight",
+              "monday","tuesday","wednesday","thursday",
+              "friday","saturday","sunday","o'clock"}
+    def _physical(e):
+        # a time clause is not a physical move: "the train
+        # leaves at six in the morning" must not mint an
+        # object "at six" in a location "morning..."
+        obj_words = set((e.get("object") or "").split())
+        if obj_words & _clock:
+            return False
+        if (e.get("object") or "").split()[:1] in (
+                ["at"], ["on"], ["in"]):
+            return False
+        if set(e["to"].split()) & _clock and \
+                e["to"].split()[0] in _clock:
+            return False
+        return True
     events = [e for e in sorted(events, key=lambda e: e["pos"])
-              if e["to"]]
+              if e["to"] and _physical(e)]
     if not events:
         return None
     obj = next((e["object"] for e in events if e["object"]), "")
@@ -10697,6 +10740,7 @@ def _belief_files(task):
     for agent in agents[:4]:
         a = agent.lower()
         believed, channel, source = "", "", ""
+        believed_prep = "in"
         history, decided, conflicts = [], {}, []
         last_write_pos, last_change_pos = -1, -1
         for ev in events:
@@ -10708,6 +10752,7 @@ def _belief_files(task):
                     conflicts.append(ev)
                 elif acc in ("acted", "saw"):
                     believed = ev["to"]
+                    believed_prep = ev.get("prep") or "in"
                     channel = ("acted" if acc == "acted"
                                else "perceived")
                     source = ("own-action" if acc == "acted"
@@ -10720,6 +10765,7 @@ def _belief_files(task):
             elif ev["kind"] == "told" and ev["told"] == a:
                 believed, channel, source = (ev["to"], "told",
                                              "testimony")
+                believed_prep = ev.get("prep") or "in"
                 history.append((ev["pos"], believed, channel))
                 last_write_pos = ev["pos"]
             # state events write world only, never a file
@@ -10788,8 +10834,14 @@ def _belief_files(task):
             "world_location": world, "access": access,
             "belief_source": source,
             "false_belief": false_belief,
-            "privileged_fact": (f"{obj or 'it'} is in {world}"
-                                if privileged else ""),
+            "believed_preposition": believed_prep,
+            "world_preposition": (
+                (changes[-1].get("prep") if changes
+                 else events[-1].get("prep")) or "in"),
+            "privileged_fact": (
+                f"{obj or 'it'} is "
+                f"{((changes[-1].get('prep') if changes else events[-1].get('prep')) or 'in')} "
+                f"the {world}" if privileged else ""),
             "predicted_first_search": (believed if state in
                                        ("knows", "false_belief")
                                        else ""),
@@ -11184,7 +11236,9 @@ def _epistemic_access(task):
             names.append(w)
     groups=[g for g in ("helpers","customers","staff",
             "workers","students","patients","members",
-            "families","neighbours","neighbors",
+            "families","neighbours","neighbors","residents",
+            "drivers","visitors","passengers","parents",
+            "teachers","nurses","children","guests",
             "everyone","all") if _re.search(r"\b"+g+r"\b",low)]
     roles=[]
     for m in _re.finditer(r"\bthe ([a-z]+)\b", low):
@@ -11371,6 +11425,13 @@ def _epistemic_access(task):
             _props.append({"pos":pos,"kind":kind,"rank":rank,
                 "agent":agent,"audience":audience,
                 "value":value})
+    for m in _re.finditer(r"\b(the [a-z][a-z ]{1,28}?) "
+            r"(is|are|was|were) actually\s+([^.;?]+)", low):
+        # "the water tank is actually empty": subject span
+        # plus copula; the bare "actually empty" fragment
+        # was dropped and the assertion promoted instead
+        _prop(m.start(),"narrator_correction",5,"","",
+              m.group(1)+" "+m.group(2)+" "+m.group(3))
     for m in _re.finditer(r"\b(the [a-z]+) actually\s+"
             r"([^.;?]+)", low):
         _prop(m.start(),"narrator_correction",5,"","",
@@ -11587,6 +11648,13 @@ def _epistemic_access(task):
                 _conf=min(_conf,0.62)
             _disp=lambda a: ("the "+a if a.islower() else a)
             _names=lambda xs: ", ".join(_disp(x) for x in xs)
+            def _verb(xs, sing, plur):
+                # one plural group takes the plural verb:
+                # "the drivers hold", never "holds"
+                if len(xs)!=1:
+                    return plur
+                return (plur if xs[0].islower()
+                        and xs[0].endswith("s") else sing)
             _parts=[]
             _src={"narrator_correction":"the stated "
                     "correction","narrator_fact":"the stated "
@@ -11596,7 +11664,7 @@ def _epistemic_access(task):
                     _factp["kind"],"the evidence")
             if _knowers:
                 _parts.append(f"{_names(_knowers)} "
-                    f"{'knows' if len(_knowers)==1 else 'know'}"
+                    f"{_verb(_knowers,'knows','know')}"
                     f" the truth from {_src}: {_fact}")
             else:
                 _parts.append(f"No named person is stated to "
@@ -11623,7 +11691,7 @@ def _epistemic_access(task):
             if _false:
                 _claim=_claims[0]["value"] if _claims else ""
                 _parts.append(f"{_names(_false)} "
-                    f"{'holds' if len(_false)==1 else 'hold'} "
+                    f"{_verb(_false,'holds','hold')} "
                     f"a false belief"
                     + (f" ({_claim})" if _claim else "")
                     + ", received by assertion rather than "
@@ -11631,7 +11699,8 @@ def _epistemic_access(task):
                     "evidence itself, and getting an "
                     "acknowledgement, is the repair")
             if _ignorant:
-                _parts.append(f"{_names(_ignorant)} was never "
+                _parts.append(f"{_names(_ignorant)} "
+                    f"{_verb(_ignorant,'was','were')} never "
                     "told, which is ignorance, not false "
                     "belief")
             if _unstated:
@@ -11846,6 +11915,28 @@ def _epistemic_access(task):
              ignorant).append(a)
         else:
             unstated.append(a)
+    # superseded-version holders: an earlier private
+    # telling conflicting with the current fact. A public
+    # announcement to everyone updates them (recorded as
+    # superseded, still knowers); without it they hold a
+    # false belief, not silence (Farhan audit §3)
+    superseded=[]
+    for _pos,_who,_clause in told:
+        if _who in ("everyone","all"):
+            continue
+        _disp_w=next((a for a in agents
+                      if a.lower()==_who), None)
+        if _disp_w and _conflict(_clause, fact):
+            _entry={"agent":_disp_w,
+                    "earlier":_clause.strip(" .,"),
+                    "current":fact}
+            if _entry not in superseded:
+                superseded.append(_entry)
+            if _disp_w not in knowers and \
+                    _disp_w not in false_b:
+                false_b.append(_disp_w)
+                if _disp_w in unstated:
+                    unstated.remove(_disp_w)
     common_ground=[fact] if (public and knowers) else []
     # asked-about agent with unstated access: cheap abstain
     asked=[a for a in unstated if _re.search(
@@ -11919,6 +12010,16 @@ def _epistemic_access(task):
                "knowledge that anyone else knows")
             + (f"; {names_of(ignorant+false_b)} do not"
                if ignorant or false_b else ""))
+    _sup_updated=[s for s in superseded
+                  if s["agent"] in knowers]
+    if _sup_updated:
+        parts.append(
+            f"{names_of([s['agent'] for s in _sup_updated])} "
+            f"earlier held the superseded version "
+            f"({_sup_updated[0]['earlier']}); the public "
+            f"announcement supersedes it for everyone "
+            f"present, so the current version is the one "
+            f"to act on")
     if ack_missing:
         parts.append(f"{names_of(ack_missing)} was told but "
             "gave no acknowledgement, so the telling is not "
@@ -11937,6 +12038,7 @@ def _epistemic_access(task):
             and not _agent_in_fact,"fact":fact,"topic":topic,
         "knowers":knowers,"false_believers":false_b,
         "ignorant":ignorant,"unstated":unstated,
+        "superseded":superseded,
         "common_ground":common_ground,
         "text":". ".join(p.rstrip(".") for p in parts)+".",
         "confidence":conf,"missing":"","reason":""}

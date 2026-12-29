@@ -43,7 +43,10 @@ try:
     assert j["decided_by"] == "operator", j
     assert _calls == [], _calls
     assert "8 trips" in j["mind_says"], j["mind_says"]
-    assert dt < 5, dt
+    # threshold unchanged; payload carries machine load
+    # so a shared-CPU flake is diagnosable, not mysterious
+    assert dt < 5, {"dt": dt,
+                    "loadavg": os.getloadavg()}
     print("operator ask skips task loop OK", round(dt, 2),
           j["mind_says"][:90])
 

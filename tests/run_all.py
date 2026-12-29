@@ -75,6 +75,11 @@ def run_one(rel, timeout):
             prefix="jagmind-test-", dir=cache) as tmp:
         env = dict(os.environ)
         env["PYTHONDONTWRITEBYTECODE"] = "1"
+        # deterministic hash order in every child: set
+        # iteration order must not flip candidate races
+        # between runs (Farhan audit §6). Standalone test
+        # runs should set PYTHONHASHSEED=0 the same way.
+        env["PYTHONHASHSEED"] = "0"
         env["PYTHONPATH"] = ROOT + os.pathsep + env.get(
             "PYTHONPATH", "")
         env["DB_PATH"] = os.path.join(tmp, "default.db")

@@ -3957,8 +3957,12 @@ class Store:
         approved = bool(payload.get("approved"))
         status = ("awaiting_approval"
                   if requires and not approved else "open")
-        deadline = now + float(payload.get("deadline_s")
-                               or 86400)
+        # deadline_s=0 is a stated zero window, not a
+        # missing value: the falsy-or silently granted a
+        # day (Farhan audit §7)
+        _window = payload.get("deadline_s")
+        deadline = now + float(
+            _window if _window is not None else 86400)
         cur = self.db.execute(
             "INSERT INTO dispatches(signature,kind,status,"
             "payload,budget_units,requires_approval,approved,"
@@ -4028,14 +4032,30 @@ class Store:
 
     @_locked
     def approve_dispatch(self, dispatch_id, now=None):
+        # approval starts the execution window: a dispatch
+        # approved after its creation deadline must not
+        # expire on the next sweep before any work could
+        # run (Farhan audit §7). The original window is
+        # re-applied from approval time.
+        now = float(now if now is not None else time.time())
         row = self.db.execute(
-            "SELECT status FROM dispatches WHERE id=?",
+            "SELECT status,created,deadline,payload "
+            "FROM dispatches WHERE id=?",
             (int(dispatch_id),)).fetchone()
         if row is None or row["status"] != "awaiting_approval":
             return None
+        try:
+            _window = json.loads(
+                row["payload"] or "{}").get("deadline_s")
+        except Exception:
+            _window = None
+        if _window is None:
+            _window = float(row["deadline"]) - float(
+                row["created"])
         self.db.execute(
-            "UPDATE dispatches SET status='open', approved=1 "
-            "WHERE id=?", (int(dispatch_id),))
+            "UPDATE dispatches SET status='open', approved=1,"
+            " deadline=? WHERE id=?",
+            (now + float(_window), int(dispatch_id)))
         self.db.commit()
         return self.get_dispatch(dispatch_id)
 

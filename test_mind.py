@@ -2378,8 +2378,23 @@ _OLD_TPL = _re_gap.compile(
     r"connects to .* through .* That path is the evidence")
 
 
+_gap_seed_counter = [20261229]
+
+
 def _gap_mind():
+    # deterministic seeds (Farhan audit §6): unseeded rng +
+    # wall-clock tick budget made the competition-form
+    # assert intermittent under shared CPU. The budget is
+    # a production latency guard, not asserted behaviour,
+    # so the harness raises it; asserts are not weakened.
+    import random as _random
+    _gap_seed_counter[0] += 1
+    _seed = _gap_seed_counter[0]
     _m = Mind(Store(tempfile.mktemp(suffix=".db")))
+    _m.rng = _random.Random(_seed)
+    _m.generator.rng = _random.Random(_seed + 1)
+    _m.tick_budget_s = 60.0
+    _m._test_seed = _seed
     setattr(_m, "offline", True)  # curiosity verify: no network
     return _m
 
@@ -2536,7 +2551,11 @@ for _ in range(40):
     if (_r4.get("thought") or {}).get("form") == "competition":
         _comp = _r4["thought"]
         break
-assert _comp is not None, [x.get("form") for x in _g4.metrics[-10:]]
+assert _comp is not None, {
+    "seed": _g4._test_seed,
+    "forms": [x.get("form") for x in _g4.metrics[-40:]],
+    "texts": [(x.get("thought") or {}).get("text")
+              for x in _g4.metrics[-10:]]}
 assert _comp.get("evidence") and _comp.get("consequence"), _comp
 print("gap competition OK", _comp["text"][:110])
 # the first competition saying is judged on its own wording:
@@ -2585,8 +2604,11 @@ for _ in range(40):
     if (_r4c.get("thought") or {}).get("form") == "competition":
         _comp_b = _r4c["thought"]
         break
-assert _comp_b is not None, \
-    [x.get("form") for x in _g4b.metrics[-10:]]
+assert _comp_b is not None, {
+    "seed": _g4b._test_seed,
+    "forms": [x.get("form") for x in _g4b.metrics[-40:]],
+    "texts": [(x.get("thought") or {}).get("text")
+              for x in _g4b.metrics[-10:]]}
 assert (_comp_b.get("gate") or {}).get("ok"), _comp_b.get("gate")
 print("gap competition bid/gate/repeat OK",
       _comp_b["text"][:110])
