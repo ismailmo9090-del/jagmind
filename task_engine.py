@@ -20430,6 +20430,14 @@ def _final_done_gate(mind, task, result):
             "restated": restated,
             "tail_frame": bool(tail_frame)}
         _monitor_local = monitor
+        # labelled associate-hypothesis headlines carry
+        # their own honesty surface (not-a-lived-fact
+        # warning, capped confidence); endpoint/coverage
+        # demotion would erase that labelled tier
+        _hypothesis_route = (
+            list(prov.get("sources") or [])
+            == ["hypothesis:associates"]
+            and not _source_g)
         reason = None
         hard = False
         if meta:
@@ -20452,7 +20460,7 @@ def _final_done_gate(mind, task, result):
                       + ", ".join(sorted(anchors_hit))
                       + " from this task and states no "
                       "operative link to the rest")
-        elif tail_frame and not (
+        elif tail_frame and not _hypothesis_route and not (
                 _lead_endpoint
                 and _lead_coverage >= 0.55):
             reason = ("cue-level headline: a composer "
@@ -20463,7 +20471,8 @@ def _final_done_gate(mind, task, result):
             reason = ("cue-level headline: it names task "
                       "anchors but states no mechanism "
                       "relation between them")
-        elif ((len(_distinctive) >= 5 and
+        elif not _hypothesis_route and \
+                ((len(_distinctive) >= 5 and
                 len(_covered) < 3) or
                 (len(_distinctive) >= 6 and
                  len(_covered) < 4 and
@@ -20479,7 +20488,8 @@ def _final_done_gate(mind, task, result):
                       + ", ".join(sorted(
                           _distinctive - _covered)[:4])
                       + " unaddressed)")
-        elif not endpoint_ok and not direct_recall:
+        elif not endpoint_ok and not direct_recall \
+                and not _hypothesis_route:
             reason = ("cue-level headline: no mechanism "
                       "clause connects two of this "
                       "task's own anchors; the relation "
