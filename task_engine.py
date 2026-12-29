@@ -19828,6 +19828,42 @@ def _enforce_payload_cap(result, cap=15500):
     # whatever the state size. Cap is never raised.
     if _size() >= cap:
         _round_floats(result)
+        # contract projections shrink to their contract
+        # subfields first (task_class / operation_plan /
+        # controller_stages_ms), freeing room so inner
+        # identifying fields survive instead of the whole
+        # response collapsing to the minimal skeleton
+        _ctrl = result.get("controller")
+        if isinstance(_ctrl, dict):
+            result["controller"] = {
+                k: (v[:8] if k == "operation_plan"
+                    and isinstance(v, list)
+                    else v[:80] if isinstance(v, str)
+                    else v)
+                for k, v in _ctrl.items()
+                if k in ("task_class", "operation_plan",
+                         "budget_s", "routing_reason")}
+        _obs = result.get("observability")
+        if isinstance(_obs, dict):
+            result["observability"] = {
+                k: (v[:8] if isinstance(v, list)
+                    else v[:80] if isinstance(v, str)
+                    else v)
+                for k, v in _obs.items()
+                if k in ("operation_plan", "task_class",
+                         "partial",
+                         "memories_retrieved_ids",
+                         "exploration_questions_selected",
+                         "candidate_evaluation")}
+            _truncate_strings(
+                result["observability"].get(
+                    "candidate_evaluation"), 40)
+        _lat = result.get("latency")
+        if isinstance(_lat, dict):
+            result["latency"] = {
+                k: v for k, v in _lat.items()
+                if isinstance(v, (int, float, bool))
+                or k == "controller_stages_ms"}
     if _size() >= cap:
         _honesty = [
             w for w in (inner.get("warnings") or [])
@@ -19957,6 +19993,58 @@ def _enforce_payload_cap(result, cap=15500):
                     else {} if isinstance(_v, dict) else None
                 if _size() < cap:
                     break
+        if _size() >= cap:
+            # slim inner projections to identifying fields
+            # (associations word/why, perspective roles,
+            # skeleton mechanism) before any collapse:
+            # these are contract surface callers read
+            if isinstance(inner.get("associations"), list):
+                inner["associations"] = [
+                    {k: (v[:24] if k == "why"
+                         and isinstance(v, str)
+                         else v[:2] if k == "memory_ids"
+                         and isinstance(v, list) else v)
+                     for k, v in a.items()
+                     if k in ("word", "field", "why",
+                              "memory_ids", "strength")}
+                    if isinstance(a, dict) else a
+                    for a in inner["associations"][:8]]
+            for _p in inner.get("perspectives") or []:
+                if isinstance(_p, dict):
+                    for _k in ("wants", "fears",
+                               "objection"):
+                        if isinstance(_p.get(_k), str):
+                            _p[_k] = _p[_k][:40]
+            for _sk in inner.get("idea_skeletons") or []:
+                if isinstance(_sk, dict):
+                    for _k in list(_sk):
+                        if _k not in ("mechanism",
+                                      "first_step",
+                                      "core_concept"):
+                            _sk.pop(_k, None)
+                        elif isinstance(_sk.get(_k), str):
+                            _sk[_k] = _sk[_k][:72]
+            if isinstance(inner.get("idea_skeletons"),
+                          list):
+                inner["idea_skeletons"] = \
+                    inner["idea_skeletons"][:2]
+            for _m in inner.get("activated_memories") \
+                    or []:
+                if isinstance(_m, dict):
+                    for _k in list(_m):
+                        if _k not in ("gist", "source",
+                                      "id", "why_lit"):
+                            _m.pop(_k, None)
+                        elif isinstance(_m.get(_k), str):
+                            _m[_k] = _m[_k][:56]
+            if isinstance(inner.get(
+                    "activated_memories"), list):
+                inner["activated_memories"] = \
+                    inner["activated_memories"][:4]
+            _bound_obj(inner.get("counter_evidence"), 2, 40)
+            _bound_obj(inner.get("counterfactuals"), 2, 32)
+            _bound_obj(inner.get("problem_root"), 3, 40)
+            _bound_obj(inner.get("evidence"), 3, 40)
         if _size() >= cap:
             # identifying skeleton for the bulky projections;
             # honesty warning and agent_power keys/flags and
