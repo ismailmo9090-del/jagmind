@@ -20389,7 +20389,9 @@ def _final_done_gate(mind, task, result):
                       "every", "little", "small", "more",
                       "many", "much", "often", "always",
                       "get", "gets", "make", "makes",
-                      "without"}
+                      "without", "free", "avoid",
+                      "avoiding", "offer", "offering",
+                      "not", "never", "no", "while"}
         # constraint-segment words ("without hiring more
         # staff") name what must NOT be used; a mechanism
         # respecting the wall need not repeat them
@@ -20402,6 +20404,14 @@ def _final_done_gate(mind, task, result):
             str(task or "").lower())
         if _cm:
             _constraint_c = _gate_content(_cm.group(1))
+        try:
+            _constraint_c |= set(_negated_terms(task))
+            _constraint_c |= {
+                w + "s" for w in _negated_terms(task)}
+            _constraint_c |= {
+                w + "-free" for w in _negated_terms(task)}
+        except Exception:
+            pass
         _distinctive = (_target_c - _generic_g
                         - _constraint_c)
         # success-criterion clauses restate the task's own
