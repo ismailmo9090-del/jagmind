@@ -858,8 +858,27 @@ def _is_reserved_name(raw_name):
     # indicators all carry "... LETTER X" in their
     # Unicode name; fold to that letter generally
     # instead of enumerating ranges.
+    # possessive punctuation canonicalisation,
+    # uniform over every apostrophe-like mark
+    # (Unicode class/name, not a codepoint list):
+    # modifier-letter apostrophes are word characters
+    # and would otherwise glue to the reserved token
+    # and escape tokenisation entirely
+    def _apos_mark(ch):
+        if ch in ("'", "`"):
+            return True
+        if unicodedata.category(ch) == "Lm":
+            return True
+        _nm = unicodedata.name(ch, "")
+        return any(k in _nm for k in (
+            "APOSTROPHE", "PRIME", "GRAVE", "ACUTE",
+            "TURNED COMMA", "MODIFIER LETTER")) or (
+            "SINGLE" in _nm and "QUOTATION" in _nm)
     _folded = []
     for _ch in str(raw_name or ""):
+        if _apos_mark(_ch):
+            _folded.append("'")
+            continue
         _nm = unicodedata.name(_ch, "")
         _m = re.search(
             r"(?:SMALL CAPITAL|CIRCLED|SQUARED|"
@@ -1052,10 +1071,36 @@ def _is_reserved_name(raw_name):
     # ("owners-agent") is a lexical description --
     # the agent of the owners; the possessive form
     # ("owners' agent") claims the reserved role
-    # and blocks. Apostrophe presence decides.
+    # and blocks. Possessive punctuation is
+    # canonicalised uniformly: ANY apostrophe-like
+    # mark -- identified by Unicode class/name
+    # (modifier letters, primes, grave/acute accents,
+    # single quotation marks), never by enumerating
+    # codepoints -- counts as the possessive mark.
+    def _apostrophe_like(ch):
+        if ch in ("'", "`"):
+            return True
+        if unicodedata.category(ch) == "Lm":
+            return True
+        _nm = unicodedata.name(ch, "")
+        return any(k in _nm for k in (
+            "APOSTROPHE", "PRIME", "GRAVE", "ACUTE",
+            "TURNED COMMA", "MODIFIER LETTER")) or (
+            "SINGLE" in _nm and "QUOTATION" in _nm)
     _raw0 = str(raw_name or "")
     if not _exact and _idx == 0 and len(_rest) == 1 \
-            and "'" not in _raw0 and "\u2019" not in _raw0:
+            and not any(_apostrophe_like(c)
+                        for c in _raw0):
+        return False
+    # reserved + non-role head noun is a proved
+    # description compound ("owner bakery",
+    # "owner ledger"): the reserved token modifies
+    # a head that is not a server role, so the phrase
+    # cannot denote the reserved identity. A role
+    # head ("owner agent") still blocks above/below.
+    if _exact and _idx == 0 and _rest and not any(
+            _matches(_rest[0], (role,))
+            for role in _roles):
         return False
     # hyphen compound with reserved non-initial is
     # a lexical description name ("my-owner-bot");

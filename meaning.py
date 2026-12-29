@@ -753,6 +753,9 @@ def _head(clause):
     # starts: "needs repair because rust weakens steel"
     # minted bridge--requires-->rust by skipping the
     # verb-noun object and crossing into the because clause.
+    # a comma/semicolon ends the noun phrase's clause:
+    # "keeps soil damp, tell me" must not head at tell
+    clause = re.split(r"[,;]", clause, maxsplit=1)[0]
     for w in re.findall(r"[a-z][a-z-]*", clause):
         if w in ("because", "since", "when", "if", "without",
                  "but", "while", "although", "so", "then"):
@@ -1454,10 +1457,30 @@ def _indirect_question_grammar(toks):
                         "unexplained", "unproven",
                         "uncertain", "unresolved"}
         _neg = _has_neg_cue(toks) or "yet" in toks
+        # cleft matrix "how P is beyond/without <noun>"
+        # asserts P settled, whatever the noun: the
+        # preposition scopes over the matrix predicate,
+        # not over P. A pronoun/determiner complement
+        # ("beyond me", "beyond the gate") is locative
+        # or personal, not settledness.
+        for _bi, _bt in enumerate(toks):
+            if _bt in ("beyond", "without") and \
+                    _bi + 1 < len(toks) and toks[_bi + 1] \
+                    not in ("me", "us", "you", "him",
+                            "her", "them", "the", "a",
+                            "an", "this", "that") and \
+                    not _has_neg_cue(toks):
+                return False
         if any(t in _antifactive for t in toks):
-            # negated anti-factive asserts settledness
-            # ("is not in doubt / not a mystery");
-            # positive anti-factive mentions
+            # anti-factive noun under negation, beyond
+            # or without scope asserts settledness
+            # ("is not in doubt", "beyond dispute",
+            # "without question"); bare positive
+            # anti-factive mentions. Scope decides,
+            # not the noun's identity.
+            if any(t in ("beyond", "without")
+                   for t in toks) and not _has_neg_cue(toks):
+                return False
             return not _neg or "yet" in toks
         if any(t in _factive for t in toks):
             return _neg
@@ -1472,7 +1495,19 @@ def _indirect_question_grammar(toks):
     # assertion does not scope it.
     if toks and (toks[0] in _temporal
                  or toks[:3] == ["as", "soon", "as"]):
-        return True
+        # a past-tense establishing governor inside
+        # the temporal frame proves the event occurred;
+        # the complement is presupposed, not merely
+        # mentioned ("after the trial she established
+        # how..."). Present governor: filter, mention.
+        _past = any(
+            toks[_k].endswith(("ed", "en"))
+            and (base_forms(toks[_k]) & VERB_LEMMAS)
+            and _k > 0 and toks[_k - 1] in (
+                "she", "he", "they", "we", "it")
+            for _k in range(_wh_idx))
+        if not _past:
+            return True
     # negation / negative-quantifier scope over the
     # governor, correlative not-only and no-doubt
     # excepted by scope (cue scopes over the
@@ -1527,15 +1562,40 @@ def _indirect_question_grammar(toks):
                 if t.endswith("s"):
                     return cand, "inflected"
         return None, None
+    _np_prev = {"the", "a", "an", "this", "that",
+                "these", "those", "my", "our", "your",
+                "his", "her", "their", "its", "each",
+                "every", "any", "some", "no", "one",
+                "two", "three", "four", "five", "six",
+                "seven", "eight", "nine", "ten"}
+    _preps_all = {"in", "on", "at", "by", "for",
+                  "with", "from", "into", "over",
+                  "under", "through", "across",
+                  "along", "against", "between",
+                  "among", "amid", "amongst", "within",
+                  "without", "beyond", "behind",
+                  "beside", "before", "after", "upon",
+                  "onto", "toward", "towards", "about",
+                  "around", "off", "out", "per", "via",
+                  "given", "despite", "during"}
+    def _np_internal(k):
+        # a verb-shaped token right after a determiner,
+        # numeral, possessive or preposition is a noun
+        # phrase head ("the hives", "two seasons",
+        # "amid the hives"), never the clause predicate
+        return k > 0 and (toks[k - 1] in _np_prev
+                          or toks[k - 1] in _preps_all
+                          or toks[k - 1].isdigit())
     _gov = None
     for k in range(_wh_idx - 1, -1, -1):
         _lem, _form = _verb_form(k)
-        if not _lem:
+        if not _lem or _np_internal(k):
             continue
         _mid = toks[k + 1:_wh_idx]
         if len(_mid) > 7:
             continue
         if any(_verb_form(k + 1 + i)[0]
+               and not _np_internal(k + 1 + i)
                and toks[k + 1 + i] not in (
                    "out", "up", "on", "off", "in")
                for i in range(len(_mid))):
@@ -1551,6 +1611,57 @@ def _indirect_question_grammar(toks):
     if _glem in _plugs or toks[_gk] in _plugs:
         return True
     if _gform == "gerund":
+        return True
+    # Proof of assertion (defaults inversion): the
+    # embedding governor must be a KNOWN assertion-
+    # transparent predicate -- factive hole (know /
+    # realise / discover / regret / notice /
+    # understand), achievement of settled knowledge
+    # (establish / prove / confirm / determine), or
+    # exposition of settled content (explain /
+    # describe / show / clarify / state / document /
+    # record / answer / see / check / investigate /
+    # tell). An UNKNOWN governor is UNPROVED and
+    # defaults to mention, whatever its subject or
+    # inflection: debate/guess/ponder-class verbs
+    # (open class, never list-decided) cannot mint.
+    _assertive = {"know", "realise", "realize",
+                  "discover", "regret", "notice",
+                  "understand", "establish", "prove",
+                  "confirm", "determine", "explain",
+                  "describe", "show", "clarify",
+                  "state", "document", "record",
+                  "answer", "see", "check",
+                  "investigate", "tell", "find"}
+    if _glem not in _assertive:
+        return True
+    # Temporal/adjunct scope, structurally: material
+    # before a pronoun subject that is not a mere
+    # adverb is an adjunct frame ("by the time she
+    # establishes...", "the moment she...", "as
+    # she...", "insofar as she...") -- a filter whose
+    # establishing event is not proved to have
+    # occurred under a present-tense governor, so the
+    # complement is mentioned. A past participle
+    # governor proves the event occurred and the
+    # adjunct merely locates it in time.
+    if _gform != "participle":
+        for _pi in range(1, _gk):
+            if toks[_pi] in ("she", "he", "they", "we",
+                             "it", "you") and any(
+                    t not in _AUX and not _is_adverb(t)
+                    for t in toks[:_pi]):
+                return True
+        # sentence-initial subordinator frame over a
+        # present governor is a filter, not assertion
+        if toks and toks[0] in (
+                "as", "if", "unless", "lest", "provided",
+                "providing", "although", "though",
+                "whereas", "since", "because") and \
+                _gk > 1:
+            return True
+    # imperative marker over a bare governor
+    if _gform == "bare" and "please" in _before:
         return True
     # subject NP: tokens before the governor, minus
     # auxiliaries/adverbs; assertion needs an
@@ -1586,6 +1697,21 @@ def _indirect_question_grammar(toks):
     _subj = _subj_span[-1]
     if _subj in ("they", "we"):
         return False
+    # vocative scope, structurally: a bare plural
+    # subject under a first/second-person possessive
+    # ("my friends establish...") or after a leading
+    # discourse adverb ("now friends establish...")
+    # is address-ambiguous -- imperative vocative and
+    # indicative subject share the surface, so
+    # assertion is UNPROVED and defaults to mention.
+    # Third-person/demonstrative determiners and a
+    # subject-first bare plural prove indicative.
+    if _subj_span and _subj_span[0] in (
+            "my", "our", "your"):
+        return True
+    if toks and _is_adverb(toks[0]) and \
+            len(_subj_span) == 1:
+        return True
     if _subj in ("you", "all", "everyone",
                  "everybody", "someone", "somebody",
                  "anyone", "anybody"):
