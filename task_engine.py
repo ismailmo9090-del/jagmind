@@ -19504,7 +19504,7 @@ def _enforce_payload_cap(result, cap=15500):
                 "learned", "feelings", "loop",
                 "calibration", "metacognition",
                 "remote_associates", "thinking_strategy",
-                "candidate_ranking", "confidence_ledger",
+                "confidence_ledger",
                 "plan", "activated"):
         _truncate_strings(result.get(key), 18)
     if isinstance(result.get("candidates"), list):
