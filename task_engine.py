@@ -20370,12 +20370,13 @@ def _final_done_gate(mind, task, result):
         # without applying any mechanism; they must not
         # inflate distinctive coverage
         _mech_c = set()
-        for _cl in _clauses:
+        for _cl in _re_fg.split(r"[.;:]", low):
             if any(_m in _cl for _m in (
                     "count it by", "check by",
                     "judge it by", "measure by",
                     "success is", "counted by",
-                    "anchored on", "hypothesis anchored")):
+                    "anchored on", "hypothesis anchored",
+                    "feelings field", "field beside")):
                 continue
             _mech_c |= _gate_content(_cl)
         _covered = _mech_c & _distinctive
@@ -20394,7 +20395,7 @@ def _final_done_gate(mind, task, result):
             (t for t in _tail_frames if t in low), "")
         _lead_c = set()
         for _cl in _re_fg.split(
-                r"[.;]",
+                r"[.;:]",
                 low.split(tail_frame)[0]
                 if tail_frame else low):
             if any(_m in _cl for _m in (
@@ -20402,7 +20403,9 @@ def _final_done_gate(mind, task, result):
                     "judge it by", "measure by",
                     "success is", "counted by",
                     "anchored on",
-                    "hypothesis anchored")):
+                    "hypothesis anchored",
+                    "feelings field",
+                    "field beside")):
                 continue
             _lead_c |= _gate_content(_cl)
         _lead_coverage = (
