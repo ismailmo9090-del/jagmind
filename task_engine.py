@@ -19471,19 +19471,45 @@ def _enforce_payload_cap(result, cap=15500):
     for p in inner.get("perspectives") or []:
         if isinstance(p, dict):
             # role names are contract; prose shrinks
-            for k in ("wants", "fears", "objection"):
+            for k in ("wants", "fears"):
                 if k in p:
                     p[k] = _tr(p[k], 20)
-    for a in inner.get("associations") or []:
-        if isinstance(a, dict):
-            if "why" in a:
-                a["why"] = _tr(a["why"], 16)
-            if isinstance(a.get("why_connected"), dict):
-                a["why_connected"] = {
-                    k: a["why_connected"].get(k)
-                    for k in ("bridge_path",
-                              "shared_entities")
-                    if a["why_connected"].get(k)}
+            if "objection" in p:
+                p["objection"] = _tr(p["objection"], 40)
+    # associations slim to identifying fields; the
+    # scoring detail is re-derivable, word/field/why
+    # and provenance ids are the contract
+    if isinstance(inner.get("associations"), list):
+        inner["associations"] = [
+            {k: a.get(k) for k in
+             ("word", "field", "strength", "why",
+              "memory_ids") if a.get(k) is not None}
+            if isinstance(a, dict) else a
+            for a in inner["associations"]]
+        for a in inner["associations"]:
+            if isinstance(a, dict) and "why" in a:
+                a["why"] = _tr(a["why"], 24)
+    for m in inner.get("activated_memories") or []:
+        if isinstance(m, dict):
+            m["gist"] = _tr(m.get("gist"), 48)
+            m["why_lit"] = _tr(m.get("why_lit"), 36)
+            m.pop("shared_anchors", None)
+            m.pop("matched_numbers", None)
+    for c in inner.get("counter_evidence") or []:
+        if isinstance(c, dict):
+            c["text"] = _tr(c.get("text"), 48)
+    for cf in inner.get("counterfactuals") or []:
+        if isinstance(cf, dict):
+            cf.pop("alternative_path", None)
+            _truncate_strings(cf, 28)
+    ev = inner.get("evidence")
+    if isinstance(ev, dict):
+        if "abstract_structure" in ev:
+            ev["abstract_structure"] = _tr(
+                ev["abstract_structure"], 48)
+        for case in ev.get("cases") or []:
+            if isinstance(case, dict):
+                case["text"] = _tr(case.get("text"), 32)
     for sk in inner.get("idea_skeletons") or []:
         if isinstance(sk, dict):
             for k in ("mechanism", "first_step"):
@@ -19513,8 +19539,8 @@ def _enforce_payload_cap(result, cap=15500):
                 "confidence_ledger",
                 "plan", "activated"):
         _truncate_strings(result.get(key), 18)
-    if isinstance(result.get("candidates"), list):
-        result["candidates"] = result["candidates"][:2]
+    # candidate count is contract (a later candidate may
+    # carry the sceptic-addressing countermeasure)
     if _size() >= cap:
         # last projections to go: duplicate summaries whose
         # content rides elsewhere in the response
