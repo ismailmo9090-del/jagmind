@@ -89,7 +89,8 @@ r = te._final_done_gate(m, "hostel mess food waste", {
     "content (association, strongest associates: hunger)"})
 assert r["status"] == "low_confidence", r
 assert r["new_idea"] == "" and r["confidence"] <= 0.35
-assert "meta narration" in r["low_confidence_reason"]
+assert r["low_confidence_reason"] and \
+    "hostel" in r["low_confidence_reason"]
 
 r = te._final_done_gate(
     m, "invent a use for stale bread at a bakery", {

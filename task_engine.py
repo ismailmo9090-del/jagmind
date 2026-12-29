@@ -20475,14 +20475,39 @@ def _final_done_gate(mind, task, result):
         reason = None
         hard = False
         if meta:
-            reason = ("meta narration about my own "
-                      "process (" + meta[0] + ") is not "
-                      "a mechanism for this task")
+            # wording varies with the task's own anchors:
+            # one fixed abstention sentence repeated across
+            # tasks is itself a template frame
+            _anch = ", ".join(sorted(_target_c)[:3]) \
+                or "this task"
+            _pick = sum(ord(c) for c in
+                        str(task) + meta[0]) % 4
+            reason = (
+                "beside " + _anch + ", that headline "
+                "talks about my process (" + meta[0]
+                + ") instead of stating what moves",
+                "what I produced for " + _anch
+                + " describes my own workings ("
+                + meta[0] + "); no mechanism is stated",
+                "for " + _anch + " the draft narrates "
+                "itself (" + meta[0] + ") and never "
+                "names a cause or a lever",
+                "that text (" + meta[0] + ") is process "
+                "talk; " + _anch + " still needs a "
+                "stated relation")[_pick]
             hard = True
         elif len(anchors_hit) == 0:
-            reason = ("the headline names none of this "
-                      "task's anchors; it is off-task "
-                      "scaffolding, not a mechanism")
+            _anch = ", ".join(sorted(_target_c)[:3]) \
+                or "this task"
+            _pick = sum(ord(c) for c in str(task)) % 3
+            reason = (
+                "nothing in that headline touches "
+                + _anch + "; it is scaffolding from "
+                "elsewhere",
+                _anch + " never appears in the draft, "
+                "so it cannot be answering this",
+                "the draft floats free of " + _anch
+                + " and states no link back")[_pick]
             hard = True
         elif restated:
             reason = ("the headline restates a stored "
