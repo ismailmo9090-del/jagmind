@@ -23217,7 +23217,7 @@ def _conjugate(lemma, subject):
 
 
 def _composed_transfer(mind, task, result, seeded,
-                       transfer):
+                       transfer, target_task=None):
     """Structure-mapping composition or named F1-F7
     abstention. Returns result (derived headline or
     low_confidence with the missing mapping named)."""
@@ -23234,8 +23234,12 @@ def _composed_transfer(mind, task, result, seeded,
              and p["verb"] not in (
                  "love", "like", "hate", "enjoy",
                  "prefer", "admire")]
-    targets = _target_entities(task, transfer)
-    low = str(task or "").lower()
+    # target entities bind to the effective ask
+    # (padding stripped), never to source-list nouns
+    # bolted onto it (Mahnoor F6 r4)
+    _ttask = target_task or task
+    targets = _target_entities(_ttask, transfer)
+    low = str(_ttask or "").lower()
 
     def abstain(code, missing):
         reason = ("transfer mapping failed " + code
@@ -23458,7 +23462,7 @@ def _composed_transfer(mind, task, result, seeded,
     frame = {}
     try:
         _words = _re_ct.findall(r"[a-z][a-z-]{2,}", low)
-        frame = _analogy_target_frame(task, _words, {})
+        frame = _analogy_target_frame(_ttask, _words, {})
     except Exception:
         frame = {}
     goal_ids = [e["id"] for e in frame.get("entities")
@@ -23664,7 +23668,7 @@ def _composed_transfer(mind, task, result, seeded,
                            for e in src_entities} or (
                 _stem(verb) in _seeded_words
                 and _stem(verb) not in
-                _gate_content(task)):
+                _gate_content(_ttask)):
             verb = _CLASS_VERB.get(p["class"], verb)
         prep_phrase = ""
         if arg3 and arg3 in (obj, subj):
@@ -23939,8 +23943,22 @@ def _seeded_composition(mind, task, result):
             r"'[a-z][a-z-]*'", headline0.lower())) >= 3)
     trial = dict(result)
     trial["new_idea_provenance"] = dict(_prov0)
+    _framing_sc = {
+        "derived", "transfer", "hypothesis", "seeded",
+        "pattern", "principle", "mechanism", "analogy",
+        "proof", "source", "check", "round", "first",
+        "like", "improve", "apply", "use", "using",
+        "idea", "mimic", "model", "port", "translate",
+        "follow", "example", "inspiration", "style",
+        "template", "suggest", "copy", "approach",
+        "design", "lesson", "regarding", "notes",
+        "note", "topic", "subject", "context",
+        "background", "about", "concerning"}
+    _eff_task = _strip_source_padding(
+        task, seeded_c, _framing_sc)
     out, composed, _code = _composed_transfer(
-        mind, task, trial, seeded, transfer)
+        mind, task, trial, seeded, transfer,
+        target_task=_eff_task)
     if composed or transfer or hard_weak0 or \
             status0 in ("low_confidence", "derived"):
         return out
@@ -23964,6 +23982,165 @@ def _headline_moves(text):
         r"\b(?:check|failure|widen|try)\b", m.group(1))[0]
     return [w for w in _re_mv.findall(r"[a-z][a-z-]*", seg)
             if w not in ("and", "or", "to", "the")]
+
+
+def _strip_source_padding(task, source_c, framing):
+    """Effective ask with bare source-concept list
+    padding stripped (Mahnoor F6): shared by the leak
+    gate (dominance/head-noun judged on the ask
+    clause alone) and seeded composition (target
+    entities never bind to padding nouns)."""
+    import re as _re_sp
+    # bare source-concept list padding must not dilute
+    # dominance or license source nouns: a list/clause
+    # of mostly source concepts bolted before (or after)
+    # the ask clause is stripped, and dominance, shared
+    # credit and task-named nouns are computed on the
+    # ask clause alone ("mangrove roots silt tide
+    # shore: design a rota for librarians" is a rota
+    # ask, not a mangrove ask). A recall ask keeps its
+    # shared concepts inside its own clause, so it is
+    # untouched.
+    _task_eff = str(task or "")
+    _creative_re = (
+        r"\b(?:invent|design|devise|propose|create|"
+        r"build|plan|routine|rota|blueprint|manner|"
+        r"organise|organize|arrange|sketch|draft|"
+        r"schedule|new use|how could|imagine)\b")
+    def _mostly_source(text):
+        # ratio-based (Mahnoor F6 r3): >= 3 source
+        # concepts and >= 75% of tokens source/
+        # framing/stop, so one framing or novel token
+        # bolted into the list ("regarding beaver dam
+        # pond stream:", "...stream bakery:") cannot
+        # license the padding. A genuine ask clause
+        # sharing mechanism words ("how should the
+        # family store photo copies...") has a low
+        # source ratio and is never stripped.
+        _toks = _re_sp.findall(
+            r"[a-z][a-z-]*", str(text or "").lower())
+        if not _toks:
+            return False
+        _stem = lambda w: w[:-1] if w.endswith("s") \
+            and len(w) > 4 else w
+        _c = {_stem(t) for t in _toks}
+        _hit = sum(
+            1 for t in _toks
+            if _stem(t) in source_c or t in framing
+            or t in ("the", "a", "an", "and", "of"))
+        if len(_c & source_c) < 3:
+            return False
+        if _hit * 4 >= len(_toks) * 3:
+            return True
+        # noun-list padding (Mahnoor F6 r4): a clause
+        # with >= 3 source concepts and no function
+        # words is a list bolted onto the ask, not
+        # an ask clause, even when two novel tokens
+        # dilute it below 75% ("beaver dam pond
+        # stream bakery kitchen: design a rota").
+        # Noun-verb lemmas in the list (branch, dam)
+        # are list nouns here, not verbs; a genuine
+        # ask clause carries function words and
+        # survives at any ratio.
+        _func_ms = {
+            "how", "what", "why", "which", "where",
+            "when", "who", "should", "could", "would",
+            "can", "will", "is", "are", "was", "were",
+            "for", "to", "in", "on", "with", "by",
+            "at", "from", "into", "without", "before",
+            "after", "during", "between", "so",
+            "because", "if", "than", "then"}
+        if any(t in _func_ms for t in _toks):
+            return False
+        return _hit * 5 >= len(_toks) * 3
+    def _is_ask_clause(text):
+        _low = str(text or "").lower()
+        if _re_sp.search(_creative_re, _low) or \
+                _re_sp.search(
+                    r"\b(?:how|what|why|which|where|"
+                    r"when|who)\b", _low):
+            return True
+        _toks = _re_sp.findall(r"[a-z][a-z-]*", _low)
+        try:
+            from meaning import VERB_LEMMAS as _vl_tl
+        except Exception:
+            _vl_tl = set()
+        return bool(_toks and _toks[0] in _vl_tl)
+    for _sep in (":", ";", "\u2014", ","):
+        if _sep in _task_eff:
+            _head, _tail = _task_eff.split(_sep, 1)
+            if _mostly_source(_head) and \
+                    _is_ask_clause(_tail):
+                _task_eff = _tail.strip()
+                break
+            if _mostly_source(_tail) and \
+                    _is_ask_clause(_head):
+                _task_eff = _head.strip()
+                break
+    if _task_eff == str(task or ""):
+        _words = list(_re_sp.finditer(
+            r"[a-z][a-z-]*", _task_eff.lower()))
+        _stem = lambda w: w[:-1] if w.endswith("s") \
+            and len(w) > 4 else w
+        # leading bare run of source concepts before a
+        # creative verb, no separator needed; ratio-
+        # based like _mostly_source, one framing/novel
+        # token in the run does not defeat the strip
+        for _idx, _m in enumerate(_words):
+            if _idx >= 3 and _re_sp.fullmatch(
+                    r"(?:invent|design|devise|propose|"
+                    r"create|build|plan|organise|"
+                    r"organize|arrange|sketch|draft|"
+                    r"schedule|imagine|write|make|"
+                    r"compose|prepare)",
+                    _m.group(0)):
+                if _mostly_source(
+                        _task_eff[:_m.start()]):
+                    _task_eff = _task_eff[_m.start():]
+                break
+        # trailing mostly-source run after a creative
+        # ask clause, ratio-based: the longest suffix
+        # that is mostly source concepts, leaving a
+        # creative clause naming a novel target
+        if _task_eff == str(task or "") and _re_sp.search(
+                _creative_re, _task_eff.lower()):
+            _func = {
+                "for", "to", "in", "on", "with", "by",
+                "at", "from", "into", "over", "under",
+                "each", "every", "per", "when", "where",
+                "how", "what", "why", "which", "who",
+                "should", "could", "would", "can",
+                "will", "is", "are", "was", "were",
+                "be", "been", "has", "have", "had",
+                "do", "does", "did", "not", "no",
+                "without", "before", "after", "during",
+                "between", "among", "through",
+                "across", "along", "toward",
+                "towards", "against", "within",
+                "upon", "about", "above", "below",
+                "behind", "beyond", "plus", "via"}
+            for _cut_idx in range(1, len(_words) - 2):
+                _suffix = _task_eff[
+                    _words[_cut_idx].start():]
+                # bare list only: a genuine trailing
+                # clause carries function words ("for
+                # the morning queue"); padding is a
+                # noun list with at most a stray token
+                if any(w.group(0) in _func
+                       for w in _words[_cut_idx:]):
+                    continue
+                if not _mostly_source(_suffix):
+                    continue
+                _rest = _task_eff[
+                    :_words[_cut_idx].start()].strip(
+                        " ,;:")
+                if _re_sp.search(_creative_re,
+                                 _rest.lower()) and \
+                        (_gate_content(_rest)
+                         - source_c - framing):
+                    _task_eff = _rest
+                    break
+    return _task_eff
 
 
 def _transfer_leak_gate(mind, task, result, _retried=False):
@@ -24082,136 +24259,20 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
                 "mimic", "model", "port", "translate",
                 "follow", "example", "inspiration",
                 "style", "template", "suggest", "copy",
-                "approach", "design", "lesson"}
+                "approach", "design", "lesson",
+                "regarding", "notes", "note", "topic",
+                "subject", "context", "background",
+                "about", "concerning"}
     source_c = set()
     for clause in check_clauses:
         source_c |= _gate_content(clause)
-    # bare source-concept list padding must not dilute
-    # dominance or license source nouns: a list/clause
-    # of mostly source concepts bolted before (or after)
-    # the ask clause is stripped, and dominance, shared
-    # credit and task-named nouns are computed on the
-    # ask clause alone ("mangrove roots silt tide
-    # shore: design a rota for librarians" is a rota
-    # ask, not a mangrove ask). A recall ask keeps its
-    # shared concepts inside its own clause, so it is
-    # untouched.
-    _task_eff = str(task or "")
+    _task_eff = _strip_source_padding(
+        task, source_c, _framing)
     _creative_re = (
         r"\b(?:invent|design|devise|propose|create|"
         r"build|plan|routine|rota|blueprint|manner|"
         r"organise|organize|arrange|sketch|draft|"
         r"schedule|new use|how could|imagine)\b")
-    def _mostly_source(text):
-        # ratio-based (Mahnoor F6 r3): >= 3 source
-        # concepts and >= 75% of tokens source/
-        # framing/stop, so one framing or novel token
-        # bolted into the list ("regarding beaver dam
-        # pond stream:", "...stream bakery:") cannot
-        # license the padding. A genuine ask clause
-        # sharing mechanism words ("how should the
-        # family store photo copies...") has a low
-        # source ratio and is never stripped.
-        _toks = _re_tl.findall(
-            r"[a-z][a-z-]*", str(text or "").lower())
-        if not _toks:
-            return False
-        _stem = lambda w: w[:-1] if w.endswith("s") \
-            and len(w) > 4 else w
-        _c = {_stem(t) for t in _toks}
-        _hit = sum(
-            1 for t in _toks
-            if _stem(t) in source_c or t in _framing
-            or t in ("the", "a", "an", "and", "of"))
-        return len(_c & source_c) >= 3 and \
-            _hit * 4 >= len(_toks) * 3
-    def _is_ask_clause(text):
-        _low = str(text or "").lower()
-        if _re_tl.search(_creative_re, _low) or \
-                _re_tl.search(
-                    r"\b(?:how|what|why|which|where|"
-                    r"when|who)\b", _low):
-            return True
-        _toks = _re_tl.findall(r"[a-z][a-z-]*", _low)
-        try:
-            from meaning import VERB_LEMMAS as _vl_tl
-        except Exception:
-            _vl_tl = set()
-        return bool(_toks and _toks[0] in _vl_tl)
-    for _sep in (":", ";", "\u2014", ","):
-        if _sep in _task_eff:
-            _head, _tail = _task_eff.split(_sep, 1)
-            if _mostly_source(_head) and \
-                    _is_ask_clause(_tail):
-                _task_eff = _tail.strip()
-                break
-            if _mostly_source(_tail) and \
-                    _is_ask_clause(_head):
-                _task_eff = _head.strip()
-                break
-    if _task_eff == str(task or ""):
-        _words = list(_re_tl.finditer(
-            r"[a-z][a-z-]*", _task_eff.lower()))
-        _stem = lambda w: w[:-1] if w.endswith("s") \
-            and len(w) > 4 else w
-        # leading bare run of source concepts before a
-        # creative verb, no separator needed; ratio-
-        # based like _mostly_source, one framing/novel
-        # token in the run does not defeat the strip
-        for _idx, _m in enumerate(_words):
-            if _idx >= 3 and _re_tl.fullmatch(
-                    r"(?:invent|design|devise|propose|"
-                    r"create|build|plan|organise|"
-                    r"organize|arrange|sketch|draft|"
-                    r"schedule|imagine|write|make|"
-                    r"compose|prepare)",
-                    _m.group(0)):
-                if _mostly_source(
-                        _task_eff[:_m.start()]):
-                    _task_eff = _task_eff[_m.start():]
-                break
-        # trailing mostly-source run after a creative
-        # ask clause, ratio-based: the longest suffix
-        # that is mostly source concepts, leaving a
-        # creative clause naming a novel target
-        if _task_eff == str(task or "") and _re_tl.search(
-                _creative_re, _task_eff.lower()):
-            _func = {
-                "for", "to", "in", "on", "with", "by",
-                "at", "from", "into", "over", "under",
-                "each", "every", "per", "when", "where",
-                "how", "what", "why", "which", "who",
-                "should", "could", "would", "can",
-                "will", "is", "are", "was", "were",
-                "be", "been", "has", "have", "had",
-                "do", "does", "did", "not", "no",
-                "without", "before", "after", "during",
-                "between", "among", "through",
-                "across", "along", "toward",
-                "towards", "against", "within",
-                "upon", "about", "above", "below",
-                "behind", "beyond", "plus", "via"}
-            for _cut_idx in range(1, len(_words) - 2):
-                _suffix = _task_eff[
-                    _words[_cut_idx].start():]
-                # bare list only: a genuine trailing
-                # clause carries function words ("for
-                # the morning queue"); padding is a
-                # noun list with at most a stray token
-                if any(w.group(0) in _func
-                       for w in _words[_cut_idx:]):
-                    continue
-                if not _mostly_source(_suffix):
-                    continue
-                _rest = _task_eff[
-                    :_words[_cut_idx].start()].strip(
-                        " ,;:")
-                if _re_tl.search(_creative_re,
-                                 _rest.lower()) and \
-                        (_gate_content(_rest)
-                         - source_c - _framing):
-                    _task_eff = _rest
-                    break
     if _task_eff != str(task or ""):
         task_c = _gate_content(_task_eff)
     # novel target domain: concept entities the task
@@ -24271,20 +24332,86 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
     # no novel target at all (clinic waiting), so
     # shared >= 3 or novel-empty stands untouched.
     _shared_concepts = _task_concepts & source_c
-    _make_verb = bool(_re_tl.search(
-        r"\b(?:invent|design|devise|propose|create|"
-        r"build|plan|organise|organize|arrange|"
-        r"sketch|draft|schedule|imagine|write|make|"
-        r"compose|prepare|produce|craft|set up|"
-        r"put together|come up with)\b",
-        _task_eff.lower()))
+    # novel-head-noun principle (Mahnoor F6 r4): the
+    # boundary is grammatical, not a shared count or
+    # a verb list. When the ask's object head noun is
+    # a novel foreign target and the shared source
+    # concepts appear only as modifiers of it (mud
+    # pond KITCHEN, beaver pond stream festival
+    # POSTER, dam lodge pond TIMETABLE), quoting the
+    # source mechanism is leakage whatever verb
+    # fronts the ask (open/run/launch/hire/price)
+    # and however many modifiers pile up. Controls
+    # differ in kind: wh-recall naming the domain
+    # entity as head (why do beaver DAMS...), and
+    # same-domain asks whose main head is the shared
+    # entity or a generic arrangement noun beside it
+    # (bakery COUNTER layout, beaver dam branch
+    # LAYOUT so the POND deepens) stand.
+    _generic_heads = {
+        "layout", "rota", "plan", "system", "routine",
+        "schedule", "arrangement", "design", "way",
+        "method", "approach", "pattern", "principle",
+        "mechanism", "idea", "instruction", "guide",
+        "list", "checklist", "rule", "rules",
+        "question", "answer", "thing", "place",
+        "time", "day", "case", "use", "uses"}
+    _toks_h = _re_tl.findall(
+        r"[a-z][a-z-]*", _task_eff.lower())
+    _stem_h = lambda w: w[:-1] if w.endswith("s") \
+        and len(w) > 4 else w
+    _prep_h = {"for", "in", "on", "at", "with",
+               "from", "to", "into", "over", "under",
+               "beside", "behind", "without", "by",
+               "so", "when", "while", "because",
+               "before", "after", "during"}
+    _heads, _main_heads = [], []
+    _chunk, _seen_prep = [], False
+    for _t in _toks_h + [""]:
+        if _t in _prep_h and _chunk:
+            _heads.append(_stem_h(_chunk[-1]))
+            if not _seen_prep:
+                _main_heads.append(_stem_h(_chunk[-1]))
+            _chunk = []
+            _seen_prep = True
+            continue
+        if _t and _ic_novel(_t) and _t not in _framing \
+                and not _t.endswith(("ing", "ed")) \
+                and _t not in _MOVE_PARTICLES:
+            _chunk.append(_t)
+        elif _chunk:
+            _heads.append(_stem_h(_chunk[-1]))
+            if not _seen_prep:
+                _main_heads.append(_stem_h(_chunk[-1]))
+            _chunk = []
+    _novel_heads = [h for h in _heads
+                    if h not in source_c
+                    and h not in _generic_heads]
+    _shared_heads = [h for h in _heads
+                     if h in source_c]
+    _main_novel = [h for h in _main_heads
+                   if h not in source_c
+                   and h not in _generic_heads]
+    _main_shared = [h for h in _main_heads
+                    if h in source_c
+                    or h in _generic_heads]
+    _wh_recall = bool(_re_tl.match(
+        r"\s*(?:why|how|what|which|where|when|who)"
+        r"\b", _task_eff.lower())) and bool(
+            _shared_heads) and not _main_novel
+    _foreign_head = bool(_novel_heads) and not (
+        _wh_recall) and (
+            bool(_main_novel)
+            or not _shared_heads
+            or (not _main_shared
+                and len(_novel_heads)
+                >= len(_shared_heads)))
     leak_applies = (
         transfer or _domain_shift
         or not _shared_concepts
+        or _foreign_head
         or (novel_target
             and len(_shared_concepts) <= 1)
-        or (novel_target and _make_verb
-            and len(_shared_concepts) <= 2)
         or prov.get("status_kind") in (
             "seeded_composition", "analogy_hypothesis"))
     def _grams(text, n):

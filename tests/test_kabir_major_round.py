@@ -126,4 +126,77 @@ for _task, _want in (
     assert _r["status"] == "done", (_task, _r["status"],
                                     _r.get("new_idea"))
     assert _want in _r["new_idea"], _r["new_idea"]
-print("kabir major round checkpoint1 ok")
+# --- F6 novel head noun + padding ratio ---
+_SEEDS = [
+    "beaver dams slow the stream because branches "
+    "trap mud",
+    "the pond deepens behind the dam when branches "
+    "trap mud in the stream",
+    "beavers build a lodge beside the pond"]
+_LEAK = ("Beaver dams slow the stream because "
+         "branches trap mud, so the pond deepens "
+         "behind the dam.")
+for _ask in (
+        "design a beaver pond stream festival poster",
+        "arrange the dam lodge pond timetable for "
+        "ferrymen",
+        "write instructions for the beaver dam lodge "
+        "kitchen",
+        "organise the pond stream mud archive for "
+        "librarians",
+        "open a mud pond kitchen",
+        "run a mud pond kitchen",
+        "hire staff for the mud pond kitchen",
+        "price the mud pond kitchen menu",
+        "launch a mud pond kitchen",
+        "what menu suits a mud pond kitchen?",
+        "rent the lodge pond stream hall to wedding "
+        "parties",
+        "advertise the dam branch mud workshop to "
+        "tourists",
+        # two-token padding defeats the old ratio
+        "beaver dam pond stream bakery kitchen: "
+        "design a rota for bakers",
+        "regarding notes topic beaver dam pond "
+        "stream: design a rota for bakers",
+        "beaver dam pond stream mud branch bakery: "
+        "design a rota for bakers",
+        "design a rota for bakers beaver dam pond "
+        "stream bakery kitchen",
+        "beaver dam pond stream bakery kitchen "
+        "design a rota for bakers"):
+    _bad = {"status": "derived", "confidence": 0.45,
+            "new_idea": _LEAK, "mind_says": "",
+            "candidates": [],
+            "new_idea_provenance": {"tier": "derived"}}
+    _out = te._transfer_leak_gate(
+        fresh(_SEEDS), _ask, dict(_bad))
+    _head = (_out.get("new_idea") or "").lower()
+    assert "beaver" not in _head and \
+        "pond" not in _head, (_ask, _out["status"],
+                              _head)
+for _ask in ("open a mud pond kitchen",
+             "run a mud pond kitchen",
+             "launch a mud pond kitchen"):
+    _r = te.think_task_fast(fresh(_SEEDS), "t", _ask)
+    assert _r["status"] != "done", (_ask, _r)
+    assert "beaver" not in (
+        _r.get("new_idea") or "").lower(), _r
+# controls stand
+for _ask, _st in (
+        ("why do beaver dams slow the stream?",
+         "done"),
+        ("how can we deepen the beaver pond behind "
+         "the dam?", "derived"),
+        ("design a better beaver dam branch layout "
+         "so the pond deepens behind the dam",
+         "derived")):
+    _bad = {"status": _st, "confidence": 0.45,
+            "new_idea": _LEAK, "mind_says": "",
+            "candidates": [],
+            "new_idea_provenance": {"tier": "derived"}}
+    _out = te._transfer_leak_gate(
+        fresh(_SEEDS), _ask, dict(_bad))
+    assert _out["status"] == _st and \
+        _out["new_idea"] == _LEAK, (_ask, _out)
+print("kabir major round checkpoint2 ok")
