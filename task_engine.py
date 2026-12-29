@@ -7434,7 +7434,8 @@ def _compact_association(a):
     out = {k: a[k] for k in (
         "word", "field", "strength", "confidence",
         "memory_ids", "relation_type", "provenance_tier",
-        "potential_usefulness") if k in a}
+        "potential_usefulness", "relevance",
+        "raw_activation") if k in a}
     out["why_connected"] = why_connected
     why = a.get("why") or ""
     if why:
