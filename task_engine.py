@@ -6588,8 +6588,9 @@ def evaluate_candidates(mind, candidates, task, memories=(),
         card["simulation"] = sim
         adjustment = 0.0
         if sim:
-            adjustment += 0.3 * (float(
-                sim.get("robustness") or 0.0) - 0.5)
+            if sim.get("robustness") is not None:
+                adjustment += 0.3 * (float(
+                    sim["robustness"]) - 0.5)
             adjustment += float(
                 bias.get("simulation_checked") or 0.0)
         elif any_simulated:

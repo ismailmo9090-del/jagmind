@@ -1607,12 +1607,16 @@ def recombine_mechanisms(sources, target_entities,
         structure = (len(resulting["relations"])
                      + 2 * len(resulting["actions"])
                      + len(resulting["constraints"]))
+        # robustness null (no outcomes parsed) earns no
+        # simulation credit: vacuous feasibility is not
+        # evidence the recombination works
+        _rob = (simulation or {}).get("robustness")
         confidence = round(min(0.85, 0.3 + 0.08 * structure
-                               + (0.2 if simulation else 0.0)),
-                           4)
+                               + (0.2 if _rob is not None
+                                  else 0.0)), 4)
         rank = round(0.35 * min(1.0, structure / 6.0)
-                     + (0.65 * simulation["robustness"]
-                        if simulation else 0.0), 4)
+                     + (0.65 * _rob
+                        if _rob is not None else 0.0), 4)
         records.append({
             "operator": operator,
             "source_concepts": sorted({
