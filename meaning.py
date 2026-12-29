@@ -791,25 +791,60 @@ _WH = set("how what why which who whom whose where when".split())
 # inverted auxiliary, yet the embedded clause is asked
 # about, not claimed. Request/report frames only -- a
 # third-person "the manual explains how pumps work" is a
-# plain assertion and must keep extracting.
+# plain assertion and must keep extracting. The frame is
+# grammatical, not a phrase list: an imperative reporting
+# verb (explain/describe/tell/show/clarify/confirm/check/
+# determine/investigate/report/state/answer/see/find out)
+# at sentence start, an optional addressee (me/us/the
+# crew/to the class/for us), then an embedded wh/whether
+# clause; an epistemic-unknown frame (curious/unclear/
+# unknown/remains/question remains/nobody knows) over a
+# whether/how clause; or a sentence-initial whether/how
+# clause closed by unknown/unclear/remains. Third-person
+# subjects never match the imperative anchor, so "the
+# crew checks whether the tank holds water" and "the
+# manual explains how pumps work" stay assertions.
+_WH_EMB = (r"(?:whether|if|how|what|why|which|who|whom|"
+           r"whose|where|when)")
 _INDIRECT_Q = re.compile(
-    r"^(?:please\s+)?(?:tell|show|say|explain|describe|"
-    r"clarify)\s+(?:me|us)\b[^.!?]*\b(?:whether|if|how|"
-    r"what|why|which|who|where|when)\b"
-    r"|^(?:please\s+)?(?:explain|describe|clarify|say)\s+"
-    r"(?:how|why|what|whether|which|where|when)\b"
-    r"|\b(?:i|we)\s+(?:wonder|am wondering|are wondering|"
-    r"want to know|need to know|would like to know|ask)\b"
-    r"[^.!?]*\b(?:whether|if|how|what|why|which|who|"
-    r"where|when)\b"
-    r"|\b(?:do|does|did|can|could|would)\s+you\s+"
-    r"(?:know|tell|explain|say|show)\b[^.!?]*\b(?:whether|"
-    r"if|how|what|why|which|who|where|when)\b"
-    r"|\blet\s+(?:me|us)\s+know\b[^.!?]*\b(?:whether|if|"
-    r"how|what|why|which|where|when)\b"
+    # imperative reporting verb + optional addressee + wh
+    r"^(?:please\s+)?(?:explain|describe|tell|show|"
+    r"clarify|confirm|check|determine|investigate|report|"
+    r"state|answer|see|find\s+out|say|ask)\b"
+    r"(?:\s+(?:me|us|them|him|her|everyone|"
+    r"the\s+[a-z][a-z-]*|"
+    r"(?:to|for)\s+(?:me|us|them|him|her|"
+    r"the\s+[a-z][a-z-]*)))?"
+    r"(?:\s*[:,])?\s+" + _WH_EMB + r"\b"
+    # let me/us know + wh
+    r"|\blet\s+(?:me|us)\s+know\b[^.!?]*\b" + _WH_EMB + r"\b"
+    # first-person wondering / wanting to know / curious
+    r"|\b(?:i|we)(?:\s+am|\s+are|'m|'re)?\s+"
+    r"(?:wonder|wondering|curious|want\s+to\s+know|"
+    r"need\s+to\s+know|would\s+like\s+to\s+know|ask|"
+    r"asking)\b[^.!?]*\b" + _WH_EMB + r"\b"
+    # aux + you + reporting verb + wh
+    r"|\b(?:do|does|did|can|could|would|will)\s+you\s+"
+    r"(?:know|tell|explain|say|show|describe|clarify|"
+    r"confirm|check|determine|report|state|answer|see|"
+    r"find\s+out)\b[^.!?]*\b" + _WH_EMB + r"\b"
+    # reported asking/wondering
     r"|\b(?:asked|asks|asking|wondered|wonders|wondering|"
-    r"question\s+is|unknown\s+is)\b[^.!?]*\b(?:whether|"
-    r"how|what|why|which|where|when)\b"
+    r"question\s+is)\b[^.!?]*\b" + _WH_EMB + r"\b"
+    # epistemic-unknown frame over whether/how/if
+    # (curious needs a copula/frame, so "the curious
+    # keeper checks whether..." stays an assertion)
+    r"|(?:^|\b(?:am|are|is|be|seems?|feels?|was|were)\s+)"
+    r"curious\b[^.!?]*\b(?:whether|how|if)\b"
+    r"|\b(?:unclear|unknown|uncertain|unresolved|"
+    r"question\s+remains|remains\s+(?:unknown|unclear|"
+    r"uncertain|unresolved|to\s+be\s+seen)|"
+    r"nobody\s+knows|no\s+one\s+knows|"
+    r"not\s+(?:yet\s+)?known)\b[^.!?]*\b"
+    r"(?:whether|how|if)\b"
+    # sentence-initial whether/how ... unknown/remains
+    r"|^(?:whether|how)\b[^.!?]*\b(?:unknown|unclear|"
+    r"uncertain|unresolved|remains)\b"
     r"|^(?:whether|if)\b[^.!?]*\bor\s+not\b")
 
 def _is_question(s):
