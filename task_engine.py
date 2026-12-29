@@ -20583,6 +20583,33 @@ def _final_done_gate(mind, task, result):
                 result["candidates"] = [
                     c for c in result.get("candidates")
                     or [] if c != headline][:3]
+                # an abstention must ask its question:
+                # name the missing link between the
+                # task's own anchors
+                if not result.get("curiosity_question"):
+                    _anch = sorted(_target_c)[:2]
+                    _pick = sum(ord(c) for c in
+                                str(task)) % 4
+                    if len(_anch) == 2:
+                        result["curiosity_question"] = (
+                            "what connects '" + _anch[0]
+                            + "' and '" + _anch[1]
+                            + "' here, in a way I can "
+                            "check?",
+                            "between '" + _anch[0]
+                            + "' and '" + _anch[1]
+                            + "', which link is missing?",
+                            "how does '" + _anch[0]
+                            + "' reach '" + _anch[1]
+                            + "' in this case?",
+                            "'" + _anch[0] + "' beside '"
+                            + _anch[1] + "' -- what carries "
+                            "the effect?")[_pick]
+                    elif _anch:
+                        result["curiosity_question"] = (
+                            "what would change '" + _anch[0]
+                            + "' here, and how would we "
+                            "know?")
             else:
                 result["status"] = "derived"
                 result["candidates"] = [headline]
