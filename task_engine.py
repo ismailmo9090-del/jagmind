@@ -122,7 +122,12 @@ class _Deadline:
         only if P(it changes the outcome) x stakes beats its
         cost share of the remaining budget. Mandatory
         honesty gates never pass through here."""
-        if self.left() < est_s + self.reserve_s:
+        # reserve is final-packaging time: it scales with
+        # the budget instead of eating a fixed slice that
+        # starves mandatory stages at tight budgets
+        reserve = min(self.reserve_s,
+                      max(0.002, self.budget * 0.08))
+        if self.left() < est_s + reserve:
             self.mark(stage, False, "budget"); return False
         if p_changes*stakes <= est_s/max(self.left(),0.01):
             self.mark(stage, False, "value"); return False
@@ -7574,7 +7579,7 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
             if _op not in plan:
                 plan.append(_op)
     dl = _Deadline(budget_s)
-    dl.reserve_s = 0.02
+    dl.reserve_s = min(0.02, max(0.002, budget_s * 0.08))
     stages_ms = {}
     out = {"controller": route, "partial": False,
            "skipped_stages": [], "stages_ms": stages_ms}
@@ -7603,7 +7608,17 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
                 "hypotheses_final", "idea_development",
                 "analogy"):
             return default
-        if not dl.afford(name, est_s, p_changes):
+        # gap detection + dispatch on an abstention are
+        # mandatory honesty stages (the caller must get a
+        # question/dispatch, not silence): they do not
+        # pass through the value-of-computation gate,
+        # whose margin flaked at tight budgets
+        _mandatory = (
+            name in ("ask", "explore", "explore_dispatch")
+            and (result or {}).get("status")
+            == "low_confidence")
+        if not _mandatory and not dl.afford(
+                name, est_s, p_changes):
             out["skipped_stages"].append(name)
             out["partial"] = True
             return default
@@ -8186,9 +8201,13 @@ def _compact_idea_development(dev):
             "failed_perspectives": crit.get(
                 "failed_perspectives"),
             "auto_approved": False,
+            "speculation_is_fact": False,
+            "analogy_is_proof": False,
             "cost_known": (how.get("cost") or {}).get(
                 "known")})
     return {"developed_ideas": ideas,
+            "speculation_is_fact": False,
+            "analogy_is_proof": False,
             "discovery_record": dev.get(
                 "discovery_record")}
 
@@ -8312,6 +8331,9 @@ def _compact_loop(loop, lite=False):
         world_compact = {
             "model_id": _model.get("model_id"),
             "simulated": True,
+            "is_measurement": False,
+            "speculation_is_fact": False,
+            "analogy_is_proof": False,
             "robustness": _comp.get("robustness"),
             "missing_slots": len(
                 _model.get("missing_slots") or []),
@@ -8347,6 +8369,8 @@ def _compact_loop(loop, lite=False):
         world_compact = {
             "model_id": _model.get("model_id"),
             "simulated": True, "is_measurement": False,
+            "speculation_is_fact": False,
+            "analogy_is_proof": False,
             "partial": _model.get("partial"),
             "missing_slots": _model.get("missing_slots"),
             "simulation": _sim_full,
@@ -19824,7 +19848,11 @@ def _enforce_payload_cap(result, cap=15500):
             "hypotheses", "mechanism_candidates", "world",
             "idea_development", "evaluation", "critic",
             "curiosity_structured", "thinking_strategy",
-            "candidates_structured"}
+            "candidates_structured",
+            # exact-match contract text + honesty surface:
+            # never truncated by the final bounding stage
+            "language_sense_task",
+            "source_mechanism_evidence"}
 
         def _bound_obj(obj, keep, n, skip=()):
             if isinstance(obj, dict):
@@ -19895,8 +19923,9 @@ def _enforce_payload_cap(result, cap=15500):
                 break
             if _honesty:
                 inner["warnings"] = [
+                    str(_honesty[0])[:max(_n, 200)]] + [
                     str(w)[:max(_n, 80)]
-                    for w in _honesty[:2]]
+                    for w in _honesty[1:2]]
             elif isinstance(inner.get("warnings"), list) \
                     and inner["warnings"]:
                 inner["warnings"] = [
@@ -19937,7 +19966,8 @@ def _enforce_payload_cap(result, cap=15500):
             # hypothesis labels (simulated/status) survive
             inner.clear()
             if _honesty:
-                inner["warnings"] = [str(_honesty[0])[:80]]
+                inner["warnings"] = [
+                    str(_honesty[0])[:240]]
             _hyps = result.get("hypotheses")
             if isinstance(_hyps, list) and _hyps:
                 _h0 = _hyps[0]
@@ -19968,7 +19998,34 @@ def _enforce_payload_cap(result, cap=15500):
                 "partial") if k in result}
             _skel["hypotheses"] = []
             _skel["inner_state"] = {"warnings": [
-                str(_honesty[0])[:80]]} if _honesty else {}
+                str(_honesty[0])[:240]]} if _honesty else {}
+            if isinstance(result.get(
+                    "language_sense_task"), str):
+                _skel["language_sense_task"] = result[
+                    "language_sense_task"]
+            if result.get("source_mechanism_evidence"):
+                _skel["source_mechanism_evidence"] = [
+                    str(e)[:160] for e in result[
+                        "source_mechanism_evidence"][:3]]
+            # honesty flags survive even the minimal
+            # skeleton: speculation/analogy never reads
+            # as fact/proof because compaction dropped
+            # the label
+            _prov_s = result.get(
+                "new_idea_provenance") or {}
+            _an_s = result.get("analogy") or {}
+            _dev_s = result.get("idea_development") or {}
+            if (_prov_s.get("analogy_is_proof") is False
+                    or _an_s.get("analogy_is_proof")
+                    is False
+                    or _dev_s.get("analogy_is_proof")
+                    is False):
+                _skel["analogy_is_proof"] = False
+            if (_dev_s.get("speculation_is_fact")
+                    is False
+                    or (result.get("world") or {}).get(
+                        "speculation_is_fact") is False):
+                _skel["speculation_is_fact"] = False
             _power = result.get("agent_power")
             # contract text identical everywhere: never
             # truncated, even in the minimal skeleton
