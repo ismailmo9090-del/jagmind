@@ -5122,9 +5122,21 @@ class Store:
             r = self.db.execute("SELECT * FROM provenance WHERE id=?",
                                 (pid,)).fetchone()
         elif agent:
+            # Name fallback is id-bound (Mahnoor F3): a
+            # name shared by two agents resolves to no
+            # row at all, so feedback from the second
+            # same-named agent cannot resurrect the
+            # first agent's provenance by name alone.
+            ids = [row[0] for row in self.db.execute(
+                "SELECT id FROM agents WHERE name=?",
+                (agent,)).fetchall()]
+            if len(ids) != 1:
+                return None
             r = self.db.execute(
-                "SELECT * FROM provenance WHERE agent=? ORDER BY id DESC "
-                "LIMIT 1", (agent,)).fetchone()
+                "SELECT * FROM provenance WHERE agent_id=? "
+                "OR (agent_id IS NULL AND agent=?) "
+                "ORDER BY id DESC LIMIT 1",
+                (ids[0], agent)).fetchone()
         else:
             r = self.db.execute(
                 "SELECT * FROM provenance ORDER BY id DESC LIMIT 1"

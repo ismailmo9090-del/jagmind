@@ -21774,7 +21774,7 @@ def _headline_moves(text):
     import re as _re_mv
     low = str(text or "").lower()
     m = _re_mv.search(
-        r"\bmoves\s+(?:are\s+to|are|:|=)\s*([^.!?]*)",
+        r"\bmoves\s*(?:are\s+to|are|:|=)\s*([^.!?]*)",
         low)
     if not m:
         return []

@@ -813,7 +813,7 @@ _INDIRECT_Q = re.compile(
     r"state|answer|see|find\s+out|say|ask)\b"
     r"(?:\s+(?:me|us|them|him|her|everyone|"
     r"the\s+[a-z][a-z-]*|"
-    r"(?:to|for)\s+(?:me|us|them|him|her|"
+    r"(?:to|for|with)\s+(?:me|us|them|him|her|"
     r"the\s+[a-z][a-z-]*)))?"
     r"(?:\s*[:,])?\s+" + _WH_EMB + r"\b"
     # let me/us know + wh
