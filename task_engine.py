@@ -19328,24 +19328,16 @@ def _enforce_payload_cap(result, cap=15500):
     inner = result.get("inner_state")
     if not isinstance(inner, dict):
         inner = {}
-    # stage 1: duplicated static contract + detail fields
-    if isinstance(result.get("language_sense_task"), str) \
-            and len(result["language_sense_task"]) > 240:
-        result["language_sense_task"] = (
-            "See agent_power contract: verbalize first, "
-            "propose, criticise (answer the sceptic "
-            "objection), low_confidence honestly, report "
-            "back; no LLM runs inside JagMind.")
+    # stage 1: detail fields only. agent_power and
+    # language_sense_task are exact-match contract text
+    # riding every response -- never truncated here.
     power = result.get("agent_power")
-    if isinstance(power, dict):
-        for k, v in list(power.items()):
-            if isinstance(v, str):
-                power[k] = _tr(v, 90)
-        if isinstance(power.get("dispatches"), list):
-            power["dispatches"] = power["dispatches"][:2]
+    if isinstance(power, dict) and isinstance(
+            power.get("dispatches"), list):
+        power["dispatches"] = power["dispatches"][:2]
     for sk in inner.get("idea_skeletons") or []:
         if isinstance(sk, dict):
-            sk["risk"] = _tr(sk.get("risk"), 70)
+            sk["risk"] = _tr(sk.get("risk"), 56)
             if isinstance(sk.get("creativity"), dict):
                 sk["creativity"] = {
                     k: v for k, v in
@@ -19360,7 +19352,7 @@ def _enforce_payload_cap(result, cap=15500):
         if isinstance(a, dict):
             # "why" is contract; truncate, never pop
             if "why" in a:
-                a["why"] = _tr(a["why"], 40)
+                a["why"] = _tr(a["why"], 32)
             if isinstance(a.get("why_connected"), dict):
                 a["why_connected"] = {
                     k: a["why_connected"].get(k)
@@ -19371,10 +19363,10 @@ def _enforce_payload_cap(result, cap=15500):
         if isinstance(p, dict):
             for k in ("wants", "fears", "objection"):
                 if k in p:
-                    p[k] = _tr(p[k], 40)
+                    p[k] = _tr(p[k], 36)
     for op in inner.get("operators") or []:
         if isinstance(op, dict):
-            op["text"] = _tr(op.get("text"), 110)
+            op["text"] = _tr(op.get("text"), 90)
             op["check"] = _tr(op.get("check"), 40)
     if isinstance(inner.get("warnings"), list):
         # honesty labels in warnings are contract: keep
@@ -19414,11 +19406,14 @@ def _enforce_payload_cap(result, cap=15500):
                 "critic", "evaluation", "world",
                 "curiosity_structured", "latency",
                 "learned", "feelings"):
-        _truncate_strings(result.get(key), 56)
+        _truncate_strings(result.get(key), 44)
     if isinstance(result.get("candidates"), list):
         # candidate text is headline material: count may
         # shrink, wording never truncates mid-clause
         result["candidates"] = result["candidates"][:4]
+    for key in ("evidence", "problem_root",
+                "counterfactuals", "activated_memories"):
+        _truncate_strings(inner.get(key), 48)
     if _size() < cap:
         return result
     # stage 3: list lengths, then tighter secondary text;
@@ -19437,15 +19432,14 @@ def _enforce_payload_cap(result, cap=15500):
         if isinstance(sk, dict):
             for k in ("core_concept", "why_it_works"):
                 if k in sk:
-                    sk[k] = _tr(sk[k], 80)
+                    sk[k] = _tr(sk[k], 72)
             for k in ("mechanism", "first_step"):
                 if k in sk:
                     sk[k] = _tr(sk[k], 96)
     for key in ("idea_development",
                 "candidates_structured", "observability",
-                "critic", "evaluation", "world",
-                "agent_power"):
-        _truncate_strings(result.get(key), 40)
+                "critic", "evaluation", "world"):
+        _truncate_strings(result.get(key), 32)
     if _size() < cap:
         return result
     # stage 4: structural compaction of secondary lists
@@ -19472,12 +19466,80 @@ def _enforce_payload_cap(result, cap=15500):
         return result
     # ultimate bound: bulky inner projections shrink to
     # identifying fields; answer fields stay untouched
-    inner["operators"] = (inner.get("operators") or [])[:1]
+    # operator prose duplicates candidate material; it is
+    # the first inner projection dropped over cap
+    inner["operators"] = []
     inner["warnings"] = (inner.get("warnings") or [])[:2]
     for key in ("perspectives", "feelings_deep",
                 "problem_root", "evidence"):
-        _truncate_strings(inner.get(key), 36)
+        _truncate_strings(inner.get(key), 20)
+    for a in inner.get("associations") or []:
+        if isinstance(a, dict):
+            if "why" in a:
+                a["why"] = _tr(a["why"], 16)
+            if isinstance(a.get("why_connected"), dict):
+                a["why_connected"] = {
+                    k: a["why_connected"].get(k)
+                    for k in ("bridge_path",
+                              "shared_entities")
+                    if a["why_connected"].get(k)}
+    for sk in inner.get("idea_skeletons") or []:
+        if isinstance(sk, dict):
+            for k in ("mechanism", "first_step"):
+                if k in sk:
+                    sk[k] = _tr(sk[k], 76)
+            for k in ("core_concept", "why_it_works"):
+                if k in sk:
+                    sk[k] = _tr(sk[k], 52)
+            sk["risk"] = _tr(sk.get("risk"), 36)
+            if isinstance(sk.get("why_connected"), dict):
+                sk["why_connected"] = {
+                    k: sk["why_connected"].get(k)
+                    for k in ("bridge_path",)
+                    if sk["why_connected"].get(k)}
+    for op in inner.get("operators") or []:
+        if isinstance(op, dict):
+            op["text"] = _tr(op.get("text"), 72)
+    # secondary records: tight text, contract/headline/
+    # hypothesis/candidate wording untouched
+    for key in ("idea_development",
+                "candidates_structured", "observability",
+                "critic", "evaluation", "world",
+                "curiosity_structured", "latency",
+                "learned", "feelings", "loop",
+                "calibration", "metacognition",
+                "remote_associates", "thinking_strategy",
+                "candidate_ranking", "confidence_ledger",
+                "plan", "activated"):
+        _truncate_strings(result.get(key), 18)
+    if isinstance(result.get("candidates"), list):
+        result["candidates"] = result["candidates"][:2]
+    if _size() >= cap:
+        # last projections to go: duplicate summaries whose
+        # content rides elsewhere in the response
+        for key in ("loop", "remote_associates",
+                    "metacognition",
+                    "candidates_structured", "calibration",
+                    "confidence_ledger"):
+            if key in result:
+                result[key] = None
+    _round_floats(inner)
     return result
+
+
+def _round_floats(obj):
+    if isinstance(obj, dict):
+        for k, v in list(obj.items()):
+            if isinstance(v, float):
+                obj[k] = round(v, 3)
+            else:
+                _round_floats(v)
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            if isinstance(v, float):
+                obj[i] = round(v, 3)
+            else:
+                _round_floats(v)
 
 def _truncate_strings(obj, n):
     if isinstance(obj, dict):
