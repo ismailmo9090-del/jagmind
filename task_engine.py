@@ -20117,14 +20117,14 @@ def _enforce_payload_cap(result, cap=15500):
             # and hypothesis labels survive too
             _slim_inner = {
                 "associations": (
-                    inner.get("associations") or [])[:4],
+                    inner.get("associations") or [])[:8],
                 "activated_memories": (
                     inner.get("activated_memories")
-                    or [])[:2],
+                    or [])[:4],
                 "idea_skeletons": (
-                    inner.get("idea_skeletons") or [])[:2],
+                    inner.get("idea_skeletons") or [])[:3],
                 "perspectives": (
-                    inner.get("perspectives") or [])[:3],
+                    inner.get("perspectives") or [])[:4],
                 "counterfactuals": (
                     inner.get("counterfactuals") or [])[:1],
                 "counter_evidence": (
@@ -20137,7 +20137,7 @@ def _enforce_payload_cap(result, cap=15500):
                              if _honesty else
                              (inner.get("warnings")
                               or [])[:1])}
-            _bound_obj(_slim_inner, 4, 48, skip=(
+            _bound_obj(_slim_inner, 8, 40, skip=(
                 "alternative_path", "evidence_words"))
             inner.clear()
             inner.update(_slim_inner)
@@ -20171,7 +20171,7 @@ def _enforce_payload_cap(result, cap=15500):
                 "partial") if k in result}
             _skel["hypotheses"] = []
             _skel["inner_state"] = {
-                k: (inner.get(k) or [])[:2]
+                k: (inner.get(k) or [])[:8]
                 for k in ("associations",
                           "activated_memories",
                           "idea_skeletons",
