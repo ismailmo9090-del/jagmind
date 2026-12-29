@@ -6159,7 +6159,26 @@ def _candidate(move, entities, source_ids, bridge,
             "bridge": bridge,
             "mechanism_slots": {
                 "move": move, "entities": entities,
-                "goal_entities": list(goal_words)[:6]},
+                "goal_entities": list(goal_words)[:6],
+                "function": move,
+                "causal_step": {
+                    "relation_type": (bridge or {}).get(
+                        "relation_type"),
+                    "bridge_path": (bridge or {}).get(
+                        "bridge_path") or []},
+                "constraints": [
+                    a.get("slot") for a in assumptions],
+                "unknowns": [
+                    u.get("slot") for u in unknowns],
+                "testable_prediction": {
+                    "check": "candidate outcome vs "
+                             "goal entities in a bounded "
+                             "trial; assumption slots "
+                             "verified first"},
+                "thin": (bridge or {}).get(
+                    "relation_type") in (
+                    "combined_with", "relaxed_constraint",
+                    "decomposed_goal", None)},
             "assumptions": assumptions,
             "unknowns": unknowns,
             "provenance_tier": "derived",
@@ -6260,7 +6279,10 @@ def compose_candidates(mind, task, memories,
         far = max(mems, key=distance)
         near = min(mems, key=distance)
         shared = sorted(set(far["words"]) & set(near["words"]))
-        add(_candidate(
+        # transfer-to-self is not cross-domain: require a
+        # distinct, genuinely distant source memory
+        if far is not near and distance(far) > 0.15:
+            add(_candidate(
             "cross_domain_transfer",
             list(dict.fromkeys(far["words"][:4]
                                + goal_words[:3])),
@@ -6355,18 +6377,28 @@ def compose_candidates(mind, task, memories,
             unknowns=[{"slot": "missing_requirement",
                        "entities": goal_words[:4]}],
             goal_words=goal_words))
-    # diversity first: keep the most pairwise-distant set
-    out.sort(key=lambda c: c["move"])
+    # diversity first: greedy max-min entity distance,
+    # thin candidates last -- alphabetical order used to
+    # surface duplicates and cut inversion/replacement
+    def _dist(a, b):
+        union = set(a["entities"]) | set(b["entities"])
+        inter = set(a["entities"]) & set(b["entities"])
+        return 1.0 - len(inter) / max(1, len(union))
+    pool = sorted(
+        out, key=lambda c: bool(
+            (c.get("mechanism_slots") or {}).get("thin")))
     selected = []
-    for cand in out:
-        if all(len(set(cand["entities"])
-                   & set(s["entities"]))
-               / max(1, len(set(cand["entities"])
-                            | set(s["entities"]))) < 0.85
-               for s in selected):
-            selected.append(cand)
-        if len(selected) >= max_candidates:
-            break
+    while pool and len(selected) < max_candidates:
+        if not selected:
+            pick = pool.pop(0)
+        else:
+            pick = max(pool, key=lambda c: min(
+                _dist(c, s) for s in selected))
+            pool.remove(pick)
+            if min(_dist(pick, s)
+                   for s in selected) < 0.15:
+                continue
+        selected.append(pick)
     return selected
 
 
@@ -7652,7 +7684,11 @@ def _compact_loop(loop, lite=False):
             "candidates_structured": [
                 {"candidate_id": c["candidate_id"],
                  "move": c["move"],
-                 "entities": c["entities"][:3]}
+                 "entities": c["entities"][:3],
+                 "mechanism_slots": {
+                     k: (c.get("mechanism_slots") or {}).get(k)
+                     for k in ("function", "causal_step",
+                               "thin")}}
                 for c in (loop.get("candidates") or [])[:2]],
             "evaluation": {
                 "winner": evaluation.get("winner"),
@@ -7701,7 +7737,8 @@ def _compact_loop(loop, lite=False):
              "assumption_slots": [a.get("slot") for a in
                                   c["assumptions"]][:2],
              "unknown_slots": [u.get("slot") for u in
-                               c["unknowns"]][:2]}
+                               c["unknowns"]][:2],
+             "mechanism_slots": c.get("mechanism_slots")}
             for c in (loop.get("candidates") or [])[:2]],
         "evaluation": {
             "ranking": evaluation.get("ranking") or [],

@@ -1440,10 +1440,19 @@ def extract_mechanism(record):
     bridge = record.get("bridge") or {}
     path = bridge.get("bridge_path") or []
     rel_type = bridge.get("relation_type") or "related_to"
-    for a, b in zip(path, path[1:]):
-        if isinstance(a, str) and isinstance(b, str):
-            relations.append({"a": _slug(a), "rel": rel_type,
-                              "b": _slug(b)})
+    # word adjacency is not a relation: only typed bridge
+    # relations mint structure; co-activation/combined/
+    # relaxed labels stay thin instead of faking mechanism
+    _typed = rel_type not in (
+        "related_to", "co_activation", "co-activation",
+        "combined_with", "relaxed_constraint",
+        "decomposed_goal", "transferred_to", "inverted")
+    if _typed:
+        for a, b in zip(path, path[1:]):
+            if isinstance(a, str) and isinstance(b, str):
+                relations.append({"a": _slug(a),
+                                  "rel": rel_type,
+                                  "b": _slug(b)})
     for r in record.get("relations") or []:
         if isinstance(r, dict) and r.get("a") and r.get("b"):
             relations.append({
@@ -1576,7 +1585,17 @@ def recombine_mechanisms(sources, target_entities,
             "analogy_is_proof": False,
             "simulated": bool(simulation),
             "simulation": simulation,
-            "template_only": structure == 0,
+            "mechanism_slots": {
+                "function": transformation.get("kind"),
+                "causal_steps": (
+                    len(resulting["actions"])
+                    + len(resulting["relations"])),
+                "constraints": len(
+                    resulting["constraints"]),
+                "testable_prediction": prediction},
+            "template_only": (
+                len(resulting["actions"])
+                + len(resulting["relations"]) == 0),
             "rank_score": rank})
 
     primary = mechs[0]
@@ -1608,8 +1627,11 @@ def recombine_mechanisms(sources, target_entities,
                 "_mapping": mapping}
 
     # 1 functional transfer: function kept, mechanism thinned
+    # (no actions, no relations -- function slot only, which
+    # is what distinguishes it from structural transfer)
     r = mapped(primary)
     r["actions"] = []
+    r["relations"] = []
     emit("functional_transfer", [primary],
          {"kind": "function_to_target",
           "function": primary["function"]}, r,
@@ -1684,6 +1706,12 @@ def recombine_mechanisms(sources, target_entities,
         abstract_roles.append({"role": f"role_{i}",
                                "source_entity": e})
     r = mapped(primary)
+    # abstraction is visible in the resulting structure:
+    # relations carry role-level relation names, not the
+    # concrete source relations mechanism_transfer keeps
+    r["relations"] = [{
+        "a": x["a"], "rel": x["rel"] + "_role",
+        "b": x["b"]} for x in r["relations"]]
     emit("abstraction_reinstantiation", [primary],
          {"kind": "abstract_roles_reinstantiated",
           "abstract_roles": abstract_roles}, r,
@@ -1733,7 +1761,31 @@ def recombine_mechanisms(sources, target_entities,
          {"check": "replacement meets the original outcome "
                    "bound at equal or lower cost"})
     records.sort(key=lambda x: -x["rank_score"])
-    return records
+    # operator differentiation gate: identical resulting
+    # mechanisms under different labels are one candidate,
+    # not eight; keep the best-ranked, name the suppressed
+    seen, distinct = {}, []
+    for rec in records:
+        rm = rec["resulting_mechanism"]
+        sig = _json.dumps(
+            {"r": sorted((x["a"], x["rel"], x["b"])
+                         for x in rm["relations"]),
+             "a": sorted(
+                 (a["id"],
+                  tuple((e["entity"], e["property"],
+                         e["op"]) for e in a["effects"]))
+                 for a in rm["actions"]),
+             "c": sorted(str(c.get("id"))
+                         for c in rm["constraints"])},
+            sort_keys=True)
+        if sig in seen:
+            seen[sig].setdefault(
+                "duplicate_operators", []).append(
+                rec["operator"])
+            continue
+        seen[sig] = rec
+        distinct.append(rec)
+    return distinct
 
 
 # ---- Stage 12: parallel hypotheses -------------------------------
