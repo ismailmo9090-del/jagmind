@@ -20241,6 +20241,32 @@ def _enforce_payload_cap(result, cap=15500):
                         _skel, default=str)) - len(_k) - 8
                     if _room > 0:
                         _skel[_k] = result[_k][:_room]
+            # small contract keys ride the skeleton too;
+            # dropped in order only if budget demands
+            for _k in ("agent", "task", "plan",
+                       "feelings", "curiosity_question",
+                       "candidates", "candidate_provenance",
+                       "new_idea_provenance", "controller",
+                       "observability", "latency",
+                       "calibration", "analogy", "world",
+                       "idea_development", "evaluation",
+                       "critic", "curiosity_structured",
+                       "thinking_strategy",
+                       "candidates_structured",
+                       "candidate_ranking"):
+                if _k in result:
+                    _skel[_k] = result[_k]
+            for _k in ("candidates_structured",
+                       "thinking_strategy", "critic",
+                       "evaluation", "idea_development",
+                       "world", "analogy", "calibration",
+                       "latency", "observability",
+                       "controller", "candidate_ranking",
+                       "curiosity_structured"):
+                if len(json.dumps(
+                        _skel, default=str)) < cap:
+                    break
+                _skel.pop(_k, None)
             while len(json.dumps(_skel, default=str)) >= cap \
                     and _skel.get("new_idea"):
                 _skel["new_idea"] = _skel["new_idea"][
