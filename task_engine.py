@@ -19465,9 +19465,15 @@ def _enforce_payload_cap(result, cap=15500):
     # the first inner projection dropped over cap
     inner["operators"] = []
     inner["warnings"] = (inner.get("warnings") or [])[:2]
-    for key in ("perspectives", "feelings_deep",
-                "problem_root", "evidence"):
+    for key in ("feelings_deep", "problem_root",
+                "evidence"):
         _truncate_strings(inner.get(key), 20)
+    for p in inner.get("perspectives") or []:
+        if isinstance(p, dict):
+            # role names are contract; prose shrinks
+            for k in ("wants", "fears", "objection"):
+                if k in p:
+                    p[k] = _tr(p[k], 20)
     for a in inner.get("associations") or []:
         if isinstance(a, dict):
             if "why" in a:
