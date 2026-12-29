@@ -20007,7 +20007,9 @@ def _enforce_payload_cap(result, cap=15500):
                     for _k in ("wants", "fears",
                                "objection"):
                         if isinstance(_p.get(_k), str):
-                            _p[_k] = _p[_k][:28]
+                            _p[_k] = _p[_k][
+                                :72 if _k == "objection"
+                                else 36]
             for _sk in inner.get("idea_skeletons") or []:
                 if isinstance(_sk, dict):
                     for _k in list(_sk):
@@ -20059,7 +20061,9 @@ def _enforce_payload_cap(result, cap=15500):
                                       "confidence"):
                             _m.pop(_k, None)
                         elif isinstance(_m.get(_k), str):
-                            _m[_k] = _m[_k][:40]
+                            _m[_k] = _m[_k][
+                                :80 if _k == "gist"
+                                else 36]
             if isinstance(inner.get(
                     "activated_memories"), list):
                 inner["activated_memories"] = \
