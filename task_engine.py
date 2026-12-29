@@ -7495,13 +7495,17 @@ def _compact_loop(loop, lite=False):
             "robustness": _comp.get("robustness"),
             "missing_slots": len(
                 _model.get("missing_slots") or []),
-            "simulation": _sim_lite,
-            "hypotheses": [[h[0][:28], h[1]]
-                           for h in _hyp_compact],
-            "attention_ranking": [[a[0][:28], a[1]]
-                                  for a in _att_ranking],
             "workspace_id": (loop.get("workspace") or {})
             .get("workspace_id")}
+        # simulation/hypotheses/attention summary rides
+        # when there is operative or simulated content;
+        # generic gap slots do not spend payload budget
+        if _operative or _rows:
+            world_compact["simulation"] = _sim_lite
+            world_compact["hypotheses"] = [
+                [h[0][:28], h[1]] for h in _hyp_compact]
+            world_compact["attention_ranking"] = [
+                [a[0][:28], a[1]] for a in _att_ranking]
         if _op_compact:
             world_compact["operative"] = _op_compact
     else:
