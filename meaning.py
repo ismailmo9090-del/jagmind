@@ -777,7 +777,8 @@ def _main_target(clause):
 _CAUSAL_VERB = re.compile(
     r"\b(causes?|leads to|results in|prevents?|blocks?|improves?|"
     r"increases?|reduces?|builds?|restores?|calms?|helps?|makes?|"
-    r"creates?|brings?|repairs?|forces?|allows?|enables?)\b")
+    r"creates?|brings?|repairs?|forces?|allows?|enables?|"
+    r"keeps?|maintains?)\b")
 
 _AUX = set("can could should would do does did is are was were "
            "will shall".split())
@@ -999,11 +1000,22 @@ def extract_relations(text, from_request=False):
         if m:
             tail = " ".join(s[m.end():].split()[:4])
             add(_last(s[:m.start()]), "part", _last(tail))
-        # property/class: "X is a tool", "X has Y"
+        # property/class: "X is a tool", "X has Y",
+        # "X are stretchy/transparent/heavy" -- copula
+        # adjectives are stated properties of the object,
+        # the ingredients a creative task is seeded with
         m = re.search(r"\b(?:is an?|has|have)\b", s)
         if m:
             add(_last(s[:m.start()]), "property",
                 _first(s[m.end():]))
+        m = re.search(
+            r"\b(?:is|are|was|were)\s+(?:very\s+|so\s+)?"
+            r"([a-z][a-z-]{3,})\b", s)
+        if m and m.group(1) not in (
+                "like", "not", "the", "a", "an", "in",
+                "on", "at", "for", "with", "from"):
+            add(_last(s[:m.start()]), "property",
+                m.group(1))
         # typed mechanism relations (Zoya, mechanism
         # retrieval): a source pool of connected structure
         # needs more than cause/opposite -- precondition
@@ -1058,6 +1070,22 @@ def extract_relations(text, from_request=False):
         if m and not _negated_before(m.start()):
             add(_last(s[:m.start()]), "used-for",
                 _head(s[m.end():]))
+        # affordance verbs stated in property givens:
+        # resisting is prevention, absorbing/gripping is
+        # containment -- without these, seeded property
+        # systems extract no typed structure at all
+        for pat, rel in (
+                (r"\b(?:resists|resist|repels|repel)\b",
+                 "prevents"),
+                (r"\b(?:absorbs|absorb|soaks|soak|grips|"
+                 r"grip|seals|seal)\b", "has")):
+            for m in re.finditer(pat, s):
+                if _negated_before(m.start()):
+                    continue
+                if re.search(r"\bto\s*$", s[:m.start()]):
+                    continue
+                add(_last(s[:m.start()]), rel,
+                    _head(s[m.end():]))
         m = re.search(r"\bprotects?\b(.+?)\bfrom\b(.+)$", s)
         if m and not _negated_before(m.start()):
             # protection is prevention of the threat. The

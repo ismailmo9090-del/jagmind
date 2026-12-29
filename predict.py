@@ -2360,7 +2360,16 @@ def align_mechanisms(source, target_frame):
         for p in headline_projections)
     if headline_projections and len(src) >= 2 and (
             connected_matched
-            or (higher_matched and proj_connected)):
+            or (higher_matched and proj_connected)
+            or (relation_matched and proj_connected
+                and len(src) >= 3)):
+        # third route: a genuinely connected source system
+        # (>=3 relations, one component) with at least one
+        # relation-relation match against task-stated
+        # structure and a distinct projection connected to
+        # that match. Slot-only alignment still never
+        # reaches mechanism (Mahnoor fix 1 stands): with
+        # no relation match, relation_matched is empty.
         tier, missing = "mechanism", None
     elif matched or projections:
         tier = "cue"

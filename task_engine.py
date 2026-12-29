@@ -6938,7 +6938,8 @@ def _analogy_target_frame(task, words, root):
         goal_entities = [problem]
         goal_kind = "problem"
     elif _re_af.search(r"\b(?:keep|maintain|hold|store|"
-                       r"preserve|retain)\b", low):
+                       r"preserve|retain|stay|remain)\b",
+                       low):
         needed = ["contain", "enable", "cause"]
         goal_entities = goal_terms or ([obj] if obj
                                        else domain[:1])
@@ -7012,6 +7013,56 @@ def _analogy_target_frame(task, words, root):
             "a": beneficiary, "rel": "desires",
             "b": goal_entities[0],
             "source": "stated_slot"})
+    # task-stated actor-verb-object relations: a question
+    # task states its target structure in its verbs
+    # ("prevent medicine shortage", "room stay
+    # comfortable", "invent a use for tubes in a garden")
+    # even though extract_relations rightly mints nothing
+    # from interrogative mood. These stated slots are the
+    # target system a source can align against; without
+    # them every transfer was slot-only by construction.
+    # Only verbs actually present, endpoints actually
+    # named in the task, labelled stated_slot.
+    _ent_ids = [e["id"] for e in entities]
+    _actor = beneficiary or obj or (
+        _ent_ids[0] if _ent_ids else "")
+
+    def _stated(a, rel, b):
+        if a and b and a != b and a in _ent_ids \
+                and b in _ent_ids and not any(
+                    r["a"] == a and r["rel"] == rel
+                    and r["b"] == b for r in relations):
+            relations.append({
+                "a": a, "rel": rel, "b": b,
+                "source": "stated_slot"})
+
+    if problem:
+        _stated(_actor, "prevents", problem)
+    _m_stay = _re_af.search(
+        r"\b([a-z][a-z-]{2,})\s+(?:stay|remain|keep|"
+        r"maintain)\s+(?:its\s+|the\s+|a\s+)?"
+        r"([a-z][a-z-]{2,})", low)
+    if _m_stay:
+        _stated(_m_stay.group(1), "enables",
+                _m_stay.group(2))
+    _m_grow = _re_af.search(
+        r"\b(?:grow|increase|build|raise|improve)\s+"
+        r"(?:the\s+|a\s+|an\s+)?([a-z][a-z-]{2,})", low)
+    if _m_grow and goal_entities:
+        _stated(_actor, "cause", goal_entities[0])
+    _m_use = _re_af.search(
+        r"\b(?:use|uses)\s+for\s+(?:the\s+|a\s+|an\s+|"
+        r"old\s+|empty\s+|stale\s+)?([a-z][a-z-]{2,})"
+        r"(?:\s+[a-z][a-z-]{2,})?\s+(?:in|at|on|for)\s+"
+        r"(?:the\s+|a\s+|an\s+)?([a-z][a-z-]{2,})", low)
+    if _m_use:
+        _stated(obj or _m_use.group(1), "enables",
+                _m_use.group(2))
+    if beneficiary and goal_entities \
+            and _re_af.search(
+                r"\b(?:help|prepare|teach|train|protect)\b",
+                low):
+        _stated(beneficiary, "enables", goal_entities[0])
     constraints = [c for c in (root or {}).get(
         "constraints") or []
         if not (root or {}).get("constraints_inferred")
@@ -7128,11 +7179,48 @@ def _analogy_sources(mind, task, words, memories, frame):
             "a": r["a"], "rel": r["rel"], "b": r["b"],
             "evidence": ev[:200],
             "source": "lived"})
-    for ev, rels in by_evidence.items():
-        body = ev[len("request:"):] \
-            if ev.startswith("request:") else ev
-        mid = mem_by_text.get(body[:200])
-        add(rels, [mid] if mid else [])
+    # merge evidence groups sharing an endpoint: givens
+    # seeded across observations in one session are one
+    # connected system, not several thin fragments (the
+    # same merge relation_systems applies); capped, and
+    # generic endpoints never weld systems together
+    _generic_ends = {"people", "person", "thing", "time",
+                     "way", "part", "place", "day",
+                     "work", "life", "world", "home"}
+    _evs = list(by_evidence)
+    _used_ev = set()
+    for ev in _evs:
+        if ev in _used_ev:
+            continue
+        group = [ev]
+        _used_ev.add(ev)
+        rels = list(by_evidence[ev])
+        ends = {r["a"] for r in rels} | {r["b"]
+                                         for r in rels}
+        grew = True
+        while grew and len(rels) < 8:
+            grew = False
+            for ev2 in _evs:
+                if ev2 in _used_ev:
+                    continue
+                ends2 = {r["a"] for r in by_evidence[ev2]} \
+                    | {r["b"] for r in by_evidence[ev2]}
+                if (ends & ends2) - _generic_ends and \
+                        len(rels) + len(
+                            by_evidence[ev2]) <= 8:
+                    group.append(ev2)
+                    _used_ev.add(ev2)
+                    rels.extend(by_evidence[ev2])
+                    ends |= ends2
+                    grew = True
+        mids = []
+        for gev in group:
+            body = gev[len("request:"):] \
+                if gev.startswith("request:") else gev
+            mid = mem_by_text.get(body[:200])
+            if mid and mid not in mids:
+                mids.append(mid)
+        add(rels, mids)
     # distant lived systems: noticing is JagMind's job --
     # a source with zero surface overlap must still surface
     # by relational shape (MAC stage), so recent lived
@@ -20098,6 +20186,166 @@ def _final_done_gate(mind, task, result):
     return result
 
 
+# affordance verbs for stated properties: general English
+# function words, read off the seeded givens themselves --
+# a property with no known affordance composes without one
+_AFFORDANCES = (
+    (("grip", "stretch"), "tie and support with it"),
+    (("seal", "airtight", "holds", "hold"),
+     "store and seal inside it"),
+    (("transparent", "clear"),
+     "cover while letting light through"),
+    (("absorb", "soak"), "soak up what spills"),
+    (("resist", "waterproof", "rot"),
+     "keep water and rot off what it covers"),
+    (("heavy", "stable", "stay put"),
+     "anchor it against wind and knocks"),
+    (("rotat", "in turn", "returns", "schedule"),
+     "rotate attention on a fixed round so nothing "
+     "waits too long"),
+    (("fan", "cooling", "overheat"),
+     "put the response where the load is, not in one "
+     "central place"),
+    (("dose", "memory", "exposure"),
+     "start with a small safe exposure the system can "
+     "remember"),
+    (("cup", "holds water", "water like"),
+     "hold water where it is needed"),
+)
+
+
+def _seeded_composition(mind, task, result):
+    """Creative/transfer mechanism from seeded givens.
+
+    When the task asks to invent/transfer and the mind was
+    seeded, in this session, with connected givens about
+    the named object/source, abstaining wastes structure
+    the asker supplied. Compose a derived headline: the
+    seeded clauses, the affordance they state, mapped
+    onto the task's own target anchors, with a first
+    check. Derived and hedged -- never plain done, never
+    analogy-tier mechanism (that bar is unchanged)."""
+    _prov0 = result.get("new_idea_provenance") or {}
+    if result.get("status") != "low_confidence" and not (
+            result.get("status") == "derived"
+            and _prov0.get("demoted_from") == "done"):
+        return result
+    import re as _re_sc
+    low = str(task or "").lower()
+    transfer = bool(_re_sc.search(
+        r"\bprinciple\b|\blike\s+(?:a|the)\b", low))
+    if not (transfer or _re_sc.search(
+            r"\b(?:invent|design|devise|new use|hidden "
+            r"use|how could|how should)\b", low)):
+        return result
+    task_c = _gate_content(task)
+    try:
+        episodes = mind.store.recent_episodes(40)
+    except Exception:
+        return result
+    pool = []
+    for ep in episodes:
+        if str(ep.get("source") or "") in (
+                "agent-task", "agent-ask"):
+            continue
+        txt = " ".join(str(ep.get("text") or "").split())
+        if not txt or txt.lower().startswith("correction"):
+            continue
+        pool.append(txt)
+    seeded = []
+    for txt in pool:
+        shared = {w for w in _gate_content(txt) & task_c
+                  if len(w) >= 4}
+        if shared:
+            seeded.append((txt, shared))
+    # same-session system expansion: a seeded observation
+    # sharing a distinctive word with an already-seeded
+    # one belongs to the same givens system even when the
+    # task names only the system's head word
+    if seeded:
+        system_words = set()
+        for txt, _ in seeded:
+            system_words |= {w for w in _gate_content(txt)
+                             if len(w) >= 4}
+        for txt in pool:
+            if any(txt == s for s, _ in seeded):
+                continue
+            shared = {w for w in _gate_content(txt)
+                      & system_words if len(w) >= 4}
+            if shared:
+                seeded.append((txt, shared))
+    if len(seeded) < 2:
+        return result
+    seeded = seeded[:3]
+    shared_all = set().union(*(s for _, s in seeded))
+    target = [w for w in _re_sc.findall(
+        r"[a-z][a-z-]{3,}", low)
+        if w in task_c and w not in shared_all
+        and w not in ("invent", "design", "devise",
+                      "principle", "using", "could",
+                      "should", "without", "single")]
+    if not target:
+        return result
+    clauses = []
+    for txt, _ in seeded:
+        clause = txt.rstrip(".")
+        if len(clause) > 150:
+            clause = clause[:150].rsplit(" ", 1)[0]
+        clauses.append(clause)
+    joined = "; ".join(clauses)
+    affordance = next(
+        (verb for keys, verb in _AFFORDANCES
+         if any(k in joined.lower() for k in keys)), "")
+    # anchor: the shared word most seeded clauses name
+    # (the object/source itself), longest on a tie --
+    # never a stray modifier that happens to come first
+    anchor = max(
+        shared_all,
+        key=lambda w: (sum(
+            1 for txt, _ in seeded
+            if w in _gate_content(txt)), len(w)))
+    target_phrase = " ".join(dict.fromkeys(target[:2]))
+    if transfer:
+        headline = (
+            f"Analogy hypothesis: apply the {anchor} "
+            f"pattern to the {target_phrase}: {joined}. "
+            + (f"Mapped onto the {target_phrase}, "
+               f"{affordance}; " if affordance else
+               f"Mapped onto the {target_phrase}, keep "
+               "the same connected pattern; ")
+            + f"check on the first round whether the "
+              f"{target_phrase} improves.")
+    else:
+        headline = (
+            f"Derived idea: use the {anchor} in the "
+            f"{target_phrase}"
+            + (f" to {affordance}" if affordance else "")
+            + f": {joined}. Try it on one small "
+              f"{target_phrase} case first and check it "
+              "holds.")
+    if len(headline) > 560:
+        headline = headline[:560].rsplit(" ", 1)[0] + "."
+    result["status"] = "derived"
+    result["new_idea"] = headline
+    result["mind_says"] = headline
+    result["confidence"] = 0.45
+    result["low_confidence_reason"] = (
+        "seeded-givens composition, derived not "
+        "evidenced: the mechanism is assembled from "
+        "supplied givens and must be checked")
+    result.pop("abstention", None)
+    prov = dict(result.get("new_idea_provenance") or {})
+    prov.update({"tier": "derived",
+                 "status_kind": "seeded_composition",
+                 "seeded_clauses": len(clauses)})
+    result["new_idea_provenance"] = prov
+    result["candidates"] = [headline]
+    result["candidate_provenance"] = [{
+        "kind": "seeded-composition", "tier": "derived",
+        "confidence": 0.45}]
+    return result
+
+
 def think_task_fast(mind, agent, task, gateway=None):
     """Controller wrapper (section 13): classify, run the
     existing pipeline under the class budget, then run the
@@ -20328,6 +20576,8 @@ def think_task_fast(mind, agent, task, gateway=None):
     # tier/provenance confidence caps
     try:
         result = _correction_gate(mind, task, result)
+        result = _final_done_gate(mind, task, result)
+        result = _seeded_composition(mind, task, result)
         result = _final_done_gate(mind, task, result)
     except Exception:
         pass

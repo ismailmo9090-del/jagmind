@@ -3246,34 +3246,96 @@ class Store:
                 "a": r["a"], "rel": r["rel"], "b": r["b"],
                 "evidence": ev[:200], "source": "lived",
                 "weight": r["weight"]})
-        out = []
+        # Merge evidence groups that share an endpoint:
+        # givens seeded across several observations in one
+        # session ("a lighthouse rotates its beam...";
+        # "ships trust it because the beam returns...")
+        # are ONE connected system, but grouping by
+        # evidence sentence alone left each single-relation
+        # seed too thin to ever form a source. Merging is
+        # capped (<=8 relations) and generic endpoints do
+        # not weld unrelated systems together.
+        _generic = {"people", "person", "thing", "time",
+                    "way", "part", "place", "day", "work",
+                    "life", "world", "home"}
+        merged, used = [], set()
         for ev in order:
-            rels = systems[ev]
+            if ev in used:
+                continue
+            group = [ev]
+            used.add(ev)
+            rels = list(systems[ev])
+            ends = {r["a"] for r in rels} | {
+                r["b"] for r in rels}
+            def _ev_words(evs):
+                return {w for e in evs for w in
+                        re.findall(r"[a-z][a-z-]{4,}",
+                                   e.lower())
+                        if w not in _generic}
+            grew = True
+            while grew and len(rels) < 8:
+                grew = False
+                for ev2 in order:
+                    if ev2 in used:
+                        continue
+                    ends2 = {r["a"] for r in systems[ev2]} \
+                        | {r["b"] for r in systems[ev2]}
+                    # shared endpoint, or a distinctive
+                    # word both evidence sentences name
+                    # (lighthouse in both seeds, though the
+                    # extracted endpoints differ)
+                    if ((ends & ends2) - _generic
+                            or _ev_words(group)
+                            & _ev_words([ev2])) and \
+                            len(rels) + len(
+                                systems[ev2]) <= 8:
+                        group.append(ev2)
+                        used.add(ev2)
+                        rels.extend(systems[ev2])
+                        ends |= ends2
+                        grew = True
+            merged.append((group, rels))
+        out = []
+        for group, rels in merged:
             if len(rels) < 2:
                 continue
             ends = {}
             for r in rels:
                 ends[r["a"]] = ends.get(r["a"], 0) + 1
                 ends[r["b"]] = ends.get(r["b"], 0) + 1
-            if not any(v >= 2 for v in ends.values()):
+            # connected via a shared endpoint, or via a
+            # distinctive hub word both evidence sentences
+            # name (the extracted endpoints may differ
+            # while the system is plainly one)
+            _hub = set()
+            if len(group) > 1:
+                _sets = [{w for w in re.findall(
+                    r"[a-z][a-z-]{4,}", e.lower())
+                    if w not in _generic} for e in group]
+                _hub = set.intersection(*_sets) \
+                    if _sets else set()
+            if not any(v >= 2 for v in ends.values()) \
+                    and not _hub:
                 continue
-            # provenance: the episode whose text carries
-            # this evidence sentence is the memory id --
-            # an untraceable lived system must not headline
-            # downstream (Mahnoor fix 4)
+            # provenance: the episodes whose text carries
+            # these evidence sentences are the memory ids
+            # -- an untraceable lived system must not
+            # headline downstream (Mahnoor fix 4)
             _ids = []
-            if ev.strip():
+            for ev in group:
+                if not ev.strip():
+                    continue
                 try:
                     _row = self.db.execute(
                         "SELECT id FROM episodes WHERE "
                         "instr(text, ?) > 0 ORDER BY id "
                         "DESC LIMIT 1",
                         (ev.strip()[:160],)).fetchone()
-                    if _row:
-                        _ids = [_row["id"]]
+                    if _row and _row["id"] not in _ids:
+                        _ids.append(_row["id"])
                 except Exception:
-                    _ids = []
-            out.append({"evidence": ev[:200],
+                    pass
+            out.append({"evidence": group[0][:200],
                         "relations": rels,
                         "memory_ids": _ids})
             if len(out) >= int(limit):
