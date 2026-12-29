@@ -2294,7 +2294,9 @@ class Mind:
                         # a repeat that now contradicts memory is
                         # new information: let belief revision
                         # turn it into a competition thought
-                        if _has_rival(t):
+                        _rr=_strongest_rival(
+                            t.get("chain") or [])
+                        if _rr and not _competition_said(_rr):
                             t["_rival_repeat"]=True
                             return cand,t,dup
                         if dup is None: dup=(cand,t)
