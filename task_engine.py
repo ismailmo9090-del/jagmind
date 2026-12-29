@@ -19972,7 +19972,8 @@ def _enforce_payload_cap(result, cap=15500):
             if _size() < cap:
                 break
             _bound_obj(result.get("hypotheses"),
-                       max(1, _keep), max(_n, 48))
+                       max(1, _keep), max(_n, 48),
+                       skip=("constraint", "mechanism"))
             if _size() < cap:
                 break
             if _honesty:
@@ -20156,7 +20157,10 @@ def _enforce_payload_cap(result, cap=15500):
             if isinstance(_hyps, list) and _hyps:
                 _h0 = _hyps[0]
                 result["hypotheses"] = [{
-                    k: (v[:24] if isinstance(v, str) else v)
+                    k: (v[:96] if k in ("constraint",
+                                        "mechanism")
+                        else v[:24]
+                        if isinstance(v, str) else v)
                     for k, v in _h0.items()
                     if not isinstance(v, (list, dict))}] \
                     if isinstance(_h0, dict) else []
@@ -20182,7 +20186,10 @@ def _enforce_payload_cap(result, cap=15500):
                 "partial") if k in result}
             _hyps_s = result.get("hypotheses") or []
             _skel["hypotheses"] = [
-                {k: (v[:48] if isinstance(v, str) else v)
+                {k: (v[:96] if k in ("constraint",
+                                     "mechanism")
+                     else v[:48]
+                     if isinstance(v, str) else v)
                  for k, v in _hyps_s[0].items()
                  if not isinstance(v, (list, dict))}
             ] if _hyps_s and isinstance(
