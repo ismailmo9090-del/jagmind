@@ -949,6 +949,17 @@ def _is_reserved_name(raw_name):
         # trailing/leading leet punctuation is
         # punctuation, not a letter: owner! == owner
         tok = tok.strip("@$!+")
+        # digit glued to a word is numbering
+        # decoration, not a different word:
+        # "2agent" is the role agent
+        _stripped = tok.strip("0123456789")
+        if _stripped and _stripped != tok and \
+                set(words) <= {"agent", "bot", "ai",
+                               "assistant", "system",
+                               "admin", "root",
+                               "server", "mind"} and \
+                _leet_variants(_stripped) & set(words):
+            return True
         if _leet_variants(tok) & set(words):
             return True
         # mixed-script wildcard skeleton: a token the
@@ -1098,7 +1109,9 @@ def _is_reserved_name(raw_name):
     # a head that is not a server role, so the phrase
     # cannot denote the reserved identity. A role
     # head ("owner agent") still blocks above/below.
-    if _exact and _idx == 0 and _rest and not any(
+    if _exact and _idx == 0 and _rest and \
+            _rest[0].isalpha() and len(_rest[0]) >= 3 \
+            and not any(
             _matches(_rest[0], (role,))
             for role in _roles):
         return False

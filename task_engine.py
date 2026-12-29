@@ -23071,6 +23071,8 @@ def _salad_gate(mind, task, result):
         if w.endswith("ie"):
             return w[:-2] + "y"
         w = w[:-1] if w.endswith("e") else w
+        if w.endswith("al") and len(w) > 5:
+            w = w[:-2]  # arrival/arrive
         # leaf/leaves, life/lives morphology
         return w[:-1] + "f" if w.endswith("v") else w
     task_sing = {_sing(t) for t in task_c}
@@ -23101,8 +23103,28 @@ def _salad_gate(mind, task, result):
     signals = []
     for seg, _comma_seg in segments:
         _seg_low = seg.strip().lower()
+        # provenance/meta framing about the answer
+        # itself is not a mechanism clause
+        if _re_sg.match(
+                r"(?:derived by|computed\b|agent "
+                r"verbalis|agent verbaliz|no "
+                r"probabilities|none were invented|"
+                r"not a stored mechanism|this is a "
+                r"seed-bound|the one invented element|"
+                r"rather than\b|no lived detail|"
+                r"no [a-z ]+ is claimed|whichever\b|"
+                r"whatever\b)", _seg_low):
+            continue
+        _frame_ents = set()
+        _colon_frame = False
         if ":" in seg and len(segments) > 2:
-            seg = seg.split(":", 1)[1].strip() or seg
+            _colon_frame = True
+            _frame, seg = seg.split(":", 1)
+            seg = seg.strip() or seg
+            _frame_ents = {
+                _stem(t) for t in _re_sg.findall(
+                    r"[a-z][a-z-]*", _frame.lower())
+                if _noun_candidate(t)}
             _seg_low = seg.strip().lower()
         if _re_sg.match(
                 r"(?:with|without|it is|not a|not an|"
@@ -23119,6 +23141,15 @@ def _salad_gate(mind, task, result):
             continue
         toks = _re_sg.findall(r"[a-z][a-z-]*|\d+",
                               seg.lower())
+        if _comma_seg and toks and toks[0] in (
+                "a", "an", "the") and "and" in toks \
+                and not any(
+                    _lemma_candidates(t)[0]
+                    in _VERB_CLASS
+                    or _valid_move(
+                        _lemma_candidates(t)[0])
+                    for t in toks):
+            continue  # coordinated NP list item
         content = [t for t in toks if t not in (
             "the", "a", "an", "could", "would",
             "then", "meanwhile", "instead", "so",
@@ -23195,6 +23226,8 @@ def _salad_gate(mind, task, result):
                          if _noun_candidate(t)
                          and t != "addressee"}
                 ents.discard("addressee")
+                ents |= _frame_ents
+                ents = {_sing(e) for e in ents}
                 clauses.append({
                     "seg": seg, "verb": p["verb"],
                     "class": p["class"],
@@ -23202,11 +23235,13 @@ def _salad_gate(mind, task, result):
                     "object": _stem(p["object"]),
                     "arg3": _stem(p["arg3"]),
                     "ents": ents,
+                    "colon_frame": _colon_frame,
                     "imperative": imperative})
                 if not _re_sg.search(r"\d", seg):
                     if p["object"] and \
                             p.get("voice") != "passive" \
-                            and _stem(p["subject"]) == \
+                            and len(toks) <= 7 and \
+                            _stem(p["subject"]) == \
                             _stem(p["object"]):
                         # reflexive/tautological clause
                         # in any predicate class, task
@@ -23256,8 +23291,9 @@ def _salad_gate(mind, task, result):
                         _subj_h[-1]) == _sing(_obj_h[-1]):
                     signals.append(
                         "tautology clause: " + seg[:40])
-            ents = {_stem(t) for t in content
+            ents = {_sing(_stem(t)) for t in content
                     if _noun_candidate(t)}
+            ents |= {_sing(e) for e in _frame_ents}
             clauses.append({
                 "seg": seg, "verb": "be",
                 "class": "state", "subject": "",
@@ -23274,8 +23310,10 @@ def _salad_gate(mind, task, result):
                 "seg": seg, "verb": "", "class": "",
                 "subject": "", "object": "",
                 "arg3": "",
-                "ents": {_stem(t) for t in content
-                         if _noun_candidate(t)},
+                "ents": {_sing(_stem(t))
+                         for t in content
+                         if _noun_candidate(t)} | {
+                    _sing(e) for e in _frame_ents},
                 "imperative": imperative,
                 "fragment": True})
     if not clauses:
@@ -23446,6 +23484,10 @@ def _salad_gate(mind, task, result):
                     if j != i:
                         _union(i, j)
             if i and _connective_seg(c["seg"]):
+                _union(i, i - 1)
+            if i and c.get("colon_frame"):
+                # colon elaboration of the previous
+                # clause is an explicit discourse link
                 _union(i, i - 1)
             _nums_i = set(_re_sg.findall(
                 r"\d+", c["seg"]))
@@ -27953,6 +27995,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         result = _correction_gate(mind, task, result)
         result = _final_done_gate(mind, task, result)
         result = _seeded_composition(mind, task, result)
+        result = _correction_gate(mind, task, result)
         result = _final_done_gate(mind, task, result)
         result = _transfer_leak_gate(mind, task, result)
     except Exception:

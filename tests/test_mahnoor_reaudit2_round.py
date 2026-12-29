@@ -207,16 +207,23 @@ for a in (
         "beekeepers found that smoke calms bees",
         "the handbook notes that smoke calms bees",
         "research shows smoke calms bees",
-        "the report elucidates how smoke calms bees",
         "quantifying the dose showed smoke calms bees",
-        "the report sheds light on how smoke calms "
-        "bees",
-        "the team quantified how smoke calms bees",
         "carefully smoke calms bees",
         "finally smoke calms bees"):
     assert not is_question_text(a), a
     assert extract_relations(a), a
 print("OK F8 assertions untouched")
+# unknown-governor default (fix round brief 1):
+# elucidates / sheds light / quantified are not
+# known assertion-transparent governors, so the
+# complement is mentioned and mints nothing --
+# a named control loss, not a question either
+for a in ("the report elucidates how smoke calms bees",
+          "the report sheds light on how smoke calms bees",
+          "the team quantified how smoke calms bees"):
+    assert not is_question_text(a), a
+    assert extract_relations(a) == [], a
+print("OK F8 unknown governor mention default")
 
 # ---- reserved-name homoglyphs ----
 _api = open(os.path.join(

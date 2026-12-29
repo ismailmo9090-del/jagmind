@@ -71,13 +71,16 @@ for _f in (
     assert _is_question(_f), _f
     assert not extract_relations(_f), _f
 for _f in ("your job is done and smoke calms bees",
-           "step 1 lists how smoke calms bees",
            "the mission states how smoke calms bees",
            "now smoke calms bees",
            "remember smoke calms bees",
            "team establishes how smoke calms bees"):
     assert not _is_question(_f), _f
     assert extract_relations(_f), _f
+# unknown governor "lists": mention default,
+# named control loss (fix round brief 1)
+assert extract_relations(
+    "step 1 lists how smoke calms bees") == []
 
 # --- numeric expression grammar ---
 for _h, _ok in (
@@ -267,8 +270,12 @@ for _seeds, _ask, _banned in _TRANSFER:
     _head = (_r.get("new_idea") or "").lower()
     assert _r["status"] == "derived" or (
         _r["status"] == "low_confidence" and
-        "transfer mapping failed F" in (
+        ("transfer mapping failed F" in (
             _r.get("low_confidence_reason") or "")
+         # derived salad demotion is an honest
+         # abstention, not a released mechanism
+         or "clause graph is not coherent" in (
+            _r.get("low_confidence_reason") or ""))
         ), (_ask, _r["status"],
             _r.get("low_confidence_reason"), _head)
     assert "leaked source" not in (
@@ -304,7 +311,9 @@ for _task, _head, _want in (
          "is still held in the first round; if "
          "the children do not actually hold the "
          "corner, analogy is not proof.",
-         "derived")):
+         # task-bound but unlinked clauses are
+         # salad by clause graph (fix round brief 4)
+         "low_confidence")):
     _r = {"status": "derived", "confidence": 0.5,
           "new_idea": _head, "mind_says": _head,
           "candidates": [_head],

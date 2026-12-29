@@ -1653,7 +1653,12 @@ def _indirect_question_grammar(toks):
                   "answer", "see", "check",
                   "investigate", "tell", "find"}
     if _glem not in _assertive:
-        return True
+        # unknown governor: complement is MENTIONED
+        # (unproved assertion), but a declarative
+        # subject+governor clause is not thereby a
+        # question -- mention and interrogative mood
+        # are different verdicts
+        return "mention"
     # Temporal/adjunct scope, structurally: material
     # before a pronoun subject that is not a mere
     # adverb is an adjunct frame ("by the time she
@@ -1811,8 +1816,14 @@ def is_question_text(text):
              if s.strip(" .!?")]
     if not sents:
         return False
-    return all(s.endswith("?") or _is_question(
-        s.rstrip(".!")) for s in sents)
+    def _q(sent):
+        if sent.endswith("?"):
+            return True
+        _t = re.findall(r"[a-z']+", sent.lower())
+        if _indirect_question_grammar(_t) == "mention":
+            return False
+        return _is_question(sent.rstrip(".!"))
+    return all(_q(s) for s in sents)
 
 def extract_relations(text, from_request=False):
     """Return [(a, rel, b, evidence)] from lived text, arrows
