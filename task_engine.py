@@ -20395,6 +20395,9 @@ def _final_done_gate(mind, task, result):
         # respecting the wall need not repeat them
         _constraint_c = set()
         _cm = _re_fg.search(
+            r"\b(?:with no|no)\b"
+            r"((?:\s+[a-z]+){1,4})\s*[?.!]*$",
+            str(task or "").lower()) or _re_fg.search(
             r"\bwithout\b((?:\s+[a-z]+){1,4})",
             str(task or "").lower())
         if _cm:
