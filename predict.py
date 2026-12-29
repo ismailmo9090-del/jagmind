@@ -4241,8 +4241,27 @@ def _hypotheses_verdict(task):
         f"Before blaming one cause for {_sym}, check "
         f"{_first} ({_top[0]['required_investigation']['test']}). "
         f"{_pair} are the leading classes; {_rest} "
-        "more wait in the structured slate."]
-    head = _forms[sum(map(ord, _sym)) % len(_forms)]
+        "more wait in the structured slate.",
+        f"Two live explanations for {_sym}: {_pair}. "
+        f"Evidence first: {_first} check, then report "
+        "support or contradiction; no cause is chosen "
+        "before that.",
+        f"If {_first} is right about {_sym}, "
+        f"{_top[0]['required_investigation']['test']} "
+        f"will show it. If not, {_pair} still compete "
+        f"with {_rest} untested classes.",
+        f"{_sym.capitalize()} is unexplained so far. "
+        f"Discriminate {_pair} by running the "
+        f"{_first} check and reporting the result "
+        "against each class.",
+        f"Start from evidence on {_sym}, not a guess: "
+        f"{_top[0]['required_investigation']['test']}. "
+        f"That separates {_first} from the rest; "
+        f"{_rest} classes stay open meanwhile."]
+    import hashlib as _hl
+    head = _forms[int(_hl.md5(
+        (_sym + _first).encode()).hexdigest(), 16)
+        % len(_forms)]
     if gap:
         head = (f"Failure gap: promised "
                 f"{_fmt(gap['promised'])} vs actual "
