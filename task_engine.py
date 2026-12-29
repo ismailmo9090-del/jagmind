@@ -22215,7 +22215,16 @@ def _numeric_gate(mind, task, result):
             r"totals|comes to|amounts to|yields|"
             r"produces|makes)\s+(?:not\s+)?"
             r"\d+(?:\.\d+)?", _hl)
-        if _claim and not _re_vd.search(
+        _prov_vd = result.get("new_idea_provenance") or {}
+        _proven_vd = bool(
+            result.get("operative")
+            or result.get("operators")
+            or _prov_vd.get("operative_kind")
+            or _prov_vd.get("tier") == "correction"
+            or any(str(x).startswith(
+                ("operator:", "rehearsal"))
+                for x in _prov_vd.get("sources") or []))
+        if _claim and not _proven_vd and not _re_vd.search(
                 r"\b(?:wrong|incorrect|mistake)\b",
                 _hl[max(0, _claim.start() - 40):
                     _claim.start()]):
@@ -22401,8 +22410,14 @@ def _salad_gate(mind, task, result):
             prov.get("numeric_gate") or \
             result.get("operative") or \
             result.get("operators") or \
+            result.get("mechanism_candidates") or \
             any(str(x).startswith(
-                ("operator:", "rehearsal"))
+                ("operator:", "rehearsal",
+                 "belief-file", "lived:",
+                 "general-composition",
+                 "imagine-scene"))
+            or any("tradeoff" in str(x)
+                   for x in _sources)
                 for x in _sources):
         # exemptions only on proof elsewhere:
         # correction on record, operative computed
@@ -22411,8 +22426,14 @@ def _salad_gate(mind, task, result):
         # target entities coherently
         return result
     import re as _re_sg
+    if any(m in headline.lower()
+           for m in _META_HEADLINE):
+        return result  # final gate names the meta
     lead = _re_sg.split(
         r"\.\s*Check whether\b", headline)[0]
+    lead = _re_sg.sub(
+        r"^\s*analogy hypothesis:\s*", "", lead,
+        flags=_re_sg.I)
     task_c = _gate_content(task)
     _generic_subj = {
         "barrier", "reserve", "signal", "arrangement",
@@ -22480,6 +22501,12 @@ def _salad_gate(mind, task, result):
         else:
             for i in range(1, len(toks)):
                 if toks[i] in _aux_sg:
+                    continue
+                # noun homograph before auxiliary:
+                # "fair die has six" -- die is noun
+                if _stem(toks[i]) in task_c and \
+                        i + 1 < len(toks) and \
+                        toks[i + 1] in _aux_sg:
                     continue
                 lemma = _lemma_candidates(toks[i])[0]
                 if lemma in _generic_verbs or \
@@ -22553,7 +22580,8 @@ def _salad_gate(mind, task, result):
             or any(subj_s == o for _s2, _v2, o
                    in _clause_graph[:-1] if o))
         if obj and subj_s != obj_s and _subj_bound \
-                and lemma in _generic_verbs and (
+                and (lemma in _generic_verbs
+                     or _valid_move(lemma)) and (
                     _sing_sg(obj) in _task_sing
                     or obj_s not in _generic_subj):
             bound_clause = True
@@ -22596,11 +22624,18 @@ def _salad_gate(mind, task, result):
                    if not x.startswith("noun-as-verb")]
     bound_targets = _gate_content(lead) & task_c
     reason = ""
-    if not bound_clause:
+    if not bound_clause and _orig_status == "derived":
         reason = ("derived headline binds no subject "
                   "to a distinct task target through "
                   "a mechanism verb")
-    elif signals:
+    elif signals and (
+            not _bound_novel or any(
+                x.startswith((
+                    "abstract", "implausible",
+                    "place object", "reflexive",
+                    "verb-object", "verb-form",
+                    "noun-as-verb"))
+                for x in signals)):
         reason = ("derived headline is fragment "
                   "salad (" + ", ".join(signals[:3])
                   + ") naming no on-topic property "

@@ -927,6 +927,9 @@ def _is_reserved_name(raw_name):
         return variants
 
     def _matches(tok, words):
+        # trailing/leading leet punctuation is
+        # punctuation, not a letter: owner! == owner
+        tok = tok.strip("@$!+")
         if _leet_variants(tok) & set(words):
             return True
         # mixed-script wildcard skeleton: a token the
