@@ -7434,7 +7434,9 @@ def _compact_loop(loop, lite=False):
         # inside the existing payload cap
         _sim_summary[_r.get("scenario")] = [
             1 if _m.get("feasible") else 0,
-            _m.get("failures"), _m.get("margin")]
+            _m.get("failures"),
+            round(_m["margin"], 3)
+            if _m.get("margin") is not None else None]
         for _f in (_r.get("failures") or [])[:2]:
             _failures.append({
                 "scenario": _r.get("scenario"),
@@ -7483,22 +7485,30 @@ def _compact_loop(loop, lite=False):
         "provenance_tier": "derived"} \
         if _operative else None
     if lite:
+        # lite: scenario rows in SCENARIOS order as
+        # [feasible, failures, margin] tuples
+        _sim_lite = {"winner": _winner,
+                     "scenarios": list(
+                         _sim_summary.values())}
+        if _failures:
+            _sim_lite["failures"] = _failures[:3]
+        if _outcomes:
+            _sim_lite["outcomes"] = _outcomes
         world_compact = {
             "model_id": _model.get("model_id"),
             "simulated": True,
             "robustness": _comp.get("robustness"),
             "missing_slots": len(
                 _model.get("missing_slots") or []),
-            "simulation": {
-                "winner": _winner,
-                "scenarios": _sim_summary,
-                "failures": _failures[:3],
-                "outcomes": _outcomes},
-            "hypotheses": _hyp_compact,
-            "attention_ranking": _att_ranking,
-            "operative": _op_compact,
+            "simulation": _sim_lite,
+            "hypotheses": [[h[0][:28], h[1]]
+                           for h in _hyp_compact],
+            "attention_ranking": [[a[0][:28], a[1]]
+                                  for a in _att_ranking],
             "workspace_id": (loop.get("workspace") or {})
             .get("workspace_id")}
+        if _op_compact:
+            world_compact["operative"] = _op_compact
     else:
         world_compact = {
             "model_id": _model.get("model_id"),
@@ -7598,7 +7608,7 @@ def _compact_loop(loop, lite=False):
             "candidates_structured": [
                 {"candidate_id": c["candidate_id"],
                  "move": c["move"],
-                 "entities": c["entities"]}
+                 "entities": c["entities"][:3]}
                 for c in (loop.get("candidates") or [])[:2]],
             "evaluation": {
                 "winner": evaluation.get("winner"),
@@ -7607,10 +7617,7 @@ def _compact_loop(loop, lite=False):
             "dispatches": [
                 {"dispatch_id": d.get("dispatch_id"),
                  "kind": d.get("kind"),
-                 "executable": d.get("executable"),
-                 "requires_approval":
-                     d.get("requires_approval"),
-                 "research_performed": False}
+                 "executable": d.get("executable")}
                 for d in all_dispatches[:2]],
             "observability": {
                 "memories_retrieved_ids":
@@ -7620,7 +7627,6 @@ def _compact_loop(loop, lite=False):
                 "candidate_evaluation":
                     obs.get("candidate_evaluation"),
                 "task_class": obs.get("task_class"),
-                "operation_plan": obs.get("operation_plan"),
                 "partial": obs.get("partial")},
             "feelings_structured": {
                 "top_need": (loop.get("feelings_structured")

@@ -266,7 +266,7 @@ assert r["operative"]["feasible"] is False
 assert r["operative"]["simulated"] is True
 world = r["world"]
 simc = world["simulation"]
-assert simc["scenarios"]["normal"][0] == 0  # infeasible
+assert simc["scenarios"][0][0] == 0  # normal infeasible
 assert simc["failures"], simc
 assert simc["winner"], simc
 assert simc["outcomes"], simc
