@@ -1011,11 +1011,23 @@ def extract_relations(text, from_request=False):
         m = re.search(
             r"\b(?:is|are|was|were)\s+(?:very\s+|so\s+)?"
             r"([a-z][a-z-]{3,})\b", s)
-        if m and m.group(1) not in (
-                "like", "not", "the", "a", "an", "in",
-                "on", "at", "for", "with", "from"):
-            add(_last(s[:m.start()]), "property",
-                m.group(1))
+        # physical property words only: "exams are near"
+        # and "rent is high" are framing, not properties
+        # of an object a creative task can use
+        _prop = m.group(1) if m else ""
+        if _prop and (_prop in (
+                "transparent", "opaque", "heavy", "light",
+                "rough", "smooth", "sticky", "flexible",
+                "rigid", "porous", "waterproof", "airtight",
+                "sharp", "blunt", "soft", "hard", "brittle",
+                "elastic", "magnetic", "hollow", "solid",
+                "stretchy", "absorbent", "reflective",
+                "conductive", "insulating", "flammable",
+                "edible", "toxic", "fragile", "durable")
+                or _prop.endswith((
+                    "ous", "ful", "less", "ive", "able",
+                    "ible", "icky", "etchy"))):
+            add(_last(s[:m.start()]), "property", _prop)
         # typed mechanism relations (Zoya, mechanism
         # retrieval): a source pool of connected structure
         # needs more than cause/opposite -- precondition
