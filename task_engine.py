@@ -20091,6 +20091,39 @@ def _gate_content(text):
     return out
 
 
+_TAIL_FRAMES = (
+    "while the rest stays put",
+    "separates this from noise",
+    "stays put shows it landed",
+    "holds still separates",
+    "is held steady separates",
+    "scope beyond that waits")
+
+
+def _strip_tail_frame(headline):
+    """Drop composer tail-frame filler sentences from a
+    headline that already states its mechanism (a fixed
+    frame appended to a correction/composed lead is
+    template filler, not a success criterion). A headline
+    that is ONLY the frame is returned unchanged so the
+    false-done demotion still sees it."""
+    import re as _re_tf
+    text = str(headline or "").strip()
+    if not any(t in text.lower() for t in _TAIL_FRAMES):
+        return text
+    parts = _re_tf.split(r"(?<=[.;])\s+", text)
+    kept = [pt for pt in parts
+            if not any(t in pt.lower()
+                       for t in _TAIL_FRAMES)]
+    kept = [pt.strip() for pt in kept if pt.strip()]
+    if not kept or sum(len(pt.split()) for pt in kept) < 4:
+        return text
+    out = " ".join(kept)
+    if not out.endswith((".", "?", "!")):
+        out += "."
+    return out
+
+
 def _correction_gate(mind, task, result):
     """Corrected belief supersedes the prior on every emit
     path. Consulted before any headline stands (and, via
@@ -20194,18 +20227,48 @@ def _correction_gate(mind, task, result):
             task_low))
         asks_advice = bool(_re_cg.search(
             r"\b(should|how|why|change|fix|wrong|"
-            r"what am i|what do i)\b", task_low))
+            r"what am i|what do i|plan|decide|choose|"
+            r"keep|continue|stop|start|apply|scenario|"
+            r"situation|happen|happens|better|best|"
+            r"recommend|suggest|avoid|instead|try|"
+            r"would|will|does|do)\b", task_low))
+        questionish = ("?" in str(task or "")
+                       or asks_advice or asks_recall)
+        # a skeleton/cue headline is weak evidence: when
+        # the task touches the corrected matter, the
+        # correction outranks garbled scaffolding instead
+        # of leaving it as a done headline (applied
+        # scenario phrasings included)
+        _prov_c = result.get("new_idea_provenance") or {}
+        weak_headline = bool(
+            "skeleton" in str(_prov_c.get("sources") or "")
+            or "skeleton" in str(
+                _prov_c.get("status_kind") or "")
+            or "cue" in str(_prov_c.get("tier") or "")
+            or any(t in headline.lower()
+                   for t in _TAIL_FRAMES))
+        anchor_frac = len(shared) / max(1, len(anchors))
         relevant = len(shared) >= 2 and bool(
             (task_c & distinctive_all)
             or (task_c & (assert_c - anchors))
             or asks_recall
             or head_stale
-            or (asks_advice and len(shared) >= 3))
+            or (asks_advice and len(shared) >= 3)
+            # applied/scenario phrasing: the task names
+            # a good share of the corrected matter and
+            # asks what to do in that situation, even
+            # without stale distinctive words
+            or (questionish and len(shared) >= 3
+                and anchor_frac >= 0.25)
+            or (questionish and weak_headline
+                and (len(shared) >= 3
+                     or anchor_frac >= 0.34)))
         if not relevant and not head_stale:
             continue
         cands = [c for c in result.get("candidates") or []
                  if not _stale(str(c))]
         if relevant and (head_stale
+                         or weak_headline
                          or result.get("status")
                          != "done"
                          or not headline
@@ -20276,6 +20339,16 @@ def _final_done_gate(mind, task, result):
     low_confidence (off-task/meta, headline cleared)."""
     status = result.get("status")
     headline = str(result.get("new_idea") or "")
+    if status in ("done", "derived") and headline:
+        _clean = _strip_tail_frame(headline)
+        if _clean != headline and len(_clean) >= 40:
+            result["new_idea"] = _clean
+            if result.get("mind_says") == headline:
+                result["mind_says"] = _clean
+            result["candidates"] = [
+                _clean if c == headline else c
+                for c in result.get("candidates") or []]
+            headline = _clean
     prov = result.get("new_idea_provenance") or {}
     kinds = {str(r.get("kind") or "")
              for r in result.get("candidate_ranking")
@@ -20902,38 +20975,186 @@ def _seeded_composition(mind, task, result):
     if not target_phrase:
         target_phrase = actor + " " + obj \
             if obj != actor else actor
+    # Source mechanism text is evidence, never headline
+    # material: quoting seeded clauses verbatim leaked
+    # source nouns into the target headline and truncated
+    # mid-clause. Clauses ride in a separate evidence
+    # field; the headline carries only the anchor the
+    # task itself named, the mechanism's moves (verbs,
+    # no source nouns), and a validated target mapping.
     clauses = []
     for txt, _ in seeded:
-        clause = txt.rstrip(".")
-        if len(clause) > 95:
-            clause = clause[:95].rsplit(" ", 1)[0]
+        clause = " ".join(str(txt).split()).rstrip(".")
+        if len(clause) > 160:
+            clause = clause[:160].rsplit(" ", 1)[0]
         clauses.append(clause)
-    joined = "; ".join(clauses)
+    _src_words = set()
+    try:
+        _src_words = _source_segment_words(task)
+    except Exception:
+        pass
+    _anchor_pool = (shared_all & _src_words) or shared_all
     anchor = max(
-        shared_all,
+        _anchor_pool,
         key=lambda w: (sum(
             1 for txt, _ in seeded
             if w in _gate_content(txt)), len(w)))
+
+    def _move_stem(w):
+        if w.endswith("ing") and len(w) > 5:
+            w = w[:-3]
+            if len(w) > 3 and w[-1] == w[-2]:
+                w = w[:-1]
+        elif w.endswith("ies") and len(w) > 4:
+            w = w[:-3] + "y"
+        elif w.endswith("es") and len(w) > 4:
+            w = w[:-2] if w[:-2].endswith(
+                ("s", "x", "z", "ch", "sh")) else w[:-1]
+        elif w.endswith("s") and len(w) > 3:
+            w = w[:-1]
+        return w
+
+    _moves = []
+    try:
+        from meaning import is_concept as _is_concept
+    except Exception:
+        _is_concept = lambda w: True
+    _move_stop = {
+        "seeded", "pattern", "source", "using", "used",
+        "known", "given", "small", "first", "every",
+        "other", "being", "having", "doing", "going",
+        "coming", "and", "not", "that", "with", "from",
+        "into", "over", "under", "when", "where", "which",
+        "while", "after", "before", "more", "most",
+        "less", "very", "just", "also", "only", "even",
+        "still", "already", "always", "never", "often",
+        "are", "was", "were", "been", "have", "has",
+        "had", "does", "did", "will", "would", "could",
+        "should", "their", "there", "these", "those",
+        "this", "than", "then", "them", "they", "its",
+        "the", "for", "but", "all", "any", "one", "two",
+        "old", "new", "inner", "outer", "same", "each",
+        "because", "since", "until", "unless", "though",
+        "however", "therefore", "instead", "rather",
+        "whether", "either", "neither", "both", "such",
+        "get", "make", "many", "few", "some", "much"}
+    _aux = {"that", "to", "can", "could", "will", "would",
+            "should", "must", "may", "might", "who",
+            "which"}
+    _det = {"a", "an", "the", "its", "their", "his",
+            "her", "this", "that", "more", "every"}
+    _prep = {"on", "in", "to", "from", "with", "for",
+             "over", "under", "into", "at", "by", "as"}
+    for txt, _ in seeded:
+        _toks = _re_sc.findall(r"[a-z][a-z-]*",
+                               txt.lower())
+        for _i, _tok in enumerate(_toks):
+            if len(_moves) >= 4:
+                break
+            _stem = _move_stem(_tok)
+            if (len(_tok) < 3 or _tok in _move_stop
+                    or _stem in _move_stop
+                    or _stem in _moves
+                    or _stem in shared_all
+                    or _stem in target_ids
+                    or _tok.endswith("ly")
+                    or _tok.endswith(
+                        ("ous", "ful", "less", "ive",
+                         "able", "ible"))):
+                continue
+            _prev = _toks[_i - 1] if _i else ""
+            _next = (_toks[_i + 1]
+                     if _i + 1 < len(_toks) else "")
+            # grammar-context verb detection: after an
+            # auxiliary/relative, between a subject noun
+            # and its object/determiner, a known action
+            # verb, or a verb-only word (no noun sense)
+            _s_form = _stem != _tok
+            _verbish = (
+                _prev in _aux
+                or _stem in deep_mind.VERBS
+                # third-person verb after its subject
+                # ("patch fades when", "lighthouse
+                # rotates its"), not a plural noun before
+                # a relative clause ("rings that grip")
+                or (_s_form and _is_concept(_prev)
+                    and _prev not in _move_stop
+                    and _prev not in _det
+                    and _next not in ("that", "who",
+                                      "which")
+                    and _move_stem(_next)
+                    not in deep_mind.VERBS)
+                or (_s_form and _next in _prep
+                    and _prev in ("always", "often",
+                                  "never", "still",
+                                  "already"))
+                # base verb after a plural subject
+                # ("bees mark a", "tubes resist water")
+                or (_prev.endswith("s")
+                    and _is_concept(_prev)
+                    and (_next in _det
+                         or (_is_concept(_next)
+                             and not _s_form)))
+                or (not _is_concept(_tok)
+                    and not _tok.endswith("y")
+                    and _prev not in _det))
+            if _verbish:
+                _moves.append(_stem)
+        if len(_moves) >= 4:
+            break
+    if not _moves:
+        # no mechanism move survived abstraction: a
+        # mapping without a mechanism is scaffolding,
+        # so abstain rather than headline it
+        return result
+    _moves_txt = ", ".join(_moves[:-1]) + (
+        " and " + _moves[-1] if len(_moves) > 1
+        else _moves[0])
+    _generic_obj = {"group", "people", "person", "thing",
+                    "stuff", "way", "pattern", "principle",
+                    "mechanism", "idea", "time", "day"}
     if transfer:
+        # mapping binds only when the subject is a person
+        # role the task named and the object is a concrete
+        # target entity -- "panic runs group" is what an
+        # unbound mapping reads like, so it abstains
+        _actor_ok = (
+            actor in _person_ids
+            or actor.rstrip("s") in _PERSON_ROLES
+            or actor in ("staff", "team", "crew",
+                         "member", "members"))
+        if not _actor_ok:
+            _cand_actor = next(
+                (t for t in _person_ids
+                 if t.rstrip("s") != obj.rstrip("s")),
+                None)
+            if _cand_actor:
+                actor = _cand_actor
+                _actor_ok = True
+        _obj_ok = (
+            obj in target_ids and obj not in _generic_obj
+            and obj.rstrip("s") != actor.rstrip("s")
+            and obj in _words)
+        if not (_actor_ok and _obj_ok):
+            return result
         headline = (
             f"Derived transfer hypothesis for the "
             f"{target_phrase}: {actor} "
-            f"{'run' if actor.endswith('s') else 'runs'} "
-            f"{obj} by the "
-            f"seeded {anchor} pattern -- {joined}. "
-            f"Mapped onto the {target_phrase}, {actor} "
             f"{'apply' if actor.endswith('s') else 'applies'} "
-            f"it to {obj}; check first round whether "
-            f"{obj} improves. Failure point: the "
-            f"{target_phrase} may not respond like the "
-            f"source; analogy is not proof.")
+            f"the seeded {anchor} pattern to {obj}, "
+            f"whose moves are to {_moves_txt}. Check in "
+            f"the first round whether {obj} "
+            f"{'improve' if obj.endswith('s') else 'improves'}, "
+            f"and widen only if it does. Failure point: "
+            f"the {target_phrase} may not respond like "
+            f"the source; analogy is not proof.")
     else:
         headline = (
             f"Derived idea: use the {anchor} in the "
-            f"{target_phrase} for {actor} and {obj}: "
-            f"{joined}. Try it on one small "
+            f"{target_phrase}, leaning on how it can "
+            f"{_moves_txt}. Try it on one small "
             f"{target_phrase} case first and check "
-            f"whether {obj} holds up.")
+            f"whether it holds up there.")
     # target-coverage gate: at least two named target
     # entities in the headline, or no derived headline
     _head_c = _gate_content(headline)
@@ -20943,6 +21164,7 @@ def _seeded_composition(mind, task, result):
         return result
     if len(headline) > 640:
         headline = headline[:640].rsplit(" ", 1)[0] + "."
+    result["source_mechanism_evidence"] = clauses
     result["status"] = "derived"
     result["new_idea"] = headline
     result["mind_says"] = headline
@@ -20956,6 +21178,8 @@ def _seeded_composition(mind, task, result):
     prov.update({"tier": "derived",
                  "status_kind": "seeded_composition",
                  "seeded_clauses": len(clauses),
+                 "source_mechanism_in": (
+                     "source_mechanism_evidence"),
                  "target_entities": target_ids[:4],
                  "analogy_is_proof": False})
     result["new_idea_provenance"] = prov

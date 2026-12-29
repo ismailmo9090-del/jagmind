@@ -1437,6 +1437,11 @@ class Store:
         ids, texts = set(), set()
         for corr in self.corrections():
             for s in corr.get("superseded") or []:
+                # a question asserts nothing: legacy rows
+                # that marked one OUT never vote as stale
+                if str(s.get("text") or "").strip(
+                        ).endswith("?"):
+                    continue
                 if s.get("episode_id") is not None:
                     ids.add(s["episode_id"])
                 txt = " ".join(
@@ -1490,13 +1495,25 @@ class Store:
         truncated = False
         try:
             rows = self.db.execute(
-                "SELECT id, ts, text FROM episodes "
+                "SELECT id, ts, text, source FROM episodes "
                 "ORDER BY id DESC LIMIT 1000").fetchall()
         except Exception:
             rows = []
         for r in rows:
             txt = str(r["text"] or "")
             if txt.lower().startswith("correction"):
+                continue
+            # Question/request episodes assert no belief,
+            # so a correction cannot supersede them: they
+            # are never OUT candidates (provenance hygiene)
+            if str(r["source"] or "") in (
+                    "agent-ask", "agent-task", "request"):
+                continue
+            _t = txt.strip()
+            if _t.endswith("?") or re.match(
+                    r"(?i)(how|what|why|which|who|where|"
+                    r"when|can|could|should|would|do|does|"
+                    r"is|are)\b[^.]*\?", _t):
                 continue
             shared = anchors & content(txt)
             neg_hit = bool(negated) and bool(
