@@ -3179,9 +3179,25 @@ class Store:
                 ends[r["b"]] = ends.get(r["b"], 0) + 1
             if not any(v >= 2 for v in ends.values()):
                 continue
+            # provenance: the episode whose text carries
+            # this evidence sentence is the memory id --
+            # an untraceable lived system must not headline
+            # downstream (Mahnoor fix 4)
+            _ids = []
+            if ev.strip():
+                try:
+                    _row = self.db.execute(
+                        "SELECT id FROM episodes WHERE "
+                        "instr(text, ?) > 0 ORDER BY id "
+                        "DESC LIMIT 1",
+                        (ev.strip()[:160],)).fetchone()
+                    if _row:
+                        _ids = [_row["id"]]
+                except Exception:
+                    _ids = []
             out.append({"evidence": ev[:200],
                         "relations": rels,
-                        "memory_ids": []})
+                        "memory_ids": _ids})
             if len(out) >= int(limit):
                 break
         return out

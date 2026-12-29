@@ -15908,15 +15908,27 @@ def structured_tradeoff(task):
                 if len(v) >= 2}
         if crit:
             names = [n for n, _ in segs]
+            # a tie is not a win for both sides (Mahnoor
+            # fix: equal capacity counted as a win for each
+            # and sensitivity claimed weighting could flip
+            # on the tied criterion). Wins are strict;
+            # tied criteria are named as ties.
             wins = {n: [] for n in names}
+            ties = []
             for key, vals in crit.items():
                 lb = next(iter(vals.values()))["lower_better"]
                 best_v = (min if lb else max)(
                     v["value"] for v in vals.values())
-                for n, v in vals.items():
-                    if v["value"] == best_v:
-                        wins[n].append(key)
-            dominated = [n for n in names if not wins[n]]
+                leaders = [n for n, v in vals.items()
+                           if v["value"] == best_v]
+                if len(leaders) > 1:
+                    ties.append(key)
+                else:
+                    wins[leaders[0]].append(key)
+            dominated = [n for n in names
+                         if not wins[n]
+                         and any(wins[o] for o in names
+                                 if o != n)]
             # derived running cost: per-hour use x price per
             # unit x hours per year, all stated outside or
             # inside the option segments.
@@ -15941,6 +15953,7 @@ def structured_tradeoff(task):
                     for n in names if n in vals)
                 for key, vals in crit.items())
             rec, sens = None, ""
+            _score_tie = False
             if derived and len(derived) >= 2 and "cost" in crit:
                 cheap_run = min(derived, key=derived.get)
                 cheap_buy = min(
@@ -15993,25 +16006,57 @@ def structured_tradeoff(task):
                             (max(vs) - v["value"]) / span
                             if lb else
                             (v["value"] - min(vs)) / span)
-                rec = max(scores, key=scores.get)
+                _top = max(scores.values())
+                _leaders = [n for n in names
+                            if scores[n] == _top]
+                _score_tie = len(_leaders) > 1
+                rec = _leaders[0]
                 other = [n for n in names if n != rec]
                 _ratios = "; ".join(
                     f"{key} differs "
                     f"{max(v['value'] for v in vals.values()) / max(1e-9, min(v['value'] for v in vals.values())):.2f}x"
                     for key, vals in crit.items()
-                    if min(v["value"]
-                           for v in vals.values()) > 0)
-                sens = (
-                    f"No option dominates ({'; '.join(n + ' wins ' + (', '.join(wins[n]) or 'nothing') for n in names)}; "
-                    f"magnitudes: {_ratios}). "
-                    f"With equal weight on each stated "
-                    f"criterion {rec} leads; it flips to "
-                    f"{other[0] if other else 'the other'} "
-                    f"if the criteria {other[0] if other else ''} "
-                    f"wins ({', '.join(wins[other[0]]) if other else ''}) "
-                    f"are weighted heavily enough to outweigh "
-                    f"{', '.join(wins[rec])}. That weighting "
-                    f"is the decider's, not stated here.")
+                    if key not in ties
+                    and min(v["value"]
+                            for v in vals.values()) > 0)
+                _tie_txt = (f" Tied on {', '.join(ties)}: "
+                            f"no weighting of a tied "
+                            f"criterion separates them."
+                            if ties else "")
+                if len(_leaders) > 1:
+                    sens = (
+                        f"The stated criteria tie "
+                        f"({' and '.join(_leaders)}; "
+                        f"{'; '.join(n + ' wins ' + (', '.join(wins[n]) or 'nothing') for n in names)}"
+                        + (f"; magnitudes: {_ratios}"
+                           if _ratios else "")
+                        + f").{_tie_txt} No weighting of "
+                        f"the stated criteria breaks a "
+                        f"dead tie by itself; an unstated "
+                        f"criterion must decide it.")
+                elif other and not wins[other[0]]:
+                    sens = (
+                        f"{rec} leads on the stated "
+                        f"criteria (wins "
+                        f"{', '.join(wins[rec]) or 'nothing'}; "
+                        f"{other[0]} wins nothing stated)."
+                        f"{_tie_txt} Weighting cannot flip "
+                        f"it to {other[0]} on stated "
+                        f"criteria alone; only an unstated "
+                        f"criterion could.")
+                else:
+                    sens = (
+                        f"No option dominates ({'; '.join(n + ' wins ' + (', '.join(wins[n]) or 'nothing') for n in names)}; "
+                        f"magnitudes: {_ratios}). "
+                        f"With equal weight on each stated "
+                        f"criterion {rec} leads; it flips "
+                        f"to {other[0]} if the criteria "
+                        f"{other[0]} wins "
+                        f"({', '.join(wins[other[0]])}) "
+                        f"are weighted heavily enough to "
+                        f"outweigh {', '.join(wins[rec])}."
+                        f"{_tie_txt} That weighting is "
+                        f"the decider's, not stated here.")
             single_txt = ""
             single_unknowns = []
             for key, vals in single_sided.items():
@@ -16029,13 +16074,20 @@ def structured_tradeoff(task):
                 single_unknowns.append(
                     f"{key}_for_"
                     + "_".join(missing_names))
+            _tied_all = _score_tie or (
+                len(names) == 2 and not any(
+                    wins.values()))
             text = (f"Scorecard from the stated criteria -- "
-                    f"{card}. Choose {rec}. {sens}"
-                    f"{single_txt} "
-                    f"Unknowns not stated: maintenance, "
-                    f"downtime and resale differences; if "
-                    f"those differ enough they enter the same "
-                    f"scorecard and can flip the result.")
+                    f"{card}. "
+                    + (f"Either option: the stated "
+                       f"criteria do not separate them. "
+                       if _tied_all
+                       else f"Choose {rec}. ")
+                    + f"{sens}{single_txt} "
+                    f"Criteria not stated here are "
+                    f"unknowns; if they differ enough "
+                    f"they enter the same scorecard and "
+                    f"can flip the result.")
             return {"status": "done", "confidence": 0.62,
                     "text": text, "kind": "criteria-tradeoff",
                     "provenance_tier": "derived",
@@ -16056,10 +16108,9 @@ def structured_tradeoff(task):
                                 for n, v in vals.items()}
                             for k, vals in
                             single_sided.items()},
+                        "ties": ties,
                         "unknowns": single_unknowns + [
-                                     "maintenance",
-                                     "downtime",
-                                     "resale"]}}
+                                     "unstated_criteria"]}}
 
     # (b) either/or qualitative with stated frequencies.
     me = re.search(

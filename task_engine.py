@@ -7071,9 +7071,10 @@ def _analogy_sources(mind, task, words, memories, frame):
     and book relation systems around analogy subjects.
     Word-bag candidates never enter; admission in
     predict.analogical_headline enforces structure."""
-    sources, seen_sig = [], set()
+    sources, seen_sig = [], {}
 
-    def add(relations, memory_ids=(), function=""):
+    def add(relations, memory_ids=(), function="",
+            source_kind="lived", provenance_refs=()):
         rels = [r for r in relations
                 if isinstance(r, dict) and r.get("a")
                 and r.get("b")]
@@ -7082,14 +7083,26 @@ def _analogy_sources(mind, task, words, memories, frame):
         sig = tuple(sorted(
             (r["a"], r["rel"], r["b"]) for r in rels))
         if sig in seen_sig:
+            # same system seen twice: merge provenance so
+            # an id-less copy never shadows a traceable one
+            prev = seen_sig[sig]
+            for i in memory_ids or []:
+                if i not in prev["source_memory_ids"]:
+                    prev["source_memory_ids"].append(i)
+            for ref in provenance_refs or []:
+                if ref not in prev["provenance_refs"]:
+                    prev["provenance_refs"].append(ref)
             return
-        seen_sig.add(sig)
-        sources.append({
+        entry = {
             "entities": sorted({r["a"] for r in rels}
                                | {r["b"] for r in rels}),
             "relations": rels,
             "source_memory_ids": list(memory_ids),
-            "function": function})
+            "source_kind": source_kind,
+            "provenance_refs": list(provenance_refs),
+            "function": function}
+        seen_sig[sig] = entry
+        sources.append(entry)
 
     store = mind.store
     mem_by_text = {}
@@ -7128,7 +7141,8 @@ def _analogy_sources(mind, task, words, memories, frame):
     try:
         for system in store.relation_systems(limit=16):
             add(system["relations"],
-                system.get("memory_ids") or [])
+                system.get("memory_ids") or [],
+                source_kind="lived")
     except Exception:
         pass
     # procedures: stated steps parsed for typed relations
@@ -7146,7 +7160,8 @@ def _analogy_sources(mind, task, words, memories, frame):
                                  "b": b,
                                  "source": "procedure"})
             add(rels, proc.get("support_ids") or [],
-                function=str(proc.get("name") or ""))
+                function=str(proc.get("name") or ""),
+                source_kind="procedure")
     except Exception:
         pass
     # stored schemas: role-variable relation systems with
@@ -7161,8 +7176,18 @@ def _analogy_sources(mind, task, words, memories, frame):
             rels = [r for r in
                     ref.get("claim_relations") or []
                     if isinstance(r, dict)]
+            # schema loop break: a stored schema without
+            # evidence ids is provenance-free speculation
+            # and never re-enters as typed structure; with
+            # ids it enters labelled schema, and alone it
+            # still cannot headline (predict tier rule)
+            if not (ref.get("evidence_ids") or []):
+                continue
+            if len(rels) < 2:
+                continue
             add(rels, ref.get("evidence_ids") or [],
-                function="stored_schema")
+                function="stored_schema",
+                source_kind="schema")
     except Exception:
         pass
     # book systems: same-shape subjects, then their whole
@@ -7173,14 +7198,21 @@ def _analogy_sources(mind, task, words, memories, frame):
                     rel_name, exclude=set(words or []),
                     limit=3):
                 subj = row["a"]
-                system = [{
-                    "a": r["a"], "rel": r["rel"],
-                    "b": r["b"], "source": "book"}
-                    for r in store.typed_relations(
+                _rows = [r for r in store.typed_relations(
                         [subj], limit=24)
                     if not str(r.get("evidence") or "")
                     .startswith("co_observed:")]
-                add(system)
+                system = [{
+                    "a": r["a"], "rel": r["rel"],
+                    "b": r["b"], "source": "book"}
+                    for r in _rows]
+                _refs = sorted({
+                    str(r.get("evidence"))[:80]
+                    for r in _rows
+                    if r.get("evidence")})[:3]
+                add(system, source_kind="book",
+                    provenance_refs=_refs
+                    or [f"book:{subj}"])
                 if len(sources) >= 24:
                     break
             if len(sources) >= 24:
@@ -7224,53 +7256,92 @@ def _run_analogy(mind, task, words, root, memories):
     # from >=2 sources is stored as a reflection with
     # provenance (derived, capped, never proven fact)
     principle = record.get("principle") or {}
+    # schema induction compounds ONLY with provenance: a
+    # schema-tier principle from >=2 sources is stored as a
+    # reflection carrying the union of source evidence ids
+    # and the representative role system with its ACTUAL
+    # connectivity. Empty evidence ids -> not stored, ever:
+    # provenance-free speculation must not re-enter the
+    # source pool as typed structure (Mahnoor fix 3).
     if record.get("tier") == "mechanism" \
             and principle.get("kind") == "schema":
-        try:
-            role_rels = []
-            for i, r in enumerate(
-                    principle.get("relations") or []):
-                role_rels.append({
-                    "a": f"role_{i}", "rel": r["family"],
-                    "b": f"role_{i + 1}",
-                    "source": "analogical_schema"})
-            mind.store.save_reflection(
-                claim_entities=[
-                    r["family"] for r in
-                    principle.get("relations") or []],
-                claim_relations=role_rels,
-                evidence_ids=record.get(
-                    "source_memory_ids") or [],
-                confidence=min(
-                    0.6, record.get("confidence") or 0.5),
-                derived_from="analogical_schema",
-                scope_words=list(
-                    frame.get("needed_families") or [])
-                + list(words or [])[:6])
-            record["schema_stored"] = True
-        except Exception:
+        _evidence = [i for i in
+                     principle.get("evidence_ids") or []
+                     if i not in (None, "")]
+        _role_system = principle.get("role_system") or []
+        if not _evidence or len(_role_system) < 2:
             record["schema_stored"] = False
+            record["schema_store_refused"] = (
+                "empty_evidence_ids" if not _evidence
+                else "role_system_too_thin")
+        else:
+            try:
+                role_rels = [{
+                    "a": r["a"], "rel": r["rel"],
+                    "b": r["b"],
+                    "source": "analogical_schema"}
+                    for r in _role_system]
+                mind.store.save_reflection(
+                    claim_entities=[
+                        r["family"] for r in
+                        principle.get("relations") or []],
+                    claim_relations=role_rels,
+                    evidence_ids=_evidence,
+                    confidence=min(
+                        0.5, record.get("confidence")
+                        or 0.5),
+                    derived_from="analogical_schema",
+                    scope_words=list(
+                        frame.get("needed_families") or [])
+                    + list(words or [])[:6])
+                record["schema_stored"] = True
+            except Exception:
+                record["schema_stored"] = False
     return record
 
-
 def _compact_analogy(record, lite=False):
+    """Bounded, leak-free projection: every string
+    truncated, mapping keys are role variables (source
+    surface nouns never ride in payload fields -- the
+    fixation guard bans them from the headline and they
+    must not leak one field over), source kind and memory
+    ids retained so lived/book/schema stay
+    distinguishable (Mahnoor fixes 4-5)."""
     if not record:
         return None
+
+    def _tr(v, n=160):
+        return str(v)[:n] if v is not None else None
+
     if lite:
         return {
             "tier": record.get("tier"),
-            "headline": record.get("headline"),
-            "missing_slot": record.get("missing_slot"),
+            "headline": _tr(record.get("headline"), 220),
+            "missing_slot": _tr(
+                record.get("missing_slot"), 90),
             "confidence": record.get("confidence"),
+            "source_kind": record.get("source_kind"),
             "analogy_is_proof": False}
     principle = record.get("principle") or {}
+    mapping = record.get("mapping") or {}
+    role_var = {k: f"role_{i}" for i, k in
+                enumerate(sorted(mapping))}
+    failure = []
+    for fp in (record.get("analogy_failure_points")
+               or [])[:2]:
+        text = str(fp)
+        for src_noun, var in role_var.items():
+            text = text.replace(src_noun, var).replace(
+                src_noun.replace("_", " "), var)
+        failure.append(text[:180])
     return {
         "tier": record.get("tier"),
-        "headline": record.get("headline"),
-        "missing_slot": record.get("missing_slot"),
-        "mapping": dict(list(
-            (record.get("mapping") or {}).items())[:6]),
-        "projections": [[p["a"], p["rel"], p["b"]]
+        "headline": _tr(record.get("headline"), 260),
+        "missing_slot": _tr(record.get("missing_slot"), 90),
+        "mapping": {role_var[k]: _tr(mapping[k], 40)
+                    for k in sorted(mapping)[:6]},
+        "projections": [[_tr(p["a"], 40), _tr(p["rel"], 24),
+                         _tr(p["b"], 40)]
                         for p in record.get(
                             "projections") or []][:3],
         "principle": {
@@ -7280,16 +7351,22 @@ def _compact_analogy(record, lite=False):
             "proven": False},
         "confidence": record.get("confidence"),
         "systematicity": record.get("systematicity"),
-        "failure_points": (record.get(
-            "analogy_failure_points") or [])[:2],
-        "assumptions": [a.get("slot") for a in
-                        record.get("assumptions")
+        "relation_matched_count": record.get(
+            "relation_matched_count"),
+        "slot_matched_count": record.get(
+            "slot_matched_count"),
+        "source_kind": record.get("source_kind"),
+        "source_memory_ids": [
+            _tr(i, 24) for i in
+            record.get("source_memory_ids") or []][:4],
+        "failure_points": failure,
+        "assumptions": [_tr(a.get("slot"), 40)
+                        for a in record.get("assumptions")
                         or []][:3],
         "diversity_failed": record.get(
             "diversity_failed"),
         "maturity": record.get("maturity"),
         "analogy_is_proof": False}
-
 
 def cognitive_loop(mind, task, result=None, budget_s=2.5,
                    dispatch=True, world_spec=None):
@@ -10568,7 +10645,7 @@ def _belief_files(task):
     for m in _re.finditer(
             r"\b(?:put|puts|placed|places|hid|hides|stored|stores|kept|keeps|left|leaves|moved|moves|shifted|took|carried|brought)\s+"
             r"(?:the\s+|a\s+|an\s+|her\s+|his\s+|their\s+)?([a-z][a-z ]{1,30}?)\s+"
-            r"(in|on|inside|under|behind|beside)\s+(?:the\s+)?"
+            r"(in|into|on|onto|inside|under|behind|beside)\s+(?:the\s+)?"
             r"([a-z][a-z ]{1,60}?)(?=[.,;?]|\s+(?:while|when|"
             r"before|after|unseen)\b|$)", low):
         if not any(abs(m.start()-e["pos"]) < 3 for e in events):
@@ -10576,22 +10653,27 @@ def _belief_files(task):
             events.append({"pos": m.start(),
                            "object": m.group(1).strip(), "from": "",
                            "to": _loc(m.group(3)), "kind": "place",
-                           "prep": ("in" if _prep == "inside"
-                                    else _prep),
+                           "prep": ({"inside": "in",
+                                     "into": "in",
+                                     "onto": "on"}.get(
+                                         _prep, _prep)),
                            "actor": None, "told": None})
     for m in _re.finditer(
             r"\btold\s+([A-Za-z]+|the\s+[a-z]+)\b[^.;?]*?"
-            r"\b(in|on|inside|under|behind)\s+(?:the\s+)?"
+            r"\b(in|into|on|onto|inside|under|behind)\s+(?:the\s+)?"
             r"([a-z][a-z ]{1,60}?)(?=[.,;?]|\s+(?:while|when|"
             r"before|after|then)\b|$)", text):
         who = m.group(1).lower().replace("the ", "").strip()
         events.append({"pos": m.start(), "object": "", "from": "",
                        "to": _loc(m.group(3)), "kind": "told",
-                       "prep": ("in" if m.group(2) == "inside"
-                                else m.group(2)),
+                       "prep": ({"inside": "in",
+                                 "into": "in",
+                                 "onto": "on"}.get(
+                                     m.group(2),
+                                     m.group(2))),
                        "actor": None, "told": who})
     for m in _re.finditer(
-            r"\b(?:is|are|was|were)\s+(in|on|inside|under|behind)\s+"
+            r"\b(?:is|are|was|were)\s+(in|into|on|onto|inside|under|behind)\s+"
             r"(?:the\s+)?([a-z][a-z ]{1,60}?)"
             r"(?=[.,;?]|\s+(?:while|when|before|after)\b|$)",
             low):
@@ -10599,8 +10681,11 @@ def _belief_files(task):
             events.append({"pos": m.start(), "object": "",
                            "from": "", "to": _loc(m.group(2)),
                            "kind": "state",
-                           "prep": ("in" if m.group(1) == "inside"
-                                    else m.group(1)),
+                           "prep": ({"inside": "in",
+                                     "into": "in",
+                                     "onto": "on"}.get(
+                                         m.group(1),
+                                         m.group(1))),
                            "actor": None, "told": None})
     _clock = {"one","two","three","four","five","six","seven",
               "eight","nine","ten","eleven","twelve","morning",
@@ -11245,7 +11330,8 @@ def _epistemic_access(task):
         if m.group(1) in _PERSON_ROLES and m.group(1) not in roles:
             roles.append(m.group(1))
     agents=(names+[r for r in roles if r not in names]
-            +[g for g in groups if g not in ("all",)])[:6]
+            +[g for g in groups
+              if g not in ("all", "everyone")])[:6]
     # stated correction / new fact
     fact=""; topic=""; old=""; new=""; change_pos=-1
     m=_re.search(r"(?:the )?([a-z][a-z ]{1,28}?) (?:changed|rose|"
@@ -11605,13 +11691,17 @@ def _epistemic_access(task):
                                 teller in _held:
                             _knowers.append(teller)
                     elif teller not in _knowers and \
-                            teller not in _false and \
-                            (_re.match(r"[A-Z]",teller)
-                             or teller in agents):
-                        # asserted without holding the fact:
-                        # mistaken believer, not deceiver
-                        _false.append(teller)
-                        _flag(teller,"via","mistaken_assertion")
+                            teller not in _false:
+                        # asserted a false claim without
+                        # stated belief or perception:
+                        # asserting is not believing, so the
+                        # teller's own state stays unstated
+                        # (deceiver only when they held the
+                        # fact first, handled above)
+                        _flag(teller,"via",
+                              "asserted_false_claim")
+                        _flag(teller,
+                              "belief_unstated",True)
                 elif _toks(clause)&_toks(_fact):
                     # testimony: knowledge only if teller held
                     if teller in _held and _held[teller]<pos:
@@ -19198,6 +19288,151 @@ def ask_question(mind, question):
             "content_words": content}
 
 
+def _enforce_payload_cap(result, cap=15500):
+    """Deep-task payload guard (Mahnoor fix 5): the total
+    response stays under the cap by progressively
+    compacting prose-heavy projections -- inner_state
+    skeletons/associations/perspectives first, then the
+    duplicated static contract text, then list lengths.
+    Structure, ids, numbers and the headline are never
+    trimmed; the cap itself is never raised to pass."""
+    if not isinstance(result, dict):
+        return result
+
+    def _size():
+        return len(json.dumps(result, default=str))
+
+    if _size() < cap:
+        return result
+
+    def _tr(v, n):
+        return v[:n] if isinstance(v, str) and len(v) > n \
+            else v
+
+    inner = result.get("inner_state")
+    if isinstance(inner, dict):
+        for sk in inner.get("idea_skeletons") or []:
+            if isinstance(sk, dict):
+                for k in ("core_concept", "mechanism",
+                          "why_it_works", "first_step",
+                          "risk"):
+                    if k in sk:
+                        sk[k] = _tr(sk[k], 90)
+                sk.pop("why_connected", None)
+                if isinstance(sk.get("creativity"), dict):
+                    sk["creativity"] = {
+                        k: v for k, v in
+                        sk["creativity"].items()
+                        if isinstance(v, (int, float))}
+        for a in inner.get("associations") or []:
+            if isinstance(a, dict):
+                if "why" in a:
+                    a["why"] = _tr(a["why"], 60)
+                if isinstance(a.get("why_connected"), dict):
+                    a["why_connected"] = {
+                        k: a["why_connected"].get(k)
+                        for k in ("bridge_path", "via")
+                        if a["why_connected"].get(k)}
+        for p in inner.get("perspectives") or []:
+            if isinstance(p, dict):
+                for k in ("wants", "fears", "objection"):
+                    if k in p:
+                        p[k] = _tr(p[k], 80)
+        for op in inner.get("operators") or []:
+            if isinstance(op, dict):
+                op["text"] = _tr(op.get("text"), 160)
+                op["check"] = _tr(op.get("check"), 60)
+        for w in inner.get("warnings") or []:
+            pass
+        if isinstance(inner.get("warnings"), list):
+            inner["warnings"] = [
+                _tr(w, 90) for w in inner["warnings"][:3]]
+    if _size() < cap:
+        return result
+    # static contract text is duplicated in agent_power;
+    # the pointer keeps the instruction reachable via the
+    # contract fields without paying for it twice
+    if isinstance(result.get("language_sense_task"), str) \
+            and len(result["language_sense_task"]) > 240:
+        result["language_sense_task"] = (
+            "See agent_power contract: verbalize first, "
+            "propose, criticise, low_confidence honestly, "
+            "report back; no LLM runs inside JagMind.")
+    power = result.get("agent_power")
+    if isinstance(power, dict):
+        for k, v in list(power.items()):
+            if isinstance(v, str):
+                power[k] = _tr(v, 140)
+        if isinstance(power.get("dispatches"), list):
+            power["dispatches"] = power["dispatches"][:2]
+    if _size() < cap:
+        return result
+    if isinstance(inner, dict):
+        if isinstance(inner.get("idea_skeletons"), list):
+            inner["idea_skeletons"] = \
+                inner["idea_skeletons"][:3]
+        if isinstance(inner.get("associations"), list) \
+                and len(inner["associations"]) > 10:
+            inner["associations"] = \
+                inner["associations"][:10]
+        if isinstance(inner.get("perspectives"), list):
+            inner["perspectives"] = \
+                inner["perspectives"][:3]
+        fd = inner.get("feelings_deep")
+        if isinstance(fd, dict):
+            for k, v in list(fd.items()):
+                if isinstance(v, str):
+                    fd[k] = _tr(v, 80)
+    dev = result.get("idea_development")
+    if isinstance(dev, dict) and isinstance(
+            dev.get("developed_ideas"), list):
+        dev["developed_ideas"] = dev["developed_ideas"][:2]
+    if isinstance(result.get("candidates"), list):
+        result["candidates"] = [
+            _tr(c, 220) if isinstance(c, str) else c
+            for c in result["candidates"][:4]]
+    if _size() < cap:
+        return result
+    # last resort: progressively truncate long strings in
+    # bulky projection fields only -- headline/status/ids
+    # stay; iterate tighter until the cap holds
+    for limit in (70, 48, 34, 24):
+        if _size() < cap:
+            break
+        for key in ("inner_state", "idea_development",
+                    "hypotheses", "candidates_structured",
+                    "observability", "critic", "evaluation",
+                    "world", "curiosity_structured",
+                    "agent_power", "latency", "learned",
+                    "feelings", "candidate_ranking"):
+            _truncate_strings(result.get(key), limit)
+    if _size() >= cap and isinstance(inner, dict):
+        # ultimate bound: bulky inner projections shrink
+        # to their identifying fields; the answer fields
+        # outside inner_state are untouched
+        inner["operators"] = (inner.get("operators")
+                              or [])[:1]
+        inner["warnings"] = (inner.get("warnings")
+                             or [])[:1]
+        _truncate_strings(inner, 18)
+    return result
+
+
+def _truncate_strings(obj, n):
+    if isinstance(obj, dict):
+        for k, v in list(obj.items()):
+            if isinstance(v, str) and len(v) > n:
+                obj[k] = v[:n]
+            else:
+                _truncate_strings(v, n)
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            if isinstance(v, str) and len(v) > n:
+                obj[i] = v[:n]
+            else:
+                _truncate_strings(v, n)
+
+
 def think_task_fast(mind, agent, task, gateway=None):
     """Controller wrapper (section 13): classify, run the
     existing pipeline under the class budget, then run the
@@ -19223,9 +19458,15 @@ def think_task_fast(mind, agent, task, gateway=None):
             mind, task, result,
             budget_s=min(0.8, max(
                 0.4, route["budget_s"] - _spent)))
+        # lite/full decision accounts for the analogy
+        # record's own size, not only the base result
+        # (Mahnoor fix 5)
+        _an_full = _compact_analogy(loop.get("analogy"))
+        _an_size = len(json.dumps(_an_full, default=str)) \
+            if _an_full else 0
         compact = _compact_loop(
             loop, lite=len(json.dumps(result, default=str))
-            > 11000)
+            + _an_size > 11000)
         result["controller"] = compact["controller"]
         result["curiosity_structured"] = compact[
             "curiosity_structured"]
@@ -19350,42 +19591,65 @@ def think_task_fast(mind, agent, task, gateway=None):
         # analogical promotion: a mechanism-tier projection
         # that passed the anchor gate headlines instead of
         # an abstention; it never overrides a done headline
-        # or an operative verdict, and stays labelled
-        # analogy (analogy_is_proof False, confidence from
-        # the alignment, maturity capped)
+        # or an operative verdict. It is NOT plain done
+        # (Mahnoor fix 2): status is the distinct derived
+        # tier, the headline is hedged as an analogy
+        # hypothesis, confidence is capped well below
+        # evidenced verdicts, and candidates carry their
+        # provenance instead of a bare headline list.
         _an = loop.get("analogy") or {}
         if _an.get("tier") == "mechanism" \
                 and _an.get("headline") \
                 and result.get("status") != "done" \
                 and not (surface
                          and surface.get("headline")):
-            result["status"] = "done"
+            _conf = min(0.55, float(
+                _an.get("confidence") or 0.45))
+            result["status"] = "derived"
             result["new_idea"] = _an["headline"]
             result["mind_says"] = _an["headline"]
-            result["confidence"] = _an.get(
-                "confidence", 0.45)
-            result["low_confidence_reason"] = None
+            result["confidence"] = _conf
+            result["low_confidence_reason"] = (
+                "analogy hypothesis, not evidenced: "
+                "derived by structural alignment, "
+                "analogy is not proof")
             result.pop("abstention", None)
+            _mapping = _an.get("mapping") or {}
+            _role_map = {
+                f"role_{i}": _mapping[k]
+                for i, k in enumerate(sorted(_mapping))}
             prov = dict(result.get(
                 "new_idea_provenance") or {})
             prov.update({
                 "tier": "derived",
+                "status_kind": "analogy_hypothesis",
                 "analogy_is_proof": False,
                 "analogy_tier": "mechanism",
                 "principle": (_an.get("principle")
                               or {}).get("kind"),
-                "mapping": _an.get("mapping"),
+                "mapping": _role_map,
+                "source_kind": _an.get("source_kind"),
                 "source_memory_ids": _an.get(
                     "source_memory_ids")})
             result["new_idea_provenance"] = prov
             result["candidates"] = [_an["headline"]]
+            result["candidate_provenance"] = [{
+                "kind": "analogy:mechanism",
+                "tier": "derived",
+                "analogy_is_proof": False,
+                "source_kind": _an.get("source_kind"),
+                "source_memory_ids": _an.get(
+                    "source_memory_ids"),
+                "mapping": _role_map,
+                "confidence": _conf}]
             result["candidate_ranking"] = [{
                 "kind": "analogy:mechanism",
-                "score": round(
-                    10.0 * (_an.get("confidence")
-                            or 0.4), 3),
+                "score": round(10.0 * _conf, 3),
                 "task_words": [],
-                "grounded_neighbours": []}]
+                "grounded_neighbours": [],
+                "tier": "derived",
+                "analogy_is_proof": False,
+                "source_kind": _an.get("source_kind")}]
     except Exception:
         # enrichment must never break the task contract
         result.setdefault("controller", {
@@ -19393,4 +19657,4 @@ def think_task_fast(mind, agent, task, gateway=None):
             "operation_plan": route["operation_plan"],
             "budget_s": route["budget_s"],
             "routing_reason": route["routing_reason"]})
-    return result
+    return _enforce_payload_cap(result)
