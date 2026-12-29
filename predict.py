@@ -3481,6 +3481,43 @@ def _money_verdict(task):
                            "years", "annualised_cost",
                            "winner"]},
                 feasible=True)
+    # price change: sells V/day at price P, costs C/day;
+    # price moves to P2 and volume to V2 -> profit before/
+    # after from stated numbers only
+    m = re.search(
+        r"sells?\s+(\d+(?:\.\d+)?)\s+[a-z-]+\s+"
+        r"(?:a|per)\s+day\s+at\s+(?:price\s+)?"
+        r"(\d+(?:\.\d+)?)[^.]*?costs?\s+"
+        r"(\d+(?:\.\d+)?)\s+(?:a|per)\s+day.{0,60}?"
+        r"price\s+(?:rises?|falls?|goes|changes?|moves?)\s+"
+        r"to\s+(\d+(?:\.\d+)?)[^.]*?"
+        r"(?:sales|volume|demand)\s+"
+        r"(?:falls?|rises?|drops?|goes|changes?)\s+to\s+"
+        r"(\d+(?:\.\d+)?)", low)
+    if m:
+        vol, price, cost, price2, vol2 = (
+            float(m.group(i)) for i in range(1, 6))
+        before = vol * price - cost
+        after = vol2 * price2 - cost
+        head = (
+            f"Daily profit moves from {_fmt(before)} to "
+            f"{_fmt(after)}: before {_fmt(vol)}x"
+            f"{_fmt(price)}-{_fmt(cost)}={_fmt(before)}, "
+            f"after {_fmt(vol2)}x{_fmt(price2)}-"
+            f"{_fmt(cost)}={_fmt(after)}, a change of "
+            f"{_fmt(after - before)} per day. Proven wrong "
+            f"if actual volume at the new price differs "
+            f"from {_fmt(vol2)} a day.")
+        return _verdict(
+            "price_change_profit", head,
+            {"volume_before": vol, "price_before": price,
+             "cost_per_day": cost, "profit_before": before,
+             "volume_after": vol2, "price_after": price2,
+             "profit_after": after,
+             "profit_change": after - before},
+            {"slots": ["volume", "price", "cost",
+                       "profit_before", "profit_after"]},
+            feasible=after >= 0)
     # ledger: sells q at p (several), pays fixed + n at w
     sales = [row for row in re.findall(
         r"(?:sells?\s+)?(\d+(?:\.\d+)?)\s+([a-z][a-z-]{2,})"
