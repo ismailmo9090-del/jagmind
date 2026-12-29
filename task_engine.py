@@ -19376,8 +19376,14 @@ def _enforce_payload_cap(result, cap=15500):
             op["text"] = _tr(op.get("text"), 110)
             op["check"] = _tr(op.get("check"), 56)
     if isinstance(inner.get("warnings"), list):
+        # honesty labels in warnings are contract: keep
+        # labelled warnings first, truncate generously
+        _warn = sorted(
+            inner["warnings"],
+            key=lambda w: "not a lived fact" not in str(w)
+            and "hypothesis" not in str(w))
         inner["warnings"] = [
-            _tr(w, 80) for w in inner["warnings"][:3]]
+            _tr(w, 120) for w in _warn[:4]]
     if _size() < cap:
         return result
     # stage 2: secondary projections shrink; skeleton
@@ -19471,7 +19477,7 @@ def _enforce_payload_cap(result, cap=15500):
     # ultimate bound: bulky inner projections shrink to
     # identifying fields; answer fields stay untouched
     inner["operators"] = (inner.get("operators") or [])[:1]
-    inner["warnings"] = (inner.get("warnings") or [])[:1]
+    inner["warnings"] = (inner.get("warnings") or [])[:2]
     for key in ("perspectives", "feelings_deep",
                 "problem_root", "evidence"):
         _truncate_strings(inner.get(key), 36)
