@@ -19506,6 +19506,32 @@ def _enforce_payload_cap(result, cap=15500):
     # (association slate was being eaten by final bounding
     # at 15,49x); hard cap itself is unchanged
     cap = min(cap, cap - 700) if cap >= 15500 else cap
+    # perspective/counter/bias projection stays bounded
+    # even when total payload fits: seats argue from lit
+    # words, prose beyond a clause is not contract
+    _inner0 = result.get("inner_state")
+    if isinstance(_inner0, dict):
+        for _p in _inner0.get("perspectives") or []:
+            if isinstance(_p, dict):
+                for _k in ("wants", "fears", "objection"):
+                    if isinstance(_p.get(_k), str):
+                        _p[_k] = _p[_k][:64]
+                if isinstance(_p.get("evidence_words"),
+                              list):
+                    _p["evidence_words"] = \
+                        _p["evidence_words"][:5]
+        if isinstance(_inner0.get("counter_evidence"),
+                      list):
+            _inner0["counter_evidence"] = \
+                _inner0["counter_evidence"][:4]
+            for _c in _inner0["counter_evidence"]:
+                if isinstance(_c, dict) and isinstance(
+                        _c.get("text"), str):
+                    _c["text"] = _c["text"][:64]
+        for _b in _inner0.get("bias_flags") or []:
+            if isinstance(_b, dict) and isinstance(
+                    _b.get("detail"), str):
+                _b["detail"] = _b["detail"][:64]
     if _size() < cap:
         return result
 
