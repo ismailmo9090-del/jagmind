@@ -19518,7 +19518,8 @@ def _enforce_payload_cap(result, cap=15500):
                     "confidence_ledger", "feelings",
                     "evaluation", "world",
                     "thinking_strategy",
-                    "curiosity_structured"):
+                    "curiosity_structured",
+                    "candidate_ranking"):
             if key in result:
                 result[key] = None
     _round_floats(inner)
