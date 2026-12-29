@@ -19475,7 +19475,7 @@ def _enforce_payload_cap(result, cap=15500):
                 if k in p:
                     p[k] = _tr(p[k], 20)
             if "objection" in p:
-                p["objection"] = _tr(p["objection"], 40)
+                p["objection"] = _tr(p["objection"], 72)
     # associations slim to identifying fields; the
     # scoring detail is re-derivable, word/field/why
     # and provenance ids are the contract
