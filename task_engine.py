@@ -19494,7 +19494,7 @@ def _enforce_payload_cap(result, cap=15500):
                 a["why"] = _tr(a["why"], 24)
     for m in inner.get("activated_memories") or []:
         if isinstance(m, dict):
-            m["gist"] = _tr(m.get("gist"), 48)
+            m["gist"] = _tr(m.get("gist"), 72)
             m["why_lit"] = _tr(m.get("why_lit"), 36)
             m.pop("shared_anchors", None)
             m.pop("matched_numbers", None)
