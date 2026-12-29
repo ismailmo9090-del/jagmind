@@ -19556,8 +19556,8 @@ def _enforce_payload_cap(result, cap=15500):
         # last projections to go: duplicate summaries whose
         # content rides elsewhere in the response
         for key in ("loop", "metacognition",
-                    "learned",
-                    "candidates_structured", "calibration",
+                    "learned", "idea_development",
+                    "candidates_structured", "plan",
                     "confidence_ledger", "feelings",
                     "evaluation", "world",
                     "thinking_strategy",
