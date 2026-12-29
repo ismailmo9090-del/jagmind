@@ -26784,6 +26784,20 @@ def typed_propositions(text, episode_id=None):
                 if _key not in _have:
                     props.append(_p)
                     _have.add(_key)
+    # imperative main clause after a subordinate
+    # frame ("whilst she establishes how X, take
+    # notes"): a bare-verb segment is a directive,
+    # mentioned -- never an asserted proposition
+    _imperative_verbs = set()
+    if _scope_mention:
+        for _seg_tp in _re_tp.split(r"[,;]", low):
+            _seg_toks = _re_tp.findall(
+                r"[a-z][a-z-]*", _seg_tp)
+            if _seg_toks and _lemma_candidates(
+                    _seg_toks[0])[0] == _seg_toks[0] \
+                    and _valid_move(_seg_toks[0]) \
+                    and len(_seg_toks) >= 2:
+                _imperative_verbs.add(_seg_toks[0])
     _conditional = bool(_re_tp.match(
         r"\s*(?:if|unless|provided)\b", low)) or any(
         p.get("connective") in ("if", "unless",
@@ -26824,6 +26838,9 @@ def typed_propositions(text, episode_id=None):
         elif _matrix_mentioned and \
                 p["verb"] == _gov_lemma:
             status = "mentioned"
+        elif p["verb"] in _imperative_verbs:
+            status = "mentioned"
+            modality = "imperative"
         elif modality == "imperative":
             status = "mentioned"
         else:
