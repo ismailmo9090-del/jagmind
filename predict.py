@@ -1574,6 +1574,12 @@ def recombine_mechanisms(sources, target_entities,
 
     def mapped(mech):
         mapping = {}
+        # actions first: property-fit role mapping must win
+        # over relation-order mapping (battery.level belongs
+        # on the target entity that has a level)
+        actions = _transfer_actions(mech["actions"], mapping,
+                                    target_entities,
+                                    prop_index)
         relations = [{
             "a": _map_entity(r["a"], mapping,
                              target_entities),
@@ -1581,9 +1587,6 @@ def recombine_mechanisms(sources, target_entities,
             "b": _map_entity(r["b"], mapping,
                              target_entities)}
             for r in mech["relations"]]
-        actions = _transfer_actions(mech["actions"], mapping,
-                                    target_entities,
-                                    prop_index)
         return {"entities": target_entities[:],
                 "relations": relations, "actions": actions,
                 "constraints": list(mech["constraints"]),
