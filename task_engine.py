@@ -22024,6 +22024,28 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
     result["low_confidence_reason"] = reason
     result["confidence"] = min(
         0.35, float(result.get("confidence") or 0.35))
+    # an abstention carries no generic scaffolding: drop
+    # structural-prior / distant-fill skeletons and
+    # unlit-payer perspective frames the demoted
+    # headline was leaning on
+    _inner = result.get("inner_state")
+    if isinstance(_inner, dict):
+        if isinstance(_inner.get("idea_skeletons"), list):
+            _inner["idea_skeletons"] = [
+                s for s in _inner["idea_skeletons"]
+                if not (isinstance(s, dict) and (
+                    s.get("structure_source")
+                    == "structural-prior"
+                    or "distant fill" in str(
+                        s.get("mechanism") or "")))]
+        if isinstance(_inner.get("perspectives"), list):
+            _inner["perspectives"] = [
+                p for p in _inner["perspectives"]
+                if not (isinstance(p, dict) and any(
+                    x in str(p.get("wants") or "")
+                    for x in ("payer side unlit",
+                              "voted need",
+                              "operator unnamed")))]
     prov = dict(result.get("new_idea_provenance") or {})
     prov.update({"tier": "derived",
                  "demoted_from": status,
