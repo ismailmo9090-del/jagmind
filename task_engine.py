@@ -23125,6 +23125,14 @@ def _parse_relation_graph(clauses):
         prev_subject = ""
         for connective, seg in segments:
             toks = _re_rg.findall(r"[a-z][a-z-]*", seg)
+            # interrogative frame is not a clause:
+            # "how should shelves slow traffic" parses
+            # as shelves-slow-traffic, not how-shelve
+            while toks and toks[0] in (
+                    "how", "what", "which", "why",
+                    "should", "could", "would", "can",
+                    "design", "invent", "devise"):
+                toks = toks[1:]
             if len(toks) < 2:
                 continue
             # adjective-initial segment with no subject
@@ -23142,6 +23150,28 @@ def _parse_relation_graph(clauses):
                 _adj0 = False
             if _adj0 and prev_subject:
                 attributes.append(seg)
+                continue
+            # copula/possession segment with no causal
+            # verb of its own is an attribute system
+            # (nets are strong, umbrellas have springy
+            # ribs): recorded, never mapped as a verb
+            if any(t in ("is", "are", "was", "were",
+                         "have", "has") for t in toks) and \
+                    not any(_lemma_candidates(t)[0]
+                            in _VERB_CLASS
+                            for t in toks
+                            if t not in ("is", "are", "was",
+                                         "were", "have",
+                                         "has")):
+                attributes.append(seg)
+                _subj_c = next(
+                    (t for t in toks
+                     if _noun_candidate(t)
+                     and t not in ("is", "are", "was",
+                                   "were", "have",
+                                   "has")), "")
+                if _subj_c:
+                    prev_subject = _subj_c
                 continue
             if len(toks) > 2 and toks[1] in (
                     "is", "are", "was", "were") and \
@@ -23177,13 +23207,39 @@ def _parse_relation_graph(clauses):
                         and _noun_candidate(nxt) and \
                         prev not in _aux:
                     continue
-                # noun head before its verb
+                # noun head before its verb is a penalty,
+                # not a skip: "roots trap silt" -- trap is
+                # the verb (base form after a plural
+                # subject, noun object after it) although
+                # it is also a noun and unlisted in the
+                # verb-class lexicon.  Grammar position
+                # decides, lexicon membership only scores.
+                _noun_head_pen = 0
                 if nxt and _noun_candidate(tok) and \
                         cand not in _VERB_CLASS and any(
                             _valid_move(c)
                             for c in
                             _lemma_candidates(nxt)):
-                    continue
+                    _noun_head_pen = 2
+                    # inflected verb next: this token is
+                    # its subject head, not the verb
+                    if nxt.endswith("s") and \
+                            _lemma_candidates(nxt)[0] != nxt:
+                        _noun_head_pen = 6
+                    # plural compound head before a base
+                    # verb (mangrove roots trap silt):
+                    # roots is the subject head, trap the
+                    # verb; a determiner before the
+                    # modifier instead marks a subject NP
+                    # already closed (a field restores)
+                    _pp = toks[i - 2] if i >= 2 else ""
+                    if tok.endswith("s") and cand != tok \
+                            and prev and \
+                            _noun_candidate(prev) and \
+                            _pp not in _det and \
+                            _pp not in _aux and \
+                            not nxt.endswith("s"):
+                        _noun_head_pen = 6
                 score = 0
                 if any(_noun_candidate(t)
                        for t in toks[:i]):
@@ -23204,9 +23260,19 @@ def _parse_relation_graph(clauses):
                     score += 1
                 if prev in _det:
                     score -= 4
-                if score > best_score + 2 or (
-                        verb_idx is None
-                        and score > best_score):
+                score -= _noun_head_pen
+                # a verb needs a subject before it (or an
+                # auxiliary); a clause-initial content
+                # word is a subject head, not the verb
+                if i == 0 and prev not in _aux:
+                    score -= 3
+                # earliest finite verb after the subject
+                # NP wins unless a later candidate is
+                # clearly stronger: English SVO order,
+                # and a later noun-as-verb reading would
+                # leave a verb inside the subject NP
+                if verb_idx is None or \
+                        score > best_score + 2:
                     verb_idx, lemma = i, cand
                     best_score = max(best_score, score)
                 elif score > best_score:
@@ -23223,13 +23289,28 @@ def _parse_relation_graph(clauses):
             # subject: last noun candidate before verb,
             # outside a leading prepositional phrase
             subject = ""
-            for tok in reversed(toks[:verb_idx]):
-                if tok in _prep:
-                    break
-                if _noun_candidate(tok) and \
-                        tok not in _aux:
-                    subject = tok
-                    break
+            # subject NP before a PP modifier is the
+            # subject (nurse on a ward checks), not
+            # the PP noun; a leading PP is an adjunct
+            _prep_idx = next(
+                (i for i, t in enumerate(
+                    toks[:verb_idx]) if t in _prep),
+                None)
+            if _prep_idx:
+                for tok in reversed(
+                        toks[:_prep_idx]):
+                    if _noun_candidate(tok) and \
+                            tok not in _aux:
+                        subject = tok
+                        break
+            if not subject:
+                for tok in reversed(toks[:verb_idx]):
+                    if tok in _prep:
+                        break
+                    if _noun_candidate(tok) and \
+                            tok not in _aux:
+                        subject = tok
+                        break
             if not subject:
                 subject = prev_subject
             if not subject:
@@ -23253,7 +23334,13 @@ def _parse_relation_graph(clauses):
                             break
                         k += 1
                         continue
-                    if t in _prep:
+                    if t in _prep or t in (
+                            "twice", "once", "daily",
+                            "often", "regularly",
+                            "together", "alone",
+                            "sideways", "outward",
+                            "inward", "upward",
+                            "downward"):
                         break
                     # a verb ends the phrase (lets young
                     # organisms move, peak faster)
@@ -23273,7 +23360,7 @@ def _parse_relation_graph(clauses):
                     k += 1
                     if k - verb_idx > 6:
                         break
-                return head, k
+                return head, max(k, verb_idx + 1)
             while j < len(toks):
                 tok = toks[j]
                 if tok in _prep:
@@ -23285,7 +23372,8 @@ def _parse_relation_graph(clauses):
                     j += 1
                     continue
                 if not obj:
-                    obj, j = _np_head(j)
+                    obj, _j2 = _np_head(j)
+                    j = _j2 if _j2 > j else j + 1
                     continue
                 break
             # abstract comparative/gerund objects are
@@ -23487,7 +23575,49 @@ def _target_entities(task, transfer):
             seen.add(stem)
             out.append(head)
         i = j
-    return out
+    # parsed target graph first: the ask's own clause
+    # subjects/objects are entities by grammar position
+    # (shelves slow traffic, staff signal shelves),
+    # even when a noun-list/concept check misses them;
+    # the verb itself never becomes an entity this way
+    try:
+        # effective ask: the how-clause after any
+        # preamble/colon carries the target relations
+        _eff = low
+        if ":" in _eff:
+            _eff = _eff.split(":", 1)[1]
+        _hi = _eff.find("how should")
+        if _hi > 0:
+            _eff = _eff[_hi:]
+        _tg = _parse_relation_graph([_eff])
+        _parsed = []
+        for _pr in _tg["props"]:
+            for _role in ("subject", "object", "arg3"):
+                _e = _pr.get(_role) or ""
+                if _e and _stem(_e) not in source_stems \
+                        and _e not in framing and \
+                        _e not in ("who", "whom", "which",
+                                   "what", "where", "when",
+                                   "too", "long", "full") \
+                        and not ("-" in _e and _e.split(
+                            "-")[0] in ("full", "high",
+                                        "low", "fast",
+                                        "slow", "heavy")) \
+                        and not _e.endswith("ing") and \
+                        _stem(_e) not in [
+                            _stem(x) for x in _parsed]:
+                    _parsed.append(_e)
+        _verb_stems = {_stem(_pr["verb"])
+                       for _pr in _tg["props"]}
+        _merged = _parsed + [t for t in out
+                             if _stem(t) not in [
+                                 _stem(x)
+                                 for x in _parsed]
+                             and _stem(t)
+                             not in _verb_stems]
+        return _merged[:10]
+    except Exception:
+        return out
 
 
 def _conjugate(lemma, subject):
@@ -23758,8 +23888,16 @@ def _composed_transfer(mind, task, result, seeded,
             _share = len(_prop_ents(p) & _sel_ents)
             return (2 * _share - _new
                     + (1 if p["class"] != "acts" else 0)
-                    + (1 if p["object"] else 0)
+                    + (2 if p["object"] else 0)
                     + (0.5 if p["arg3"] else 0)
+                    + (1 if p["verb"] in _VERB_CLASS
+                       or p["verb"] in _MECHANISM_VERBS
+                       else 0)
+                    + (2 if _entity_role(p["subject"])
+                       == "person" else 0)
+                    - (3 if _valid_move(p["subject"])
+                       and p["subject"] in _VERB_CLASS
+                       else 0)
                     - 0.1 * p["order"])
         _best_p = max(_pool_p, key=_pscore)
         if projected and _pscore(_best_p) < -2:
@@ -23828,7 +23966,27 @@ def _composed_transfer(mind, task, result, seeded,
         frame = {}
     goal_ids = [e["id"] for e in frame.get("entities")
                 or [] if e.get("role") == "goal"]
-    mapping, used, introduced = {}, set(), []
+    # Candidate generation: enumerate competing
+    # one-to-one mappings (beam), score each whole
+    # candidate -- role fit, verb-argument
+    # compatibility, goal reach, target-relation
+    # overlap, specificity, introduced penalty --
+    # and keep the runner-up margin.  Greedy first
+    # assignment is how salad was produced: a
+    # mapping is only as good as the projected
+    # propositions it makes true in target terms.
+    _target_props = []
+    try:
+        _eff_t = _ttask.lower()
+        if ":" in _eff_t:
+            _eff_t = _eff_t.split(":", 1)[1]
+        _hi_t = _eff_t.find("how should")
+        if _hi_t > 0:
+            _eff_t = _eff_t[_hi_t:]
+        _target_props = _parse_relation_graph(
+            [_eff_t])["props"]
+    except Exception:
+        _target_props = []
     _synonyms = [
         {"water", "flow", "stream", "runoff", "river"},
         {"email", "message", "mail"},
@@ -23839,67 +23997,216 @@ def _composed_transfer(mind, task, result, seeded,
         {"heat", "energy"},
         {"seed", "copy", "variety"},
     ]
-    for src in src_entities:
-        # same substance under two names (flow/water,
-        # email/messages) maps to one target entity;
-        # parallel connectivity holds for the substance
-        _syn_hit = next(
-            (mapping[_stem(other)] for other in src_entities
-             if _stem(other) in mapping
-             and any(_stem(src) in g
-                     and _stem(other) in g
-                     for g in _synonyms)), None)
-        if _syn_hit:
-            mapping[_stem(src)] = _syn_hit
-            continue
+    _src_stems = {_stem(w) for w in
+                  _source_segment_words(task)} \
+        if transfer else set()
+
+    def _assign_score(src, tgt, ti):
+        if _stem(tgt) in _src_stems:
+            return None
+        score = -0.1 * ti
+        if _stem(tgt) == _stem(src):
+            score += 5
+        if any(_stem(src) in g and _stem(tgt) in g
+               for g in _synonyms):
+            score += 3
         src_role = _entity_role(src)
-        best, best_score = None, -99
-        for ti, tgt in enumerate(targets):
-            if _stem(tgt) in used:
+        tgt_role = _entity_role(tgt)
+        if tgt_role == src_role and src_role != "thing":
+            score += 3
+        if src_role == "person" and tgt_role not in (
+                "person", "place", "buffer"):
+            score -= 5
+        elif src_role == "person" and tgt_role in (
+                "place", "buffer"):
+            score -= 2
+        if src_role != "person" and tgt_role == "person":
+            score -= 3
+        if tgt in goal_ids and tgt_role == src_role:
+            score += 1
+        # graph role over noun role: the subject of a
+        # projected proposition is the agent, whatever
+        # noun fills it in the source (lighthouse ->
+        # nurse is organ substitution, priced not
+        # banned); an object mapping to a person is
+        # a beneficiary, also legitimate
+        if tgt_role == "person" and any(
+                _stem(pr["subject"]) == _stem(src)
+                for pr in projected):
+            score += 2
+        return score
+
+    def _candidate_score(mapping_c, introduced_c):
+        score = 0.0
+        named_clauses = 0
+        specific = 0
+        covered = set()
+        for pr in projected:
+            subj = mapping_c.get(_stem(pr["subject"]), "")
+            obj = mapping_c.get(_stem(pr["object"]), "") \
+                if pr["object"] else ""
+            arg3 = mapping_c.get(_stem(pr["arg3"]), "") \
+                if pr["arg3"] else ""
+            if subj in targets:
+                covered.add(subj)
+            if obj in targets:
+                covered.add(obj)
+            if arg3 in targets:
+                covered.add(arg3)
+            if subj in targets and (obj in targets
+                                    or arg3 in targets):
+                named_clauses += 1
+            if pr["verb"] in _VERB_CLASS or \
+                    pr["verb"] in _MECHANISM_VERBS:
+                specific += 1
+                score += 1.0
+            else:
+                score -= 1.0
+            # verb-argument compatibility: the
+            # projected proposition must be the kind
+            # of thing that verb can do to that object
+            s_role = _entity_role(subj) if subj else ""
+            o_role = _entity_role(obj) if obj else ""
+            cls = pr["class"]
+            if obj and o_role == "place" and cls in (
+                    "transfers", "decreases",
+                    "increases", "signals"):
+                score -= 3.0
+            if subj and s_role == "place" and cls in (
+                    "signals", "cycles", "cooperates"):
+                score -= 2.0
+            if subj and s_role == "flow" and cls in (
+                    "contains", "signals"):
+                score -= 2.0
+            if obj and subj == obj:
+                score -= 4.0
+            # goal-blocking projection: harming the
+            # beneficiary is not a mechanism for them
+            if obj and o_role == "person" and \
+                    pr["verb"] in ("kill", "harm",
+                                   "hurt", "starve",
+                                   "crush", "destroy"):
+                score -= 20.0
+            # abstract quantity as load-bearing actor
+            if subj in ("speed", "urgency", "surge",
+                        "pressure", "demand", "load",
+                        "loss", "gap", "dwell"):
+                score -= 2.0
+            if not obj and not arg3:
+                score -= 1.5  # objectless clause
+            if subj and subj not in targets:
+                score -= 4.0  # generic introduced actor
+            if obj and obj not in targets:
+                score -= 2.0
+            # target-relation overlap: mapping onto a
+            # relation the task itself states is
+            # support, not restatement of the source
+            for tp in _target_props:
+                if _stem(tp["subject"]) == _stem(subj) \
+                        and tp["object"] and \
+                        _stem(tp["object"]) == _stem(obj):
+                    score += 3.0
+                    if tp["class"] == cls:
+                        score += 2.0
+        goal_reach_c = len([v for v in
+                            mapping_c.values()
+                            if v in goal_ids])
+        score += 2.0 * goal_reach_c
+        score += 1.0 * len(covered)
+        score -= 3.0 * len(introduced_c)
+        return score, named_clauses, specific, covered
+
+    _beam = [(0.0, {}, frozenset(), [])]
+    for src in src_entities:
+        _next = []
+        for _bs, _bm, _bu, _bi in _beam:
+            # same substance, two names: one target
+            _syn_hit = next(
+                (_bm[_stem(other)]
+                 for other in src_entities
+                 if _stem(other) in _bm
+                 and any(_stem(src) in g
+                         and _stem(other) in g
+                         for g in _synonyms)), None)
+            if _syn_hit:
+                _nm = dict(_bm)
+                _nm[_stem(src)] = _syn_hit
+                _next.append((_bs + 2.0, _nm, _bu, _bi))
                 continue
-            if transfer and _stem(tgt) in {
-                    _stem(w) for w in
-                    _source_segment_words(task)}:
-                continue  # source noun, not a target
-            score = -0.1 * ti
-            if _stem(tgt) == _stem(src):
-                score += 5
-            tgt_role = _entity_role(tgt)
-            if tgt_role == src_role and \
-                    src_role != "thing":
-                score += 3
-            if src_role == "person" and \
-                    tgt_role not in ("person", "place",
-                                     "buffer"):
-                score -= 5
-            elif src_role == "person" and \
-                    tgt_role in ("place", "buffer"):
-                score -= 2  # organisations act
-            if src_role != "person" and \
-                    tgt_role == "person":
-                score -= 3
-            if tgt in goal_ids and tgt_role == src_role:
-                score += 1
-            if score > best_score:
-                best, best_score = tgt, score
-        _barrier_src = any(
-            _stem(p["subject"]) == _stem(src)
-            and p["class"] in ("prevents", "decreases")
-            for p in chain)
-        if best is not None and best_score > -4 and not (
-                _barrier_src and best_score < 1
-                and not introduced):
-            mapping[_stem(src)] = best
-            used.add(_stem(best))
-        else:
-            introduced.append(src)
-    if len(introduced) > 2:
+            for ti, tgt in enumerate(targets):
+                if _stem(tgt) in _bu:
+                    continue
+                _as = _assign_score(src, tgt, ti)
+                if _as is None or _as <= -4:
+                    continue
+                _nm = dict(_bm)
+                _nm[_stem(src)] = tgt
+                _next.append((_bs + _as, _nm,
+                              _bu | {_stem(tgt)}, _bi))
+            # introduced role: allowed, heavily priced
+            if len(_bi) < 2:
+                _next.append((_bs - 3.0, dict(_bm), _bu,
+                              _bi + [src]))
+        if not _next:
+            break
+        _next.sort(key=lambda x: -x[0])
+        _beam = _next[:64]
+    _cands = []
+    for _bs, _bm, _bu, _bi in _beam:
+        _cs, _nc, _sp, _cov = _candidate_score(_bm, _bi)
+        _cands.append((_bs + _cs, _bm, _bi, _nc, _sp,
+                       _cov))
+    _cands.sort(key=lambda x: -x[0])
+    _seen_maps = set()
+    _dedup = []
+    for _c in _cands:
+        _key = tuple(sorted(_c[1].items()))
+        if _key in _seen_maps:
+            continue
+        _seen_maps.add(_key)
+        _dedup.append(_c)
+    _cands = _dedup
+    if not _cands:
+        return abstain(
+            "F3", "no role-compatible mapping binds the "
+            "seeded system to named target entities")
+    _best = _cands[0]
+    _runner = _cands[1][0] if len(_cands) > 1 else None
+    mapping = dict(_best[1])
+    introduced = list(_best[2])
+    used = {_stem(v) for v in mapping.values()}
+    candidate_parts = {
+        "score": round(_best[0], 3),
+        "runner_up": (round(_runner, 3)
+                      if _runner is not None else None),
+        "margin": (round(_best[0] - _runner, 3)
+                   if _runner is not None else None),
+        "named_clauses": _best[3],
+        "specific_verbs": _best[4],
+        "covered_targets": sorted(_best[5]),
+        "introduced": len(introduced),
+    }
+    if len(introduced) > 1:
         return abstain(
             "F3", "roles " + ", ".join(introduced[:3])
             + " have no role-compatible target entity; "
-            "introducing them would invent the answer")
+            "introducing them would invent the answer "
+            "(unmapped_load_bearing_role)")
+    if _best[0] < 4.5:
+        return abstain(
+            "F7", "the best candidate score is below "
+            "the structural bar (verb-argument fit, "
+            "goal reach and coverage do not compose); "
+            "naming it would be salad "
+            "(unsupported_projection)")
+    if _best[3] < 2 or _best[4] < 1:
+        return abstain(
+            "F7", "the best candidate binds fewer than "
+            "two named target clauses with a specific "
+            "mechanism verb; composition would be "
+            "structural salad (no_connected_matched_"
+            "system)")
     introduced_noun = ""
-    _introduced_used = set()
     for src in introduced:
         role = _entity_role(src)
         _noun_i = {
@@ -23907,22 +24214,12 @@ def _composed_transfer(mind, task, result, seeded,
             "signal": "signal", "place": "area",
             "flow": "flow", "person": "keeper",
         }.get(role, "arrangement")
-        # a subject that slows/blocks is a barrier role
         if any(_stem(p["subject"]) == _stem(src)
                and p["class"] in ("prevents",
                                   "decreases")
                for p in chain):
             _noun_i = "barrier"
-        if _noun_i in _introduced_used or \
-                _noun_i in used:
-            _noun_i = next(
-                (c for c in ("arrangement", "route",
-                             "reserve", "area", "signal")
-                 if c not in _introduced_used
-                 and c not in used), "arrangement")
-        _introduced_used.add(_noun_i)
-        if not introduced_noun:
-            introduced_noun = _noun_i
+        introduced_noun = _noun_i
         mapping[_stem(src)] = _noun_i
     if len(targets) < 2:
         return abstain(
@@ -24035,29 +24332,20 @@ def _composed_transfer(mind, task, result, seeded,
             # falling is a stated relation
             continue
         verb = p["verb"]
-        if verb not in _MECHANISM_VERBS and \
-                p["class"] != "acts":
-            verb = _CLASS_VERB.get(p["class"], verb)
-        # source-bound verbs (inseparable from source
-        # nouns) re-lexicalise to the class verb; a verb
-        # that is itself a seeded concept the task never
-        # named would read as a leaked source noun
-        _seeded_words = set()
-        for _c in clauses:
-            _seeded_words |= _gate_content(_c)
+        # Specificity is the mechanism: keep the
+        # source verb when it is a real mechanism
+        # predicate (slow, carry, store, exchange,
+        # insulate).  Re-lexicalising to the class
+        # verb (move/lower/hold) is what turned
+        # composed headlines into salad.  Only a
+        # verb inseparable from a source entity, or
+        # outside every mechanism lexicon, falls
+        # back to the class verb -- and candidate
+        # scoring already priced that in.
         if _stem(verb) in {_stem(e)
                            for e in src_entities} or (
-                _stem(verb) in _seeded_words
-                and _stem(verb) not in
-                _gate_content(_ttask)) or (
-                transfer
-                and _stem(verb) in _seeded_words
-                and verb not in _VERB_CLASS
+                verb not in _VERB_CLASS
                 and verb not in _MECHANISM_VERBS):
-            # on a transfer ask a source-specific verb
-            # (dance, calve) is source material even
-            # when the task names it; generic causal
-            # verbs (slow, raise, hold) may stand
             verb = _CLASS_VERB.get(p["class"], verb)
         prep_phrase = ""
         if arg3 and arg3 in (obj, subj):
@@ -24158,8 +24446,10 @@ def _composed_transfer(mind, task, result, seeded,
                + (" do not actually " if _plural_subj
                   else " does not actually ")
                + weakest["verb"]
-               + " the "
-               + (weakest["object"] or weakest["subject"])
+               + ((" the " + weakest["object"])
+                  if weakest["object"] and
+                  weakest["object"] != weakest["subject"]
+                  else "")
                + ", analogy is not proof")
     headline = (headline + " " + check + "; "
                 + failure + ".")
@@ -24180,12 +24470,27 @@ def _composed_transfer(mind, task, result, seeded,
             "named target entities")
     route = ("derived-transfer" if transfer
              else "derived-same-domain")
+    # confidence ranks candidate quality inside the
+    # route cap: score, margin, named clauses and
+    # specificity separate a bound mechanism from a
+    # weak cue; flat 0.5 for both was the blind-5
+    # calibration failure
+    _quality = max(0.0, min(1.0,
+        (candidate_parts["score"] + 6.0) / 34.0
+        + 0.04 * candidate_parts["named_clauses"]
+        + 0.03 * candidate_parts["specific_verbs"]
+        - 0.08 * candidate_parts["introduced"]
+        - (0.10 if candidate_parts["margin"]
+           is not None
+           and candidate_parts["margin"] < 0.5
+           else 0.0)))
+    candidate_parts["quality"] = round(_quality, 3)
     try:
         rel = mind.store.route_reliability(route)
-        conf = round(min(rel["posterior_mean"],
-                         rel["cap"], 0.5), 3)
+        _cap = min(rel["cap"], 0.5)
     except Exception:
-        conf = 0.5
+        _cap = 0.5
+    conf = round(min(_cap, 0.32 + 0.18 * _quality), 3)
     result["source_mechanism_evidence"] = clauses[:3]
     result["status"] = "derived"
     result["new_idea"] = headline
@@ -24213,6 +24518,7 @@ def _composed_transfer(mind, task, result, seeded,
             [p["class"], p["subject"], p["verb"],
              p["object"]] for p in projections],
         "introduced": introduced_noun or None,
+        "candidate": candidate_parts,
         "analogy_is_proof": False})
     result["new_idea_provenance"] = prov
     result["analogy_is_proof"] = False
