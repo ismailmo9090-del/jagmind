@@ -19827,7 +19827,8 @@ def _enforce_payload_cap(result, cap=15500):
                              "idea_skeletons",
                              "counter_evidence",
                              "activated_memories",
-                             "counterfactuals"))
+                             "counterfactuals",
+                             "problem_root"))
             if _size() < cap:
                 break
             _bound_mech(_keep, _n)
@@ -19845,7 +19846,8 @@ def _enforce_payload_cap(result, cap=15500):
                              "idea_skeletons",
                              "counter_evidence",
                              "activated_memories",
-                             "counterfactuals"))
+                             "counterfactuals",
+                             "problem_root"))
             if _size() < cap:
                 break
             _bound_mech(_keep, _n)
