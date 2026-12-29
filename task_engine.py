@@ -21975,7 +21975,15 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
         garbled = [w for w in moves
                    if not _valid_move(w)]
         leaked = []
-        if leak_applies:
+        # source nouns alone are leakage only under
+        # transfer framing / seeded-analogy provenance:
+        # a composed cross-field headline staging a
+        # lived contrast beside named target anchors is
+        # the mechanism, not a leak -- verbatim quoting
+        # is what the domain-shift backstop catches
+        if transfer or prov.get("status_kind") in (
+                "seeded_composition",
+                "analogy_hypothesis"):
             leaked = sorted(
                 w for w in (_gate_content(text)
                             & source_c)
