@@ -20000,9 +20000,11 @@ def _enforce_payload_cap(result, cap=15500):
                      for k, v in a.items()
                      if k in ("word", "field", "why",
                               "memory_ids", "strength",
-                              "confidence",
+                              "confidence", "relevance",
                               "relation_type",
-                              "provenance_tier")}
+                              "provenance_tier",
+                              "raw_activation",
+                              "potential_usefulness")}
                     if isinstance(a, dict) else a
                     for a in inner["associations"][:8]]
             for _p in inner.get("perspectives") or []:
