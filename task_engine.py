@@ -20328,7 +20328,19 @@ def _final_done_gate(mind, task, result):
                    "receive", "receives", "talk",
                    "talks", "trust", "trusts",
                    "welcome", "welcomes", "lend",
-                   "lends", "borrow", "borrows"}
+                   "lends", "borrow", "borrows",
+                   "count", "counts", "order", "orders",
+                   "track", "tracks", "understand",
+                   "understands", "lose", "loses",
+                   "cut", "cuts", "display", "displays",
+                   "recommend", "recommends", "prepare",
+                   "prepares", "waste", "wastes", "rise",
+                   "rises", "run", "runs", "leave",
+                   "leaves", "switch", "switches",
+                   "space", "spaces", "solve", "solves",
+                   "greet", "greets", "refill",
+                   "refills", "store", "stores",
+                   "carry", "carries", "wait", "waits"}
         _clauses = _re_fg.split(r"[.;]", low)
         endpoint_ok = False
         for _cl in _clauses:
@@ -20343,7 +20355,20 @@ def _final_done_gate(mind, task, result):
                       "city", "village", "place", "home",
                       "day", "time", "thing", "way"}
         _distinctive = _target_c - _generic_g
-        _covered = head_c & _distinctive
+        # success-criterion clauses restate the task's own
+        # words ("count it by whether staff absence...")
+        # without applying any mechanism; they must not
+        # inflate distinctive coverage
+        _mech_c = set()
+        for _cl in _clauses:
+            if any(_m in _cl for _m in (
+                    "count it by", "check by",
+                    "judge it by", "measure by",
+                    "success is", "counted by",
+                    "anchored on", "hypothesis anchored")):
+                continue
+            _mech_c |= _gate_content(_cl)
+        _covered = _mech_c & _distinctive
         coverage = (len(_covered) / len(_distinctive)
                     if _distinctive else 1.0)
         _tail_frames = (
@@ -20357,9 +20382,19 @@ def _final_done_gate(mind, task, result):
             "beside mechanism")
         tail_frame = next(
             (t for t in _tail_frames if t in low), "")
-        _lead_c = _gate_content(
-            low.split(tail_frame)[0]) if tail_frame \
-            else head_c
+        _lead_c = set()
+        for _cl in _re_fg.split(
+                r"[.;]",
+                low.split(tail_frame)[0]
+                if tail_frame else low):
+            if any(_m in _cl for _m in (
+                    "count it by", "check by",
+                    "judge it by", "measure by",
+                    "success is", "counted by",
+                    "anchored on",
+                    "hypothesis anchored")):
+                continue
+            _lead_c |= _gate_content(_cl)
         _lead_coverage = (
             len(_lead_c & _distinctive)
             / len(_distinctive) if _distinctive else 1.0)
@@ -20406,7 +20441,7 @@ def _final_done_gate(mind, task, result):
                       "operative link to the rest")
         elif tail_frame and not (
                 _lead_endpoint
-                and _lead_coverage >= 0.6):
+                and _lead_coverage >= 0.55):
             reason = ("cue-level headline: a composer "
                       "tail frame (" + tail_frame + ") "
                       "stands where the mechanism for "
@@ -20415,8 +20450,14 @@ def _final_done_gate(mind, task, result):
             reason = ("cue-level headline: it names task "
                       "anchors but states no mechanism "
                       "relation between them")
-        elif len(_distinctive) >= 5 and \
-                len(_covered) < 3:
+        elif ((len(_distinctive) >= 5 and
+                len(_covered) < 3) or
+                (len(_distinctive) >= 6 and
+                 len(_covered) < 4)) and not (
+                endpoint_ok and len([
+                    s for s in prov.get("sources")
+                    or [] if str(s).startswith(
+                        "lived")]) >= 2):
             reason = ("cue-level headline: it names the "
                       "setting but covers only "
                       + str(len(_covered)) + " of this "

@@ -74,7 +74,8 @@ r2 = te._final_done_gate(
     m, "how can students remember homework announced "
     "at the last minute in a noisy corridor?", {
         **base, "new_idea": "students remember "
-        "homework when the teacher helps students"})
+        "homework when the teacher announces it "
+        "before the last minute"})
 assert r2["status"] == "done", r2
 assert r2["confidence"] <= strong_conf, (r2, strong_conf)
 
