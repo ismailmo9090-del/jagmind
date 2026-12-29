@@ -23034,8 +23034,12 @@ def _salad_gate(mind, task, result):
     headlines pass on the same structural proof or
     demote. Coherence = every clause is a typed
     proposition (SVO / imperative VO / copula /
-    numeric value), the clauses form one connected
-    relational structure or are each task-bound,
+    numeric value), the clauses form ONE connected
+    relational structure (task binding alone is
+    NOT coherence proof: task-bound clauses that
+    share no argument, connective or nucleus with
+    each other are salad however on-topic their
+    nouns are),
     every argument is bound (task entity, entity
     bound elsewhere in the graph, or terminal
     outcome of a graph-bound subject), no orphan
@@ -23093,7 +23097,6 @@ def _salad_gate(mind, task, result):
             segments.extend((p, True) for p in _parts)
         else:
             segments.append((_seg, False))
-    segments = segments[:5]
     clauses = []
     signals = []
     for seg, _comma_seg in segments:
@@ -23122,6 +23125,22 @@ def _salad_gate(mind, task, result):
             "next", "together", "first", "that",
             "as", "with", "and", "but")]
         if len(content) < 2:
+            # a verbless novel-entity fragment is not
+            # a clause and proves no coherence; it is
+            # a signal, not a segment to skip silently
+            # (skipping made fragment salad stand)
+            if content and not any(
+                    t.isdigit() for t in toks):
+                signals.append("fragment clause: "
+                               + seg[:40])
+                clauses.append({
+                    "seg": seg, "verb": "",
+                    "class": "", "subject": "",
+                    "object": "", "arg3": "",
+                    "ents": {_stem(t)
+                             for t in content},
+                    "imperative": False,
+                    "fragment": True})
             continue
         graph = _parse_relation_graph([seg])
         props = graph["props"]
@@ -23144,6 +23163,12 @@ def _salad_gate(mind, task, result):
                 ents = {_stem(p[r]) for r in
                         ("subject", "object", "arg3")
                         if p[r]}
+                # surface noun heads (leaf in "leaf
+                # layer") are graph entities too: a
+                # modifier entity shared with another
+                # clause is a real argument link
+                ents |= {_stem(t) for t in toks
+                         if _noun_candidate(t)}
                 clauses.append({
                     "seg": seg, "verb": p["verb"],
                     "class": p["class"],
@@ -23155,12 +23180,10 @@ def _salad_gate(mind, task, result):
                 if not _re_sg.search(r"\d", seg):
                     if p["object"] and \
                             _stem(p["subject"]) == \
-                            _stem(p["object"]) and \
-                            p["class"] in (
-                                "contains",
-                                "transfers") and \
-                            _sing(p["subject"]) not in \
-                            task_sing:
+                            _stem(p["object"]):
+                        # reflexive/tautological clause
+                        # in any predicate class, task
+                        # binding notwithstanding
                         signals.append(
                             "reflexive clause")
                     for _arg in (p["object"],
@@ -23190,6 +23213,22 @@ def _salad_gate(mind, task, result):
                 "imperative": True})
         elif graph["attributes"] or copula or numeric \
                 or (toks and toks[0].endswith("ing")):
+            # copula identity tautology: subject head
+            # and complement head are the same entity
+            # ("the cup is the cup") -- no relation,
+            # no progression, whatever the task nouns
+            _cop_i = next((i for i, t in enumerate(toks)
+                           if t in ("is", "are", "was",
+                                    "were")), None)
+            if _cop_i:
+                _subj_h = [t for t in toks[:_cop_i]
+                           if _noun_candidate(t)]
+                _obj_h = [t for t in toks[_cop_i + 1:]
+                          if _noun_candidate(t)]
+                if _subj_h and _obj_h and _sing(
+                        _subj_h[-1]) == _sing(_obj_h[-1]):
+                    signals.append(
+                        "tautology clause: " + seg[:40])
             ents = {_stem(t) for t in content
                     if _noun_candidate(t)}
             clauses.append({
@@ -23213,7 +23252,14 @@ def _salad_gate(mind, task, result):
                 "imperative": imperative,
                 "fragment": True})
     if not clauses:
-        return result
+        # no typed clause at all: coherence is
+        # unproved, not proved -- demote (a verified
+        # numeric equation is the one proof that
+        # needs no clause graph)
+        _eqs_nc = _explicit_equations(headline)
+        if _eqs_nc and all(e[4] for e in _eqs_nc):
+            return result
+        signals.append("no typed clause")
     # entity binding across the graph
     ent_clauses = {}
     for i, c in enumerate(clauses):
@@ -23256,6 +23302,9 @@ def _salad_gate(mind, task, result):
     # argument with any other and naming no task
     # entity is an orphan fragment, not a satellite
     for i, c in enumerate(clauses):
+        if c.get("verb") == "be" and \
+                not c.get("object"):
+            continue  # framing state nucleus
         if len(clauses) > 1 and not _task_bound(c) \
                 and not _linked(i) \
                 and not _re_sg.search(
@@ -23314,6 +23363,146 @@ def _salad_gate(mind, task, result):
                 len(set(_subjs)) == len(_subjs):
             signals.append(
                 "circular chain, no nucleus")
+    # --- clause-graph structure (fix round): task
+    # binding is NOT coherence proof. Clauses must
+    # form one connected relational structure:
+    # linked by a shared argument, an explicit
+    # connective to the previous clause, a shared
+    # numeric value, or a framing state nucleus.
+    # Shuffled/reversed chains, task-bound parallel
+    # rotation and novel-fragment lists fail here
+    # by graph structure, not by noun identity.
+    def _connective_seg(seg):
+        return bool(_re_sg.search(
+            r"\b(?:so|because|therefore|then|thus|"
+            r"hence|until|when|before|after)\b",
+            seg.lower()))
+    def _outcome_seg(seg):
+        low_s = seg.lower()
+        return bool(_re_sg.search(
+            r"\b(?:so|because|therefore|thus|hence)\b",
+            low_s)) or bool(_re_sg.search(
+            r"\b(?:more|less|longer|faster|slower|"
+            r"higher|lower|stronger|weaker|drier|"
+            r"wetter|cooler|warmer|better)\b", low_s)) \
+            or any(t in ("is", "are", "was", "were")
+                   for t in _re_sg.findall(
+                       r"[a-z]+", low_s))
+    if len(clauses) > 1:
+        _parent = list(range(len(clauses)))
+        def _find(x):
+            while _parent[x] != x:
+                _parent[x] = _parent[_parent[x]]
+                x = _parent[x]
+            return x
+        def _union(a, b):
+            ra, rb = _find(a), _find(b)
+            if ra != rb:
+                _parent[rb] = ra
+        for i, c in enumerate(clauses):
+            for e in c["ents"]:
+                for j in ent_clauses.get(e, ()):
+                    if j != i:
+                        _union(i, j)
+            if i and _connective_seg(c["seg"]):
+                _union(i, i - 1)
+            _nums_i = set(_re_sg.findall(
+                r"\d+", c["seg"]))
+            if _nums_i:
+                for j, c2 in enumerate(clauses):
+                    if j != i and _nums_i & set(
+                            _re_sg.findall(
+                                r"\d+", c2["seg"])):
+                        _union(i, j)
+            # framing state nucleus: a copula clause
+            # with no object ("that claim was wrong")
+            # is the nucleus the rest elaborates
+            if c.get("verb") == "be" and \
+                    not c.get("object") and \
+                    not c.get("fragment"):
+                for j in range(len(clauses)):
+                    _union(i, j)
+        # numeric derivation proof links numeric
+        # clauses arithmetically (operands in one
+        # clause, derived total in another): proof,
+        # not a provenance label
+        try:
+            _head_nums = [float(x) for x in
+                          _re_sg.findall(
+                              r"\d+(?:\.\d+)?", headline)]
+            if _head_nums and _derivation_proof(
+                    mind, task, result, _head_nums):
+                _num_clauses = [
+                    i for i, c in enumerate(clauses)
+                    if _re_sg.search(r"\d", c["seg"])]
+                for i in _num_clauses[1:]:
+                    _union(_num_clauses[0], i)
+        except Exception:
+            pass
+        _components = {_find(i)
+                       for i in range(len(clauses))}
+        if len(_components) > 1:
+            signals.append(
+                "unlinked clauses: task binding is "
+                "not coherence")
+        # chain without nucleus/outcome: >=3 purely
+        # declarative action clauses, no connective,
+        # no state/comparative outcome, no imperative
+        # action -- a shuffled/reversed assertion
+        # chain states no mechanism nucleus
+        _decl = [c for c in clauses
+                 if c.get("verb") and c.get("subject")
+                 and not c.get("imperative")]
+        if len(_decl) >= 3 and not any(
+                _connective_seg(c["seg"])
+                or _outcome_seg(c["seg"])
+                for c in clauses) and not any(
+                c.get("imperative") for c in clauses):
+            signals.append(
+                "assertion chain with no nucleus or "
+                "outcome clause")
+        # generic-verb rotation: repeated move/shift
+        # clauses rotating entities, with no specific
+        # predicate and no outcome clause, is template
+        # rotation, not a mechanism
+        if any(_re_sg.search(
+                r"\bthe\s+(?:him|her|them|it|me|us|"
+                r"you)\b", c["seg"].lower())
+               for c in clauses):
+            signals.append(
+                "malformed pronoun argument")
+        _generic = [c for c in clauses
+                    if c.get("verb") in (
+                        "move", "shift")]
+        _specific = [c for c in clauses
+                     if c.get("verb") and c.get("verb")
+                     not in ("move", "shift", "be")
+                     and not _re_sg.search(
+                         r"\b(?:could|would|might|may)\b",
+                         c["seg"].lower())]
+        if len(_generic) >= 2 and not _specific \
+                and not any(_outcome_seg(c["seg"])
+                            for c in clauses):
+            signals.append(
+                "generic-verb rotation, no outcome")
+        # imperative-only headline: actions with no
+        # declarative consequence/state clause state
+        # no mechanism outcome
+        def _true_imperative(c):
+            _toks_c = _re_sg.findall(
+                r"[a-z][a-z-]*", c["seg"].lower())
+            return bool(_toks_c) and bool(c.get("verb")) \
+                and _lemma_candidates(_toks_c[0])[0] \
+                == c.get("verb") and not c.get("subject")
+        if clauses and all(
+                _true_imperative(c)
+                or c.get("fragment")
+                for c in clauses) and len(clauses) >= 2 \
+                and any(_true_imperative(c)
+                        for c in clauses):
+            signals.append(
+                "imperative actions with no "
+                "consequence clause")
     bound_targets = [c for c in clauses
                      if _task_bound(c)]
     reason = ""
@@ -23444,6 +23633,106 @@ def _final_done_gate(mind, task, result):
     prov = result.get("new_idea_provenance") or prov
     if prov.get("operative_kind") == "plain-arithmetic":
         grounded_route = True
+    # Derived-tier seed echo (fix round): a derived
+    # headline whose relations are a subset of the
+    # seeded/task relations, with no new inference
+    # (no novel proposition, no connective linking
+    # propositions from different givens), is seed
+    # echo, not a derived mechanism -- demote to
+    # abstention with the echo kept as a candidate
+    # cue. Structural comparison over proposition
+    # tuples, never string identity alone.
+    if status == "derived" and headline:
+        try:
+            _seed_texts = [str(task or "")]
+            for _ep in mind.store.recent_episodes(40):
+                if str(_ep.get("source") or "") in (
+                        "agent-task", "agent-ask"):
+                    continue
+                _seed_texts.append(
+                    str(_ep.get("text") or ""))
+            _seed_tuples = set()
+            _seed_class_tuples = set()
+            _per_seed = []
+            for _st in _seed_texts:
+                _tuples_here = set()
+                for _p in _parse_relation_graph(
+                        [_st])["props"]:
+                    _t = (_stem(_p["subject"]),
+                          _p["verb"],
+                          _stem(_p["object"]))
+                    _seed_tuples.add(_t)
+                    _tuples_here.add(_t)
+                    _seed_class_tuples.add((
+                        _stem(_p["subject"]),
+                        _p["class"],
+                        _stem(_p["object"])))
+                _per_seed.append(_tuples_here)
+            _head_lead = headline.split(
+                ". Check whether")[0]
+            _head_props = _parse_relation_graph(
+                [_head_lead])["props"]
+            _head_tuples = [
+                (_stem(_p["subject"]), _p["verb"],
+                 _stem(_p["object"]))
+                for _p in _head_props]
+            _all_echo = bool(_head_tuples) and all(
+                _t in _seed_tuples or (
+                    _t[0],
+                    _VERB_CLASS.get(_t[1], "acts"),
+                    _t[2]) in _seed_class_tuples
+                for _t in _head_tuples)
+            # new inference: a causal/sequence
+            # connective in the headline linking
+            # propositions no single given contains
+            # together
+            _new_inference = False
+            if _all_echo:
+                for _hi in range(1, len(_head_props)):
+                    if _head_props[_hi].get(
+                            "connective") in (
+                            "because", "so", "then",
+                            "until", "when"):
+                        _pair = {_head_tuples[_hi - 1],
+                                 _head_tuples[_hi]}
+                        if not any(_pair <= _here
+                                   for _here
+                                   in _per_seed):
+                            _new_inference = True
+            if _all_echo and not _new_inference:
+                _reason_echo = (
+                    "derived headline echoes seeded "
+                    "relations with no new inference; "
+                    "seed echo is a cue, not a derived "
+                    "mechanism")
+                result["status"] = "low_confidence"
+                result["candidates"] = [headline]
+                result["candidate_provenance"] = [{
+                    "kind": "cue:seed-echo",
+                    "tier": "derived",
+                    "reason": _reason_echo}]
+                result["new_idea"] = ""
+                result["mind_says"] = ""
+                result["low_confidence_reason"] = \
+                    _reason_echo
+                result["confidence"] = min(
+                    0.35, float(
+                        result.get("confidence")
+                        or 0.35))
+                _prov_echo = dict(
+                    result.get(
+                        "new_idea_provenance") or {})
+                _prov_echo.update({
+                    "tier": "derived",
+                    "demoted_from": "derived",
+                    "demotion_reason": _reason_echo,
+                    "analogy_is_proof": False})
+                result["new_idea_provenance"] = \
+                    _prov_echo
+                status = "low_confidence"
+                headline = ""
+        except Exception:
+            pass
     result = _salad_gate(mind, task, result)
     status = result.get("status")
     headline = str(result.get("new_idea") or "")
@@ -23785,7 +24074,10 @@ def _final_done_gate(mind, task, result):
             cap = 0.55
         result["confidence"] = round(min(conf, cap), 3)
     elif result.get("status") == "derived":
-        result["confidence"] = round(min(conf, 0.5), 3)
+        # derived confidence stays below mechanism
+        # confidence: echo/salad must not sit at the
+        # same number as a proved mechanism
+        result["confidence"] = round(min(conf, 0.45), 3)
     elif result.get("status") == "low_confidence":
         result["confidence"] = round(min(conf, 0.35), 3)
     # per-route reliability + monitor discrimination:

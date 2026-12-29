@@ -81,8 +81,11 @@ r = te.think_task_fast(fresh([
     "Imagine a foggy night at the lighthouse: "
     "describe what the keeper does and what the "
     "ships perceive.")
-assert r["status"] == "derived" and \
-    "Simulated scene" in r["new_idea"], r["new_idea"]
+# seed-echo scene composition is a cue, not a
+# derived mechanism (fix round): relations are a
+# subset of the givens with no new inference
+assert r["status"] == "low_confidence" and \
+    "seed echo" in r["low_confidence_reason"], r
 assert len(json.dumps(r)) <= 15500
 print("OK direct grounded routes")
 print("fidelity transfer round OK")
