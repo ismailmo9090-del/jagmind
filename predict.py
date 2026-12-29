@@ -2451,6 +2451,62 @@ def parse_resource_flow(task):
         if m:
             f[key] = rate(m, "val", "period")
             f["unit"] = f["unit"] or m.group("unit")
+    # noun-label rates: "inflow 20 litres per hour",
+    # "outflow of 5 per day", "refill rate 10/hr",
+    # "intake: 30 kg/day", "charging rate 50 per hour",
+    # "25 litres per hour flow in". The label is the
+    # direction; a bare number beside it is a rate only
+    # with an explicit period (per X, /X, hourly/daily),
+    # never guessed.
+    _in_labels = (r"inflow|in-flow|intake|refill(?:\s+rate)?|"
+                  r"replenishment|charging(?:\s+rate)?|"
+                  r"inbound(?:\s+flow)?|supply\s+rate|"
+                  r"incoming(?:\s+flow)?")
+    _out_labels = (r"outflow|out-flow|discharge(?:\s+rate)?|"
+                   r"drain(?:\s+rate)?|usage(?:\s+rate)?|"
+                   r"consumption(?:\s+rate)?|outbound(?:\s+flow)?|"
+                   r"shipments?|outgoing(?:\s+flow)?|"
+                   r"withdrawal(?:\s+rate)?")
+    for labels, key in ((_in_labels, "inflow_per_hour"),
+                        (_out_labels, "outflow_per_hour")):
+        if f[key] is not None:
+            continue
+        m = re.search(
+            r"\b(?:" + labels + r")\s*(?:rate\s*)?"
+            r"(?:is\s+|of\s+|at\s+|:|=)?\s*"
+            r"(?P<val>\d+(?:\.\d+)?)\s*"
+            r"(?P<unit>[a-z][a-z-]*)?\s*"
+            r"(?:per\s+|/)(?P<period>minute|min|hour|hr|"
+            r"day|week)s?\b", low)
+        if not m:
+            m = re.search(
+                r"\b(?:" + labels + r")\s*(?:rate\s*)?"
+                r"(?:is\s+|of\s+|at\s+|:|=)?\s*"
+                r"(?P<val>\d+(?:\.\d+)?)\s*"
+                r"(?P<unit>[a-z][a-z-]*)?\s+"
+                r"(?P<adv>hourly|daily|weekly)\b", low)
+            if m:
+                period = {"hourly": "hour", "daily": "day",
+                          "weekly": "week"}[m.group("adv")]
+                f[key] = _per_hour(float(m.group("val")),
+                                   period)
+                f["unit"] = f["unit"] or m.group("unit")
+                continue
+        if m:
+            f[key] = rate(m, "val", "period")
+            f["unit"] = f["unit"] or m.group("unit")
+            continue
+        # value-first: "25 litres per hour flow in/out",
+        # "40 kg per day inflow"
+        direction = "in" if key == "inflow_per_hour" else "out"
+        m = re.search(
+            r"\b(?P<val>\d+(?:\.\d+)?)\s*"
+            r"(?P<unit>[a-z][a-z-]*)?\s+per\s+"
+            r"(?P<period>minute|min|hour|hr|day|week)s?\s+"
+            r"(?:flow\s+)?" + direction + r"\b", low)
+        if m:
+            f[key] = rate(m, "val", "period")
+            f["unit"] = f["unit"] or m.group("unit")
     # collects R per rainy day: inflow only on wet periods;
     # a stated dry stretch therefore has zero inflow by
     # definition, which the verdict treats as a bound
@@ -2528,13 +2584,39 @@ def parse_resource_flow(task):
              r"initial(?:ly)?\s+(?:stock|level)?|stock\s+of)"
              r"\s*(\d+(?:\.\d+)?)\s*([a-z-]+)?", "initial"),
             (r"\bstarting\s+stock\s+(\d+(?:\.\d+)?)",
-             "initial")):
+             "initial"),
+            # current-level labels: "stock 800 kg",
+            # "inventory 600", "level 900", "volume 1200",
+            # "charge 400", "balance 250" -- a stated present
+            # amount, not a rate (no per/rate after it)
+            (r"\b(?:stock|inventory|level|volume|charge|"
+             r"balance|reserve)\s+(?:is\s+|of\s+|:|=)?"
+             r"(\d+(?:\.\d+)?)\s*([a-z-]+)?"
+             r"(?!\s*(?:per\b|/|rate\b))", "initial")):
         if f[key] is None:
             m = re.search(pat_s, low)
             if m:
                 f[key] = float(m.group(1))
                 if len(m.groups()) > 1 and m.group(2):
                     f["unit"] = f["unit"] or m.group(2)
+    if f["initial"] is None:
+        # "starting 100", "begins with 100", "full now"
+        # (initial = stated capacity), "half full"
+        m = re.search(r"\b(?:starting|begins?|beginning)"
+                      r"(?:\s+with|\s+at)?\s+"
+                      r"(\d+(?:\.\d+)?)\s*([a-z-]+)?", low)
+        if m:
+            f["initial"] = float(m.group(1))
+            if m.group(2):
+                f["unit"] = f["unit"] or m.group(2)
+        elif f["capacity"] is not None and re.search(
+                r"\b(?:full\s+now|currently\s+full|"
+                r"starts?\s+full|filled\s+to\s+capacity)\b",
+                low):
+            f["initial"] = f["capacity"]
+        elif f["capacity"] is not None and re.search(
+                r"\bhalf[-\s]full\b", low):
+            f["initial"] = f["capacity"] / 2
     if f["initial"] is None:
         m = re.search(r"\blevel\s+(?:is\s+)?"
                       r"(\d+(?:\.\d+)?)", low)
@@ -3110,6 +3192,52 @@ def _flow_verdict(task, f):
                                    "max_cover", "shortfall"]},
                         feasible=feasible, confidence=0.62,
                         missing=["initial_stock"])
+    # capacity + both flows, initial unstated: net rate is
+    # still derivable; drain/fill times are bounds from
+    # full/empty, labelled as bounds, initial named missing
+    if f["initial"] is None and outflow is not None \
+            and f["inflow_per_hour"] is not None \
+            and f["capacity"] is not None:
+        net = inflow - outflow
+        numbers = {"capacity": f["capacity"],
+                   "inflow_per_hour": round(inflow, 4),
+                   "outflow_per_hour": round(outflow, 4),
+                   "net_per_hour": round(net, 4)}
+        if net < 0:
+            numbers["drain_from_full_hours"] = round(
+                f["capacity"] / -net, 4)
+            head = (
+                f"Net drain {_fmt(-net)} {unit}/hour: inflow "
+                f"{_fmt(inflow)} against outflow "
+                f"{_fmt(outflow)} {unit}/hour. Initial level "
+                f"was not stated; even starting full "
+                f"({_fmt(f['capacity'])} {unit}) it empties "
+                f"within {_fmt(numbers['drain_from_full_hours'])}"
+                f" hours.")
+            feasible = False
+        elif net > 0:
+            numbers["fill_from_empty_hours"] = round(
+                f["capacity"] / net, 4)
+            head = (
+                f"Net fill {_fmt(net)} {unit}/hour: inflow "
+                f"{_fmt(inflow)} against outflow "
+                f"{_fmt(outflow)} {unit}/hour. Initial level "
+                f"was not stated; from empty it fills within "
+                f"{_fmt(numbers['fill_from_empty_hours'])} "
+                f"hours and does not run dry while rates hold.")
+            feasible = True
+        else:
+            head = (
+                f"Inflow and outflow balance at "
+                f"{_fmt(inflow)} {unit}/hour: level holds "
+                f"while rates hold (initial level unstated).")
+            feasible = True
+        return _verdict(
+            "stock_flow_bound", head, numbers,
+            {"slots": ["inflow", "outflow", "net_rate",
+                       "capacity"]},
+            feasible=feasible, confidence=0.62,
+            missing=["initial_stock"])
     # stock flow: net rate decides stock-out / fill time
     if f["initial"] is not None and outflow is not None:
         net = inflow - outflow
