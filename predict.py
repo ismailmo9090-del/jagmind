@@ -2500,7 +2500,7 @@ def parse_resource_flow(task):
         f["outflow_per_hour"] = f["demand_per_hour"]
     # stock: capacity / initial level
     for pat_s, key in (
-            (r"\b(?:holds?|capacity(?:\s+of)?|tank|store|"
+            (r"\b(?:holds?|holding|capacity(?:\s+of)?|tank|store|"
              r"reservoir|cistern|buffer)\s+(?:of\s+)?"
              r"(\d+(?:\.\d+)?)\s*([a-z-]+)?", "capacity"),
             (r"\b(\d+(?:\.\d+)?)\s*(?:litres?|liters?|units?|"
@@ -3181,9 +3181,11 @@ def _money_verdict(task):
                            "winner"]},
                 feasible=True)
     # ledger: sells q at p (several), pays fixed + n at w
-    sales = re.findall(
+    sales = [row for row in re.findall(
         r"(?:sells?\s+)?(\d+(?:\.\d+)?)\s+([a-z][a-z-]{2,})"
         r"\s+at\s+(\d+(?:\.\d+)?)", low)
+        if row[1] not in ("helpers", "workers", "staff",
+                          "employees")]
     if len(sales) >= 2 and any(w in low for w in
                                ("profit", "revenue",
                                 "earnings")):
