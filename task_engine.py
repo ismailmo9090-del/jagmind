@@ -20354,7 +20354,17 @@ def _final_done_gate(mind, task, result):
         _generic_g = {"people", "person", "town",
                       "city", "village", "place", "home",
                       "day", "time", "thing", "way"}
-        _distinctive = _target_c - _generic_g
+        # constraint-segment words ("without hiring more
+        # staff") name what must NOT be used; a mechanism
+        # respecting the wall need not repeat them
+        _constraint_c = set()
+        _cm = _re_fg.search(
+            r"\bwithout\b((?:\s+[a-z]+){1,4})",
+            str(task or "").lower())
+        if _cm:
+            _constraint_c = _gate_content(_cm.group(1))
+        _distinctive = (_target_c - _generic_g
+                        - _constraint_c)
         # success-criterion clauses restate the task's own
         # words ("count it by whether staff absence...")
         # without applying any mechanism; they must not
