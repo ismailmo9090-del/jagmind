@@ -20313,7 +20313,14 @@ def _final_done_gate(mind, task, result):
                    "forgets", "learn", "learns", "grow",
                    "grows", "follow", "follows", "mark",
                    "marks", "fade", "fades", "notice",
-                   "notices", "signal", "signals"}
+                   "notices", "signal", "signals",
+                   "show", "shows", "sell", "sells",
+                   "buy", "buys", "pay", "pays",
+                   "reach", "reaches", "send", "sends",
+                   "receive", "receives", "talk",
+                   "talks", "trust", "trusts",
+                   "welcome", "welcomes", "lend",
+                   "lends", "borrow", "borrows"}
         _clauses = _re_fg.split(r"[.;]", low)
         endpoint_ok = False
         for _cl in _clauses:
@@ -20373,7 +20380,9 @@ def _final_done_gate(mind, task, result):
                       + ", ".join(sorted(anchors_hit))
                       + " from this task and states no "
                       "operative link to the rest")
-        elif tail_frame:
+        elif tail_frame and len([
+                s for s in prov.get("sources") or []
+                if str(s).startswith("lived")]) < 2:
             reason = ("cue-level headline: a composer "
                       "tail frame (" + tail_frame + ") "
                       "stands where the mechanism for "
