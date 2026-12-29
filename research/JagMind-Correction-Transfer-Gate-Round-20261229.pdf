@@ -1,0 +1,173 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 2994 >>
+stream
+BT /F1 9 Tf 48 780 Td 13 TL
+(# JagMind correction / transfer / gate round \(2026-12-29\)) Tj T*
+() Tj T*
+(Engineering: Kabir. Research brief: Arham) Tj T*
+(\(`research-brief-nextround-20261229.md`, citations verified) Tj T*
+(there; this note cites the mechanisms, not new research\).) Tj T*
+(Diagnosis: structure existed but did not govern the) Tj T*
+(headline. No blind task was tuned on; all fixes are) Tj T*
+(general classes tested on fresh domains/wordings.) Tj T*
+(Constraints unchanged: thinking not execution, no LLM) Tj T*
+(inside, no ML, no templates, English-only, 25 root .py,) Tj T*
+(additive API, simulated/derived labelled, analogy is not) Tj T*
+(proof, speculation never fact.) Tj T*
+() Tj T*
+(## Mechanisms implemented) Tj T*
+() Tj T*
+(1. **Correction override \(AGM revision; Doyle 1979 truth) Tj T*
+(   maintenance; Johnson & Seifert 1994 / Ecker et al.) Tj T*
+(   2010 continued influence\).** Staleness is judged clause) Tj T*
+(   by clause: any affirmative stale clause — lead or) Tj T*
+(   success criterion — marks the headline stale however) Tj T*
+(   much correction text the tail appends; only an) Tj T*
+(   explicitly negated mention beside correction content) Tj T*
+(   reports the correction. Entrenchment-aware relevance) Tj T*
+(   \(anchors plus corrected matter / recall / advice\)) Tj T*
+(   stops bare-anchor hijack. Correction-of-correction) Tj T*
+(   puts the earlier record OUT. JTMS-lite IN/OUT) Tj T*
+(   propagation: superseded episodes \(scan 1000, cap 12,) Tj T*
+(   truncation flagged, `kind=revision`\) stop voting in) Tj T*
+(   typed relations, relation systems, procedures,) Tj T*
+(   reflections and seeded composition; both sides stay) Tj T*
+(   in the ledger with provenance. The correction's own) Tj T*
+(   typed relations are stored as the causal replacement,) Tj T*
+(   and provenance shows the superseded belief and in/out) Tj T*
+(   status. Commits: b798403.) Tj T*
+() Tj T*
+(2. **Analogical transfer \(Gentner 1983 systematicity;) Tj T*
+(   Falkenhainer, Forbus & Gentner 1989 SME; Holyoak &) Tj T*
+(   Thagard 1989 pragmatic centrality\).** The source) Tj T*
+(   segment of an explicit transfer ask is parsed out of) Tj T*
+(   the target frame \(source words are not target) Tj T*
+(   entities\). Stated target relations deepened) Tj T*
+(   \(actor-verb-object, absent/without prevents goal,) Tj T*
+(   resource enables beneficiary\), labelled `stated_slot`:) Tj T*
+(   they give the aligner a target system and support the) Tj T*
+(   derived tier without loosening the mechanism bar) Tj T*
+(   \(slot-only is never mechanism\). Derived-transfer) Tj T*
+(   tier: seeded composition headlines only when it lands) Tj T*
+(   on at least two named target entities \(frame roles,) Tj T*
+(   never first-non-shared words\), with explicit mapping,) Tj T*
+(   first check, failure point and `analogy_is_proof:) Tj T*
+(   false`. The fixed affordance phrase table was deleted;) Tj T*
+(   wording comes from the seeded clauses themselves.) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 2698 >>
+stream
+BT /F1 9 Tf 48 780 Td 13 TL
+(   Commit: be96ca6.) Tj T*
+() Tj T*
+(3. **False-done gate and confidence \(Nelson & Narens) Tj T*
+(   1990 monitoring vs control; El-Yaniv & Wiener 2010) Tj T*
+(   risk-coverage; Guo et al. 2017 calibration\).** Monitor) Tj T*
+(   features independent of the generator score: a done) Tj T*
+(   headline needs a mechanism clause connecting two) Tj T*
+(   target anchors \(source segment excluded\), coverage of) Tj T*
+(   the task's distinctive matter, and no composer tail) Tj T*
+(   frame standing where the mechanism should be.) Tj T*
+(   Failures demote to derived with named reason on every) Tj T*
+(   emit path. Confidence: per-route Beta reliability) Tj T*
+(   from judged report-back outcomes \(counting, not a) Tj T*
+(   fitted model; n>=20 caps by posterior mean, small n) Tj T*
+(   labelled `uncalibrated_small_n`\), plus a monitor-score) Tj T*
+(   discount within composed done so confidence ranks) Tj T*
+(   anchoring/coverage instead of piling at the tier cap.) Tj T*
+(   Commit: 353d725.) Tj T*
+() Tj T*
+(4. **Payload headroom.** Root cause of the pre-existing) Tj T*
+(   `test_mind.py` line-160 failure \(associations 6 != 8\):) Tj T*
+(   pre-cap payload ~20.8k and final bounding cut every) Tj T*
+(   inner list to fit, eating the association slate.) Tj T*
+(   Compaction now targets cap-700 = 14,800 \(hard cap) Tj T*
+(   15,500 unchanged\), associations are exempt from) Tj T*
+(   list-cutting in final bounding, and world/structured) Tj T*
+(   contract records are bounded harder instead of nulled) Tj T*
+(   or truncated below label length. Commit: 94c010d.) Tj T*
+() Tj T*
+(5. **Wrong-answer classes.** Probability percent is not) Tj T*
+(   percent-of-base: forecast/chance/certain context) Tj T*
+(   without price words no longer produces price-arithmetic) Tj T*
+(   analysis or an original-price curiosity question.) Tj T*
+(   Seeded imagination composes at the derived tier from) Tj T*
+(   supplied givens instead of abstaining or headlining a) Tj T*
+(   generic template. Commit: 914cd3b.) Tj T*
+() Tj T*
+(## Tests) Tj T*
+() Tj T*
+(New: `test_correction_override_round.py`,) Tj T*
+(`test_transfer_derived_round.py`,) Tj T*
+(`test_false_done_monitor_round.py`,) Tj T*
+(`test_payload_headroom_round.py`,) Tj T*
+(`test_wrong_classes_round.py` — fresh domains/shapes) Tj T*
+(only \(spelling/bicycle/ferry corrections, beehive-library) Tj T*
+(and root-seller transfer, mood-colour template shape,) Tj T*
+(forecast percent, shadow imagination\).) Tj T*
+() Tj T*
+(## Remaining weaknesses \(honest\)) Tj T*
+() Tj T*
+(- Derived-transfer mapping sentences are still schematic) Tj T*
+(  \("actor applies it to object"\); the seeded clauses carry) Tj T*
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 670 >>
+stream
+BT /F1 9 Tf 48 780 Td 13 TL
+(  the mechanism, the mapping names where it lands. It is) Tj T*
+(  cue-to-mechanism scaffolding, not deep verbalisation.) Tj T*
+(- Analogy tier still rarely reaches mechanism; slot-only) Tj T*
+(  alignment stays cue by design.) Tj T*
+(- Confidence reliability is uncalibrated until judged) Tj T*
+(  report-back outcomes accumulate per route \(n>=20\).) Tj T*
+(- Percent price with word numbers \("fifty rupees, rose) Tj T*
+(  twenty percent"\) still abstains.) Tj T*
+(- Payload headroom is bought by tighter secondary) Tj T*
+(  projections; contract fields are preserved but prose) Tj T*
+(  floors are thinner than before.) Tj T*
+() Tj T*
+ET
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000197 00000 n 
+0000000323 00000 n 
+0000003373 00000 n 
+0000003499 00000 n 
+0000006251 00000 n 
+0000006377 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+7098
+%%EOF
