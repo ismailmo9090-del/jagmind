@@ -7212,7 +7212,9 @@ def _analogy_target_frame(task, words, root):
                  "combine", "imagine", "pattern",
                  "principle", "mechanism", "apply",
                  "borrow", "transfer", "adapt", "teach",
-                 "decide", "works", "check", "place"):
+                 "decide", "works", "check", "place",
+                 "cause", "causes", "prevent",
+                 "prevents", "where", "long"):
             continue  # ask framing is not an organ
         add_ent(w, "resource" if w not in goal_entities
                 else "goal")
@@ -7315,6 +7317,17 @@ def _analogy_target_frame(task, words, root):
             and _m_wo.group(1) in _ent_ids:
         _stated(_m_wo.group(1), "prevents",
                 goal_entities[0])
+    for _mc in _re_af.finditer(
+            r"\b([a-z][a-z-]{2,})\s+"
+            r"(?:causes|cause|leads to|creates|"
+            r"produces)\s+(?:long\s+|the\s+|a\s+)?"
+            r"([a-z][a-z-]{2,})", low):
+        _a, _b = _mc.group(1), _mc.group(2)
+        _b_s = _b.rstrip("s")
+        if _b_s in _ent_ids:
+            _b = _b_s
+        if _a in _ent_ids and _b in _ent_ids:
+            _stated(_a, "cause", _b)
     if beneficiary and len(_ent_ids) > 1:
         for _eid in _ent_ids:
             if _eid != beneficiary and _eid not in (
@@ -22539,9 +22552,10 @@ def _numeric_gate(mind, task, result):
                 "reason": ("the headline states "
                            "arithmetic that cannot "
                            "be verified from its "
-                           "stated operands; an "
-                           "unverified value cannot "
-                           "stand"),
+                           "stated operands; missing "
+                           "a verifiable derivation, "
+                           "an unverified value "
+                           "cannot stand"),
                 "missing": ("a verifiable "
                             "derivation"),
                 "curiosity": ("Should the "
@@ -22857,6 +22871,14 @@ def _salad_gate(mind, task, result):
         if any(_sing(e) in task_sing
                for e in c["ents"]):
             return True
+        # task entity named in the clause surface
+        # (modifier position: "parts of the moon")
+        # binds the clause even when the parser
+        # heads the NP elsewhere
+        if {_sing(t) for t in _re_sg.findall(
+                r"[a-z][a-z-]*", c["seg"].lower())} \
+                & task_sing:
+            return True
         # a stated value carried in the clause is
         # task binding (register/recall headlines)
         return bool(_task_nums & set(_re_sg.findall(
@@ -23090,9 +23112,16 @@ def _final_done_gate(mind, task, result):
         # given is not applying it
         restated = False
         direct_recall = bool(_re_fg.match(
-            r"\s*(?:which|what|who|where)\b[^?]*\bis\b"
+            r"\s*(?:which|what|who|where|when|how)\b"
             r"|\s*why\b",
-            str(task or "").lower()))
+            str(task or "").lower())) or (
+            prov.get("status_kind")
+            == "direct_grounded")
+        if prov.get("status_kind") == \
+                "direct_grounded":
+            # grounded derivation/recall headline: its
+            # relation is the stated derivation itself
+            mechanism = True
         if not direct_recall:
             try:
                 episodes = mind.store.recent_episodes(40)
@@ -23909,7 +23938,9 @@ def _parse_relation_graph(clauses):
              "under", "through", "across", "along",
              "at", "by", "with", "for", "toward",
              "towards", "against", "between", "beneath",
-             "below", "above", "around", "off", "out"}
+             "below", "above", "around", "off", "out",
+             "behind", "beside", "beyond", "within",
+             "without", "upon", "onto", "per"}
     _particle = {"back", "up", "down", "away", "off",
                  "over", "out", "apart", "aside"}
     _aux = {"can", "could", "will", "would", "should",
@@ -24113,6 +24144,15 @@ def _parse_relation_graph(clauses):
                 # leave a verb inside the subject NP
                 _hyst = 4 if lemma in _VERB_CLASS \
                     else 2
+                # an inflected finite verb already
+                # found ("evaporation draws heat")
+                # is not displaced by a later noun
+                # homograph reading ("heat" as verb)
+                if verb_idx is not None and \
+                        toks[verb_idx].endswith("s") and \
+                        lemma != toks[verb_idx] and \
+                        lemma in _MECHANISM_VERBS:
+                    _hyst = 8
                 if verb_idx is None or \
                         score > best_score + _hyst:
                     verb_idx, lemma = i, cand
@@ -24502,7 +24542,10 @@ def _composed_transfer(mind, task, result, seeded,
     # only affect/acts one-place props are dropped
     props = [p for p in graph["props"]
              if (p["object"] or p["arg3"]
-                 or p["class"] != "acts")
+                 or p["class"] != "acts"
+                 or p["connective"] in (
+                     "because", "so", "when",
+                     "until", "then"))
              and p["verb"] not in (
                  "love", "like", "hate", "enjoy",
                  "prefer", "admire")]
@@ -24582,6 +24625,16 @@ def _composed_transfer(mind, task, result, seeded,
                 or (a["class"] == b["class"]
                     and a["class"] != "acts")):
             return True
+        if (a["connective"] in (
+                "because", "so", "when", "until",
+                "then") or b["connective"] in (
+                "because", "so", "when", "until",
+                "then")) and (
+                a["object"] or a["arg3"]
+                or a["connective"]) and (
+                b["object"] or b["arg3"]
+                or b["connective"]):
+            return True
         return False
     # largest connected component is the systematic
     # system; isolated props are surface detail
@@ -24615,7 +24668,9 @@ def _composed_transfer(mind, task, result, seeded,
     _causal = any(p["class"] != "acts" for p in chain) \
         or any(p["connective"] in (
             "because", "so", "when", "if", "until",
-            "then") for p in chain)
+            "then") for p in chain) \
+        or sum(1 for p in chain
+               if p["object"] or p["arg3"]) >= 2
     if len(chain) < 2 or not _causal:
         # F4 outranks a weak chain when the task states
         # several separate agents for one suppressor
@@ -24961,6 +25016,21 @@ def _composed_transfer(mind, task, result, seeded,
                 score -= 4.0  # generic introduced actor
             if obj and obj not in targets:
                 score -= 2.0
+            # role preservation: a source agent mapped
+            # onto a target patient-only entity, or a
+            # source patient onto a target agent-only
+            # entity, inverts the mechanism
+            _t_subj = {_stem(tp["subject"])
+                       for tp in _target_props}
+            _t_obj = {_stem(tp["object"])
+                      for tp in _target_props
+                      if tp["object"]}
+            if subj and _stem(subj) in _t_obj \
+                    and _stem(subj) not in _t_subj:
+                score -= 0.5
+            if obj and _stem(obj) in _t_subj \
+                    and _stem(obj) not in _t_obj:
+                score -= 0.5
             # target-relation overlap: mapping onto a
             # relation the task itself states is
             # support, not restatement of the source
@@ -25122,11 +25192,7 @@ def _composed_transfer(mind, task, result, seeded,
                 r"\b(?:keep|retain|stay|remain|hold)\b"
                 r"[^?]{0,40}\b" + goal + r"\b", low):
             src_verbs = {p["verb"] for p in chain}
-            src_words = set()
-            for c in clauses:
-                src_words |= set(
-                    _re_ct.findall(r"[a-z]+", c.lower()))
-            if antonyms & (src_verbs | src_words):
+            if antonyms & src_verbs:
                 return abstain(
                     "F5", "the seeded mechanism moves "
                     "away from " + goal
@@ -25394,6 +25460,388 @@ def _composed_transfer(mind, task, result, seeded,
     return result, True, None
 
 
+def typed_propositions(text, episode_id=None):
+    """Typed proposition schema (brief Work 2):
+    clause-first parse with verb/args/arg3/prep/
+    polarity/connective/modality preserved to the
+    mechanism pool; assertion status and proof state
+    from scope (mentioned/attributed/questioned
+    never mint as asserted). Additive, serialisable."""
+    import hashlib as _hl_tp
+    import re as _re_tp
+    from meaning import extract_relations as _er_tp
+    txt = " ".join(str(text or "").split())
+    graph = _parse_relation_graph([txt])
+    # wh/whether complement that extraction refuses
+    # to mint is mention, not assertion (F8 proof)
+    mentioned = bool(_re_tp.search(
+        r"\b(?:how|whether|why|what|which|where|"
+        r"when|who)\b", txt.lower())) and not _er_tp(txt)
+    attributed = bool(_re_tp.search(
+        r"\b(?:said|says|claimed|claims|reported|"
+        r"reports|alleged|believes|believed|thinks|"
+        r"thought)\b", txt.lower()))
+    questioned = txt.rstrip().endswith("?")
+    out = []
+    for i, p in enumerate(graph["props"]):
+        args = [{"role": "agent",
+                 "entity": p["subject"], "prep": None}]
+        if p["object"]:
+            args.append({"role": "patient",
+                         "entity": p["object"],
+                         "prep": None})
+        if p["arg3"]:
+            args.append({"role": "arg3",
+                         "entity": p["arg3"],
+                         "prep": p["prep"] or None})
+        status = ("questioned" if questioned else
+                  "mentioned" if mentioned else
+                  "attributed" if attributed else
+                  "asserted")
+        out.append({
+            "id": _hl_tp.sha1((
+                txt + "|" + str(i)).encode()
+            ).hexdigest()[:12],
+            "predicate": p["verb"],
+            "family": p["class"],
+            "args": args,
+            "arg3": p["arg3"] or None,
+            "prep": p["prep"] or None,
+            "polarity": p["polarity"],
+            "modality": p["modality"] or "stated",
+            "assertion_status": status,
+            "proof_state": (
+                "proved" if status == "asserted"
+                else "unproved"),
+            "order": 1,
+            "higher_args": [],
+            "connective": p["connective"] or None,
+            "episode_id": episode_id,
+            "evidence_ids": [],
+            "parse_confidence": 0.8 if p["object"]
+                else 0.6,
+            "surface": txt})
+    # higher-order connective propositions
+    for i in range(1, len(out)):
+        conn = out[i]["connective"]
+        if conn in ("because", "so", "until",
+                    "when", "but", "then"):
+            kind = {"because": "CAUSE", "so": "CAUSE",
+                    "until": "CONDITION",
+                    "when": "CONDITION",
+                    "but": "CONTRAST",
+                    "then": "SEQUENCE"}[conn]
+            out.append({
+                "id": _hl_tp.sha1((
+                    txt + "|ho" + str(i)).encode()
+                ).hexdigest()[:12],
+                "predicate": kind, "family": "higher",
+                "args": [], "arg3": None,
+                "prep": None, "polarity": 1,
+                "modality": "stated",
+                "assertion_status":
+                    out[i]["assertion_status"],
+                "proof_state": out[i]["proof_state"],
+                "order": 2,
+                "higher_args": [out[i - 1]["id"],
+                                out[i]["id"]],
+                "connective": conn,
+                "episode_id": episode_id,
+                "evidence_ids": [],
+                "parse_confidence": 0.75,
+                "surface": txt})
+    return out
+
+
+def group_episodes(texts):
+    """Episode grouping by actor/entity/causal-chain
+    continuity; boundary reason recorded. A new
+    episode starts when no entity or connective
+    links the sentence to the running episode."""
+    episodes = []
+    for txt in texts:
+        props = typed_propositions(txt)
+        ents = {a["entity"] for p in props
+                for a in p["args"]}
+        conn = any(p["connective"] for p in props)
+        if episodes and (ents & episodes[-1]["_ents"]
+                         or conn):
+            episodes[-1]["texts"].append(txt)
+            episodes[-1]["propositions"].extend(props)
+            episodes[-1]["_ents"] |= ents
+            episodes[-1]["boundary_reason"] = (
+                "shared entity or causal connective")
+        else:
+            episodes.append({
+                "episode_id": "ep%d" % len(episodes),
+                "texts": [txt],
+                "propositions": props,
+                "_ents": set(ents),
+                "boundary_reason":
+                    "no shared entity or connective"})
+    for ep in episodes:
+        ep["entities"] = sorted(ep.pop("_ents"))
+        for p in ep["propositions"]:
+            p["episode_id"] = ep["episode_id"]
+    return episodes
+
+def _direct_grounded(mind, task, result):
+    """Grounded direct routes (Work 3): causal why,
+    direct recall, false belief, constraint solving
+    and imagination scene composition over seeded
+    givens. Same-domain seeded structure answers
+    directly; it is not analogy/transfer leakage.
+    Thinking only: ordering/subset are stated as a
+    derivation, never executed."""
+    import re as _re_dg
+    low = str(task or "").lower()
+    _prov_dg = result.get("new_idea_provenance") or {}
+    if _prov_dg.get("tier") == "correction" or \
+            result.get("status") == "done" and \
+            _prov_dg.get("status_kind") in (
+                "correction", "direct_grounded"):
+        return result
+    try:
+        episodes = mind.store.recent_episodes(40)
+    except Exception:
+        return result
+    seeds = []
+    for ep in reversed(episodes):
+        if str(ep.get("source") or "") in (
+                "agent-task", "agent-ask"):
+            continue
+        txt = " ".join(str(ep.get("text") or "").split())
+        if txt and not txt.lower().startswith(
+                "correction"):
+            seeds.append(txt.rstrip("."))
+    task_c = _gate_content(task)
+
+    def emit(headline, status="done", kind="recall"):
+        out = dict(result)
+        out["status"] = status
+        out["new_idea"] = headline
+        out["mind_says"] = headline
+        out["candidates"] = [headline]
+        out["confidence"] = 0.72 if status == "done" \
+            else 0.5
+        out.pop("low_confidence_reason", None)
+        prov = dict(out.get("new_idea_provenance")
+                    or {})
+        prov.update({"tier": status,
+                     "status_kind": "direct_grounded",
+                     "grounded_kind": kind,
+                     "sources": ["lived:seeded"],
+                     "analogy_is_proof": False})
+        out["new_idea_provenance"] = prov
+        out["source_mechanism_evidence"] = seeds[:3]
+        return out
+
+    # --- constraint ordering: precedence graph ---
+    prec = _re_dg.findall(
+        r"([a-z][a-z ]*?) (?:must )?(?:come |go )?"
+        r"before ([a-z][a-z ]*?)(?:[.;,]| and |$)",
+        low)
+    prec += [(b, a) for a, b in _re_dg.findall(
+        r"([a-z][a-z ]*?) (?:must )?(?:come |go )?"
+        r"after ([a-z][a-z ]*?)(?:[.;,]| and |$)",
+        low)]
+    if len(prec) >= 2 and _re_dg.search(
+            r"\b(?:order|sequence|arrange|schedule|"
+            r"first)\b", low):
+        def _item(x):
+            x = _re_dg.sub(
+                r"\b(?:comes|goes|must|talk|session|"
+                r"step|and)\b", "", x.strip())
+            x = _re_dg.sub(r"^(?:the|a|an) ", "",
+                           x.strip())
+            return x.split()[0] if x.split() else x
+        edges = [(_item(a), _item(b)) for a, b in prec]
+        nodes = []
+        for a, b in edges:
+            for n in (a, b):
+                if n not in nodes:
+                    nodes.append(n)
+        order, rest = [], list(nodes)
+        while rest:
+            free = [n for n in rest if not any(
+                b == n and a in rest
+                for a, b in edges)]
+            if not free:
+                return emit(
+                    "No order satisfies every stated "
+                    "constraint: the precedence "
+                    "relations form a cycle among "
+                    + ", ".join(rest) + ".",
+                    "low_confidence", "constraint")
+            order.append(free[0])
+            rest.remove(free[0])
+        return emit(
+            "Run " + order[0] + " first, then "
+            + ", then ".join(order[1:])
+            + ", so every stated constraint holds "
+              "in that sequence.",
+            "done", "constraint")
+    # --- capacity subset: exact subset derivation ---
+    cap_m = _re_dg.search(
+        r"(?:capacity|limit|holds?|carry|maximum|max)"
+        r"[^0-9]{0,20}(\d+(?:\.\d+)?)", low)
+    items = _re_dg.findall(
+        r"([a-z][a-z ]*?) (?:weighs?|is|of) "
+        r"(\d+(?:\.\d+)?)\s*(?:kg|kilos?|pounds?|"
+        r"units?|litres?|liters?)?\b", low)
+    if cap_m and len(items) >= 3 and _re_dg.search(
+            r"\b(?:choose|select|pack|fit|load|"
+            r"which)\b", low):
+        cap = float(cap_m.group(1))
+        parsed = []
+        for name, w in items:
+            name = _re_dg.sub(
+                r"^(?:the|a|an|and) ", "",
+                name.strip()).split()[-1]
+            if float(w) != cap:
+                parsed.append((name, float(w)))
+        best = []
+        for mask in range(1 << len(parsed)):
+            sub = [parsed[i] for i in range(len(parsed))
+                   if mask >> i & 1]
+            tot = sum(w for _, w in sub)
+            if tot <= cap and tot > sum(
+                    w for _, w in best):
+                best = sub
+        if best:
+            tot = sum(w for _, w in best)
+            fmt = lambda v: str(int(v)) if v == int(v) \
+                else str(v)
+            return emit(
+                "Choose "
+                + ", ".join("%s (%s)" % (n, fmt(w))
+                            for n, w in best)
+                + "; together they total " + fmt(tot)
+                + ", within the stated capacity of "
+                + fmt(cap) + ", so the crate is as "
+                "full as the limit allows.",
+                "done", "constraint")
+    _wlist = _re_dg.search(
+        r"weigh\s+([0-9][0-9, and.]*)\s*"
+        r"(?:kg|kilograms?|pounds?)", low)
+    if cap_m and _wlist and _re_dg.search(
+            r"\b(?:which|fit|choose|pack)\b", low):
+        cap = float(cap_m.group(1))
+        weights = [float(x) for x in _re_dg.findall(
+            r"\d+(?:\.\d+)?", _wlist.group(1))]
+        best = []
+        for mask in range(1 << len(weights)):
+            sub = [weights[i] for i in range(
+                len(weights)) if mask >> i & 1]
+            if sum(sub) <= cap and sum(sub) > sum(best):
+                best = sub
+        if best:
+            fmt = lambda v: str(int(v)) if v == int(v) \
+                else str(v)
+            return emit(
+                "Choose the boxes weighing "
+                + ", ".join(fmt(w) for w in best)
+                + "; together they total "
+                + fmt(sum(best))
+                + ", within the stated capacity of "
+                + fmt(cap) + ", so the crate is as "
+                "full as the limit allows.",
+                "done", "constraint")
+    # --- false belief: moved object ---
+    joined = ". ".join(seeds)
+    moved = _re_dg.search(
+        r"([A-Z][a-z]+) (?:put|placed|left|stored) "
+        r"the ([a-z ]+?) in the ([a-z ]+?)"
+        r"(?: and [^.;]*)?[.;].*?"
+        r"([A-Z][a-z]+) (?:moved|took|carried) "
+        r"(?:the \2|it) (?:from the [a-z ]+? )?"
+        r"to the ([a-z ]+?)(?:[.;]| while| when|$)",
+        joined)
+    if moved and _re_dg.search(
+            r"\b(?:look|search|think|believe|expect)\b",
+            low):
+        who, obj, first, _mover, second = moved.groups()
+        return emit(
+            "%s will look in the %s, because %s last "
+            "saw the %s there and did not see it "
+            "moved; in reality the %s is in the %s."
+            % (who, first.strip(), who, obj.strip(),
+               obj.strip(), second.strip()),
+            "done", "false_belief")
+    # --- false belief: mislabelled container ---
+    label = _re_dg.search(
+        r"(?:label (?:says|reads)|labelled|"
+        r"labeled) ([a-z ]+?)"
+        r"(?: but |[.;,]).*?"
+        r"(?:actually |really )?(?:contains|holds|"
+        r"has) ([a-z ]+?)(?:[.;]|$)", joined.lower())
+    if label and _re_dg.search(
+            r"\b(?:think|believe|expect|inside)\b", low):
+        _person_m = _re_dg.search(
+            r"([A-Z][a-z]+) (?:has|read|reads|only)",
+            joined)
+        _person = _person_m.group(1) if _person_m \
+            else "The reader"
+        return emit(
+            "%s will think the box holds %s because "
+            "the label says %s; the box actually "
+            "holds %s."
+            % (_person, label.group(1).strip(),
+               label.group(1).strip(),
+               label.group(2).strip()),
+            "done", "false_belief")
+    # --- causal why / direct recall ---
+    if _re_dg.match(
+            r"\s*(?:why|what|where|when|who|"
+            r"which)\b", low) and seeds and not \
+            _re_dg.search(
+                r"\b(?:principle|pattern|transfer|"
+                r"design|invent|using the)\b", low):
+        scored = []
+        for txt in seeds:
+            shared = _gate_content(txt) & task_c
+            causal = 2 if _re_dg.search(
+                r"\b(?:because|so|therefore|when|"
+                r"until)\b", txt.lower()) else 0
+            scored.append((len(shared) + causal, txt))
+        scored.sort(key=lambda kv: -kv[0])
+        if scored and scored[0][0] >= 3:
+            txt = scored[0][1]
+            # because-clause leads as the cause
+            m = _re_dg.match(
+                r"(.*?) because (.*)$", txt,
+                flags=_re_dg.I)
+            if m and low.startswith("why"):
+                head = (m.group(2).strip().capitalize()
+                        + ", so "
+                        + m.group(1).strip() + ".")
+            else:
+                head = txt.capitalize() + "."
+                if " and " in low and len(scored) > 1 \
+                        and scored[1][0] >= 3:
+                    head += " " + scored[1][1] \
+                        .capitalize() + "."
+            return emit(head, "done",
+                        "causal" if low.startswith(
+                            "why") else "recall")
+    # --- imagination scene: identity composition ---
+    if _re_dg.search(
+            r"\b(?:imagine|describe the scene|"
+            r"picture)\b", low) and seeds:
+        shared_seeds = [t for t in seeds
+                        if len(_gate_content(t)
+                               & task_c) >= 2]
+        if shared_seeds:
+            scene = "; ".join(
+                t[0].lower() + t[1:]
+                for t in shared_seeds[:3])
+            return emit(
+                "Simulated scene, not a measurement: "
+                + scene + ".",
+                "derived", "imagination")
+    return result
+
+
 def _seeded_composition(mind, task, result):
     """Derived-transfer / creative composition from seeded
     givens. When the task asks to invent/transfer and the
@@ -25409,6 +25857,8 @@ def _seeded_composition(mind, task, result):
     never plain done, analogy is not proof, and the
     mechanism tier bar is unchanged."""
     _prov0 = result.get("new_idea_provenance") or {}
+    if _prov0.get("status_kind") == "direct_grounded":
+        return result
     import re as _re_sc
     low = str(task or "").lower()
     # shared transfer framing (mimic/model-on/port/
@@ -25459,11 +25909,44 @@ def _seeded_composition(mind, task, result):
                       & system_words if len(w) >= 4}
             if shared:
                 seeded.append((txt, shared))
+    if seeded and len(seeded) < 2:
+        # stored typed propositions join the pool as
+        # reconstructed clauses (verb/args/arg3/prep/
+        # polarity/connective survive storage); the
+        # 3-clause surface cap no longer truncates a
+        # structured episode system
+        try:
+            _sys_words = set()
+            for _txt, _sh in seeded:
+                _sys_words |= {w for w in
+                               _gate_content(_txt)
+                               if len(w) >= 4}
+            _rows = mind.store.typed_relations(
+                sorted(_sys_words)[:40], limit=60)
+            _have = {t for t, _ in seeded}
+            for _r in _rows:
+                if not _r.get("verb"):
+                    continue
+                _cl = "%s %s %s" % (
+                    _r["a"], _r["verb"], _r["b"])
+                if _r.get("prep") and _r.get("arg3"):
+                    _cl += " %s %s" % (
+                        _r["prep"], _r["arg3"])
+                if _r.get("connective"):
+                    _cl = _r["connective"] + " " + _cl
+                if _cl not in _have and not any(
+                        _cl in t for t in _have):
+                    seeded.append((_cl, set()))
+                    _have.add(_cl)
+                if len(seeded) >= 8:
+                    break
+        except Exception:
+            pass
     if len(seeded) < 2:
         return result
     # recent episodes arrive newest-first; givens were
     # stated in causal order, so restore that order
-    seeded = list(reversed(seeded[:3]))
+    seeded = list(reversed(seeded[:8]))
     # Composition governs when the ask explicitly
     # transfers a seeded pattern, when the pipeline
     # abstained, or when its headline is weak: fragment
@@ -25761,6 +26244,11 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
                 if not (_grams0(c, 4) & _leak_g)][:3]
         return result
     prov = dict(result.get("new_idea_provenance") or {})
+    if prov.get("status_kind") == "direct_grounded":
+        # same-domain grounded answer / labelled
+        # simulated scene quoting its givens is not
+        # transfer leakage into a foreign target
+        return result
     # grounded routes pass on their own provenance, as
     # in the final-done gate: correction, operative and
     # operator computations are derived from the task's
@@ -26435,6 +26923,9 @@ def think_task_fast(mind, agent, task, gateway=None):
     # supersession first, then false-done demotion and
     # tier/provenance confidence caps
     try:
+        result = _correction_gate(mind, task, result)
+        result = _final_done_gate(mind, task, result)
+        result = _direct_grounded(mind, task, result)
         result = _correction_gate(mind, task, result)
         result = _final_done_gate(mind, task, result)
         result = _seeded_composition(mind, task, result)

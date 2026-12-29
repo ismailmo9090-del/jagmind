@@ -2053,6 +2053,17 @@ def align_mechanisms(source, target_frame):
     mech = extract_mechanism(source)
     src_all = _source_relations(mech)
     src = _connected_system(src_all)
+    _comp_ents = {r["a"] for r in src} | \
+        {r["b"] for r in src}
+    _comp_stems = {e.rstrip("s") for e in _comp_ents}
+    for r in src_all:
+        if r in src:
+            continue
+        _ev = str(r.get("evidence") or "").lower()
+        if any(stem in _ev.split() or
+               stem + "s" in _ev.split()
+               for stem in _comp_stems):
+            src.append(r)
     frame = target_frame or {}
     tents = _frame_entities(frame)
     trole = {e["id"]: e["role"] for e in tents}
@@ -2214,6 +2225,31 @@ def align_mechanisms(source, target_frame):
                     "filled_by": slot["id"],
                     "filled_role": slot["role"],
                     "confidence": 0.45})
+        elif not a_map and not b_map and \
+                s["family"] in ("cause", "enable",
+                                "prevent", "flow"):
+            _free = [e for e in tents
+                     if e["id"] not in claimed]
+            _a_slot = next((e for e in _free if e[
+                "role"] in ("object", "resource",
+                            "beneficiary")), None)
+            _b_slot = next((e for role in (
+                    "resource", "object", "goal")
+                    for e in _free
+                    if e is not _a_slot
+                    and e["role"] == role), None)
+            if _a_slot and _b_slot:
+                a_map, b_map = _a_slot["id"], \
+                    _b_slot["id"]
+                for _end, _slot in (
+                        (s["a"], _a_slot),
+                        (s["b"], _b_slot)):
+                    adaptation.append({
+                        "slot": "organ_substitution",
+                        "source_role": _end,
+                        "filled_by": _slot["id"],
+                        "filled_role": _slot["role"],
+                        "confidence": 0.4})
         elif b_map and not a_map:
             # agent-like families take the beneficiary as
             # organ first; containment/flow take a thing

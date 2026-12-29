@@ -3173,7 +3173,21 @@ class Store:
                     _toks = _re_fid.findall(
                         r"[a-z][a-z-]*",
                         str(ev).lower())
+                    _ai = next((i for i, t in
+                                enumerate(_toks)
+                                if t.rstrip("s") ==
+                                str(a).rstrip("s")),
+                               0)
+                    _bi = next((i for i, t in
+                                enumerate(_toks)
+                                if i > _ai and
+                                t.rstrip("s") ==
+                                str(b).rstrip("s")),
+                               len(_toks))
                     for _i, _t in enumerate(_toks):
+                        if not (_ai < _i < _bi or
+                                _bi <= _ai):
+                            continue
                         _lem = _t[:-1] if _t.endswith(
                             "s") and len(_t) > 3 else _t
                         if _lem in _vl_fid and _t not in (
@@ -3213,6 +3227,21 @@ class Store:
                             break
                 except Exception:
                     pass
+            if ev:
+                _evl = str(ev).lower()
+                if _pol is None:
+                    _pol = -1 if any(
+                        w in _evl.split() for w in (
+                            "not", "no", "never",
+                            "cannot", "n't")) else 1
+                if _conn is None:
+                    for _cw in ("because", "so",
+                                "when", "until",
+                                "then", "but"):
+                        if (" " + _cw + " ") in \
+                                (" " + _evl + " "):
+                            _conn = _cw
+                            break
             # Request-asserted arrows weigh less and never
             # overwrite lived/book evidence; a lived sighting
             # upgrades a request-tagged row's evidence.
