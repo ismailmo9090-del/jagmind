@@ -238,7 +238,10 @@ for q in ("confirm to the harbourmaster whether the "
           "how the dam holds the stream remains "
           "unclear",
           "nobody knows whether the trail faded",
-          "the question remains how the web holds"):
+          "the question remains how the web holds",
+          "tell me about how the sluice holds runoff",
+          "it remains to be determined whether the "
+          "ferry crossed"):
     assert is_question_text(q), q
     assert extract_relations(q) == [], q
 for a in ("the manual explains how pumps lift water",

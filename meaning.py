@@ -815,7 +815,7 @@ _INDIRECT_Q = re.compile(
     r"the\s+[a-z][a-z-]*|"
     r"(?:to|for|with)\s+(?:me|us|them|him|her|"
     r"the\s+[a-z][a-z-]*)))?"
-    r"(?:\s*[:,])?\s+" + _WH_EMB + r"\b"
+    r"(?:\s*[:,])?\s+(?:about\s+)?" + _WH_EMB + r"\b"
     # let me/us know + wh
     r"|\blet\s+(?:me|us)\s+know\b[^.!?]*\b" + _WH_EMB + r"\b"
     # first-person wondering / wanting to know / curious
@@ -838,7 +838,8 @@ _INDIRECT_Q = re.compile(
     r"curious\b[^.!?]*\b(?:whether|how|if)\b"
     r"|\b(?:unclear|unknown|uncertain|unresolved|"
     r"question\s+remains|remains\s+(?:unknown|unclear|"
-    r"uncertain|unresolved|to\s+be\s+seen)|"
+    r"uncertain|unresolved|to\s+be\s+(?:seen|"
+    r"determined|decided|known))|"
     r"nobody\s+knows|no\s+one\s+knows|"
     r"not\s+(?:yet\s+)?known)\b[^.!?]*\b"
     r"(?:whether|how|if)\b"

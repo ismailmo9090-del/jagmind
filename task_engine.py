@@ -21891,12 +21891,19 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
     source_c = set()
     for clause in check_clauses:
         source_c |= _gate_content(clause)
-    # novel target domain: task content the source
-    # episodes do not name. Its presence beside a
-    # verbatim/source-noun headline is transfer leakage
-    # even when no transfer verb was used; its absence
-    # is direct recall about the source itself.
-    novel_target = task_c - source_c - _framing
+    # novel target domain: concept entities the task
+    # names that the source episodes do not. Two or
+    # more beside a verbatim/source-noun headline is
+    # transfer leakage even when no transfer verb was
+    # used; fewer is direct recall or same-domain
+    # composition about the source itself (clinic
+    # episodes answering a clinic task -- constraint
+    # words like small/without/hiring are not a new
+    # domain, and quoting the mechanism there is the
+    # grounded answer, not leakage).
+    from meaning import is_concept as _ic_novel
+    novel_target = {w for w in task_c - source_c
+                    - _framing if _ic_novel(w)}
     leak_applies = (status == "derived" or transfer
                     or len(novel_target) >= 2)
     def _grams(text, n):
