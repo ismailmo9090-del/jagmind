@@ -338,6 +338,16 @@ async def _security(request, call_next):
         if str(request.query_params.get("job") or "").isdigit()
         else 0,
         request.query_params.get("token", ""))
+    if os.environ.get("JAGMIND_REQUIRE_KEY") == "1" and \
+            (request.method == "POST" or path.startswith("/agent/")) \
+            and path not in ("/agent/protocol",) \
+            and not _poll_ok \
+            and not presented and not _owner_presented(request):
+        from fastapi.responses import JSONResponse
+        return JSONResponse(
+            {"error": "api key required: owner-approved "
+                      "POST /connect, then send X-API-Key"},
+            401)
     # Write routes: authenticated + scoped. A pending
     # (untrusted) key never opens them; when auth is
     # configured anonymous callers cannot poison memory,
@@ -351,16 +361,6 @@ async def _security(request, call_next):
             return JSONResponse(
                 {"error": "owner or trusted agent key "
                           "required for write routes"}, 401)
-    if os.environ.get("JAGMIND_REQUIRE_KEY") == "1" and \
-            (request.method == "POST" or path.startswith("/agent/")) \
-            and path not in ("/agent/protocol",) \
-            and not _poll_ok \
-            and not presented and not _owner_presented(request):
-        from fastapi.responses import JSONResponse
-        return JSONResponse(
-            {"error": "api key required: owner-approved "
-                      "POST /connect, then send X-API-Key"},
-            401)
     mind.request_started()
     try:
         resp = await call_next(request)
