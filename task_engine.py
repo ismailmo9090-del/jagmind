@@ -19483,7 +19483,9 @@ def _enforce_payload_cap(result, cap=15500):
         inner["associations"] = [
             {k: a.get(k) for k in
              ("word", "field", "strength", "why",
-              "memory_ids") if a.get(k) is not None}
+              "memory_ids", "relevance", "confidence",
+              "relation_type", "provenance_tier")
+             if a.get(k) is not None}
             if isinstance(a, dict) else a
             for a in inner["associations"]]
         for a in inner["associations"]:
