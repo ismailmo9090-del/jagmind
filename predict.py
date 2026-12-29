@@ -1078,13 +1078,30 @@ def simulate_scenarios(model, scenarios=None, deadline=None):
                      if r["metrics"]["feasible"])
     margins = [r["metrics"]["margin"] for r in informative
                if r["metrics"]["margin"] is not None]
+    # robustness over zero parsed outcomes is vacuous:
+    # every scenario is trivially "feasible" against no
+    # stated outcome, so 1.0 would dress a partial spec
+    # as proven. Report null + not-meaningful instead.
+    outcomes_total = max(
+        (r["metrics"].get("outcomes_total") or 0
+         for r in rows), default=0)
     comparison = {
         "simulated": True,
         "scenarios_run": [r["scenario"] for r in rows],
         "informative_scenarios": [r["scenario"]
                                   for r in informative],
-        "robustness": round(feasible_n
-                            / max(1, len(informative)), 4),
+        "robustness": (round(feasible_n
+                             / max(1, len(informative)), 4)
+                       if outcomes_total else None),
+        "robustness_meaningful": bool(outcomes_total),
+        "outcomes_total": outcomes_total,
+        **({} if outcomes_total else {
+            "robustness_note": "not meaningful: no "
+                               "outcomes were parsed "
+                               "from the spec, so "
+                               "feasibility was never "
+                               "tested against a stated "
+                               "outcome"}),
         "worst_margin": min(margins) if margins else None,
         "mean_cost": round(sum(r["metrics"]["cost"]
                                for r in rows)
@@ -1246,6 +1263,11 @@ def discovery_loop(model, max_iterations=4, deadline=None,
                  "failure_kinds": comp["failure_kinds"],
                  "revision": None, "simulated": True}
         history.append(entry)
+        if comp["robustness"] is None:
+            # no parsed outcomes: nothing to be robust
+            # against, revision cannot be scored either
+            stop_reason = "no_outcomes_parsed"
+            break
         if comp["robustness"] >= 1.0:
             stop_reason = "feasible_all_scenarios"
             break

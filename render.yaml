@@ -16,4 +16,4 @@ services:
       - key: OWNER_KEY
         sync: false
       - key: JAGMIND_REQUIRE_KEY
-        sync: false
+        value: "1"

@@ -19,6 +19,7 @@ from task_engine import (think_task_fast, detect_language,
                          agent_power_contract,
                          language_sense_task_text,
                          report_dispatch,
+                         set_caller_identity,
                          simulate_world_spec,
                          world_counterfactual)
 from predict import prediction_calibration
@@ -197,18 +198,63 @@ def _report_identity(request, claimed_agent):
     return (None, None, "untrusted", 0.2, False, principal)
 
 def _job_provenance_id(principal, job, claimed_pid):
-    """A report may cite its own job's provenance; citing
-    another agent's job is ignored, not honoured."""
+    """A report may cite provenance only when it belongs
+    to a job owned by the caller (or the owner), or --
+    for the jobless POST /agent/task flow -- when the
+    provenance row was recorded under the caller's own
+    credential-derived agent name. A claimed provenance_id
+    naming another agent's work is ignored, not honoured
+    (Mahnoor F3): feedback must never adjust links the
+    reporter did not earn."""
+    def _owns_job(j):
+        owner = _job_owners.get(j, "missing")
+        return principal["kind"] == "owner" or (
+            principal["kind"] == "agent"
+            and owner == principal["id"])
     if claimed_pid:
-        return claimed_pid
+        try:
+            claimed_pid = int(claimed_pid)
+        except (TypeError, ValueError):
+            return None
+        if job and _owns_job(job) and (
+                _jobs.get(job) or {}).get(
+                    "provenance_id") == claimed_pid:
+            return claimed_pid
+        # any job this caller owns carrying that pid
+        for j, rec in list(_jobs.items()):
+            if isinstance(rec, dict) and rec.get(
+                    "provenance_id") == claimed_pid \
+                    and _owns_job(j):
+                return claimed_pid
+        if principal["kind"] == "owner":
+            return claimed_pid if store.get_provenance(
+                claimed_pid) else None
+        if principal["kind"] == "agent":
+            row = store.get_provenance(claimed_pid)
+            if row and row.get("agent") == principal["name"]:
+                return claimed_pid
+        return None
     if not job:
         return None
-    owner = _job_owners.get(job, "missing")
-    if principal["kind"] == "owner" or (
-            principal["kind"] == "agent"
-            and owner == principal["id"]):
+    if _owns_job(job):
         return (_jobs.get(job) or {}).get("provenance_id")
     return None
+
+def _caller_agent_name(principal, claimed):
+    """Task/ask identity from the credential: a trusted
+    agent thinks under its own name, the owner may name
+    its agent, and an anonymous/pending caller is stored
+    as "untrusted" -- never under a claimed person such
+    as "Owner" (Mahnoor F4)."""
+    if principal["kind"] == "agent":
+        return principal["name"] or "agent"
+    if principal["kind"] == "owner":
+        return claimed or "agent"
+    return "untrusted"
+
+def _reporter(principal):
+    return {**principal,
+            "auth_configured": _auth_configured()}
 
 # --- English-only ingestion gate --------------------------------
 # The mind thinks in English only. Non-English input is rejected
@@ -348,6 +394,24 @@ async def _security(request, call_next):
             {"error": "api key required: owner-approved "
                       "POST /connect, then send X-API-Key"},
             401)
+    # Production fail-closed (Mahnoor F4): a production
+    # deployment whose OWNER_KEY was never set must not
+    # serve task ingestion or control routes to anyone --
+    # anonymous tasks observe episodes and mint jobs/
+    # dispatches, /ctrl/* and /agents/register mutate
+    # control state. Local dev (no production signal)
+    # keeps keyless GET-only agent use untouched.
+    if _production() and not os.environ.get("OWNER_KEY") \
+            and (path in ("/agent/task", "/agent/ask",
+                          "/think", "/task",
+                          "/agents/register")
+                 or path.startswith("/ctrl/")):
+        from fastapi.responses import JSONResponse
+        return JSONResponse(
+            {"error": "production deployment without "
+                      "OWNER_KEY fails closed: set "
+                      "OWNER_KEY and connect with an "
+                      "owner-approved key"}, 401)
     # Write routes: authenticated + scoped. A pending
     # (untrusted) key never opens them; when auth is
     # configured anonymous callers cannot poison memory,
@@ -815,7 +879,9 @@ def feedback(body: FeedbackIn, request: Request):
     _agent = (body.agent if _prin["kind"] == "owner"
               else _prin["name"] if _prin["kind"] == "agent"
               else None)
-    r = mind.feedback(body.thought, body.worked, body.note, body.provenance_id, _agent,
+    _pid = _job_provenance_id(_prin, None,
+                              body.provenance_id)
+    r = mind.feedback(body.thought, body.worked, body.note, _pid, _agent,
                       deliberate=body.deliberate, action=body.action,
                       outcome=body.outcome, prior=body.prior,
                       method=body.method, fact_ids=body.fact_ids,
@@ -1091,10 +1157,13 @@ def protocol():
             "rule": "Agent is body/power/language; mind guides, remembers, feels. Owner above both."}
 
 @app.post("/agent/ask")
-def agent_ask(body: AskIn):
+def agent_ask(body: AskIn, request: Request):
     """Answer FROM the question: seeded by its words, evidence
     cited, honest low_confidence when the mind lacks knowledge.
     Never a recent sentence-stack unrelated to the question."""
+    _prin = _principal(request)
+    body.agent = _caller_agent_name(_prin, body.agent)
+    set_caller_identity(_prin)
     rej = _language_reject(body.question)
     if rej:
         lang, msg = rej
@@ -1334,7 +1403,8 @@ def agent_report(body: ReportIn, request: Request):
             actual_outcome=body.actual_outcome or None,
             contradicts_ids=[
                 int(x) for x in body.contradicts_ids
-                if str(x).isdigit()])
+                if str(x).isdigit()],
+            reporter=_reporter(_prin))
         gateway.log(_agent, "dispatch-report",
                     "agent->mind", question="",
                     answer=body.result, power=body.power,
@@ -1564,8 +1634,7 @@ def agent_task_get(request: Request, agent: str = "agent",
                    task: str = "", wait: int = 0):
     task, agent = task[:2000], agent[:200]
     _prin = _principal(request)
-    if _prin["kind"] == "agent":
-        agent = _prin["name"] or agent
+    agent = _caller_agent_name(_prin, agent)
     if not task:
         return {"error": "task query parameter required",
                 "example": "/agent/task?agent=Sarvam&task=your+task+here&wait=20"}
@@ -1588,6 +1657,7 @@ def agent_task_get(request: Request, agent: str = "agent",
                      "task": task, "feelings": mind.feelings.express(),
                      "poll": poll}
     def _run():
+        set_caller_identity(_prin)
         try:
             r = _feelings_text(
                 think_task_fast(mind, agent, task, gateway))
@@ -1655,8 +1725,8 @@ def agent_report_get(request: Request, agent: str = "agent",
 @app.post("/agent/task")
 def agent_task(body: AgentTaskIn, request: Request):
     _prin = _principal(request)
-    if _prin["kind"] == "agent" and _prin["name"]:
-        body.agent = _prin["name"]
+    body.agent = _caller_agent_name(_prin, body.agent)
+    set_caller_identity(_prin)
     rejected = _task_language_reject(body.agent, body.task)
     if rejected is not None:
         return rejected

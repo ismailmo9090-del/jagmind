@@ -404,6 +404,20 @@ class Store:
           workspace_id TEXT PRIMARY KEY, objective TEXT,
           record TEXT, created REAL, updated REAL);
         """)
+        # Dispatch ownership (Mahnoor F3): a dispatch is
+        # bound to the principal whose task created it;
+        # only that agent (or the owner) may report it
+        # back. Legacy rows stay NULL = unbound, which the
+        # report path treats as owner-only when auth is on.
+        _dcols = [r[1] for r in self.db.execute(
+            "PRAGMA table_info(dispatches)")]
+        for _col, _type in (("owner_kind", "TEXT"),
+                            ("owner_agent_id", "INTEGER"),
+                            ("owner_name", "TEXT")):
+            if _col not in _dcols:
+                self.db.execute(
+                    f"ALTER TABLE dispatches ADD COLUMN "
+                    f"{_col} {_type}")
         self.db.commit()
 
     # ---- belief versioning ----
@@ -4216,6 +4230,20 @@ class Store:
             "ORDER BY id DESC", (sig,)).fetchall()
         for r in prior:
             if r["status"] in ("open", "awaiting_approval"):
+                # another agent's open dispatch is not
+                # this caller's to report: refuse without
+                # handing over its id (Mahnoor F3)
+                _own = payload.get("owner") or {}
+                _rkind = r["owner_kind"] \
+                    if "owner_kind" in r.keys() else None
+                if _rkind == "agent" and not (
+                        _own.get("kind") == "owner" or (
+                            _own.get("kind") == "agent"
+                            and _own.get("id")
+                            == r["owner_agent_id"])):
+                    return {"refused":
+                            "duplicate_open_other_agent",
+                            "signature": sig}
                 return {"refused": "duplicate_open",
                         "dispatch_id": r["id"],
                         "signature": sig}
@@ -4256,13 +4284,16 @@ class Store:
         _window = payload.get("deadline_s")
         deadline = now + float(
             _window if _window is not None else 86400)
+        _owner = payload.get("owner") or {}
         cur = self.db.execute(
             "INSERT INTO dispatches(signature,kind,status,"
             "payload,budget_units,requires_approval,approved,"
-            "created,deadline) VALUES(?,?,?,?,?,?,?,?,?)",
+            "created,deadline,owner_kind,owner_agent_id,"
+            "owner_name) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
             (sig, kind, status, json.dumps(payload), units,
              1 if requires else 0, 1 if approved else 0,
-             now, deadline))
+             now, deadline, _owner.get("kind"),
+             _owner.get("id"), _owner.get("name")))
         self.db.commit()
         return {"dispatch_id": cur.lastrowid,
                 "signature": sig, "status": status,

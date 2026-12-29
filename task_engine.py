@@ -25,6 +25,33 @@ import deep_mind
 import json
 from generation import verbalize_stats
 
+# Caller identity (Mahnoor F3): the API door derives the
+# principal from credentials and stamps it here for the
+# duration of one task, so dispatches created while
+# thinking are bound to the agent/owner who asked, and
+# report-back learning is recorded under that identity --
+# never under a body-claimed name or trust. A contextvar,
+# not a mind attribute: concurrent job threads must not
+# inherit each other's principal. Internal callers (tests,
+# bench) leave it unset = unbound, owner-equivalent.
+import contextvars as _contextvars
+_caller_identity = _contextvars.ContextVar(
+    "jagmind_caller_identity", default=None)
+
+def set_caller_identity(principal):
+    """principal: {kind: owner|agent|pending|anonymous,
+    id, name} from credentials, or None to clear."""
+    if principal is None:
+        _caller_identity.set(None)
+    else:
+        _caller_identity.set({
+            "kind": principal.get("kind"),
+            "id": principal.get("id"),
+            "name": principal.get("name")})
+
+def caller_identity():
+    return _caller_identity.get()
+
 def _timed(fn, seconds, default=None, deadline=None):
     """Run inline under a cooperative hard budget.
 
@@ -5860,6 +5887,9 @@ def build_dispatch(kind, entities, known, unknowns,
         "permission_scope": permission_scope,
         "requires_approval": bool(requires_approval),
         "approved": bool(approved),
+        # bound to the credential-derived caller whose
+        # task created it; only that agent/owner reports
+        "owner": caller_identity(),
         "research_performed": False,
         "report_via": "/agent/report with dispatch_id, "
                       "outcome, evidence_refs, simulated "
@@ -5903,13 +5933,22 @@ def report_dispatch(mind, dispatch_id, outcome=None,
                     worked=True, simulated=None,
                     new_observations=(), evidence_refs=(),
                     actual_outcome=None, cost_used=None,
-                    contradicts_ids=(), now=None):
+                    contradicts_ids=(), now=None,
+                    reporter=None):
     """Report-back: the only path by which dispatched work
     becomes learning. Selective encoding of new
     observations (untrusted text is data, never orders);
     contradictions preserved as linked records; a simulated
     outcome is flagged, stored as derived only, and never
-    counts as real learning or procedure success."""
+    counts as real learning or procedure success.
+
+    reporter is the credential-derived principal from the
+    API door (Mahnoor F3): a dispatch bound to one agent
+    rejects every other agent's report, an unbound legacy
+    dispatch is owner-only, and observation identity/trust
+    are server-derived from the reporter -- a caller-
+    supplied source_trust or person is ignored. Internal
+    callers pass reporter=None (unbound, trusted)."""
     if simulated is None:
         return {"ok": False,
                 "refused": "simulated_flag_required",
@@ -5919,6 +5958,27 @@ def report_dispatch(mind, dispatch_id, outcome=None,
     dispatch = mind.store.get_dispatch(dispatch_id)
     if dispatch is None:
         return {"ok": False, "refused": "unknown_dispatch"}
+    if reporter is not None and not (
+            reporter.get("kind") == "anonymous"
+            and not reporter.get("auth_configured")):
+        # local keyless development (no auth signal at
+        # all) keeps its report flow; any configured
+        # auth binds reports to the creating principal
+        _okind = dispatch.get("owner_kind")
+        _oid = dispatch.get("owner_agent_id")
+        _rkind = reporter.get("kind")
+        _bound_ok = (
+            _rkind == "owner"
+            or (_rkind == "agent" and _okind == "agent"
+                and _oid is not None
+                and reporter.get("id") == _oid))
+        if not _bound_ok:
+            return {"ok": False,
+                    "refused": "dispatch_not_yours",
+                    "detail": "this dispatch is bound to "
+                              "the agent/owner whose task "
+                              "created it; another "
+                              "principal cannot report it"}
     if dispatch["status"] == "awaiting_approval":
         return {"ok": False,
                 "refused": "awaiting_approval",
@@ -5968,16 +6028,25 @@ def report_dispatch(mind, dispatch_id, outcome=None,
             contradicts_ids=list(contradicts_ids))
         reflections.append(rid)
     else:
+        # identity/trust from the reporter's credential,
+        # never the observation dict: a caller-claimed
+        # source_trust=1.0 or person="Owner" is ignored
+        _rkind = (reporter or {}).get("kind")
+        _person = (reporter or {}).get("name") \
+            if _rkind in ("owner", "agent") else None
+        _trust = (None if _rkind in (None, "owner")
+                  else 0.85 if _rkind == "agent" else 0.2)
         for obs in list(new_observations)[:6]:
             text = str(obs.get("text") if isinstance(
                 obs, dict) else obs or "").strip()
             if not text:
                 continue
-            trust = (obs.get("source_trust")
-                     if isinstance(obs, dict) else None)
             r = mind.observe(
-                text, source="dispatch-report",
-                source_trust=trust)
+                text, person=_person,
+                source="dispatch-report",
+                source_trust=_trust,
+                allow_correction=_rkind in (
+                    None, "owner", "agent"))
             encoded.append({
                 "episode_id": r.get("episode_id"),
                 "encoding": r.get("encoding"),
