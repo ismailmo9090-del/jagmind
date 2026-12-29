@@ -2620,7 +2620,8 @@ _NUM = (r"(?:\d+(?:\.\d+)?|" + "|".join(
     w for w in _NUMWORDS if w not in ("a", "an")) + r")")
 _PERIOD_H = {"minute": 1 / 60, "min": 1 / 60, "hour": 1.0,
              "hr": 1.0, "day": 24.0, "week": 168.0}
-_IN_VERBS = ("refill", "refills", "add", "adds", "collect",
+_IN_VERBS = ("refill", "refills", "refilled",
+             "replenished", "replenishes", "add", "adds", "collect",
              "collects", "produce", "produces", "bake",
              "bakes", "baking", "make", "makes", "fill",
              "fills", "supply", "supplies", "generate",
@@ -2754,7 +2755,8 @@ def parse_resource_flow(task):
         for m in re.finditer(
                 r"\b(?:" + "|".join(verbs) + r")\s+"
                 r"(?P<val>\d+(?:\.\d+)?)\s*"
-                r"(?P<unit>[a-z][a-z-]*)?\s*(?:each\s+)?per\s+"
+                r"(?P<unit>[a-z][a-z-]*)?\s*(?:each\s+)?"
+                r"(?:per|a|an)\s+"
                 r"(?P<period>minute|min|hour|hr|day|week)s?",
                 low):
             if any(s <= m.start() < e
@@ -2836,6 +2838,26 @@ def parse_resource_flow(task):
         if m:
             f[key] = rate(m, "val", "period")
             f["unit"] = f["unit"] or m.group("unit")
+    # period-less label rates inherit an explicit period
+    # stated elsewhere in the task ("inflow was 20 per
+    # hour. Correction: inflow is 35, outflow 50")
+    _period_m = re.search(
+        r"\bper\s+(minute|min|hour|hr|day|week)s?\b", low)
+    if _period_m:
+        for labels, key in ((_in_labels, "inflow_per_hour"),
+                            (_out_labels,
+                             "outflow_per_hour")):
+            if f[key] is not None:
+                continue
+            m = re.search(
+                r"\b(?:" + labels + r")\s*(?:rate\s*)?"
+                r"(?:is\s+|of\s+|at\s+|:|=)?\s*"
+                r"(\d+(?:\.\d+)?)(?!\s*(?:per\b|/))", low)
+            if m:
+                f[key] = _per_hour(
+                    float(m.group(1)),
+                    _period_m.group(1).rstrip("s"))
+                f["period_inherited"] = True
     # collects R per rainy day: inflow only on wet periods;
     # a stated dry stretch therefore has zero inflow by
     # definition, which the verdict treats as a bound
