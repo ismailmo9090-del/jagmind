@@ -1,0 +1,77 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 2918 >>
+stream
+BT /F1 8.5 Tf 36 756 Td 13 TL
+(# Phase 3 — Advanced cognition, creative thinking, intelligent discovery) Tj T*
+() Tj T*
+(Blueprint: JAGMind_Phase3.txt read word-for-word. Core boundary: JagMind) Tj T*
+(is a THINKING system, not execution — no prototype building,) Tj T*
+(manufacturing, real-world experiments, deployment, external actions, or) Tj T*
+(implementing its own ideas. It explains how, designs theoretical) Tj T*
+(approaches, suggests experiments, outlines steps, predicts outcomes.) Tj T*
+() Tj T*
+(Audit first: HEAD lineage 9ae4551 \(Phase 2\) verified, fix round) Tj T*
+(\(payload cap, inflow parsing, wrong/abstain, creative quality\) completed) Tj T*
+(and checkpoint-committed before Phase 3 stages. Test suite: quick suite) Tj T*
+(70 pass / 0 fail / 2 skipped-env; test_mind standalone verification in) Tj T*
+(progress at writing \(see final report\).) Tj T*
+() Tj T*
+(Implemented \(Stages 18-25 incrementally, existing architecture extended,) Tj T*
+(25 root .py cap respected, API additive\):) Tj T*
+(- Stage 19 deep association analysis: original mechanism, underlying) Tj T*
+(  principle, similarities, differences, adaptation, why it might work,) Tj T*
+(  analogy failure points; analogy_is_proof false; thin labelled.) Tj T*
+(- Stage 20 branching futures: scenario branches + assumption-change) Tj T*
+(  branches, facts/assumptions/hypotheses/imagined distinguished,) Tj T*
+(  simulated labelled, never measurement.) Tj T*
+(- Stages 18/21 idea development: problem framing \(unknown slots named,) Tj T*
+(  never filled\), origin/support/assumptions/confidence retained,) Tj T*
+(  speculation_is_fact false.) Tj T*
+(- Stage 22 how-to-achieve: required knowledge, components, dependencies,) Tj T*
+(  theoretical implementation outline, challenges, alternatives, cost) Tj T*
+(  unknown unless stated \(never invented\), risks, research needed,) Tj T*
+(  success evaluation; maturity tiers idea/theoretical/plausible/) Tj T*
+(  evidenced/proven never blurred; execution_boundary thinking_only.) Tj T*
+(- Stage 23 critical evaluation: 8 perspectives, 7 challenge questions,) Tj T*
+(  verdict revise/reject/improve, auto_approved always false.) Tj T*
+(- Stage 24 adaptive thinking strategy by task class, abstention routes) Tj T*
+(  to curiosity/exploration.) Tj T*
+(- Stage 25 discovery record: origin, supporting memories, confidence.) Tj T*
+(- Stages 26-27: existing procedural/reflection/consolidation and) Tj T*
+(  latency budgets retained; speculation never becomes fact in records.) Tj T*
+() Tj T*
+(Evaluation: 12 fresh author-scored tasks across Phase 3 categories —) Tj T*
+(done 1 \(cue\), abstain 11 \(1 correct\), wrong 0; developed-idea records) Tj T*
+(on 6/12. Creative headline generation remains the weak point: structured) Tj T*
+(cues and critical scaffolding exist, mechanism headlines abstain.) Tj T*
+(Independent blind evaluation still required; no grade inflation.) Tj T*
+() Tj T*
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000183 00000 n 
+0000000309 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+3279
+%%EOF
