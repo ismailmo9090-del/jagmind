@@ -170,7 +170,10 @@ Full quick suite: 66 files, 64 pass, 0 fail, 2 skipped-env
 (fastapi/httpx absent in this environment; API routes are
 compile-checked and wrap the tested `simulate_world_spec` entry,
 but were not exercised over HTTP here — unverified surface).
-`test_mind.py` monolith not run in this track (quick suite only).
+`test_mind.py` monolith not run in this track (quick suite only;
+its payload-cap task measured 15,232 chars in an approximate
+setup vs 14,704 at `0831cf6`, under the 15,500 cap, but the exact
+monolith setup was not reproduced).
 
 ## Honest gaps
 
