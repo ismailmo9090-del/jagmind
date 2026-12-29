@@ -19500,7 +19500,9 @@ def _enforce_payload_cap(result, cap=15500):
             c["text"] = _tr(c.get("text"), 48)
     for cf in inner.get("counterfactuals") or []:
         if isinstance(cf, dict):
-            cf.pop("alternative_path", None)
+            if isinstance(cf.get("alternative_path"), list):
+                cf["alternative_path"] = \
+                    cf["alternative_path"][:3]
             _truncate_strings(cf, 28)
     ev = inner.get("evidence")
     if isinstance(ev, dict):
