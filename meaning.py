@@ -9,7 +9,8 @@ import math, re
 from functools import lru_cache
 from collections import Counter, defaultdict
 from predict import words_of, STOP as _PRED_STOP
-from pos_lexicon import NON_NOUN, PROPER_ONLY
+from pos_lexicon import (NON_NOUN, PROPER_ONLY,
+                         VERB_LEMMAS)
 
 # Field priors for activation: everyday grounded concepts up,
 # news/world names down. Junk = proper names + world-news nodes.
@@ -848,6 +849,134 @@ _INDIRECT_Q = re.compile(
     r"uncertain|unresolved|remains)\b"
     r"|^(?:whether|if)\b[^.!?]*\bor\s+not\b")
 
+_WH_EMB_SET = {"whether", "if", "how", "what", "why",
+               "which", "who", "whom", "whose", "where",
+               "when"}
+_PARTICLES = {"out", "into", "up", "down", "at",
+              "about", "on", "over", "through", "off"}
+
+
+def _verb_lemma_at(toks, i):
+    """Base verb lemma at toks[i], gerund included."""
+    if i >= len(toks):
+        return None
+    t = toks[i]
+    if t in VERB_LEMMAS:
+        return t
+    if t.endswith("ing") and len(t) > 4:
+        for cand in (t[:-3], t[:-3] + "e",
+                     t[:-4] if len(t) > 5 else ""):
+            if cand in VERB_LEMMAS:
+                return cand
+    return None
+
+
+def _wh_after_verb(toks, i):
+    """toks[i] is a verb; optional phrasal particle and
+    addressee/PP chunks, then an embedded wh/whether
+    clause -- the grammatical shape of an indirect
+    question, whatever the reporting verb is."""
+    j = i + 1
+    if j < len(toks) and toks[j] in _PARTICLES:
+        j += 1
+    for _ in range(2):
+        if j < len(toks) and toks[j] in (
+                "me", "us", "them", "him", "her",
+                "everyone"):
+            j += 1
+        elif j + 1 < len(toks) and toks[j] in (
+                "the", "a", "an") and \
+                toks[j + 1] not in _WH_EMB_SET:
+            j += 2
+        elif j + 1 < len(toks) and toks[j] in (
+                "for", "to", "with", "on", "into",
+                "about"):
+            if toks[j + 1] in ("me", "us", "them",
+                               "him", "her"):
+                j += 2
+            elif j + 2 < len(toks) and toks[j + 1] in (
+                    "the", "a", "an"):
+                j += 3
+            elif toks[j] in ("on", "into", "about"):
+                j += 1
+            else:
+                break
+        else:
+            break
+        if j < len(toks) and toks[j] in _PARTICLES:
+            j += 1
+    return j < len(toks) and toks[j] in _WH_EMB_SET
+
+
+def _indirect_question_grammar(toks):
+    """Reporting-verb indirect questions by grammar, not
+    verb list: sentence-initial bare verb lemma (any
+    verb in the lexicon) governing an embedded wh
+    clause, with lead-ins and embedded frames. Subject-
+    initial assertions never match: their first token
+    is a subject, and a that-complement is not a wh
+    clause."""
+    i = 0
+    # lead-ins: politeness/order adverbs, time PP,
+    # task frames, modal-you, help/go-and frames
+    while i < len(toks) and toks[i] in (
+            "please", "kindly", "first", "now", "then",
+            "today", "tomorrow"):
+        i += 1
+    if i + 1 < len(toks) and toks[i] in (
+            "before", "after", "by"):
+        i += 2
+        while i < len(toks) and toks[i] in (
+                "please", "kindly", "first", "now"):
+            i += 1
+    if toks[i:i + 2] in (["our", "job"], ["the", "job"],
+                         ["our", "task"], ["the", "task"]):
+        i += 2
+    if toks[i:i + 2] == ["is", "to"]:
+        i += 2
+    elif toks[i:i + 2] in (["you", "should"],
+                           ["you", "must"],
+                           ["go", "and"]):
+        i += 2
+    elif toks[i:i + 4] in (["we", "need", "you", "to"],
+                           ["i", "need", "you", "to"]):
+        i += 4
+    elif toks[i] == "help" if i < len(toks) else False:
+        i += 1
+        if i < len(toks) and toks[i] in (
+                "us", "me", "them"):
+            i += 1
+    elif i < len(toks) and toks[i] == "to":
+        i += 1
+    if _verb_lemma_at(toks, i) and _wh_after_verb(
+            toks, i):
+        return True
+    # embedded frames anywhere: want/need/would-like/
+    # help/should/task-is-to + verb lemma + wh clause;
+    # aux + you + verb lemma + wh
+    for k in range(len(toks)):
+        window = toks[k:k + 4]
+        trig = (
+            toks[k] in ("want", "wants", "need", "needs")
+            or window[:2] in (["would", "like"],
+                              ["you", "should"],
+                              ["you", "must"])
+            or window[:3] in (["task", "is", "to"],
+                              ["job", "is", "to"])
+            or (toks[k] in _AUX and k + 1 < len(toks)
+                and toks[k + 1] == "you"))
+        if not trig:
+            continue
+        for j in range(k + 1, min(k + 5, len(toks))):
+            if toks[j] == "to":
+                continue
+            if _verb_lemma_at(toks, j) and \
+                    _wh_after_verb(toks, j):
+                return True
+            break
+    return False
+
+
 def _is_question(s):
     """Interrogative mood asserts nothing: "how can a farmer
     protect crops when rain is uncertain?" stored rain --cause-->
@@ -865,6 +994,8 @@ def _is_question(s):
     if not toks:
         return False
     if _INDIRECT_Q.search(s):
+        return True
+    if _indirect_question_grammar(toks):
         return True
     if toks[0] in _AUX:
         return True

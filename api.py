@@ -1,6 +1,6 @@
 """FastAPI door: any agent connects here and gets a mind.
 Routes backward compatible; payloads may gain fields."""
-import gzip as _gzip, hashlib, hmac, json, os, re, secrets, threading, time
+import gzip as _gzip, hashlib, hmac, json, os, re, secrets, threading, time, unicodedata
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
@@ -774,6 +774,35 @@ def root():
             "build": BUILD,
             "dashboard": "/dashboard", "docs": "/docs"}
 
+def _is_reserved_name(raw_name):
+    """Reserved identities (Mahnoor F3): "owner" and
+    "untrusted" are server-derived principal labels, so
+    no connected agent may wear either name. Compare
+    after normalisation -- NFKC, casefold, combining/
+    format marks stripped, every non-alphanumeric
+    removed -- so punctuation, separator, zero-width,
+    fullwidth and accent variants cannot wear the name
+    either. Token policy: a name whose first normalised
+    token is a reserved name is blocked ("owner
+    agent"); a reserved token later in the name ("the
+    owner") is a description, not the identity, and
+    passes. Near-names ("owners", "owner-1") pass."""
+    _norm = unicodedata.normalize(
+        "NFKD", unicodedata.normalize(
+            "NFKC", str(raw_name or "")).casefold())
+    _norm = "".join(
+        ch for ch in _norm
+        if not unicodedata.combining(ch)
+        and unicodedata.category(ch) != "Cf")
+    _squashed = "".join(
+        ch for ch in _norm if ch.isalnum())
+    _tokens = [t for t in re.split(
+        r"[^a-z0-9]+", _norm) if t]
+    return _squashed in ("owner", "untrusted") or (
+        _tokens and _tokens[0] in ("owner", "untrusted")
+        and any(t.isalpha() for t in _tokens[1:]))
+
+
 @app.post("/connect")
 def connect(body: ConnectIn, request: Request):
     # Minting a key is an owner act: when auth is
@@ -785,12 +814,7 @@ def connect(body: ConnectIn, request: Request):
     if _auth_configured() and principal["kind"] != "owner":
         raise HTTPException(
             401, "owner key required to connect an agent")
-    # Reserved identities (Mahnoor F3): "owner" and
-    # "untrusted" are server-derived principal labels, so
-    # no connected agent may wear either name and blur
-    # provenance/report identity in stored episodes.
-    if str(body.name or "").strip().lower() in (
-            "owner", "untrusted"):
+    if _is_reserved_name(body.name):
         raise HTTPException(
             400, "that name is reserved for a server "
                  "identity; connect under another name")

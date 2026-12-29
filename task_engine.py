@@ -23435,8 +23435,14 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
     # quoting a same-domain episode as its mechanism
     # (tea shop customers) is grounded derived work,
     # not source leakage into a foreign target.
+    # sparse-target backstop: a task naming no concept
+    # the source episodes share cannot be same-domain
+    # recall, however few novel entities it names --
+    # quoting the source there is leakage into an
+    # unnamed target, not a grounded answer
     leak_applies = (
         transfer or _domain_shift
+        or not (_task_concepts & source_c)
         or prov.get("status_kind") in (
             "seeded_composition", "analogy_hypothesis"))
     def _grams(text, n):
@@ -23477,15 +23483,13 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
                 str(text or "").lower()):
             garbled.append("fragment-frame")
         leaked = []
-        # source nouns alone are leakage only under
-        # transfer framing / seeded-analogy provenance:
-        # a composed cross-field headline staging a
-        # lived contrast beside named target anchors is
-        # the mechanism, not a leak -- verbatim quoting
-        # is what the domain-shift backstop catches
-        if transfer or prov.get("status_kind") in (
-                "seeded_composition",
-                "analogy_hypothesis"):
+        # source nouns are leakage under the same
+        # condition as verbatim quoting: transfer
+        # framing, seeded/analogy provenance, domain
+        # shift, or a sparse task sharing no concept
+        # with the source. Same-domain recall sharing
+        # concepts stands.
+        if leak_applies:
             leaked = sorted(
                 w for w in (_gate_content(text)
                             & source_c)
