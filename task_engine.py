@@ -20156,7 +20156,8 @@ def _correction_gate(mind, task, result):
         # overlap on an unrelated attribute never hijacks
         task_low = str(task or "").lower()
         asks_recall = bool(_re_cg.match(
-            r"\s*(?:which|what|who|where)\b[^?]*\bis\b",
+            r"\s*(?:which|what|who|where)\b[^?]*\bis\b"
+            r"|\s*why\b",
             task_low))
         asks_advice = bool(_re_cg.search(
             r"\b(should|how|why|change|fix|wrong|"
@@ -20276,7 +20277,8 @@ def _final_done_gate(mind, task, result):
         # given is not applying it
         restated = False
         direct_recall = bool(_re_fg.match(
-            r"\s*(?:which|what|who|where)\b[^?]*\bis\b",
+            r"\s*(?:which|what|who|where)\b[^?]*\bis\b"
+            r"|\s*why\b",
             str(task or "").lower()))
         if not direct_recall:
             try:
@@ -20371,7 +20373,11 @@ def _final_done_gate(mind, task, result):
                    "switched", "spaced", "solved",
                    "greeted", "refilled", "stored",
                    "carried", "waited", "caused",
-                   "required", "depended", "queued"}
+                   "required", "depended", "queued",
+                   "speak", "speaks", "spoke", "write",
+                   "writes", "raise", "raises", "ask",
+                   "asks", "answer", "answers", "listen",
+                   "listens", "explain", "explains"}
         _clauses = _re_fg.split(r"[.;]", low)
         endpoint_ok = False
         for _cl in _clauses:
