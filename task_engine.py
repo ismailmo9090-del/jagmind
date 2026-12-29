@@ -20453,7 +20453,8 @@ def _final_done_gate(mind, task, result):
         elif ((len(_distinctive) >= 5 and
                 len(_covered) < 3) or
                 (len(_distinctive) >= 6 and
-                 len(_covered) < 4)) and not (
+                 len(_covered) < 4 and
+                 coverage < 0.4)) and not (
                 endpoint_ok and len([
                     s for s in prov.get("sources")
                     or [] if str(s).startswith(
