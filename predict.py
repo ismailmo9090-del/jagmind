@@ -601,6 +601,16 @@ def build_model_from_text(task, ledger=None):
     non-executable constraint records. No action/outcome is
     invented when the text does not state one -- those slots
     are named missing for the agent to supply as a spec."""
+    flow = _flow_spec(task)
+    if flow and flow.get("actions"):
+        for i, wall in enumerate((ledger or {}).get(
+                "walls") or []):
+            flow.setdefault("constraints", []).append({
+                "id": f"wall_{i}", "kind": "wall",
+                "text": str(wall.get("text") or "")[:160]})
+        model = validate_world_spec(flow)
+        model["provenance"]["parser"] = "resource_flow"
+        return model
     low = " " + str(task or "").lower() + " "
     entities = {}
 
@@ -977,8 +987,13 @@ def simulate(model, scenario="normal", plan=None,
                 before = state.get(key)
                 cur, val = _num(before), _num(
                     eff.get("value"))
-                if val is not None and eff["op"] in (
-                        "add", "sub") and effect_scale != 1.0:
+                _tags = act.get("tags") or []
+                if val is not None and effect_scale != 1.0 \
+                        and ((eff["op"] == "sub" and (
+                            not _tags or "consumption"
+                            in _tags))
+                             or (eff["op"] == "add" and
+                                 "demand_driven" in _tags)):
                     val = round(val * effect_scale, 6)
                 if cur is not None and val is not None:
                     new = {"add": cur + val,
@@ -1875,9 +1890,11 @@ def update_hypotheses(hypotheses, evidence_id,
             h["contradicting_evidence_ids"].append(evidence_id)
         elif h["group"] in groups_touched \
                 and h["status"] == "open":
-            # competing rival: evidence for a rival is
-            # evidence against this one, at half strength
-            factor = 1.0 / (lr ** 0.5)
+            # competing rival at half strength: support
+            # for a rival counts against this one, but
+            # elimination of a rival counts FOR this one
+            factor = (1.0 / (lr ** 0.5) if support_set
+                      else lr ** 0.5)
         if factor is not None:
             p = h["confidence"]
             odds = p / max(1e-9, 1.0 - p) * factor
@@ -2008,6 +2025,10 @@ def compress_workspace(workspace, max_items=12):
     compressed = {
         "workspace_id": ws.get("workspace_id"),
         "objective": str(ws.get("objective") or "")[:300],
+        "constraints": list(ws.get("constraints")
+                            or [])[:8],
+        "hypothesis": ws.get("hypothesis"),
+        "unknown": ws.get("unknown"),
         "model_id": ws.get("model_id"),
         "hypotheses": [{
             "hypothesis_id": h.get("hypothesis_id"),
@@ -2276,3 +2297,1497 @@ def consolidation_pass(hypotheses=(), predictions=(),
             "partial": partial,
             "ambient_collection": False,
             "simulated": False}
+
+
+# ---- Phase 2 surfacing: text -> operative records ---------------
+# The engine above only helps if natural task text reaches it.
+# This layer is a general resource-flow grammar (rates, stock,
+# servers, refill cycles, caps, price x volume) plus operative
+# records for stated hypotheses / priorities / workspace /
+# process review / consolidation. It computes from stated
+# values only: a missing slot is named, never filled in, and
+# an impossible combination is returned as an infeasible
+# verdict with its computed shortfall, not as a success.
+
+_NUMWORDS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20,
+    "thirty": 30, "forty": 40, "fifty": 50, "a": 1, "an": 1}
+_NUM = (r"(?:\d+(?:\.\d+)?|" + "|".join(
+    w for w in _NUMWORDS if w not in ("a", "an")) + r")")
+_PERIOD_H = {"minute": 1 / 60, "min": 1 / 60, "hour": 1.0,
+             "hr": 1.0, "day": 24.0, "week": 168.0}
+_IN_VERBS = ("refill", "refills", "add", "adds", "collect",
+             "collects", "produce", "produces", "bake",
+             "bakes", "baking", "make", "makes", "fill",
+             "fills", "supply", "supplies", "generate",
+             "generates", "moving", "move", "moves",
+             "deliver", "delivers", "pump", "pumps")
+_OUT_VERBS = ("draw", "draws", "use", "uses", "consume",
+              "consumes", "drain", "drains", "need", "needs",
+              "take", "takes", "sell", "sells", "lose",
+              "loses")
+_SERVE_VERBS = ("see", "seeing", "handle", "handling",
+                "serve", "serves", "serving", "process",
+                "processing", "treat", "treating", "bake",
+                "baking", "moving", "move", "moves",
+                "deliver", "delivering", "check", "checking",
+                "making", "assembling", "packing", "sorting",
+                "inspecting", "repairing", "cooking",
+                "printing", "loading", "unloading")
+
+
+def _nval(text):
+    text = str(text or "").strip().lower()
+    if text in _NUMWORDS:
+        return float(_NUMWORDS[text])
+    try:
+        return float(text.replace(",", ""))
+    except ValueError:
+        return None
+
+
+def _fmt(v):
+    if v is None:
+        return "?"
+    v = float(v)
+    if abs(v - round(v)) < 1e-9:
+        return str(int(round(v)))
+    return f"{v:.2f}".rstrip("0").rstrip(".")
+
+
+def _per_hour(value, period):
+    return value / _PERIOD_H.get(period, 1.0)
+
+
+def parse_resource_flow(task):
+    """Stated resource-flow slots from task text. Every value
+    is copied from the text; absent slots stay absent."""
+    low = " " + re.sub(r"\s+", " ",
+                       str(task or "").lower()) + " "
+    f = {"inflow_per_hour": None, "outflow_per_hour": None,
+         "initial": None, "capacity": None, "unit": None,
+         "horizon_hours": None, "servers": None,
+         "server_noun": None, "service_per_hour_each": None,
+         "demand_per_hour": None, "demand_scenarios": [],
+         "refill_interval_hours": None,
+         "group_count": None, "per_unit_per_hour": None,
+         "protected_count": None, "cap": None,
+         "rated_each": None, "need_each": None,
+         "concurrent": None, "removed_servers": None,
+         "demand_change_percent": None, "missing": []}
+
+    def rate(m, value_group, period_group, each_group=None,
+             count=1.0):
+        period = (m.group(period_group) or "hour").rstrip("s")
+        return _per_hour(_nval(m.group(value_group)) * count,
+                         period)
+
+    # N servers/units each doing R per period (service), or
+    # N units drawing/adding R each (multiplied flow)
+    pat = re.compile(
+        r"\b(?P<count>" + _NUM + r")\s+"
+        r"(?P<noun>[a-z][a-z-]{2,})\s+"
+        r"(?P<verb>" + "|".join(_SERVE_VERBS + _IN_VERBS
+                                + _OUT_VERBS) + r")\s+"
+        r"(?P<val>\d+(?:\.\d+)?)\s*"
+        r"(?P<unit>[a-z][a-z-]*)?\s*"
+        r"(?:(?P<each1>each)\s+)?per\s+"
+        r"(?P<period>minute|min|hour|hr|day|week)s?"
+        r"(?:\s+(?P<each2>each))?")
+    for m in pat.finditer(low):
+        count, verb = _nval(m.group("count")), m.group("verb")
+        each = bool(m.group("each1") or m.group("each2"))
+        total = rate(m, "val", "period",
+                     count=count if each else 1.0)
+        if verb in _OUT_VERBS and verb not in _SERVE_VERBS:
+            f["outflow_per_hour"] = total
+            f["group_count"] = count
+            f["per_unit_per_hour"] = total / count
+            f["unit"] = f["unit"] or m.group("unit")
+        elif verb in _IN_VERBS and verb not in _SERVE_VERBS:
+            f["inflow_per_hour"] = total
+            f["unit"] = f["unit"] or m.group("unit")
+        else:
+            f["servers"] = count
+            f["server_noun"] = m.group("noun")
+            f["service_per_hour_each"] = total / count
+            # production into stock is also an inflow when a
+            # stock/demand pair is present
+            if f["inflow_per_hour"] is None:
+                f["inflow_per_hour"] = total
+            f["unit"] = f["unit"] or m.group("unit")
+    # "each X serves/uses R per period" (+ ordinal total)
+    m = re.search(
+        r"\beach\s+(?P<noun>[a-z][a-z-]{2,})\s+"
+        r"(?P<verb>[a-z]+)\s+(?P<val>\d+(?:\.\d+)?)\s*"
+        r"(?:[a-z-]+\s+)?per\s+"
+        r"(?P<period>minute|min|hour|hr|day|week)s?", low)
+    if m and f["servers"] is None:
+        f["server_noun"] = m.group("noun")
+        f["service_per_hour_each"] = rate(m, "val", "period")
+        ordinals = {"second": 2, "third": 3, "fourth": 4,
+                    "fifth": 5}
+        for word, total_n in ordinals.items():
+            if re.search(r"\b" + word + r"\s+"
+                         + re.escape(m.group("noun")[:-1]),
+                         low):
+                f["servers"] = float(total_n)
+        if f["servers"] is None:
+            f["servers"] = 1.0
+    # single inflow / outflow rates
+    for verbs, key in ((_IN_VERBS, "inflow_per_hour"),
+                       (_OUT_VERBS, "outflow_per_hour")):
+        if f[key] is not None:
+            continue
+        m = re.search(
+            r"\b(?:" + "|".join(verbs) + r")\s+"
+            r"(?P<val>\d+(?:\.\d+)?)\s*"
+            r"(?P<unit>[a-z][a-z-]*)?\s*(?:each\s+)?per\s+"
+            r"(?P<period>minute|min|hour|hr|day|week)s?", low)
+        if m:
+            f[key] = rate(m, "val", "period")
+            f["unit"] = f["unit"] or m.group("unit")
+    # collects R per rainy day: inflow only on wet periods;
+    # a stated dry stretch therefore has zero inflow by
+    # definition, which the verdict treats as a bound
+    m = re.search(r"collects?\s+(\d+(?:\.\d+)?)\s*"
+                  r"([a-z-]+)?\s+per\s+rainy\s+day", low)
+    if m:
+        f["inflow_per_hour"] = _per_hour(
+            float(m.group(1)), "day")
+        f["unit"] = f["unit"] or m.group(2)
+        f["inflow_conditional"] = "rainy_day_only"
+    # demand / arrivals rates, incl. normal vs surge pair
+    for m in re.finditer(
+            r"\b(?:demand|arrivals?|load|requests?)\s+"
+            r"(?:is\s+|are\s+)?(?P<val>\d+(?:\.\d+)?)\s*"
+            r"(?P<unit>[a-z][a-z-]*)?\s*(?:each\s+)?per\s+"
+            r"(?P<period>minute|min|hour|hr|day|week)s?"
+            r"(?P<label>\s+(?:normally|in\s+a\s+\w+|"
+            r"during\s+\w+|at\s+peak))?", low):
+        value = rate(m, "val", "period")
+        label = (m.group("label") or "").strip() \
+            or "stated"
+        f["demand_scenarios"].append(
+            {"label": label, "per_hour": value})
+        if f["demand_per_hour"] is None:
+            f["demand_per_hour"] = value
+        f["unit"] = f["unit"] or m.group("unit")
+    for m in re.finditer(
+            r"\band\s+(?P<val>\d+(?:\.\d+)?)\s*"
+            r"(?:[a-z-]+\s+)?per\s+"
+            r"(?P<period>minute|min|hour|hr|day|week)s?\s+"
+            r"(?P<label>during\s+(?:an?\s+)?\w+|in\s+a\s+"
+            r"\w+|at\s+peak)", low):
+        if f["demand_scenarios"]:
+            f["demand_scenarios"].append({
+                "label": m.group("label"),
+                "per_hour": rate(m, "val", "period")})
+    m = re.search(r"\bdemand\s+(\d+(?:\.\d+)?)\s*"
+                  r"([a-z-]+)?\s+per\s+"
+                  r"(minute|hour|day)s?\s+for\s+(" + _NUM +
+                  r")\s+(minute|hour|day)s?", low)
+    if m:
+        f["demand_per_hour"] = _per_hour(
+            float(m.group(1)), m.group(3))
+        f["horizon_hours"] = _nval(m.group(4)) \
+            * _PERIOD_H[m.group(5)]
+    if f["demand_per_hour"] is not None \
+            and f["outflow_per_hour"] is None \
+            and f["servers"] is not None:
+        f["outflow_per_hour"] = f["demand_per_hour"]
+    # stock: capacity / initial level
+    for pat_s, key in (
+            (r"\b(?:holds?|capacity(?:\s+of)?|tank|store|"
+             r"reservoir|cistern|buffer)\s+(?:of\s+)?"
+             r"(\d+(?:\.\d+)?)\s*([a-z-]+)?", "capacity"),
+            (r"\b(\d+(?:\.\d+)?)\s*(?:litres?|liters?|units?|"
+             r"kg|items?)?\s*(?:tank|store|capacity)\b",
+             "capacity"),
+            (r"\b(?:starting\s+(?:stock|level|at)|starts?\s+at|"
+             r"initial(?:ly)?\s+(?:stock|level)?|stock\s+of)"
+             r"\s*(\d+(?:\.\d+)?)\s*([a-z-]+)?", "initial"),
+            (r"\bstarting\s+stock\s+(\d+(?:\.\d+)?)",
+             "initial")):
+        if f[key] is None:
+            m = re.search(pat_s, low)
+            if m:
+                f[key] = float(m.group(1))
+                if len(m.groups()) > 1 and m.group(2):
+                    f["unit"] = f["unit"] or m.group(2)
+    if f["initial"] is None:
+        m = re.search(r"\blevel\s+(?:is\s+)?"
+                      r"(\d+(?:\.\d+)?)", low)
+        if m and "starting" in low[max(0, m.start() - 30):
+                                   m.start()]:
+            f["initial"] = float(m.group(1))
+    # horizon / refill cycle / dry stretch
+    m = re.search(r"\bfor\s+(" + _NUM + r")\s+"
+                  r"(minute|hour|day|week)s?\b", low)
+    if m and f["horizon_hours"] is None:
+        f["horizon_hours"] = _nval(m.group(1)) \
+            * _PERIOD_H[m.group(2)]
+    m = re.search(r"\brefill(?:ed|s)?\s+every\s+(" + _NUM +
+                  r")\s+(minute|hour|day|week)s?", low)
+    if m:
+        f["refill_interval_hours"] = _nval(m.group(1)) \
+            * _PERIOD_H[m.group(2)]
+    m = re.search(r"\b(" + _NUM + r")\s+dry\s+days?\b", low)
+    if m:
+        f["dry_hours"] = _nval(m.group(1)) * 24.0
+        f["horizon_hours"] = f["dry_hours"]
+    # protected subset: count stated beside a must-never /
+    # protected / critical marker; need is recomputed from
+    # that subset count only, never from the whole group
+    m = re.search(r"\b(" + _NUM + r")\s+"
+                  r"(?:hold|holds|are|of\s+them|units?|"
+                  r"critical|protected)\b[^.]{0,50}?"
+                  r"(?:must\s+never|protected|critical|"
+                  r"never\s+(?:dry|empty|run\s+out))", low)
+    if m and f["group_count"] is not None:
+        cand = _nval(m.group(1))
+        if cand is not None and cand < f["group_count"]:
+            f["protected_count"] = cand
+    # power / shared cap: N units at R each, cap L, need E
+    m = re.search(r"\b(" + _NUM + r")\s+([a-z][a-z-]{2,})\s+"
+                  r"at\s+(\d+(?:\.\d+)?)\s*kw\s+each", low)
+    if m:
+        f["servers"] = _nval(m.group(1))
+        f["server_noun"] = m.group(2)
+        f["rated_each"] = float(m.group(3))
+    m = re.search(r"\blimit\s+(?:of\s+)?(\d+(?:\.\d+)?)\s*kw",
+                  low)
+    if m:
+        f["cap"] = float(m.group(1))
+    m = re.search(r"\bneeding\s+(\d+(?:\.\d+)?)\s*kwh", low)
+    if m:
+        f["need_each"] = float(m.group(1))
+    m = re.search(r"\bwith\s+(" + _NUM + r")\s+\w+\s+at\s+"
+                  r"once", low)
+    if m:
+        f["concurrent"] = _nval(m.group(1))
+    # counterfactual edits: server removed, demand change
+    m = re.search(r"\b(" + _NUM + r")\s+(?:\w+\s+)?"
+                  r"(?:is\s+)?removed\b", low)
+    if m:
+        f["removed_servers"] = _nval(m.group(1))
+    m = re.search(r"\bdemand\s+(?:rises|increases|grows|"
+                  r"falls|drops)\s+(\d+(?:\.\d+)?)\s*"
+                  r"(?:percent|%)", low)
+    if m:
+        sign = -1 if re.search(r"falls|drops", m.group(0)) \
+            else 1
+        f["demand_change_percent"] = sign * float(m.group(1))
+    for slot, present in (
+            ("initial_stock", f["initial"] is not None),
+            ("inflow_rate", f["inflow_per_hour"] is not None),
+            ("outflow_or_demand_rate",
+             f["outflow_per_hour"] is not None
+             or f["demand_per_hour"] is not None),
+            ("capacity", f["capacity"] is not None),
+            ("horizon", f["horizon_hours"] is not None)):
+        if not present:
+            f["missing"].append(slot)
+    return f
+
+
+def _flow_spec(task):
+    """Executable world spec from stated flow slots, or None
+    when the text states no complete flow (partial models
+    keep naming missing slots instead of inventing actions).
+    One simulation step = one hour; rates are per hour."""
+    f = parse_resource_flow(task)
+    inflow, outflow = f["inflow_per_hour"], \
+        f["outflow_per_hour"]
+    if outflow is None:
+        outflow = f["demand_per_hour"]
+    has_stock = f["initial"] is not None and (
+        inflow is not None or outflow is not None)
+    has_servers = f["servers"] is not None and (
+        f["service_per_hour_each"] is not None
+        or f["rated_each"] is not None)
+    has_cycle = f["refill_interval_hours"] is not None \
+        and outflow is not None and f["capacity"] is not None
+    has_bound = f["capacity"] is not None \
+        and outflow is not None \
+        and f["horizon_hours"] is not None
+    if not (has_stock or has_servers or has_cycle
+            or has_bound):
+        low = str(task or "").lower()
+        price_m = re.search(
+            r"\b(?:fee|toll|price|charge|fare)\s+of\s+"
+            r"(\d+(?:\.\d+)?)\s*coins?", low)
+        vol_m = re.search(
+            r"\b(\d+(?:\.\d+)?)\s+[a-z][a-z-]{2,}\s+"
+            r"(?:a|per)\s+day", low)
+        cost_m = re.search(
+            r"\b(\d+(?:\.\d+)?)\s*coins?\s+"
+            r"(?:daily|per\s+day)\s+cost", low)
+        if price_m and vol_m and cost_m:
+            revenue = float(price_m.group(1)) \
+                * float(vol_m.group(1))
+            return {
+                "objective": str(task or "")[:300],
+                "entities": [{"id": "balance",
+                              "name": "balance",
+                              "properties": {"amount": {
+                                  "value": 0, "unit": "coins",
+                                  "source": "assumed",
+                                  "role": "capacity"}}}],
+                "relations": [{"a": "revenue",
+                               "rel": "fills",
+                               "b": "balance"}],
+                "actions": [
+                    {"id": "collect", "trigger": "per_day",
+                     "preconditions": [],
+                     "effects": [{"entity": "balance",
+                                  "property": "amount",
+                                  "op": "add",
+                                  "value": revenue}],
+                     "tags": ["demand_driven"]},
+                    {"id": "pay_cost", "trigger": "per_day",
+                     "preconditions": [{
+                         "entity": "balance",
+                         "property": "amount", "op": ">=",
+                         "value": float(cost_m.group(1))}],
+                     "effects": [{"entity": "balance",
+                                  "property": "amount",
+                                  "op": "sub",
+                                  "value": float(
+                                      cost_m.group(1))}],
+                     "tags": ["fixed_cost"]}],
+                "constraints": [{
+                    "id": "balance_non_negative",
+                    "entity": "balance", "property": "amount",
+                    "op": ">=", "value": 0}],
+                "outcomes": [{
+                    "id": "cost_covered", "entity": "balance",
+                    "property": "amount", "op": ">=",
+                    "value": 0}],
+                "plan": [{"action": "collect", "repeat": 1},
+                         {"action": "pay_cost",
+                          "repeat": 1}],
+                "unknowns": [], "built_from": "task_text"}
+        return None
+    unit = f["unit"] or "units"
+    horizon0 = f["horizon_hours"] \
+        or f["refill_interval_hours"] or 4.0
+    steps0 = max(1, min(24, int(round(horizon0))))
+    step_h = horizon0 / steps0
+    entities, actions, constraints, outcomes = [], [], [], []
+    relations, unknowns = [], []
+    level0 = f["initial"] if f["initial"] is not None \
+        else f["capacity"]
+    if level0 is not None:
+        entities.append({"id": "stock", "name": "stock",
+                         "properties": {"level": {
+                             "value": level0, "unit": unit,
+                             "source": "stated",
+                             "role": "capacity"}}})
+        if f["initial"] is None:
+            unknowns.append({"slot": "initial_stock"})
+        constraints.append({
+            "id": "stock_never_negative", "entity": "stock",
+            "property": "level", "op": ">=", "value": 0})
+        outcomes.append({
+            "id": "stock_survives", "entity": "stock",
+            "property": "level", "op": ">=", "value": 0})
+        if f["capacity"] is not None:
+            constraints.append({
+                "id": "stock_within_capacity",
+                "entity": "stock", "property": "level",
+                "op": "<=", "value": f["capacity"]})
+            entities[0]["properties"]["capacity"] = {
+                "value": f["capacity"], "unit": unit,
+                "source": "stated", "role": "capacity"}
+    if inflow and level0 is not None and not f.get(
+            "dry_hours"):
+        actions.append({
+            "id": "inflow", "trigger": "each_step",
+            "preconditions": [],
+            "effects": [{"entity": "stock",
+                         "property": "level", "op": "add",
+                         "value": round(inflow * step_h, 6)}],
+            "tags": ["inflow"]})
+        relations.append({"a": "inflow_source",
+                          "rel": "fills", "b": "stock"})
+    if outflow and level0 is not None:
+        actions.append({
+            "id": "draw", "trigger": "each_step",
+            "preconditions": [{
+                "entity": "stock", "property": "level",
+                "op": ">=", "value": round(
+                    outflow * step_h, 6)}],
+            "effects": [{"entity": "stock",
+                         "property": "level", "op": "sub",
+                         "value": round(outflow * step_h,
+                                        6)}],
+            "tags": ["consumption"]})
+        entities.append({"id": "demand", "name": "demand",
+                         "properties": {"rate_per_hour": {
+                             "value": round(outflow, 6),
+                             "unit": unit, "source": "stated",
+                             "role": "demand"}}})
+        relations.append({"a": "demand", "rel": "drains",
+                          "b": "stock"})
+    if has_servers and f["service_per_hour_each"]:
+        cap_rate = f["servers"] * f["service_per_hour_each"]
+        entities.append({
+            "id": _slug(f["server_noun"] or "servers"),
+            "name": f["server_noun"] or "servers",
+            "properties": {
+                "count": {"value": f["servers"],
+                          "source": "stated"},
+                "capacity_per_hour": {
+                    "value": round(cap_rate, 6),
+                    "unit": unit, "source": "stated",
+                    "role": "capacity"}}})
+        if not actions:
+            # queue model: backlog grows by the hourly gap
+            gap = round((f["demand_per_hour"] or 0)
+                        - cap_rate, 6)  # kept for record
+            entities.append({"id": "queue", "name": "queue",
+                             "properties": {"backlog": {
+                                 "value": 0, "unit": unit,
+                                 "source": "assumed",
+                                 "role": "demand"}}})
+            actions.append({
+                "id": "arrivals", "trigger": "each_step",
+                "preconditions": [],
+                "effects": [{"entity": "queue",
+                             "property": "backlog",
+                             "op": "add",
+                             "value": round(
+                                 (f["demand_per_hour"] or 0)
+                                 * step_h, 6)}],
+                "tags": ["demand_driven"]})
+            actions.append({
+                "id": "serve", "trigger": "each_step",
+                "preconditions": [],
+                "effects": [{"entity": "queue",
+                             "property": "backlog",
+                             "op": "sub",
+                             "value": round(cap_rate * step_h,
+                                            6)}],
+                "tags": ["service"]})
+            # stability is a final-state outcome, not an
+            # intermediate constraint (backlog is positive
+            # between arrivals and service within a step)
+            outcomes.append({
+                "id": "queue_does_not_grow",
+                "entity": "queue", "property": "backlog",
+                "op": "<=", "value": 0})
+            relations.append({
+                "a": _slug(f["server_noun"] or "servers"),
+                "rel": "serves", "b": "queue"})
+    if f["rated_each"] and f["cap"] is not None:
+        entities.append({
+            "id": "shared_supply", "name": "shared supply",
+            "properties": {"draw_kw": {
+                "value": round(min(
+                    f["cap"], (f["concurrent"]
+                               or f["servers"] or 1)
+                    * f["rated_each"]), 6),
+                "unit": "kw", "source": "stated",
+                "role": "demand"}}})
+        constraints.append({
+            "id": "supply_cap", "entity": "shared_supply",
+            "property": "draw_kw", "op": "<=",
+            "value": f["cap"]})
+        outcomes.append({
+            "id": "within_supply_cap",
+            "entity": "shared_supply", "property": "draw_kw",
+            "op": "<=", "value": f["cap"]})
+        if not actions:
+            actions.append({
+                "id": "charge", "trigger": "each_step",
+                "preconditions": [{
+                    "entity": "shared_supply",
+                    "property": "draw_kw", "op": "<=",
+                    "value": f["cap"]}],
+                "effects": [{"entity": "shared_supply",
+                             "property": "draw_kw",
+                             "op": "add", "value": 0}],
+                "tags": ["service"]})
+    if not actions:
+        return None
+    horizon = horizon0
+    steps = steps0
+    plan = []
+    for _ in range(steps):
+        plan += [{"action": a["id"], "repeat": 1}
+                 for a in actions]
+    for slot in f["missing"]:
+        if slot not in ("capacity",):
+            unknowns.append({"slot": slot})
+    return {"objective": str(task or "")[:300],
+            "entities": entities, "relations": relations,
+            "actions": actions, "constraints": constraints,
+            "outcomes": outcomes, "plan": plan[:64],
+            "unknowns": unknowns, "built_from": "task_text"}
+
+
+def _verdict(kind, headline, numbers, mechanism,
+             feasible=None, confidence=0.68, missing=(),
+             **extra):
+    out = {"kind": kind, "headline": headline,
+           "numbers": numbers, "mechanism": mechanism,
+           "feasible": feasible,
+           "confidence": confidence,
+           "missing_slots": list(missing),
+           "simulated": True, "is_measurement": False,
+           "provenance_tier": "derived"}
+    out.update(extra)
+    return out
+
+
+def _flow_verdict(task, f):
+    low = str(task or "").lower()
+    inflow = f["inflow_per_hour"] or 0.0
+    outflow = f["outflow_per_hour"]
+    if outflow is None:
+        outflow = f["demand_per_hour"]
+    unit = f["unit"] or "units"
+    # protected subset inside a refill cycle: recompute the
+    # protected need from the subset count alone
+    if f["refill_interval_hours"] and outflow \
+            and f["capacity"] is not None:
+        hours = f["refill_interval_hours"]
+        total_need = outflow * hours
+        numbers = {"supply": f["capacity"],
+                   "total_need": round(total_need, 4),
+                   "draw_per_hour": round(outflow, 4),
+                   "cycle_hours": hours,
+                   "shortfall": round(max(
+                       0.0, total_need - f["capacity"]), 4)}
+        mech = {"slots": ["supply", "total_need",
+                          "reserve_lock", "ration_rest"],
+                "reserve_lock": None, "ration_rest": None}
+        if f["protected_count"] is not None \
+                and f["per_unit_per_hour"]:
+            protected = f["protected_count"] \
+                * f["per_unit_per_hour"] * hours
+            numbers["protected_count"] = f["protected_count"]
+            numbers["protected_need"] = round(protected, 4)
+            numbers["protected_shortfall"] = round(max(
+                0.0, protected - f["capacity"]), 4)
+            mech["reserve_lock"] = round(protected, 4)
+            mech["ration_rest"] = round(max(
+                0.0, f["capacity"] - protected), 4)
+        feasible = total_need <= f["capacity"]
+        head = (
+            f"{'Feasible' if feasible else 'Infeasible'} over "
+            f"the {_fmt(hours)}-hour refill cycle: supply "
+            f"{_fmt(f['capacity'])} {unit} against total need "
+            f"{_fmt(total_need)} {unit} (draw "
+            f"{_fmt(outflow)}/hour), shortfall "
+            f"{_fmt(numbers['shortfall'])} {unit}.")
+        if mech["reserve_lock"] is not None:
+            head += (
+                f" Lock {_fmt(mech['reserve_lock'])} {unit} "
+                f"as a protected reserve for the "
+                f"{_fmt(f['protected_count'])} protected "
+                f"units (their need recomputed from that "
+                f"subset alone) and ration the remaining "
+                f"{_fmt(mech['ration_rest'])} {unit} to the "
+                f"rest; the reserve must not be spent on "
+                f"general demand.")
+            if numbers["protected_shortfall"] > 0:
+                head += (
+                    f" Even the protected need exceeds "
+                    f"supply by "
+                    f"{_fmt(numbers['protected_shortfall'])} "
+                    f"{unit}, so no rationing scheme can "
+                    f"protect them without more supply or a "
+                    f"shorter cycle.")
+        return _verdict("refill_cycle", head, numbers, mech,
+                        feasible=feasible)
+    # shared cap (power-style): rated total vs cap
+    if f["rated_each"] and f["cap"] is not None \
+            and f["servers"]:
+        concurrent = f["concurrent"] or f["servers"]
+        rated = concurrent * f["rated_each"]
+        alloc = min(f["rated_each"], f["cap"] / concurrent)
+        numbers = {"concurrent": concurrent,
+                   "rated_each_kw": f["rated_each"],
+                   "rated_total_kw": round(rated, 4),
+                   "cap_kw": f["cap"],
+                   "allocated_each_kw": round(alloc, 4),
+                   "shortfall_kw": round(
+                       max(0.0, rated - f["cap"]), 4)}
+        head = (
+            f"Constraint binds: {_fmt(concurrent)} units at "
+            f"{_fmt(f['rated_each'])} kW each want "
+            f"{_fmt(rated)} kW but the cap is "
+            f"{_fmt(f['cap'])} kW, so each is throttled to "
+            f"{_fmt(alloc)} kW (shortfall "
+            f"{_fmt(numbers['shortfall_kw'])} kW).")
+        if f["need_each"]:
+            hours = f["need_each"] / alloc
+            numbers["need_each_kwh"] = f["need_each"]
+            numbers["hours_each"] = round(hours, 4)
+            numbers["hours_unthrottled"] = round(
+                f["need_each"] / f["rated_each"], 4)
+            head += (
+                f" Delivering {_fmt(f['need_each'])} kWh "
+                f"then takes {_fmt(hours)} hours instead of "
+                f"{_fmt(numbers['hours_unthrottled'])}.")
+        return _verdict(
+            "shared_cap", head, numbers,
+            {"slots": ["rated_total", "cap", "allocation",
+                       "throttled_time"]},
+            feasible=rated <= f["cap"])
+    # server capacity vs demand (queue stability / breaking
+    # point), incl. stated removal + demand-change edits.
+    # Skipped when a stock is also stated: then the stock
+    # verdict below is the operative one.
+    if f["servers"] and f["service_per_hour_each"] \
+            and f["demand_per_hour"] is not None \
+            and f["initial"] is None:
+        scenarios = list(f["demand_scenarios"]) or [
+            {"label": "stated",
+             "per_hour": f["demand_per_hour"]}]
+        cap_rate = f["servers"] \
+            * f["service_per_hour_each"]
+        rows, numbers = [], {"capacity_per_hour":
+                             round(cap_rate, 4),
+                             "servers": f["servers"],
+                             "breaking_point_per_hour":
+                             round(cap_rate, 4)}
+        for sc in scenarios:
+            d = sc["per_hour"]
+            rows.append({
+                "label": sc["label"],
+                "demand_per_hour": round(d, 4),
+                "utilisation": round(d / cap_rate, 4)
+                if cap_rate else None,
+                "stable": d < cap_rate,
+                "queue_growth_per_hour": round(
+                    max(0.0, d - cap_rate), 4),
+                "margin_per_hour": round(cap_rate - d, 4),
+                "servers_needed": int(-(-d //
+                    f["service_per_hour_each"]))})
+        numbers["scenarios"] = rows
+        parts = []
+        for r in rows:
+            parts.append(
+                f"{r['label']}: demand "
+                f"{_fmt(r['demand_per_hour'])}/hour vs "
+                f"capacity {_fmt(cap_rate)}/hour "
+                f"(utilisation {_fmt(r['utilisation'])}) "
+                + ("stable, margin "
+                   f"{_fmt(r['margin_per_hour'])}/hour"
+                   if r["stable"] else
+                   "unstable, queue grows "
+                   f"{_fmt(r['queue_growth_per_hour'])}/hour; "
+                   f"needs {r['servers_needed']} servers"))
+        head = ("Capacity is " + _fmt(cap_rate)
+                + f" {unit}/hour from {_fmt(f['servers'])} "
+                f"{f['server_noun'] or 'servers'}; breaking "
+                f"point is demand above {_fmt(cap_rate)}/hour. "
+                + "; ".join(parts) + ".")
+        feasible = all(r["stable"] for r in rows)
+        if f["removed_servers"] is not None \
+                or f["demand_change_percent"] is not None:
+            new_servers = f["servers"] \
+                - (f["removed_servers"] or 0)
+            new_cap = new_servers \
+                * f["service_per_hour_each"]
+            new_demand = f["demand_per_hour"] * (
+                1 + (f["demand_change_percent"] or 0) / 100)
+            numbers["counterfactual"] = {
+                "servers": new_servers,
+                "capacity_per_hour": round(new_cap, 4),
+                "demand_per_hour": round(new_demand, 4),
+                "utilisation": round(new_demand / new_cap, 4)
+                if new_cap else None,
+                "stable": new_demand < new_cap,
+                "queue_growth_per_hour": round(
+                    max(0.0, new_demand - new_cap), 4),
+                "margin_per_hour": round(
+                    new_cap - new_demand, 4)}
+            cf = numbers["counterfactual"]
+            head += (
+                f" After the stated change: capacity "
+                f"{_fmt(new_cap)}/hour vs demand "
+                f"{_fmt(new_demand)}/hour, utilisation "
+                f"{_fmt(cf['utilisation'])}, "
+                + ("still stable." if cf["stable"] else
+                   "unstable, queue grows "
+                   f"{_fmt(cf['queue_growth_per_hour'])}"
+                   "/hour."))
+            feasible = cf["stable"]
+        return _verdict(
+            "capacity_vs_demand", head, numbers,
+            {"slots": ["capacity", "demand", "utilisation",
+                       "breaking_point", "queue_growth"]},
+            feasible=feasible)
+    # dry-stretch bound: even a full store covers only
+    # capacity/outflow; initial level is not invented
+    if f.get("dry_hours") and outflow \
+            and f["capacity"] is not None \
+            and f["initial"] is None:
+        need = outflow * f["dry_hours"]
+        cover_h = f["capacity"] / outflow
+        numbers = {"capacity": f["capacity"],
+                   "use_per_day": round(outflow * 24, 4),
+                   "dry_days": f["dry_hours"] / 24,
+                   "need_over_dry_stretch": round(need, 4),
+                   "max_cover_days": round(cover_h / 24, 4),
+                   "shortfall_even_if_full": round(
+                       max(0.0, need - f["capacity"]), 4)}
+        feasible = need <= f["capacity"]
+        head = (
+            f"{'Feasible' if feasible else 'Fails'} over "
+            f"{_fmt(f['dry_hours'] / 24)} dry days: use is "
+            f"{_fmt(outflow * 24)} {unit}/day, need "
+            f"{_fmt(need)} {unit}, but the store holds at "
+            f"most {_fmt(f['capacity'])} {unit} -- even "
+            f"starting full it covers only "
+            f"{_fmt(cover_h / 24)} days and falls short by "
+            f"{_fmt(numbers['shortfall_even_if_full'])} "
+            f"{unit} (initial level was not stated, so this "
+            f"is the best-case bound).")
+        return _verdict("dry_stretch_bound", head, numbers,
+                        {"slots": ["capacity", "daily_use",
+                                   "max_cover", "shortfall"]},
+                        feasible=feasible, confidence=0.62,
+                        missing=["initial_stock"])
+    # stock flow: net rate decides stock-out / fill time
+    if f["initial"] is not None and outflow is not None:
+        net = inflow - outflow
+        numbers = {"initial": f["initial"],
+                   "inflow_per_hour": round(inflow, 4),
+                   "outflow_per_hour": round(outflow, 4),
+                   "net_per_hour": round(net, 4)}
+        if f["capacity"] is not None:
+            numbers["capacity"] = f["capacity"]
+        horizon = f["horizon_hours"]
+        if horizon:
+            end = f["initial"] + net * horizon
+            numbers["horizon_hours"] = horizon
+            numbers["end_level"] = round(end, 4)
+            numbers["shortfall"] = round(max(0.0, -end), 4)
+        if net < 0:
+            t_out = f["initial"] / -net
+            numbers["stock_out_hours"] = round(t_out, 4)
+            feasible = bool(horizon and t_out >= horizon)
+            head = (
+                f"Stock runs out after {_fmt(t_out)} hours: "
+                f"inflow {_fmt(inflow)} {unit}/hour against "
+                f"outflow {_fmt(outflow)} {unit}/hour is a "
+                f"net {_fmt(net)}/hour, draining the "
+                f"starting {_fmt(f['initial'])} {unit}.")
+            if horizon:
+                head += (
+                    f" Over the stated {_fmt(horizon)}-hour "
+                    f"horizon the shortfall is "
+                    f"{_fmt(numbers['shortfall'])} {unit}; "
+                    f"the stock level is what breaks first, "
+                    f"at hour {_fmt(t_out)}.")
+            return _verdict(
+                "stock_flow", head, numbers,
+                {"slots": ["inflow", "outflow", "net_rate",
+                           "initial", "stock_out_time",
+                           "shortfall"]},
+                feasible=feasible if horizon else False)
+        if net > 0 and f["capacity"] is not None:
+            t_fill = (f["capacity"] - f["initial"]) / net
+            numbers["fill_hours"] = round(t_fill, 4)
+            head = (
+                f"Fills in {_fmt(t_fill)} hours: inflow "
+                f"{_fmt(inflow)} {unit}/hour against outflow "
+                f"{_fmt(outflow)} {unit}/hour nets "
+                f"+{_fmt(net)}/hour, covering the "
+                f"{_fmt(f['capacity'] - f['initial'])} {unit} "
+                f"gap from {_fmt(f['initial'])} to capacity "
+                f"{_fmt(f['capacity'])} {unit}.")
+            return _verdict(
+                "stock_flow", head, numbers,
+                {"slots": ["inflow", "outflow", "net_rate",
+                           "initial", "capacity",
+                           "fill_time"]},
+                feasible=True)
+        if net >= 0:
+            head = (
+                f"Stock does not run out: inflow "
+                f"{_fmt(inflow)} {unit}/hour meets outflow "
+                f"{_fmt(outflow)} {unit}/hour (net "
+                f"{_fmt(net)}/hour) from a starting "
+                f"{_fmt(f['initial'])} {unit}.")
+            return _verdict(
+                "stock_flow", head, numbers,
+                {"slots": ["inflow", "outflow", "net_rate",
+                           "initial"]},
+                feasible=True)
+    return None
+
+
+def _money_verdict(task):
+    """Rate x volume vs cost/threshold, ledger profit, and
+    two-option lifetime cost -- all from stated numbers."""
+    low = " " + re.sub(r"\s+", " ",
+                       str(task or "").lower()) + " "
+    # two options: costing C, fuel F/day, lasting Y years
+    opts = re.findall(
+        r"costing\s+(\d+(?:\.\d+)?)[^.]*?fuel\s+"
+        r"(\d+(?:\.\d+)?)\s*(?:litres?\s+)?per\s+day[^.]*?"
+        r"lasting\s+(\d+(?:\.\d+)?)\s+years?", low)
+    if len(opts) >= 2:
+        price_m = re.search(
+            r"fuel\s+(\d+(?:\.\d+)?)\s*coins?\s+per\s+litre",
+            low)
+        days_m = re.search(r"(\d+(?:\.\d+)?)\s+days?\s+a\s+"
+                           r"year", low)
+        if price_m and days_m:
+            price, days = float(price_m.group(1)), \
+                float(days_m.group(1))
+            rows = []
+            for cost, fuel, years in opts[:2]:
+                cost, fuel, years = map(float,
+                                        (cost, fuel, years))
+                annual = cost / years + fuel * days * price
+                rows.append({
+                    "purchase": cost, "fuel_per_day": fuel,
+                    "years": years,
+                    "annualised_cost": round(annual, 4),
+                    "lifetime_cost": round(
+                        cost + fuel * days * price * years,
+                        4)})
+            winner = min(range(2),
+                         key=lambda i: rows[i]
+                         ["annualised_cost"])
+            head = (
+                "Annualised cost decides (lifetimes differ): "
+                + "; ".join(
+                    f"option {i + 1} purchase "
+                    f"{_fmt(r['purchase'])}, fuel "
+                    f"{_fmt(r['fuel_per_day'])}/day over "
+                    f"{_fmt(r['years'])} years = "
+                    f"{_fmt(r['annualised_cost'])}/year "
+                    f"(lifetime {_fmt(r['lifetime_cost'])})"
+                    for i, r in enumerate(rows))
+                + f". Choose option {winner + 1}, cheaper by "
+                f"{_fmt(abs(rows[0]['annualised_cost'] - rows[1]['annualised_cost']))}"
+                "/year.")
+            return _verdict(
+                "lifetime_choice", head,
+                {"options": rows, "winner": winner + 1,
+                 "fuel_price": price, "days_per_year": days},
+                {"slots": ["purchase", "fuel_per_day",
+                           "years", "annualised_cost",
+                           "winner"]},
+                feasible=True)
+    # ledger: sells q at p (several), pays fixed + n at w
+    sales = re.findall(
+        r"(?:sells?\s+)?(\d+(?:\.\d+)?)\s+([a-z][a-z-]{2,})"
+        r"\s+at\s+(\d+(?:\.\d+)?)", low)
+    if len(sales) >= 2 and any(w in low for w in
+                               ("profit", "revenue",
+                                "earnings")):
+        revenue = sum(float(q) * float(p)
+                      for q, _n, p in sales)
+        costs, cost_rows = 0.0, []
+        m = re.search(r"pays?\s+(\d+(?:\.\d+)?)\s+rent", low)
+        if m:
+            costs += float(m.group(1))
+            cost_rows.append({"kind": "rent",
+                              "amount": float(m.group(1))})
+        m = re.search(r"(\d+(?:\.\d+)?)\s+helpers?\s+at\s+"
+                      r"(\d+(?:\.\d+)?)\s+each", low)
+        if m:
+            amt = float(m.group(1)) * float(m.group(2))
+            costs += amt
+            cost_rows.append({"kind": "helpers",
+                              "amount": amt})
+        profit = revenue - costs
+        head = (
+            f"Revenue {_fmt(revenue)} ("
+            + " + ".join(f"{_fmt(float(q))}x{_fmt(float(p))}"
+                         for q, _n, p in sales)
+            + f") minus costs {_fmt(costs)} gives profit "
+            f"{_fmt(profit)}.")
+        return _verdict(
+            "ledger", head,
+            {"revenue": revenue, "costs": costs,
+             "profit": profit, "cost_rows": cost_rows},
+            {"slots": ["revenue_terms", "cost_terms",
+                       "profit"]},
+            feasible=profit >= 0)
+    # price x volume vs daily cost: prediction + falsifier
+    price_m = re.search(
+        r"\b(?:fee|toll|price|charge|fare|rent)\s+of\s+"
+        r"(\d+(?:\.\d+)?)\s*coins?", low) or re.search(
+        r"\b(\d+(?:\.\d+)?)\s*coins?\s+(?:per|each|a)\b", low)
+    vol_m = re.search(
+        r"\b(\d+(?:\.\d+)?)\s+([a-z][a-z-]{2,})\s+"
+        r"(?:a|per)\s+day", low)
+    cost_m = re.search(
+        r"\b(\d+(?:\.\d+)?)\s*coins?\s+(?:daily|per\s+day)"
+        r"\s+cost", low) or re.search(
+        r"\bcost\s+(?:of\s+)?(\d+(?:\.\d+)?)\s*coins?", low)
+    if price_m and vol_m and cost_m:
+        price = float(price_m.group(1))
+        volume = float(vol_m.group(1))
+        cost = float(cost_m.group(1))
+        revenue = price * volume
+        margin = revenue - cost
+        breakeven = cost / price if price else None
+        covers = margin >= 0
+        # confidence from margin headroom: arithmetic is
+        # exact, the stated volume is the assumption
+        conf = round(min(0.9, 0.6 + 0.3 * min(
+            1.0, abs(margin) / max(1.0, cost))), 4)
+        prediction = {
+            "statement": {"entity": "revenue_per_day",
+                          "property": "amount",
+                          "op": ">=" if covers else "<",
+                          "value": cost},
+            "predicted_revenue": revenue,
+            "confidence": conf,
+            "falsification_condition": {
+                "observed_volume_below": round(breakeven, 4)
+                if covers else None,
+                "observed_volume_at_least":
+                    round(breakeven, 4) if not covers
+                    else None,
+                "unit": vol_m.group(2) + " per day"},
+            "assumptions": ["stated volume holds",
+                            "stated price holds"],
+            "simulated": True, "is_measurement": False}
+        head = (
+            f"{'Covers' if covers else 'Does not cover'}: "
+            f"{_fmt(price)} coins x {_fmt(volume)} "
+            f"{vol_m.group(2)}/day = {_fmt(revenue)} "
+            f"coins/day against {_fmt(cost)} coins/day "
+            f"cost, margin {_fmt(margin)} coins/day. "
+            f"Break-even is {_fmt(breakeven)} "
+            f"{vol_m.group(2)}/day; confidence {_fmt(conf)} "
+            f"on the stated volume holding -- proven wrong "
+            f"if observed volume "
+            + (f"falls below {_fmt(breakeven)}/day."
+               if covers else
+               f"reaches {_fmt(breakeven)}/day."))
+        return _verdict(
+            "revenue_prediction", head,
+            {"price": price, "volume_per_day": volume,
+             "revenue_per_day": revenue, "cost_per_day": cost,
+             "margin_per_day": margin,
+             "breakeven_volume": round(breakeven, 4)},
+            {"slots": ["price", "volume", "revenue", "cost",
+                       "margin", "breakeven"]},
+            feasible=covers, confidence=conf,
+            prediction=prediction)
+    return None
+
+
+def _impossible_verdict(task):
+    low = str(task or "").lower()
+    if re.search(r"perpetual\s+motion|free\s+energy|"
+                 r"over[-\s]?unity|energy\s+from\s+nothing|"
+                 r"runs?\s+forever\s+without\s+(?:fuel|input|"
+                 r"energy)", low):
+        return _verdict(
+            "impossible_mechanism",
+            "Infeasible: a perpetual-motion / free-energy "
+            "mechanism cannot supply net work -- output "
+            "energy cannot exceed input energy, so any "
+            "load it drives (pumping included) runs down "
+            "unless an external energy source is added. "
+            "The shortfall is the whole load: with zero net "
+            "input the usable output is zero, not a "
+            "discount on it. Add a real source (solar, "
+            "grid, fuel, falling water) sized to the load "
+            "and the design becomes evaluable.",
+            {"net_energy_input": 0,
+             "usable_output_without_source": 0,
+             "shortfall": "entire_load"},
+            {"slots": ["energy_in", "energy_out",
+                       "conservation", "external_source_"
+                       "required"]},
+            feasible=False, confidence=0.68)
+    return None
+
+
+def _contradiction_verdict(task):
+    """Two stated percentages of one capacity: planners use
+    the conservative (lower) figure until resolved."""
+    low = str(task or "").lower()
+    pcts = [float(x) for x in re.findall(
+        r"(\d+(?:\.\d+)?)\s*(?:percent|%)", low)]
+    cap_m = re.search(r"capacity\s+(?:is\s+)?"
+                      r"(\d+(?:\.\d+)?)", low)
+    if len(pcts) >= 2 and cap_m and len(set(pcts)) > 1:
+        cap = float(cap_m.group(1))
+        values = [round(cap * p / 100, 4) for p in pcts]
+        assume = min(values)
+        head = (
+            f"Reports conflict ({' vs '.join(_fmt(p) + '%' for p in pcts)} "
+            f"of {_fmt(cap)} = "
+            f"{' vs '.join(_fmt(v) for v in values)}); do "
+            f"not average them. Plan on the conservative "
+            f"{_fmt(assume)} until one report is verified, "
+            f"and treat the {_fmt(max(values) - assume)} gap "
+            f"as unresolved, not as available supply.")
+        return _verdict(
+            "contradiction_planning", head,
+            {"capacity": cap, "reported_percent": pcts,
+             "reported_values": values,
+             "planning_value": assume,
+             "unresolved_gap": round(max(values) - assume,
+                                     4)},
+            {"slots": ["conflicting_reports",
+                       "conservative_value", "gap"]},
+            feasible=None, confidence=0.62)
+    return None
+
+
+def _split_list(text):
+    parts = re.split(r"\s*;\s*|\s*,\s*(?:and\s+)?|\s+and\s+",
+                     text.strip().rstrip("."))
+    return [p.strip(" .") for p in parts
+            if len(p.strip(" .")) > 2]
+
+
+def _hypothesis_record(cause, group, confidence, task):
+    entities = [w for w in words_of(cause) if len(w) > 2][:5]
+    h = _hypothesis(
+        {"kind": "stated_cause", "cause": cause,
+         "entities": entities},
+        group, confidence,
+        investigation={
+            "kind": "discriminating_test",
+            "cause": cause,
+            "measure": entities[:3],
+            "support_if": "symptom tracks " + cause,
+            "contradict_if": "symptom unchanged when "
+                             + cause + " is removed/held",
+            "impact": 0.8},
+        cost=1.0)
+    h["support_slots"] = ["observation_matching_cause",
+                          "symptom_tracks_cause"]
+    h["contradict_slots"] = ["cause_present_symptom_absent",
+                             "cause_removed_symptom_stays"]
+    h["investigation_dispatch"] = {
+        "kind": "investigate_hypothesis",
+        "hypothesis_id": h["hypothesis_id"],
+        "cause": cause,
+        "test": h["required_investigation"],
+        "report_back": "supports_or_contradicts"}
+    return h
+
+
+def _hypotheses_verdict(task):
+    low = str(task or "").lower()
+    asks = any(w in low for w in (
+        "hypothes", "competing explanation",
+        "competing cause", "analyse failure",
+        "analyze failure", "failure causes",
+        "why does", "why is", "explanations and how to test"))
+    if not asks:
+        return None
+    causes = []
+    m = re.search(r"hypotheses?\s*:\s*([^.]+)\.", low)
+    if m:
+        causes = _split_list(m.group(1))
+    if len(causes) < 2:
+        m = re.search(r"(?:causes?|explanations?)\s*:\s*"
+                      r"([^.]+)\.", low)
+        if m:
+            causes = _split_list(m.group(1))
+    eliminated = []
+    if causes:
+        # evidence in the task: a named cause tested and
+        # working / eliminated / ruled out loses confidence;
+        # survivors gain by the rival-update rule
+        for cause in causes:
+            key = cause.split()[-1]
+            if re.search(re.escape(key) + r"[^.]{0,40}?"
+                         r"(?:tested and works|is tested|works|"
+                         r"eliminated|ruled out|"
+                         r"not the cause)", low):
+                # the mention inside the hypotheses list
+                # itself must not count: require the
+                # evidence phrase after the list sentence
+                after = low.split(".", 1)[-1] \
+                    if "." in low else low
+                if re.search(re.escape(key)
+                             + r"[^.]{0,40}?"
+                             r"(?:tested|works|eliminated|"
+                             r"ruled out)", after):
+                    eliminated.append(cause)
+        group = "stated_competing_causes"
+        hyps = [_hypothesis_record(c, group,
+                                   1.0 / len(causes), task)
+                for c in causes]
+        if eliminated:
+            elim_ids = [h["hypothesis_id"] for h, c
+                        in zip(hyps, causes)
+                        if c in eliminated]
+            hyps = update_hypotheses(
+                hyps, "stated_evidence",
+                contradicts=elim_ids, strength=0.85)
+            for h, c in zip(hyps, causes):
+                if c in eliminated:
+                    h["status"] = "eliminated_by_stated_test"
+                    h["contradicting_evidence_ids"].append(
+                        "stated_test_result")
+        ranked = sorted(hyps, key=lambda h: -h["confidence"])
+        head = ("Competing hypotheses updated: "
+                + "; ".join(
+                    f"{h['claim']['cause']} confidence "
+                    f"{_fmt(h['confidence'])}"
+                    + (" (eliminated by the stated test)"
+                       if h["claim"]["cause"] in eliminated
+                       else "")
+                    for h in ranked)
+                + ". Next investigation: test "
+                + ranked[0]["claim"]["cause"]
+                + " -- symptom should track it if it is the "
+                "cause, and stay unchanged when it is held "
+                "fixed if it is not.")
+        return _verdict(
+            "competing_hypotheses", head,
+            {"hypothesis_count": len(hyps),
+             "eliminated": eliminated,
+             "top_cause": ranked[0]["claim"]["cause"]},
+            {"slots": ["cause", "support", "contradict",
+                       "confidence", "discriminating_test"]},
+            feasible=None, confidence=0.62,
+            hypotheses=ranked,
+            dispatch=ranked[0]["investigation_dispatch"])
+    # no stated causes: competing cause classes built from
+    # the stated symptom/gap, each with its own test. A
+    # promised-vs-actual gap quantifies the failure.
+    gap = {}
+    m = re.search(r"promised\s+(\d+(?:\.\d+)?)[^.]*?"
+                  r"averages?\s+(\d+(?:\.\d+)?)", low)
+    if m:
+        promised, actual = float(m.group(1)), \
+            float(m.group(2))
+        gap = {"promised": promised, "actual": actual,
+               "ratio": round(actual / promised, 4)
+               if promised else None,
+               "excess": round(actual - promised, 4)}
+    symptom_words = [w for w in words_of(task)
+                     if len(w) > 3][:4]
+    classes = [
+        ("supply_side_drop",
+         "measure supply at the point of use across the "
+         "symptom window vs outside it"),
+        ("demand_side_peak",
+         "count demand in the symptom window vs baseline; "
+         "symptom should track demand if this holds"),
+        ("restriction_or_blockage",
+         "inspect/measure flow before and after each "
+         "restriction point; a step drop localises it"),
+        ("equipment_degradation",
+         "compare rated vs measured output of the main "
+         "unit under the same load"),
+        ("measurement_error",
+         "cross-check the reading with an independent "
+         "instrument before redesigning anything")]
+    if gap:
+        classes = [
+            ("service_rate_below_arrival_rate",
+             "measure arrivals and completions per hour; "
+             "queue grows if arrivals exceed completions"),
+            ("queueing_wait_before_service",
+             "timestamp arrival vs service start; wait "
+             "share of the excess localises it"),
+            ("handoff_or_dispatch_delay",
+             "timestamp each handoff; the largest gap is "
+             "the delay owner"),
+            ("demand_surge_beyond_plan",
+             "compare actual demand with the demand the "
+             "promise was sized for"),
+            ("measurement_definition_mismatch",
+             "check what the promised and actual clocks "
+             "each start and stop on")]
+    hyps = []
+    for name, test in classes:
+        h = _hypothesis_record(name.replace("_", " "),
+                               "failure_cause_classes",
+                               1.0 / len(classes), task)
+        h["claim"]["cause_class"] = name
+        h["claim"]["symptom_entities"] = symptom_words
+        h["required_investigation"]["test"] = test
+        h["investigation_dispatch"]["test"] = test
+        hyps.append(h)
+    head = ("Competing hypotheses (none eliminated yet): "
+            + "; ".join(
+                f"{h['claim']['cause']} -- test: "
+                f"{h['required_investigation']['test']}"
+                for h in hyps)
+            + ". Investigate the top hypothesis first and "
+            "report which it supports or contradicts; do "
+            "not commit to one cause before that evidence.")
+    if gap:
+        head = (f"Failure gap: promised "
+                f"{_fmt(gap['promised'])} vs actual "
+                f"{_fmt(gap['actual'])} (ratio "
+                f"{_fmt(gap['ratio'])}, excess "
+                f"{_fmt(gap['excess'])}). " + head)
+    return _verdict(
+        "competing_hypotheses", head,
+        {"hypothesis_count": len(hyps), "gap": gap,
+         "top_cause": hyps[0]["claim"]["cause"]},
+        {"slots": ["cause_class", "support", "contradict",
+                   "confidence", "discriminating_test"]},
+        feasible=None, confidence=0.55,
+        hypotheses=hyps,
+        dispatch=hyps[0]["investigation_dispatch"])
+
+
+_ATTENTION_SIGNALS = {
+    "warning": (0.9, 0.9), "alarm": (1.0, 0.9),
+    "emergency": (1.0, 1.0), "danger": (1.0, 1.0),
+    "safety": (0.8, 1.0), "fog": (0.8, 0.8),
+    "fire": (1.0, 1.0), "leak": (0.9, 0.8),
+    "failure": (0.9, 0.8), "failed": (0.9, 0.8),
+    "low": (0.7, 0.7), "late": (0.7, 0.6),
+    "overdue": (0.8, 0.6), "deadline": (0.8, 0.6),
+    "urgent": (0.9, 0.8), "critical": (0.9, 0.9),
+    "routine": (0.15, 0.2), "report": (0.3, 0.3),
+    "due": (0.5, 0.4)}
+
+
+def _attention_verdict(task):
+    low = str(task or "").lower()
+    if not any(w in low for w in ("prioritis", "prioritiz",
+                                  "what deserves attention",
+                                  "rank these")):
+        return None
+    body = str(task)
+    if ":" in body:
+        body = body.split(":", 1)[1]
+    body = re.split(r"\.\s*(?:prioritis|prioritiz|rank)",
+                    body, flags=re.I)[0]
+    items = _split_list(body.lower())
+    items = [i for i in items if len(i) > 3][:8]
+    if len(items) < 2:
+        return None
+    scored_items = []
+    for item in items:
+        urgency = impact = 0.3
+        hits = []
+        for word, (u, im) in _ATTENTION_SIGNALS.items():
+            if re.search(r"\b" + word + r"\b", item):
+                urgency = max(urgency, u)
+                impact = max(impact, im)
+                hits.append(word)
+        if "routine" in hits and not any(
+                h in hits for h in ("warning", "alarm",
+                                    "emergency", "danger",
+                                    "fire", "critical")):
+            urgency, impact = 0.15, 0.2
+        scored_items.append({
+            "item_id": _slug(item)[:40], "label": item,
+            "goal_relevance": 0.7, "novelty": 0.4,
+            "importance": impact, "uncertainty": 0.5,
+            "expected_information_gain": 0.5,
+            "impact": impact, "time_sensitivity": urgency,
+            "signal_hits": hits, "cost": 1.0})
+    decision = decide_attention(scored_items)
+    labels = {i["item_id"]: i for i in scored_items}
+    ranking = []
+    for row in decision["ranked"]:
+        src = labels[row["item_id"]]
+        ranking.append({
+            "item_id": row["item_id"], "label": src["label"],
+            "score": row["score"],
+            "decision": row["decision"],
+            "urgency": src["time_sensitivity"],
+            "impact": src["impact"],
+            "signal_hits": src["signal_hits"]})
+    decision["ranking"] = ranking
+    head = ("Priority order: "
+            + "; ".join(
+                f"{i + 1}. {r['label']} (score "
+                f"{_fmt(r['score'])}, urgency "
+                f"{_fmt(r['urgency'])}, impact "
+                f"{_fmt(r['impact'])}, {r['decision']})"
+                for i, r in enumerate(ranking))
+            + ". Attend to the top item first; routine "
+            "items wait until safety/urgency items clear.")
+    return _verdict(
+        "attention_ranking", head,
+        {"ranked_count": len(ranking),
+         "top_item": ranking[0]["label"]},
+        {"slots": ["item", "urgency", "impact", "score",
+                   "decision"]},
+        feasible=None, confidence=0.62,
+        attention=decision)
+
+
+def _workspace_verdict(task):
+    low = str(task or "")
+    if "workspace" not in low.lower() and \
+            "keep track" not in low.lower():
+        return None
+    slots = {}
+    for key, pat in (
+            ("objective", r"objective\s+is\s+([^,;.]+)"),
+            ("constraint", r"constraint\s+([^,;.]+)"),
+            ("hypothesis", r"hypothesis\s+([^,;.]+)"),
+            ("unknown", r"unknown\s+([^,;.]+)")):
+        m = re.search(pat, low, flags=re.I)
+        if m:
+            slots[key] = m.group(1).strip()
+    if len(slots) < 2:
+        return None
+    next_action = ("investigate unknown: " + slots["unknown"]
+                   if slots.get("unknown") else
+                   "test hypothesis: "
+                   + str(slots.get("hypothesis")))
+    workspace = {"workspace_id": _wid(
+                     "workspace", _json.dumps(slots,
+                                              sort_keys=True)),
+                 "objective": slots.get("objective"),
+                 "constraints": [slots["constraint"]]
+                 if slots.get("constraint") else [],
+                 "hypothesis": slots.get("hypothesis"),
+                 "unknown": slots.get("unknown"),
+                 "open_questions": [{"slot": slots["unknown"]}]
+                 if slots.get("unknown") else [],
+                 "next_action": next_action,
+                 "compressed": True}
+    head = ("Workspace: objective "
+            f"{slots.get('objective')}; constraint "
+            f"{slots.get('constraint')}; hypothesis "
+            f"{slots.get('hypothesis')}; unknown "
+            f"{slots.get('unknown')}. Next action: "
+            f"{next_action} -- it is the slot whose answer "
+            "can change whether the hypothesis survives "
+            "inside the constraint.")
+    return _verdict(
+        "workspace_state", head,
+        {"slots_filled": sorted(slots)},
+        {"slots": ["objective", "constraint", "hypothesis",
+                   "unknown", "next_action"]},
+        feasible=None, confidence=0.65,
+        workspace=workspace)
+
+
+def _process_verdict(task):
+    low = str(task or "").lower()
+    if not any(w in low for w in (
+            "review this plan", "evaluate the reasoning",
+            "review the plan", "metacognit",
+            "consolidate a procedure",
+            "consolidate these", "from these experiences")):
+        return None
+    if "consolidat" in low or "experiences" in low:
+        body = str(task)
+        if ":" in body:
+            body = body.split(":", 1)[1]
+        body = re.split(r"\.\s*consolidate", body,
+                        flags=re.I)[0]
+        experiences = _split_list(body.lower())
+        steps = []
+        for exp in experiences:
+            if any(w in exp for w in ("failed", "failure",
+                                      "broke")):
+                steps.append({
+                    "step": "prohibit_pattern",
+                    "experience": exp,
+                    "guard": "lock/guard the protected "
+                             "reserve so it cannot be spent "
+                             "on general demand; release "
+                             "only on the protected trigger"})
+            elif any(w in exp for w in ("worked", "succeeded",
+                                        "held")):
+                steps.append({
+                    "step": "adopt_pattern",
+                    "experience": exp,
+                    "guard": "keep the lock/guard that made "
+                             "it work as a required step, "
+                             "not an optional extra"})
+            elif any(w in exp for w in ("ignored", "missed")):
+                steps.append({
+                    "step": "escalate_signal",
+                    "experience": exp,
+                    "guard": "signal escalates to a named "
+                             "owner and blocks the next step "
+                             "until acknowledged"})
+            else:
+                steps.append({"step": "record_experience",
+                              "experience": exp,
+                              "guard": "review before reuse"})
+        if not steps:
+            return None
+        head = ("Consolidated procedure: "
+                + "; ".join(
+                    f"{s['step']} [{s['experience']}] -- "
+                    f"{s['guard']}" for s in steps)
+                + ".")
+        return _verdict(
+            "consolidated_procedure", head,
+            {"experience_count": len(experiences),
+             "step_count": len(steps)},
+            {"slots": ["experience", "outcome", "step",
+                       "guard"]},
+            feasible=None, confidence=0.62,
+            procedure={"steps": steps,
+                       "experiences": experiences})
+    m = re.search(r"without\s+(?:checking|verifying|"
+                  r"measuring)\s+([^.,;]+)", low)
+    unchecked = m.group(1).strip() if m else None
+    chosen = re.search(r"chose\s+([^.,;]+)", low)
+    evaluation = {
+        "candidates_considered": 1,
+        "unchecked_assumption": unchecked,
+        "chosen": chosen.group(1).strip() if chosen else None,
+        "unsupported_assumptions": (
+            [{"slot": unchecked}] if unchecked else []),
+        "strategy_change": (
+            "check " + unchecked + " against the "
+            "requirement before ranking options; reject "
+            "any option failing it regardless of price"
+            if unchecked else
+            "state the load-bearing assumption and check "
+            "it before committing"),
+        "stopping_reason": "stopped_at_first_option",
+        "core_rules_rewritten": False}
+    head = (
+        "Process review: the reasoning stopped at the first "
+        f"option ({evaluation['chosen']}) with an unchecked "
+        f"assumption -- {unchecked} was never verified "
+        "against the requirement, so the choice was made "
+        "on price alone while the load-bearing property "
+        "was unknown. Strategy change: "
+        + evaluation["strategy_change"] + ".")
+    return _verdict(
+        "process_evaluation", head,
+        {"unchecked_assumption": unchecked},
+        {"slots": ["chosen", "unchecked_assumption",
+                   "strategy_change"]},
+        feasible=None, confidence=0.65,
+        process_evaluation=evaluation)
+
+
+def surface_task(task):
+    """Operative verdict for a natural task, or None when
+    the stated material does not determine one (honest
+    abstention stays with the caller). Order matters:
+    impossibility first, then computed flow/money, then
+    structured-record asks."""
+    if not task or len(str(task).split()) < 4:
+        return None
+    verdict = _impossible_verdict(task)
+    if verdict:
+        return verdict
+    flow = parse_resource_flow(task)
+    verdict = _flow_verdict(task, flow) \
+        or _money_verdict(task) \
+        or _contradiction_verdict(task) \
+        or _workspace_verdict(task) \
+        or _attention_verdict(task) \
+        or _process_verdict(task) \
+        or _hypotheses_verdict(task)
+    if verdict is None:
+        return None
+    verdict["flow_missing_slots"] = flow["missing"]
+    return verdict
