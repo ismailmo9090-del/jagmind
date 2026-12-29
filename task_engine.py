@@ -19919,7 +19919,9 @@ def _enforce_payload_cap(result, cap=15500):
                    "critic", "curiosity_structured",
                    "thinking_strategy", "world",
                    "hypotheses", "mechanism_candidates"):
-            _bound_obj(result.get(_k), 3, 48)
+            _bound_obj(result.get(_k), 3, 48,
+                       skip=("constraint", "mechanism",
+                             "gist", "objection"))
         _power_b = result.get("agent_power")
         if isinstance(_power_b, dict) and isinstance(
                 _power_b.get("dispatches"), list):
@@ -19931,7 +19933,9 @@ def _enforce_payload_cap(result, cap=15500):
             # strings/nested lists inside each candidate bound
             for _c in result.get("mechanism_candidates") \
                     or []:
-                _bound_obj(_c, keep, n)
+                _bound_obj(_c, keep, n,
+                           skip=("constraint",
+                                 "mechanism"))
 
         # inner projections tighten first: agent_power is
         # contract text, cut only if inner alone cannot fit
