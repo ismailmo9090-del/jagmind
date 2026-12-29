@@ -19520,7 +19520,7 @@ def _enforce_payload_cap(result, cap=15500):
         for key in ("loop", "remote_associates",
                     "metacognition",
                     "candidates_structured", "calibration",
-                    "confidence_ledger"):
+                    "confidence_ledger", "feelings"):
             if key in result:
                 result[key] = None
     _round_floats(inner)
