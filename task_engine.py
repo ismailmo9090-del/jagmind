@@ -122,12 +122,7 @@ class _Deadline:
         only if P(it changes the outcome) x stakes beats its
         cost share of the remaining budget. Mandatory
         honesty gates never pass through here."""
-        # reserve is final-packaging time: it scales with
-        # the budget instead of eating a fixed slice that
-        # starves mandatory stages at tight budgets
-        reserve = min(self.reserve_s,
-                      max(0.002, self.budget * 0.08))
-        if self.left() < est_s + reserve:
+        if self.left() < est_s + self.reserve_s:
             self.mark(stage, False, "budget"); return False
         if p_changes*stakes <= est_s/max(self.left(),0.01):
             self.mark(stage, False, "value"); return False
@@ -19852,7 +19847,9 @@ def _enforce_payload_cap(result, cap=15500):
             # exact-match contract text + honesty surface:
             # never truncated by the final bounding stage
             "language_sense_task",
-            "source_mechanism_evidence"}
+            "source_mechanism_evidence",
+            # routing/observability contract fields
+            "controller", "observability", "latency"}
 
         def _bound_obj(obj, keep, n, skip=()):
             if isinstance(obj, dict):
