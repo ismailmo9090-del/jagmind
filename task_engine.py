@@ -19813,9 +19813,7 @@ def _enforce_payload_cap(result, cap=15500):
     if _size() >= cap:
         # last projections to go: duplicate summaries whose
         # content rides elsewhere in the response
-        for key in ("loop", "metacognition",
-                    "learned", "plan",
-                    "confidence_ledger", "feelings"):
+        for key in ("loop", "metacognition"):
             if key in result:
                 result[key] = None
     # FINAL bounding stage (re-audit 5): the stages above
@@ -19889,7 +19887,8 @@ def _enforce_payload_cap(result, cap=15500):
             "language_sense_task",
             "source_mechanism_evidence",
             # routing/observability contract fields
-            "controller", "observability", "latency"}
+            "controller", "observability", "latency",
+            "calibration", "confidence_ledger"}
 
         def _bound_obj(obj, keep, n, skip=()):
             if isinstance(obj, dict):
@@ -19970,34 +19969,6 @@ def _enforce_payload_cap(result, cap=15500):
             if _size() < cap:
                 break
         if _size() >= cap:
-            # secondary projections (incl. static contract
-            # text) shrink only after inner/agent/hypotheses
-            for _keep, _n in ((4, 48), (2, 24), (1, 12),
-                              (0, 4)):
-                _bound_mech(_keep, _n)
-                if _size() < cap:
-                    break
-                for _k, _v in list(result.items()):
-                    if _k in _protected:
-                        continue
-                    if isinstance(_v, str):
-                        result[_k] = _v[:_n]
-                    else:
-                        _bound_obj(_v, _keep, _n)
-                if _size() < cap:
-                    break
-        if _size() >= cap:
-            for _k in sorted(
-                    (k for k in result
-                     if k not in _protected),
-                    key=lambda k: -len(json.dumps(
-                        result[k], default=str))):
-                _v = result[_k]
-                result[_k] = [] if isinstance(_v, list) \
-                    else {} if isinstance(_v, dict) else None
-                if _size() < cap:
-                    break
-        if _size() >= cap:
             # slim inner projections to identifying fields
             # (associations word/why, perspective roles,
             # skeleton mechanism) before any collapse:
@@ -20061,6 +20032,34 @@ def _enforce_payload_cap(result, cap=15500):
                                 if len(_ap) > 4 else _ap)
             _bound_obj(inner.get("problem_root"), 3, 40)
             _bound_obj(inner.get("evidence"), 3, 40)
+        if _size() >= cap:
+            # secondary projections (incl. static contract
+            # text) shrink only after inner/agent/hypotheses
+            for _keep, _n in ((4, 48), (2, 24), (1, 12),
+                              (0, 4)):
+                _bound_mech(_keep, _n)
+                if _size() < cap:
+                    break
+                for _k, _v in list(result.items()):
+                    if _k in _protected:
+                        continue
+                    if isinstance(_v, str):
+                        result[_k] = _v[:_n]
+                    else:
+                        _bound_obj(_v, _keep, _n)
+                if _size() < cap:
+                    break
+        if _size() >= cap:
+            for _k in sorted(
+                    (k for k in result
+                     if k not in _protected),
+                    key=lambda k: -len(json.dumps(
+                        result[k], default=str))):
+                _v = result[_k]
+                result[_k] = [] if isinstance(_v, list) \
+                    else {} if isinstance(_v, dict) else None
+                if _size() < cap:
+                    break
         if _size() >= cap:
             # identifying skeleton for the bulky projections;
             # honesty warning and agent_power keys/flags and
