@@ -24934,12 +24934,9 @@ def _parse_relation_graph(clauses):
                 if _vt not in _det and _vt not in _prep \
                         and _obj_toks and \
                         _noun_candidate(_obj_toks[0]) \
-                        and any(_valid_move(c) for c in
-                                _lemma_candidates(_vt)):
+                        and _valid_move(_vt):
                     verb_idx = 0
-                    lemma = next(
-                        c for c in _lemma_candidates(_vt)
-                        if _valid_move(c))
+                    lemma = _vt
             if verb_idx is None:
                 # copula/attribute segment: recorded,
                 # never mapped (attributes do not transfer)
