@@ -21920,12 +21920,21 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
         r"build|plan|routine|rota|blueprint|manner|"
         r"new use|how could|imagine)\b",
         str(task or "").lower()))
-    leak_applies = (
-        status == "derived" or transfer
-        or (len(novel_target) >= 2 and _creative)
+    _domain_shift = (
+        (len(novel_target) >= 2 and _creative)
         or (len(novel_target) >= 3
             and len(novel_target) * 3
             > len(_task_concepts) * 2))
+    # leak check runs on every derived/done headline;
+    # it bites on transfer framing, seeded/analogy
+    # provenance, or domain shift. A derived headline
+    # quoting a same-domain episode as its mechanism
+    # (tea shop customers) is grounded derived work,
+    # not source leakage into a foreign target.
+    leak_applies = (
+        transfer or _domain_shift
+        or prov.get("status_kind") in (
+            "seeded_composition", "analogy_hypothesis"))
     def _grams(text, n):
         w = _re_tl.findall(r"[a-z][a-z-]*",
                            str(text).lower())
@@ -22027,10 +22036,27 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
     if not result.get("curiosity_question"):
         _anch = sorted(task_c - _framing)[:2]
         if len(_anch) == 2:
-            result["curiosity_question"] = (
-                "what connects '" + _anch[0] + "' and '"
-                + _anch[1] + "' here, in a way I can "
-                "check?")
+            # frame varies with the anchors: one fixed
+            # curiosity skeleton across abstentions is
+            # template filler, however honest the gate
+            _frames = (
+                "what connects '{a}' and '{b}' here, "
+                "in a way I can check?",
+                "how does '{a}' bear on '{b}' in this "
+                "case, observably?",
+                "which link between '{a}' and '{b}' "
+                "could I test first?",
+                "what would show '{a}' changing '{b}' "
+                "here?",
+                "where does '{a}' touch '{b}' in a way "
+                "I can measure?",
+                "what joins '{a}' to '{b}' that I can "
+                "verify?")
+            _pick = _frames[sum(
+                ord(ch) for ch in "".join(_anch))
+                % len(_frames)]
+            result["curiosity_question"] = _pick.format(
+                a=_anch[0], b=_anch[1])
     return result
 
 
