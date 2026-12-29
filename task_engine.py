@@ -21934,7 +21934,9 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
         r"new use|how could|imagine)\b",
         str(task or "").lower()))
     _domain_shift = (
-        (len(novel_target) >= 2 and _creative)
+        (len(novel_target) >= 2 and _creative
+         and len(novel_target) * 2
+         > len(_task_concepts))
         or (len(novel_target) >= 3
             and len(novel_target) * 3
             > len(_task_concepts) * 2))
