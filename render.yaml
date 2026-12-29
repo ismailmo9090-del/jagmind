@@ -13,3 +13,7 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_KEY
         sync: false
+      - key: OWNER_KEY
+        sync: false
+      - key: JAGMIND_REQUIRE_KEY
+        sync: false

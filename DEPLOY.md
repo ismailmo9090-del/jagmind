@@ -46,13 +46,16 @@ Without this, every redeploy wipes what the mind learned.
    later restarts and `[persistence] snapshot saved` every few minutes.
 
 ## Owner key (lock the memories)
-Until `OWNER_KEY` is set in the Render environment, anyone who knows
-the URL can read the mind's memories (`/episodes`, `/recall`,
-`/agent/log`, `/tasks`, `/life-story`, sequential `/agent/result`).
-Set `OWNER_KEY` to a long random value in Render -> Environment and
-redeploy: those routes then return 401 without the key (agents may
-still poll `/agent/result` with their own `X-API-Key` from
-`/connect`). To see memories on the dashboard afterwards, open
+Production fails closed: until `OWNER_KEY` is set in the Render
+environment, memory routes (`/episodes`, `/recall`, `/agent/log`,
+`/tasks`, `/life-story`, `/agent/result`) and write routes
+(`/observe`, `/feedback`, `/agent/report`, `/connect`) return 401
+rather than opening to anyone who knows the URL. Set `OWNER_KEY`
+to a long random value in Render -> Environment and redeploy.
+`/connect` is owner-gated: onboard an agent by POSTing it with the
+`x-owner-key` header; the minted `X-API-Key` is trusted scope for
+write routes and for polling that agent's own jobs only. Set
+`JAGMIND_REQUIRE_KEY=1` to also require a key on task routes. To see memories on the dashboard afterwards, open
 `/dashboard?key=YOUR_OWNER_KEY` once — the key moves into
 sessionStorage, leaves the URL, and is sent as a header. Same for
 `/agent/log-page?key=YOUR_OWNER_KEY`.

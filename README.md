@@ -88,8 +88,12 @@ lived episodes and agent exchanges verbatim. Everything else —
 `OWNER_KEY` set (`/activation` redacts task/idea text keyless;
 activated words are vocabulary, not memory). The dashboard gets
 task results inline via `/agent/task?wait=20`; it must not poll
-gated `/agent/result` keyless. With no `OWNER_KEY` set, memory
-routes stay open (local/dev).
+gated `/agent/result` keyless. Write routes (`/observe`,
+`/feedback`, `/agent/report`) and key minting (`/connect`)
+require the owner or a trusted agent key whenever auth is
+configured; a job result is readable only by its owning
+agent, the owner, or its poll token. Production with no
+`OWNER_KEY` fails closed; only a local run stays open.
 
 ## Architecture (rework/integrated-mind)
 

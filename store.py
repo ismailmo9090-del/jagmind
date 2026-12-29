@@ -144,6 +144,16 @@ class Store:
         self.db.execute("PRAGMA cache_size=-8000")
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        _acols = [r[1] for r in self.db.execute(
+            "PRAGMA table_info(agents)")]
+        if "scope" not in _acols:
+            # Agent key scope: legacy rows were owner-issued
+            # in practice, so they keep trusted 'agent' scope;
+            # new unauthenticated local connects are minted
+            # 'pending' and cannot open write routes.
+            self.db.execute(
+                "ALTER TABLE agents ADD COLUMN scope "
+                "TEXT DEFAULT 'agent'")
         cols = [r[1] for r in self.db.execute("PRAGMA table_info(nodes)")]
         if "last_used" not in cols:
             self.db.execute("ALTER TABLE nodes ADD COLUMN last_used REAL")
@@ -928,13 +938,18 @@ class Store:
             str(api_key).encode()).hexdigest()
 
     @_locked
-    def add_agent(self, name, role, field, character, api_key):
+    def add_agent(self, name, role, field, character, api_key,
+                  scope="agent"):
         # only the hash is stored: a leaked snapshot/DB must not
         # hand out working keys. Plaintext is returned once by
         # /connect and never persisted.
         cur = self.db.execute(
-            "INSERT INTO agents(name,role,field,character,api_key) VALUES(?,?,?,?,?)",
-            (name, role, field, character, self._key_hash(api_key)))
+            "INSERT INTO agents(name,role,field,character,api_key,scope) "
+            "VALUES(?,?,?,?,?,?)",
+            (name, role, field, character,
+             self._key_hash(api_key),
+             scope if scope in ("agent", "pending")
+             else "pending"))
         self.db.commit()
         return cur.lastrowid
 
@@ -943,27 +958,37 @@ class Store:
         return dict(r) if r else None
 
     @_locked
-    def verify_agent_key(self, api_key):
-        """True iff api_key belongs to a connected agent.
-        Legacy plaintext rows (pre-hashing) are upgraded in place
-        on first successful use, so old keys keep working once."""
+    def agent_by_key(self, api_key):
+        """The agent record a presented key belongs to
+        ({id,name,scope}) or None. Legacy plaintext rows
+        (pre-hashing) upgrade in place on first successful
+        use, so old keys keep working once."""
         if not api_key:
-            return False
+            return None
         want = self._key_hash(api_key)
         rows = self.db.execute(
-            "SELECT id,api_key FROM agents WHERE api_key IS NOT NULL"
-        ).fetchall()
-        for aid, stored in rows:
+            "SELECT id,name,api_key,scope FROM agents "
+            "WHERE api_key IS NOT NULL").fetchall()
+        for aid, name, stored, scope in rows:
             if hmac.compare_digest(str(stored), want):
-                return True
+                return {"id": aid, "name": name,
+                        "scope": scope or "agent"}
             if not str(stored).startswith("sha256:") and \
-                    hmac.compare_digest(str(stored), str(api_key)):
+                    hmac.compare_digest(str(stored),
+                                        str(api_key)):
                 self.db.execute(
                     "UPDATE agents SET api_key=? WHERE id=?",
                     (want, aid))
                 self.db.commit()
-                return True
-        return False
+                return {"id": aid, "name": name,
+                        "scope": scope or "agent"}
+        return None
+
+    def verify_agent_key(self, api_key):
+        """True iff api_key belongs to a connected agent
+        (any scope; write-route scope checks use
+        agent_by_key)."""
+        return self.agent_by_key(api_key) is not None
 
     @_locked
     def set_character(self, agent_id, character):

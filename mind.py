@@ -1086,7 +1086,7 @@ class Mind:
     # ---- SENSE / PREDICT / LEARN ----
     def observe(self,text,person=None,source="agent",
                 permission=None,ambient=False,
-                source_trust=None):
+                source_trust=None,allow_correction=True):
         with self.lock:
             # Permission is a hard gate BEFORE scoring or any
             # storage (blueprint section 15): unpermitted or
@@ -1120,7 +1120,13 @@ class Mind:
             # beliefs it replaces are identified against the
             # state that actually held them. A request asking
             # about a correction asserts nothing.
-            if source not in ("agent-task", "agent-ask"):
+            # Correction recording is a belief-revision
+            # write: the API door passes allow_correction
+            # only for owner/trusted-agent principals, so an
+            # unauthenticated caller cannot supersede lived
+            # beliefs by phrasing text as a correction.
+            if allow_correction and source not in (
+                    "agent-task", "agent-ask", "untrusted"):
                 try:
                     from meaning import detect_correction
                     _corr=detect_correction(text)
