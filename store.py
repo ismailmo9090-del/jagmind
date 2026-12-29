@@ -1438,9 +1438,12 @@ class Store:
         for corr in self.corrections():
             for s in corr.get("superseded") or []:
                 # a question asserts nothing: legacy rows
-                # that marked one OUT never vote as stale
-                if str(s.get("text") or "").strip(
-                        ).endswith("?"):
+                # that marked one OUT never vote as stale.
+                # Indirect forms count too ("tell me
+                # whether...", "I wonder if...") -- they
+                # carry no question mark (Mahnoor F8)
+                from meaning import is_question_text
+                if is_question_text(s.get("text")):
                     continue
                 if s.get("episode_id") is not None:
                     ids.add(s["episode_id"])
@@ -1510,10 +1513,8 @@ class Store:
                     "agent-ask", "agent-task", "request"):
                 continue
             _t = txt.strip()
-            if _t.endswith("?") or re.match(
-                    r"(?i)(how|what|why|which|who|where|"
-                    r"when|can|could|should|would|do|does|"
-                    r"is|are)\b[^.]*\?", _t):
+            from meaning import is_question_text
+            if is_question_text(_t):
                 continue
             shared = anchors & content(txt)
             neg_hit = bool(negated) and bool(

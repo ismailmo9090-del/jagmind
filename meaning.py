@@ -784,6 +784,34 @@ _AUX = set("can could should would do does did is are was were "
            "will shall".split())
 _WH = set("how what why which who whom whose where when".split())
 
+# Indirect interrogatives assert nothing either (Mahnoor
+# F8): "tell me whether the ferry carries freight", "I
+# wonder if smoke calms bees", "please explain how the
+# gate holds runoff" carry no question mark and no
+# inverted auxiliary, yet the embedded clause is asked
+# about, not claimed. Request/report frames only -- a
+# third-person "the manual explains how pumps work" is a
+# plain assertion and must keep extracting.
+_INDIRECT_Q = re.compile(
+    r"^(?:please\s+)?(?:tell|show|say|explain|describe|"
+    r"clarify)\s+(?:me|us)\b[^.!?]*\b(?:whether|if|how|"
+    r"what|why|which|who|where|when)\b"
+    r"|^(?:please\s+)?(?:explain|describe|clarify|say)\s+"
+    r"(?:how|why|what|whether|which|where|when)\b"
+    r"|\b(?:i|we)\s+(?:wonder|am wondering|are wondering|"
+    r"want to know|need to know|would like to know|ask)\b"
+    r"[^.!?]*\b(?:whether|if|how|what|why|which|who|"
+    r"where|when)\b"
+    r"|\b(?:do|does|did|can|could|would)\s+you\s+"
+    r"(?:know|tell|explain|say|show)\b[^.!?]*\b(?:whether|"
+    r"if|how|what|why|which|who|where|when)\b"
+    r"|\blet\s+(?:me|us)\s+know\b[^.!?]*\b(?:whether|if|"
+    r"how|what|why|which|where|when)\b"
+    r"|\b(?:asked|asks|asking|wondered|wonders|wondering|"
+    r"question\s+is|unknown\s+is)\b[^.!?]*\b(?:whether|"
+    r"how|what|why|which|where|when)\b"
+    r"|^(?:whether|if)\b[^.!?]*\bor\s+not\b")
+
 def _is_question(s):
     """Interrogative mood asserts nothing: "how can a farmer
     protect crops when rain is uncertain?" stored rain --cause-->
@@ -793,10 +821,15 @@ def _is_question(s):
     lived arrows. A declarative sentence in the same text still
     asserts ("customers left because prices rose. How...?"), and
     a when-conditional with a plain subject still claims a
-    mechanism ("when rain falls, crops grow")."""
+    mechanism ("when rain falls, crops grow"). Indirect forms
+    ("tell me whether...", "I wonder if...", "please explain
+    how...") are questions too, question mark or not."""
+    s = str(s or "").strip().lower()
     toks = re.findall(r"[a-z']+", s)
     if not toks:
         return False
+    if _INDIRECT_Q.search(s):
+        return True
     if toks[0] in _AUX:
         return True
     if toks[0] in _WH and (
@@ -804,6 +837,24 @@ def _is_question(s):
             or any(t in _AUX for t in toks[1:4])):
         return True
     return False
+
+def is_question_text(text):
+    """Whole-text question check for provenance hygiene
+    (correction supersession): a text whose sentences are
+    all interrogative -- direct, indirect, or marked --
+    asserts no belief a correction could supersede. A
+    declarative sentence beside a question still asserts,
+    so mixed text is not a question."""
+    raw = str(text or "").strip()
+    if not raw:
+        return False
+    sents = [s.strip() for s in
+             re.findall(r"[^.!?\n]+[.!?]?", raw)
+             if s.strip(" .!?")]
+    if not sents:
+        return False
+    return all(s.endswith("?") or _is_question(
+        s.rstrip(".!")) for s in sents)
 
 def extract_relations(text, from_request=False):
     """Return [(a, rel, b, evidence)] from lived text, arrows
