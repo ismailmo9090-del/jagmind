@@ -7037,6 +7037,17 @@ def _source_segment_words(task):
         r"\b(?:learn|take|draw|get)\s+"
         r"(?:inspiration\s+|lessons?\s+|ideas?\s+)?from\s+"
         r"(?:the\s+|a\s+|an\s+)?([a-z][a-z- ]{2,40}?)" + _end,
+        # like this X pattern / following the X model:
+        # source named before the framing noun
+        r"\b(?:like|following|using|copying)\s+"
+        r"(?:this\s+|that\s+|the\s+|a\s+)?"
+        r"([a-z][a-z- ]{2,40}?)\s+"
+        r"(?:pattern|principle|model|approach|"
+        r"mechanism|design)\b",
+        # take a cue / borrow a page from X
+        r"\b(?:take\s+a\s+cue|borrow\s+a\s+page|"
+        r"cue)\s+from\s+(?:the\s+|a\s+|an\s+)?"
+        r"([a-z][a-z- ]{2,40}?)" + _end,
     )
     seg = ""
     for pat in patterns:
@@ -7078,7 +7089,14 @@ def _is_transfer_ask(task):
         r"\b(?:pattern|principle|mechanism|way|lesson)\b|"
         r"\bteach(?:es)?\b[^?]*\babout\b|"
         r"\busing\s+the\b[^?]*\b(?:principle|pattern|"
-        r"mechanism)\b|\blike\s+(?:a|the)\b", low))
+        r"mechanism)\b|\blike\s+(?:a|the|this|that)\b|"
+        r"\bin\s+the\s+same\s+way\b|"
+        r"\bdo\s+the\s+same\b|"
+        r"\bsame\s+(?:pattern|principle|approach)\b|"
+        r"\bbased\s+on\b|\bfollowing\s+the\b[^?]*"
+        r"\b(?:pattern|model|example)\b|"
+        r"\btake\s+a\s+cue\s+from\b|"
+        r"\bas\s+a\s+(?:model|guide|template)\b", low))
 
 
 def _analogy_target_frame(task, words, root):
@@ -20854,15 +20872,51 @@ def _correction_gate(mind, task, result):
         # of leaving it as a done headline (applied
         # scenario phrasings included)
         _prov_c = result.get("new_idea_provenance") or {}
+        # a generic diagnostic template headline
+        # (supply/demand sides, no cause eliminated)
+        # is weak scaffolding, never a mechanism that
+        # outranks correction memory (blind4 routing)
+        _template_head = any(t in headline.lower()
+                             for t in (
+                "supply side", "demand side",
+                "no cause is eliminated",
+                "measure supply", "measure demand",
+                "at the point of use",
+                "check the supply", "check the demand"))
         weak_headline = bool(
             "skeleton" in str(_prov_c.get("sources") or "")
             or "skeleton" in str(
                 _prov_c.get("status_kind") or "")
             or "cue" in str(_prov_c.get("tier") or "")
+            or _template_head
             or any(t in headline.lower()
                    for t in _TAIL_FRAMES))
         anchor_frac = len(shared) / max(1, len(anchors))
-        relevant = len(shared) >= 2 and bool(
+        # why-question about the corrected matter:
+        # task concepts matching the correction or
+        # the superseded belief (not only anchors)
+        # make it relevant, and a headline carrying
+        # none of the correction's distinctive content
+        # does not outrank it -- generic templates
+        # least of all (blind4 direct correction)
+        _stale_all = set()
+        for _sc in stale_sets:
+            _stale_all |= _sc
+        _shared_all = task_c & (
+            anchors | assert_c | _stale_all)
+        _why_q = bool(_re_cg.search(
+            r"\bwhy\b|\bhow come\b|\bwhat causes\b",
+            task_low))
+        _head_assert_hit = _gate_content(headline) & (
+            assert_c - anchors)
+        _why_relevant = bool(
+            _why_q and _shared_all and (
+                len(_shared_all) >= 2
+                or weak_headline
+                or result.get("status") != "done")
+            and not _head_assert_hit)
+        relevant = _why_relevant or (
+            len(shared) >= 2 and bool(
             (task_c & distinctive_all)
             or (task_c & (assert_c - anchors))
             or asks_recall
@@ -20876,13 +20930,14 @@ def _correction_gate(mind, task, result):
                 and anchor_frac >= 0.25)
             or (questionish and weak_headline
                 and (len(shared) >= 3
-                     or anchor_frac >= 0.34)))
+                     or anchor_frac >= 0.34))))
         if not relevant and not head_stale:
             continue
         cands = [c for c in result.get("candidates") or []
                  if not _stale(str(c))]
         if relevant and (head_stale
                          or weak_headline
+                         or _why_relevant
                          or result.get("status")
                          != "done"
                          or not headline
@@ -21946,6 +22001,163 @@ def _persist_route_features(mind, result, route):
         pass
 
 
+
+def _salad_gate(mind, task, result):
+    """Derived headline with no bound target clause,
+    or fragment/salad shape, demotes to abstention
+    (blind4 derived regression). The boilerplate
+    self-check tail is stripped before judging: it
+    is not a cue. Salad signals are grammatical:
+    noun-as-verb conversion of a task entity,
+    reflexive subject/object, verb-form subject,
+    abstract time object held/moved, and no clause
+    binding a subject to a distinct task-concept
+    object through a generic mechanism verb."""
+    if result.get("status") != "derived":
+        return result
+    headline = str(result.get("new_idea") or "")
+    if not headline:
+        return result
+    prov = result.get("new_idea_provenance") or {}
+    if prov.get("tier") == "correction" or \
+            prov.get("operative_kind") or \
+            result.get("operative"):
+        return result
+    import re as _re_sg
+    lead = _re_sg.split(
+        r"\.\s*Check whether\b", headline)[0]
+    task_c = _gate_content(task)
+    _generic_subj = {
+        "barrier", "reserve", "signal", "arrangement",
+        "route", "area", "flow", "keeper"}
+    _abstract_obj = {
+        "day", "time", "night", "week", "moment",
+        "thing", "way", "sleep"}
+    _generic_verbs = (
+        set(_VERB_CLASS) | set(_CLASS_VERB.values())
+        | {w.rstrip("s") for w in _MECHANISM_VERBS})
+    clauses = [c for c in _re_sg.split(r"[;.]", lead)
+               if len(c.split()) >= 2]
+    signals = []
+    bound_clause = False
+    for clause in clauses:
+        toks = _re_sg.findall(r"[a-z][a-z-]*",
+                              clause.lower())
+        toks = [t for t in toks if t not in (
+            "the", "a", "an", "could", "would",
+            "then", "meanwhile", "instead", "with",
+            "that", "as", "builds", "next", "first",
+            "together")]
+        if len(toks) < 2:
+            continue
+        # verb position: imperative clause verb first,
+        # else first generic mechanism verb or verb
+        # lemma after the subject token(s)
+        vi = None
+        if _lemma_candidates(toks[0])[0] in \
+                _generic_verbs:
+            vi = 0
+        else:
+            for i in range(1, len(toks)):
+                lemma = _lemma_candidates(toks[i])[0]
+                if lemma in _generic_verbs or \
+                        _valid_move(lemma):
+                    vi = i
+                    break
+        if vi is None:
+            signals.append("no-verb clause")
+            continue
+        subj = toks[vi - 1] if vi else "barrier"
+        verb = toks[vi]
+        lemma = _lemma_candidates(verb)[0]
+        rest = [t for t in toks[vi + 1:]
+                if t not in ("into", "in", "on", "to",
+                             "for", "with", "between",
+                             "through", "under", "over",
+                             "across", "away", "back",
+                             "beneath", "below", "above",
+                             "beside", "behind", "near",
+                             "around", "along", "at",
+                             "from", "by")]
+        obj = rest[0] if rest else ""
+        subj_s, obj_s = _stem(subj), _stem(obj)
+        if subj_s == obj_s and obj:
+            signals.append("reflexive clause")
+        if obj and (obj_s == _stem(lemma) or (
+                obj_s.endswith("f")
+                and lemma == obj_s[:-1] + "ve")):
+            signals.append("verb-object same stem")
+        if lemma in task_c and lemma not in \
+                _generic_verbs:
+            signals.append("noun-as-verb " + lemma)
+        def _sing_sg(w):
+            w = _stem(w)
+            if w.endswith("ie"):
+                return w[:-2] + "y"
+            return w[:-1] if w.endswith("e") else w
+        if subj.endswith("s") and _valid_move(
+                _lemma_candidates(subj)[0]) and \
+                _sing_sg(subj) not in {
+                    _sing_sg(t) for t in task_c}:
+            signals.append("verb-form subject")
+        if obj_s in _abstract_obj and \
+                obj_s not in task_c and lemma in (
+                "hold", "keep", "move", "carry",
+                "signal"):
+            signals.append("abstract object " + obj_s)
+        _task_sing = {_sing_sg(t) for t in task_c}
+        if obj and subj_s != obj_s and (
+                _sing_sg(obj) in _task_sing) and (
+                _sing_sg(subj) in _task_sing
+                or subj_s in _generic_subj) and \
+                lemma in _generic_verbs:
+            bound_clause = True
+    bound_targets = _gate_content(lead) & task_c
+    reason = ""
+    if not bound_clause:
+        reason = ("derived headline binds no subject "
+                  "to a distinct task target through "
+                  "a mechanism verb")
+    elif signals and not (
+            _gate_content(lead) - task_c
+            - _generic_verbs - _generic_subj
+            - {"check", "whether", "round", "first",
+               "actually", "analogy", "proof",
+               "still", "held", "could", "then",
+               "meanwhile", "instead"}):
+        reason = ("derived headline is fragment "
+                  "salad (" + ", ".join(signals[:3])
+                  + ") naming no on-topic property "
+                  "beyond the task words themselves")
+    elif len(signals) >= 2:
+        reason = ("derived headline is fragment "
+                  "salad (" + ", ".join(signals[:3])
+                  + ") with no on-topic property "
+                  "beyond its check tail")
+    elif len(bound_targets) < 2:
+        reason = ("derived headline names fewer than "
+                  "two bound target entities")
+    if not reason:
+        return result
+    result["status"] = "low_confidence"
+    result["new_idea"] = ""
+    result["mind_says"] = ""
+    result["candidates"] = [
+        c for c in result.get("candidates") or []
+        if c != headline][:3]
+    result["low_confidence_reason"] = reason
+    result["confidence"] = min(
+        0.35, float(result.get("confidence") or 0.35))
+    prov = dict(prov)
+    prov.update({"tier": "derived",
+                 "demoted_from": "derived",
+                 "demotion_reason": reason,
+                 "analogy_is_proof": False})
+    result["new_idea_provenance"] = prov
+    result["analogy_is_proof"] = False
+    return result
+
+
 def _final_done_gate(mind, task, result):
     """Audit the headline every emit path produced.
 
@@ -22042,6 +22254,9 @@ def _final_done_gate(mind, task, result):
     prov = result.get("new_idea_provenance") or prov
     if prov.get("operative_kind") == "plain-arithmetic":
         grounded_route = True
+    result = _salad_gate(mind, task, result)
+    status = result.get("status")
+    headline = str(result.get("new_idea") or "")
     if status == "done" and headline \
             and not grounded_route:
         import re as _re_fg
@@ -22713,7 +22928,8 @@ _REL_CLASSES = {
                   "fade", "slow", "cool", "weaken",
                   "shrink", "damp", "evaporate", "decay",
                   "empty", "drain", "lose", "kill",
-                  "fall", "fail", "shorten", "collapse"},
+                  "fall", "fail", "shorten", "collapse",
+               "settle", "sink"},
     "transfers": {"transfer", "move", "carry", "feed",
                   "flow", "send", "pass", "deliver",
                   "route", "shift", "exchange", "share",
@@ -22763,6 +22979,8 @@ _PLACE_NOUNS = {
     "surface", "lake", "river", "sea", "reef", "bank",
     "area", "place", "corner", "corners", "direction",
     "stall", "stalls", "booth", "counter",
+    "patch", "field", "ground", "site", "plot",
+    "ward", "depot", "corner",
 }
 _PATH_NOUNS = {
     "route", "routes", "path", "paths", "channel",
@@ -22782,7 +23000,8 @@ _FLOW_NOUNS = {
     "photo", "photos", "nutrient", "nutrients",
     "sugar", "heat", "air", "traffic", "sediment",
     "load", "fuel", "food", "money", "customer",
-    "customers", "student", "students", "worker",
+    "current", "customers", "student", "students",
+    "worker",
     "workers", "member", "members", "visitor",
     "visitors", "rain", "light", "energy", "carbon",
 }
@@ -22823,6 +23042,10 @@ def _stem(w):
 
 
 def _noun_candidate(tok):
+    if tok in _FLOW_NOUNS or tok in _PLACE_NOUNS \
+            or tok in _PATH_NOUNS or tok in _BUFFER_NOUNS \
+            or tok in _SIGNAL_NOUNS:
+        return True
     if len(tok) < 3 or tok in _MOVE_STOP or \
             tok.endswith("ly") or tok in (
                 "dry", "moist", "damp", "sideways",
@@ -22899,6 +23122,31 @@ def _parse_relation_graph(clauses):
             toks = _re_rg.findall(r"[a-z][a-z-]*", seg)
             if len(toks) < 2:
                 continue
+            # adjective-initial segment with no subject
+            # noun is an attribute of the prior subject
+            # (bamboo is light, hollow and strong;
+            # grows tall and straight in warm climates)
+            # -- attributes do not transfer
+            try:
+                from meaning import _PLAIN_ADJECTIVES \
+                    as _pa_rg, _adjective_ish as _ai_rg
+                _adj0 = toks[0] in _pa_rg or (
+                    _ai_rg(toks[0])
+                    and not _noun_candidate(toks[0]))
+            except Exception:
+                _adj0 = False
+            if _adj0 and prev_subject:
+                attributes.append(seg)
+                continue
+            if len(toks) > 2 and toks[1] in (
+                    "is", "are", "was", "were") and \
+                    toks[2] in ("light", "hollow",
+                                 "strong", "flexible",
+                                 "warm", "cold", "dry",
+                                 "wet", "hard", "soft"):
+                attributes.append(seg)
+                prev_subject = toks[0]
+                continue
             # verb selection by grammar score: an
             # inflected verb after a noun subject with a
             # noun object after it outranks a compound
@@ -22927,9 +23175,7 @@ def _parse_relation_graph(clauses):
                 # noun head before its verb
                 if nxt and _noun_candidate(tok) and \
                         cand not in _VERB_CLASS and any(
-                            _valid_move(c) and (
-                                nxt.endswith("s")
-                                or c in _VERB_CLASS)
+                            _valid_move(c)
                             for c in
                             _lemma_candidates(nxt)):
                     continue
@@ -23046,7 +23292,10 @@ def _parse_relation_graph(clauses):
                             "sooner", "later", "greater",
                             "smaller", "stronger",
                             "weaker", "longer",
-                            "shorter")):
+                            "shorter", "further",
+                            "denser", "thicker",
+                            "more", "less", "most",
+                            "least")):
                 obj = ""
             polarity = -1 if any(
                 t in ("not", "no", "never", "cannot",
@@ -23139,6 +23388,8 @@ def _target_entities(task, transfer):
         "separate", "blocks", "month", "week", "time",
         "rain", "snow", "wind", "weather", "winter",
         "once", "alone", "together", "both", "each",
+        "steps", "step", "turn", "stage", "round",
+        "there", "here",
     }
     source_stems = {_stem(w) for w in
                     _source_segment_words(task)}
@@ -23158,12 +23409,35 @@ def _target_entities(task, transfer):
     while i < len(toks):
         tok = toks[i]
         prev = toks[i - 1] if i else ""
-        # verb after modal/how/to is not an entity
+        # verb after modal/how/to is not an entity;
+        # neither is a verb lemma right after its
+        # subject noun (helpers concentrate, patients
+        # spread, air leave) -- binding it as a target
+        # entity mints salad objects
         if prev in ("should", "could", "would", "can",
                     "how", "to") and _valid_move(
                         _lemma_candidates(tok)[0]):
             i += 1
             continue
+        _noun_heads_te = (
+            "queue", "shelf", "counter", "stall",
+            "booth", "library", "market", "shop",
+            "group", "reserve", "signal", "barrier",
+            "rack", "corner", "bed", "flow", "route",
+            "area", "keeper", "arrangement", "book")
+        if prev and (_entity_tok(prev)
+                     or _entity_role(prev) == "person"
+                     or prev.endswith("s")) and \
+                _valid_move(tok) and tok not in \
+                _noun_heads_te:
+            i += 1
+            continue
+        if prev in ("stay", "stays", "remain",
+                    "remains", "become", "becomes",
+                    "seem", "seems", "is", "are",
+                    "was", "were", "keep", "keeps"):
+            i += 1
+            continue  # predicate adjective, not entity
         if not _entity_tok(tok):
             i += 1
             continue
@@ -23174,12 +23448,24 @@ def _target_entities(task, transfer):
         while j < len(toks) and len(group) < 3 and \
                 _entity_tok(toks[j]) and \
                 toks[j] not in framing:
-            # inflected verb after a noun subject ends
-            # the phrase (discussion dies, teacher builds)
-            if toks[j].endswith("s") and any(
-                    _valid_move(c) for c in
-                    _lemma_candidates(toks[j])) and \
-                    not _ic_te(toks[j]):
+            # a verb after its subject noun ends the
+            # phrase (discussion dies, patients spread,
+            # queues fall, air leave the loaves): the
+            # verb is not the compound head noun
+            if _valid_move(toks[j]) and toks[j] not in (
+                    "queue", "shelf", "counter",
+                    "stall", "booth", "library",
+                    "market", "shop", "group",
+                    "reserve", "signal", "barrier",
+                    "rack", "corner", "bed", "flow",
+                    "route", "area", "keeper",
+                    "arrangement", "book") and (
+                    _entity_role(group[0]) == "person"
+                    or group[0].endswith("s")
+                    or (not toks[j].endswith("s")
+                        and j + 1 < len(toks)
+                        and toks[j + 1] in (
+                            "the", "a", "an"))):
                 break
             group.append(toks[j])
             j += 1
@@ -23205,7 +23491,8 @@ def _conjugate(lemma, subject):
                 "go": "goes"}[lemma]
     plural = subject.endswith("s") and \
         _stem(subject) != subject or subject in (
-            "staff", "team", "crew", "family")
+            "staff", "team", "crew", "family",
+            "children", "people", "men", "women")
     if plural:
         return lemma
     if lemma.endswith(("s", "x", "z", "ch", "sh")):
@@ -23229,8 +23516,12 @@ def _composed_transfer(mind, task, result, seeded,
             clause = clause[:200].rsplit(" ", 1)[0]
         clauses.append(clause)
     graph = _parse_relation_graph(clauses)
+    # a causal one-place relation (blades slow, with
+    # the object unparsed) still carries mechanism;
+    # only affect/acts one-place props are dropped
     props = [p for p in graph["props"]
-             if (p["object"] or p["arg3"])
+             if (p["object"] or p["arg3"]
+                 or p["class"] != "acts")
              and p["verb"] not in (
                  "love", "like", "hate", "enjoy",
                  "prefer", "admire")]
@@ -23297,7 +23588,20 @@ def _composed_transfer(mind, task, result, seeded,
               ("subject", "object", "arg3") if a[r]}
         eb = {_stem(b[r]) for r in
               ("subject", "object", "arg3") if b[r]}
-        return bool(ea & eb)
+        if ea & eb:
+            return True
+        # recurring relation across clauses is schema,
+        # not surface coincidence: the same verb or
+        # causal class stated again in another clause
+        # (slow ... slows, shelter ... survive beside
+        # a so-connective) links the system even when
+        # entity names shift (blades/kelp, fish/fish)
+        if a["clause"] != b["clause"] and (
+                a["verb"] == b["verb"]
+                or (a["class"] == b["class"]
+                    and a["class"] != "acts")):
+            return True
+        return False
     # largest connected component is the systematic
     # system; isolated props are surface detail
     _remaining = list(props)
@@ -23366,6 +23670,13 @@ def _composed_transfer(mind, task, result, seeded,
                 "task on surface words but states "
                 "attributes and affect, no causal "
                 "relation to map")
+        if graph["attributes"] and all(
+                not p["object"] for p in props):
+            return abstain(
+                "F1", "the seeded givens state "
+                "properties, not a mechanism: no "
+                "relation says what acts on what, so "
+                "nothing can be projected")
         if len(clauses) >= 2 and props:
             return abstain(
                 "F2", "the seeded clauses share no "
@@ -23375,6 +23686,24 @@ def _composed_transfer(mind, task, result, seeded,
             "F1", "one isolated relation with no "
             "higher-order link is not a mechanism that "
             "can be projected")
+    # two-place bar: causal one-place props may link
+    # a chain, but attribute-only material (bamboo is
+    # light, grows tall) has no relation saying what
+    # acts on what and must not compose
+    if sum(1 for p in chain
+           if p["object"] or p["arg3"]) < 2 or (
+            graph["attributes"] and not any(
+                p["object"] for p in chain)):
+        if graph["attributes"]:
+            return abstain(
+                "F1", "the seeded givens state "
+                "properties, not a mechanism: no "
+                "relation says what acts on what, so "
+                "nothing can be projected")
+        return abstain(
+            "F2", "the seeded clauses share no "
+            "relational system above attributes; "
+            "no causal chain connects them")
     # schema: classes/entities recurring across clauses
     class_clauses = {}
     for p in chain:
@@ -23391,7 +23720,11 @@ def _composed_transfer(mind, task, result, seeded,
     _src_agents = {_stem(p["subject"]) for p in chain
                    if p["class"] in ("prevents",
                                      "decreases")}
-    if _num_person and len(_src_agents) == 1 and \
+    _src_suppress = bool(_src_agents) or any(
+        w in " ".join(clauses).lower()
+        for w in ("suppress", "prevent", "block",
+                  "stop", "inhibit"))
+    if _num_person and _src_suppress and \
             _re_ct.search(r"\bno single\b|\bseparate\b",
                           low):
         return abstain(
@@ -23401,11 +23734,34 @@ def _composed_transfer(mind, task, result, seeded,
             + "; one-to-one correspondence cannot hold")
     # projected chain: top causal props headline, the
     # rest ride as unmapped schema in provenance
+    # projected chain: greedy connected set, not the
+    # first three props blindly -- props sharing
+    # entities with the selected system (parallel
+    # connectivity) and adding few new roles align;
+    # isolated props are surface detail
+    def _prop_ents(p):
+        return {_stem(p[r]) for r in
+                ("subject", "object", "arg3") if p[r]}
     projected = []
-    for p in chain:
-        if len(projected) >= 3:
+    _pool_p = list(chain)
+    while _pool_p and len(projected) < 3:
+        _sel_ents = set()
+        for _p in projected:
+            _sel_ents |= _prop_ents(_p)
+        def _pscore(p):
+            _new = len(_prop_ents(p) - _sel_ents)
+            _share = len(_prop_ents(p) & _sel_ents)
+            return (2 * _share - _new
+                    + (1 if p["class"] != "acts" else 0)
+                    + (1 if p["object"] else 0)
+                    + (0.5 if p["arg3"] else 0)
+                    - 0.1 * p["order"])
+        _best_p = max(_pool_p, key=_pscore)
+        if projected and _pscore(_best_p) < -2:
             break
-        projected.append(p)
+        projected.append(_best_p)
+        _pool_p.remove(_best_p)
+    projected.sort(key=lambda p: p["order"])
     # forbidden entities extracted before alignment so
     # the mapping never binds to a forbidden target
     forbidden = set()
@@ -23496,6 +23852,10 @@ def _composed_transfer(mind, task, result, seeded,
         for ti, tgt in enumerate(targets):
             if _stem(tgt) in used:
                 continue
+            if transfer and _stem(tgt) in {
+                    _stem(w) for w in
+                    _source_segment_words(task)}:
+                continue  # source noun, not a target
             score = -0.1 * ti
             if _stem(tgt) == _stem(src):
                 score += 5
@@ -23528,16 +23888,16 @@ def _composed_transfer(mind, task, result, seeded,
             used.add(_stem(best))
         else:
             introduced.append(src)
-    if len(introduced) > 1:
+    if len(introduced) > 2:
         return abstain(
             "F3", "roles " + ", ".join(introduced[:3])
             + " have no role-compatible target entity; "
             "introducing them would invent the answer")
     introduced_noun = ""
-    if introduced:
-        src = introduced[0]
+    _introduced_used = set()
+    for src in introduced:
         role = _entity_role(src)
-        introduced_noun = {
+        _noun_i = {
             "path": "route", "buffer": "reserve",
             "signal": "signal", "place": "area",
             "flow": "flow", "person": "keeper",
@@ -23547,8 +23907,18 @@ def _composed_transfer(mind, task, result, seeded,
                and p["class"] in ("prevents",
                                   "decreases")
                for p in chain):
-            introduced_noun = "barrier"
-        mapping[_stem(src)] = introduced_noun
+            _noun_i = "barrier"
+        if _noun_i in _introduced_used or \
+                _noun_i in used:
+            _noun_i = next(
+                (c for c in ("arrangement", "route",
+                             "reserve", "area", "signal")
+                 if c not in _introduced_used
+                 and c not in used), "arrangement")
+        _introduced_used.add(_noun_i)
+        if not introduced_noun:
+            introduced_noun = _noun_i
+        mapping[_stem(src)] = _noun_i
     if len(targets) < 2:
         return abstain(
             "F3", "the task names fewer than two target "
@@ -23649,9 +24019,15 @@ def _composed_transfer(mind, task, result, seeded,
         arg3 = ent(p["arg3"]) if p["arg3"] else ""
         if not subj:
             continue
-        if not obj and not arg3 and p["class"] not in (
-                "transfers", "cycles", "increases",
-                "decreases", "acts"):
+        if obj == subj:
+            obj = ""  # reflexive object is salad
+        if arg3 == subj:
+            arg3 = ""
+        if not obj and not arg3 and subj not in targets:
+            # objectless clause on a generic introduced
+            # subject states nothing ("the arrangement
+            # lowers"); a named target subject moving/
+            # falling is a stated relation
             continue
         verb = p["verb"]
         if verb not in _MECHANISM_VERBS and \
@@ -23668,7 +24044,15 @@ def _composed_transfer(mind, task, result, seeded,
                            for e in src_entities} or (
                 _stem(verb) in _seeded_words
                 and _stem(verb) not in
-                _gate_content(_ttask)):
+                _gate_content(_ttask)) or (
+                transfer
+                and _stem(verb) in _seeded_words
+                and verb not in _VERB_CLASS
+                and verb not in _MECHANISM_VERBS):
+            # on a transfer ask a source-specific verb
+            # (dance, calve) is source material even
+            # when the task names it; generic causal
+            # verbs (slow, raise, hold) may stand
             verb = _CLASS_VERB.get(p["class"], verb)
         prep_phrase = ""
         if arg3 and arg3 in (obj, subj):
@@ -23728,8 +24112,10 @@ def _composed_transfer(mind, task, result, seeded,
     # terminal projected relation
     term = projections[-1]
     check_obj = term["object"] or term["subject"]
-    _plural_obj = check_obj.endswith("s") and \
-        _stem(check_obj) != check_obj
+    _plural_obj = (check_obj.endswith("s") and
+                   _stem(check_obj) != check_obj) or \
+        check_obj in ("children", "people", "men",
+                      "women", "staff")
     direction = {
         "decreases": "fall" if _plural_obj else "falls",
         "prevents": "stop" if _plural_obj else "stops",
@@ -23757,9 +24143,12 @@ def _composed_transfer(mind, task, result, seeded,
                  + " the " + check_obj
                  + " in the first round")
     weakest = projections[-1]
-    _plural_subj = weakest["subject"].endswith("s") \
-        and _stem(weakest["subject"]) != \
-        weakest["subject"]
+    _plural_subj = (weakest["subject"].endswith("s")
+                    and _stem(weakest["subject"]) !=
+                    weakest["subject"]) or \
+        weakest["subject"] in ("children", "people",
+                               "men", "women",
+                               "staff")
     failure = ("if the " + weakest["subject"]
                + (" do not actually " if _plural_subj
                   else " does not actually ")
@@ -23774,8 +24163,12 @@ def _composed_transfer(mind, task, result, seeded,
     # target coverage: at least two named target
     # entities in the headline, or no derived headline
     head_c = _gate_content(headline)
+    def _sing(w):
+        w = _stem(w)
+        return w[:-1] if w.endswith("e") and \
+            len(w) > 3 else w
     if len([t for t in targets
-            if _stem(t) in {_stem(h) for h in head_c}
+            if _sing(t) in {_sing(h) for h in head_c}
             or t in head_c]) < 2:
         return abstain(
             "F3", "the projection does not land on two "
@@ -24460,12 +24853,24 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
         # with the source. Same-domain recall sharing
         # concepts stands.
         if leak_applies:
+            _generic = (
+                set(_VERB_CLASS)
+                | set(_CLASS_VERB.values())
+                | {"barrier", "route", "reserve",
+                   "signal", "area", "flow", "keeper",
+                   "arrangement", "lower", "raise",
+                   "slow", "speed", "concentrate"})
+            _named = task_c - (
+                {_stem(w) for w in source_words}
+                if transfer else set())
             leaked = sorted(
                 w for w in (_gate_content(text)
                             & source_c)
-                - task_c - _framing
+                - _named - _framing
                 if w not in moves
                 and w not in _MECHANISM_VERBS
+                and _stem(w) not in _generic
+                and w not in _generic
                 and _ic_tl(w))
         return verbatim, leaked, garbled
     verbatim, leaked_nouns, garbled = \

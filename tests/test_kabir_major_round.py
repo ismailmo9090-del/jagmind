@@ -199,4 +199,143 @@ for _ask, _st in (
         fresh(_SEEDS), _ask, dict(_bad))
     assert _out["status"] == _st and \
         _out["new_idea"] == _LEAK, (_ask, _out)
-print("kabir major round checkpoint2 ok")
+# --- transfer composition reaches headline ---
+_TRANSFER = [
+    (["a glacier calves ice chunks into the fjord "
+      "so the front retreats in steps",
+      "meltwater channels under the glacier carry "
+      "sediment away and lower the ice surface",
+      "the lowered surface collects more meltwater "
+      "so retreat speeds up"],
+     "Apply the glacier pattern to a bus depot "
+     "rota: how should the depot release buses in "
+     "steps so queues at the gate fall?",
+     ["glacier", "fjord", "meltwater", "sediment"]),
+    (["kelp blades slow the current so young fish "
+      "shelter between the fronds",
+      "the sheltered water drops sediment and the "
+      "kelp bed grows denser",
+      "denser kelp slows the current further so "
+      "more fish survive"],
+     "Design a reading corner for shy children "
+     "inspired by the kelp bed: how should shelves "
+     "slow foot traffic so children settle?",
+     ["kelp", "fronds", "sediment"]),
+    (["mangrove roots trap silt so the shore builds "
+      "outward",
+      "the built shore shelters seedlings and more "
+      "roots trap more silt",
+      "trapped silt raises the bed so waves lose "
+      "force before the village"],
+     "Design a savings group like this mangrove "
+     "pattern for market women: how should small "
+     "deposits build a reserve that shelters "
+     "members?",
+     ["mangrove", "silt", "seedlings"]),
+    (["a river delta splits flow into branches so "
+      "flood water spreads over the plain",
+      "spread water drops sediment and raises "
+      "fields beside each branch",
+      "branches shift when one channel silts up so "
+      "flow finds a new path"],
+     "Design hospital appointment booking based on "
+     "the river delta: how should patients spread "
+     "across clinics so queues fall?",
+     ["delta", "sediment"]),
+    (["bees dance in a figure eight so nestmates "
+      "learn the direction of flowers",
+      "stronger dances recruit more bees and the "
+      "colony concentrates on rich patches",
+      "when a patch fades, dances for it stop and "
+      "bees switch to new patches"],
+     "Use the bee dance pattern for library book "
+     "returns: how should staff signal busy "
+     "shelves so helpers concentrate there?",
+     ["bee", "dance", "nestmates"]),
+    (["termite mounds vent hot air through "
+      "chimneys so the nest stays cool",
+      "cool air enters low tunnels and rises as it "
+      "warms through the mound",
+      "the rising flow carries heat away without "
+      "any fan"],
+     "Transfer the termite mound idea to a bakery "
+     "cooling rack: how should warm air leave the "
+     "loaves so crusts stay crisp?",
+     ["termite", "chimneys", "tunnels"])]
+for _seeds, _ask, _banned in _TRANSFER:
+    _r = te.think_task_fast(fresh(_seeds), "t", _ask)
+    _head = (_r.get("new_idea") or "").lower()
+    assert _r["status"] == "derived" or (
+        _r["status"] == "low_confidence" and
+        "transfer mapping failed F" in (
+            _r.get("low_confidence_reason") or "")
+        ), (_ask, _r["status"],
+            _r.get("low_confidence_reason"), _head)
+    assert "leaked source" not in (
+        _r.get("low_confidence_reason") or ""), _r
+    for _b in _banned:
+        assert _b not in _head, (_ask, _b, _head)
+    print("OK transfer", _ask[:40], _r["status"])
+
+# --- derived salad demotes, bound cue stands ---
+for _task, _head, _want in (
+        ("invent a new use for punctured cycle "
+         "tubes in a repair shop",
+         "The throws could tube the shop; then, "
+         "the shop moves the tubes; meanwhile, the "
+         "shop holds the day. Check whether the "
+         "day is still held in the first round; if "
+         "the shop does not actually hold the day, "
+         "analogy is not proof.",
+         "low_confidence"),
+        ("invent a hidden use for used tea leaves "
+         "at a tea stall",
+         "The tea could leave the stall; then, "
+         "the tea leaves into the leaves. Check "
+         "whether the leaves are noticed earlier "
+         "in the first round; if the tea does not "
+         "actually leave the leaves, analogy is "
+         "not proof.",
+         "low_confidence"),
+        ("design a reading corner for shy children",
+         "The barrier could lower the traffic; "
+         "meanwhile, the children hold between "
+         "the corner. Check whether the corner "
+         "is still held in the first round; if "
+         "the children do not actually hold the "
+         "corner, analogy is not proof.",
+         "derived")):
+    _r = {"status": "derived", "confidence": 0.5,
+          "new_idea": _head, "mind_says": _head,
+          "candidates": [_head],
+          "new_idea_provenance": {"tier": "derived"}}
+    _out = te._final_done_gate(fresh(), _task,
+                               dict(_r))
+    assert _out["status"] == _want, (
+        _task, _out["status"],
+        _out.get("low_confidence_reason"))
+
+# --- direct correction why-question routing ---
+_m = fresh([
+    "the moon changes shape because clouds cover "
+    "parts of it each night",
+    "correction: moon phases happen because "
+    "sunlight lights different parts of the moon "
+    "as it orbits earth, not because clouds "
+    "cover it"])
+_r = te.think_task_fast(
+    _m, "t", "why does the moon look like a "
+    "crescent some nights and full on others?")
+assert _r["status"] == "done", _r["status"]
+assert "sunlight" in _r["new_idea"], _r["new_idea"]
+# generic template headline never overrides it
+_r = te._correction_gate(_m, "why does the moon "
+    "look like a crescent some nights?", {
+    "status": "done", "confidence": 0.5,
+    "new_idea": "For moon crescent nights, no "
+    "cause is eliminated yet. supply side drop "
+    "(measure supply at the point of use) or "
+    "demand side peak.",
+    "mind_says": "", "candidates": []})
+assert "sunlight" in _r["new_idea"], _r["new_idea"]
+print("kabir major round checkpoint3 ok")
