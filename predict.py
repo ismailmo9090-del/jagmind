@@ -1492,6 +1492,21 @@ def extract_mechanism(record):
                             or []),
         "source_memory_ids": list(
             record.get("source_memory_ids") or []),
+        # provenance kind rides with the mechanism: lived /
+        # book / schema / procedure are distinguishable
+        # downstream, and a stored schema (speculation) can
+        # never pass itself off as lived structure
+        "source_kind": (
+            record.get("source_kind")
+            or ("schema" if record.get("function")
+                == "stored_schema" else None)
+            or next((r.get("source") for r in relations
+                     if r.get("source") in (
+                         "lived", "book", "procedure",
+                         "analogical_schema")), None)
+            or "unknown"),
+        "provenance_refs": list(
+            record.get("provenance_refs") or []),
         "thin": not actions and not relations}
 
 
@@ -2256,38 +2271,90 @@ def align_mechanisms(source, target_frame):
                 f"one end of the projected {d['family']} "
                 f"relation; if the wall binds there the "
                 f"projection fails first")
+    # failure points name role variables, never source
+    # surface nouns: the fixation guard bans those nouns
+    # from the headline, and payload fields must not leak
+    # them one field over (Mahnoor audit section 4)
+    _role_var = {e: f"role_{i}" for i, e in
+                 enumerate(sorted(src_ents))}
     for role in unmapped:
         failure_points.append(
-            f"source role {role} has no target counterpart; "
-            f"whatever it did in the source system is "
-            f"missing here")
+            f"source {_role_var.get(role, 'role')} has no "
+            f"target counterpart; whatever it did in the "
+            f"source system is missing here")
     for p in projections:
         for ad in p["adaptation"]:
             failure_points.append(
-                f"{ad['filled_by']} must fill the source "
-                f"role {ad['source_role']}; if it cannot "
-                f"play that part the projected "
+                f"{ad['filled_by']} must fill source "
+                f"{_role_var.get(ad['source_role'], 'role')}; "
+                f"if it cannot play that part the projected "
                 f"{p['family']} relation does not hold")
-    connected_matched = len(matched) >= 2 and any(
-        matched_ends.get(end, 0) > 1 for end in matched_ends)
+    # mechanism tier requires REAL matched structure
+    # (Mahnoor fix 1): relation-relation matches forming a
+    # connected mapped system (>=2 sharing an endpoint), or
+    # one higher-order relation-relation match whose system
+    # projects a distinct connected relation. A slot match
+    # (needed family landing on the goal/beneficiary slot)
+    # matches no target structure at all -- the slot-matched
+    # relation is itself the projection -- so slot-only
+    # alignment is cue tier with the missing slot named,
+    # never a headline. The headline projection must be
+    # distinct from every matched relation, and an organ
+    # substitution filling the beneficiary or goal slot
+    # (beneficiary blocks goal tautologies) never headlines.
+    relation_matched = [m for m in matched
+                        if m.get("kind") == "relation"]
+    slot_matched = [m for m in matched
+                    if m.get("kind") == "slot"]
+    rel_ends = {}
+    for m in relation_matched:
+        for end in (m["source"]["a"], m["source"]["b"]):
+            rel_ends[end] = rel_ends.get(end, 0) + 1
+    connected_matched = len(relation_matched) >= 2 and any(
+        v > 1 for v in rel_ends.values())
     higher_matched = any(m["source"]["family"]
                          in _HIGHER_ORDER_FAMILIES
-                         for m in matched)
-    # mechanism tier: >=2 mapped connected relations, or
-    # one higher-order match (relation or slot) projecting
-    # from a connected source system of >=2 relations -- an
-    # isolated single relation never headlines
-    if projections and len(src) >= 2 and (
+                         for m in relation_matched)
+    matched_src_ids = {id(m["source"]) for m in matched}
+
+    def _headline_ok(p):
+        if id(p["source_relation"]) in matched_src_ids:
+            return False
+        for ad in p["adaptation"]:
+            if ad.get("filled_role") in ("beneficiary",
+                                         "goal"):
+                return False
+            if not connected_matched:
+                return False
+        return True
+
+    headline_projections = [p for p in projections
+                            if _headline_ok(p)]
+    # headline-worthy projections first, so composition
+    # never leads with a tautology the tier rule rejected
+    projections.sort(key=lambda p: not _headline_ok(p))
+    proj_connected = any(
+        p["source_relation"]["a"] in rel_ends
+        or p["source_relation"]["b"] in rel_ends
+        for p in headline_projections)
+    if headline_projections and len(src) >= 2 and (
             connected_matched
-            or (matched and higher_matched)):
+            or (higher_matched and proj_connected)):
         tier, missing = "mechanism", None
     elif matched or projections:
         tier = "cue"
         if not projections:
             missing = "no_candidate_inference"
+        elif not relation_matched:
+            missing = ("slot_only_match:missing_connected_"
+                       "matched_system")
+        elif not headline_projections:
+            missing = ("organ_substitution_tautology:"
+                       "missing_mapped_organ")
         elif unmapped:
-            missing = "unmapped_load_bearing_role:" \
-                + unmapped[0]
+            missing = ("unmapped_load_bearing_role:"
+                       + _role_var.get(unmapped[0],
+                                       "role"))
         else:
             missing = "isolated_relation_only"
     else:
@@ -2295,7 +2362,7 @@ def align_mechanisms(source, target_frame):
         missing = ("no_typed_source" if not src
                    else "no_shared_relation_system")
     confidence = round(max(0.05, min(
-        0.72, 0.3 + 0.09 * systematicity
+        0.58, 0.3 + 0.09 * systematicity
         + 0.05 * len(projections)
         - 0.04 * len(differences)
         - 0.06 * sum(1 for p in projections
@@ -2320,6 +2387,13 @@ def align_mechanisms(source, target_frame):
         "confidence": confidence,
         "thin": not src,
         "source_memory_ids": mech["source_memory_ids"],
+        "source_kind": ("schema" if mech.get(
+            "source_kind") == "analogical_schema"
+            else mech.get("source_kind") or "unknown"),
+        "provenance_refs": mech.get("provenance_refs")
+        or [],
+        "relation_matched_count": len(relation_matched),
+        "slot_matched_count": len(slot_matched),
         "analogy_is_proof": False}
 
 
@@ -2331,34 +2405,69 @@ def _principle_from_alignments(alignments):
     source -> its governing higher-order relation, capped
     single_source. A verbal principle alone never headlines:
     the mapped system + projection carry the claim."""
+    # only alignments with real matched structure induce a
+    # schema; slot-only alignments matched nothing in the
+    # target and must not compound into stored speculation
     usable = [a for a in alignments
-              if a["matched_count"] >= 1
+              if a.get("relation_matched_count", 0) >= 1
               and a["projections"]]
+    evidence_ids = sorted({
+        str(i) for a in usable
+        for i in a.get("source_memory_ids") or []})
     if len(usable) >= 2:
         systems = []
         for a in usable:
-            rels = [m["source"] for m in a["matched"]] + [
+            rels = [m["source"] for m in a["matched"]
+                    if m.get("kind") == "relation"] + [
                 p["source_relation"]
                 for p in a["projections"]]
             systems.append({(r["family"], r["polarity"])
                             for r in rels})
         common = set.intersection(*systems) if systems \
             else set()
-        if common:
+        if len(common) >= 2:
             support = {}
             for fam_pol in common:
                 support[fam_pol[0]] = round(
                     sum(1 for s in systems
                         if fam_pol in s) / len(systems), 4)
+            # role system abstracted from a representative
+            # alignment's ACTUAL endpoint sharing -- never a
+            # fabricated role_0->role_1->role_2 chain over
+            # families that were not connected that way
+            rep = usable[0]
+            rep_rels = [m["source"] for m in rep["matched"]
+                        if m.get("kind") == "relation"] + [
+                p["source_relation"]
+                for p in rep["projections"]]
+            rep_rels = [r for r in rep_rels
+                        if (r["family"], r["polarity"])
+                        in common]
+            role_of = {}
+            role_system = []
+            for r in rep_rels:
+                for end in (r["a"], r["b"]):
+                    if end not in role_of:
+                        role_of[end] = f"role_{len(role_of)}"
+                role_system.append({
+                    "a": role_of[r["a"]],
+                    "rel": r["family"],
+                    "b": role_of[r["b"]],
+                    "support": support[r["family"]]})
             return {
                 "kind": "schema",
                 "relations": [{"family": f, "polarity": p,
                                "support": support[f]}
                               for f, p in sorted(common)],
+                "role_system": role_system,
                 "support_count": len(usable),
                 "source_mechanism_ids": [
                     a["mechanism_id"] for a in usable],
-                "confidence_cap": 0.72,
+                "evidence_ids": evidence_ids,
+                "source_kinds": sorted({
+                    a.get("source_kind") or "unknown"
+                    for a in usable}),
+                "confidence_cap": 0.58,
                 "proven": False,
                 "speculation_is_fact": False}
     if usable:
@@ -2377,10 +2486,14 @@ def _principle_from_alignments(alignments):
             if governing else None,
             "support_count": 1,
             "source_mechanism_ids": [a["mechanism_id"]],
-            "confidence_cap": 0.62,
+            "evidence_ids": evidence_ids,
+            "source_kinds": [a.get("source_kind")
+                             or "unknown"],
+            "confidence_cap": 0.5,
             "proven": False, "speculation_is_fact": False}
     return {"kind": "none", "support_count": 0,
-            "confidence_cap": 0.5, "proven": False,
+            "evidence_ids": [],
+            "confidence_cap": 0.45, "proven": False,
             "speculation_is_fact": False}
 
 
@@ -2434,125 +2547,131 @@ _PROJECTION_CLAUSES = {
 
 def compose_analogy_headline(record, target_frame,
                              task_words=()):
-    """Verbalise the candidate inference from its slots.
-    Construction varies with relation family/polarity and
-    with which anchor defines the task (stated quantity,
-    stated wall, beneficiary, or the causal lever itself);
-    returns None when a source surface noun would have to
-    appear or no projection exists -- abstain to cue tier,
-    never pad with generic words."""
+    """Verbalise the candidate inference from its slots,
+    hedged as what it is: an analogy hypothesis, never a
+    declarative fact (Mahnoor fix 2). Construction is
+    selected by the MAPPING SHAPE -- matched relation
+    families, projection families, endpoint roles, how
+    many projections the system carries -- never by a hash
+    of the nouns: rewording one beneficiary->goal skeleton
+    with swapped nouns is template recurrence, not
+    diversification (fix 7). A system projecting two
+    relations headlines both; a system whose matched part
+    already states a relation names that context. Returns
+    None-text when a source surface noun would appear."""
     projections = record.get("projections") or []
     if not projections:
         return None
     frame = target_frame or {}
     tents = {e["id"]: e for e in _frame_entities(frame)}
     phrases = frame.get("phrases") or {}
+    matched_rel = [m for m in record.get("matched") or []
+                   if m.get("kind") == "relation"]
+
+    def phrase_of(eid):
+        return (tents.get(eid) or {}).get(
+            "phrase", str(eid).replace("_", " "))
+
+    def role_of(eid):
+        return (tents.get(eid) or {}).get("role", "object")
+
+    def clause_for(proj, variant):
+        clauses = _PROJECTION_CLAUSES.get(
+            (proj["family"], proj["polarity"])) \
+            or _PROJECTION_CLAUSES.get(
+                (proj["family"], 0)) \
+            or ("{a} is tied to {b}",)
+        pick = variant % len(clauses)
+        return clauses[pick].format(
+            a=phrase_of(proj["a"]), b=phrase_of(proj["b"]))
+
     proj = projections[0]
-    a_phrase = (tents.get(proj["a"]) or {}).get(
-        "phrase", proj["a"].replace("_", " "))
-    b_phrase = (tents.get(proj["b"]) or {}).get(
-        "phrase", proj["b"].replace("_", " "))
-    clauses = _PROJECTION_CLAUSES.get(
-        (proj["family"], proj["polarity"])) \
-        or _PROJECTION_CLAUSES.get((proj["family"], 0)) \
-        or ("{a} is tied to {b}",)
-    # clause variant by mapping shape, diversified by the
-    # slots themselves: one fixed instrumental frame took
-    # 8.8% of the task surface in the template-purge bench
-    # (bar 2%). The hash is over the projected entities, so
-    # the same projection always reads the same way and
-    # different tasks do not share a skeleton.
-    import hashlib as _hl
-    _seed = int(_hl.md5(
-        f"{proj['a']}|{proj['b']}|{proj['family']}|"
-        f"{a_phrase}|{b_phrase}".encode()).hexdigest()[:8],
-        16)
-    _names = ("lever_first", "instrumental",
-              "outcome_first")
-    _eligible = list(range(len(clauses)))
-    if proj["adaptation"] and len(clauses) > 1:
-        _eligible = [1, 0, 2, 3, 4][:len(clauses)]
-    _pick = _eligible[_seed % len(_eligible)]
-    clause = clauses[_pick]
-    construction = _names[min(_pick, 2)]
-    clause = clause.format(a=a_phrase, b=b_phrase)
+    # shape signature: the semantic skeleton, measured in
+    # tests -- families and endpoint roles, no nouns
+    shape = {
+        "matched_families": [m["source"]["family"]
+                             for m in matched_rel],
+        "projection_families": [p["family"]
+                                for p in projections[:2]],
+        "endpoint_roles": [[role_of(p["a"]),
+                            role_of(p["b"])]
+                           for p in projections[:2]],
+        "adaptation": bool(proj["adaptation"])}
+    # variant from shape features only: same shape reads
+    # the same way (honest), different shape differs
+    variant = (len(matched_rel) + 2 * len(projections)
+               + sum(1 for p in projections
+                     if p["adaptation"])
+               + (1 if role_of(proj["a"]) == "resource"
+                  else 0)
+               + (2 if role_of(proj["b"]) == "object"
+                  else 0))
+    clause = clause_for(proj, variant)
     beneficiary = phrases.get("beneficiary") or ""
     goal_phrase = phrases.get("goal") or ""
     wall_phrase = phrases.get("wall") or ""
     quantity = phrases.get("quantity") or ""
-    _anchors = []
+    # anchor by which stated slot binds this shape: a
+    # stated quantity binds flow/contain/cause systems, a
+    # stated wall binds prevent systems, else beneficiary
     if quantity and proj["family"] in ("flow", "contain",
                                        "cause"):
-        _anchors.append("quantity_first")
-    if wall_phrase and proj["family"] in (
-            "prevent", "cause", "enable"):
-        _anchors.append("wall_first")
-    if beneficiary:
-        _anchors.append("beneficiary_first")
-    _anchors.append("cause_first")
-    _anchor_pick = _anchors[_seed % len(_anchors)]
-    if _anchor_pick == "quantity_first":
-        text = f"At {quantity}, {clause}"
         anchor = "quantity_first"
-        if goal_phrase:
-            text += f" to {goal_phrase}"
-    elif _anchor_pick == "wall_first":
-        text = f"{wall_phrase}, {clause}"
+        text = f"At {quantity}, {clause}"
+    elif wall_phrase and proj["family"] == "prevent":
         anchor = "wall_first"
-        if beneficiary and goal_phrase:
-            text += (f" for {beneficiary} to {goal_phrase}"
-                     if _seed % 2 else
-                     f", so {beneficiary} can "
-                     f"{goal_phrase}")
-        elif beneficiary:
-            text += f" for {beneficiary}"
-        elif goal_phrase:
-            text += f" to {goal_phrase}"
-    elif _anchor_pick == "beneficiary_first":
-        text = f"For {beneficiary}, {clause}"
+        text = f"{wall_phrase}, {clause}"
+    elif beneficiary:
         anchor = "beneficiary_first"
-        if goal_phrase:
-            text += (f", so they can {goal_phrase}"
-                     if _seed % 2 else
-                     f" -- the route to {goal_phrase}")
-        if wall_phrase:
-            text += f", {wall_phrase}"
+        text = f"For {beneficiary}, {clause}"
     else:
-        text = clause[:1].upper() + clause[1:]
         anchor = "cause_first"
-        if goal_phrase:
-            text += (f" -- the lever to {goal_phrase}",
-                     f", aimed to {goal_phrase}",
-                     f" so the aim, to {goal_phrase}, "
-                     f"is reachable")[_seed % 3]
-        if wall_phrase:
-            text += f", {wall_phrase}"
-    text = text.rstrip(".") + "."
-    # fixation guard: a source surface noun that the task
-    # did not state must not appear in the headline
+        text = clause[:1].upper() + clause[1:]
+    construction = (
+        "multi_projection" if len(projections) >= 2
+        else "matched_context" if len(matched_rel) >= 2
+        else "single_projection")
+    if len(projections) >= 2:
+        text += "; and " + clause_for(projections[1],
+                                      variant + 1)
+    elif len(matched_rel) >= 2:
+        m0 = matched_rel[0]["target"]
+        if m0.get("a") and m0.get("b"):
+            text += (f", where {phrase_of(m0['a'])} "
+                     f"already bears on "
+                     f"{phrase_of(m0['b'])}")
+    if goal_phrase and goal_phrase not in text:
+        text += f" -- aimed to {goal_phrase}"
+    if wall_phrase and anchor != "wall_first" \
+            and wall_phrase not in text:
+        text += f", {wall_phrase[0].lower()}{wall_phrase[1:]}"
+    text = "Analogy hypothesis: " + text.rstrip(".") + "."
+    # fixation guard: a source surface noun the task did
+    # not state must not appear, slug or spaced form alike
     task_set = {str(w).lower() for w in task_words or ()}
-    toks = set(re.findall(r"[a-z][a-z-]*", text.lower()))
+    task_text = " ".join(sorted(task_set))
+    low_text = text.lower()
+    toks = set(re.findall(r"[a-z][a-z-]*", low_text))
     banned = [e for e in record.get("source_entities") or []
-              if e.replace("_", " ") not in
-              " ".join(sorted(task_set))
-              and e not in task_set
-              and e in toks]
+              if e not in task_set
+              and e.replace("_", " ") not in task_text
+              and (e in toks
+                   or e.replace("_", " ") in low_text)]
     if banned:
         return {"text": None, "construction": construction,
-                "anchor": anchor,
+                "anchor": anchor, "shape": shape,
                 "fixation_banned": banned}
     return {
         "text": text, "construction": construction,
-        "anchor": anchor,
+        "anchor": anchor, "shape": shape,
+        "hedged": True,
         "provenance": {
             "task_stated": sorted(toks & task_set),
-            "mapped_roles": dict(record.get("mapping")
-                                 or {}),
-            "source_relation": proj["source_relation"],
+            "mapped_role_count": len(
+                record.get("mapping") or {}),
             "projected_relation": {
                 "a": proj["a"], "rel": proj["rel"],
                 "b": proj["b"], "family": proj["family"]}}}
-
 
 def analogical_headline(sources, target_frame,
                         task_words=(), top_k=6):
@@ -2654,9 +2773,32 @@ def analogical_headline(sources, target_frame,
     confidence = min(best["confidence"],
                      principle["confidence_cap"])
     if principle["kind"] == "schema":
-        confidence = min(0.72, confidence + 0.05)
+        confidence = min(0.58, confidence + 0.05)
     headline = None
     tier, missing = best["tier"], best["missing_slot"]
+    # schema loop break (Mahnoor fix 3): a stored schema is
+    # speculation; alone it never headlines, and without
+    # evidence ids it is not typed structure at all. It may
+    # corroborate a lived/book alignment, never replace one.
+    if tier == "mechanism" and best.get(
+            "source_kind") == "schema":
+        corroborated = any(
+            a is not best
+            and a.get("source_kind") != "schema"
+            and a.get("relation_matched_count", 0) >= 1
+            and a["projections"] for a in alignments)
+        if not corroborated:
+            tier, missing = "cue", (
+                "schema_only:missing_lived_or_book_"
+                "corroboration")
+    # provenance (fix 4): a mechanism headline needs
+    # source memory ids or explicit provenance refs (book
+    # evidence); an untraceable source demotes to cue
+    if tier == "mechanism" and not (
+            best.get("source_memory_ids")
+            or best.get("provenance_refs")):
+        tier, missing = "cue", (
+            "missing_provenance:source_memory_ids_empty")
     if tier == "mechanism":
         composed = compose_analogy_headline(
             best, frame, task_words)
@@ -2706,6 +2848,14 @@ def analogical_headline(sources, target_frame,
         "noticed_because": best["noticed_because"],
         "distance": best["distance"],
         "source_memory_ids": best["source_memory_ids"],
+        "source_kind": best.get("source_kind")
+        or "unknown",
+        "provenance_refs": best.get("provenance_refs")
+        or [],
+        "relation_matched_count": best.get(
+            "relation_matched_count", 0),
+        "slot_matched_count": best.get(
+            "slot_matched_count", 0),
         "source_mechanism_id": best["mechanism_id"],
         "diversity_failed": len(systems) < 2,
         "relation_systems": [list(s) for s in systems],
@@ -3031,10 +3181,73 @@ def _hypothesis_content(claim):
             "claim_text", "mechanism", "predicts",
             "falsified_by") if claim.get(k)}
     if kind == "mechanism_explains":
+        # content varies with the claim's STRUCTURE (gap
+        # type, support, open unknowns), not its nouns:
+        # identical skeletons under noun-swap across unlike
+        # structures are template recurrence (fix 7)
+        gap_type = str(claim.get("gap_type") or "")
+        support_n = int(claim.get("support_count") or 0)
+        unknown_n = int(claim.get("unknown_count") or 0)
+        if any(w in gap_type for w in
+               ("quantity", "rate", "amount", "count")):
+            return {
+                "claim_text": f"the held rates over "
+                              f"{ent_txt} already account "
+                              f"for the measured gap; the "
+                              f"arithmetic, not a new "
+                              f"factor, is what is off",
+                "mechanism": f"inflow and outflow over "
+                             f"{ent_txt} net to the "
+                             f"observed level once both "
+                             f"sides are counted",
+                "predicts": f"recomputing the net over "
+                            f"{ent_txt} from stated "
+                            f"rates lands on the observed "
+                            f"value",
+                "falsified_by": f"the recomputed net over "
+                                f"{ent_txt} misses the "
+                                f"observed value, so a rate "
+                                f"is misstated or missing"}
+        if support_n >= 2 and unknown_n == 0:
+            return {
+                "claim_text": f"the mechanism over "
+                              f"{ent_txt}, backed by "
+                              f"{support_n} held records "
+                              f"with no open slot, explains "
+                              f"the gap as it stands",
+                "mechanism": f"{ent_txt} interact as the "
+                             f"records state; the gap is "
+                             f"the mechanism running, not "
+                             f"failing",
+                "predicts": f"the next window over "
+                            f"{ent_txt} repeats the "
+                            f"pattern the records show",
+                "falsified_by": f"{ent_txt} depart from "
+                                f"the recorded pattern "
+                                f"while conditions hold, "
+                                f"so the records no longer "
+                                f"describe the system"}
+        if unknown_n >= 2:
+            return {
+                "claim_text": f"the held mechanism over "
+                              f"{ent_txt} explains the "
+                              f"gap only if its "
+                              f"{unknown_n} open slots "
+                              f"take benign values",
+                "mechanism": f"{ent_txt} as held, with "
+                             f"the open slots not "
+                             f"binding in this window",
+                "predicts": f"filling the open slots "
+                            f"around {ent_txt} shows "
+                            f"none of them binding",
+                "falsified_by": f"one open slot around "
+                                f"{ent_txt} is binding, "
+                                f"so the mechanism alone "
+                                f"was never sufficient"}
         return {
             "claim_text": f"the held mechanism over "
                           f"{ent_txt} explains the "
-                          f"{claim.get('gap_type') or ''} "
+                          f"{gap_type} "
                           f"gap".replace("  ", " "),
             "mechanism": f"{ent_txt} interact as held; "
                          f"no unnamed factor is needed",
@@ -3046,9 +3259,48 @@ def _hypothesis_content(claim):
                             f"factor outside the mechanism "
                             f"is load-bearing"}
     if kind == "unknown_load_bearing":
-        slots = ", ".join(
-            str(s) for s in claim.get("unknown_slots")
-            or []) or "an unnamed slot"
+        slot_list = [str(s) for s in
+                     claim.get("unknown_slots") or []]
+        slots = ", ".join(slot_list) or "an unnamed slot"
+        if any(w in slots for w in
+               ("rate", "per_", "speed", "throughput")):
+            return {
+                "claim_text": f"an unstated rate in "
+                              f"{slots} sets the pace "
+                              f"for {ent_txt}; the held "
+                              f"mechanism has no clock "
+                              f"of its own",
+                "mechanism": f"{ent_txt} wait on the "
+                             f"rate in {slots} each "
+                             f"cycle, so the gap grows "
+                             f"with the window",
+                "predicts": f"the gap over {ent_txt} "
+                            f"scales with window length "
+                            f"at the {slots} rate",
+                "falsified_by": f"the gap over {ent_txt} "
+                                f"is flat across window "
+                                f"lengths, so no rate is "
+                                f"binding"}
+        if len(slot_list) >= 3:
+            return {
+                "claim_text": f"one of the "
+                              f"{len(slot_list)} open "
+                              f"slots ({slots}) carries "
+                              f"the gap over {ent_txt}; "
+                              f"which one is the open "
+                              f"question",
+                "mechanism": f"the open slots interact "
+                             f"around {ent_txt}, so "
+                             f"single-slot fixes move "
+                             f"the gap rather than "
+                             f"closing it",
+                "predicts": f"varying one open slot "
+                            f"around {ent_txt} shifts "
+                            f"the gap to another slot",
+                "falsified_by": f"all open slots around "
+                                f"{ent_txt} measure "
+                                f"benign and the gap "
+                                f"remains"}
         return {
             "claim_text": f"{slots} is load-bearing for "
                           f"{ent_txt}; the held mechanism "
@@ -3063,6 +3315,44 @@ def _hypothesis_content(claim):
                             f"unchanged"}
     if kind == "candidate_best":
         move = claim.get("move")
+        if claim.get("thin"):
+            return {
+                "claim_text": f"candidate over {ent_txt} "
+                              f"wins on reach alone; its "
+                              f"mechanism is thin and "
+                              f"unproven",
+                "mechanism": f"{ent_txt} are assembled "
+                             f"without a stated causal "
+                             f"chain, so the win is "
+                             f"coverage, not mechanism",
+                "predicts": f"a bounded trial of "
+                            f"{ent_txt} shows effect "
+                            f"only where its parts "
+                            f"already touch the goal",
+                "falsified_by": f"the trial of {ent_txt} "
+                                f"moves the goal through "
+                                f"a chain nobody stated, "
+                                f"so the thin label was "
+                                f"wrong"}
+        if int(claim.get("support_count") or 0) >= 2:
+            return {
+                "claim_text": f"candidate over {ent_txt} "
+                              f"beats its rivals because "
+                              f"held records back its "
+                              f"parts, not only its "
+                              f"shape",
+                "mechanism": f"{ent_txt} compose along "
+                             f"relations the records "
+                             f"already state",
+                "predicts": f"the trial of {ent_txt} "
+                            f"repeats the recorded "
+                            f"effect at the stated "
+                            f"scale",
+                "falsified_by": f"the recorded effect "
+                                f"does not repeat for "
+                                f"{ent_txt}, so the "
+                                f"support was context, "
+                                f"not mechanism"}
         return {
             "claim_text": (
                 f"candidate over {ent_txt}"
@@ -3082,6 +3372,43 @@ def _hypothesis_content(claim):
     if kind in ("resource_shortfall", "demand_excess"):
         kinds = ", ".join(claim.get("failure_kinds")
                           or [])
+        mixed = bool(claim.get("resource_kinds")
+                     and claim.get("demand_kinds"))
+        if kind == "resource_shortfall" and mixed:
+            return {
+                "claim_text": f"simulated failures "
+                              f"({kinds}) are mixed, but "
+                              f"the resource side binds "
+                              f"first in the simulation",
+                "mechanism": "supply runs out before the "
+                             "demand peak arrives, so "
+                             "queueing is downstream of "
+                             "the shortfall",
+                "predicts": "scaling the resource up "
+                            "removes the resource "
+                            "failures and shrinks the "
+                            "demand ones behind them",
+                "falsified_by": "extra resource leaves "
+                                "both failure kinds "
+                                "standing; the binding "
+                                "constraint is elsewhere"}
+        if kind == "demand_excess" and mixed:
+            return {
+                "claim_text": f"simulated failures "
+                              f"({kinds}) are mixed, but "
+                              f"arrival pressure is what "
+                              f"the simulation punishes",
+                "mechanism": "arrivals bunch faster than "
+                             "service clears them, and "
+                             "the resource failures are "
+                             "the bunch draining stock",
+                "predicts": "smoothing arrivals in the "
+                            "counterfactual removes "
+                            "the demand failures first",
+                "falsified_by": "smoothed arrivals still "
+                                "fail the same way; "
+                                "supply, not bunching, "
+                                "binds"}
         if kind == "resource_shortfall":
             return {
                 "claim_text": f"simulated failures "
@@ -3138,7 +3465,8 @@ def _hypothesis_content(claim):
 
 
 def _hypothesis(claim, group, confidence, support=(),
-                contradict=(), investigation=None, cost=1.0):
+                contradict=(), investigation=None, cost=1.0,
+                simulated=False):
     p = max(0.02, min(0.98, float(confidence)))
     eig = round(4.0 * p * (1.0 - p)
                 * float((investigation or {}).get(
@@ -3161,7 +3489,10 @@ def _hypothesis(claim, group, confidence, support=(),
         "expected_information_gain": eig,
         "investigation_cost": float(cost),
         "status": "open", "history": [],
-        "simulated": False}
+        # a hypothesis born from simulated failures is
+        # simulated material, labelled as such -- never
+        # passed off as observed (Mahnoor fix 6)
+        "simulated": bool(simulated)}
 
 
 def generate_hypotheses(gaps=(), candidates=(),
@@ -3186,7 +3517,9 @@ def generate_hypotheses(gaps=(), candidates=(),
         out.append(_hypothesis(
             {"kind": "mechanism_explains",
              "entities": entities,
-             "gap_type": gap.get("gap_type")},
+             "gap_type": gap.get("gap_type"),
+             "support_count": len(support),
+             "unknown_count": len(unknowns)},
             group, mech_conf,
             support=support,
             investigation={
@@ -3199,7 +3532,8 @@ def generate_hypotheses(gaps=(), candidates=(),
         out.append(_hypothesis(
             {"kind": "unknown_load_bearing",
              "entities": entities,
-             "unknown_slots": unknowns},
+             "unknown_slots": unknowns,
+             "gap_type": gap.get("gap_type")},
             group, max(0.05, min(0.9, unc * 0.7
                                  + 0.03 * min(
                                      3, len(unknowns)))),
@@ -3226,7 +3560,12 @@ def generate_hypotheses(gaps=(), candidates=(),
             claim = {"kind": "candidate_best",
                      "candidate_id":
                          cand.get("candidate_id"),
-                     "entities": cand.get("entities")}
+                     "entities": cand.get("entities"),
+                     "thin": bool(slots.get("thin")),
+                     "support_count": len(
+                         cand.get("source_memory_ids")
+                         or []),
+                     "rank": rank}
             if cand.get("move"):
                 claim["move"] = cand["move"]
             else:
@@ -3262,8 +3601,11 @@ def generate_hypotheses(gaps=(), candidates=(),
         out.append(_hypothesis(
             {"kind": "resource_shortfall",
              "failure_kinds": sorted(set(kinds)),
+             "resource_kinds": sorted(set(res_kinds)),
+             "demand_kinds": sorted(set(dem_kinds)),
              "entities": sorted(set(res_kinds))},
             group, res_conf,
+            simulated=True,
             investigation={"kind": "counterfactual",
                            "flip": "resource_scale",
                            "measure": sorted(
@@ -3272,8 +3614,11 @@ def generate_hypotheses(gaps=(), candidates=(),
         out.append(_hypothesis(
             {"kind": "demand_excess",
              "failure_kinds": sorted(set(kinds)),
+             "resource_kinds": sorted(set(res_kinds)),
+             "demand_kinds": sorted(set(dem_kinds)),
              "entities": sorted(set(dem_kinds))},
             group, dem_conf,
+            simulated=True,
             investigation={"kind": "counterfactual",
                            "flip": "assumption_false",
                            "measure": sorted(
