@@ -20497,7 +20497,13 @@ def _final_done_gate(mind, task, result):
     low_confidence (off-task/meta, headline cleared)."""
     status = result.get("status")
     headline = str(result.get("new_idea") or "")
-    if status in ("done", "derived") and headline:
+    # tail-frame filler is stripped from a correction
+    # headline (the correction gate also replaces weak/
+    # stale ones); a composed headline's check clause is
+    # judged by the tail-frame demotion below instead
+    if status in ("done", "derived") and headline and \
+            (result.get("new_idea_provenance") or {}
+             ).get("tier") == "correction":
         _clean = _strip_tail_frame(headline)
         if _clean != headline and len(_clean) >= 40:
             result["new_idea"] = _clean
