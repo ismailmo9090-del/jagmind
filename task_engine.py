@@ -20344,7 +20344,32 @@ def _final_done_gate(mind, task, result):
                    "space", "spaces", "solve", "solves",
                    "greet", "greets", "refill",
                    "refills", "store", "stores",
-                   "carry", "carries", "wait", "waits"}
+                   "carry", "carries", "wait", "waits",
+                   "tracked", "ran", "came", "brought",
+                   "kept", "gave", "took", "made",
+                   "grew", "left", "sold", "bought",
+                   "paid", "sent", "received",
+                   "understood", "lost", "chose",
+                   "built", "found", "held", "fed",
+                   "wrote", "read", "taught", "caught",
+                   "spent", "won", "broke", "spoke",
+                   "drove", "forgot", "remembered",
+                   "returned", "shared", "helped",
+                   "protected", "reduced", "increased",
+                   "prevented", "enabled", "blocked",
+                   "released", "absorbed", "rotated",
+                   "sorted", "split", "checked",
+                   "learned", "followed", "marked",
+                   "faded", "noticed", "signalled",
+                   "showed", "reached", "talked",
+                   "trusted", "welcomed", "lent",
+                   "borrowed", "counted", "ordered",
+                   "displayed", "recommended",
+                   "prepared", "wasted", "rose",
+                   "switched", "spaced", "solved",
+                   "greeted", "refilled", "stored",
+                   "carried", "waited", "caused",
+                   "required", "depended", "queued"}
         _clauses = _re_fg.split(r"[.;]", low)
         endpoint_ok = False
         for _cl in _clauses:
@@ -20357,7 +20382,10 @@ def _final_done_gate(mind, task, result):
                 break
         _generic_g = {"people", "person", "town",
                       "city", "village", "place", "home",
-                      "day", "time", "thing", "way"}
+                      "day", "time", "thing", "way",
+                      "during", "before", "after", "each",
+                      "every", "little", "small", "more",
+                      "many", "much", "often", "always"}
         # constraint-segment words ("without hiring more
         # staff") name what must NOT be used; a mechanism
         # respecting the wall need not repeat them

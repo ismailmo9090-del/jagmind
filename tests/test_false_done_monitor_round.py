@@ -37,9 +37,9 @@ assert r["confidence"] <= 0.4
 r = te._final_done_gate(
     m, "how can neighbours notice an elderly man is "
     "well each morning without a phone?", {
-        **base, "new_idea": "when a daily signal is "
-        "missing neighbours notice the elderly man; "
-        "neighbours noticing is the sign"})
+        **base, "new_idea": "neighbours notice a "
+        "missing signal; neighbours noticing is "
+        "the sign"})
 assert r["status"] == "derived", r
 assert "tail frame" in r["low_confidence_reason"]
 
