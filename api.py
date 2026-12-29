@@ -811,10 +811,66 @@ def _is_reserved_name(raw_name):
         "\u0578": "n", "\u057d": "u", "\u057f": "t",
         "\u1d0f": "o", "\u1d07": "e", "\u0280": "r",
         "\u0274": "n", "\u1d1c": "u", "\u1d20": "v",
-        "\u026a": "i", "\u029f": "l", "\u028f": "y"})
+        "\u026a": "i", "\u029f": "l", "\u028f": "y",
+        # Georgian lookalikes (Mkhedruli + Nuskhuri
+        # casefold targets): o e r n u t s d v a i k
+        "\u10dd": "o", "\u10d4": "e", "\u10e0": "r",
+        "\u10dc": "n", "\u10e3": "u", "\u10e2": "t",
+        "\u10e1": "s", "\u10d3": "d", "\u10d5": "v",
+        "\u10d0": "a", "\u10d8": "i", "\u10d9": "k",
+        "\u10db": "m", "\u10de": "p", "\u10ea": "c",
+        "\u10ee": "x", "\u10f0": "h",
+        "\u2d0d": "o", "\u2d04": "e", "\u2d10": "r",
+        "\u2d0c": "n", "\u2d13": "u", "\u2d12": "t",
+        "\u2d11": "s", "\u2d03": "d",
+        # Coptic lookalikes
+        "\u2c81": "a", "\u2c83": "b", "\u2c87": "d",
+        "\u2c89": "e", "\u2c8f": "h", "\u2c93": "k",
+        "\u2c95": "l", "\u2c97": "m", "\u2c9b": "n",
+        "\u2c9f": "o", "\u2ca1": "p", "\u2ca3": "r",
+        "\u2ca5": "c", "\u2ca7": "t", "\u2ca9": "u",
+        "\u2cab": "f", "\u2cad": "h", "\u2caf": "j",
+        "\u2cb1": "w", "\u2cb3": "s", "\u2cb5": "f",
+        "\u2cb7": "h", "\u2cb9": "j", "\u2cbb": "g",
+        "\u2cbd": "s", "\u2cbf": "t",
+        # IPA / Latin-extended lookalikes
+        "\u0254": "o", "\u0259": "e", "\u028c": "u",
+        "\u014b": "n", "\u0275": "o", "\u00f8": "o",
+        "\u025b": "e", "\u028a": "u", "\u026f": "u",
+        "\u0289": "u", "\u0258": "e", "\u025a": "e",
+        "\u025c": "e", "\u025e": "o", "\u0250": "a",
+        "\u0252": "o", "\u00e6": "a", "\u00f0": "d",
+        "\u0253": "b", "\u0257": "d", "\u0282": "s",
+        "\u0283": "s", "\u0290": "z", "\u0292": "z",
+        "\u0279": "r", "\u027e": "r", "\u0281": "r",
+        "\u0266": "h", "\u028d": "w", "\u0265": "u",
+        "\u0264": "o", "\u028b": "v", "\u0271": "m",
+        "\u0273": "n", "\u0272": "n", "\u0274": "n",
+        "\u0288": "t", "\u0256": "d", "\u0260": "g",
+        "\u0111": "d", "\u0142": "l", "\u0127": "h",
+        "\u0167": "t", "\u0192": "f", "\u024d": "r",
+        "\u0247": "e", "\u024f": "y", "\u2c71": "v",
+        "\u1d21": "w", "\ua731": "s", "\u1d1b": "t",
+        "\u1d05": "d"})
+    # name-based fold for the decorated-letter classes
+    # NFKC leaves alone: small capitals, circled /
+    # squared / negative enclosed letters and regional
+    # indicators all carry "... LETTER X" in their
+    # Unicode name; fold to that letter generally
+    # instead of enumerating ranges.
+    _folded = []
+    for _ch in str(raw_name or ""):
+        _nm = unicodedata.name(_ch, "")
+        _m = re.search(
+            r"(?:SMALL CAPITAL|CIRCLED|SQUARED|"
+            r"REGIONAL INDICATOR SYMBOL) .*LETTER "
+            r"([A-Z])$", _nm) or re.search(
+            r"^(?:NEGATIVE )?(?:CIRCLED|SQUARED) "
+            r"LATIN CAPITAL LETTER ([A-Z])$", _nm)
+        _folded.append(_m.group(1).lower() if _m else _ch)
     _norm = unicodedata.normalize(
         "NFKD", unicodedata.normalize(
-            "NFKC", str(raw_name or "")).casefold()
+            "NFKC", "".join(_folded)).casefold()
         .translate(_confusables))
     _norm = "".join(
         ch for ch in _norm
@@ -824,9 +880,13 @@ def _is_reserved_name(raw_name):
         ch for ch in _norm if ch.isalnum())
     _tokens = [t for t in re.split(
         r"[^a-z0-9]+", _norm) if t]
+    # second token: an alpha-led token wears the name
+    # with a suffix (owner agent2/bot2/a1 blocked);
+    # a digit-led token is the near-name numbering
+    # policy (owner 2 / owner-2a pass, as owner-1 does)
     return _squashed in ("owner", "untrusted") or (
         _tokens and _tokens[0] in ("owner", "untrusted")
-        and any(t.isalpha() for t in _tokens[1:]))
+        and any(t[0].isalpha() for t in _tokens[1:]))
 
 
 @app.post("/connect")

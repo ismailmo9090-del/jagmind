@@ -879,7 +879,13 @@ def _is_adverb(tok):
         "just", "simply", "next", "finally", "also",
         "first", "now", "then", "again", "still",
         "please", "kindly", "today", "tomorrow",
-        "well", "soon", "once", "twice") or (
+        "well", "soon", "once", "twice",
+        # non-ly discourse lead-ins (Mahnoor F8 r3):
+        # meanwhile/afterwards establish how...
+        "meanwhile", "afterwards", "afterward",
+        "subsequently", "thereafter", "henceforth",
+        "forthwith", "beforehand", "instead",
+        "otherwise", "anyway", "besides") or (
         tok.endswith("ly") and len(tok) > 3)
 
 
@@ -887,6 +893,82 @@ def _skip_adverbs(toks, j):
     while j < len(toks) and _is_adverb(toks[j]):
         j += 1
     return j
+
+
+_ADVERBIAL_PHRASES = (
+    ["once", "and", "for", "all"],
+    ["first", "and", "foremost"],
+    ["last", "but", "not", "least"],
+    ["in", "the", "meantime"],
+    ["for", "the", "time", "being"])
+_PP_PREPS = {"in", "at", "for", "on", "of", "about",
+             "with", "into", "over", "through", "by",
+             "from", "beyond", "without"}
+
+
+def _skip_adverbials(toks, j):
+    """Adverb slot widened to adverbial phrases: single
+    adverbs, fixed phrases (once and for all, in the
+    meantime) and prepositional phrases (in detail, at
+    great length, in the lab, beyond doubt) sitting
+    where an adverb sits -- before the verb or between
+    verb and wh clause. A PP is consumed only when a
+    wh word, adverb or another PP follows it, so a
+    verb's own object phrase is not eaten blindly."""
+    for _ in range(4):
+        hit = False
+        for ph in _ADVERBIAL_PHRASES:
+            if toks[j:j + len(ph)] == ph:
+                j += len(ph)
+                hit = True
+                break
+        if hit:
+            continue
+        j = _skip_adverbs(toks, j)
+        for ph in _ADVERBIAL_PHRASES:
+            if toks[j:j + len(ph)] == ph:
+                j += len(ph)
+                hit = True
+                break
+        if hit:
+            continue
+        if j < len(toks) and toks[j] in _PP_PREPS:
+            k = j + 1
+            if k < len(toks) and toks[k] in (
+                    "the", "a", "an", "great", "full",
+                    "some", "any"):
+                k += 1
+            # 1-2 content words, none of them wh/aux/
+            # that/pronoun: in detail, at length,
+            # in the lab, beyond reasonable doubt
+            if k > j + 1 and k < len(toks) \
+                    and toks[k] in _WH_EMB_SET:
+                # in full how: the det-slot word is
+                # itself the PP content
+                j = k
+                hit = True
+            span = 0
+            while not hit and k + span < len(toks) \
+                    and span < 2 \
+                    and toks[k + span] not in (
+                        _WH_EMB_SET | _AUX | {
+                            "that", "me", "us", "them",
+                            "him", "her", "you", "it"}) \
+                    and toks[k + span] not in _PP_PREPS:
+                span += 1
+                nxt = k + span
+                if nxt < len(toks) and (
+                        toks[nxt] in _WH_EMB_SET
+                        or _is_adverb(toks[nxt])
+                        or toks[nxt] in _PP_PREPS
+                        or _verb_lemma_at(toks, nxt)):
+                    j = nxt
+                    hit = True
+                    break
+            if hit:
+                continue
+        break
+    return _skip_adverbs(toks, j)
 
 
 def _wh_after_verb(toks, i):
@@ -916,8 +998,32 @@ def _wh_after_verb(toks, i):
         if _verb_lemma_at(toks, k2) and \
                 _wh_after_verb(toks, k2):
             return True
+    # manner gerund: begin/start/proceed by|with
+    # establishing how... -- the gerund governs the
+    # wh clause, the matrix verb only frames it
+    if j < len(toks) and toks[j] in ("by", "with") \
+            and j + 1 < len(toks) \
+            and toks[j + 1].endswith("ing") \
+            and _verb_lemma_at(toks, j + 1) \
+            and _wh_after_verb(toks, j + 1):
+        return True
     if j < len(toks) and toks[j] in _PARTICLES:
         j = _skip_adverbs(toks, j + 1)
+        # phrasal manner gerund: start off by
+        # verifying how, set about establishing how
+        if j < len(toks) and toks[j] in ("by", "with") \
+                and j + 1 < len(toks) \
+                and toks[j + 1].endswith("ing") \
+                and _verb_lemma_at(toks, j + 1) \
+                and _wh_after_verb(toks, j + 1):
+            return True
+        # phrasal infinitive: set out to establish
+        # how, go on to verify whether
+        if j < len(toks) and toks[j] == "to":
+            k2 = _skip_adverbs(toks, j + 1)
+            if _verb_lemma_at(toks, k2) and \
+                    _wh_after_verb(toks, k2):
+                return True
     for _ in range(3):
         j = _skip_adverbs(toks, j)
         if j < len(toks) and toks[j] in (
@@ -950,6 +1056,11 @@ def _wh_after_verb(toks, i):
     j = _skip_adverbs(toks, j)
     if j < len(toks) and toks[j] in _WH_EMB_SET:
         return True
+    # adverbial phrase between verb and wh: establish
+    # once and for all / in detail / at length how...
+    j2 = _skip_adverbials(toks, i + 1)
+    if j2 < len(toks) and toks[j2] in _WH_EMB_SET:
+        return True
     # idiom shape: verb + 1-2 content words + prep + wh
     # (shed light on how, make sense of how, get clear
     # on how, gain clarity on how), or verb + prep +
@@ -979,6 +1090,21 @@ def _wh_after_verb(toks, i):
             k = _skip_adverbs(toks, k + 1)
             if k < len(toks) and toks[k] in _WH_EMB_SET:
                 return True
+    # longer idiom: verb + up to four content/prep
+    # tokens ending in a prep + wh (get to grips with
+    # how, come to terms with why, get stuck into
+    # how). No stop word inside, so a that-complement
+    # or a subject clause cannot match.
+    _preps2 = _preps | {"with", "in", "by", "from"}
+    for span in (2, 3, 4):
+        seg = toks[j:j + span]
+        if len(seg) < span or seg[-1] not in _preps2 \
+                or any(t in _stop for t in seg) \
+                or all(t in _preps2 for t in seg):
+            continue
+        k = _skip_adverbs(toks, j + span)
+        if k < len(toks) and toks[k] in _WH_EMB_SET:
+            return True
     return False
 
 
@@ -993,35 +1119,110 @@ def _indirect_question_grammar(toks):
     is to X, remember/make sure/be sure/try to X) are
     requests about the wh clause, not assertions of
     it, whatever subject fills the frame."""
-    i = _skip_adverbs(toks, 0)
+    # candidate verb positions after each frame shape;
+    # a frame only counts if a verb lemma governing a
+    # wh clause actually follows it, so subject-initial
+    # assertions sharing the opening words fall through
+    starts = []
+    i0 = _skip_adverbs(toks, 0)
+    starts.append(i0)
+    starts.append(_skip_adverbials(toks, 0))
+    i = i0
     if i + 1 < len(toks) and toks[i] in (
             "before", "after", "by"):
-        i = _skip_adverbs(toks, i + 2)
-    if toks[i:i + 2] in (["our", "job"], ["the", "job"],
-                         ["our", "task"], ["the", "task"],
-                         ["your", "job"], ["your", "task"],
-                         ["your", "role"], ["the", "role"]):
-        i += 2
+        starts.append(_skip_adverbs(toks, i + 2))
+    _frame_nouns = {"job", "task", "role", "duty",
+                    "goal", "aim", "objective",
+                    "mission", "assignment",
+                    "responsibility", "brief"}
+    # label prefix: task:/objective:/note to self:/
+    # goal:/aim: + verb lemma + wh (colon lost in
+    # tokenisation; a third-person verb form after
+    # the label is an assertion and never matches)
+    if i < len(toks) and toks[i] in (
+            _frame_nouns | {"note", "reminder",
+                            "question"}):
+        j = i + 1
+        if toks[j:j + 2] in (["to", "self"],
+                             ["to", "me"],
+                             ["to", "us"]):
+            j += 2
+        if toks[j:j + 2] in (["is", "to"], ["was", "to"]):
+            j += 2
+        elif j < len(toks) and toks[j] == "to":
+            j += 1
+        starts.append(j)
+    # possessive frame noun: your/the/our job|task|
+    # role|goal|aim|objective (is to) + verb + wh
+    if i + 1 < len(toks) and toks[i] in (
+            "your", "the", "our", "my", "his", "her",
+            "their") and toks[i + 1] in _frame_nouns:
+        j = i + 2
+        if toks[j:j + 2] in (["is", "to"], ["was", "to"]):
+            j += 2
+        starts.append(j)
+    # copula frame: it is your job/task/role to X,
+    # it falls to you to X, it is up to you to X
+    if toks[i:i + 2] in (["it", "is"], ["it", "falls"]) \
+            or (i < len(toks) and toks[i] == "it's"):
+        j = i + (1 if toks[i] == "it's" else 2)
+        if j < len(toks) and toks[j] in (
+                "your", "the", "our", "my"):
+            j += 1
+        if j < len(toks) and toks[j] in _frame_nouns:
+            j += 1
+        elif toks[j:j + 2] in (["up", "to"],
+                               ["down", "to"]):
+            j += 2
+            if j < len(toks) and toks[j] in (
+                    "you", "us", "me", "them"):
+                j += 1
+        elif toks[j:j + 1] == ["to"]:
+            j += 1
+            if j < len(toks) and toks[j] in (
+                    "you", "us", "me", "them"):
+                j += 1
+        if j < len(toks) and toks[j] == "to":
+            j += 1
+        starts.append(j)
+    # deontic copula: you are to X, you're to X,
+    # we/they are to X, she is to X
+    if i + 2 < len(toks) and toks[i] in (
+            "you", "we", "they", "he", "she") \
+            and toks[i + 1:i + 3] in (
+                ["are", "to"], ["is", "to"]):
+        starts.append(i + 3)
+    if i + 1 < len(toks) and toks[i] in (
+            "you're", "we're", "they're", "he's",
+            "she's") and toks[i + 1] == "to":
+        starts.append(i + 2)
+    # let's / let us + verb + wh (contraction counts)
+    if i < len(toks) and toks[i] in ("let's", "lets"):
+        starts.append(i + 1)
+    if toks[i:i + 2] == ["let", "us"]:
+        starts.append(i + 2)
     if toks[i:i + 2] == ["is", "to"]:
-        i += 2
+        starts.append(i + 2)
     elif toks[i:i + 2] in (["you", "should"],
                            ["you", "must"],
                            ["go", "and"]):
-        i += 2
+        starts.append(i + 2)
     elif toks[i:i + 4] in (["we", "need", "you", "to"],
                            ["i", "need", "you", "to"]):
-        i += 4
+        starts.append(i + 4)
     elif i < len(toks) and toks[i] == "help":
-        i += 1
-        if i < len(toks) and toks[i] in (
+        j = i + 1
+        if j < len(toks) and toks[j] in (
                 "us", "me", "them"):
-            i += 1
+            j += 1
+        starts.append(j)
     elif i < len(toks) and toks[i] == "to":
-        i += 1
-    i = _skip_adverbs(toks, i)
-    if _verb_lemma_at(toks, i) and _wh_after_verb(
-            toks, i):
-        return True
+        starts.append(i + 1)
+    for i in starts:
+        i = _skip_adverbs(toks, i)
+        if _verb_lemma_at(toks, i) and _wh_after_verb(
+                toks, i):
+            return True
     # embedded frames anywhere: want/need/would-like,
     # modal should/must (the team should X), job/task/
     # role/duty is to X, remember/try/make sure/be sure
@@ -1041,11 +1242,17 @@ def _indirect_question_grammar(toks):
                             ["make", "certain"],
                             ["be", "certain"]):
             trig_len = 2
-        elif window[:3] in (["task", "is", "to"],
-                            ["job", "is", "to"],
-                            ["role", "is", "to"],
-                            ["duty", "is", "to"]):
+        elif len(window) >= 3 and window[0] in (
+                "task", "job", "role", "duty", "goal",
+                "aim", "objective", "mission",
+                "assignment", "responsibility") \
+                and window[1:3] == ["is", "to"]:
             trig_len = 3
+        elif window[:2] in (["is", "to"], ["are", "to"],
+                            ["falls", "to"]):
+            # deontic copula anywhere: you are to X,
+            # the aim is to X, it falls to you to X
+            trig_len = 2
         elif toks[k] in _AUX and k + 1 < len(toks) \
                 and toks[k + 1] == "you":
             trig_len = 2
@@ -1056,9 +1263,10 @@ def _indirect_question_grammar(toks):
                 toks[j] in ("to", "you")
                 or _is_adverb(toks[j])):
             j += 1
-        if _verb_lemma_at(toks, j) and \
-                _wh_after_verb(toks, j):
-            return True
+        for cand in (j, _skip_adverbials(toks, j)):
+            if _verb_lemma_at(toks, cand) and \
+                    _wh_after_verb(toks, cand):
+                return True
     return False
 
 

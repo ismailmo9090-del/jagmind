@@ -21200,18 +21200,120 @@ def _plain_arithmetic(task):
     anything looser abstains as before."""
     import re as _re_pa
     aq = _exact_quantity_ask(task)
-    if not aq:
-        return None
     low = str(task or "").lower().replace(",", "")
-    nums = _number_spans(low)
-    if len(nums) != 2:
-        return None
     if _re_pa.search(
             r"\b(?:about|roughly|around|nearly|almost|"
             r"approx\w*|at most|at least|up to|more than|"
             r"less than|over|under)\s+\d", low):
         return None
-    noun = str(aq.get("noun") or "")
+    # unit conversion over one stated quantity:
+    # how many minutes in 3 hours / 3 hours in
+    # minutes / how many metres in 2 kilometres
+    _conv = {
+        "second": ("duration", 1.0),
+        "seconds": ("duration", 1.0),
+        "minute": ("duration", 60.0),
+        "minutes": ("duration", 60.0),
+        "hour": ("duration", 3600.0),
+        "hours": ("duration", 3600.0),
+        "day": ("duration", 86400.0),
+        "days": ("duration", 86400.0),
+        "week": ("duration", 604800.0),
+        "weeks": ("duration", 604800.0),
+        "mm": ("length", 0.001), "cm": ("length", 0.01),
+        "metre": ("length", 1.0),
+        "metres": ("length", 1.0),
+        "meter": ("length", 1.0),
+        "meters": ("length", 1.0),
+        "km": ("length", 1000.0),
+        "kilometre": ("length", 1000.0),
+        "kilometres": ("length", 1000.0),
+        "kilometer": ("length", 1000.0),
+        "kilometers": ("length", 1000.0)}
+    _units = "|".join(sorted(_conv, key=len,
+                             reverse=True))
+    m = _re_pa.search(
+        r"how (?:many|much) (" + _units + r")\b[^?]{0,20}?"
+        r"\b(?:in|per)\s+(\d+(?:\.\d+)?)\s*("
+        + _units + r")\b", low) or _re_pa.search(
+        r"(\d+(?:\.\d+)?)\s*(" + _units + r")\b[^?]{0,20}?"
+        r"\bin\s+(?:how (?:many|much)\s+)?("
+        + _units + r")\b", low)
+    if m and len(_number_spans(low)) == 1:
+        if m.lastindex == 3 and m.group(1) in _conv \
+                and not m.group(1)[0].isdigit():
+            _to, _a, _from = (m.group(1),
+                              float(m.group(2)),
+                              m.group(3))
+        else:
+            _a, _from, _to = (float(m.group(1)),
+                              m.group(2), m.group(3))
+        if _conv[_from][0] == _conv[_to][0] \
+                and _from.rstrip("s") != _to.rstrip("s"):
+            _val = _a * _conv[_from][1] / _conv[_to][1]
+            return {"value": _val, "operands": [_a],
+                    "op": "conversion",
+                    "text": (f"{_fmt_num(_a)} {_from} = "
+                             f"{_fmt_num(_val)} {_to}.")}
+    nums = _number_spans(low)
+    if len(nums) != 2:
+        return None
+    noun = str((aq or {}).get("noun") or "")
+    # bare arithmetic (no asked noun): explicit
+    # operator between the two stated numbers and
+    # almost no other content -- "17 times 6",
+    # "63 plus 48", "20 percent of 150" are derivable
+    # by construction, unit or no unit. A task with
+    # real content around the operator is not bare
+    # arithmetic and falls through to the aq shapes.
+    _framing_pa = {
+        "what", "is", "how", "many", "much",
+        "calculate", "compute", "find", "equal",
+        "equals", "the", "answer", "to", "of",
+        "percent", "times", "plus", "minus",
+        "divided", "by", "multiplied", "and",
+        "please", "give", "gives", "make", "makes",
+        "total", "sum", "product", "quotient",
+        "difference", "a", "an", "in", "per", "x"}
+    _rest = [w for w in _re_pa.findall(
+        r"[a-z][a-z-]*", low) if w not in _framing_pa]
+    _bare = len(_rest) <= 1
+    if not aq and not _bare:
+        return None
+    _unit_bare = _rest[0] if _bare and _rest else ""
+    # percent of / plus / minus, bare or asked
+    for _pat, _opname, _fn, _sym in (
+            (r"(\d+(?:\.\d+)?)\s*(?:percent|%)\s+of\s+"
+             r"(\d+(?:\.\d+)?)", "percent",
+             lambda a, b: a * b / 100.0, "percent of"),
+            (r"(\d+(?:\.\d+)?)\s*(?:plus|\+)\s*"
+             r"(\d+(?:\.\d+)?)", "sum",
+             lambda a, b: a + b, "+"),
+            (r"(\d+(?:\.\d+)?)\s*(?:minus|\s-\s)\s*"
+             r"(\d+(?:\.\d+)?)", "difference",
+             lambda a, b: a - b, "-")):
+        m = _re_pa.search(_pat, low)
+        if m and (_bare or aq):
+            a, b = float(m.group(1)), float(m.group(2))
+            val = _fn(a, b)
+            unit = _unit_bare or (
+                noun + "s" if noun and not noun.endswith(
+                    "s") else noun)
+            if _opname == "percent":
+                _txt = (f"{_fmt_num(a)} percent of "
+                        f"{_fmt_num(b)} = "
+                        f"{_fmt_num(val)}")
+            else:
+                _txt = (f"{_fmt_num(a)} {_sym} "
+                        f"{_fmt_num(b)} = "
+                        f"{_fmt_num(val)}")
+            return {"value": val, "operands": [a, b],
+                    "op": _opname,
+                    "text": _txt + (
+                        f" {unit}" if unit else "")
+                    + "."}
+    if not aq and not _bare:
+        return None
     def _sing(w):
         return w[:-1] if w.endswith("s") and len(w) > 3 \
             else w
@@ -21222,8 +21324,9 @@ def _plain_arithmetic(task):
     if m:
         a, b = float(m.group(1)), float(m.group(2))
         val = a * b
-        unit = noun + "s" if noun and not noun.endswith(
-            "s") else noun
+        unit = _unit_bare or (
+            noun + "s" if noun and not noun.endswith(
+                "s") else noun)
         return {"value": val, "operands": [a, b],
                 "op": "product",
                 "text": (f"{_fmt_num(a)} x {_fmt_num(b)} "
@@ -21236,8 +21339,9 @@ def _plain_arithmetic(task):
     if m and float(m.group(2)):
         a, b = float(m.group(1)), float(m.group(2))
         val = a / b
-        unit = noun + "s" if noun and not noun.endswith(
-            "s") else noun
+        unit = _unit_bare or (
+            noun + "s" if noun and not noun.endswith(
+                "s") else noun)
         return {"value": val, "operands": [a, b],
                 "op": "quotient",
                 "text": (f"{_fmt_num(a)} / {_fmt_num(b)} "
@@ -21351,6 +21455,80 @@ def _wrong_arithmetic(task, headline, bound):
     return None
 
 
+def _explicit_equations(headline):
+    """[(a, op, b, claimed, correct)] for every
+    explicit equation stated in the headline,
+    whatever units surround it: "17 times 6 is 112",
+    "63 plus 48 is 121", "96 divided by 8 is 14",
+    "20 percent of 150 is 35", "17 x 6 = 112 chairs",
+    reversed "112 = 17 times 6". A negated or
+    reported-as-wrong equation is a refutation, not
+    a claim, and is skipped; an approximate claim
+    gets a wide tolerance."""
+    import re as _re_ee
+    low = str(headline or "").lower().replace(",", "")
+    _ops = {
+        "times": lambda a, b: a * b,
+        "x": lambda a, b: a * b,
+        "\u00d7": lambda a, b: a * b,
+        "*": lambda a, b: a * b,
+        "multiplied by": lambda a, b: a * b,
+        "plus": lambda a, b: a + b,
+        "+": lambda a, b: a + b,
+        "minus": lambda a, b: a - b,
+        "-": lambda a, b: a - b,
+        "divided by": lambda a, b: a / b if b else None,
+        "/": lambda a, b: a / b if b else None,
+        "\u00f7": lambda a, b: a / b if b else None,
+        "percent of": lambda a, b: a * b / 100.0,
+        "% of": lambda a, b: a * b / 100.0}
+    _op_pat = (r"(times|multiplied by|plus|minus|"
+               r"divided by|percent of|% of|x|\u00d7|"
+               r"\*|\+|-|/|\u00f7)")
+    out = []
+    _num = r"(\d+(?:\.\d+)?)"
+    for m in _re_ee.finditer(
+            _num + r"\s*" + _op_pat + r"\s*" + _num +
+            r"\s*(?:is|equals?|gives?|makes?|=)\s*"
+            r"(not\s+|never\s+)?"
+            r"(about\s+|roughly\s+|around\s+|nearly\s+|"
+            r"almost\s+|approximately\s+)?" + _num,
+            low):
+        if m.group(4):
+            continue
+        a, op, b = (float(m.group(1)), m.group(2),
+                    float(m.group(3)))
+        claimed = float(m.group(6))
+        val = _ops[op](a, b)
+        if val is None:
+            continue
+        _before = low[max(0, m.start() - 60):m.start()]
+        if _re_ee.search(
+                r"\b(?:wrong|incorrect|mistake|error|"
+                r"claimed|wrote|said)\b[^.]*$", _before):
+            continue
+        _tol = 0.10 if m.group(5) else 0.006
+        out.append((a, op, b, claimed,
+                    abs(claimed - val) <= max(
+                        0.011, _tol * abs(val))))
+    for m in _re_ee.finditer(
+            _num + r"\s*=\s*" + _num + r"\s*" + _op_pat +
+            r"\s*" + _num, low):
+        claimed, a, op, b = (float(m.group(1)),
+                             float(m.group(2)),
+                             m.group(3),
+                             float(m.group(4)))
+        val = _ops[op](a, b)
+        if val is None:
+            continue
+        if any(_close(a, x[0]) and _close(b, x[2])
+               for x in out):
+            continue
+        out.append((a, op, b, claimed,
+                    _close(claimed, val)))
+    return out
+
+
 def _numeric_gate(mind, task, result):
     """None to pass, else {action, reason, missing,
     curiosity}: demote an exact-quantity headline with
@@ -21361,6 +21539,52 @@ def _numeric_gate(mind, task, result):
     if status not in ("done", "derived") or not headline:
         return None
     aq = _exact_quantity_ask(task)
+    # explicit-equation verification regardless of
+    # units (Mahnoor numeric r3): a wrong unit-less
+    # equation ("17 times 6 is 112") must not survive
+    # even as derived -- derivation is checkable, so
+    # the headline abstains and clears. A correct
+    # equation over the task's stated operands is
+    # its own proof and stands done.
+    _eqs = _explicit_equations(headline)
+    _wrong_eq = [e for e in _eqs if not e[4]]
+    if _wrong_eq:
+        _a, _op, _b, _claimed, _ok = _wrong_eq[0]
+        _noun_w = (aq or {}).get("noun") or "value"
+        return {"action": "low_confidence",
+                "reason": ("the headline states "
+                           + _fmt_num(_a) + " " + _op
+                           + " " + _fmt_num(_b)
+                           + " is " + _fmt_num(_claimed)
+                           + ", which contradicts the "
+                           "arithmetic; the wrong value "
+                           "cannot stand even as "
+                           "derived"),
+                "missing": ("a value consistent with "
+                            "the stated operands"),
+                "curiosity": ("Should the answer be "
+                              "recomputed from "
+                              + _fmt_num(_a) + " " + _op
+                              + " " + _fmt_num(_b)
+                              + "?")}
+    if _eqs:
+        _task_nums = [v for v, _s, _e in
+                      _number_spans(task)]
+        for _a, _op, _b, _claimed, _ok in _eqs:
+            if any(_close(_a, t) for t in _task_nums) \
+                    and any(_close(_b, t)
+                            for t in _task_nums):
+                prov = dict(result.get(
+                    "new_idea_provenance") or {})
+                prov["operative_kind"] = \
+                    "plain-arithmetic"
+                prov["numeric_gate"] = {
+                    "asked": (aq or {}).get("noun")
+                    or "value",
+                    "bound_value": _claimed,
+                    "proof": "explicit-equation"}
+                result["new_idea_provenance"] = prov
+                break
     if not aq:
         return None
     noun = aq.get("noun") or "quantity"
@@ -21559,6 +21783,13 @@ def _final_done_gate(mind, task, result):
             headline = ""
         status = result["status"]
         prov = result.get("new_idea_provenance") or {}
+    # a verified explicit equation / plain-arithmetic
+    # proof stamped by the numeric gate is grounded
+    # in the task's stated operands; the cue demotion
+    # below must not re-demote it to derived
+    prov = result.get("new_idea_provenance") or prov
+    if prov.get("operative_kind") == "plain-arithmetic":
+        grounded_route = True
     if status == "done" and headline \
             and not grounded_route:
         import re as _re_fg
@@ -23620,21 +23851,28 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
         r"organise|organize|arrange|sketch|draft|"
         r"schedule|new use|how could|imagine)\b")
     def _mostly_source(text):
-        # bare list only: every token is a source
-        # concept (or framing/stop word). A genuine
-        # ask clause sharing mechanism words ("how
-        # should the family store photo copies...")
-        # names novel target words too and is never
-        # stripped.
+        # ratio-based (Mahnoor F6 r3): >= 3 source
+        # concepts and >= 75% of tokens source/
+        # framing/stop, so one framing or novel token
+        # bolted into the list ("regarding beaver dam
+        # pond stream:", "...stream bakery:") cannot
+        # license the padding. A genuine ask clause
+        # sharing mechanism words ("how should the
+        # family store photo copies...") has a low
+        # source ratio and is never stripped.
         _toks = _re_tl.findall(
             r"[a-z][a-z-]*", str(text or "").lower())
+        if not _toks:
+            return False
         _stem = lambda w: w[:-1] if w.endswith("s") \
             and len(w) > 4 else w
         _c = {_stem(t) for t in _toks}
-        return len(_c & source_c) >= 3 and all(
-            _stem(t) in source_c or t in _framing
-            or t in ("the", "a", "an", "and", "of")
-            for t in _toks)
+        _hit = sum(
+            1 for t in _toks
+            if _stem(t) in source_c or t in _framing
+            or t in ("the", "a", "an", "and", "of"))
+        return len(_c & source_c) >= 3 and \
+            _hit * 4 >= len(_toks) * 3
     def _is_ask_clause(text):
         _low = str(text or "").lower()
         if _re_tl.search(_creative_re, _low) or \
@@ -23648,7 +23886,7 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
         except Exception:
             _vl_tl = set()
         return bool(_toks and _toks[0] in _vl_tl)
-    for _sep in (":", ";", "\u2014"):
+    for _sep in (":", ";", "\u2014", ","):
         if _sep in _task_eff:
             _head, _tail = _task_eff.split(_sep, 1)
             if _mostly_source(_head) and \
@@ -23665,36 +23903,63 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
         _stem = lambda w: w[:-1] if w.endswith("s") \
             and len(w) > 4 else w
         # leading bare run of source concepts before a
-        # creative verb, no separator needed
+        # creative verb, no separator needed; ratio-
+        # based like _mostly_source, one framing/novel
+        # token in the run does not defeat the strip
         for _idx, _m in enumerate(_words):
             if _idx >= 3 and _re_tl.fullmatch(
                     r"(?:invent|design|devise|propose|"
                     r"create|build|plan|organise|"
                     r"organize|arrange|sketch|draft|"
-                    r"schedule|imagine)",
+                    r"schedule|imagine|write|make|"
+                    r"compose|prepare)",
                     _m.group(0)):
-                _lead = [_stem(w.group(0))
-                         for w in _words[:_idx]]
-                if all(w in source_c for w in _lead):
+                if _mostly_source(
+                        _task_eff[:_m.start()]):
                     _task_eff = _task_eff[_m.start():]
                 break
-        # trailing bare run after a creative ask clause
+        # trailing mostly-source run after a creative
+        # ask clause, ratio-based: the longest suffix
+        # that is mostly source concepts, leaving a
+        # creative clause naming a novel target
         if _task_eff == str(task or "") and _re_tl.search(
                 _creative_re, _task_eff.lower()):
-            _run = 0
-            for _m in reversed(_words):
-                if _stem(_m.group(0)) in source_c:
-                    _run += 1
-                else:
-                    break
-            if _run >= 3 and _run < len(_words):
-                _cut = _words[len(_words) - _run].start()
-                _rest = _task_eff[:_cut].strip(" ,;:")
+            _func = {
+                "for", "to", "in", "on", "with", "by",
+                "at", "from", "into", "over", "under",
+                "each", "every", "per", "when", "where",
+                "how", "what", "why", "which", "who",
+                "should", "could", "would", "can",
+                "will", "is", "are", "was", "were",
+                "be", "been", "has", "have", "had",
+                "do", "does", "did", "not", "no",
+                "without", "before", "after", "during",
+                "between", "among", "through",
+                "across", "along", "toward",
+                "towards", "against", "within",
+                "upon", "about", "above", "below",
+                "behind", "beyond", "plus", "via"}
+            for _cut_idx in range(1, len(_words) - 2):
+                _suffix = _task_eff[
+                    _words[_cut_idx].start():]
+                # bare list only: a genuine trailing
+                # clause carries function words ("for
+                # the morning queue"); padding is a
+                # noun list with at most a stray token
+                if any(w.group(0) in _func
+                       for w in _words[_cut_idx:]):
+                    continue
+                if not _mostly_source(_suffix):
+                    continue
+                _rest = _task_eff[
+                    :_words[_cut_idx].start()].strip(
+                        " ,;:")
                 if _re_tl.search(_creative_re,
                                  _rest.lower()) and \
                         (_gate_content(_rest)
                          - source_c - _framing):
                     _task_eff = _rest
+                    break
     if _task_eff != str(task or ""):
         task_c = _gate_content(_task_eff)
     # novel target domain: concept entities the task
@@ -23740,18 +24005,34 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
     # the source episodes share cannot be same-domain
     # recall, however few novel entities it names --
     # quoting the source there is leakage into an
-    # unnamed target, not a grounded answer. One
-    # incidental shared concept beside a novel target
-    # ("organise the storm cupboard" beside mangrove
-    # episodes) is the same hole: recall and same-
-    # domain composition share several concepts, an
-    # incidental overlap shares at most one.
+    # unnamed target, not a grounded answer. One or
+    # two incidental shared concepts beside a novel
+    # target head noun under a creative/organise verb
+    # ("organise the mud pond kitchen", "write
+    # instructions for the dam lodge kitchen" beside
+    # beaver episodes) is the same hole: the shared
+    # words are modifiers, the thing asked for is
+    # foreign. Same-domain composition (tea/clinic/
+    # pharmacy/bakery controls) names the domain
+    # entity itself and shares several mechanism
+    # concepts (queue/counter/morning/tray), or names
+    # no novel target at all (clinic waiting), so
+    # shared >= 3 or novel-empty stands untouched.
     _shared_concepts = _task_concepts & source_c
+    _make_verb = bool(_re_tl.search(
+        r"\b(?:invent|design|devise|propose|create|"
+        r"build|plan|organise|organize|arrange|"
+        r"sketch|draft|schedule|imagine|write|make|"
+        r"compose|prepare|produce|craft|set up|"
+        r"put together|come up with)\b",
+        _task_eff.lower()))
     leak_applies = (
         transfer or _domain_shift
         or not _shared_concepts
         or (novel_target
             and len(_shared_concepts) <= 1)
+        or (novel_target and _make_verb
+            and len(_shared_concepts) <= 2)
         or prov.get("status_kind") in (
             "seeded_composition", "analogy_hypothesis"))
     def _grams(text, n):

@@ -14804,6 +14804,9 @@ def stated_quantity_ledger(task):
         _tgt=target_node["value"]; _noun=target_node["noun"]
         _per=_lvl_flows[0].get("period") or "day"
         _per_days=_SQL_TIME.get(_per,1.0)
+        _ask_unit=asked.get("noun") or _per
+        if _ask_unit not in _SQL_TIME:
+            _ask_unit=_per
         _flow_txt="; ".join(
             ((str(int(f["multiplier"]))+" sources x "
               if f.get("multiplier") not in (None,1.0)
@@ -14816,8 +14819,8 @@ def stated_quantity_ledger(task):
         ledger["derived"]["target_level"]=_tgt
         if _net_d>0 and _tgt>_init:
             _dur_d=(_tgt-_init)/_net_d
-            _dur=_dur_d/_per_days
-            ledger["derived"]["duration_"+_per+"s"]=round(
+            _dur=round(_dur_d/_SQL_TIME[_ask_unit],4)
+            ledger["derived"]["duration_"+_ask_unit+"s"]=round(
                 _dur,4)
             return _sql_result("done",0.68,
                 "Only the net flow moves the level: "+
@@ -14828,7 +14831,7 @@ def stated_quantity_ledger(task):
                 _fmt(_tgt)+" "+_noun+" is "+
                 _fmt(_tgt-_init)+" "+_noun+", which at "+
                 "that net rate takes "+_fmt(_dur)+" "+
-                _per+"s. Check first if it fills slower: "
+                _ask_unit+"s. Check first if it fills slower: "
                 "whether every inflow source is fully open, "
                 "then whether the outflow grew, because the "
                 "net is the signed difference.",
@@ -14843,8 +14846,8 @@ def stated_quantity_ledger(task):
                 " until inflow beats outflow.",
                 None,"",ledger,"infeasible")
         if _net_d<0 and _tgt<_init:
-            _dur=(_init-_tgt)/abs(_net_d)/_per_days
-            ledger["derived"]["duration_"+_per+"s"]=round(
+            _dur=round((_init-_tgt)/abs(_net_d)/_SQL_TIME[_ask_unit],4)
+            ledger["derived"]["duration_"+_ask_unit+"s"]=round(
                 _dur,4)
             return _sql_result("done",0.68,
                 "Only the net flow moves the level: "+
@@ -14852,7 +14855,7 @@ def stated_quantity_ledger(task):
                 _fmt(abs(_net_d)*_per_days)+" "+_noun+
                 " per "+_per+". From "+_fmt(_init)+" to "+
                 _fmt(_tgt)+" "+_noun+" takes "+_fmt(_dur)+
-                " "+_per+"s at that net rate.",
+                " "+_ask_unit+"s at that net rate.",
                 None,"",ledger,"feasible")
     if stock is not None and _sf_flows:
         _blk=_coverage_block()
@@ -14932,11 +14935,27 @@ def stated_quantity_ledger(task):
                 (asked["kind"]=="count_needed" and
                  asked.get("noun") in ("day","hour","week",
                                        "month","morning",
-                                       "night")):
+                                       "night","minute",
+                                       "second")):
+            # answer in the asked unit when one is
+            # named: hours asked, hours answered --
+            # the cover is derived in days, converted
+            # by the same time table the flows used
+            _ask_unit=asked.get("noun") or "day"
+            if _ask_unit not in _SQL_TIME:
+                _ask_unit="day"
+            _cover_ask=round(cover/_SQL_TIME[_ask_unit],4)
+            ledger["derived"]["duration_"+_ask_unit+"s"]=\
+                round(_cover_ask,4)
+            _conv_txt=("" if _ask_unit=="day" else
+                ", which is "+_fmt(_cover_ask)+" "+
+                _ask_unit+"s")
             return _sql_result("done",0.68,
-                "It lasts "+_fmt(cover)+" days: "+
-                "; ".join(clauses)+". Check: recount the "+noun+
-                " left each day; it should reach zero near "
+                "It lasts "+_fmt(_cover_ask)+" "+
+                _ask_unit+"s: "+
+                "; ".join(clauses)+_conv_txt+
+                ". Check: recount the "+noun+
+                " left each day; it should reach zero near "+
                 "day "+_fmt(cover)+".",None,"",ledger,
                 "feasible")
     # ===== loop99-42 composition chains =====
