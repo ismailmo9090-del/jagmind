@@ -876,8 +876,18 @@ def _is_reserved_name(raw_name):
     # reading (owner<ZWJ>agent = owner agent) and
     # vanish in the joined reading (owneragent);
     # both readings are compared below
+    def _default_ignorable(ch):
+        cp = ord(ch)
+        return unicodedata.category(ch) == "Cf" or cp in (
+            0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5,
+            0x3164, 0xFFA0) or 0x180B <= cp <= 0x180F \
+            or 0xFE00 <= cp <= 0xFE0F \
+            or 0xFFF0 <= cp <= 0xFFF8 \
+            or 0x1BCA0 <= cp <= 0x1BCA3 \
+            or 0x1D173 <= cp <= 0x1D17A \
+            or 0xE0000 <= cp <= 0xE0FFF
     _norm = "".join(
-        " " if unicodedata.category(ch) == "Cf"
+        " " if _default_ignorable(ch)
         else ch for ch in _norm
         if not unicodedata.combining(ch))
     # leetspeak fold in the reserved compare only
@@ -975,12 +985,17 @@ def _is_reserved_name(raw_name):
     # hyphen-joined determiner is a compound
     # description (my-owner-bot passes); a spaced
     # determiner phrase is the identity shape
-    if not re.match(r"\s*(?:the|a|an|my|our|your)-",
-                    str(raw_name or "").lower()):
+    _determiners = (
+        "the", "a", "an", "my", "our", "your",
+        "his", "her", "their", "its", "this",
+        "that", "these", "those", "each", "every",
+        "no", "any", "some", "all", "both",
+        "either", "neither", "another")
+    if not re.match(
+            r"\s*(?:" + "|".join(_determiners) + r")-",
+            str(raw_name or "").lower()):
         while _idx < len(_stream) and \
-                _stream[_idx] in (
-                    "the", "a", "an", "my", "our",
-                    "your"):
+                _stream[_idx] in _determiners:
             _idx += 1
     if _idx and _idx >= len(_stream) - 1:
         _idx = 0

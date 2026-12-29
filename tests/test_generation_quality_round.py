@@ -198,3 +198,24 @@ assert rows and rows[0]["verb"] == "rotate", rows
 assert rows[0]["arg3"] == "stations", rows
 
 print("OK generation quality round")
+
+# Mahnoor reaudit6 class fixes: F8 scope, numeric
+# composition/relation, salad isolated fragment
+from meaning import extract_relations as _er6
+for _t in ["how smoke calms bees is not established",
+           "nobody has established how smoke calms bees",
+           "all keepers establish how smoke calms bees",
+           "work out in the apiary how smoke calms bees",
+           "establish before noon how smoke calms bees"]:
+    assert _er6(_t) == [], _t
+assert _er6("the manual explains how smoke calms bees")
+for _h, _ok in [("17 plus 6 plus 4 is 28", False),
+                ("17 packs of 6 is 112", False),
+                ("quintuple 17 is 95", False),
+                ("17 times 6 totals 112", False),
+                ("17 times 6 is exactly 112", False),
+                ("half of double 63 is 63", True),
+                ("sum of 17, 6 and 4 is 28", False)]:
+    _eq = te._explicit_equations(_h)
+    assert _eq and _eq[0][4] is _ok, (_h, _eq)
+print("reaudit6 class fixes OK")

@@ -1399,6 +1399,14 @@ def _indirect_question_grammar(toks):
                     "explained", "documented",
                     "clear", "understood", "proven"}
         if any(t in _factive for t in toks):
+            # negation scopes over the factive:
+            # "how X is not established / yet to be
+            # explained" mentions, never asserts
+            if any(t in ("not", "no", "never",
+                         "nobody", "nowhere", "yet",
+                         "unexplained", "unknown")
+                   for t in toks):
+                return True
             return False
         if any(t in ("is", "are", "was", "were",
                      "needs", "need", "must",
@@ -1406,6 +1414,21 @@ def _indirect_question_grammar(toks):
             return True
         return False
     _before = toks[:_wh_idx]
+    # subordinate temporal frame: "before she
+    # establishes how..., wait" -- the wh clause
+    # is inside a not-yet clause, mentioned only
+    if toks and toks[0] in ("before", "until") \
+            and _wh_idx <= 6:
+        return True
+    # negation over the governor: "nobody has
+    # established how", "she never established
+    # how", "the manual nowhere explains how" --
+    # a negated factive asserts no mechanism
+    if any(t in ("not", "no", "never", "nobody",
+                 "nowhere", "none", "neither")
+           for t in _before) and _before[:2] != \
+            ["not", "only"]:
+        return True
     if any(t in _modals for t in _before):
         return True
     if any(t in _rogative for t in _before):
@@ -1442,6 +1465,27 @@ def _indirect_question_grammar(toks):
                        "length", "full"):
             continue
         break
+    if _gov is None:
+        # PP adjunct between governor and wh:
+        # "work out in the apiary how...",
+        # "establish before noon how..." -- the
+        # intervening material is a prepositional
+        # adjunct, not a new clause
+        _prep = {"in", "on", "at", "before",
+                 "after", "by", "with", "for",
+                 "from", "under", "over", "near",
+                 "inside", "outside", "during"}
+        for k in range(_wh_idx - 1, -1, -1):
+            if not _verb_lemma_at(toks, k):
+                continue
+            _mid = toks[k + 1:_wh_idx]
+            if _mid and len(_mid) <= 5 and any(
+                    t in _prep for t in _mid) and \
+                    not any(_verb_lemma_at(toks, k + 1 + i)
+                            and t not in _prep
+                            for i, t in enumerate(_mid)):
+                _gov = k
+                break
     if _gov is not None:
         _gt = toks[_gov]
         _lemma = _verb_lemma_at(toks, _gov)
@@ -1454,6 +1498,11 @@ def _indirect_question_grammar(toks):
             # and no directive frame is present --
             # agreement is the assertion control
             _subj = toks[_gov - 1] if _gov else ""
+            # vocative quantifier: "all keepers
+            # establish how..." is address, not
+            # plural indicative assertion
+            if toks and toks[0] == "all":
+                return True
             if _subj.endswith("s") and _subj not in (
                     "this", "its", "all", "hands") \
                     and _gov >= 2:

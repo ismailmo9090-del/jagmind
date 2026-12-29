@@ -21597,7 +21597,14 @@ def _normalise_number_words(text):
            "thrice", "groups", "lots", "sets",
            "rows", "batches", "increased",
            "decreased", "more", "less", "exceeds",
-           "dozen", "half", "quarter"} | set(
+           "dozen", "half", "quarter", "quintuple",
+           "sextuple", "fivefold", "fourfold",
+           "threefold", "twofold", "packs",
+           "crates", "boxes", "cartons", "bags",
+           "bundles", "trays", "raised", "grew",
+           "reduced", "lowered", "added",
+           "subtract", "shared", "split",
+           "equally", "among", "fold"} | set(
                _FRACTION_WORDS) | {
                w + "s" for w in _FRACTION_WORDS}
     out, i, last = [], 0, 0
@@ -21793,6 +21800,130 @@ def _arith_expressions(text):
         pw = {"second": 2, "third": 3, "fourth": 4,
               "fifth": 5}[m.group(2)]
         add(m, a ** pw, [a, pw], "to the power")
+    # nested multipliers compose: half of double N,
+    # double half of N, N increased by half of M
+    for m in _re_ax.finditer(
+            r"\b(double|triple|quadruple|quintuple|"
+            r"half|quarter)(?:\s+of)?\s+"
+            r"(double|triple|quadruple|quintuple|"
+            r"half|quarter)(?:\s+of)?\s+" + num, low):
+        _mm = {"double": 2, "triple": 3,
+               "quadruple": 4, "quintuple": 5,
+               "half": 0.5, "quarter": 0.25}
+        a = float(m.group(3))
+        add(m, _mm[m.group(1)] * _mm[m.group(2)] * a,
+            [a], m.group(1) + " " + m.group(2))
+    for m in _re_ax.finditer(
+            num + r"\s+(increased|decreased|raised|"
+            r"reduced|lowered)\s+by\s+"
+            r"(half|quarter|double|triple)\s+of\s+"
+            + num, low):
+        _mm = {"double": 2, "triple": 3,
+               "half": 0.5, "quarter": 0.25}
+        a, b = float(m.group(1)), float(m.group(4))
+        delta = _mm[m.group(3)] * b
+        val = a + delta if m.group(2) in (
+            "increased", "raised") else a - delta
+        add(m, val, [a, b], m.group(2) + " by")
+    # multiplier synonyms, both positions
+    _fold = {"twofold": 2, "threefold": 3,
+             "fourfold": 4, "fivefold": 5,
+             "sixfold": 6, "quintuple": 5,
+             "sextuple": 6}
+    for m in _re_ax.finditer(
+            r"\b(quintuple|sextuple|twofold|"
+            r"threefold|fourfold|fivefold|sixfold)"
+            r"(?:\s+of)?\s+" + num, low):
+        a = float(m.group(2))
+        add(m, _fold[m.group(1)] * a, [a],
+            m.group(1))
+    for m in _re_ax.finditer(
+            num + r"\s+(twofold|threefold|fourfold|"
+            r"fivefold|sixfold)\b", low):
+        a = float(m.group(1))
+        add(m, _fold[m.group(2)] * a, [a],
+            m.group(2))
+    # group-noun open class: N packs/crates/boxes
+    # of M, N boxes with M in each
+    for m in _re_ax.finditer(
+            num + r"\s+([a-z]{3,}s)\s+of\s+" + num,
+            low):
+        if m.group(2) in ("units", "hours", "days",
+                          "percent", "times"):
+            continue
+        a, b = float(m.group(1)), float(m.group(3))
+        add(m, a * b, [a, b], m.group(2) + " of")
+    for m in _re_ax.finditer(
+            num + r"\s+[a-z]{3,}s\s+with\s+" + num
+            + r"\s+in\s+each", low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, a * b, [a, b], "in each")
+    # increase/decrease synonyms and verb forms
+    for m in _re_ax.finditer(
+            num + r"\s+(raised|grew|grown|lifted|"
+            r"boosted|reduced|lowered|dropped|fell)"
+            r"\s+by\s+" + num
+            + r"\s*(percent|%)?", low):
+        a, b = float(m.group(1)), float(m.group(3))
+        delta = a * b / 100.0 if m.group(4) else b
+        val = a + delta if m.group(2) in (
+            "raised", "grew", "grown", "lifted",
+            "boosted") else a - delta
+        add(m, val, [a, b], m.group(2) + " by")
+    for m in _re_ax.finditer(
+            r"\badd\s+" + num + r"\s+to\s+" + num,
+            low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, a + b, [b, a], "add to")
+    for m in _re_ax.finditer(
+            num + r"\s+added\s+to\s+" + num, low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, a + b, [b, a], "added to")
+    for m in _re_ax.finditer(
+            r"\bsubtract\s+" + num + r"\s+from\s+"
+            + num, low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, b - a, [b, a], "subtract from")
+    for m in _re_ax.finditer(
+            num + r"\s+less\s+" + num
+            + r"(?!\s+than)", low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, a - b, [a, b], "less")
+    # equal split
+    for m in _re_ax.finditer(
+            num + r"\s+(?:shared|divided)\s+equally"
+            r"\s+among\s+" + num, low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, a / b if b else None, [a, b],
+            "shared equally")
+    for m in _re_ax.finditer(
+            num + r"\s+split\s+into\s+" + num
+            + r"\s+equal\s+parts", low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, a / b if b else None, [a, b],
+            "split equally")
+    # percent-change verb forms
+    for m in _re_ax.finditer(
+            r"\b(increase|decrease|raise|reduce)\s+"
+            + num + r"\s+by\s+" + num
+            + r"\s*(?:percent|%)", low):
+        a, pct = float(m.group(2)), float(m.group(3))
+        val = a * (1 + pct / 100.0) \
+            if m.group(1) in ("increase", "raise") \
+            else a * (1 - pct / 100.0)
+        add(m, val, [a, pct], m.group(1) + " by")
+    for m in _re_ax.finditer(
+            num + r"\s+plus\s+" + num
+            + r"\s*(?:percent|%)", low):
+        a, pct = float(m.group(1)), float(m.group(2))
+        add(m, a * (1 + pct / 100.0), [a, pct],
+            "plus percent")
+    # sum of a, b and c
+    for m in _re_ax.finditer(
+            r"\bsum\s+of\s+" + num + r"\s*,?\s*"
+            + num + r"\s+and\s+" + num, low):
+        vals = [float(m.group(i)) for i in (1, 2, 3)]
+        add(m, sum(vals), vals[:2], "sum of")
     _ops = {
         "times": lambda a, b: a * b,
         "x": lambda a, b: a * b,
@@ -21813,6 +21944,70 @@ def _arith_expressions(text):
         a, op, b = (float(m.group(1)), m.group(2),
                     float(m.group(3)))
         add(m, _ops[op](a, b), [a, b], op)
+    # chained and parenthesised expressions compose
+    # with operator precedence; longest span wins
+    _op_pat = (r"(multiplied by|divided by|times|"
+               r"plus|minus|x|\u00d7|\*|\+|-|/|\u00f7|"
+               r"into|by)")
+    def _chain_val(a, op1, b, op2, c):
+        def _apply(x, op, y):
+            if op in ("times", "x", "\u00d7", "*",
+                      "multiplied by", "into", "by"):
+                return x * y
+            if op in ("divided by", "/", "\u00f7"):
+                return x / y if y else None
+            if op in ("plus", "+"):
+                return x + y
+            return x - y
+        _hi = ("times", "x", "\u00d7", "*",
+               "multiplied by", "divided by", "/",
+               "\u00f7", "into", "by")
+        if op2 in _hi and op1 not in _hi:
+            mid = _apply(b, op2, c)
+            return None if mid is None else \
+                _apply(a, op1, mid)
+        mid = _apply(a, op1, b)
+        return None if mid is None else \
+            _apply(mid, op2, c)
+    for m in _re_ax.finditer(
+            num + r"\s*" + _op_pat + r"\s*" + num
+            + r"\s*" + _op_pat + r"\s*" + num, low):
+        a, b, c = (float(m.group(1)),
+                   float(m.group(3)),
+                   float(m.group(5)))
+        add(m, _chain_val(a, m.group(2), b,
+                          m.group(4), c),
+            [a, b], "chained")
+    for m in _re_ax.finditer(
+            r"\(\s*" + num + r"\s*" + _op_pat
+            + r"\s*" + num + r"\s*\)\s*" + _op_pat
+            + r"\s*" + num, low):
+        a, b, c = (float(m.group(1)),
+                   float(m.group(3)),
+                   float(m.group(5)))
+        _mid = _chain_val(a, m.group(2), b,
+                          "plus", 0)
+        add(m, None if _mid is None else
+            _chain_val(_mid, m.group(4), c,
+                       "plus", 0),
+            [a, b], "parenthesised")
+    # ratio claim: a for every b gives c for every d
+    for m in _re_ax.finditer(
+            num + r"\s+for\s+every\s+" + num
+            + r"\s+(?:gives|is|equals)\s+" + num
+            + r"\s+for\s+every\s+" + num, low):
+        a, b, c, d = (float(m.group(i))
+                      for i in (1, 2, 3, 4))
+        # encode as expression value c/d claimed
+        # against a/b via a synthetic span ending at
+        # the second ratio; explicit-equation layer
+        # reads value vs claimed from operands
+        found.append({
+            "value": a / b if b else 0,
+            "operands": [a, b], "label": "ratio",
+            "start": m.start(), "end": m.end(),
+            "text": m.group(0),
+            "ratio_claimed": c / d if d else 0})
     found.sort(key=lambda e: (e["start"],
                               -(e["end"] - e["start"])))
     out, covered = [], []
@@ -21842,21 +22037,38 @@ def _explicit_equations(headline):
     num = r"(\d+(?:\.\d+)?)"
     for e in exprs:
         val = e["value"]
+        if e.get("ratio_claimed") is not None:
+            _rc = e["ratio_claimed"]
+            out.append((e["operands"][0], e["label"],
+                        e["operands"][1], _rc,
+                        abs(_rc - val) <= max(
+                            0.011, 0.006 * abs(val))))
+            continue
         before = low[max(0, e["start"] - 60):e["start"]]
+        # reported-as-wrong guard is clause-scoped:
+        # a ; or , boundary ends the reported clause
+        _cut = max(before.rfind(";"), before.rfind(","),
+                   before.rfind("."))
+        if _cut >= 0:
+            before = before[_cut + 1:]
         if _re_ee.search(
                 r"\b(?:wrong|incorrect|mistake|error|"
                 r"claimed|wrote|said)\b[^.]*$", before):
             continue
         claimed, ok = None, None
         m = _re_ee.match(
-            r"\s*(?:is|equals?|gives?|makes?|=)\s*"
+            r"\s*(?:is\s+exactly|is\s+equal\s+to|"
+            r"totals?|comes\s+to|amounts\s+to|"
+            r"yields?|produces?|is|equals?|gives?|"
+            r"makes?|=|isn\'t|\u2260)\s*"
             r"(not\s+|never\s+)?"
             r"(about\s+|roughly\s+|around\s+|nearly\s+|"
             r"almost\s+|approximately\s+)?"
             r"(?:between\s+" + num + r"\s+and\s+" + num
             + r"|" + num + r")",
             low[e["end"]:])
-        if m and m.group(1):
+        if m and (m.group(1) or "isn't" in m.group(0)
+                  or "\u2260" in m.group(0)):
             # negated claim evaluated, not skipped:
             # "is not 102" for 102 is false and
             # demotes; "is not 112" is a true
@@ -21882,37 +22094,54 @@ def _explicit_equations(headline):
             _cm = _re_ee.match(
                 r"\s*(?:is\s+)?(more|greater|bigger|"
                 r"less|smaller|fewer)\s+than\s+"
+                r"(?:or\s+equal\s+to\s+)?"
                 + num
                 + r"|\s*(?:is\s+)?(at\s+least|at\s+most|"
+                r"no\s+more\s+than|no\s+less\s+than|"
                 r"under|over|above|below|exceeds)\s+"
                 + num
+                + r"|\s*(?:is\s+)?not\s+between\s+"
+                + num + r"\s+and\s+" + num
                 + r"|\s*(>=|<=|>|<)\s*" + num,
                 low[e["end"]:])
             if _cm:
+                _oreq = "or equal" in _cm.group(0)
                 if _cm.group(1):
                     claimed = float(_cm.group(2))
-                    ok = val > claimed if _cm.group(1) \
-                        in ("more", "greater", "bigger") \
-                        else val < claimed
+                    if _cm.group(1) in (
+                            "more", "greater", "bigger"):
+                        ok = val >= claimed if _oreq \
+                            else val > claimed
+                    else:
+                        ok = val <= claimed if _oreq \
+                            else val < claimed
                 elif _cm.group(3):
                     claimed = float(_cm.group(4))
-                    _rel = _cm.group(3)
+                    _rel = " ".join(_cm.group(3).split())
                     ok = {
                         "at least": val >= claimed,
                         "at most": val <= claimed,
+                        "no more than": val <= claimed,
+                        "no less than": val >= claimed,
                         "under": val < claimed,
                         "below": val < claimed,
                         "over": val > claimed,
                         "above": val > claimed,
                         "exceeds": val > claimed,
                     }[_rel]
+                elif _cm.group(5):
+                    _lo, _hi = sorted(
+                        (float(_cm.group(5)),
+                         float(_cm.group(6))))
+                    claimed = _lo
+                    ok = not (_lo <= val <= _hi)
                 else:
-                    claimed = float(_cm.group(6))
+                    claimed = float(_cm.group(8))
                     ok = {">": val > claimed,
                           "<": val < claimed,
                           ">=": val >= claimed,
                           "<=": val <= claimed}[
-                              _cm.group(5)]
+                              _cm.group(7)]
         if claimed is None:
             # reversed: claimed equals/is expression
             m = _re_ee.search(
@@ -21971,6 +22200,38 @@ def _numeric_gate(mind, task, result):
                               + _fmt_num(_a) + " " + _op
                               + " " + _fmt_num(_b)
                               + "?")}
+    if not _eqs:
+        # verify-or-demote: claim-shaped arithmetic
+        # the grammar cannot parse does not stand
+        # unverified (Mahnoor reaudit6 numeric)
+        import re as _re_vd
+        _hl = _normalise_number_words(headline)
+        _claim = _re_vd.search(
+            r"\d+(?:\.\d+)?\s*(?:times|plus|minus|"
+            r"multiplied|divided|increased|decreased|"
+            r"raised|reduced|percent|%|of|for every|"
+            r"shared|split|added|less|fold)"
+            r"[^.]{0,60}?\b(?:is|equals|gives|"
+            r"totals|comes to|amounts to|yields|"
+            r"produces|makes)\s+(?:not\s+)?"
+            r"\d+(?:\.\d+)?", _hl)
+        if _claim and not _re_vd.search(
+                r"\b(?:wrong|incorrect|mistake)\b",
+                _hl[max(0, _claim.start() - 40):
+                    _claim.start()]):
+            return {"action": "low_confidence",
+                    "reason": ("the headline states "
+                               "arithmetic that cannot "
+                               "be verified from its "
+                               "stated operands; an "
+                               "unverified value cannot "
+                               "stand"),
+                    "missing": ("a verifiable "
+                                "derivation"),
+                    "curiosity": ("Should the "
+                                  "arithmetic be "
+                                  "recomputed from the "
+                                  "stated operands?")}
     if _eqs:
         _task_nums = [v for v, _s, _e in
                       _number_spans(task)]
@@ -22158,12 +22419,28 @@ def _salad_gate(mind, task, result):
         "route", "area", "flow", "keeper"}
     _abstract_obj = {
         "day", "time", "night", "week", "moment",
-        "thing", "way", "sleep"}
+        "thing", "way", "sleep", "morning",
+        "evening", "afternoon", "silence",
+        "attention", "darkness", "quiet",
+        "stillness", "calm", "mood", "feeling"}
     _generic_verbs = (
         set(_VERB_CLASS) | set(_CLASS_VERB.values())
         | {w.rstrip("s") for w in _MECHANISM_VERBS})
-    clauses = [c for c in _re_sg.split(r"[;.]", lead)
-               if len(c.split()) >= 2]
+    clauses = []
+    for _seg in _re_sg.split(r"[;.]", lead):
+        _parts = [c for c in _seg.split(",")
+                  if len(c.split()) >= 3]
+        _verb_parts = 0
+        for _c in _parts:
+            _ct = _re_sg.findall(r"[a-z][a-z-]*",
+                                 _c.lower())
+            if any(_lemma_candidates(t)[0]
+                   in _generic_verbs for t in _ct):
+                _verb_parts += 1
+        if len(_parts) > 1 and _verb_parts >= 2:
+            clauses.extend(_parts)
+        elif len(_seg.split()) >= 2:
+            clauses.append(_seg)
     signals = []
     bound_clause = False
     _clause_graph = []
@@ -22253,8 +22530,21 @@ def _salad_gate(mind, task, result):
         if obj_s in _abstract_obj and \
                 obj_s not in task_c and lemma in (
                 "hold", "keep", "move", "carry",
-                "signal"):
+                "signal", "shelve", "store", "shade",
+                "shelter", "break", "cool", "warm"):
             signals.append("abstract object " + obj_s)
+        # verb-argument plausibility: weather and
+        # place objects for verbs that act on
+        # movable/coverable things
+        if obj_s in ("rain", "snow", "wind",
+                     "weather") and lemma in (
+                "shelter", "shade", "hold", "move",
+                "carry", "store", "shelve"):
+            signals.append("implausible object " + obj_s)
+        if obj and _entity_role(obj) == "place" \
+                and lemma in ("shelve", "store",
+                              "file", "pack"):
+            signals.append("place object " + obj_s)
         _task_sing = {_sing_sg(t) for t in task_c}
         _clause_graph.append((subj_s, lemma, obj_s))
         _subj_bound = (
@@ -22289,9 +22579,18 @@ def _salad_gate(mind, task, result):
             for i in range(len(_ents))
             for j in range(i + 1, len(_ents)))
         if not _connected and len(_clause_graph) > 2:
-            # two bound clauses can be a cue; a longer
-            # list with no shared argument is salad
             signals.append("disconnected clauses")
+        elif len(_clause_graph) > 2:
+            # chain + isolated fragment: every clause
+            # must share an argument with another
+            _iso = [i for i in range(len(_ents))
+                    if not any(_ents[i] & _ents[j]
+                               for j in range(len(_ents))
+                               if j != i)
+                    and not (_ents[i] & task_c)
+                    and not (_ents[i] & _generic_subj)]
+            if _iso:
+                signals.append("isolated fragment")
     if bound_clause:
         signals = [x for x in signals
                    if not x.startswith("noun-as-verb")]
@@ -22301,7 +22600,7 @@ def _salad_gate(mind, task, result):
         reason = ("derived headline binds no subject "
                   "to a distinct task target through "
                   "a mechanism verb")
-    elif signals and not _bound_novel:
+    elif signals:
         reason = ("derived headline is fragment "
                   "salad (" + ", ".join(signals[:3])
                   + ") naming no on-topic property "
