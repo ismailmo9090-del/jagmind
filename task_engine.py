@@ -19507,9 +19507,15 @@ def _enforce_payload_cap(result, cap=15500):
         if "abstract_structure" in ev:
             ev["abstract_structure"] = _tr(
                 ev["abstract_structure"], 48)
+        if isinstance(ev.get("cases"), list):
+            ev["cases"] = ev["cases"][:2]
         for case in ev.get("cases") or []:
             if isinstance(case, dict):
                 case["text"] = _tr(case.get("text"), 32)
+    if isinstance(inner.get("counterfactuals"), list):
+        inner["counterfactuals"] = \
+            inner["counterfactuals"][:2]
+    _truncate_strings(inner.get("feelings_deep"), 14)
     for sk in inner.get("idea_skeletons") or []:
         if isinstance(sk, dict):
             for k in ("mechanism", "first_step"):
