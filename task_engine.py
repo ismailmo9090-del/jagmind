@@ -20039,7 +20039,12 @@ def _enforce_payload_cap(result, cap=15500):
                                 "who_it_serves"):
                             _sk.pop(_k, None)
                         elif isinstance(_sk.get(_k), str):
-                            _sk[_k] = _sk[_k][:48]
+                            _sk[_k] = _sk[_k][
+                                :96 if _k == "mechanism"
+                                else 72 if _k in (
+                                    "core_concept",
+                                    "first_step")
+                                else 40]
             if isinstance(inner.get("idea_skeletons"),
                           list):
                 inner["idea_skeletons"] = \
