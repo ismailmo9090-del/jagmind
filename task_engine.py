@@ -21902,10 +21902,30 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
     # domain, and quoting the mechanism there is the
     # grounded answer, not leakage).
     from meaning import is_concept as _ic_novel
-    novel_target = {w for w in task_c - source_c
-                    - _framing if _ic_novel(w)}
-    leak_applies = (status == "derived" or transfer
-                    or len(novel_target) >= 2)
+    _task_concepts = {w for w in task_c - _framing
+                      if _ic_novel(w)}
+    novel_target = {w for w in _task_concepts
+                    if w not in source_c}
+    # domain shift, not mere novelty: a creative/design
+    # ask whose concept entities are mostly absent from
+    # the source episodes (library/bakery/market beside
+    # beehive/pump/web), or a task naming three-plus
+    # novel entities dominating its concepts. Same-
+    # domain improvement tasks (homework, village
+    # mandi, clinic waiting) quote their mechanism as
+    # the grounded answer, however many constraint
+    # words surround the shared entities.
+    _creative = bool(_re_tl.search(
+        r"\b(?:invent|design|devise|propose|create|"
+        r"build|plan|routine|rota|blueprint|manner|"
+        r"new use|how could|imagine)\b",
+        str(task or "").lower()))
+    leak_applies = (
+        status == "derived" or transfer
+        or (len(novel_target) >= 2 and _creative)
+        or (len(novel_target) >= 3
+            and len(novel_target) * 3
+            > len(_task_concepts) * 2))
     def _grams(text, n):
         w = _re_tl.findall(r"[a-z][a-z-]*",
                            str(text).lower())
