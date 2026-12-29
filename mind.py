@@ -4872,6 +4872,16 @@ class Mind:
                 if pair not in self.incubation:
                     self.incubation=(self.incubation
                                      +[list(pair)])[-10:]
+            # Phase 2 consolidation: open hypotheses / stale
+            # predictions re-evaluated into research
+            # questions for the gap queue. Bounded, no
+            # ambient collection; failure never breaks sleep.
+            try:
+                from task_engine import consolidate_phase2
+                r["phase2_consolidation"]=consolidate_phase2(
+                    self)
+            except Exception:
+                r["phase2_consolidation"]=None
             r["embeddings"]=self.store.rebuild_embeddings()
             self.homeo.adjust(calm=.3,safety=.05); self._save_homeo()
             return {**r,"feelings":self.feelings.express({"activity":"reflect"})}

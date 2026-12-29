@@ -16241,6 +16241,14 @@ def creative_recombination(task):
             "text": text, "kind": "creative-recombination",
             "provenance_tier": "speculative",
             "recombination": {
+                # Phase 2 honesty demotion: this path is
+                # template-only (fixed moves, concepts spliced
+                # in). It ranks below model-simulated
+                # mechanism candidates wherever ranking
+                # happens, and an analogy here is not proof.
+                "template_only": True,
+                "analogy_is_proof": False,
+                "rank_below": "model_simulated_candidates",
                 "concepts": [c1, c2],
                 "objective": objective,
                 "candidates": candidates,
