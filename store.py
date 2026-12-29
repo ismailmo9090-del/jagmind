@@ -370,6 +370,29 @@ class Store:
           reported_at REAL, outcome TEXT);
         CREATE INDEX IF NOT EXISTS idx_dispatch_sig
           ON dispatches(signature, status);
+        CREATE TABLE IF NOT EXISTS world_models(
+          model_id TEXT PRIMARY KEY, objective TEXT,
+          record TEXT, simulated INTEGER DEFAULT 0,
+          created REAL, updated REAL);
+        CREATE TABLE IF NOT EXISTS sim_traces(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          model_id TEXT, scenario TEXT, record TEXT,
+          simulated INTEGER DEFAULT 1, created REAL);
+        CREATE INDEX IF NOT EXISTS idx_sim_traces_model
+          ON sim_traces(model_id, id DESC);
+        CREATE TABLE IF NOT EXISTS hypotheses(
+          hypothesis_id TEXT PRIMARY KEY, grp TEXT,
+          record TEXT, confidence REAL, status TEXT,
+          simulated INTEGER DEFAULT 0,
+          created REAL, updated REAL);
+        CREATE TABLE IF NOT EXISTS model_predictions(
+          prediction_id TEXT PRIMARY KEY, model_id TEXT,
+          record TEXT, confidence REAL, status TEXT,
+          simulated INTEGER DEFAULT 0,
+          created REAL, updated REAL);
+        CREATE TABLE IF NOT EXISTS problem_workspaces(
+          workspace_id TEXT PRIMARY KEY, objective TEXT,
+          record TEXT, created REAL, updated REAL);
         """)
         self.db.commit()
 
@@ -4467,6 +4490,175 @@ class Store:
             d["features"] = json.loads(d["features"] or "null")
             out.append(d)
         return out
+
+    # ---- Phase 2 world-model persistence (Stages 9-15) ----
+    # Additive tables only. The simulated flag lives INSIDE
+    # the stored record (and as a column), so a simulated
+    # trace/hypothesis/prediction can never be restored as a
+    # fact after snapshot/journal recovery.
+    @_locked
+    def save_world_model(self, model, now=None):
+        now = float(now if now is not None else time.time())
+        self.db.execute(
+            "INSERT INTO world_models(model_id, objective, "
+            "record, simulated, created, updated) "
+            "VALUES(?,?,?,?,?,?) ON CONFLICT(model_id) "
+            "DO UPDATE SET record=excluded.record, "
+            "updated=excluded.updated",
+            (model.get("model_id"),
+             str(model.get("objective") or "")[:300],
+             json.dumps(model, default=str),
+             1 if model.get("simulated") else 0, now, now))
+        self.db.commit()
+        return model.get("model_id")
+
+    def get_world_model(self, model_id):
+        row = self.db.execute(
+            "SELECT record FROM world_models WHERE model_id=?",
+            (str(model_id),)).fetchone()
+        if row is None:
+            return None
+        return json.loads(row["record"] or "null")
+
+    @_locked
+    def save_sim_trace(self, sim, now=None):
+        now = float(now if now is not None else time.time())
+        cur = self.db.execute(
+            "INSERT INTO sim_traces(model_id, scenario, "
+            "record, simulated, created) VALUES(?,?,?,?,1)",
+            (sim.get("model_id"), sim.get("scenario"),
+             json.dumps(sim, default=str), now))
+        self.db.commit()
+        return cur.lastrowid
+
+    def list_sim_traces(self, model_id=None, limit=20):
+        if model_id:
+            rows = self.db.execute(
+                "SELECT id, model_id, scenario, record, "
+                "simulated, created FROM sim_traces "
+                "WHERE model_id=? ORDER BY id DESC LIMIT ?",
+                (str(model_id), int(limit))).fetchall()
+        else:
+            rows = self.db.execute(
+                "SELECT id, model_id, scenario, record, "
+                "simulated, created FROM sim_traces "
+                "ORDER BY id DESC LIMIT ?",
+                (int(limit),)).fetchall()
+        out = []
+        for r in rows:
+            rec = json.loads(r["record"] or "{}")
+            rec["trace_id"] = r["id"]
+            rec["simulated"] = bool(r["simulated"])
+            out.append(rec)
+        return out
+
+    @_locked
+    def save_hypotheses(self, hypotheses, now=None):
+        now = float(now if now is not None else time.time())
+        ids = []
+        for h in hypotheses or []:
+            self.db.execute(
+                "INSERT INTO hypotheses(hypothesis_id, grp, "
+                "record, confidence, status, simulated, "
+                "created, updated) VALUES(?,?,?,?,?,?,?,?) "
+                "ON CONFLICT(hypothesis_id) DO UPDATE SET "
+                "record=excluded.record, "
+                "confidence=excluded.confidence, "
+                "status=excluded.status, "
+                "updated=excluded.updated",
+                (h.get("hypothesis_id"), h.get("group"),
+                 json.dumps(h, default=str),
+                 float(h.get("confidence") or 0.5),
+                 h.get("status") or "open",
+                 1 if h.get("simulated") else 0, now, now))
+            ids.append(h.get("hypothesis_id"))
+        self.db.commit()
+        return ids
+
+    def list_hypotheses(self, status=None, limit=50):
+        if status:
+            rows = self.db.execute(
+                "SELECT record FROM hypotheses WHERE status=? "
+                "ORDER BY updated DESC LIMIT ?",
+                (status, int(limit))).fetchall()
+        else:
+            rows = self.db.execute(
+                "SELECT record FROM hypotheses "
+                "ORDER BY updated DESC LIMIT ?",
+                (int(limit),)).fetchall()
+        return [json.loads(r["record"] or "{}")
+                for r in rows]
+
+    @_locked
+    def save_model_prediction(self, prediction, now=None):
+        now = float(now if now is not None else time.time())
+        rec = dict(prediction)
+        rec.setdefault("created_ts", now)
+        self.db.execute(
+            "INSERT INTO model_predictions(prediction_id, "
+            "model_id, record, confidence, status, "
+            "simulated, created, updated) "
+            "VALUES(?,?,?,?,?,?,?,?) "
+            "ON CONFLICT(prediction_id) DO UPDATE SET "
+            "record=excluded.record, "
+            "status=excluded.status, "
+            "updated=excluded.updated",
+            (rec.get("prediction_id"), rec.get("model_id"),
+             json.dumps(rec, default=str),
+             float(rec.get("confidence") or 0.5),
+             rec.get("status") or "open",
+             1 if rec.get("simulated") else 0, now, now))
+        self.db.commit()
+        return rec.get("prediction_id")
+
+    def list_model_predictions(self, status=None, limit=100):
+        if status:
+            rows = self.db.execute(
+                "SELECT record FROM model_predictions "
+                "WHERE status=? ORDER BY updated DESC "
+                "LIMIT ?", (status, int(limit))).fetchall()
+        else:
+            rows = self.db.execute(
+                "SELECT record FROM model_predictions "
+                "ORDER BY updated DESC LIMIT ?",
+                (int(limit),)).fetchall()
+        return [json.loads(r["record"] or "{}")
+                for r in rows]
+
+    @_locked
+    def save_problem_workspace(self, workspace, now=None):
+        now = float(now if now is not None else time.time())
+        wid = workspace.get("workspace_id")
+        if not wid:
+            return None
+        self.db.execute(
+            "INSERT INTO problem_workspaces(workspace_id, "
+            "objective, record, created, updated) "
+            "VALUES(?,?,?,?,?) ON CONFLICT(workspace_id) "
+            "DO UPDATE SET record=excluded.record, "
+            "updated=excluded.updated",
+            (wid, str(workspace.get("objective")
+                      or "")[:300],
+             json.dumps(workspace, default=str), now, now))
+        self.db.commit()
+        return wid
+
+    def get_problem_workspace(self, workspace_id):
+        row = self.db.execute(
+            "SELECT record FROM problem_workspaces "
+            "WHERE workspace_id=?",
+            (str(workspace_id),)).fetchone()
+        if row is None:
+            return None
+        return json.loads(row["record"] or "null")
+
+    def latest_problem_workspace(self):
+        row = self.db.execute(
+            "SELECT record FROM problem_workspaces "
+            "ORDER BY updated DESC LIMIT 1").fetchone()
+        if row is None:
+            return None
+        return json.loads(row["record"] or "null")
 
     def calibration_summary(self, limit=500):
         """Worked-against-prediction calibration from feedback
