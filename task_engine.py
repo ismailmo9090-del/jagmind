@@ -23201,12 +23201,29 @@ def _salad_gate(mind, task, result):
         graph = _parse_relation_graph([seg])
         props = graph["props"]
         # imperative verb-first clause: implied agent,
-        # object is the bound argument
+        # object is the bound argument. A noun subject
+        # that is also a verb lemma ("heat warms...",
+        # "lime shades...", "canvas blocks...") is
+        # declarative, not imperative: the second
+        # token is a finite inflected verb and the
+        # parse binds token 1 as its subject. That
+        # misparse exempted shuffled assertion chains
+        # from the no-nucleus rule (fix round 2).
+        _finite_second = bool(
+            len(toks) > 1 and props
+            and _stem(props[0]["subject"])
+            == _stem(toks[0])
+            and _lemma_candidates(toks[1])[0]
+            != toks[1]
+            and toks[1].endswith(("s", "ed"))
+            and props[0]["verb"]
+            == _lemma_candidates(toks[1])[0])
         imperative = bool(toks) and (
             _lemma_candidates(toks[0])[0]
             in _VERB_CLASS
             or _valid_move(
                 _lemma_candidates(toks[0])[0])) \
+            and not _finite_second \
             and not (len(toks) > 1
                      and toks[0].endswith("s")
                      and _valid_move(
@@ -23598,6 +23615,86 @@ def _salad_gate(mind, task, result):
                             for c in clauses):
             signals.append(
                 "generic-verb rotation, no outcome")
+        # causal-direction coherence (fix round 2):
+        # connectivity alone is not coherence. An
+        # adjacent linked pair whose predicates run
+        # in opposite directions on a shared entity
+        # (warms -> cools, raises -> lowers,
+        # increases-class -> decreases-class) with
+        # no contrast connective acknowledging the
+        # reversal is a shuffled/reversed chain,
+        # however connected and task-bound. A
+        # contrast-marked reversal and an
+        # imperative action -> consequence pair are
+        # legitimate and stand.
+        def _dir_sign(c):
+            if c.get("class") == "increases":
+                return 1
+            if c.get("class") == "decreases":
+                return -1
+            return 0
+        for _i in range(len(clauses) - 1):
+            _a, _b = clauses[_i], clauses[_i + 1]
+            if _a.get("imperative") or \
+                    _b.get("imperative") or \
+                    not _a.get("verb") or \
+                    not _b.get("verb"):
+                continue
+            if _re_sg.search(
+                    r"\b(?:but|although|whereas|"
+                    r"however|yet|instead)\b",
+                    _b["seg"].lower()):
+                continue
+            _shared = (
+                {_sing(_a["object"])}
+                if _a.get("object") else set()) & \
+                _b["ents"] or (
+                {_sing(_b["subject"])}
+                if _b.get("subject") else set()) & \
+                _a["ents"]
+            if not _shared:
+                continue
+            _va, _vb = _a["verb"], _b["verb"]
+            _antonym = _vb in _ANTONYM_GOALS.get(
+                _va, ()) or _va in \
+                _ANTONYM_GOALS.get(_vb, ())
+            _sign_flip = _dir_sign(_a) and \
+                _dir_sign(_b) and \
+                _dir_sign(_a) != _dir_sign(_b)
+            if _antonym or _sign_flip:
+                signals.append(
+                    "contradictory causal direction "
+                    "in connected chain")
+                break
+        # modal sequence without causal claim (fix
+        # round 2, derived release): a hedged
+        # could/would lead followed only by
+        # then/next sequence clauses, with no
+        # causal connective and no outcome clause,
+        # states no mechanism -- sequence is not
+        # causation, whatever entities rotate
+        # through it. Imperative steps and
+        # causal/outcome headlines stand.
+        _segs_low = [c["seg"].lower()
+                     for c in clauses]
+        if len(_decl) >= 3 and not any(
+                c.get("imperative")
+                for c in clauses) and any(
+                _re_sg.search(
+                    r"\b(?:could|would|might)\b", s)
+                for s in _segs_low) and any(
+                _re_sg.match(
+                    r"\s*(?:then|next)\b", s)
+                for s in _segs_low[1:]) and not any(
+                _re_sg.search(
+                    r"\b(?:so|because|therefore|"
+                    r"thus|hence)\b", s)
+                for s in _segs_low) and not any(
+                _outcome_seg(c["seg"])
+                for c in clauses):
+            signals.append(
+                "modal sequence chain with no "
+                "causal connective or outcome")
         # imperative-only headline: actions with no
         # declarative consequence/state clause state
         # no mechanism outcome
@@ -23812,7 +23909,41 @@ def _final_done_gate(mind, task, result):
                                    for _here
                                    in _per_seed):
                             _new_inference = True
-            if _all_echo and not _new_inference:
+            # Content echo (fix round 2): a framing
+            # prefix ("Simulated scene, not a
+            # measurement:") or a dropped subject
+            # corrupts one proposition tuple and
+            # defeated the all-tuples test, releasing
+            # verbatim seed restatement as derived.
+            # Same gate, second structural reading:
+            # headline content almost wholly inside
+            # seed+task content, with no novel
+            # imperative action and no novel causal
+            # proposition, is echo whatever its
+            # framing. Novel-action/causal controls
+            # (imperative + mechanism + so outcome)
+            # stand.
+            _seed_c = set()
+            for _st in _seed_texts:
+                _seed_c |= _gate_content(_st)
+            _head_c = _gate_content(_head_lead)
+            _added_c = _head_c - _seed_c
+            _novel_action = any(
+                _p.get("modality") == "imperative"
+                for _p in _head_props) or any(
+                _head_props[_hi].get("connective")
+                in ("because", "so", "therefore")
+                and _head_tuples[_hi]
+                not in _seed_tuples
+                for _hi in range(len(_head_props)))
+            _content_echo = bool(
+                len(_head_c) >= 6
+                and len(_head_c & _seed_c)
+                >= 0.8 * len(_head_c)
+                and len(_added_c) <= 3
+                and not _novel_action)
+            if (_all_echo and not _new_inference) \
+                    or _content_echo:
                 _reason_echo = (
                     "derived headline echoes seeded "
                     "relations with no new inference; "
