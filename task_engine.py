@@ -21808,9 +21808,22 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
     if status not in ("done", "derived") or not headline:
         return result
     prov = dict(result.get("new_idea_provenance") or {})
+    # grounded routes pass on their own provenance, as
+    # in the final-done gate: correction, operative and
+    # operator computations are derived from the task's
+    # stated quantities, not source-clause leakage
+    _op_kinds = {str(r.get("kind") or "")
+                 for r in result.get("candidate_ranking")
+                 or [] if isinstance(r, dict)}
     if prov.get("tier") == "correction" \
             or prov.get("operative_kind") \
-            or result.get("operative"):
+            or result.get("operative") \
+            or any(k.startswith("operator:")
+                   for k in _op_kinds) \
+            or any(str(s).startswith("operator:")
+                   for s in prov.get("sources") or []) \
+            or str((result.get("latency") or {}).get(
+                "tier") or "").startswith("tier0"):
         return result
     source_words = _source_segment_words(task)
     transfer = _is_transfer_ask(task) or prov.get(
