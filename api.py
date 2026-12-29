@@ -1107,13 +1107,24 @@ def _is_reserved_name(raw_name):
     # description compound ("owner bakery",
     # "owner ledger"): the reserved token modifies
     # a head that is not a server role, so the phrase
-    # cannot denote the reserved identity. A role
-    # head ("owner agent") still blocks above/below.
-    if _exact and _idx == 0 and _rest and \
+    # cannot denote the reserved identity. The head
+    # is the phrase-final noun, not the first
+    # modifier: possessive "own" ("owner's own
+    # agent", "owner's very own bot") is a modifier
+    # intensifier, and a role noun anywhere in the
+    # suffix means the phrase can denote the
+    # reserved role -- description is then
+    # UNPROVED and blocks (fix round 2 regression:
+    # singular possessive + own + role passed).
+    # "owner's own kiln" still proves description:
+    # no role noun in the suffix at all.
+    if (_exact or any(_apostrophe_like(c)
+                       for c in _raw0)) and \
+            _idx == 0 and _rest and \
             _rest[0].isalpha() and len(_rest[0]) >= 3 \
             and not any(
-            _matches(_rest[0], (role,))
-            for role in _roles):
+            _matches(t, (role,))
+            for t in _rest for role in _roles):
         return False
     # hyphen compound with reserved non-initial is
     # a lexical description name ("my-owner-bot");

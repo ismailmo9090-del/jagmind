@@ -1189,6 +1189,40 @@ class Mind:
                             [],surprise,person=bool(person)),
                         "feelings":self.feelings.express(
                             {"focus":None})}
+            # Scope parity (fix round 2): relation
+            # extraction must judge the ORIGINAL text.
+            # Scrubbing an unknown sentence-initial
+            # subordinator/concessive ("whilst",
+            # "whenever", "albeit", "lest" -- grammar
+            # slot before the subject, whatever its
+            # spelling) deleted the temporal/concessive
+            # filter and minted the mentioned complement
+            # as asserted, while extract_relations on
+            # the raw text rightly minted nothing.
+            # Stored episode text stays scrubbed; only
+            # scope analysis and relation evidence keep
+            # the frame, and a blocked word can never
+            # be a relation endpoint.
+            _orig_text=text
+            _blocked_set=set(blocked or ())
+            _frame_toks=set()
+            _lead_toks=re.findall(
+                r"[a-z][a-z-]*", _orig_text.lower())
+            for _lt in _lead_toks[:5]:
+                if _lt in ("she","he","they","we","it",
+                           "you","i"):
+                    break
+                _frame_toks.add(_lt)
+            def _scrub_evidence(ev):
+                _drop=[w for w in _blocked_set
+                       if w not in _frame_toks]
+                if not _drop:
+                    return ev
+                ev=re.sub(
+                    r"\b(?:"+"|".join(
+                        re.escape(w) for w in _drop)+r")\b",
+                    "", str(ev), flags=re.I)
+                return re.sub(r"\s+"," ",ev).strip()
             if blocked:
                 words=[w for w in words if w not in blocked]
                 # scrub blocked tokens from stored text too:
@@ -1376,7 +1410,11 @@ class Mind:
                 _goal_rel=max(_goal_rel,0.5)
             if person:
                 _goal_rel=max(_goal_rel,0.35)
-            rels=extract_relations(text,from_request=is_request)
+            rels=[(a,r,b,_scrub_evidence(ev))
+                  for a,r,b,ev in extract_relations(
+                      _orig_text,from_request=is_request)
+                  if a not in _blocked_set
+                  and b not in _blocked_set]
             if rels and is_request:
                 rels=[(a,r,b,"request:"+ev)
                       for a,r,b,ev in rels]
@@ -1655,8 +1693,11 @@ class Mind:
             if _encoding=="full":
                 try:
                     from meaning import phrase_concepts
-                    pc=phrase_concepts(text)
+                    pc=phrase_concepts(_orig_text)
                     for ph in pc.get("phrases",[]):
+                        if _blocked_set & set(
+                                ph["phrase"].split()):
+                            continue
                         self.store.add_node(ph["phrase"],
                             fields.get(ph["head"],"general"),
                             novelty=.7)
@@ -1669,9 +1710,16 @@ class Mind:
                                 ph["phrase"],ph["modifier"],
                                 .5*req_w*learning_rate,
                                 evidence=f"phrase:{source}")
-                    neg=[(n["a"],"opposite",n["b"],text[:200])
-                         for n in pc.get("negations",[])
-                         if n.get("a") and n.get("b")]
+                    from meaning import _is_question
+                    neg=[] if _is_question(
+                        _orig_text.rstrip(".!")) else [
+                        (n["a"],"opposite",n["b"],
+                         _scrub_evidence(
+                             _orig_text[:200]))
+                        for n in pc.get("negations",[])
+                        if n.get("a") and n.get("b")
+                        and n["a"] not in _blocked_set
+                        and n["b"] not in _blocked_set]
                     if neg: self.store.add_relations(neg)
                 except Exception:
                     pass

@@ -26462,6 +26462,22 @@ def typed_propositions(text, episode_id=None):
                     "allege", "believe", "think"}
     _embedded_tuples = set()
     _embedded_status = None
+    _matrix_mentioned = False
+    _gov_lemma = None
+    # Scope parity with extract_relations (fix
+    # round 2): the typed path applies the SAME
+    # temporal/concessive/mention scope verdict as
+    # meaning._is_question -- a subordinate frame
+    # (whilst/whenever/albeit/lest/by-the-time...)
+    # over a present governor mentions the
+    # complement, whatever the subordinator's
+    # spelling; the grammar, not a word list.
+    try:
+        from meaning import _is_question as _iq_tp
+        _scope_mention = bool(
+            _iq_tp(low.rstrip(".!")))
+    except Exception:
+        _scope_mention = False
     _wh_m = _re_tp.search(
         r"\b(how|whether|why|what|which|where|who|"
         r"that)\b", low)
@@ -26478,7 +26494,10 @@ def typed_propositions(text, episode_id=None):
                 _gov = _cands[0]
                 break
         if _gov and _tail:
-            if _gov in _assertive:
+            _gov_lemma = _gov
+            if _scope_mention:
+                _embedded_status = "mentioned"
+            elif _gov in _assertive:
                 _embedded_status = "presupposed"
             elif _gov in _attributive:
                 _embedded_status = "attributed"
@@ -26486,6 +26505,42 @@ def typed_propositions(text, episode_id=None):
                 # unknown/plug governor defaults to
                 # mention (F8 proof obligation)
                 _embedded_status = "mentioned"
+            # matrix governor inside the subordinate/
+            # vocative/negated frame is itself
+            # unproved: adjunct material before a
+            # pronoun subject, a bare (imperative/
+            # vocative) governor form, or negation/
+            # modal scope over the governor. A proved
+            # matrix event ("she asked whether...")
+            # stays asserted.
+            _pron_i = next(
+                (i for i, t in enumerate(_head_toks)
+                 if t in ("she", "he", "they", "we",
+                          "it", "you", "i")), None)
+            _adjunct_frame = bool(
+                _pron_i and any(
+                    t not in ("now", "then",
+                              "meanwhile", "also",
+                              "just", "please")
+                    for t in _head_toks[:_pron_i]))
+            _gov_tok = next(
+                (t for t in reversed(_head_toks)
+                 if _gov in _lemma_candidates(t)),
+                "")
+            _past_gov = _gov_tok.endswith(
+                ("ed", "en"))
+            _neg_modal = any(
+                t in ("not", "never", "no", "none",
+                      "nobody", "hardly", "scarcely",
+                      "few", "little", "must",
+                      "should", "would", "could",
+                      "may", "might", "cannot")
+                or t.endswith("n't")
+                for t in _head_toks)
+            if _scope_mention and not _past_gov and (
+                    _adjunct_frame or _neg_modal
+                    or _gov_tok == _gov):
+                _matrix_mentioned = True
             _have = {(p["subject"], p["verb"],
                       p["object"]) for p in props}
             for _p in _parse_relation_graph(
@@ -26540,6 +26595,9 @@ def typed_propositions(text, episode_id=None):
         elif _key in _embedded_tuples and \
                 _embedded_status:
             status = _embedded_status
+        elif _matrix_mentioned and \
+                p["verb"] == _gov_lemma:
+            status = "mentioned"
         elif modality == "imperative":
             status = "mentioned"
         else:
