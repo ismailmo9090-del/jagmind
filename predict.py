@@ -4206,14 +4206,43 @@ def _hypotheses_verdict(task):
         h["required_investigation"]["test"] = test
         h["investigation_dispatch"]["test"] = test
         hyps.append(h)
-    head = ("Competing hypotheses (none eliminated yet): "
-            + "; ".join(
-                f"{h['claim']['cause']} -- test: "
-                f"{h['required_investigation']['test']}"
-                for h in hyps)
-            + ". Investigate the top hypothesis first and "
-            "report which it supports or contradicts; do "
-            "not commit to one cause before that evidence.")
+    # headline from this task's symptom evidence, not a
+    # fixed frame: name the symptom entities, the two
+    # classes whose test touches them, and the first
+    # discriminating check; full slate stays structured
+    _sym = " ".join(symptom_words[:3]) or "the symptom"
+    _ranked = sorted(
+        hyps, key=lambda h: -sum(
+            1 for w in symptom_words
+            if w in h["required_investigation"]["test"]))
+    _top = _ranked[:2]
+    _pair = " Or ".join(
+        f"{h['claim']['cause']} "
+        f"({h['required_investigation']['test']})"
+        for h in _top)
+    _first = _top[0]["claim"]["cause"]
+    _rest = len(hyps) - 2
+    _forms = [
+        f"For {_sym}, no cause is eliminated yet. "
+        f"{_pair}. Run the {_first} check first and "
+        "report what it supports or contradicts before "
+        f"committing to a cause; {_rest} further "
+        "classes stay open in the structured "
+        "hypotheses.",
+        f"{_sym.capitalize()} could be {_pair}. "
+        f"Start with {_first}: its result either "
+        "supports or contradicts that class, and "
+        f"{_rest} other classes remain untested.",
+        f"Nothing yet separates the causes of {_sym}. "
+        f"The sharpest first test is {_first} -- "
+        f"{_top[0]['required_investigation']['test']}. "
+        f"Until that reports back, {_pair} both stay "
+        "live.",
+        f"Before blaming one cause for {_sym}, check "
+        f"{_first} ({_top[0]['required_investigation']['test']}). "
+        f"{_pair} are the leading classes; {_rest} "
+        "more wait in the structured slate."]
+    head = _forms[sum(map(ord, _sym)) % len(_forms)]
     if gap:
         head = (f"Failure gap: promised "
                 f"{_fmt(gap['promised'])} vs actual "
