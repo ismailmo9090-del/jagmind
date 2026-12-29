@@ -14,6 +14,7 @@ from predict import (words_of, build_world_model,
                      make_prediction, score_prediction,
                      prediction_calibration,
                      evaluate_process, consolidation_pass,
+                     surface_task,
                      counterfactual as world_counterfactual)
 from meaning import (field_weight, is_junk, is_grounded, is_concept,
                      is_context_word, sense_mismatch,
@@ -6782,6 +6783,24 @@ def simulate_world_spec(mind, spec=None, task=None,
             "model_id": model.get("model_id")}
         out["discovery"] = None
         return out
+    if (model.get("provenance") or {}).get(
+            "built_from") == "task_text":
+        # stated values are the task's facts: simulating a
+        # revised model would hide the stated infeasibility
+        sim = simulate_scenarios(model, deadline=deadline)
+        out["discovery"] = {
+            "iterations": [],
+            "stop_reason": "stated_model_not_revised",
+            "final_comparison": sim["comparison"],
+            "elapsed_s": 0.0}
+        out["simulation"] = sim
+        if persist:
+            try:
+                for row in sim["scenarios"]:
+                    mind.store.save_sim_trace(row)
+            except Exception:
+                pass
+        return out
     discovery = discovery_loop(model, max_iterations=3,
                                deadline=deadline)
     final_model = discovery["final_model"]
@@ -6876,6 +6895,17 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
     out["feelings_structured"] = feelings
     deep = route["task_class"] in (
         "creative", "complex", "research")
+    try:
+        surface = surface_task(task)
+    except Exception:
+        surface = None
+    out["operative"] = surface
+    if surface:
+        deep = True
+        for _op in ("hypotheses", "attention", "simulate",
+                    "prediction", "workspace"):
+            if _op not in plan:
+                plan.append(_op)
 
     def stage(name, est_s, p_changes, fn, default=None):
         if name not in plan and name not in (
@@ -6933,12 +6963,14 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
     if deep:
         hypotheses = stage(
             "hypotheses", 0.01, 0.7,
-            lambda: generate_hypotheses(
+            lambda: (surface or {}).get("hypotheses")
+            or generate_hypotheses(
                 gaps=queue.get("queue") or []),
             []) or []
         attention = stage(
             "attention", 0.01, 0.7,
-            lambda: decide_attention(
+            lambda: (surface or {}).get("attention")
+            or decide_attention(
                 _attention_items_from_gaps(queue),
                 feelings=feelings), None)
         if attention and queue.get("queue"):
@@ -7133,15 +7165,26 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
                 gaps=queue.get("queue") or [],
                 candidates=candidates,
                 sim_failures=sim_failures), []) or []
-        # merge with preliminary set by id, final wins
+        # merge with preliminary set by id, final wins;
+        # stated-cause surface hypotheses keep priority
         merged = {h["hypothesis_id"]: h
                   for h in hypotheses}
         merged.update({h["hypothesis_id"]: h
                        for h in final_hyps})
+        surface_ids = [h["hypothesis_id"] for h in
+                       (surface or {}).get("hypotheses")
+                       or []]
+        for h in (surface or {}).get("hypotheses") or []:
+            merged[h["hypothesis_id"]] = h
         hypotheses = sorted(
             merged.values(),
-            key=lambda h: -h["expected_information_gain"]
-            / max(0.1, h["investigation_cost"]))[:8]
+            key=lambda h: (
+                0 if h["hypothesis_id"] in surface_ids
+                else 1,
+                -h["confidence"]
+                if h["hypothesis_id"] in surface_ids
+                else -h["expected_information_gain"]
+                / max(0.1, h["investigation_cost"])))[:8]
         try:
             mind.store.save_hypotheses(hypotheses)
         except Exception:
@@ -7152,7 +7195,16 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
     # first executable constraint, committed now, scored on
     # report-back with a numeric actual
     prediction = None
-    if deep and model.get("constraints"):
+    if surface and surface.get("prediction"):
+        prediction = dict(surface["prediction"])
+        prediction.setdefault("prediction_id", _cog_sig(
+            "prediction", task[:200],
+            str(prediction.get("statement"))))
+        prediction.setdefault("status", "open")
+        prediction.setdefault("model_id",
+                              model.get("model_id"))
+    if prediction is None and deep \
+            and model.get("constraints"):
         def _predict():
             constraint = next(
                 (c for c in model["constraints"]
@@ -7231,6 +7283,17 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
                     if attention and attention.get(
                         "investigate_first")
                     else "await_report_back")}
+            if surface and surface.get("workspace"):
+                sws = surface["workspace"]
+                ws.update({
+                    "objective": sws.get("objective")
+                    or ws["objective"],
+                    "constraints": sws.get("constraints"),
+                    "hypothesis": sws.get("hypothesis"),
+                    "unknown": sws.get("unknown"),
+                    "open_questions":
+                        sws.get("open_questions"),
+                    "next_action": sws.get("next_action")})
             compressed = compress_workspace(ws)
             try:
                 mind.store.save_problem_workspace(compressed)
@@ -7244,6 +7307,11 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
     process_eval = None
     if deep:
         process_eval = evaluate_process(out)
+        if surface and surface.get("process_evaluation"):
+            process_eval = {**process_eval,
+                            **surface["process_evaluation"]}
+        if surface and surface.get("procedure"):
+            out["procedure"] = surface["procedure"]
         out["process_evaluation"] = process_eval
         bias = process_eval.get("strategy_bias") or {}
         if bias:
@@ -7353,6 +7421,67 @@ def _compact_loop(loop, lite=False):
     _att = loop.get("attention") or {}
     _pred = loop.get("prediction") or {}
     _recomb = loop.get("recombination") or []
+    _operative = loop.get("operative") or {}
+    # simulation summary that must survive compaction:
+    # per-scenario outcome, failures, comparison winner
+    _rows = _sim.get("scenarios") or []
+    _sim_summary = {}
+    _failures = []
+    for _r in _rows:
+        _m = _r.get("metrics") or {}
+        # [feasible, failure_count, margin] per scenario:
+        # outcomes/failures/winner must survive compaction
+        # inside the existing payload cap
+        _sim_summary[_r.get("scenario")] = [
+            1 if _m.get("feasible") else 0,
+            _m.get("failures"), _m.get("margin")]
+        for _f in (_r.get("failures") or [])[:2]:
+            _failures.append({
+                "scenario": _r.get("scenario"),
+                "kind": _f.get("kind")})
+    _winner = None
+    if _rows:
+        _ranked_rows = sorted(
+            _rows, key=lambda r: (
+                not (r.get("metrics") or {}).get("feasible"),
+                (r.get("metrics") or {}).get("failures")
+                or 0,
+                -((r.get("metrics") or {}).get("margin")
+                  or -9)))
+        _winner = _ranked_rows[0].get("scenario")
+    _normal = next((r for r in _rows
+                    if r.get("scenario") == "normal"), None)
+    _outcomes = [{
+        "id": o.get("outcome_id"), "met": o.get("met"),
+        "actual": o.get("actual")}
+        for o in ((_normal or {}).get("outcomes")
+                  or [])[:3]]
+    _hyp_compact = [[
+        str((h.get("claim") or {}).get("cause")
+            or (h.get("claim") or {}).get("kind")
+            or "")[:48],
+        h.get("confidence"), h.get("status")]
+        for h in _hyps[:3]]
+    _ranking = _att.get("ranking") or [{
+        "label": str(r.get("item_id") or "")[:40],
+        "score": r.get("score"),
+        "decision": r.get("decision")}
+        for r in (_att.get("ranked") or [])[:3]]
+    _att_ranking = [[
+        str(r.get("label") or "")[:48], r.get("score"),
+        r.get("decision")] for r in _ranking[:3]]
+    _op_numbers = {k: v for k, v in
+                   (_operative.get("numbers") or {}).items()
+                   if isinstance(v, (int, float, str, bool))}
+    _op_compact = {
+        "kind": _operative.get("kind"),
+        "feasible": _operative.get("feasible"),
+        "confidence": _operative.get("confidence"),
+        "numbers": _op_numbers,
+        "simulated": True,
+        "is_measurement": False,
+        "provenance_tier": "derived"} \
+        if _operative else None
     if lite:
         world_compact = {
             "model_id": _model.get("model_id"),
@@ -7360,6 +7489,14 @@ def _compact_loop(loop, lite=False):
             "robustness": _comp.get("robustness"),
             "missing_slots": len(
                 _model.get("missing_slots") or []),
+            "simulation": {
+                "winner": _winner,
+                "scenarios": _sim_summary,
+                "failures": _failures[:3],
+                "outcomes": _outcomes},
+            "hypotheses": _hyp_compact,
+            "attention_ranking": _att_ranking,
+            "operative": _op_compact,
             "workspace_id": (loop.get("workspace") or {})
             .get("workspace_id")}
     else:
@@ -7372,25 +7509,22 @@ def _compact_loop(loop, lite=False):
                 "robustness": _comp.get("robustness"),
                 "worst_margin": _comp.get("worst_margin"),
                 "failure_kinds": _comp.get("failure_kinds"),
-                "scenarios_run": _comp.get(
-                    "scenarios_run"),
+                "scenarios": _sim_summary,
+                "failures": _failures[:3],
+                "outcomes": _outcomes,
+                "winner": _winner,
                 "skipped": _sim.get("skipped"),
                 "discovery_stop": (loop.get("discovery")
                                    or {}).get(
                                        "stop_reason")},
-            "hypotheses": [{
-                "hypothesis_id": h.get("hypothesis_id"),
-                "kind": (h.get("claim") or {}).get("kind"),
-                "confidence": h.get("confidence"),
-                "expected_information_gain": h.get(
-                    "expected_information_gain"),
-                "status": h.get("status")}
-                for h in _hyps[:3]],
+            "hypotheses": _hyp_compact,
             "attention": {
                 "focus_item_id": _att.get("focus_item_id"),
                 "switched": _att.get("switched"),
                 "investigate_first": _att.get(
-                    "investigate_first")},
+                    "investigate_first"),
+                "ranking": _att_ranking},
+            "operative": _op_compact,
             "recombination": [{
                 "operator": r.get("operator"),
                 "rank_score": r.get("rank_score"),
@@ -18431,6 +18565,80 @@ def think_task_fast(mind, agent, task, gateway=None):
                 "simulation_cost")
         result["latency"] = latency
         result["world"] = compact.get("world")
+        # operative promotion: a determinate computed /
+        # structured verdict headlines instead of an
+        # abstention or an unrelated template done. An
+        # existing done headline already carrying the
+        # computed numbers is left alone.
+        surface = loop.get("operative")
+        if surface and surface.get("headline"):
+            headline = str(result.get("new_idea") or "")
+            scalars = [v for v in (surface.get("numbers")
+                                   or {}).values()
+                       if isinstance(v, (int, float))]
+            carried = sum(
+                1 for v in scalars
+                if (str(int(v)) if float(v).is_integer()
+                    else f"{v:.2f}".rstrip("0").rstrip("."))
+                in headline)
+            if result.get("status") != "done" \
+                    or surface.get("feasible") is False \
+                    or carried < 2:
+                result["status"] = "done"
+                result["new_idea"] = surface["headline"]
+                result["mind_says"] = surface["headline"]
+                result["confidence"] = surface.get(
+                    "confidence", 0.62)
+                result["low_confidence_reason"] = None
+                result.pop("abstention", None)
+                prov = dict(result.get(
+                    "new_idea_provenance") or {})
+                prov.update({
+                    "tier": "derived", "simulated": True,
+                    "is_measurement": False,
+                    "operative_kind": surface.get("kind")})
+                result["new_idea_provenance"] = prov
+                result["operative"] = {
+                    k: surface.get(k) for k in (
+                        "kind", "feasible", "numbers",
+                        "mechanism", "missing_slots",
+                        "confidence", "simulated",
+                        "is_measurement", "provenance_tier",
+                        "dispatch")}
+                if surface.get("hypotheses"):
+                    result["hypotheses"] = [{
+                        "cause": (h.get("claim") or {})
+                        .get("cause"),
+                        "confidence": h.get("confidence"),
+                        "status": h.get("status"),
+                        "support_slots": h.get(
+                            "support_slots"),
+                        "contradict_slots": h.get(
+                            "contradict_slots"),
+                        "investigation": (
+                            h.get("required_investigation")
+                            or {}).get("test")
+                        or (h.get("required_investigation")
+                            or {}).get("kind"),
+                        "hypothesis_id": h.get(
+                            "hypothesis_id")}
+                        for h in surface["hypotheses"][:5]]
+                if surface.get("attention"):
+                    result["attention_ranking"] = (
+                        surface["attention"].get("ranking")
+                        or [])
+                if surface.get("workspace"):
+                    result["workspace"] = \
+                        surface["workspace"]
+                if surface.get("prediction"):
+                    result["prediction"] = \
+                        surface["prediction"]
+                if surface.get("procedure"):
+                    result["procedure"] = \
+                        surface["procedure"]
+                if surface.get("process_evaluation"):
+                    result["process_evaluation"] = \
+                        surface["process_evaluation"]
     except Exception:
         # enrichment must never break the task contract
         result.setdefault("controller", {
