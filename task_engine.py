@@ -19559,6 +19559,29 @@ def _enforce_payload_cap(result, cap=15500):
                     "curiosity_structured", "critic"):
             if key in result:
                 result[key] = None
+    # perspective evidence words must stay words the
+    # published inner_state actually holds after
+    # compaction; unlit words are dropped, not invented
+    import re as _re_g
+    def _strings_g(x):
+        if isinstance(x, str):
+            yield x
+        elif isinstance(x, dict):
+            for k, v in x.items():
+                if k not in ("perspectives", "bias_flags"):
+                    yield from _strings_g(v)
+        elif isinstance(x, (list, tuple)):
+            for v in x:
+                yield from _strings_g(v)
+    _lit = set()
+    for _t in _strings_g(inner):
+        _lit |= set(_re_g.findall(r"[a-z]+", _t.lower()))
+    for p in inner.get("perspectives") or []:
+        if isinstance(p, dict) and p.get("evidence_words"):
+            _keep = [w for w in p["evidence_words"]
+                     if w in _lit or w.rstrip("s") in _lit]
+            if _keep:
+                p["evidence_words"] = _keep
     _round_floats(inner)
     return result
 
