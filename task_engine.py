@@ -20178,7 +20178,13 @@ def _enforce_payload_cap(result, cap=15500):
             _skel = {k: result[k] for k in (
                 "status", "confidence", "language",
                 "partial") if k in result}
-            _skel["hypotheses"] = []
+            _hyps_s = result.get("hypotheses") or []
+            _skel["hypotheses"] = [
+                {k: (v[:48] if isinstance(v, str) else v)
+                 for k, v in _hyps_s[0].items()
+                 if not isinstance(v, (list, dict))}
+            ] if _hyps_s and isinstance(
+                _hyps_s[0], dict) else []
             _skel["inner_state"] = {
                 k: (inner.get(k) or [])[:8]
                 for k in ("associations",
