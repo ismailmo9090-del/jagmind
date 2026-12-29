@@ -876,17 +876,44 @@ def _is_reserved_name(raw_name):
         ch for ch in _norm
         if not unicodedata.combining(ch)
         and unicodedata.category(ch) != "Cf")
-    _squashed = "".join(
-        ch for ch in _norm if ch.isalnum())
+    # leetspeak fold in the reserved compare only
+    # (Mahnoor r4): 0->o, 3->e, 5->s, 7->t, @->a and
+    # 1->l/i are the classic impersonation spellings
+    # ("0wner", "un7ru57ed"); a name folding to
+    # anything else (0wnerly) still passes. 1 is
+    # ambiguous, so both skeletons are compared. The
+    # fold decides the reserved token itself; the
+    # suffix policy below reads the original tokens,
+    # so numbering near-names (owner-1, owner-1a,
+    # owner-2a) keep passing.
+    def _leet(tok, one):
+        return tok.translate(str.maketrans({
+            "0": "o", "3": "e", "5": "s", "7": "t",
+            "@": "a", "1": one}))
     _tokens = [t for t in re.split(
-        r"[^a-z0-9]+", _norm) if t]
+        r"[^a-z0-9@]+", _norm) if t]
+    _squashed = "".join(
+        ch for ch in _norm if ch.isalnum() or ch == "@")
+    if any(_leet(_squashed, one) in
+           ("owner", "untrusted")
+           for one in ("l", "i")):
+        return True
+    if not _tokens or not any(
+            _leet(_tokens[0], one) in
+            ("owner", "untrusted")
+            for one in ("l", "i")):
+        return False
     # second token: an alpha-led token wears the name
-    # with a suffix (owner agent2/bot2/a1 blocked);
-    # a digit-led token is the near-name numbering
-    # policy (owner 2 / owner-2a pass, as owner-1 does)
-    return _squashed in ("owner", "untrusted") or (
-        _tokens and _tokens[0] in ("owner", "untrusted")
-        and any(t[0].isalpha() for t in _tokens[1:]))
+    # with a suffix (owner agent2/bot2/a1 blocked),
+    # and so does a digit-led token carrying a letter
+    # run (owner 2agent); a bare number or
+    # single-letter suffix is numbering (owner 2)
+    def _suffix_wears(tok):
+        if tok[0].isalpha():
+            return True
+        run = re.search(r"[a-z]+", tok)
+        return bool(run and len(run.group(0)) >= 2)
+    return any(_suffix_wears(t) for t in _tokens[1:])
 
 
 @app.post("/connect")

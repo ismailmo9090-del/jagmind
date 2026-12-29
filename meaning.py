@@ -900,7 +900,11 @@ _ADVERBIAL_PHRASES = (
     ["first", "and", "foremost"],
     ["last", "but", "not", "least"],
     ["in", "the", "meantime"],
-    ["for", "the", "time", "being"])
+    ["for", "the", "time", "being"],
+    ["step", "by", "step"],
+    ["bit", "by", "bit"],
+    ["point", "by", "point"],
+    ["one", "by", "one"])
 _PP_PREPS = {"in", "at", "for", "on", "of", "about",
              "with", "into", "over", "through", "by",
              "from", "beyond", "without"}
@@ -917,6 +921,25 @@ def _skip_adverbials(toks, j):
     verb's own object phrase is not eaten blindly."""
     for _ in range(4):
         hit = False
+        # coordinated / comparative adverbials between
+        # verb and wh (Mahnoor F8 r4): clearly and
+        # precisely, as precisely as possible, in as
+        # much detail as possible
+        if j + 2 < len(toks) and _is_adverb(toks[j]) \
+                and toks[j + 1] == "and" \
+                and _is_adverb(toks[j + 2]):
+            j += 3
+            continue
+        if toks[j:j + 1] == ["as"] and j + 3 < len(toks) \
+                and _is_adverb(toks[j + 1]) \
+                and toks[j + 2] == "as" and toks[j + 3] in (
+                    "possible", "necessary", "feasible",
+                    "practicable", "you", "we"):
+            j += 4
+            if toks[j - 1] in ("you", "we") and j < len(toks) \
+                    and toks[j] == "can":
+                j += 1
+            continue
         for ph in _ADVERBIAL_PHRASES:
             if toks[j:j + len(ph)] == ph:
                 j += len(ph)
@@ -1095,7 +1118,8 @@ def _wh_after_verb(toks, i):
     # how, come to terms with why, get stuck into
     # how). No stop word inside, so a that-complement
     # or a subject clause cannot match.
-    _preps2 = _preps | {"with", "in", "by", "from"}
+    _preps2 = _preps | {"with", "in", "by", "from",
+                        "around"}
     for span in (2, 3, 4):
         seg = toks[j:j + span]
         if len(seg) < span or seg[-1] not in _preps2 \
@@ -1141,7 +1165,10 @@ def _indirect_question_grammar(toks):
     # the label is an assertion and never matches)
     if i < len(toks) and toks[i] in (
             _frame_nouns | {"note", "reminder",
-                            "question"}):
+                            "question", "instruction",
+                            "instructions", "directive",
+                            "todo", "action", "step",
+                            "prompt", "order", "request"}):
         j = i + 1
         if toks[j:j + 2] in (["to", "self"],
                              ["to", "me"],
@@ -1185,6 +1212,50 @@ def _indirect_question_grammar(toks):
         if j < len(toks) and toks[j] == "to":
             j += 1
         starts.append(j)
+    # vocative / indefinite subject + imperative lemma
+    # (Mahnoor F8 r4): team, establish how...;
+    # somebody/everyone establish how... A third-person
+    # verb form after the vocative is an assertion and
+    # never matches (team establishes how...)
+    if i < len(toks) and toks[i] in (
+            "team", "folks", "guys", "crew", "class",
+            "somebody", "someone", "everybody",
+            "everyone", "anybody", "anyone", "all"):
+        starts.append(i + 1)
+    # next step: / step one: label (digits lost in
+    # tokenisation, the label noun remains)
+    if toks[i:i + 2] == ["next", "step"] or (
+            i < len(toks) and toks[i] == "next"
+            and i + 1 < len(toks)
+            and toks[i + 1] in ("instruction",
+                                "directive", "action")):
+        starts.append(i + 2)
+    # incumbent / deontic adjective frame: it is
+    # incumbent on you to X, it is necessary for you
+    # to X (Mahnoor F8 r4)
+    if toks[i:i + 2] in (["it", "is"], ["it", "was"]) \
+            and i + 2 < len(toks) and toks[i + 2] in (
+                "incumbent", "necessary", "essential",
+                "vital", "imperative", "obligatory",
+                "required", "important"):
+        j = i + 3
+        if j < len(toks) and toks[j] in ("on", "for"):
+            j += 1
+        if j < len(toks) and toks[j] in (
+                "you", "us", "me", "them", "him", "her"):
+            j += 1
+        if j < len(toks) and toks[j] == "to":
+            j += 1
+        starts.append(j)
+    # second-person modal frame: you have to / will /
+    # shall X, we have to X (Mahnoor F8 r4) -- a
+    # directive about the wh clause, not an assertion
+    if i < len(toks) and toks[i] in ("you", "we"):
+        if toks[i + 1:i + 3] == ["have", "to"]:
+            starts.append(i + 3)
+        elif i + 1 < len(toks) and toks[i + 1] in (
+                "will", "shall", "must", "should"):
+            starts.append(i + 2)
     # deontic copula: you are to X, you're to X,
     # we/they are to X, she is to X
     if i + 2 < len(toks) and toks[i] in (
@@ -1256,17 +1327,52 @@ def _indirect_question_grammar(toks):
         elif toks[k] in _AUX and k + 1 < len(toks) \
                 and toks[k + 1] == "you":
             trig_len = 2
+        elif window[:2] in (["you", "have"],
+                            ["we", "have"]) \
+                and len(window) >= 3 \
+                and window[2] == "to":
+            trig_len = 3
+        elif window[:2] in (["you", "will"],
+                            ["you", "shall"],
+                            ["we", "will"],
+                            ["we", "shall"]):
+            trig_len = 2
+        elif toks[k] in ("incumbent", "necessary",
+                         "essential", "imperative",
+                         "obligatory"):
+            trig_len = 1
         if not trig_len:
             continue
         j = k + trig_len
         while j < len(toks) and (
-                toks[j] in ("to", "you")
+                toks[j] in ("to", "you", "on", "for",
+                            "us", "me", "them")
                 or _is_adverb(toks[j])):
             j += 1
         for cand in (j, _skip_adverbials(toks, j)):
             if _verb_lemma_at(toks, cand) and \
                     _wh_after_verb(toks, cand):
                 return True
+    # cleft (Mahnoor F8 r4): how smoke calms bees is
+    # what you must establish -- the wh clause is the
+    # thing to be established, not an assertion; and
+    # the reverse what-you-must-establish-is-how form
+    for k in range(len(toks) - 4):
+        if toks[k:k + 2] == ["is", "what"] and \
+                toks[k + 2] in ("you", "we", "i") and \
+                toks[k + 3] in ("must", "should",
+                                "will", "shall",
+                                "need") and any(
+                    t in _WH_EMB_SET for t in toks[:k]):
+            j = k + 4
+            if j < len(toks) and toks[j] == "to":
+                j += 1
+            if _verb_lemma_at(toks, j):
+                return True
+    if toks and toks[0] in _WH_EMB_SET \
+            and len(toks) >= 4 \
+            and toks[-4:-1] == ["is", "to", "be"]:
+        return True
     return False
 
 
@@ -1290,6 +1396,25 @@ def _is_question(s):
         return True
     if _indirect_question_grammar(toks):
         return True
+    # raw label forms whose colon/number tokenisation
+    # drops (Mahnoor F8 r4): any short label + colon,
+    # a numbered item, step N:, or a vocative name +
+    # comma, followed by an imperative verb lemma
+    # governing a wh clause. A third-person verb after
+    # the label (step 1 lists how...) is an assertion.
+    _lab = re.match(
+        r"\s*(?:\d+\s*[.)]\s*|"
+        r"(?:[a-z][a-z-]*\s+){0,2}[a-z][a-z-]*"
+        r"(?:\s+\d+)?\s*:\s*|"
+        r"step\s+\d+\s+|"
+        r"[a-z][a-z-]*\s*,\s*)"
+        r"(?:please\s+)?(.+)$", s)
+    if _lab:
+        _rest = re.findall(r"[a-z']+", _lab.group(1))
+        _r0 = _skip_adverbs(_rest, 0)
+        if _verb_lemma_at(_rest, _r0) and \
+                _wh_after_verb(_rest, _r0):
+            return True
     if toks[0] in _AUX:
         return True
     if toks[0] in _WH and (

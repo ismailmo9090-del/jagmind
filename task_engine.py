@@ -21255,6 +21255,41 @@ def _plain_arithmetic(task):
                     "op": "conversion",
                     "text": (f"{_fmt_num(_a)} {_from} = "
                              f"{_fmt_num(_val)} {_to}.")}
+    # expression-grammar bare ask (Mahnoor numeric
+    # r4): half of 150, 13 squared, square root of
+    # 144, the product of 17 and 6, spelled-out
+    # operands -- derivable by construction when the
+    # expression is the whole ask bar framing words
+    # and at most one unit noun
+    _exprs, _norm_low = _arith_expressions(task)
+    if len(_exprs) == 1:
+        _e = _exprs[0]
+        _outside = (_norm_low[:_e["start"]] + " "
+                    + _norm_low[_e["end"]:])
+        _framing_ax = {
+            "what", "is", "how", "many", "much",
+            "calculate", "compute", "find", "equal",
+            "equals", "the", "answer", "to", "of",
+            "please", "give", "gives", "make", "makes",
+            "total", "a", "an", "in", "per", "value",
+            "result", "number"}
+        _rest_ax = [w for w in _re_pa.findall(
+            r"[a-z][a-z-]*", _outside)
+            if w not in _framing_ax]
+        if len(_rest_ax) <= 1 and not _re_pa.search(
+                r"\b(?:about|roughly|around|between|"
+                r"plus|minus|times|divided|multiplied)\b"
+                r"|\d", _outside):
+            _unit_ax = _rest_ax[0] if _rest_ax else ""
+            return {
+                "value": _e["value"],
+                "operands": _e["operands"],
+                "op": _e["label"],
+                "text": (_e["text"].strip() + " = "
+                         + _fmt_num(_e["value"])
+                         + (" " + _unit_ax
+                            if _unit_ax else "")
+                         + ".").capitalize()}
     nums = _number_spans(low)
     if len(nums) != 2:
         return None
@@ -21455,18 +21490,188 @@ def _wrong_arithmetic(task, headline, bound):
     return None
 
 
-def _explicit_equations(headline):
-    """[(a, op, b, claimed, correct)] for every
-    explicit equation stated in the headline,
-    whatever units surround it: "17 times 6 is 112",
-    "63 plus 48 is 121", "96 divided by 8 is 14",
-    "20 percent of 150 is 35", "17 x 6 = 112 chairs",
-    reversed "112 = 17 times 6". A negated or
-    reported-as-wrong equation is a refutation, not
-    a claim, and is skipped; an approximate claim
-    gets a wide tolerance."""
-    import re as _re_ee
-    low = str(headline or "").lower().replace(",", "")
+
+# --- arithmetic expression grammar (Mahnoor numeric
+# r4): fraction-of, powers/roots, noun forms,
+# spelled-out numbers and reversed equations are the
+# same checkable arithmetic as a bare a op b; the
+# gate verifies the expression, not its shape.
+_NUM_WORDS = {
+    "zero": 0, "one": 1, "two": 2, "three": 3,
+    "four": 4, "five": 5, "six": 6, "seven": 7,
+    "eight": 8, "nine": 9, "ten": 10, "eleven": 11,
+    "twelve": 12, "thirteen": 13, "fourteen": 14,
+    "fifteen": 15, "sixteen": 16, "seventeen": 17,
+    "eighteen": 18, "nineteen": 19, "twenty": 20,
+    "thirty": 30, "forty": 40, "fifty": 50,
+    "sixty": 60, "seventy": 70, "eighty": 80,
+    "ninety": 90}
+_NUM_SCALES = {"hundred": 100, "thousand": 1000,
+               "million": 1000000}
+_FRACTION_WORDS = {
+    "half": 2, "halve": 2, "third": 3, "quarter": 4,
+    "fourth": 4, "fifth": 5, "sixth": 6,
+    "seventh": 7, "eighth": 8, "ninth": 9,
+    "tenth": 10, "eleventh": 11, "twelfth": 12}
+
+
+def _normalise_number_words(text):
+    """Spelled-out numbers -> digits, in arithmetic
+    context only: a lone number word beside no
+    operator/equals/of stays a word ("one store")."""
+    import re as _re_nw
+    low = str(text or "").lower().replace(",", "")
+    toks = [(m.group(0), m.start(), m.end())
+            for m in _re_nw.finditer(
+                r"[a-z]+(?:-[a-z]+)*|\d+(?:\.\d+)?|%",
+                low)]
+    words = []
+    for tok, s, e in toks:
+        parts = tok.split("-")
+        if len(parts) > 1 and all(
+                p in _NUM_WORDS for p in parts):
+            words.extend((p, s, e) for p in parts)
+        else:
+            words.append((tok, s, e))
+    ctx = {"times", "plus", "minus", "divided",
+           "multiplied", "equals", "equal", "is", "of",
+           "and", "squared", "cubed", "percent",
+           "between", "root", "power", "gives",
+           "makes", "x", "*", "+", "-", "/"} | set(
+               _FRACTION_WORDS) | {
+               w + "s" for w in _FRACTION_WORDS}
+    out, i, last = [], 0, 0
+    while i < len(words):
+        tok = words[i][0]
+        start = i
+        if tok in ("a", "an") and i + 1 < len(words) \
+                and words[i + 1][0] in _NUM_SCALES:
+            i += 1
+            tok = words[i][0]
+            value, seen = 1, True
+        elif tok in _NUM_WORDS or tok in _NUM_SCALES:
+            value, seen = 0, False
+        else:
+            i += 1
+            continue
+        total, current = 0, value if seen else 0
+        j = i
+        while j < len(words):
+            w = words[j][0]
+            if w in _NUM_WORDS:
+                current += _NUM_WORDS[w]
+                seen = True
+                j += 1
+            elif w == "hundred" and seen:
+                current = max(1, current) * 100
+                j += 1
+            elif w in ("thousand", "million") and seen:
+                total += max(1, current) * _NUM_SCALES[w]
+                current = 0
+                j += 1
+            elif w == "and" and seen and j + 1 < len(words) \
+                    and words[j + 1][0] in _NUM_WORDS:
+                j += 1
+            else:
+                break
+        if not seen or j == start:
+            i += 1
+            continue
+        prev = words[start - 1][0] if start else ""
+        nxt = words[j][0] if j < len(words) else ""
+        if j - start == 1 and prev not in ctx \
+                and nxt not in ctx:
+            i += 1
+            continue
+        s, e = words[start][1], words[j - 1][2]
+        out.append(low[last:s])
+        out.append(_fmt_num(total + current))
+        last = e
+        i = j
+    out.append(low[last:])
+    return "".join(out)
+
+
+def _arith_expressions(text):
+    """[{value, operands, label, start, end}] for every
+    arithmetic expression in text, any shape: binary,
+    percent-of, fraction-of, power/root, noun forms.
+    Longest non-overlapping spans win."""
+    import re as _re_ax
+    low = _normalise_number_words(text)
+    num = r"(\d+(?:\.\d+)?)"
+    frac = "|".join(sorted(_FRACTION_WORDS, key=len,
+                           reverse=True))
+    found = []
+
+    def add(m, value, operands, label):
+        if value is None:
+            return
+        found.append({
+            "value": float(value),
+            "operands": [float(o) for o in operands],
+            "label": label, "start": m.start(),
+            "end": m.end(), "text": m.group(0)})
+
+    for m in _re_ax.finditer(
+            r"\b(product|sum|total|difference|quotient)"
+            r"\s+of\s+" + num + r"\s+and\s+" + num,
+            low):
+        kind, a, b = m.group(1), float(m.group(2)), \
+            float(m.group(3))
+        val = {"product": a * b, "sum": a + b,
+               "total": a + b, "difference": a - b,
+               "quotient": a / b if b else None}[kind]
+        add(m, val, [a, b], kind + " of")
+    for m in _re_ax.finditer(
+            r"\bdifference\s+between\s+" + num
+            + r"\s+and\s+" + num, low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, abs(a - b), [a, b],
+            "difference between")
+    for m in _re_ax.finditer(
+            r"\b(?:(\d+(?:\.\d+)?)|a|an)?\s*(" + frac
+            + r")s?\s+of\s+" + num, low):
+        den = _FRACTION_WORDS[m.group(2)]
+        numer = float(m.group(1)) if m.group(1) else 1
+        base = float(m.group(3))
+        add(m, numer * base / den, [base, den],
+            m.group(2) + " of")
+    for m in _re_ax.finditer(
+            num + r"\s*/\s*" + num + r"\s+of\s+" + num,
+            low):
+        a, b, c = (float(m.group(1)), float(m.group(2)),
+                   float(m.group(3)))
+        add(m, a * c / b if b else None, [c, b],
+            "fraction of")
+    for m in _re_ax.finditer(
+            r"\b(square|cube)\s+root\s+of\s+" + num,
+            low):
+        a = float(m.group(2))
+        add(m, a ** 0.5 if m.group(1) == "square"
+            else a ** (1 / 3), [a],
+            m.group(1) + " root of")
+    for m in _re_ax.finditer(
+            r"\b(square|cube)\s+of\s+" + num, low):
+        a = float(m.group(2))
+        add(m, a * a if m.group(1) == "square"
+            else a ** 3, [a], m.group(1) + " of")
+    for m in _re_ax.finditer(
+            num + r"\s+(squared|cubed)\b", low):
+        a = float(m.group(1))
+        add(m, a * a if m.group(2) == "squared"
+            else a ** 3, [a], m.group(2))
+    for m in _re_ax.finditer(
+            num + r"\s*(?:to\s+the\s+power\s+(?:of\s+)?"
+            r"|\^|\*\*)\s*" + num, low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, a ** b if abs(b) <= 12 else None,
+            [a, b], "to the power")
+    for m in _re_ax.finditer(
+            num + r"\s*(?:percent|%)\s+of\s+" + num,
+            low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, a * b / 100.0, [a, b], "percent of")
     _ops = {
         "times": lambda a, b: a * b,
         "x": lambda a, b: a * b,
@@ -21479,53 +21684,87 @@ def _explicit_equations(headline):
         "-": lambda a, b: a - b,
         "divided by": lambda a, b: a / b if b else None,
         "/": lambda a, b: a / b if b else None,
-        "\u00f7": lambda a, b: a / b if b else None,
-        "percent of": lambda a, b: a * b / 100.0,
-        "% of": lambda a, b: a * b / 100.0}
-    _op_pat = (r"(times|multiplied by|plus|minus|"
-               r"divided by|percent of|% of|x|\u00d7|"
-               r"\*|\+|-|/|\u00f7)")
+        "\u00f7": lambda a, b: a / b if b else None}
+    for m in _re_ax.finditer(
+            num + r"\s*(multiplied by|divided by|times|"
+            r"plus|minus|x|\u00d7|\*|\+|-|/|\u00f7)"
+            r"\s*" + num, low):
+        a, op, b = (float(m.group(1)), m.group(2),
+                    float(m.group(3)))
+        add(m, _ops[op](a, b), [a, b], op)
+    found.sort(key=lambda e: (e["start"],
+                              -(e["end"] - e["start"])))
+    out, covered = [], []
+    for e in found:
+        if any(e["start"] < c[1] and c[0] < e["end"]
+               for c in covered):
+            continue
+        covered.append((e["start"], e["end"]))
+        out.append(e)
+    return out, low
+
+
+def _explicit_equations(headline):
+    """[(a, op, b, claimed, correct)] for every
+    equation stated in the headline, any expression
+    shape (Mahnoor numeric r4): "half of 150 is 80",
+    "13 squared is 179", "the product of 17 and 6 is
+    112", spelled-out numbers, reversed "112 equals
+    17 times 6", approximate "is about 112" (5%
+    tolerance) and bounded "is between 108 and 116"
+    (the value must lie inside). A negated or
+    reported-as-wrong equation is a refutation, not
+    a claim, and is skipped."""
+    import re as _re_ee
+    exprs, low = _arith_expressions(headline)
     out = []
-    _num = r"(\d+(?:\.\d+)?)"
-    for m in _re_ee.finditer(
-            _num + r"\s*" + _op_pat + r"\s*" + _num +
+    num = r"(\d+(?:\.\d+)?)"
+    for e in exprs:
+        val = e["value"]
+        before = low[max(0, e["start"] - 60):e["start"]]
+        if _re_ee.search(
+                r"\b(?:wrong|incorrect|mistake|error|"
+                r"claimed|wrote|said)\b[^.]*$", before):
+            continue
+        claimed, ok = None, None
+        m = _re_ee.match(
             r"\s*(?:is|equals?|gives?|makes?|=)\s*"
             r"(not\s+|never\s+)?"
             r"(about\s+|roughly\s+|around\s+|nearly\s+|"
-            r"almost\s+|approximately\s+)?" + _num,
-            low):
-        if m.group(4):
+            r"almost\s+|approximately\s+)?"
+            r"(?:between\s+" + num + r"\s+and\s+" + num
+            + r"|" + num + r")",
+            low[e["end"]:])
+        if m and not m.group(1):
+            if m.group(3) is not None:
+                lo_b, hi_b = sorted(
+                    (float(m.group(3)),
+                     float(m.group(4))))
+                claimed = lo_b if val < lo_b else hi_b
+                ok = lo_b - 0.011 <= val <= hi_b + 0.011
+            else:
+                claimed = float(m.group(5))
+                tol = 0.05 if m.group(2) else 0.006
+                ok = abs(claimed - val) <= max(
+                    1.0 if m.group(2) else 0.011,
+                    tol * abs(val))
+        else:
+            # reversed: claimed equals/is expression
+            m = _re_ee.search(
+                r"(about\s+|roughly\s+|around\s+|"
+                r"approximately\s+)?" + num
+                + r"\s*(?:is|equals?|=)\s*$", before)
+            if m:
+                claimed = float(m.group(2))
+                tol = 0.05 if m.group(1) else 0.006
+                ok = abs(claimed - val) <= max(
+                    1.0 if m.group(1) else 0.011,
+                    tol * abs(val))
+        if claimed is None:
             continue
-        a, op, b = (float(m.group(1)), m.group(2),
-                    float(m.group(3)))
-        claimed = float(m.group(6))
-        val = _ops[op](a, b)
-        if val is None:
-            continue
-        _before = low[max(0, m.start() - 60):m.start()]
-        if _re_ee.search(
-                r"\b(?:wrong|incorrect|mistake|error|"
-                r"claimed|wrote|said)\b[^.]*$", _before):
-            continue
-        _tol = 0.10 if m.group(5) else 0.006
-        out.append((a, op, b, claimed,
-                    abs(claimed - val) <= max(
-                        0.011, _tol * abs(val))))
-    for m in _re_ee.finditer(
-            _num + r"\s*=\s*" + _num + r"\s*" + _op_pat +
-            r"\s*" + _num, low):
-        claimed, a, op, b = (float(m.group(1)),
-                             float(m.group(2)),
-                             m.group(3),
-                             float(m.group(4)))
-        val = _ops[op](a, b)
-        if val is None:
-            continue
-        if any(_close(a, x[0]) and _close(b, x[2])
-               for x in out):
-            continue
-        out.append((a, op, b, claimed,
-                    _close(claimed, val)))
+        ops = e["operands"] + [0.0]
+        out.append((ops[0], e["label"], ops[1],
+                    claimed, bool(ok)))
     return out
 
 
@@ -21570,10 +21809,17 @@ def _numeric_gate(mind, task, result):
     if _eqs:
         _task_nums = [v for v, _s, _e in
                       _number_spans(task)]
+        try:
+            _plain_eq = _plain_arithmetic(task)
+        except Exception:
+            _plain_eq = None
         for _a, _op, _b, _claimed, _ok in _eqs:
-            if any(_close(_a, t) for t in _task_nums) \
+            if (_plain_eq and _close(
+                    _claimed, _plain_eq["value"])) or (
+                    any(_close(_a, t)
+                        for t in _task_nums)
                     and any(_close(_b, t)
-                            for t in _task_nums):
+                            for t in _task_nums)):
                 prov = dict(result.get(
                     "new_idea_provenance") or {})
                 prov["operative_kind"] = \
@@ -21584,6 +21830,12 @@ def _numeric_gate(mind, task, result):
                     "bound_value": _claimed,
                     "proof": "explicit-equation"}
                 result["new_idea_provenance"] = prov
+                if _plain_eq and _close(
+                        _claimed, _plain_eq["value"]):
+                    # correct form derivable from the
+                    # ask itself stands done, not
+                    # derived (Mahnoor numeric r4)
+                    result["status"] = "done"
                 break
     if not aq:
         return None
