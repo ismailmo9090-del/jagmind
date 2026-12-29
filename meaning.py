@@ -745,8 +745,15 @@ def _head(clause):
     take the last of the consecutive concept run (max 3)."""
     run = []
     # short words must tokenise too: "in/to/so" are the boundaries
-    # that end the noun phrase ("water waste in farming")
+    # that end the noun phrase ("water waste in farming").
+    # Clause markers are hard boundaries even before the run
+    # starts: "needs repair because rust weakens steel"
+    # minted bridge--requires-->rust by skipping the
+    # verb-noun object and crossing into the because clause.
     for w in re.findall(r"[a-z][a-z-]*", clause):
+        if w in ("because", "since", "when", "if", "without",
+                 "but", "while", "although", "so", "then"):
+            break
         if w in _STOP or w in _REL_VERBS or not is_concept(w):
             if run:
                 break
@@ -818,16 +825,42 @@ def extract_relations(text, from_request=False):
         if not s or sent.strip().endswith("?") \
                 or _is_question(s):
             continue
+        # hypothetical / conditional / desired statements
+        # mint NO relations (Mahnoor fix 6): "hypothetically
+        # a register prevents shortage", "if the dam
+        # prevents flooding", "we need a way that prevents
+        # shortage", "farmers want a system that stores
+        # water" are wishes and suppositions, not lived
+        # structure. A stated mechanism in the same text
+        # still asserts in its own sentence.
+        if re.search(r"\b(?:hypothetically|suppose|"
+                     r"supposing|imagine|imagining|"
+                     r"would|could|might)\b", s):
+            continue
+        if re.match(r"(?:if|were|had)\b", s) or \
+                re.search(r",\s*if\b", s):
+            continue
+        if re.search(r"\b(?:need|needs|want|wants|wish|"
+                     r"wishes|hope|hopes|looking for|"
+                     r"searching for)\b[^.;?]*\b(?:way|"
+                     r"system|tool|method|idea|solution|"
+                     r"device)\b[^.;?]*\bthat\b", s):
+            continue
         # leading subordinate clause: "because/when/if/without B, A"
         m = re.match(r"(because|since|when|if|without|thanks to|"
                      r"due to)\b(.+?),(.+)$", s)
         if m:
-            if not (from_request and m.group(1) in ("when", "if")):
+            if m.group(1) != "if" and not (
+                    from_request
+                    and m.group(1) in ("when", "if")):
                 add(_first(m.group(2)), "cause",
                     _main_target(m.group(3)))
             s = m.group(3)  # main clause may carry more markers
-        # "A because/since/when/if B": B is the cause/condition
-        m = re.search(r"\b(because|since|when|if)\b", s)
+        # "A because/since/when B": B is the cause/condition.
+        # An if-clause is conditional, not causal: it mints
+        # nothing (the main clause may still assert its own
+        # stated verbs below, outside the if span).
+        m = re.search(r"\b(because|since|when)\b", s)
         if m and not (from_request
                       and m.group(1) in ("when", "if")):
             add(_first(s[m.end():]), "cause", _main_target(s[:m.start()]))
@@ -837,6 +870,10 @@ def extract_relations(text, from_request=False):
             add(_first(s[:m.start()]), "cause", _first(s[m.end():]))
         # causal verbs: subject (last concept before) -> object
         for m in _CAUSAL_VERB.finditer(s):
+            if re.search(r"\b(?:not|never|n't|no longer|"
+                         r"cannot|can't)\b\s*(?:\w+\s+)?$",
+                         s[max(0, m.start() - 24):m.start()]):
+                continue
             # Infinitive = desired outcome, not an asserted
             # mechanism: "give one concrete idea to reduce
             # missed appointments" minted idea --opposite-->
@@ -931,21 +968,35 @@ def extract_relations(text, from_request=False):
                 # infinitive desired outcome, not asserted
                 if re.search(r"\bto\s*$", s[:m.start()]):
                     continue
-                add(_last(s[:m.start()]), rel,
-                    _head(s[m.end():]))
+                _obj = _head(s[m.end():])
+                if _obj is None and rel == "requires":
+                    # "bridge needs repair because...": the
+                    # object is a verb-noun the concept
+                    # filter drops; take the stated word
+                    # itself, never a noun from the next
+                    # clause
+                    _w = re.match(
+                        r"\s*(?:the\s+|a\s+|an\s+)?"
+                        r"([a-z][a-z-]{2,})\b",
+                        s[m.end():])
+                    if _w and _w.group(1) not in (
+                            "because", "since", "when",
+                            "without", "more", "less"):
+                        _obj = _w.group(1)
+                add(_last(s[:m.start()]), rel, _obj)
         m = re.search(r"\bused for\b", s)
         if m and not _negated_before(m.start()):
             add(_last(s[:m.start()]), "used-for",
                 _head(s[m.end():]))
         m = re.search(r"\bprotects?\b(.+?)\bfrom\b(.+)$", s)
         if m and not _negated_before(m.start()):
-            # protection is prevention of the threat, with
-            # the protected thing as beneficiary -- both
-            # stated, both kept, direction as stated
+            # protection is prevention of the threat. The
+            # protected thing is the beneficiary, NOT an
+            # effect: minting protector--cause-->protected
+            # ("guard cause residents") teaches a false
+            # arrow. Beneficiary rides in evidence only.
             add(_last(s[:m.start()]), "prevents",
                 _head(m.group(2)))
-            add(_last(s[:m.start()]), "cause",
-                _head(m.group(1)))
     return out[:10]
 
 # ---- phrase concepts: modifier+head units and negations ----
