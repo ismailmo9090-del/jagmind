@@ -20268,7 +20268,11 @@ def _final_done_gate(mind, task, result):
         anchors_hit = head_c & task_c
         meta = [m for m in _META_HEADLINE if m in low]
         quoted = _re_fg.findall(r"'([a-z][a-z-]*)'", low)
-        if len(quoted) >= 3:
+        # quoted task anchors are naming, not narration;
+        # a list of quoted foreign words is process talk
+        if len([q for q in quoted
+                if q not in task_c
+                and q.rstrip("s") not in task_c]) >= 3:
             meta.append("quoted-word-list")
         mechanism = _mechanism_named(headline)
         # recall-of-assertion: the headline adds almost
