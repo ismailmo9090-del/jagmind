@@ -20353,6 +20353,22 @@ def _final_done_gate(mind, task, result):
             "beside mechanism")
         tail_frame = next(
             (t for t in _tail_frames if t in low), "")
+        _lead_c = _gate_content(
+            low.split(tail_frame)[0]) if tail_frame \
+            else head_c
+        _lead_coverage = (
+            len(_lead_c & _distinctive)
+            / len(_distinctive) if _distinctive else 1.0)
+        _lead_endpoint = False
+        for _cl in _re_fg.split(
+                r"[.;]",
+                low.split(tail_frame)[0]
+                if tail_frame else low):
+            if set(_re_fg.findall(
+                    r"[a-z]+", _cl)) & _strong and len(
+                    _gate_content(_cl) & _target_c) >= 2:
+                _lead_endpoint = True
+                break
         monitor = {
             "anchors_hit": len(anchors_hit),
             "endpoint_anchored": endpoint_ok,
@@ -20384,9 +20400,9 @@ def _final_done_gate(mind, task, result):
                       + ", ".join(sorted(anchors_hit))
                       + " from this task and states no "
                       "operative link to the rest")
-        elif tail_frame and len([
-                s for s in prov.get("sources") or []
-                if str(s).startswith("lived")]) < 2:
+        elif tail_frame and not (
+                _lead_endpoint
+                and _lead_coverage >= 0.6):
             reason = ("cue-level headline: a composer "
                       "tail frame (" + tail_frame + ") "
                       "stands where the mechanism for "
