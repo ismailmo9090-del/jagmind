@@ -42,7 +42,7 @@ print("canonical counts OK", st["counts"]["nodes"],
 _telemetry = ("Tea shows 5 neighbours scanned and budget "
               "shows 4, yet customers--budget at 1.23, "
               "support 37, 85 visits behind customers")
-api.mind.imagine = lambda seed=None: {
+api.mind.imagine = lambda seed=None, **_kw: {
     "idea": _telemetry, "thought": _telemetry,
     "chain": ["tea", "budget"], "silent": True,
     "gate": {"ok": False, "reasons": ["ungrounded evidence"]},
@@ -67,7 +67,7 @@ assert j["grounding"]["words"], j["grounding"]
 print("silent telemetry withheld OK", j["silent_reason"])
 
 # --- emitted imagine: idea distinct from thought, sim surfaced
-api.mind.imagine = lambda seed=None: {
+api.mind.imagine = lambda seed=None, **_kw: {
     "idea": "Rain reaches fields and crops answer.",
     "thought": "Rain reaches fields and crops answer.",
     "chain": ["rain", "crops"], "silent": False,
