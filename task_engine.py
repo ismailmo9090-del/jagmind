@@ -6998,8 +6998,24 @@ def _source_segment_words(task):
             r"(?:teach|tell|show)\b", low)
         if m:
             seg = m.group(1)
+    if not seg:
+        # neighbouring phrasings of the same ask: "learn
+        # from beehives about...", "copy beehives when...",
+        # "borrow how antibodies work so..."
+        m = _re_ss.search(
+            r"\blearn\s+from\s+(?:the\s+|a\s+)?"
+            r"([a-z][a-z-]{2,30}?)\s+"
+            r"(?:about|to|for|when)\b", low) or _re_ss.search(
+            r"\bcopy\s+(?:the\s+|a\s+)?"
+            r"([a-z][a-z-]{2,30}?)\s+"
+            r"(?:when|to|for|in)\b", low) or _re_ss.search(
+            r"\b(?:borrow|apply|adapt|use)\s+how\s+"
+            r"(?:the\s+|a\s+)?([a-z][a-z-]{2,30}?)\s+"
+            r"(?:work|works|behave|behaves)\b", low)
+        if m:
+            seg = m.group(1)
     stop = {"pattern", "principle", "mechanism", "idea",
-            "way", "how", "works", "work"}
+            "way", "how", "works", "work", "lesson"}
     return {w for w in _re_ss.findall(r"[a-z][a-z-]{2,}", seg)
             if w not in stop}
 
@@ -20709,6 +20725,12 @@ def _correction_gate(mind, task, result):
     return result
 
 
+# Mechanism verb lemmas/forms: shared by the final
+# gate's endpoint check and seeded move validation.
+_MECHANISM_VERBS = set(
+    "open opens close closes draw draws catch catches touch touches hold holds wait waits absorb absorbed absorbs answer answers ask asks because block blocked blocks borrow borrowed borrows bought bring brings broke brought built buy buys came carried carries carry caught cause caused causes check checked checks chose concentrate concentrates cool cools count counted counts cut cuts depend depended depends display displayed displays drove enable enabled enables explain explains fade faded fades fed feed feeds follow followed follows forget forgets forgot found gave give gives greet greeted greets grew grip grips grow grows heat heats held help helped helps hold holds increase increased increases keep keeps kept lead leads learn learned learns leave leaves left lend lends lent listen listens lose loses lost made mark marked marks notice noticed notices order ordered orders paid pay pays prepare prepared prepares prevent prevented prevents protect protected protects queue queued queues raise raises ran reach reached reaches read receive received receives recommend recommended recommends recruit recruits reduce reduced reduces refill refilled refills release released releases remember remembered remembers repair repairs require required requires return returned returns rise rises rose rotate rotated rotates run runs seek seeks sell sells send sends sent share shared shares shelter shelters show showed shows signal signalled signals sold solve solved solves sort sorted sorts space spaced spaces speak speaks spent split splits spoke sprinkle sprinkles stop stops store stored stores surround surrounds switch switched switches talk talked talks tame tames taught took track tracked tracks trap traps trust trusted trusts understand understands understood wait waited waits waste wasted wastes welcome welcomed welcomes won write writes wrote".split())
+
+
 def _final_done_gate(mind, task, result):
     """Audit the headline every emit path produced.
 
@@ -20811,73 +20833,7 @@ def _final_done_gate(mind, task, result):
                       "describe", "explain"}
         _source_g = _source_segment_words(task)
         _target_c = task_c - _framing_g - _source_g
-        _strong = {"cause", "causes", "because",
-                   "prevent", "prevents", "enable",
-                   "enables", "block", "blocks", "hold",
-                   "holds", "feed", "feeds", "return",
-                   "returns", "share", "shares", "keep",
-                   "keeps", "give", "gives", "bring",
-                   "brings", "reduce", "reduces",
-                   "increase", "increases", "protect",
-                   "protects", "help", "helps", "lead",
-                   "leads", "require", "requires",
-                   "depend", "depends", "absorb",
-                   "absorbs", "release", "releases",
-                   "rotate", "rotates", "sort", "sorts",
-                   "split", "splits", "queue", "check",
-                   "checks", "remember", "forget",
-                   "forgets", "learn", "learns", "grow",
-                   "grows", "follow", "follows", "mark",
-                   "marks", "fade", "fades", "notice",
-                   "notices", "signal", "signals",
-                   "show", "shows", "sell", "sells",
-                   "buy", "buys", "pay", "pays",
-                   "reach", "reaches", "send", "sends",
-                   "receive", "receives", "talk",
-                   "talks", "trust", "trusts",
-                   "welcome", "welcomes", "lend",
-                   "lends", "borrow", "borrows",
-                   "count", "counts", "order", "orders",
-                   "track", "tracks", "understand",
-                   "understands", "lose", "loses",
-                   "cut", "cuts", "display", "displays",
-                   "recommend", "recommends", "prepare",
-                   "prepares", "waste", "wastes", "rise",
-                   "rises", "run", "runs", "leave",
-                   "leaves", "switch", "switches",
-                   "space", "spaces", "solve", "solves",
-                   "greet", "greets", "refill",
-                   "refills", "store", "stores",
-                   "carry", "carries", "wait", "waits",
-                   "tracked", "ran", "came", "brought",
-                   "kept", "gave", "took", "made",
-                   "grew", "left", "sold", "bought",
-                   "paid", "sent", "received",
-                   "understood", "lost", "chose",
-                   "built", "found", "held", "fed",
-                   "wrote", "read", "taught", "caught",
-                   "spent", "won", "broke", "spoke",
-                   "drove", "forgot", "remembered",
-                   "returned", "shared", "helped",
-                   "protected", "reduced", "increased",
-                   "prevented", "enabled", "blocked",
-                   "released", "absorbed", "rotated",
-                   "sorted", "split", "checked",
-                   "learned", "followed", "marked",
-                   "faded", "noticed", "signalled",
-                   "showed", "reached", "talked",
-                   "trusted", "welcomed", "lent",
-                   "borrowed", "counted", "ordered",
-                   "displayed", "recommended",
-                   "prepared", "wasted", "rose",
-                   "switched", "spaced", "solved",
-                   "greeted", "refilled", "stored",
-                   "carried", "waited", "caused",
-                   "required", "depended", "queued",
-                   "speak", "speaks", "spoke", "write",
-                   "writes", "raise", "raises", "ask",
-                   "asks", "answer", "answers", "listen",
-                   "listens", "explain", "explains"}
+        _strong = _MECHANISM_VERBS
         _clauses = _re_fg.split(r"[.;]", low)
         endpoint_ok = False
         for _cl in _clauses:
@@ -21212,6 +21168,181 @@ def _final_done_gate(mind, task, result):
     return result
 
 
+_MOVE_STOP = {
+    "seeded", "pattern", "source", "using", "used",
+    "known", "given", "small", "first", "every", "other",
+    "being", "having", "doing", "going", "coming", "and",
+    "not", "that", "with", "from", "into", "over", "under",
+    "below", "behind", "above", "upward", "downward",
+    "again", "single", "when", "where", "which", "while",
+    "after", "before", "more", "most", "less", "very",
+    "just", "also", "only", "even", "still", "already",
+    "always", "never", "often", "are", "was", "were",
+    "been", "have", "has", "had", "does", "did", "will",
+    "would", "could", "should", "their", "there", "these",
+    "those", "this", "than", "then", "them", "they", "its",
+    "the", "for", "but", "all", "any", "one", "two",
+    "old", "new", "inner", "outer", "same", "each",
+    "because", "since", "until", "unless", "though",
+    "however", "therefore", "instead", "rather", "whether",
+    "either", "neither", "both", "such", "many", "few",
+    "some", "much", "during", "through", "across", "along",
+    "whatever", "whoever", "whichever", "get", "make",
+    "toward", "towards", "against", "between", "among"}
+
+def _known_verb(word):
+    if word in _MECHANISM_VERBS or word in deep_mind.VERBS:
+        return True
+    try:
+        from meaning import NON_NOUN
+        return word in NON_NOUN
+    except Exception:
+        return False
+
+def _lemma_candidates(tok):
+    """Regular inflection lemmas, best first. Garble came
+    from blind stemming (taming->tam, loss->los,
+    during->dur): candidates are generated by rule and
+    validated, never a bare chop."""
+    out = []
+    if tok.endswith("ies") and len(tok) > 4:
+        out.append(tok[:-3] + "y")
+    elif tok.endswith("ing") and len(tok) > 5:
+        stem = tok[:-3]
+        out += [stem + "e", stem]
+        if len(stem) > 3 and stem[-1] == stem[-2]:
+            out.append(stem[:-1])
+    elif tok.endswith("ed") and len(tok) > 4:
+        out += [tok[:-1], tok[:-2]]
+        stem = tok[:-2]
+        if len(stem) > 3 and stem[-1] == stem[-2]:
+            out.append(stem[:-1])
+    elif tok.endswith("es") and len(tok) > 4 and \
+            tok[:-2].endswith(("s", "x", "z", "ch", "sh")):
+        out.append(tok[:-2])
+    elif tok.endswith("s") and len(tok) > 3 and not \
+            tok.endswith(("ss", "us", "is")):
+        out.append(tok[:-1])
+    out.append(tok)
+    return [c for c in dict.fromkeys(out)
+            if len(c) >= 3] or [tok]
+
+def _plausible_lemma(word):
+    """A real-word shape: known verb, or a regular lemma
+    ending (e/er/le/ate/ify/y) with a vowel. Rejects the
+    chopped stems tam/inkl/dur/los and short unknowns."""
+    if _known_verb(word):
+        return True
+    if len(word) < 4 or not any(
+            v in word for v in "aeiou"):
+        return False
+    return word.endswith(
+        ("e", "er", "le", "ate", "ify", "ise", "ize",
+         "ish", "age", "own", "aw", "ow", "ay", "ey"))
+
+def _move_lemma(tok, prev, prevprev, nxt):
+    """Validated mechanism move from one seeded token in
+    context, or None. Grammar decides POS: a plural noun
+    before its verb (bees mark, threads hold), a compound
+    head noun (web threads, tangled roots), a participle
+    adjective (torn web), and prepositions/adverbs
+    (below, behind, during) are not moves however
+    verb-shaped their stem looks."""
+    from meaning import is_concept as _ic
+    if (len(tok) < 3 or tok in _MOVE_STOP
+            or tok.endswith("ly")
+            or tok.endswith(("ous", "ful", "less", "ive",
+                             "able", "ible"))):
+        return None
+    _aux = {"that", "to", "can", "could", "will", "would",
+            "should", "must", "may", "might", "who",
+            "which", "is", "are", "was", "were", "be",
+            "been", "has", "have", "had"}
+    _det = {"a", "an", "the", "its", "their", "his", "her",
+            "this", "that", "more", "every", "each"}
+    _prep = {"on", "in", "to", "from", "with", "for",
+             "over", "under", "into", "at", "by", "as",
+             "when", "while", "and", "or", "but", "so"}
+    cands = _lemma_candidates(tok)
+    lemma = next((c for c in cands if _known_verb(c)),
+                 None)
+    inflected = lemma is not None and lemma != tok or \
+        (cands and cands[0] != tok)
+    if lemma is None:
+        lemma = next((c for c in cands
+                      if _plausible_lemma(c)), None)
+    if lemma is None or lemma in _MOVE_STOP:
+        return None
+    # next token is a verb: this token is its subject
+    if nxt and not nxt.endswith("ed") and (
+            _known_verb(nxt) or (
+                nxt.endswith("s") and len(
+                    _lemma_candidates(nxt)[0]) >= 3
+                and _known_verb(
+                    _lemma_candidates(nxt)[0]))):
+        if not (prev in _aux):
+            return None
+    if tok.endswith("ing"):
+        # gerund after determiner/adjective/preposition
+        # is a noun (an inkling, during winter)
+        if prev in _det or prev in _prep \
+                or prev in _MOVE_STOP or not prev:
+            return None
+        if _known_verb(lemma) or (
+                _ic(prev) and nxt and (
+                    nxt in _det or nxt in _prep
+                    or _ic(nxt))):
+            return lemma
+        return None
+    if tok.endswith("ed"):
+        # participle adjective unless auxiliary-led
+        if prev in _aux and _plausible_lemma(lemma):
+            return lemma
+        return None
+    if inflected and tok.endswith("s"):
+        # third-person verb after a singular subject
+        # (patch fades when, lighthouse rotates its,
+        # owner seeks reward): subject is a concept not
+        # preceded by an adjective/participle (tangled
+        # roots, sticky threads are head nouns), and an
+        # unknown-lemma s-form needs a determiner-led
+        # subject (the owner seeks) so compound heads
+        # (web threads each morning) stay nouns
+        if prev in _aux:
+            return lemma
+        if prev in ("and", "or") and _known_verb(lemma):
+            return lemma
+        if not prev or prev in _det or prev in _MOVE_STOP \
+                or not _ic(prev):
+            return None
+        if prevprev.endswith(("ed", "en")) or (
+                prevprev.endswith("y")
+                and not _ic(prevprev)):
+            return None
+        if nxt in ("that", "who", "which"):
+            return None
+        if _known_verb(lemma):
+            return lemma
+        if prevprev in _det or prevprev in (
+                "a", "an", "the", "its", "their"):
+            return lemma
+        return None
+    # base form: after auxiliary/infinitive, or after a
+    # plural subject with an object/preposition following
+    # (bees mark a patch, tubes resist water)
+    if prev in _aux:
+        return lemma if _plausible_lemma(lemma) \
+            or _known_verb(lemma) else None
+    if prev.endswith("s") and _ic(prev) and nxt and (
+            nxt in _det or nxt in _prep or _ic(nxt)):
+        return lemma
+    if tok in _MECHANISM_VERBS and prev and _ic(prev) \
+            and nxt and (nxt in _det or nxt in _prep
+                         or _ic(nxt)):
+        return tok
+    return None
+
+
 def _seeded_composition(mind, task, result):
     """Derived-transfer / creative composition from seeded
     givens. When the task asks to invent/transfer and the
@@ -21301,13 +21432,17 @@ def _seeded_composition(mind, task, result):
                 "keep", "drop", "check", "place", "works",
                 "sort", "sorts", "checks", "returns",
                 "lends", "improve", "improves",
-                "still", "many", "one", "small", "single"}
+                "still", "many", "one", "small", "single",
+                "work", "lesson", "copy", "learn"}
+    _src_stems = {w.rstrip("s") for w in
+                  _source_segment_words(task)}
     target_ids = []
     _stems = set()
     for e in frame.get("entities") or []:
         eid = str(e.get("id") or "")
         stem = eid.rstrip("s")
         if eid and eid not in _framing \
+                and stem not in _src_stems \
                 and stem not in _stems:
             _stems.add(stem)
             target_ids.append(eid)
@@ -21316,6 +21451,7 @@ def _seeded_composition(mind, task, result):
         # system does not name, framing excluded
         for w in _words:
             if w in task_c and w not in shared_all \
+                    and w.rstrip("s") not in _src_stems \
                     and w not in _framing \
                     and w not in target_ids:
                 target_ids.append(w)
@@ -21383,113 +21519,46 @@ def _seeded_composition(mind, task, result):
         _src_words = _source_segment_words(task)
     except Exception:
         pass
-    _anchor_pool = (shared_all & _src_words) or shared_all
+    # anchor is a word the task itself named (stem
+    # match): an unnamed source noun as anchor is the
+    # leak the gate demotes ("use the bees" when the
+    # task said beehives)
+    _task_stems = {w.rstrip("s") for w in task_c}
+    _anchor_pool = {w for w in shared_all
+                    if w.rstrip("s") in _task_stems} \
+        or {w for w in _src_words
+            if w.rstrip("s") in _task_stems} \
+        or shared_all
     anchor = max(
         _anchor_pool,
         key=lambda w: (sum(
             1 for txt, _ in seeded
             if w in _gate_content(txt)), len(w)))
-
-    def _move_stem(w):
-        if w.endswith("ing") and len(w) > 5:
-            w = w[:-3]
-            if len(w) > 3 and w[-1] == w[-2]:
-                w = w[:-1]
-        elif w.endswith("ies") and len(w) > 4:
-            w = w[:-3] + "y"
-        elif w.endswith("es") and len(w) > 4:
-            w = w[:-2] if w[:-2].endswith(
-                ("s", "x", "z", "ch", "sh")) else w[:-1]
-        elif w.endswith("s") and len(w) > 3:
-            w = w[:-1]
-        return w
+    # surface form as the task phrased it, not the
+    # content stem ("antibodie" is not a word)
+    anchor = next(
+        (w for w in _words
+         if w.rstrip("s") == anchor.rstrip("s")),
+        anchor)
 
     _moves = []
-    try:
-        from meaning import is_concept as _is_concept
-    except Exception:
-        _is_concept = lambda w: True
-    _move_stop = {
-        "seeded", "pattern", "source", "using", "used",
-        "known", "given", "small", "first", "every",
-        "other", "being", "having", "doing", "going",
-        "coming", "and", "not", "that", "with", "from",
-        "into", "over", "under", "when", "where", "which",
-        "while", "after", "before", "more", "most",
-        "less", "very", "just", "also", "only", "even",
-        "still", "already", "always", "never", "often",
-        "are", "was", "were", "been", "have", "has",
-        "had", "does", "did", "will", "would", "could",
-        "should", "their", "there", "these", "those",
-        "this", "than", "then", "them", "they", "its",
-        "the", "for", "but", "all", "any", "one", "two",
-        "old", "new", "inner", "outer", "same", "each",
-        "because", "since", "until", "unless", "though",
-        "however", "therefore", "instead", "rather",
-        "whether", "either", "neither", "both", "such",
-        "get", "make", "many", "few", "some", "much"}
-    _aux = {"that", "to", "can", "could", "will", "would",
-            "should", "must", "may", "might", "who",
-            "which"}
-    _det = {"a", "an", "the", "its", "their", "his",
-            "her", "this", "that", "more", "every"}
-    _prep = {"on", "in", "to", "from", "with", "for",
-             "over", "under", "into", "at", "by", "as"}
     for txt, _ in seeded:
         _toks = _re_sc.findall(r"[a-z][a-z-]*",
                                txt.lower())
         for _i, _tok in enumerate(_toks):
             if len(_moves) >= 4:
                 break
-            _stem = _move_stem(_tok)
-            if (len(_tok) < 3 or _tok in _move_stop
-                    or _stem in _move_stop
-                    or _stem in _moves
-                    or _stem in shared_all
-                    or _stem in target_ids
-                    or _tok.endswith("ly")
-                    or _tok.endswith(
-                        ("ous", "ful", "less", "ive",
-                         "able", "ible"))):
-                continue
-            _prev = _toks[_i - 1] if _i else ""
-            _next = (_toks[_i + 1]
-                     if _i + 1 < len(_toks) else "")
-            # grammar-context verb detection: after an
-            # auxiliary/relative, between a subject noun
-            # and its object/determiner, a known action
-            # verb, or a verb-only word (no noun sense)
-            _s_form = _stem != _tok
-            _verbish = (
-                _prev in _aux
-                or _stem in deep_mind.VERBS
-                # third-person verb after its subject
-                # ("patch fades when", "lighthouse
-                # rotates its"), not a plural noun before
-                # a relative clause ("rings that grip")
-                or (_s_form and _is_concept(_prev)
-                    and _prev not in _move_stop
-                    and _prev not in _det
-                    and _next not in ("that", "who",
-                                      "which")
-                    and _move_stem(_next)
-                    not in deep_mind.VERBS)
-                or (_s_form and _next in _prep
-                    and _prev in ("always", "often",
-                                  "never", "still",
-                                  "already"))
-                # base verb after a plural subject
-                # ("bees mark a", "tubes resist water")
-                or (_prev.endswith("s")
-                    and _is_concept(_prev)
-                    and (_next in _det
-                         or (_is_concept(_next)
-                             and not _s_form)))
-                or (not _is_concept(_tok)
-                    and not _tok.endswith("y")
-                    and _prev not in _det))
-            if _verbish:
-                _moves.append(_stem)
+            _lemma = _move_lemma(
+                _tok,
+                _toks[_i - 1] if _i else "",
+                _toks[_i - 2] if _i >= 2 else "",
+                _toks[_i + 1]
+                if _i + 1 < len(_toks) else "")
+            if (_lemma and _lemma not in _moves
+                    and _lemma not in shared_all
+                    and _lemma not in target_ids
+                    and _tok not in shared_all):
+                _moves.append(_lemma)
         if len(_moves) >= 4:
             break
     if not _moves:
@@ -21578,6 +21647,180 @@ def _seeded_composition(mind, task, result):
         "kind": "seeded-composition", "tier": "derived",
         "analogy_is_proof": False,
         "confidence": 0.45}]
+    return result
+
+
+def _transfer_leak_gate(mind, task, result, _retried=False):
+    """Gate EVERY transfer/derived headline against
+    source leakage (Mahnoor F6), not only the seeded
+    composition: neighbouring transfer phrasings fell to
+    cue/analogy derived paths whose headlines quoted
+    seeded source clauses verbatim, with no evidence
+    field and no analogy flag. A derived transfer always
+    carries source_mechanism_evidence (the clauses, as
+    evidence) and analogy_is_proof=False; a headline
+    leaking verbatim source n-grams, source nouns the
+    task never named, or garbled non-word moves is
+    rerouted through the validated seeded format, and
+    abstains when that cannot compose cleanly."""
+    import re as _re_tl
+    status = result.get("status")
+    headline = str(result.get("new_idea") or "")
+    if status not in ("done", "derived") or not headline:
+        return result
+    prov = dict(result.get("new_idea_provenance") or {})
+    if prov.get("tier") == "correction" \
+            or prov.get("operative_kind") \
+            or result.get("operative"):
+        return result
+    low_task = str(task or "").lower()
+    source_words = _source_segment_words(task)
+    transfer = bool(source_words) or prov.get(
+        "status_kind") in ("seeded_composition",
+                           "analogy_hypothesis") or bool(
+        _re_tl.search(
+            r"\b(?:apply|borrow|transfer|adapt)\b[^?]*"
+            r"\b(?:pattern|principle|mechanism|way|"
+            r"lesson)\b|\blearn\s+from\b|"
+            r"\bteach(?:es)?\b[^?]*\babout\b|"
+            r"\busing\s+the\b[^?]*\b(?:principle|"
+            r"pattern|mechanism)\b", low_task))
+    if not transfer:
+        return result
+    task_c = _gate_content(task)
+    head_c = _gate_content(headline)
+    # source clauses: seeded/lived episodes tied to the
+    # named source or sharing task anchors; the result's
+    # own evidence field when already attached
+    clauses = [str(c) for c in
+               result.get("source_mechanism_evidence")
+               or [] if c]
+    if not clauses:
+        try:
+            episodes = mind.store.recent_episodes(40)
+        except Exception:
+            episodes = []
+        for ep in episodes:
+            if str(ep.get("source") or "") in (
+                    "agent-task", "agent-ask"):
+                continue
+            txt = " ".join(
+                str(ep.get("text") or "").split())
+            if not txt or txt.lower().startswith(
+                    "correction"):
+                continue
+            ep_c = _gate_content(txt)
+            if (source_words and ep_c & {
+                    w.rstrip("s") for w in source_words}) \
+                    or len(ep_c & task_c) >= 2:
+                clauses.append(txt.rstrip(".")[:160])
+            if len(clauses) >= 3:
+                break
+    # derived transfer provenance is never bare
+    if status == "derived":
+        if clauses:
+            result["source_mechanism_evidence"] = clauses[:3]
+        prov["analogy_is_proof"] = False
+        if clauses:
+            prov.setdefault("source_mechanism_in",
+                            "source_mechanism_evidence")
+        result["new_idea_provenance"] = prov
+    # leak checks
+    def _grams(text, n):
+        w = _re_tl.findall(r"[a-z][a-z-]*",
+                           str(text).lower())
+        return {" ".join(w[i:i + n])
+                for i in range(len(w) - n + 1)}
+    task_grams = _grams(task, 4) | _grams(task, 5)
+    verbatim = []
+    for clause in clauses:
+        verbatim += sorted(
+            (_grams(headline, 5) & _grams(clause, 5))
+            - task_grams)
+        for g in sorted((_grams(headline, 4)
+                         & _grams(clause, 4))
+                        - task_grams):
+            if len(_gate_content(g) - task_c) >= 3:
+                verbatim.append(g)
+    _framing = {"derived", "transfer", "hypothesis",
+                "seeded", "pattern", "principle",
+                "mechanism", "analogy", "proof", "source",
+                "check", "round", "first", "widen",
+                "failure", "point", "respond", "like",
+                "improve", "improves", "apply", "applies",
+                "whose", "moves", "move", "idea", "use",
+                "using", "leaning", "small", "case",
+                "holds", "try", "whether", "only"}
+    _moves = []
+    _mm = _re_tl.search(
+        r"moves are to ([a-z, ]+?)(?:\.| Check\b)",
+        headline)
+    if _mm:
+        _moves = [w for w in _re_tl.findall(
+            r"[a-z][a-z-]*", _mm.group(1))
+            if w != "and"]
+    garbled = [w for w in _moves
+               if not (_known_verb(w)
+                       or _plausible_lemma(w))]
+    source_c = set()
+    for clause in clauses:
+        source_c |= _gate_content(clause)
+    from meaning import is_concept as _ic_tl
+    leaked_nouns = sorted(
+        w for w in (head_c & source_c) - task_c - _framing
+        if w not in _moves and w not in _MECHANISM_VERBS
+        and _ic_tl(w))
+    if not verbatim and not leaked_nouns and not garbled:
+        return result
+    reason = (
+        "transfer headline leaked source material ("
+        + (("verbatim: " + verbatim[0]) if verbatim else
+           ("source nouns: " + ", ".join(
+               leaked_nouns[:3])) if leaked_nouns else
+           ("garbled moves: " + ", ".join(garbled[:3])))
+        + "); source clauses are evidence, not headline")
+    # reroute through the validated seeded format once
+    if not _retried and prov.get("status_kind") != \
+            "seeded_composition":
+        trial = dict(result)
+        trial["status"] = "low_confidence"
+        trial["new_idea"] = ""
+        trial["mind_says"] = ""
+        trial.pop("source_mechanism_evidence", None)
+        trial = _seeded_composition(mind, task, trial)
+        if trial.get("status") == "derived" \
+                and trial.get("new_idea"):
+            trial = _final_done_gate(mind, task, trial)
+            checked = _transfer_leak_gate(
+                mind, task, trial, _retried=True)
+            if checked.get("status") == "derived" \
+                    and checked.get("new_idea"):
+                return checked
+    # abstain rather than leak or garble
+    result["status"] = "low_confidence"
+    result["new_idea"] = ""
+    result["mind_says"] = ""
+    result["candidates"] = [
+        c for c in result.get("candidates") or []
+        if c != headline][:3]
+    result["low_confidence_reason"] = reason
+    result["confidence"] = min(
+        0.35, float(result.get("confidence") or 0.35))
+    prov = dict(result.get("new_idea_provenance") or {})
+    prov.update({"tier": "derived",
+                 "demoted_from": status,
+                 "demotion_reason": reason,
+                 "analogy_is_proof": False})
+    result["new_idea_provenance"] = prov
+    if clauses:
+        result["source_mechanism_evidence"] = clauses[:3]
+    if not result.get("curiosity_question"):
+        _anch = sorted(task_c - _framing)[:2]
+        if len(_anch) == 2:
+            result["curiosity_question"] = (
+                "what connects '" + _anch[0] + "' and '"
+                + _anch[1] + "' here, in a way I can "
+                "check?")
     return result
 
 
@@ -21814,6 +22057,7 @@ def think_task_fast(mind, agent, task, gateway=None):
         result = _final_done_gate(mind, task, result)
         result = _seeded_composition(mind, task, result)
         result = _final_done_gate(mind, task, result)
+        result = _transfer_leak_gate(mind, task, result)
     except Exception:
         pass
     return _enforce_payload_cap(result)
