@@ -13387,9 +13387,18 @@ def underdetermined_quantity(task):
     res=None
     # ---- percent of base
     pm=re.search(r"(\d+(?:\.\d+)?)\s*(?:%|percent)", low)
-    if pm and re.search(r"\b(reduced|discount|off|sale|"
-                        r"increase|increased|more|less|of)\b",
-                        low):
+    # probability percent is not percent-of-base: a
+    # forecast chance ("70 percent chance of rain") has
+    # no original price; reading it as price arithmetic
+    # misstates what the task even is
+    _prob_ctx = bool(re.search(
+        r"\b(chance|forecast|probability|likely|odds|"
+        r"certain|uncertain)\b", low)) and not re.search(
+        r"\b(price|discount|sale|cost|rupees?|rs)\b", low)
+    if pm and not _prob_ctx and re.search(
+            r"\b(reduced|discount|off|sale|"
+            r"increase|increased|more|less|of)\b",
+            low):
         pct=float(pm.group(1))
         base_m=re.search(
             r"(?:originally|original price(?: is| was)?|"

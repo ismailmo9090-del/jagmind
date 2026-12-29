@@ -20535,7 +20535,8 @@ def _seeded_composition(mind, task, result):
         r"\b(?:principle|pattern|mechanism)\b", low))
     if not (transfer or _re_sc.search(
             r"\b(?:invent|design|devise|new use|hidden "
-            r"use|how could|how should)\b", low)):
+            r"use|how could|how should|imagine|describe "
+            r"a|what would)\b", low)):
         return result
     task_c = _gate_content(task)
     try:
@@ -20644,10 +20645,12 @@ def _seeded_composition(mind, task, result):
     _goal_ids = [e["id"] for e in frame.get(
         "entities") or [] if e.get("role") == "goal"
         and e["id"] in target_ids]
-    obj = next((t for t in ([_ben] if _ben else [])
-                + _goal_ids + _res + target_ids
-                if t and t.rstrip("s") != actor.rstrip("s")
-                and t not in target_phrase.split()[:-1]),
+    _res = [t for t in _res if t not in (
+        "staff", "member", "team", "crew")]
+    obj = _ben or next(
+        (t for t in _res + _goal_ids + target_ids
+         if t and t.rstrip("s") != actor.rstrip("s")
+         and t not in target_phrase.split()[:-1]),
                next((t for t in target_ids
                      if t.rstrip("s")
                      != actor.rstrip("s")),
