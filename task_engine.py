@@ -21345,6 +21345,120 @@ def _plain_arithmetic(task):
                          + (" " + _unit_ax
                             if _unit_ax else "")
                          + ".").capitalize()}
+    # sequential percent composition (brief 4.3):
+    # a base quantity, then percent changes applied
+    # in stated order (discount then tax composes
+    # multiplicatively, never additively). Exact
+    # rational evaluation; direction from the clause
+    # governing each percent mention.
+    _pct = list(_re_pa.finditer(
+        r"(\d+(?:\.\d+)?)\s*(?:percent|%)", low))
+    if len(_pct) >= 2 and aq:
+        _base_m = _re_pa.search(
+            r"(\d+(?:\.\d+)?)\s*(?:rupees?|rs|"
+            r"dollars?|pounds?|kg|litres?|liters?|"
+            r"metres?|meters?)?\b", low[:_pct[0].start()])
+        _all_nums = _number_spans(low)
+        _base = None
+        for _v, _s0, _e0 in _all_nums:
+            if _e0 <= _pct[0].start():
+                _base = _v
+        if _base:
+            from fractions import Fraction as _Fr
+            _val = _Fr(str(_base))
+            _steps = []
+            _ok_seq = True
+            for _i, _pm in enumerate(_pct):
+                _p = _Fr(_pm.group(1)) / 100
+                _prev_end = _pct[_i - 1].end() \
+                    if _i else 0
+                _next_start = _pct[_i + 1].start() \
+                    if _i + 1 < len(_pct) else len(low)
+                _c0 = max(_prev_end,
+                          low.rfind(" then ", 0,
+                                    _pm.start()) + 1,
+                          low.rfind(".", 0,
+                                    _pm.start()) + 1)
+                _c1 = min(_next_start, *[
+                    x for x in (
+                        low.find(" then ", _pm.end()),
+                        low.find("?", _pm.end()),
+                        low.find(".", _pm.end()))
+                    if x >= 0] or [len(low)])
+                _win = low[_c0:_c1]
+                _down = _re_pa.search(
+                    r"\b(?:discount\w*|off|reduc\w*|"
+                    r"less|lower|drop|sale|rebate)\b",
+                    _win)
+                _up = _re_pa.search(
+                    r"\b(?:tax|added|add|increas\w*|"
+                    r"more|extra|surcharge|rise|"
+                    r"higher)\b", _win)
+                if bool(_down) == bool(_up):
+                    _ok_seq = False
+                    break
+                _val = _val * (1 - _p) if _down \
+                    else _val * (1 + _p)
+                _steps.append(
+                    ("-" if _down else "+")
+                    + _fmt_num(float(_p * 100))
+                    + "%")
+            if _ok_seq:
+                _noun_s = str((aq or {}).get("noun")
+                              or "value")
+                return {
+                    "value": float(_val),
+                    "operands": [_base],
+                    "op": "sequential-percent",
+                    "text": (
+                        _fmt_num(_base) + " with "
+                        + " then ".join(_steps)
+                        + " applied in order gives "
+                        + _fmt_num(float(_val))
+                        + " " + _noun_s + "s: each "
+                        "percent acts on the running "
+                        "total, not the original.")}
+    # rate division: total in loads/groups of B,
+    # one load per day -- asked days/loads is the
+    # quotient, ceiling with remainder named
+    _rate = _re_pa.search(
+        r"(\d+(?:\.\d+)?)\s+([a-z][a-z-]*)\b"
+        r"[^?]{0,60}?\b(?:loads?|groups?|batches|"
+        r"trips?)\s+of\s+(\d+(?:\.\d+)?)",
+        low)
+    if _rate and aq and str(
+            (aq or {}).get("noun") or "") in (
+            "day", "load", "trip", "group", "batch"):
+        _tot = float(_rate.group(1))
+        _per = float(_rate.group(3))
+        if _per:
+            import math as _math_pa
+            _q = _tot / _per
+            _noun_r = str(aq.get("noun"))
+            if abs(_q - round(_q)) < 1e-9:
+                _txt_r = (
+                    _fmt_num(_tot) + " " + _rate.group(2)
+                    + " in loads of " + _fmt_num(_per)
+                    + " give " + _fmt_num(_q) + " loads: "
+                    + _fmt_num(_tot) + " / "
+                    + _fmt_num(_per) + " = "
+                    + _fmt_num(_q) + " " + _noun_r
+                    + "s.")
+                _val_r = _q
+            else:
+                _val_r = float(_math_pa.ceil(_q))
+                _txt_r = (
+                    _fmt_num(_tot) + " " + _rate.group(2)
+                    + " in loads of " + _fmt_num(_per)
+                    + " need " + _fmt_num(_val_r)
+                    + " loads: " + _fmt_num(_tot)
+                    + " / " + _fmt_num(_per) + " = "
+                    + _fmt_num(_q) + ", so the final "
+                    "partial load still takes a "
+                    + _noun_r + ".")
+            return {"value": _val_r,
+                    "operands": [_tot, _per],
+                    "op": "quotient", "text": _txt_r}
     nums = _number_spans(low)
     if len(nums) != 2:
         return None
@@ -21682,14 +21796,30 @@ def _arith_expressions(text):
 
     for m in _re_ax.finditer(
             r"\b(product|sum|total|difference|quotient)"
-            r"\s+of\s+" + num + r"\s+and\s+" + num,
+            r"\s+of\s+((?:\d+(?:\.\d+)?)"
+            r"(?:[\s,]+\d+(?:\.\d+)?)*"
+            r"(?:\s+and\s+\d+(?:\.\d+)?)?)",
             low):
-        kind, a, b = m.group(1), float(m.group(2)), \
-            float(m.group(3))
-        val = {"product": a * b, "sum": a + b,
-               "total": a + b, "difference": a - b,
-               "quotient": a / b if b else None}[kind]
-        add(m, val, [a, b], kind + " of")
+        kind = m.group(1)
+        vals = [float(x) for x in _re_ax.findall(
+            r"\d+(?:\.\d+)?", m.group(2))]
+        if len(vals) < 2:
+            continue
+        if kind == "product":
+            val = 1.0
+            for v in vals:
+                val *= v
+        elif kind in ("sum", "total"):
+            val = sum(vals)
+        elif kind == "difference":
+            val = vals[0] - sum(vals[1:])
+        else:
+            val = vals[0]
+            for v in vals[1:]:
+                val = val / v if v else None
+                if val is None:
+                    break
+        add(m, val, vals[:2], kind + " of")
     for m in _re_ax.finditer(
             r"\bdifference\s+between\s+" + num
             + r"\s+and\s+" + num, low):
@@ -21828,18 +21958,25 @@ def _arith_expressions(text):
     # multiplier synonyms, both positions
     _fold = {"twofold": 2, "threefold": 3,
              "fourfold": 4, "fivefold": 5,
-             "sixfold": 6, "quintuple": 5,
-             "sextuple": 6}
+             "sixfold": 6, "sevenfold": 7,
+             "eightfold": 8, "ninefold": 9,
+             "tenfold": 10, "treble": 3,
+             "quintuple": 5, "sextuple": 6,
+             "septuple": 7, "octuple": 8,
+             "nonuple": 9, "decuple": 10}
     for m in _re_ax.finditer(
-            r"\b(quintuple|sextuple|twofold|"
-            r"threefold|fourfold|fivefold|sixfold)"
+            r"\b(treble|quintuple|sextuple|septuple|"
+            r"octuple|nonuple|decuple|twofold|"
+            r"threefold|fourfold|fivefold|sixfold|"
+            r"sevenfold|eightfold|ninefold|tenfold)"
             r"(?:\s+of)?\s+" + num, low):
         a = float(m.group(2))
         add(m, _fold[m.group(1)] * a, [a],
             m.group(1))
     for m in _re_ax.finditer(
             num + r"\s+(twofold|threefold|fourfold|"
-            r"fivefold|sixfold)\b", low):
+            r"fivefold|sixfold|sevenfold|eightfold|"
+            r"ninefold|tenfold)\b", low):
         a = float(m.group(1))
         add(m, _fold[m.group(2)] * a, [a],
             m.group(2))
@@ -21918,12 +22055,6 @@ def _arith_expressions(text):
         a, pct = float(m.group(1)), float(m.group(2))
         add(m, a * (1 + pct / 100.0), [a, pct],
             "plus percent")
-    # sum of a, b and c
-    for m in _re_ax.finditer(
-            r"\bsum\s+of\s+" + num + r"\s*,?\s*"
-            + num + r"\s+and\s+" + num, low):
-        vals = [float(m.group(i)) for i in (1, 2, 3)]
-        add(m, sum(vals), vals[:2], "sum of")
     _ops = {
         "times": lambda a, b: a * b,
         "x": lambda a, b: a * b,
@@ -21991,6 +22122,60 @@ def _arith_expressions(text):
             _chain_val(_mid, m.group(4), c,
                        "plus", 0),
             [a, b], "parenthesised")
+    # group-noun constructions by NP grammar (brief
+    # 4.3): N <plural> containing/holding/with M
+    # each, N <plural> each <verb-ing> M -- the
+    # participle/verb slot is open, the quantity
+    # configuration is the production
+    for m in _re_ax.finditer(
+            num + r"\s+[a-z]{3,}s\s+"
+            r"(?:containing|holding|carrying|with)\s+"
+            + num + r"\s+each\b", low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, a * b, [a, b], "group each")
+    for m in _re_ax.finditer(
+            num + r"\s+[a-z]{3,}s\s+each\s+"
+            r"[a-z]+ing\s+" + num, low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, a * b, [a, b], "group each")
+    # quantity x quantity by NP grammar: "eight 23s",
+    # "23 eights" -- a numeral quantity of a numeral
+    # unit is multiplication whatever the wording
+    _nw = "|".join(sorted(_NUM_WORDS, key=len,
+                          reverse=True))
+    for m in _re_ax.finditer(
+            r"\b(" + _nw + r")\s+"
+            r"(\d+(?:\.\d+)?)s\b", low):
+        a = float(_NUM_WORDS[m.group(1)])
+        b = float(m.group(2))
+        add(m, a * b, [a, b], "quantity of quantity")
+    for m in _re_ax.finditer(
+            num + r"\s+(" + _nw + r")s\b", low):
+        a = float(m.group(1))
+        b = float(_NUM_WORDS[m.group(2)])
+        add(m, a * b, [a, b], "quantity of quantity")
+    # verb-frame operator constructions: take/remove
+    # A away from B, A taken from B, add/put A onto B
+    for m in _re_ax.finditer(
+            r"\b(?:take|remove|subtract)\s+" + num
+            + r"\s+(?:away\s+)?from\s+" + num, low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, b - a, [b, a], "take from")
+    for m in _re_ax.finditer(
+            num + r"\s+(?:taken|removed|subtracted)"
+            r"\s+from\s+" + num, low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, b - a, [b, a], "taken from")
+    for m in _re_ax.finditer(
+            r"\b(?:add|put)\s+" + num
+            + r"\s+(?:onto|on\s+to)\s+" + num, low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, a + b, [b, a], "add onto")
+    for m in _re_ax.finditer(
+            num + r"\s+added\s+(?:onto|on\s+to)\s+"
+            + num, low):
+        a, b = float(m.group(1)), float(m.group(2))
+        add(m, a + b, [b, a], "added onto")
     # ratio claim: a for every b gives c for every d
     for m in _re_ax.finditer(
             num + r"\s+for\s+every\s+" + num
@@ -22048,7 +22233,9 @@ def _explicit_equations(headline):
         # reported-as-wrong guard is clause-scoped:
         # a ; or , boundary ends the reported clause
         _cut = max(before.rfind(";"), before.rfind(","),
-                   before.rfind("."))
+                   before.rfind("."),
+                   before.rfind(" and "),
+                   before.rfind(" but "))
         if _cut >= 0:
             before = before[_cut + 1:]
         if _re_ee.search(
@@ -22057,10 +22244,13 @@ def _explicit_equations(headline):
             continue
         claimed, ok = None, None
         m = _re_ee.match(
-            r"\s*(?:is\s+exactly|is\s+equal\s+to|"
-            r"totals?|comes\s+to|amounts\s+to|"
-            r"yields?|produces?|is|equals?|gives?|"
-            r"makes?|=|isn\'t|\u2260)\s*"
+            r"\s*(?:is|are|was|were|equals?|gives?|"
+            r"makes?|totals?|comes|works|amounts|"
+            r"yields?|produces?|leaves?|=|isn\'t|"
+            r"\u2260)\b"
+            r"(?:\s+(?:out|up|to|exactly|precisely|"
+            r"equal|a|an|the|total|sum|of|in|all|"
+            r"altogether))*\s+"
             r"(not\s+|never\s+)?"
             r"(about\s+|roughly\s+|around\s+|nearly\s+|"
             r"almost\s+|approximately\s+)?"
@@ -22086,10 +22276,19 @@ def _explicit_equations(headline):
                 ok = lo_b - 0.011 <= val <= hi_b + 0.011
             else:
                 claimed = float(m.group(5))
-                tol = 0.05 if m.group(2) else 0.006
-                ok = abs(claimed - val) <= max(
-                    1.0 if m.group(2) else 0.011,
-                    tol * abs(val))
+                if m.group(2):
+                    ok = abs(claimed - val) <= max(
+                        1.0, 0.05 * abs(val))
+                else:
+                    # exact rational check: an integer
+                    # claim off by one is wrong however
+                    # large the value; only rounding of
+                    # a non-terminating result is slack
+                    from fractions import Fraction as _Fr
+                    ok = (_Fr(val).limit_denominator(
+                        1000000)
+                        == _Fr(str(m.group(5)))
+                        or abs(claimed - val) <= 0.011)
         if claimed is None:
             _cm = _re_ee.match(
                 r"\s*(?:is\s+)?(more|greater|bigger|"
@@ -22150,16 +22349,131 @@ def _explicit_equations(headline):
                 + r"\s*(?:is|equals?|=)\s*$", before)
             if m:
                 claimed = float(m.group(2))
-                tol = 0.05 if m.group(1) else 0.006
-                ok = abs(claimed - val) <= max(
-                    1.0 if m.group(1) else 0.011,
-                    tol * abs(val))
+                if m.group(1):
+                    ok = abs(claimed - val) <= max(
+                        1.0, 0.05 * abs(val))
+                else:
+                    from fractions import Fraction as _Fr
+                    ok = (_Fr(val).limit_denominator(
+                        1000000)
+                        == _Fr(str(m.group(2)))
+                        or abs(claimed - val) <= 0.011)
         if claimed is None:
             continue
         ops = e["operands"] + [0.0]
         out.append((ops[0], e["label"], ops[1],
                     claimed, bool(ok)))
     return out
+
+
+def _numeric_claims(headline):
+    """Claim-shaped quantity configurations in a
+    headline: [{claimed, clause}]. Detection is
+    inverted (brief 4.3): >=2 quantity mentions in
+    one clause in a relational configuration --
+    operand quantities, an arithmetic-structure
+    link between them (operator token, adjacent
+    quantity-of-quantity, group construction, or a
+    clause-initial multiplier), then a result
+    quantity asserted after a verb -- creates a
+    proof obligation whatever the relation wording.
+    Bare givens (quantities with no result-side
+    assertion) create none. Reported-as-wrong scope
+    is clause/conjunction scoped."""
+    import re as _re_nc
+    low = _normalise_number_words(headline)
+    claims = []
+    _op_tokens = {"times", "plus", "minus", "of",
+                  "each", "per", "percent", "%",
+                  "divided", "multiplied", "shared",
+                  "split", "containing", "holding",
+                  "away", "onto", "from", "into",
+                  "increased", "decreased", "raised",
+                  "reduced", "added", "taken",
+                  "for", "every", "x", "*", "+",
+                  "/", "fold"}
+    for clause in _re_nc.split(r"[;.\n]", low):
+        toks = _re_nc.findall(
+            r"\d+(?:\.\d+)?|[a-z][a-z-]*|[%+*/=]",
+            clause)
+        def _is_num(t):
+            return bool(_re_nc.fullmatch(
+                r"\d+(?:\.\d+)?", t)) or \
+                t in _NUM_WORDS or \
+                (t.endswith("s")
+                 and t[:-1] in _NUM_WORDS)
+        def _num_val(t):
+            if _re_nc.fullmatch(r"\d+(?:\.\d+)?", t):
+                return float(t)
+            if t in _NUM_WORDS:
+                return float(_NUM_WORDS[t])
+            return float(_NUM_WORDS[t[:-1]])
+        num_idx = [i for i, t in enumerate(toks)
+                   if _is_num(t)]
+        if len(num_idx) < 2:
+            continue
+        # result side: last quantity with a verb in
+        # the 5 tokens before it and >=2 operand
+        # quantities before that verb (or 1 operand
+        # under a clause-initial multiplier)
+        for ri in reversed(num_idx):
+            if ri == num_idx[0]:
+                continue
+            verb_idx = None
+            for j in range(ri - 1, max(-1, ri - 6), -1):
+                t = toks[j]
+                if _is_num(t):
+                    break
+                if t in ("is", "are", "was", "were",
+                         "equals", "equal", "gives",
+                         "give", "makes", "make",
+                         "totals", "total", "comes",
+                         "works", "amounts", "yields",
+                         "produces", "leaves", "than",
+                         "=") or _valid_move(
+                             _lemma_candidates(t)[0]):
+                    verb_idx = j
+                    break
+            if verb_idx is None:
+                continue
+            operands = [i for i in num_idx
+                        if i < verb_idx]
+            _mult_initial = bool(toks) and (
+                toks[0].endswith(("ple", "fold"))
+                or toks[0] in _FRACTION_WORDS
+                or toks[0] in ("twice", "thrice"))
+            if len(operands) < 2 and not (
+                    _mult_initial and operands):
+                continue
+            # arithmetic-structure evidence between
+            # first operand and the result verb
+            _span = toks[operands[0]:verb_idx]
+            _adjacent = any(
+                b == a + 1 for a, b in zip(
+                    operands, operands[1:]))
+            if not (_adjacent or _mult_initial
+                    or any(t in _op_tokens
+                           or t.endswith("fold")
+                           for t in _span)):
+                continue
+            # reported-as-wrong scope: a wrong-marker
+            # in the same conjunct before the claim
+            _pre = " ".join(toks[:operands[0]])
+            _cut = max(_pre.rfind(" and "),
+                       _pre.rfind(" but "),
+                       _pre.rfind(","))
+            _pre = _pre[_cut + 1:] if _cut >= 0 \
+                else _pre
+            if _re_nc.search(
+                    r"\b(?:wrong|incorrect|mistake|"
+                    r"error|claimed|wrote|said)\b",
+                    _pre):
+                continue
+            claims.append({
+                "claimed": _num_val(toks[ri]),
+                "clause": clause.strip()[:160]})
+            break
+    return claims
 
 
 def _numeric_gate(mind, task, result):
@@ -22200,47 +22514,40 @@ def _numeric_gate(mind, task, result):
                               + _fmt_num(_a) + " " + _op
                               + " " + _fmt_num(_b)
                               + "?")}
-    if not _eqs:
-        # verify-or-demote: claim-shaped arithmetic
-        # the grammar cannot parse does not stand
-        # unverified (Mahnoor reaudit6 numeric)
-        import re as _re_vd
-        _hl = _normalise_number_words(headline)
-        _claim = _re_vd.search(
-            r"\d+(?:\.\d+)?\s*(?:times|plus|minus|"
-            r"multiplied|divided|increased|decreased|"
-            r"raised|reduced|percent|%|of|for every|"
-            r"shared|split|added|less|fold)"
-            r"[^.]{0,60}?\b(?:is|equals|gives|"
-            r"totals|comes to|amounts to|yields|"
-            r"produces|makes)\s+(?:not\s+)?"
-            r"\d+(?:\.\d+)?", _hl)
-        _prov_vd = result.get("new_idea_provenance") or {}
-        _proven_vd = bool(
-            result.get("operative")
-            or result.get("operators")
-            or _prov_vd.get("operative_kind")
-            or _prov_vd.get("tier") == "correction"
-            or any(str(x).startswith(
-                ("operator:", "rehearsal"))
-                for x in _prov_vd.get("sources") or []))
-        if _claim and not _proven_vd and not _re_vd.search(
-                r"\b(?:wrong|incorrect|mistake)\b",
-                _hl[max(0, _claim.start() - 40):
-                    _claim.start()]):
-            return {"action": "low_confidence",
-                    "reason": ("the headline states "
-                               "arithmetic that cannot "
-                               "be verified from its "
-                               "stated operands; an "
-                               "unverified value cannot "
-                               "stand"),
-                    "missing": ("a verifiable "
-                                "derivation"),
-                    "curiosity": ("Should the "
-                                  "arithmetic be "
-                                  "recomputed from the "
-                                  "stated operands?")}
+    # Claim-detection inversion (brief 4.3): every
+    # claim-shaped quantity configuration must be
+    # PROVED -- verified by a correct explicit
+    # equation over its operands, or by a derivation
+    # proof whose numbers match the claimed value
+    # (operative numbers, checked operator, ledger,
+    # correction value on record). Provenance labels
+    # exempt nothing: a label is evidence input to a
+    # proof, never a skip. Unproved claim demotes.
+    for _claim in _numeric_claims(headline):
+        _cv = _claim["claimed"]
+        if any(e[4] and _close(e[3], _cv)
+               for e in _eqs):
+            continue
+        try:
+            _proof = _derivation_proof(
+                mind, task, result, [_cv])
+        except Exception:
+            _proof = None
+        if _proof:
+            continue
+        return {"action": "low_confidence",
+                "reason": ("the headline states "
+                           "arithmetic that cannot "
+                           "be verified from its "
+                           "stated operands; an "
+                           "unverified value cannot "
+                           "stand"),
+                "missing": ("a verifiable "
+                            "derivation"),
+                "curiosity": ("Should the "
+                              "arithmetic be "
+                              "recomputed from the "
+                              "stated operands?")}
     if _eqs:
         _task_nums = [v for v, _s, _e in
                       _number_spans(task)]
@@ -22383,20 +22690,21 @@ def _persist_route_features(mind, result, route):
 
 
 def _salad_gate(mind, task, result):
-    """Derived headline with no bound target clause,
-    or fragment/salad shape, demotes to abstention
-    (blind4 derived regression). The boilerplate
-    self-check tail is stripped before judging: it
-    is not a cue. Salad signals are grammatical:
-    noun-as-verb conversion of a task entity,
-    reflexive subject/object, verb-form subject,
-    abstract time object held/moved, and no clause
-    binding a subject to a distinct task-concept
-    object through a generic mechanism verb."""
-    # coherence is a property of the headline, not
-    # the tier: done is the unhedged tier and gets
-    # the same structural check (Mahnoor reaudit5:
-    # salad input as done stood done)
+    """Demote unless the clause graph proves
+    coherence (brief 4.4). No provenance label
+    exempts: correction/operative/analogy/lived
+    headlines pass on the same structural proof or
+    demote. Coherence = every clause is a typed
+    proposition (SVO / imperative VO / copula /
+    numeric value), the clauses form one connected
+    relational structure or are each task-bound,
+    every argument is bound (task entity, entity
+    bound elsewhere in the graph, or terminal
+    outcome of a graph-bound subject), no orphan
+    fragment, no same-class cycle with no nucleus,
+    no reflexive/verb-object salad shape. Abstract
+    object lists are deleted: an unbound patient
+    fails structurally whatever noun is chosen."""
     if result.get("status") not in ("derived", "done"):
         return result
     _orig_status = result.get("status")
@@ -22404,27 +22712,6 @@ def _salad_gate(mind, task, result):
     if not headline:
         return result
     prov = result.get("new_idea_provenance") or {}
-    _sources = prov.get("sources") or []
-    if prov.get("tier") == "correction" or \
-            prov.get("operative_kind") or \
-            prov.get("numeric_gate") or \
-            result.get("operative") or \
-            result.get("operators") or \
-            result.get("mechanism_candidates") or \
-            any(str(x).startswith(
-                ("operator:", "rehearsal",
-                 "belief-file", "lived:",
-                 "general-composition",
-                 "imagine-scene"))
-            or any("tradeoff" in str(x)
-                   for x in _sources)
-                for x in _sources):
-        # exemptions only on proof elsewhere:
-        # correction on record, operative computed
-        # value.  Analogy provenance exempts nothing
-        # -- an analogy headline must still bind
-        # target entities coherently
-        return result
     import re as _re_sg
     if any(m in headline.lower()
            for m in _META_HEADLINE):
@@ -22435,219 +22722,231 @@ def _salad_gate(mind, task, result):
         r"^\s*analogy hypothesis:\s*", "", lead,
         flags=_re_sg.I)
     task_c = _gate_content(task)
-    _generic_subj = {
-        "barrier", "reserve", "signal", "arrangement",
-        "route", "area", "flow", "keeper"}
-    _abstract_obj = {
-        "day", "time", "night", "week", "moment",
-        "thing", "way", "sleep", "morning",
-        "evening", "afternoon", "silence",
-        "attention", "darkness", "quiet",
-        "stillness", "calm", "mood", "feeling"}
-    _generic_verbs = (
-        set(_VERB_CLASS) | set(_CLASS_VERB.values())
-        | {w.rstrip("s") for w in _MECHANISM_VERBS})
-    clauses = []
+    def _sing(w):
+        w = _stem(w)
+        if w.endswith("ie"):
+            return w[:-2] + "y"
+        w = w[:-1] if w.endswith("e") else w
+        # leaf/leaves, life/lives morphology
+        return w[:-1] + "f" if w.endswith("v") else w
+    task_sing = {_sing(t) for t in task_c}
+    # clause segmentation: ; and . boundaries, then
+    # comma clauses that carry their own verb
+    segments = []
     for _seg in _re_sg.split(r"[;.]", lead):
-        _parts = [c for c in _seg.split(",")
+        _seg = _seg.strip(" ,")
+        if not _seg:
+            continue
+        _parts = [c.strip() for c in _seg.split(",")
                   if len(c.split()) >= 3]
         _verb_parts = 0
         for _c in _parts:
             _ct = _re_sg.findall(r"[a-z][a-z-]*",
                                  _c.lower())
             if any(_lemma_candidates(t)[0]
-                   in _generic_verbs for t in _ct):
+                   in _VERB_CLASS
+                   or _valid_move(
+                       _lemma_candidates(t)[0])
+                   for t in _ct):
                 _verb_parts += 1
         if len(_parts) > 1 and _verb_parts >= 2:
-            clauses.extend(_parts)
-        elif len(_seg.split()) >= 2:
-            clauses.append(_seg)
-    signals = []
-    bound_clause = False
-    _clause_graph = []
-    _bound_novel = False
-    for clause in clauses:
-        toks = _re_sg.findall(r"[a-z][a-z-]*",
-                              clause.lower())
-        toks = [t for t in toks if t not in (
-            "the", "a", "an", "could", "would",
-            "then", "meanwhile", "instead", "with",
-            "so", "next", "together", "first",
-            "that", "as", "builds", "next", "first",
-            "together")]
-        if len(toks) < 2:
-            continue
-        # verb position: imperative clause verb first,
-        # else first generic mechanism verb or verb
-        # lemma after the subject token(s)
-        vi = None
-        # imperative verb-first, unless the first
-        # token is a plural subject and the second
-        # is its verb (routes move books)
-        _aux_sg = {
-            "do", "does", "did", "not", "never",
-            "can", "could", "should", "would",
-            "is", "are", "was", "were", "has",
-            "have", "had", "will", "shall", "may",
-            "might", "must"}
-        if _lemma_candidates(toks[0])[0] in \
-                _generic_verbs and not (
-                    len(toks) > 1
-                    and toks[0].endswith("s")
-                    and (_lemma_candidates(toks[1])[0]
-                         in _generic_verbs
-                         or toks[1] in _aux_sg)):
-            vi = 0
+            segments.extend(_parts)
         else:
-            for i in range(1, len(toks)):
-                if toks[i] in _aux_sg:
-                    continue
-                # noun homograph before auxiliary:
-                # "fair die has six" -- die is noun
-                if _stem(toks[i]) in task_c and \
-                        i + 1 < len(toks) and \
-                        toks[i + 1] in _aux_sg:
-                    continue
-                lemma = _lemma_candidates(toks[i])[0]
-                if lemma in _generic_verbs or \
-                        _valid_move(lemma):
-                    vi = i
-                    break
-        if vi is None:
-            signals.append("no-verb clause")
+            segments.append(_seg)
+    clauses = []
+    signals = []
+    for seg in segments:
+        toks = _re_sg.findall(r"[a-z][a-z-]*|\d+",
+                              seg.lower())
+        content = [t for t in toks if t not in (
+            "the", "a", "an", "could", "would",
+            "then", "meanwhile", "instead", "so",
+            "next", "together", "first", "that",
+            "as", "with", "and", "but")]
+        if len(content) < 2:
             continue
-        _si = vi - 1
-        while _si > 0 and toks[_si] in _aux_sg:
-            _si -= 1
-        subj = toks[_si] if vi else "barrier"
-        verb = toks[vi]
-        lemma = _lemma_candidates(verb)[0]
-        rest = [t for t in toks[vi + 1:]
-                if t not in ("into", "in", "on", "to",
-                             "for", "with", "between",
-                             "through", "under", "over",
-                             "across", "away", "back",
-                             "beneath", "below", "above",
-                             "beside", "behind", "near",
-                             "around", "along", "at",
-                             "from", "by")]
-        obj = rest[0] if rest else ""
-        subj_s, obj_s = _stem(subj), _stem(obj)
-        if subj_s == obj_s and obj:
-            signals.append("reflexive clause")
-        if obj and (obj_s == _stem(lemma) or (
-                obj_s.endswith("f")
-                and lemma == obj_s[:-1] + "ve")):
-            signals.append("verb-object same stem")
-        if lemma in task_c and lemma not in \
-                _generic_verbs:
-            signals.append("noun-as-verb " + lemma)
-        def _sing_sg(w):
-            w = _stem(w)
-            if w.endswith("ie"):
-                return w[:-2] + "y"
-            w = w[:-1] if w.endswith("e") else w
-            return w[:-1] + "v" if w.endswith("f") \
-                else w
-        if subj.endswith("s") and _valid_move(
-                _lemma_candidates(subj)[0]) and \
-                _sing_sg(subj) not in {
-                    _sing_sg(t) for t in task_c}:
-            signals.append("verb-form subject")
-        if obj_s in _abstract_obj and \
-                obj_s not in task_c and lemma in (
-                "hold", "keep", "move", "carry",
-                "signal", "shelve", "store", "shade",
-                "shelter", "break", "cool", "warm"):
-            signals.append("abstract object " + obj_s)
-        # verb-argument plausibility: weather and
-        # place objects for verbs that act on
-        # movable/coverable things
-        if obj_s in ("rain", "snow", "wind",
-                     "weather") and lemma in (
-                "shelter", "shade", "hold", "move",
-                "carry", "store", "shelve"):
-            signals.append("implausible object " + obj_s)
-        if obj and _entity_role(obj) == "place" \
-                and lemma in ("shelve", "store",
-                              "file", "pack"):
-            signals.append("place object " + obj_s)
-        _task_sing = {_sing_sg(t) for t in task_c}
-        _clause_graph.append((subj_s, lemma, obj_s))
-        _subj_bound = (
-            _sing_sg(subj) in _task_sing
-            or subj_s in _generic_subj
-            or any(subj_s == o for _s2, _v2, o
-                   in _clause_graph[:-1] if o))
-        if obj and subj_s != obj_s and _subj_bound \
-                and (lemma in _generic_verbs
-                     or _valid_move(lemma)) and (
-                    _sing_sg(obj) in _task_sing
-                    or obj_s not in _generic_subj):
-            bound_clause = True
-        # bound novel property: a task entity bound
-        # through a mechanism verb to something the
-        # task did not name, in argument position --
-        # a stray property word elsewhere in the
-        # lead does not disarm salad signals
-        if obj and subj_s != obj_s and \
-                _sing_sg(subj) in _task_sing and \
-                _sing_sg(obj) not in _task_sing and \
-                obj_s not in _generic_subj and \
-                _sing_sg(obj) != _sing_sg(lemma) and \
-                lemma in _generic_verbs:
-            _bound_novel = True
-    # connectivity: clauses must share an argument
-    # (a list of fragments is not a system)
-    if len(_clause_graph) > 1:
-        _ents = [{a, c} - {""}
-                 for a, _v, c in _clause_graph]
-        _connected = any(
-            _ents[i] & _ents[j]
-            for i in range(len(_ents))
-            for j in range(i + 1, len(_ents)))
-        if not _connected and len(_clause_graph) > 2:
-            signals.append("disconnected clauses")
-        elif len(_clause_graph) > 2:
-            # chain + isolated fragment: every clause
-            # must share an argument with another
-            _iso = [i for i in range(len(_ents))
-                    if not any(_ents[i] & _ents[j]
-                               for j in range(len(_ents))
-                               if j != i)
-                    and not (_ents[i] & task_c)
-                    and not (_ents[i] & _generic_subj)]
-            if _iso:
-                signals.append("isolated fragment")
-    if bound_clause:
-        signals = [x for x in signals
-                   if not x.startswith("noun-as-verb")]
-    bound_targets = _gate_content(lead) & task_c
+        graph = _parse_relation_graph([seg])
+        props = graph["props"]
+        # imperative verb-first clause: implied agent,
+        # object is the bound argument
+        imperative = bool(toks) and (
+            _lemma_candidates(toks[0])[0]
+            in _VERB_CLASS
+            or _valid_move(
+                _lemma_candidates(toks[0])[0])) \
+            and not (len(toks) > 1
+                     and toks[0].endswith("s")
+                     and _valid_move(
+                         _lemma_candidates(toks[1])[0]))
+        copula = any(t in ("is", "are", "was", "were")
+                     for t in toks)
+        numeric = any(t.isdigit() for t in toks)
+        if props:
+            for p in props:
+                ents = {_stem(p[r]) for r in
+                        ("subject", "object", "arg3")
+                        if p[r]}
+                clauses.append({
+                    "seg": seg, "verb": p["verb"],
+                    "class": p["class"],
+                    "subject": _stem(p["subject"]),
+                    "object": _stem(p["object"]),
+                    "arg3": _stem(p["arg3"]),
+                    "ents": ents,
+                    "imperative": imperative})
+                if not _re_sg.search(r"\d", seg):
+                    if p["object"] and \
+                            _stem(p["subject"]) == \
+                            _stem(p["object"]):
+                        signals.append(
+                            "reflexive clause")
+                    for _arg in (p["object"],
+                                 p["arg3"]):
+                        if _arg and _sing(_arg) == \
+                                _sing(p["verb"]):
+                            signals.append(
+                                "verb-argument "
+                                "same stem")
+        elif imperative and len(content) >= 2:
+            # imperative action proposition: implied
+            # agent, object/adjunct arguments bound
+            # from the clause's noun phrases
+            _nouns = [t for t in content[1:]
+                      if _noun_candidate(t)]
+            clauses.append({
+                "seg": seg, "verb": toks[0],
+                "class": _VERB_CLASS.get(
+                    _lemma_candidates(toks[0])[0],
+                    "acts"),
+                "subject": "",
+                "object": _stem(_nouns[0])
+                if _nouns else "",
+                "arg3": _stem(_nouns[-1])
+                if len(_nouns) > 1 else "",
+                "ents": {_stem(t) for t in _nouns},
+                "imperative": True})
+        elif graph["attributes"] or copula or numeric:
+            ents = {_stem(t) for t in content
+                    if _noun_candidate(t)}
+            clauses.append({
+                "seg": seg, "verb": "be",
+                "class": "state", "subject": "",
+                "object": "", "arg3": "",
+                "ents": ents, "imperative": False})
+        else:
+            signals.append("fragment clause: "
+                           + seg[:40])
+            clauses.append({
+                "seg": seg, "verb": "", "class": "",
+                "subject": "", "object": "",
+                "arg3": "",
+                "ents": {_stem(t) for t in content
+                         if _noun_candidate(t)},
+                "imperative": imperative,
+                "fragment": True})
+    if not clauses:
+        return result
+    # entity binding across the graph
+    ent_clauses = {}
+    for i, c in enumerate(clauses):
+        for e in c["ents"]:
+            ent_clauses.setdefault(e, set()).add(i)
+    _task_nums = {t for t in _re_sg.findall(
+        r"\d+", str(task or ""))}
+    def _task_bound(c):
+        if any(_sing(e) in task_sing
+               for e in c["ents"]):
+            return True
+        # a stated value carried in the clause is
+        # task binding (register/recall headlines)
+        return bool(_task_nums & set(_re_sg.findall(
+            r"\d+", c["seg"])))
+    def _linked(i):
+        seg = clauses[i]["seg"].lower()
+        if _re_sg.search(
+                r"\b(?:so|because|therefore|then|"
+                r"thus|hence)\b", seg) or ":" in seg:
+            return True
+        if any(_re_sg.match(
+                r"\s*(?:so|because|therefore|then|"
+                r"thus|hence)\b",
+                c["seg"].lower())
+                for c in clauses[i + 1:]):
+            return True
+        return clauses[i].get("subject") in (
+            "barrier", "route", "reserve", "signal",
+            "flow", "keeper", "arrangement")
+    # connectivity / isolation: a clause sharing no
+    # argument with any other and naming no task
+    # entity is an orphan fragment, not a satellite
+    for i, c in enumerate(clauses):
+        if len(clauses) > 1 and not _task_bound(c) \
+                and not _linked(i) \
+                and not _re_sg.search(
+                    r"\d", c["seg"]) \
+                and not any(
+                    len(ent_clauses.get(e, ())) > 1
+                    for e in c["ents"]):
+            signals.append("isolated clause: "
+                           + c["seg"][:40])
+    _obj_stems = {_sing(c["object"])
+                  for c in clauses if c["object"]}
+    for c in clauses:
+        if c.get("verb") and c.get("subject") \
+                and _sing(c["verb"]) in _obj_stems \
+                and _sing(c["subject"]) not in task_sing \
+                and _sing(c["verb"]) in task_sing:
+            signals.append(
+                "entity noun as verb: "
+                + c["seg"][:40])
+    # unbound patient: novel object of a generic
+    # containment/transfer/act predicate whose
+    # subject is bound nowhere else and is not a
+    # task entity -- the cup-holds-the-hush shape,
+    # whatever noun fills the patient slot. A
+    # terminal outcome object of a graph-bound
+    # subject (soil holds moisture) is bound by
+    # its subject's place in the structure.
+    for i, c in enumerate(clauses):
+        obj = c["object"]
+        if not obj or _sing(obj) in task_sing:
+            continue
+        if len(ent_clauses.get(obj, ())) > 1:
+            continue
+        subj = c["subject"]
+        subj_bound = _sing(subj) in task_sing or \
+            len(ent_clauses.get(subj, ())) > 1
+        if c["class"] in ("contains", "transfers",
+                          "acts") and not subj_bound \
+                and not _linked(i):
+            signals.append("unbound patient: "
+                           + c["seg"][:40])
+    # same-class cycle with no nucleus: every clause
+    # in one directed cycle, one predicate class,
+    # no entity or outcome outside the cycle
+    if len(clauses) >= 3 and all(
+            c["subject"] and c["object"]
+            for c in clauses):
+        _classes = {c["class"] for c in clauses}
+        _subjs = [c["subject"] for c in clauses]
+        _objs = [c["object"] for c in clauses]
+        if len(_classes) == 1 and \
+                sorted(_subjs) == sorted(_objs) and \
+                len(set(_subjs)) == len(_subjs):
+            signals.append(
+                "circular chain, no nucleus")
+    bound_targets = [c for c in clauses
+                     if _task_bound(c)]
     reason = ""
-    if not bound_clause and _orig_status == "derived":
-        reason = ("derived headline binds no subject "
-                  "to a distinct task target through "
-                  "a mechanism verb")
-    elif signals and (
-            not _bound_novel or any(
-                x.startswith((
-                    "abstract", "implausible",
-                    "place object", "reflexive",
-                    "verb-object", "verb-form",
-                    "noun-as-verb"))
-                for x in signals)):
-        reason = ("derived headline is fragment "
-                  "salad (" + ", ".join(signals[:3])
-                  + ") naming no on-topic property "
-                  "beyond the task words themselves")
-    elif len(signals) >= 2:
-        reason = ("derived headline is fragment "
-                  "salad (" + ", ".join(signals[:3])
-                  + ") with no on-topic property "
-                  "beyond its check tail")
-    elif len(bound_targets) < 2 and not _bound_novel:
-        reason = ("derived headline names fewer than "
-                  "two bound target entities")
+    if signals:
+        reason = ("headline clause graph is not "
+                  "coherent (" + ", ".join(signals[:3])
+                  + "); demote unless coherence is "
+                  "proved, labels notwithstanding")
+    elif not bound_targets:
+        reason = ("headline binds no clause to a "
+                  "named task entity; no goal reach "
+                  "is proved")
     if not reason:
         return result
     result["status"] = "low_confidence"
@@ -22667,6 +22966,7 @@ def _salad_gate(mind, task, result):
     result["new_idea_provenance"] = prov
     result["analogy_is_proof"] = False
     return result
+
 
 
 def _final_done_gate(mind, task, result):
@@ -23697,7 +23997,16 @@ def _parse_relation_graph(clauses):
             # noun head (beaver dam slows...) or a
             # participle modifier (slowed water drops...)
             verb_idx, lemma, best_score = None, None, -99
+            _passive = next((
+                i for i in range(1, len(toks))
+                if toks[i - 1] in ("is", "are", "was",
+                                   "were", "be", "been")
+                and toks[i].endswith(("ed", "en"))
+                and _lemma_candidates(toks[i])[0]
+                != toks[i]), None)
             for i, tok in enumerate(toks):
+                if _passive is not None and i != _passive:
+                    continue
                 if tok in _aux or tok in _det or \
                         tok in _prep:
                     continue
@@ -23711,8 +24020,30 @@ def _parse_relation_graph(clauses):
                 prev = toks[i - 1] if i else ""
                 nxt = toks[i + 1] if i + 1 < len(toks) \
                     else ""
-                # participle modifier before a noun
-                if tok.endswith(("ing", "ed")) and nxt \
+                # a token right after a determiner is
+                # inside a noun phrase, never the finite
+                # verb ("the leaves feed": leaves is the
+                # subject head, feed the verb; "compost
+                # the leaves": leaves is the object)
+                if prev in _det:
+                    continue
+                # a second finite-verb-shaped token
+                # right after an inflected verb is its
+                # object noun homograph, not another
+                # verb ("rack lifts leaves above...")
+                if tok.endswith("s") and cand != tok \
+                        and prev.endswith("s") and i >= 2 and \
+                        _noun_candidate(toks[i - 2]) and \
+                        any(_valid_move(c) for c in
+                            _lemma_candidates(prev)) and \
+                        _lemma_candidates(prev)[0] != prev:
+                    continue
+                # participle modifier before a noun;
+                # a base form that merely ends in -ed
+                # (feed) is the finite verb, not a
+                # participle
+                if tok.endswith(("ing", "ed")) and \
+                        cand != tok and nxt \
                         and _noun_candidate(nxt) and \
                         prev not in _aux:
                     continue
@@ -25402,6 +25733,32 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
     status = result.get("status")
     headline = str(result.get("new_idea") or "")
     if status not in ("done", "derived") or not headline:
+        _cands0 = [str(c) for c in
+                   result.get("candidates") or [] if c]
+        if _cands0:
+            def _grams0(text, n):
+                w = _re_tl.findall(
+                    r"[a-z][a-z-]*",
+                    str(text).lower())
+                return {" ".join(w[i:i + n])
+                        for i in range(
+                            len(w) - n + 1)}
+            _task_g = _grams0(task, 4)
+            try:
+                _eps = mind.store.recent_episodes(40)
+            except Exception:
+                _eps = []
+            _src_g = set()
+            for _ep in _eps:
+                if str(_ep.get("source") or "") in (
+                        "agent-task", "agent-ask"):
+                    continue
+                _src_g |= _grams0(
+                    _ep.get("text") or "", 4)
+            _leak_g = _src_g - _task_g
+            result["candidates"] = [
+                c for c in _cands0
+                if not (_grams0(c, 4) & _leak_g)][:3]
         return result
     prov = dict(result.get("new_idea_provenance") or {})
     # grounded routes pass on their own provenance, as

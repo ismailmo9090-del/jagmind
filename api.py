@@ -979,54 +979,91 @@ def _is_reserved_name(raw_name):
         return True
     if not _stream:
         return False
-    # identity-phrase grammar:
-    # DETERMINER* RESERVED (ROLE|SUFFIX)*
-    # determiners strip only when a suffix follows,
-    # so "the owner" (description) passes while
-    # "the owner agent" (identity) blocks
-    _idx = 0
-    # hyphen-joined determiner is a compound
-    # description (my-owner-bot passes); a spaced
-    # determiner phrase is the identity shape
-    _determiners = (
-        "the", "a", "an", "my", "our", "your",
-        "his", "her", "their", "its", "this",
-        "that", "these", "those", "each", "every",
-        "no", "any", "some", "all", "both",
-        "either", "neither", "another")
-    if not re.match(
-            r"\s*(?:" + "|".join(_determiners) + r")-",
-            str(raw_name or "").lower()):
-        while _idx < len(_stream) and \
-                _stream[_idx] in _determiners:
-            _idx += 1
-    if _idx and _idx >= len(_stream) - 1:
-        _idx = 0
-    if not _matches(_stream[_idx], _reserved):
-        return False
+    # Defaults inversion (brief 4.2): block unless
+    # the phrase grammar PROVES description. The
+    # determiner grammar is generative -- any prefix
+    # material (article, demonstrative, possessive,
+    # interrogative, quantifier, numeral, partitive,
+    # modified determiner, decorated token) before
+    # RESERVED + suffix parses as identity, so there
+    # is no determiner list to fall one step behind.
+    # Skeleton normalisation above already applied
+    # uniformly to every token, determiners included
+    # (decorated determiner = arbitrary prefix here).
+    # Description is proved only when RESERVED is
+    # the final head with prefix material ("the
+    # owner", "agent owner"), or carries only a
+    # numeral/single-char suffix ("owner two",
+    # "owner-1"), or a possessive clitic alone
+    # ("owner's"), or is a non-initial member of a
+    # hyphen compound ("my-owner-bot"). Ambiguous
+    # parse = UNPROVED = block.
     _number_words = {
         "one", "two", "three", "four", "five",
         "six", "seven", "eight", "nine", "ten",
         "eleven", "twelve", "first", "second",
         "third"}
-    def _suffix_wears(tok):
-        if tok in _number_words or len(tok) == 1:
-            return False
-        if _matches(tok, _roles):
+    def _reserved_form(tok):
+        # reserved token, or plural/possessive
+        # morphology on it (owners' -> owners)
+        if _matches(tok, _reserved):
             return True
-        if tok[0].isalpha():
-            return True
-        run = re.search(r"[a-z]+", tok)
-        return bool(run and len(run.group(0)) >= 2)
+        return any(_matches(tok, (r + "s",))
+                   for r in _reserved)
+    _idx = next((i for i, t in enumerate(_stream)
+                 if _reserved_form(t)), None)
+    if _idx is None:
+        # squashed identity with extra suffix letters
+        # (owneragentx) still wears the identity
+        return any(
+            _squashed.startswith(r + role)
+            for r in _reserved for role in _roles)
+    _tok = _stream[_idx]
+    _exact = _matches(_tok, _reserved)
     _rest = _stream[_idx + 1:]
-    # possessive clitic alone is description
-    # (owner's passes, owner's agent blocks)
+    # possessive clitic token alone is description
     if _rest and _rest[0] == "s":
         _rest = _rest[1:]
         if not _rest:
             return False
-    return any(_suffix_wears(t) for t in _rest)
-
+    if not _rest:
+        # final head: description only with prefix
+        # material; bare reserved alone is identity.
+        # Plural form alone ("owners") is a common
+        # noun, not the singular reserved identity.
+        if not _exact:
+            return False
+        return _idx == 0
+    # numeral / single-char suffix only: description
+    # ("owner two", "owner 2", "owner-1", "owner-2a").
+    # A digit glued to a role word ("owner 2agent",
+    # "owner 2bot") is numbering used as identity
+    # decoration, not a numeral suffix.
+    def _numeral_tok(t):
+        if t in _number_words or len(t) == 1:
+            return True
+        _d = 0
+        while _d < len(t) and t[_d].isdigit():
+            _d += 1
+        return _d > 0 and len(t) - _d <= 1
+    if all(_numeral_tok(t) for t in _rest):
+        return False
+    # bare plural reserved as compound modifier
+    # ("owners-agent") is a lexical description --
+    # the agent of the owners; the possessive form
+    # ("owners' agent") claims the reserved role
+    # and blocks. Apostrophe presence decides.
+    _raw0 = str(raw_name or "")
+    if not _exact and _idx == 0 and len(_rest) == 1 \
+            and "'" not in _raw0 and "\u2019" not in _raw0:
+        return False
+    # hyphen compound with reserved non-initial is
+    # a lexical description name ("my-owner-bot");
+    # spaced identity phrase is not
+    _raw = str(raw_name or "").strip().lower()
+    if _idx > 0 and "-" in _raw and " " not in _raw:
+        return False
+    return True
 
 
 @app.post("/connect")

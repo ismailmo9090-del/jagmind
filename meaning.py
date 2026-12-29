@@ -190,6 +190,8 @@ def base_forms(word):
     out = {w}
     if len(w) > 4 and w.endswith("ies"):
         out.add(w[:-3] + "y")
+    if len(w) > 4 and w.endswith("ied"):
+        out.add(w[:-3] + "y")
     if len(w) > 4 and w.endswith(("ses", "xes", "zes", "ches", "shes")):
         out.add(w[:-2])
     if len(w) > 3 and w.endswith("s") \
@@ -1373,74 +1375,127 @@ def _indirect_question_grammar(toks):
             and len(toks) >= 4 \
             and toks[-4:-1] == ["is", "to", "be"]:
         return True
-    # Principled default (Mahnoor design 2026-12-30):
-    # a wh complement is merely mentioned unless
-    # there is positive factive evidence -- governor
-    # verb in indicative form (3sg/past), asserted
-    # matrix, no modal/imperative/passive/deontic
-    # operator scoping over it.  Frames built from
-    # the closed modal/mood inventory then fail safe
-    # instead of leaking one neighbouring shape at
-    # a time.  That-complements never reach here.
-    _wh_idx = next((k for k, t in enumerate(toks)
-                    if t in _WH_EMB_SET), None)
-    if _wh_idx is None:
+    # Defaults inversion (Arham+Ayaan brief 4.1):
+    # three-valued proof state. A wh/whether
+    # complement is MENTIONED (return True) unless
+    # scope PROVES assertion: an indicative governor
+    # with an explicit subject, no negation cue /
+    # negative quantifier / modal / plug operator /
+    # temporal filter scoping over it, and no
+    # vocative-imperative structure. Absence of a
+    # list match is UNPROVED, never assertion.
+    # Closed classes below are complete for their
+    # grammatical class: negation cues (not/n't/no/
+    # never/none/nobody/nothing/neither/nor/nowhere
+    # + negative quantifiers few/little/hardly/
+    # scarcely/rarely/seldom/barely), modals,
+    # temporal subordinators, plug predicates
+    # (say/claim/report/ask/wonder class).
+    _wh_positions = [k for k, t in enumerate(toks)
+                     if t in _WH_EMB_SET]
+    if not _wh_positions:
         return False
+    _neg_cues = {"not", "no", "never", "none",
+                 "nobody", "nothing", "neither",
+                 "nor", "nowhere"}
+    _neg_quant = {"few", "little", "hardly",
+                  "scarcely", "rarely", "seldom",
+                  "barely"}
     _modals = {"must", "should", "ought", "shall",
-               "will", "would", "can", "could", "may",
-               "might", "better"}
-    _rogative = {"ask", "asks", "asked", "wonder",
-                 "wonders", "wondered", "inquire",
-                 "inquires", "question", "questions"}
+               "will", "would", "can", "could",
+               "may", "might", "better"}
+    _plugs = {"ask", "asks", "asked", "wonder",
+              "wonders", "wondered", "inquire",
+              "inquires", "inquired", "question",
+              "questions", "questioned", "say",
+              "says", "said", "claim", "claims",
+              "claimed", "allege", "alleges",
+              "alleged", "report", "reports",
+              "reported"}
+    _temporal = {"once", "when", "after", "before",
+                 "until", "whenever", "while",
+                 "whilst"}
+    def _has_neg_cue(span):
+        return any(t in _neg_cues or t.endswith("n't")
+                   for t in span)
+    # relative clause wh (which/who/where after a
+    # noun, verb following) is not a complement:
+    # "the valve which controls flow prevents
+    # flooding" asserts. Only complement wh counts.
+    _comp = []
+    for _k in _wh_positions:
+        if toks[_k] in ("which", "who", "where") \
+                and _k > 0 and _k + 1 < len(toks) \
+                and toks[_k - 1] not in _AUX \
+                and (base_forms(toks[_k + 1])
+                     & VERB_LEMMAS) \
+                and not any(_verb_lemma_at(toks, j)
+                            for j in range(_k)):
+            continue
+        _comp.append(_k)
+    if not _comp:
+        return False
+    _wh_idx = _comp[-1]
     if _wh_idx == 0:
-        # wh-clause as subject (cleft): assertion
-        # only under a factive matrix predicate
+        # wh-clause as subject (cleft) or temporal
+        # adjunct. Temporal when/where with no
+        # second complement asserts its clause
+        # ("when rain falls, crops grow").
+        if toks[0] in ("when", "where") and \
+                len(_comp) == 1:
+            return False
         _factive = {"known", "established",
                     "explained", "documented",
-                    "clear", "understood", "proven"}
+                    "clear", "understood", "proven",
+                    "settled", "shown"}
+        _antifactive = {"doubt", "mystery",
+                        "question", "secret",
+                        "unknown", "unclear",
+                        "unexplained", "unproven",
+                        "uncertain", "unresolved"}
+        _neg = _has_neg_cue(toks) or "yet" in toks
+        if any(t in _antifactive for t in toks):
+            # negated anti-factive asserts settledness
+            # ("is not in doubt / not a mystery");
+            # positive anti-factive mentions
+            return not _neg or "yet" in toks
         if any(t in _factive for t in toks):
-            # negation scopes over the factive:
-            # "how X is not established / yet to be
-            # explained" mentions, never asserts
-            if any(t in ("not", "no", "never",
-                         "nobody", "nowhere", "yet",
-                         "unexplained", "unknown")
-                   for t in toks):
-                return True
-            return False
-        if any(t in ("is", "are", "was", "were",
-                     "needs", "need", "must",
-                     "should") for t in toks[1:]):
-            return True
-        return False
-    _before = toks[:_wh_idx]
-    # subordinate temporal frame: "before she
-    # establishes how..., wait" -- the wh clause
-    # is inside a not-yet clause, mentioned only
-    if toks and toks[0] in ("before", "until") \
-            and _wh_idx <= 6:
+            return _neg
+        # unknown matrix predicate: UNPROVED
         return True
-    # negation over the governor: "nobody has
-    # established how", "she never established
-    # how", "the manual nowhere explains how" --
-    # a negated factive asserts no mechanism
-    if any(t in ("not", "no", "never", "nobody",
-                 "nowhere", "none", "neither")
-           for t in _before) and _before[:2] != \
-            ["not", "only"]:
+    _before = toks[:_wh_idx]
+    # temporal filter frame scoping the governor:
+    # once/when/after/before/until/as soon as +
+    # subject + governor + wh -- establishing event
+    # not proved occurred, complement mentioned.
+    # A temporal adjunct after a proved matrix
+    # assertion does not scope it.
+    if toks and (toks[0] in _temporal
+                 or toks[:3] == ["as", "soon", "as"]):
+        return True
+    # negation / negative-quantifier scope over the
+    # governor, correlative not-only and no-doubt
+    # excepted by scope (cue scopes over the
+    # correlative/doubt, not the complement)
+    _scope = [t for t in _before]
+    if _scope[:2] == ["not", "only"]:
+        _scope = _scope[2:]
+    if _scope[:2] == ["no", "doubt"]:
+        _scope = _scope[2:]
+    if _has_neg_cue(_scope) or any(
+            t in _neg_quant for t in _scope):
         return True
     if any(t in _modals for t in _before):
         return True
-    if any(t in _rogative for t in _before):
+    # plug class is a property of the governing
+    # predicate, not any token ("the report
+    # elucidates how..." -- report is the subject)
+    if "yet" in _before and "to" in _before:
         return True
-    # deontic that/for-to frame, any adjective:
-    # it is ADJ that NP V-wh / it is ADJ for NP to V
     if _before[:2] in (["it", "is"], ["it", "was"]) \
             and ("that" in _before
                  or "for" in _before):
         return True
-    # passive tasking: be/get + participle + with/by/
-    # for + gerund/infinitive governing the wh
     if any(t in ("been", "be", "is", "are", "was",
                  "were", "get", "gets", "got")
            for t in _before) and any(
@@ -1451,66 +1506,102 @@ def _indirect_question_grammar(toks):
                  "assigned", "charged", "entrusted")
            for t in _before):
         return True
-    # governor verb form decides: bare lemma or
-    # gerund governing wh = directive/mention;
-    # 3sg/past indicative = factive assertion
+    # governor: last verb form before the complement
+    # whose intervening material is adjunct-shaped
+    # (PP/adverb/addressee chunks, any preposition:
+    # attachment decides, preposition identity does
+    # not). Intervening finite verb or subject
+    # pronoun starts a new clause: no governor.
+    def _verb_form(k):
+        t = toks[k]
+        if t in VERB_LEMMAS:
+            return t, "bare"
+        if t.endswith("ing") and len(t) > 4:
+            lem = _verb_lemma_at(toks, k)
+            if lem:
+                return lem, "gerund"
+        for cand in base_forms(t):
+            if cand in VERB_LEMMAS and cand != t:
+                if t.endswith("ed") or t.endswith("en"):
+                    return cand, "participle"
+                if t.endswith("s"):
+                    return cand, "inflected"
+        return None, None
     _gov = None
     for k in range(_wh_idx - 1, -1, -1):
-        if _verb_lemma_at(toks, k):
-            _gov = k
-            break
-        if toks[k] in ("out", "up", "on", "off",
-                       "in", "for", "to", "with",
-                       "all", "once", "detail", "and",
-                       "length", "full"):
+        _lem, _form = _verb_form(k)
+        if not _lem:
             continue
+        _mid = toks[k + 1:_wh_idx]
+        if len(_mid) > 7:
+            continue
+        if any(_verb_form(k + 1 + i)[0]
+               and toks[k + 1 + i] not in (
+                   "out", "up", "on", "off", "in")
+               for i in range(len(_mid))):
+            continue
+        if any(t in ("she", "he", "they", "we",
+                     "you", "it") for t in _mid):
+            continue
+        _gov = (k, _lem, _form)
         break
     if _gov is None:
-        # PP adjunct between governor and wh:
-        # "work out in the apiary how...",
-        # "establish before noon how..." -- the
-        # intervening material is a prepositional
-        # adjunct, not a new clause
-        _prep = {"in", "on", "at", "before",
-                 "after", "by", "with", "for",
-                 "from", "under", "over", "near",
-                 "inside", "outside", "during"}
-        for k in range(_wh_idx - 1, -1, -1):
-            if not _verb_lemma_at(toks, k):
-                continue
-            _mid = toks[k + 1:_wh_idx]
-            if _mid and len(_mid) <= 5 and any(
-                    t in _prep for t in _mid) and \
-                    not any(_verb_lemma_at(toks, k + 1 + i)
-                            and t not in _prep
-                            for i, t in enumerate(_mid)):
-                _gov = k
-                break
-    if _gov is not None:
-        _gt = toks[_gov]
-        _lemma = _verb_lemma_at(toks, _gov)
-        if _gt.endswith("ing"):
-            return True
-        if _gt == _lemma:
-            # bare lemma: imperative/directive, or
-            # plural-subject indicative only when a
-            # plural subject noun directly precedes
-            # and no directive frame is present --
-            # agreement is the assertion control
-            _subj = toks[_gov - 1] if _gov else ""
-            # vocative quantifier: "all keepers
-            # establish how..." is address, not
-            # plural indicative assertion
-            if toks and toks[0] == "all":
-                return True
-            if _subj.endswith("s") and _subj not in (
-                    "this", "its", "all", "hands") \
-                    and _gov >= 2:
-                return False
-            return True
-        # inflected indicative (explains/established)
+        return True  # UNPROVED: no governor proved
+    _gk, _glem, _gform = _gov
+    if _glem in _plugs or toks[_gk] in _plugs:
+        return True
+    if _gform == "gerund":
+        return True
+    # subject NP: tokens before the governor, minus
+    # auxiliaries/adverbs; assertion needs an
+    # explicit subject in subject position
+    _subj_span = [t for t in toks[:_gk]
+                  if t not in _AUX
+                  and not _is_adverb(t)
+                  and t not in ("has", "have", "had",
+                                "been", "be")]
+    if not _subj_span:
+        return True  # imperative / subjectless
+    if _gform in ("inflected", "participle"):
+        # indicative governor + explicit subject +
+        # no scope blocker above = PROVED assertion.
+        # Participle needs perfect auxiliary.
+        if _gform == "participle" and any(
+                t in ("is", "are", "was", "were",
+                      "be", "been", "get", "gets",
+                      "got") for t in toks[:_gk]) \
+                and not any(
+                t in ("has", "have", "had")
+                for t in toks[:_gk]):
+            return True  # passive, not past tense
         return False
-    return False
+    # bare lemma governor: assertion only with
+    # proved indicative subject agreement --
+    # pronoun they/we, determiner-led plural NP,
+    # or bare single-token plural subject. A
+    # modified bare plural NP (fellow/dear/
+    # experienced growers) is vocative-ambiguous:
+    # UNPROVED, mentioned. you/all subjects are
+    # address, not assertion.
+    _subj = _subj_span[-1]
+    if _subj in ("they", "we"):
+        return False
+    if _subj in ("you", "all", "everyone",
+                 "everybody", "someone", "somebody",
+                 "anyone", "anybody"):
+        return True
+    _det = {"the", "a", "an", "this", "that",
+            "these", "those", "my", "our", "your",
+            "his", "her", "their", "its", "each",
+            "every", "any", "some", "no"}
+    if _subj.endswith("s") and _subj not in (
+            "this", "its", "all"):
+        if len(_subj_span) == 1:
+            return False
+        if _subj_span[0] in _det:
+            return False
+        return True
+    return True
 
 
 def _is_question(s):
@@ -1667,7 +1758,13 @@ def extract_relations(text, from_request=False):
             r"|\b(?:wish|hope|desire|dream|aim|goal)\s+"
             r"(?:is|was)\b"
             r"|\b(?:hopefully|ideally)\b")
-        if _cond.search(s) or _desire.search(s):
+        _whether_only = bool(
+            _cond.search(s)) and not re.search(
+            r"\b(?:unless|if|in case|only if|"
+            r"even if|as long as|assuming|"
+            r"provided|providing)\b", s)
+        if (_cond.search(s) and not _whether_only) \
+                or _desire.search(s):
             _has_cond = bool(_cond.search(s))
             _parts = re.split(
                 r"(,?\s*\b(?:because|since|though|although|"
