@@ -20226,21 +20226,6 @@ def _enforce_payload_cap(result, cap=15500):
                     or (result.get("world") or {}).get(
                         "speculation_is_fact") is False):
                 _skel["speculation_is_fact"] = False
-            _power = result.get("agent_power")
-            # contract text identical everywhere: never
-            # truncated, even in the minimal skeleton
-            _skel["agent_power"] = {
-                k: (v[:2] if k == "dispatches"
-                    and isinstance(v, list) else v)
-                for k, v in _power.items()} if isinstance(
-                    _power, dict) else {}
-            for _k in ("new_idea", "mind_says",
-                       "low_confidence_reason"):
-                if isinstance(result.get(_k), str):
-                    _room = cap - len(json.dumps(
-                        _skel, default=str)) - len(_k) - 8
-                    if _room > 0:
-                        _skel[_k] = result[_k][:_room]
             # small contract keys ride the skeleton too;
             # dropped in order only if budget demands
             for _k in ("agent", "task", "plan",
@@ -20267,6 +20252,21 @@ def _enforce_payload_cap(result, cap=15500):
                         _skel, default=str)) < cap:
                     break
                 _skel.pop(_k, None)
+            _power = result.get("agent_power")
+            # contract text identical everywhere: never
+            # truncated, even in the minimal skeleton
+            _skel["agent_power"] = {
+                k: (v[:2] if k == "dispatches"
+                    and isinstance(v, list) else v)
+                for k, v in _power.items()} if isinstance(
+                    _power, dict) else {}
+            for _k in ("new_idea", "mind_says",
+                       "low_confidence_reason"):
+                if isinstance(result.get(_k), str):
+                    _room = cap - len(json.dumps(
+                        _skel, default=str)) - len(_k) - 8
+                    if _room > 0:
+                        _skel[_k] = result[_k][:_room]
             while len(json.dumps(_skel, default=str)) >= cap \
                     and _skel.get("new_idea"):
                 _skel["new_idea"] = _skel["new_idea"][
