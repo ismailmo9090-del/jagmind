@@ -19440,10 +19440,9 @@ def _enforce_payload_cap(result, cap=15500):
     # and score detail (skeleton content still floored)
     for sk in inner.get("idea_skeletons") or []:
         if isinstance(sk, dict):
-            for k in ("structure_source", "who_it_serves",
-                      "kind", "is_mechanism",
-                      "feeling_fit"):
-                sk.pop(k, None)
+            # skeleton fields are contract (structure_source,
+            # feeling_fit, kind...): never popped, only the
+            # creativity score detail shrinks
             if isinstance(sk.get("creativity"), dict):
                 sk["creativity"] = {
                     k: sk["creativity"][k]
