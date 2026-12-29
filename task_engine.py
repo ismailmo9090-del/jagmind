@@ -6896,12 +6896,59 @@ def consolidate_phase2(mind, now=None, deadline=None):
 # only ever rescues an abstention -- lived evidence that
 # already headlines outranks an analogy.
 
+def _source_segment_words(task):
+    """Words naming the SOURCE system in an explicit
+    transfer ask ("apply the beehive pattern to a school
+    library", "what does the root pattern teach a seller
+    about stalls"). Source words are not target entities:
+    merging both into one bag made transfer-to-self and
+    garbled targets. General English patterns only."""
+    import re as _re_ss
+    low = str(task or "").lower()
+    seg = ""
+    m = _re_ss.search(
+        r"\b(?:apply|borrow|transfer|adapt|use|using)\s+"
+        r"(?:the\s+|a\s+)?(?:principle|pattern|mechanism|"
+        r"idea)?\s*(?:of\s+|from\s+)?(?:the\s+|a\s+)?"
+        r"([a-z][a-z- ]{2,40}?)\s+(?:to|for|in|on)\s+"
+        r"(?:a\s+|the\s+|an\s+)?[a-z]", low)
+    if m:
+        seg = m.group(1)
+    if not seg:
+        m = _re_ss.search(
+            r"\b(?:principle|pattern|mechanism)\s+"
+            r"(?:of|from)\s+(?:the\s+|a\s+)?"
+            r"([a-z][a-z- ]{2,40}?)\s+"
+            r"(?:could|can|to|for|improve|help)\b", low)
+        if m:
+            seg = m.group(1)
+    if not seg:
+        m = _re_ss.search(
+            r"\bwhat\s+(?:does|do|can)\s+(?:the\s+|a\s+)?"
+            r"([a-z][a-z- ]{2,40}?)\s+"
+            r"(?:teach|tell|show)\b", low)
+        if m:
+            seg = m.group(1)
+    stop = {"pattern", "principle", "mechanism", "idea",
+            "way", "how", "works", "work"}
+    return {w for w in _re_ss.findall(r"[a-z][a-z-]{2,}", seg)
+            if w not in stop}
+
+
 def _analogy_target_frame(task, words, root):
     import re as _re_af
     low = str(task or "").lower()
-    domain = deep_mind._domain_words(words, root, limit=8)
+    source_words = _source_segment_words(task)
+    words = [w for w in (words or [])
+             if w not in source_words
+             and w.rstrip("s") not in source_words]
+    domain = [w for w in deep_mind._domain_words(
+        words, root, limit=8) if w not in source_words
+        and w not in ("pattern", "principle", "mechanism",
+                      "apply", "borrow", "transfer",
+                      "adapt", "teach", "decide")]
     beneficiary = deep_mind._beneficiary(words)
-    if beneficiary == "people":
+    if beneficiary in ("people", "", None):
         # plural role nouns (nurses, farmers) are the
         # beneficiary the singular PEOPLE list misses
         _hit = next((w for w in words
@@ -6911,7 +6958,15 @@ def _analogy_target_frame(task, words, root):
                      or w in _PERSON_ROLES), None)
         beneficiary = _hit or ""
     obj = str((root or {}).get("object") or "")
-    goal_terms = _goal_terms(task)
+    if obj in source_words:
+        obj = ""
+    _framing = {"pattern", "principle", "mechanism",
+                "apply", "borrow", "transfer", "adapt",
+                "teach", "learn", "decide", "design",
+                "invent", "devise", "idea", "way"}
+    goal_terms = [g for g in _goal_terms(task)
+                  if g not in source_words
+                  and g not in _framing]
     forbidden = _negated_terms(task)
     # needed function + goal polarity from the ask's verb:
     # reduce/prevent/stop names a problem to prevent;
@@ -6990,7 +7045,10 @@ def _analogy_target_frame(task, words, root):
             break
         if w in ("design", "invent", "devise", "way",
                  "idea", "prevent", "reduce", "create",
-                 "combine", "imagine"):
+                 "combine", "imagine", "pattern",
+                 "principle", "mechanism", "apply",
+                 "borrow", "transfer", "adapt", "teach",
+                 "decide", "works", "check", "place"):
             continue  # ask framing is not an organ
         add_ent(w, "resource" if w not in goal_entities
                 else "goal")
@@ -7063,6 +7121,42 @@ def _analogy_target_frame(task, words, root):
                 r"\b(?:help|prepare|teach|train|protect)\b",
                 low):
         _stated(beneficiary, "enables", goal_entities[0])
+    # deeper stated target relations (general verb frames):
+    # actor checks/serves/decides/places/improves object;
+    # absent/without X prevents the goal; resource for a
+    # purpose enables the beneficiary. Labelled stated_slot:
+    # they give the aligner a target system, and alone they
+    # support derived tier, never mechanism by themselves.
+    for _verb in ("check", "visit", "serve", "decide",
+                  "place", "sort", "improve", "keep",
+                  "drop", "return", "lend", "share"):
+        _mv = _re_af.search(
+            r"\b" + _verb + r"(?:s|ing)?\s+"
+            r"(?:on\s+|which\s+|the\s+|a\s+|many\s+)?"
+            r"([a-z][a-z-]{2,})", low)
+        if _mv and _mv.group(1) in _ent_ids:
+            _stated(_actor, "enables", _mv.group(1))
+    _m_abs = _re_af.search(
+        r"\b(?:when|if)\s+(?:one\s+|a\s+|the\s+)?"
+        r"([a-z][a-z-]{2,})(?:\s+([a-z][a-z-]{2,}))?\s+"
+        r"(?:is\s+)?(?:absent|missing|away|sick)\b", low)
+    if _m_abs and goal_entities:
+        for _g in _m_abs.groups():
+            if _g and _g in _ent_ids:
+                _stated(_g, "prevents", goal_entities[0])
+    _m_wo = _re_af.search(
+        r"\bwithout\s+(?:a\s+|the\s+|any\s+)?"
+        r"([a-z][a-z-]{2,})", low)
+    if _m_wo and goal_entities \
+            and _m_wo.group(1) in _ent_ids:
+        _stated(_m_wo.group(1), "prevents",
+                goal_entities[0])
+    if beneficiary and len(_ent_ids) > 1:
+        for _eid in _ent_ids:
+            if _eid != beneficiary and _eid not in (
+                    goal_entities or []):
+                _stated(_eid, "enables", beneficiary)
+                break
     constraints = [c for c in (root or {}).get(
         "constraints") or []
         if not (root or {}).get("constraints_inferred")
@@ -7105,6 +7199,7 @@ def _analogy_target_frame(task, words, root):
                  "kind": goal_kind},
         "needed_families": needed,
         "forbidden": forbidden,
+        "source_words": sorted(source_words),
         "phrases": {
             "beneficiary": next(
                 (e["phrase"] for e in entities
@@ -10527,7 +10622,7 @@ _PERSON_ROLES = {"helper","shopkeeper","owner","keeper","clerk",
     "colleague","guard","driver","cook","baker","farmer",
     "watchman","coach","nurse","doctor","sarpanch","elder",
     "warden","head","librarian","gardener","weaver","potter",
-    "tailor","plumber","electrician","mechanic","carpenter",
+    "seller","vendor","porter","attendant","tailor","plumber","electrician","mechanic","carpenter",
     "mason","painter","singer","actor","writer","fisherman",
     "sailor","pilot","soldier","officer","principal",
     "professor","scientist","engineer","architect",
@@ -20255,42 +20350,20 @@ def _final_done_gate(mind, task, result):
 # affordance verbs for stated properties: general English
 # function words, read off the seeded givens themselves --
 # a property with no known affordance composes without one
-_AFFORDANCES = (
-    (("grip", "stretch"), "tie and support with it"),
-    (("seal", "airtight", "holds", "hold"),
-     "store and seal inside it"),
-    (("transparent", "clear"),
-     "cover while letting light through"),
-    (("absorb", "soak"), "soak up what spills"),
-    (("resist", "waterproof", "rot"),
-     "keep water and rot off what it covers"),
-    (("heavy", "stable", "stay put"),
-     "anchor it against wind and knocks"),
-    (("rotat", "in turn", "returns", "schedule"),
-     "rotate attention on a fixed round so nothing "
-     "waits too long"),
-    (("fan", "cooling", "overheat"),
-     "put the response where the load is, not in one "
-     "central place"),
-    (("dose", "memory", "exposure"),
-     "start with a small safe exposure the system can "
-     "remember"),
-    (("cup", "holds water", "water like"),
-     "hold water where it is needed"),
-)
-
-
 def _seeded_composition(mind, task, result):
-    """Creative/transfer mechanism from seeded givens.
-
-    When the task asks to invent/transfer and the mind was
-    seeded, in this session, with connected givens about
-    the named object/source, abstaining wastes structure
-    the asker supplied. Compose a derived headline: the
-    seeded clauses, the affordance they state, mapped
-    onto the task's own target anchors, with a first
-    check. Derived and hedged -- never plain done, never
-    analogy-tier mechanism (that bar is unchanged)."""
+    """Derived-transfer / creative composition from seeded
+    givens. When the task asks to invent/transfer and the
+    mind was seeded, in this session, with connected
+    givens about the named object/source, abstaining
+    wastes structure the asker supplied. Compose a
+    derived headline whose lead lands on named target
+    entities (frame roles, never first-non-shared words),
+    with the seeded pattern stated, an explicit mapping
+    onto the target, a first check and a failure point.
+    No affordance phrase table: wording comes from the
+    seeded clauses themselves. Derived and hedged --
+    never plain done, analogy is not proof, and the
+    mechanism tier bar is unchanged."""
     _prov0 = result.get("new_idea_provenance") or {}
     if result.get("status") != "low_confidence" and not (
             result.get("status") == "derived"
@@ -20299,7 +20372,12 @@ def _seeded_composition(mind, task, result):
     import re as _re_sc
     low = str(task or "").lower()
     transfer = bool(_re_sc.search(
-        r"\bprinciple\b|\blike\s+(?:a|the)\b", low))
+        r"\b(?:principle|pattern|mechanism)\b|"
+        r"\b(?:apply|borrow|transfer|adapt)\b|"
+        r"\blike\s+(?:a|the)\b|"
+        r"\bteach(?:es)?\b[^?]*\babout\b|"
+        r"\blearn\s+from\b|\busing\s+the\b[^?]*"
+        r"\b(?:principle|pattern|mechanism)\b", low))
     if not (transfer or _re_sc.search(
             r"\b(?:invent|design|devise|new use|hidden "
             r"use|how could|how should)\b", low)):
@@ -20317,8 +20395,6 @@ def _seeded_composition(mind, task, result):
         txt = " ".join(str(ep.get("text") or "").split())
         if not txt or txt.lower().startswith("correction"):
             continue
-        # OUT material (superseded by a correction) never
-        # composes a headline
         try:
             if mind.store._evidence_is_out(txt):
                 continue
@@ -20331,10 +20407,6 @@ def _seeded_composition(mind, task, result):
                   if len(w) >= 4}
         if shared:
             seeded.append((txt, shared))
-    # same-session system expansion: a seeded observation
-    # sharing a distinctive word with an already-seeded
-    # one belongs to the same givens system even when the
-    # task names only the system's head word
     if seeded:
         system_words = set()
         for txt, _ in seeded:
@@ -20351,53 +20423,106 @@ def _seeded_composition(mind, task, result):
         return result
     seeded = seeded[:3]
     shared_all = set().union(*(s for _, s in seeded))
-    target = [w for w in _re_sc.findall(
-        r"[a-z][a-z-]{3,}", low)
-        if w in task_c and w not in shared_all
-        and w not in ("invent", "design", "devise",
-                      "principle", "using", "could",
-                      "should", "without", "single")]
-    if not target:
+    # target entities from the analogy frame (roles:
+    # beneficiary/goal/resource), source segment excluded
+    _words = _re_sc.findall(r"[a-z][a-z-]{2,}", low)
+    try:
+        frame = _analogy_target_frame(task, _words, {})
+    except Exception:
+        frame = {"entities": []}
+    _framing = {"pattern", "principle", "mechanism",
+                "apply", "borrow", "transfer", "adapt",
+                "teach", "decide", "design", "invent",
+                "devise", "idea", "way", "use", "using",
+                "how", "should", "could", "would", "which",
+                "keep", "drop", "check", "place", "works",
+                "still", "many", "one", "small", "single"}
+    target_ids = []
+    _stems = set()
+    for e in frame.get("entities") or []:
+        eid = str(e.get("id") or "")
+        stem = eid.rstrip("s")
+        if eid and eid not in _framing \
+                and stem not in _stems:
+            _stems.add(stem)
+            target_ids.append(eid)
+    if len(target_ids) < 2:
+        # fall back to task content words the seeded
+        # system does not name, framing excluded
+        for w in _words:
+            if w in task_c and w not in shared_all \
+                    and w not in _framing \
+                    and w not in target_ids:
+                target_ids.append(w)
+    if len(target_ids) < 2:
         return result
+    # target phrase: an adjacent target pair as the task
+    # itself phrases it ("school library", "clinic
+    # rota", "post office"), else actor + object
+    target_phrase = ""
+    for i in range(len(_words) - 1):
+        if _words[i] in target_ids \
+                and _words[i + 1] in target_ids:
+            target_phrase = _words[i] + " " + _words[i + 1]
+            break
+    actor = next(
+        (e["id"] for e in frame.get("entities") or []
+         if e.get("role") == "beneficiary"
+         and e["id"] in target_ids), target_ids[0])
+    _res = [e["id"] for e in frame.get("entities") or []
+            if e.get("role") == "resource"
+            and e["id"] in target_ids]
+    obj = next((t for t in _res + target_ids
+                if t.rstrip("s") != actor.rstrip("s")
+                and t not in target_phrase.split()),
+               next((t for t in target_ids
+                     if t.rstrip("s")
+                     != actor.rstrip("s")),
+                    target_ids[-1]))
+    if not target_phrase:
+        target_phrase = actor + " " + obj \
+            if obj != actor else actor
     clauses = []
     for txt, _ in seeded:
         clause = txt.rstrip(".")
-        if len(clause) > 150:
-            clause = clause[:150].rsplit(" ", 1)[0]
+        if len(clause) > 95:
+            clause = clause[:95].rsplit(" ", 1)[0]
         clauses.append(clause)
     joined = "; ".join(clauses)
-    affordance = next(
-        (verb for keys, verb in _AFFORDANCES
-         if any(k in joined.lower() for k in keys)), "")
-    # anchor: the shared word most seeded clauses name
-    # (the object/source itself), longest on a tie --
-    # never a stray modifier that happens to come first
     anchor = max(
         shared_all,
         key=lambda w: (sum(
             1 for txt, _ in seeded
             if w in _gate_content(txt)), len(w)))
-    target_phrase = " ".join(dict.fromkeys(target[:2]))
     if transfer:
         headline = (
-            f"Analogy hypothesis: apply the {anchor} "
-            f"pattern to the {target_phrase}: {joined}. "
-            + (f"Mapped onto the {target_phrase}, "
-               f"{affordance}; " if affordance else
-               f"Mapped onto the {target_phrase}, keep "
-               "the same connected pattern; ")
-            + f"check on the first round whether the "
-              f"{target_phrase} improves.")
+            f"Derived transfer hypothesis for the "
+            f"{target_phrase}: {actor} "
+            f"{'run' if actor.endswith('s') else 'runs'} "
+            f"{obj} by the "
+            f"seeded {anchor} pattern -- {joined}. "
+            f"Mapped onto the {target_phrase}, {actor} "
+            f"{'apply' if actor.endswith('s') else 'applies'} "
+            f"it to {obj}; check first round whether "
+            f"{obj} improves. Failure point: the "
+            f"{target_phrase} may not respond like the "
+            f"source; analogy is not proof.")
     else:
         headline = (
             f"Derived idea: use the {anchor} in the "
-            f"{target_phrase}"
-            + (f" to {affordance}" if affordance else "")
-            + f": {joined}. Try it on one small "
-              f"{target_phrase} case first and check it "
-              "holds.")
-    if len(headline) > 560:
-        headline = headline[:560].rsplit(" ", 1)[0] + "."
+            f"{target_phrase} for {actor} and {obj}: "
+            f"{joined}. Try it on one small "
+            f"{target_phrase} case first and check "
+            f"whether {obj} holds up.")
+    # target-coverage gate: at least two named target
+    # entities in the headline, or no derived headline
+    _head_c = _gate_content(headline)
+    if len([t for t in target_ids
+            if t.rstrip("s") in _head_c
+            or t in _head_c]) < 2:
+        return result
+    if len(headline) > 640:
+        headline = headline[:640].rsplit(" ", 1)[0] + "."
     result["status"] = "derived"
     result["new_idea"] = headline
     result["mind_says"] = headline
@@ -20410,11 +20535,14 @@ def _seeded_composition(mind, task, result):
     prov = dict(result.get("new_idea_provenance") or {})
     prov.update({"tier": "derived",
                  "status_kind": "seeded_composition",
-                 "seeded_clauses": len(clauses)})
+                 "seeded_clauses": len(clauses),
+                 "target_entities": target_ids[:4],
+                 "analogy_is_proof": False})
     result["new_idea_provenance"] = prov
     result["candidates"] = [headline]
     result["candidate_provenance"] = [{
         "kind": "seeded-composition", "tier": "derived",
+        "analogy_is_proof": False,
         "confidence": 0.45}]
     return result
 
