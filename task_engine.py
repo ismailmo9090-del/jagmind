@@ -19339,7 +19339,7 @@ def _enforce_payload_cap(result, cap=15500):
     if isinstance(power, dict):
         for k, v in list(power.items()):
             if isinstance(v, str):
-                power[k] = _tr(v, 110)
+                power[k] = _tr(v, 90)
         if isinstance(power.get("dispatches"), list):
             power["dispatches"] = power["dispatches"][:2]
     for sk in inner.get("idea_skeletons") or []:
@@ -19357,7 +19357,9 @@ def _enforce_payload_cap(result, cap=15500):
                     if sk["why_connected"].get(k)}
     for a in inner.get("associations") or []:
         if isinstance(a, dict):
-            a.pop("why", None)
+            # "why" is contract; truncate, never pop
+            if "why" in a:
+                a["why"] = _tr(a["why"], 48)
             if isinstance(a.get("why_connected"), dict):
                 a["why_connected"] = {
                     k: a["why_connected"].get(k)
@@ -19368,10 +19370,10 @@ def _enforce_payload_cap(result, cap=15500):
         if isinstance(p, dict):
             for k in ("wants", "fears", "objection"):
                 if k in p:
-                    p[k] = _tr(p[k], 64)
+                    p[k] = _tr(p[k], 48)
     for op in inner.get("operators") or []:
         if isinstance(op, dict):
-            op["text"] = _tr(op.get("text"), 150)
+            op["text"] = _tr(op.get("text"), 110)
             op["check"] = _tr(op.get("check"), 56)
     if isinstance(inner.get("warnings"), list):
         inner["warnings"] = [
