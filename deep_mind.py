@@ -7934,12 +7934,13 @@ def _roster_candidate(task):
     if supply<total_seats:
         binding=("the %d-consecutive cap"%max_consec
                  if max_consec else
-                 "the %s rest rule"%_plural(rest_min,period)
+                 "the %s rule"%_plural(rest_min,
+                                       "rest "+period)
                  if rest_min else "stated unavailability")
         if max_consec and rest_min:
-            binding=("the %d-consecutive cap with %s rest"
+            binding=("the %d-consecutive cap with %s"
                      %(max_consec,
-                       _plural(rest_min,period)))
+                       _plural(rest_min,"rest "+period)))
         one_more=max_workable(0) if P else 0
         return cert(binding,total_seats,supply,
             "the %d %s can work at most %s between "
@@ -8172,9 +8173,9 @@ def _roster_candidate(task):
                                 "consecutive "+period),
                         max_consec))
     if rest_min:
-        verify.append("everyone keeps at least %s rest "
+        verify.append("everyone keeps at least %s "
                       "(fewest observed %d)"
-                      %(_plural(rest_min,period),
+                      %(_plural(rest_min,"rest "+period),
                         min_rest_obs))
     if unavail:
         verify.append("unavailable %s are absent on their "
