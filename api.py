@@ -18,7 +18,10 @@ from task_engine import (think_task_fast, detect_language,
                          _curiosity_question,
                          agent_power_contract,
                          language_sense_task_text,
-                         report_dispatch)
+                         report_dispatch,
+                         simulate_world_spec,
+                         world_counterfactual)
+from predict import prediction_calibration
 from persistence import restore, save as _snap_save, start_autosave
 
 restore(_DB)
@@ -560,6 +563,13 @@ class ReportIn(BaseModel):
     evidence_refs: list = Field(default=[], max_length=20)
     actual_outcome: str = _S(2000)
     contradicts_ids: list = Field(default=[], max_length=20)
+class WorldSimulateIn(BaseModel):
+    # Structured world spec from the calling agent (Phase 2):
+    # entities/actions/constraints/outcomes/plan as data.
+    # JagMind validates + simulates; it never invents values.
+    spec: dict | None = None
+    task: str = _S(2000)
+    counterfactual: dict | None = None
 class MemoryCorrectIn(BaseModel):
     kind: str = Field(max_length=50)
     memory_id: int
@@ -1210,6 +1220,81 @@ def agent_report(body: ReportIn):
                 body.worked, body.deliberate, body.method,
                 body.fact_ids)}
 
+
+@app.post("/world/simulate")
+def world_simulate(body: WorldSimulateIn):
+    """Phase 2 world-model simulation (additive route).
+    Structured spec in, simulated scenario comparison out.
+    Every number is simulated, never a measurement; a
+    partial model names its missing slots instead of
+    simulating as if complete."""
+    if body.spec is not None and len(json.dumps(
+            body.spec, default=str)) > 30000:
+        raise HTTPException(400, "world_spec too large")
+    if body.task:
+        rej = _language_reject(body.task)
+        if rej:
+            lang, msg = rej
+            return {"status": "low_confidence",
+                    "low_confidence_reason": msg,
+                    "language": lang, "simulated": True}
+    result = simulate_world_spec(
+        mind, spec=body.spec, task=body.task or None)
+    model = result.get("final_model") or result.get("model")
+    sim = result.get("simulation") or {}
+    out = {"simulated": True, "is_measurement": False,
+           "model": model,
+           "discovery": result.get("discovery")}
+    if sim.get("skipped"):
+        out["simulation"] = sim
+    else:
+        out["simulation"] = {
+            "simulated": True,
+            "comparison": sim.get("comparison"),
+            "scenarios": [{
+                "scenario": row["scenario"],
+                "metrics": row["metrics"],
+                "failures": row["failures"][:8],
+                "final_state": row["final_state"],
+                "applied_perturbations":
+                    row["applied_perturbations"]}
+                for row in sim.get("scenarios") or []],
+            "normal_trace": next(
+                (row["trace"][:50] for row in
+                 sim.get("scenarios") or []
+                 if row["scenario"] == "normal"), [])}
+    if body.counterfactual and model:
+        out["counterfactual"] = world_counterfactual(
+            model, body.counterfactual)
+    return out
+
+@app.get("/world/predictions")
+def world_predictions(request: Request, key: str = "",
+                      limit: int = 100):
+    """Prediction records + calibration, owner-gated like
+    other memory routes."""
+    if not _owner_ok(request, key):
+        raise HTTPException(401, "owner key required for memories")
+    preds = store.list_model_predictions(
+        limit=max(1, min(limit, 200)))
+    return {"predictions": preds,
+            "calibration": prediction_calibration(preds)}
+
+@app.get("/world/models/{model_id}")
+def world_model_get(model_id: str, request: Request,
+                    key: str = ""):
+    if not _owner_ok(request, key):
+        raise HTTPException(401, "owner key required for memories")
+    model = store.get_world_model(model_id)
+    if model is None:
+        raise HTTPException(404, "world model not found")
+    return {"model": model,
+            "sim_traces": [{
+                "trace_id": t.get("trace_id"),
+                "scenario": t.get("scenario"),
+                "simulated": t.get("simulated"),
+                "metrics": t.get("metrics")}
+                for t in store.list_sim_traces(model_id)]}
 
 @app.get("/memory/{kind}/{memory_id}")
 def memory_inspect(kind: str, memory_id: int,
