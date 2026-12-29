@@ -1402,29 +1402,38 @@ class Store:
             rows = []
         return rows if isinstance(rows, list) else []
 
+    def _out_sets(self):
+        # cached on commit generation: typed_relations asks
+        # per row, corrections() is a state read + parse
+        gen = self._commit_gen
+        hit = getattr(self, "_out_cache", None)
+        if hit and hit[0] == gen:
+            return hit[1], hit[2]
+        ids, texts = set(), set()
+        for corr in self.corrections():
+            if str(corr.get("status") or "in") == "out":
+                continue
+            for s in corr.get("superseded") or []:
+                if s.get("episode_id") is not None:
+                    ids.add(s["episode_id"])
+                txt = " ".join(
+                    str(s.get("text") or "").lower().split())
+                if txt:
+                    texts.add(txt)
+        self._out_cache = (gen, ids, texts)
+        return ids, texts
+
     def out_episode_ids(self):
         """JTMS-lite: episode ids a stated correction has
         labelled OUT. They stay stored and auditable; they
         stop voting in retrieval/composition."""
-        out = set()
-        for corr in self.corrections():
-            for s in corr.get("superseded") or []:
-                if s.get("episode_id") is not None:
-                    out.add(s["episode_id"])
-        return out
+        return set(self._out_sets()[0])
 
     def out_evidence_texts(self):
         """Normalised superseded episode texts: typed
         relations whose evidence is one of these are OUT
         downstream of the corrected premise."""
-        out = set()
-        for corr in self.corrections():
-            for s in corr.get("superseded") or []:
-                txt = " ".join(
-                    str(s.get("text") or "").lower().split())
-                if txt:
-                    out.add(txt)
-        return out
+        return set(self._out_sets()[1])
 
     def _evidence_is_out(self, evidence):
         ev = " ".join(str(evidence or "").lower().split())
