@@ -7478,12 +7478,7 @@ def _compact_loop(loop, lite=False):
     _op_compact = {
         "kind": _operative.get("kind"),
         "feasible": _operative.get("feasible"),
-        "confidence": _operative.get("confidence"),
-        "numbers": _op_numbers,
-        "simulated": True,
-        "is_measurement": False,
-        "provenance_tier": "derived"} \
-        if _operative else None
+        "numbers": _op_numbers} if _operative else None
     if lite:
         # lite: scenario rows in SCENARIOS order as
         # [feasible, failures, margin] tuples
@@ -7510,38 +7505,37 @@ def _compact_loop(loop, lite=False):
         if _op_compact:
             world_compact["operative"] = _op_compact
     else:
+        _sim_full = {
+            "robustness": _comp.get("robustness"),
+            "worst_margin": _comp.get("worst_margin"),
+            "failure_kinds": _comp.get("failure_kinds"),
+            "winner": _winner,
+            "skipped": _sim.get("skipped"),
+            "discovery_stop": (loop.get("discovery")
+                               or {}).get("stop_reason")}
+        if _sim_summary:
+            _sim_full["scenarios"] = list(
+                _sim_summary.values())
+        if _failures:
+            _sim_full["failures"] = _failures[:2]
+        if _outcomes:
+            _sim_full["outcomes"] = _outcomes[:2]
         world_compact = {
             "model_id": _model.get("model_id"),
             "simulated": True, "is_measurement": False,
             "partial": _model.get("partial"),
             "missing_slots": _model.get("missing_slots"),
-            "simulation": {
-                "robustness": _comp.get("robustness"),
-                "worst_margin": _comp.get("worst_margin"),
-                "failure_kinds": _comp.get("failure_kinds"),
-                "scenarios": _sim_summary,
-                "failures": _failures[:3],
-                "outcomes": _outcomes,
-                "winner": _winner,
-                "skipped": _sim.get("skipped"),
-                "discovery_stop": (loop.get("discovery")
-                                   or {}).get(
-                                       "stop_reason")},
-            "hypotheses": _hyp_compact,
+            "simulation": _sim_full,
+            "hypotheses": [[h[0][:28], h[1]]
+                           for h in _hyp_compact],
             "attention": {
-                "focus_item_id": _att.get("focus_item_id"),
-                "switched": _att.get("switched"),
                 "investigate_first": _att.get(
                     "investigate_first"),
-                "ranking": _att_ranking},
-            "operative": _op_compact,
-            "recombination": [{
-                "operator": r.get("operator"),
-                "rank_score": r.get("rank_score"),
-                "simulated": r.get("simulated"),
-                "template_only": r.get("template_only"),
-                "analogy_is_proof": False}
-                for r in _recomb[:3]],
+                "ranking": [[a[0][:28], a[1]]
+                            for a in _att_ranking]},
+            "recombination": [[
+                r.get("operator"), r.get("template_only"),
+                False] for r in _recomb[:3]],
             "workspace_id": (loop.get("workspace") or {})
             .get("workspace_id"),
             "prediction": {
@@ -7555,6 +7549,8 @@ def _compact_loop(loop, lite=False):
                 "rejected": len((loop.get(
                     "process_evaluation") or {}).get(
                         "rejected") or [])}}
+        if _op_compact:
+            world_compact["operative"] = _op_compact
     def compact_dispatch(d):
         return {
             "dispatch_id": d.get("dispatch_id"),
@@ -7646,17 +7642,17 @@ def _compact_loop(loop, lite=False):
              "gap_type": g["gap_type"],
              "entities": g["entities"],
              "unknown_slots": [u.get("slot") for u in
-                               g["unknowns"]],
-             "components": g["components"]}
+                               g["unknowns"]][:3],
+             "priority": g.get("priority")}
             for g in queue[:2]],
         "candidates_structured": [
             {"candidate_id": c["candidate_id"],
              "move": c["move"], "entities": c["entities"],
              "source_memory_ids": c["source_memory_ids"],
              "assumption_slots": [a.get("slot") for a in
-                                  c["assumptions"]],
+                                  c["assumptions"]][:2],
              "unknown_slots": [u.get("slot") for u in
-                               c["unknowns"]]}
+                               c["unknowns"]][:2]}
             for c in (loop.get("candidates") or [])[:2]],
         "evaluation": {
             "ranking": evaluation.get("ranking") or [],
@@ -7667,7 +7663,11 @@ def _compact_loop(loop, lite=False):
         "dispatches": [compact_dispatch(d)
                        for d in all_dispatches[:2]],
         "observability": loop.get("observability"),
-        "feelings_structured": loop.get("feelings_structured"),
+        "feelings_structured": {
+            "top_need": (loop.get("feelings_structured")
+                         or {}).get("top_need"),
+            "pressing": (loop.get("feelings_structured")
+                         or {}).get("pressing")},
         "world": world_compact,
         "partial": loop.get("partial", False)}
 
