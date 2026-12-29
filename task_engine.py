@@ -19758,8 +19758,12 @@ def _enforce_payload_cap(result, cap=15500):
     for cf in inner.get("counterfactuals") or []:
         if isinstance(cf, dict):
             if isinstance(cf.get("alternative_path"), list):
-                cf["alternative_path"] = \
-                    cf["alternative_path"][:3]
+                # endpoint-preserving: the path must still
+                # end at the outcome it explains
+                _ap = cf["alternative_path"]
+                cf["alternative_path"] = (
+                    _ap[:2] + _ap[-1:]
+                    if len(_ap) > 3 else _ap)
             _truncate_strings(cf, 28)
     ev = inner.get("evidence")
     if isinstance(ev, dict):
@@ -20042,7 +20046,19 @@ def _enforce_payload_cap(result, cap=15500):
                 inner["activated_memories"] = \
                     inner["activated_memories"][:4]
             _bound_obj(inner.get("counter_evidence"), 2, 40)
-            _bound_obj(inner.get("counterfactuals"), 2, 32)
+            if isinstance(inner.get("counterfactuals"),
+                          list):
+                inner["counterfactuals"] = \
+                    inner["counterfactuals"][:2]
+                for _cf in inner["counterfactuals"]:
+                    if isinstance(_cf, dict):
+                        _ap = _cf.get("alternative_path")
+                        _bound_obj(_cf, 4, 40, skip=(
+                            "alternative_path",))
+                        if isinstance(_ap, list):
+                            _cf["alternative_path"] = (
+                                _ap[:3] + _ap[-1:]
+                                if len(_ap) > 4 else _ap)
             _bound_obj(inner.get("problem_root"), 3, 40)
             _bound_obj(inner.get("evidence"), 3, 40)
         if _size() >= cap:
