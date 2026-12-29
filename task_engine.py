@@ -19458,9 +19458,7 @@ def _enforce_payload_cap(result, cap=15500):
     lat = result.get("latency")
     if isinstance(lat, dict):
         lat.pop("controller_stages_ms", None)
-    obs = result.get("observability")
-    if isinstance(obs, dict):
-        obs.pop("operation_plan", None)
+    # observability operation_plan is contract: kept
     if _size() < cap:
         return result
     # ultimate bound: bulky inner projections shrink to
@@ -19520,7 +19518,7 @@ def _enforce_payload_cap(result, cap=15500):
                     "metacognition",
                     "candidates_structured", "calibration",
                     "confidence_ledger", "feelings",
-                    "evaluation"):
+                    "evaluation", "world"):
             if key in result:
                 result[key] = None
     _round_floats(inner)
