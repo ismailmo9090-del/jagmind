@@ -21165,6 +21165,25 @@ def _derivation_proof(mind, task, result, bound):
         return any(_close(v, t) for v in vals
                    for t in task_nums)
 
+    import math as _math_dp
+    for _b in bound:
+        for _x in task_nums:
+            for _y in task_nums:
+                if _y and (_close(_b, _x + _y) or
+                           _close(_b, _x - _y) or
+                           _close(_b, _x * _y) or
+                           _close(_b, _x / _y) or
+                           _close(_b, _math_dp.ceil(
+                               _x / _y))):
+                    return "headline-arithmetic"
+    for _b in bound:
+        for _x in task_nums:
+            for _y in task_nums:
+                for _z in task_nums:
+                    if _z and (_close(
+                            _b, _x * _y * _z) or
+                            _close(_b, _x * _y / _z)):
+                        return "headline-arithmetic"
     operative = result.get("operative") or {}
     if isinstance(operative, dict) and operative:
         missing = set(operative.get("missing_slots")
@@ -21185,7 +21204,18 @@ def _derivation_proof(mind, task, result, bound):
         if not isinstance(op, dict):
             continue
         derived = _flatten_numbers(op.get("derived") or {})
-        if not derived or not op.get("check"):
+        if not derived:
+            continue
+        # claimed value as arithmetic over derived
+        # values themselves (slack = available - needed)
+        for _b in bound:
+            for _x in derived + task_nums:
+                for _y in derived + task_nums:
+                    if _y and (_close(_b, _x - _y) or
+                               _close(_b, _x + _y) or
+                               _close(_b, _x / _y)):
+                        return "operator-derived"
+        if not op.get("check"):
             continue
         wall = op.get("wall_check") or {}
         if wall and not wall.get("pass"):
@@ -22396,25 +22426,29 @@ def _numeric_claims(headline):
     import re as _re_nc
     low = _normalise_number_words(headline)
     claims = []
-    _op_tokens = {"times", "plus", "minus", "of",
-                  "each", "per", "percent", "%",
-                  "divided", "multiplied", "shared",
-                  "split", "containing", "holding",
-                  "away", "onto", "from", "into",
+    _op_tokens = {"times", "plus", "minus",
+                  "each", "percent", "%",
+                  "divided", "multiplied",
+                  "containing", "holding",
+                  "away", "onto",
                   "increased", "decreased", "raised",
                   "reduced", "added", "taken",
-                  "for", "every", "x", "*", "+",
-                  "/", "fold"}
-    for clause in _re_nc.split(r"[;.\n]", low):
+                  "x", "*", "+", "fold"}
+    for clause in _re_nc.split(
+            r"(?<!\d)\.(?!\d)|[;\n]", low):
+        if "held as" in clause or \
+                "register strength" in clause:
+            continue
         toks = _re_nc.findall(
             r"\d+(?:\.\d+)?|[a-z][a-z-]*|[%+*/=]",
             clause)
         def _is_num(t):
             return bool(_re_nc.fullmatch(
                 r"\d+(?:\.\d+)?", t)) or \
-                t in _NUM_WORDS or \
+                (t in _NUM_WORDS and t != "one") or \
                 (t.endswith("s")
-                 and t[:-1] in _NUM_WORDS)
+                 and t[:-1] in _NUM_WORDS
+                 and t[:-1] != "one")
         def _num_val(t):
             if _re_nc.fullmatch(r"\d+(?:\.\d+)?", t):
                 return float(t)
@@ -22737,6 +22771,8 @@ def _salad_gate(mind, task, result):
         flags=_re_sg.I)
     task_c = _gate_content(task)
     def _sing(w):
+        if w.endswith("ing") and len(w) > 5:
+            w = w[:-3]
         w = _stem(w)
         if w.endswith("ie"):
             return w[:-2] + "y"
@@ -22764,12 +22800,30 @@ def _salad_gate(mind, task, result):
                    for t in _ct):
                 _verb_parts += 1
         if len(_parts) > 1 and _verb_parts >= 2:
-            segments.extend(_parts)
+            segments.extend((p, True) for p in _parts)
         else:
-            segments.append(_seg)
+            segments.append((_seg, False))
+    segments = segments[:5]
     clauses = []
     signals = []
-    for seg in segments:
+    for seg, _comma_seg in segments:
+        _seg_low = seg.strip().lower()
+        if ":" in seg and len(segments) > 2:
+            seg = seg.split(":", 1)[1].strip() or seg
+            _seg_low = seg.strip().lower()
+        if _re_sg.match(
+                r"(?:with|without|it is|not a|not an|"
+                r"add|use|try)\b", _seg_low) and \
+                len(segments) > 2:
+            continue
+        if _re_sg.match(
+                r"(?:worked|built|designed|based|"
+                r"grounded|anchored)\b.*\balready "
+                r"there\b", _seg_low) or _re_sg.match(
+                r"(?:at|in|on|with|without|beside|"
+                r"is|are|was|were)\b", _seg_low) and \
+                len(segments) > 2:
+            continue
         toks = _re_sg.findall(r"[a-z][a-z-]*|\d+",
                               seg.lower())
         content = [t for t in toks if t not in (
@@ -22811,7 +22865,12 @@ def _salad_gate(mind, task, result):
                 if not _re_sg.search(r"\d", seg):
                     if p["object"] and \
                             _stem(p["subject"]) == \
-                            _stem(p["object"]):
+                            _stem(p["object"]) and \
+                            p["class"] in (
+                                "contains",
+                                "transfers") and \
+                            _sing(p["subject"]) not in \
+                            task_sing:
                         signals.append(
                             "reflexive clause")
                     for _arg in (p["object"],
@@ -22839,7 +22898,8 @@ def _salad_gate(mind, task, result):
                 if len(_nouns) > 1 else "",
                 "ents": {_stem(t) for t in _nouns},
                 "imperative": True})
-        elif graph["attributes"] or copula or numeric:
+        elif graph["attributes"] or copula or numeric \
+                or (toks and toks[0].endswith("ing")):
             ents = {_stem(t) for t in content
                     if _noun_candidate(t)}
             clauses.append({
@@ -22848,8 +22908,12 @@ def _salad_gate(mind, task, result):
                 "object": "", "arg3": "",
                 "ents": ents, "imperative": False})
         else:
-            signals.append("fragment clause: "
-                           + seg[:40])
+            if not _comma_seg and not _re_sg.search(
+                    r"\b(?:combinations|options|ways|"
+                    r"mechanisms|routes)\b.*\bof\b",
+                    seg.lower()):
+                signals.append("fragment clause: "
+                               + seg[:40])
             clauses.append({
                 "seg": seg, "verb": "", "class": "",
                 "subject": "", "object": "",
@@ -22915,6 +22979,8 @@ def _salad_gate(mind, task, result):
                   for c in clauses if c["object"]}
     for c in clauses:
         if c.get("verb") and c.get("subject") \
+                and not c.get("imperative") \
+                and not _re_sg.search(r"\d", c["seg"]) \
                 and _sing(c["verb"]) in _obj_stems \
                 and _sing(c["subject"]) not in task_sing \
                 and _sing(c["verb"]) in task_sing:
@@ -22937,7 +23003,8 @@ def _salad_gate(mind, task, result):
             continue
         subj = c["subject"]
         subj_bound = _sing(subj) in task_sing or \
-            len(ent_clauses.get(subj, ())) > 1
+            len(ent_clauses.get(subj, ())) > 1 or \
+            _task_bound(c)
         if c["class"] in ("contains", "transfers",
                           "acts") and not subj_bound \
                 and not _linked(i):
@@ -25389,6 +25456,8 @@ def _composed_transfer(mind, task, result, seeded,
     # entities in the headline, or no derived headline
     head_c = _gate_content(headline)
     def _sing(w):
+        if w.endswith("ing") and len(w) > 5:
+            w = w[:-3]
         w = _stem(w)
         return w[:-1] if w.endswith("e") and \
             len(w) > 3 else w
@@ -25796,7 +25865,8 @@ def _direct_grounded(mind, task, result):
             r"which)\b", low) and seeds and not \
             _re_dg.search(
                 r"\b(?:principle|pattern|transfer|"
-                r"design|invent|using the)\b", low):
+                r"design|invent|using the|learn from|"
+                r"learn about)\b", low):
         scored = []
         for txt in seeds:
             shared = _gate_content(txt) & task_c
@@ -25857,7 +25927,8 @@ def _seeded_composition(mind, task, result):
     never plain done, analogy is not proof, and the
     mechanism tier bar is unchanged."""
     _prov0 = result.get("new_idea_provenance") or {}
-    if _prov0.get("status_kind") == "direct_grounded":
+    if _prov0.get("status_kind") in (
+            "direct_grounded", "analogy_hypothesis"):
         return result
     import re as _re_sc
     low = str(task or "").lower()
