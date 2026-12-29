@@ -19888,7 +19888,9 @@ def _enforce_payload_cap(result, cap=15500):
             "source_mechanism_evidence",
             # routing/observability contract fields
             "controller", "observability", "latency",
-            "calibration", "confidence_ledger"}
+            "calibration", "confidence_ledger",
+            "agent", "task", "plan", "feelings",
+            "curiosity_question"}
 
         def _bound_obj(obj, keep, n, skip=()):
             if isinstance(obj, dict):
@@ -19969,7 +19971,8 @@ def _enforce_payload_cap(result, cap=15500):
             _bound_mech(_keep, _n)
             if _size() < cap:
                 break
-            _bound_obj(result.get("hypotheses"), _keep, _n)
+            _bound_obj(result.get("hypotheses"),
+                       max(1, _keep), max(_n, 48))
             if _size() < cap:
                 break
             if _honesty:
@@ -20142,7 +20145,9 @@ def _enforce_payload_cap(result, cap=15500):
                              (inner.get("warnings")
                               or [])[:1])}
             _bound_obj(_slim_inner, 8, 40, skip=(
-                "alternative_path", "evidence_words"))
+                "alternative_path", "evidence_words",
+                "gist", "objection", "mechanism",
+                "core_concept", "first_step"))
             inner.clear()
             inner.update(_slim_inner)
             _hyps = result.get("hypotheses")
