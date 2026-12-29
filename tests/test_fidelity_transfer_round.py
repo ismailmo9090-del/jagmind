@@ -28,8 +28,11 @@ assert any(x["order"] == 2 and
            x["predicate"] == "CAUSE" for x in props)
 mentioned = te.typed_propositions(
     "she asked whether the tank holds water")
-assert mentioned[0]["assertion_status"] == "mentioned"
-assert mentioned[0]["proof_state"] == "unproved"
+# per-proposition scope: asking event asserted,
+# embedded complement mentioned/unproved
+assert mentioned[0]["assertion_status"] == "asserted"
+assert mentioned[1]["assertion_status"] == "mentioned"
+assert mentioned[1]["proof_state"] == "unproved"
 eps = te.group_episodes([
     "the keeper opens the gate",
     "the gate lets water into the channel",
