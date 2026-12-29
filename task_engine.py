@@ -19818,7 +19818,8 @@ def _enforce_payload_cap(result, cap=15500):
             _bound_obj(inner, _keep, _n,
                        skip=("warnings",
                              "mechanism_candidates",
-                             "associations"))
+                             "associations",
+                             "perspectives"))
             if _size() < cap:
                 break
             _bound_mech(_keep, _n)
@@ -19831,7 +19832,8 @@ def _enforce_payload_cap(result, cap=15500):
             _bound_obj(inner, _keep, _n,
                        skip=("warnings",
                              "mechanism_candidates",
-                             "associations"))
+                             "associations",
+                             "perspectives"))
             if _size() < cap:
                 break
             _bound_mech(_keep, _n)
