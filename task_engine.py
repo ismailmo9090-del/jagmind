@@ -19525,13 +19525,24 @@ def _enforce_payload_cap(result, cap=15500):
             _inner0["counter_evidence"] = \
                 _inner0["counter_evidence"][:4]
             for _c in _inner0["counter_evidence"]:
-                if isinstance(_c, dict) and isinstance(
-                        _c.get("text"), str):
-                    _c["text"] = _c["text"][:64]
+                if isinstance(_c, dict):
+                    if isinstance(_c.get("text"), str):
+                        _c["text"] = _c["text"][:64]
+                    if isinstance(
+                            _c.get("evidence_words"), list):
+                        _c["evidence_words"] = \
+                            _c["evidence_words"][:5]
+        if isinstance(_inner0.get("bias_flags"), list):
+            _inner0["bias_flags"] = \
+                _inner0["bias_flags"][:3]
         for _b in _inner0.get("bias_flags") or []:
-            if isinstance(_b, dict) and isinstance(
-                    _b.get("detail"), str):
-                _b["detail"] = _b["detail"][:64]
+            if isinstance(_b, dict):
+                if isinstance(_b.get("detail"), str):
+                    _b["detail"] = _b["detail"][:64]
+                if isinstance(_b.get("evidence_words"),
+                              list):
+                    _b["evidence_words"] = \
+                        _b["evidence_words"][:5]
     if _size() < cap:
         return result
 
