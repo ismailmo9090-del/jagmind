@@ -19943,22 +19943,30 @@ def _gate_content(text):
 
 
 def _correction_gate(mind, task, result):
-    """Corrected belief supersedes the prior in headline
-    generation. The contradiction store is consulted
-    before the headline stands: a headline restating a
-    superseded assertion is replaced by the correction
-    when the task is about the corrected anchors, and
-    demoted otherwise; stale candidates are scrubbed."""
+    """Corrected belief supersedes the prior on every emit
+    path. Consulted before any headline stands (and, via
+    store OUT labelling, before retrieval/composition):
+    staleness is judged clause by clause -- a headline
+    whose lead (or any affirmative clause, including its
+    success criterion) restates a superseded assertion is
+    stale however much correction text its tail appends.
+    The only exemption is an explicitly negated mention
+    beside the correction's own content ("not X, it is
+    Y"). Relevant tasks headline the correction's causal
+    replacement with provenance; unrelated tasks sharing
+    bare anchors are not hijacked."""
     try:
         corrections = mind.store.corrections()
     except Exception:
         corrections = []
     if not corrections:
         return result
+    import re as _re_cg
     task_c = _gate_content(task)
     headline = str(result.get("new_idea") or "")
-    head_c = _gate_content(headline)
     for corr in reversed(corrections):
+        if corr.get("status") == "out":
+            continue  # superseded by a later correction
         anchors = set(corr.get("anchors") or [])
         assertion = str(corr.get("assertion") or "")
         if not assertion or not anchors:
@@ -19967,44 +19975,92 @@ def _correction_gate(mind, task, result):
         stale_texts = [str(s.get("text") or "")
                        for s in corr.get("superseded")
                        or []]
-        if corr.get("negated"):
-            stale_texts.append(str(corr["negated"]))
+        negated = str(corr.get("negated") or "")
+        stale_sets = [_gate_content(st)
+                      for st in stale_texts]
+        stale_sets = [sc for sc in stale_sets
+                      if len(sc) >= 2]
+        distinctive_all = set()
+        for sc in stale_sets:
+            distinctive_all |= (sc - assert_c)
+        if negated:
+            distinctive_all |= (
+                _gate_content(negated) - assert_c)
 
-        def _stale(text):
-            tc = _gate_content(text)
-            if not tc:
+        def _clause_stale(clause):
+            tc = _gate_content(clause)
+            if len(tc) < 2:
                 return False
-            for st in stale_texts:
-                sc = _gate_content(st)
-                if len(sc) < 2:
-                    continue
-                # distinctive stale words: in the old
-                # belief, absent from the correction
+            low = " " + clause.lower() + " "
+            # the correction itself, or an explicitly
+            # negated mention of the old claim beside the
+            # correction's distinctive content, reports
+            # the correction -- it does not assert stale
+            if len(tc & assert_c) >= max(
+                    2, int(0.8 * len(tc))) and len(
+                        tc & assert_c) >= 0.75 * len(
+                            assert_c):
+                return False
+            if _re_cg.search(
+                    r"\b(not|never|no longer|instead)\b",
+                    low) and len(
+                        tc & (assert_c
+                              - set().union(*stale_sets)
+                              if stale_sets else assert_c)
+                    ) >= 1:
+                return False
+            for sc in stale_sets:
                 distinctive = sc - assert_c
                 overlap = len(tc & sc) / max(1, len(sc))
                 if overlap >= 0.5 and (
                         tc & distinctive
                         or overlap >= 0.8):
-                    # a headline that also carries the
-                    # correction's distinctive content is
-                    # reporting the correction, not the
-                    # stale belief
-                    if len(tc & (assert_c - sc)) >= 2:
-                        continue
+                    return True
+                # paraphrase: several distinctive stale
+                # words affirmed together in one clause
+                if len(tc & distinctive) >= 3 and len(
+                        tc & anchors) >= 2:
                     return True
             return False
 
-        relevant = len(anchors & task_c) >= 2
+        def _stale(text):
+            clauses = _re_cg.split(
+                r"[.;:\n]|\bcount it by\b|\bcheck(?:ing)? "
+                r"(?:it )?by\b", str(text or ""),
+                flags=_re_cg.I)
+            return any(_clause_stale(c) for c in clauses
+                       if len(c.split()) >= 3)
+
+        shared = anchors & task_c
         head_stale = bool(headline) and _stale(headline)
+        # entrenchment-aware relevance: subject anchors
+        # plus the corrected matter itself (distinctive
+        # stale/correction words, a recall question, or
+        # advice-seeking about the anchors) -- bare anchor
+        # overlap on an unrelated attribute never hijacks
+        task_low = str(task or "").lower()
+        asks_recall = bool(_re_cg.match(
+            r"\s*(?:which|what|who|where)\b[^?]*\bis\b",
+            task_low))
+        asks_advice = bool(_re_cg.search(
+            r"\b(should|how|why|change|fix|wrong|"
+            r"what am i|what do i)\b", task_low))
+        relevant = len(shared) >= 2 and bool(
+            (task_c & distinctive_all)
+            or (task_c & (assert_c - anchors))
+            or asks_recall
+            or head_stale
+            or (asks_advice and len(shared) >= 3))
         if not relevant and not head_stale:
             continue
-        # scrub stale candidates whatever else happens
         cands = [c for c in result.get("candidates") or []
                  if not _stale(str(c))]
         if relevant and (head_stale
                          or result.get("status")
                          != "done"
-                         or not headline):
+                         or not headline
+                         or _stale(str(result.get(
+                             "mind_says") or ""))):
             text = assertion[:1].upper() + assertion[1:]
             if not text.endswith("."):
                 text += "."
@@ -20021,8 +20077,18 @@ def _correction_gate(mind, task, result):
             prov.update({
                 "tier": "correction",
                 "status_kind": "corrected_belief",
+                "correction_kind": corr.get(
+                    "kind") or "revision",
+                "belief_status": "in",
+                "superseded_status": "out",
                 "superseded_count": len(
                     corr.get("superseded") or []),
+                "superseded_belief": (
+                    stale_texts[0][:120]
+                    if stale_texts else negated[:120]),
+                "causal_replacement": (
+                    corr.get("causal_replacement")
+                    or [])[:3],
                 "correction_ts": corr.get("ts")})
             result["new_idea_provenance"] = prov
             result["candidates"] = [text] + [
@@ -20251,6 +20317,13 @@ def _seeded_composition(mind, task, result):
         txt = " ".join(str(ep.get("text") or "").split())
         if not txt or txt.lower().startswith("correction"):
             continue
+        # OUT material (superseded by a correction) never
+        # composes a headline
+        try:
+            if mind.store._evidence_is_out(txt):
+                continue
+        except Exception:
+            pass
         pool.append(txt)
     seeded = []
     for txt in pool:

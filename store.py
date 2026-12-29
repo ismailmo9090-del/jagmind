@@ -1402,6 +1402,40 @@ class Store:
             rows = []
         return rows if isinstance(rows, list) else []
 
+    def out_episode_ids(self):
+        """JTMS-lite: episode ids a stated correction has
+        labelled OUT. They stay stored and auditable; they
+        stop voting in retrieval/composition."""
+        out = set()
+        for corr in self.corrections():
+            for s in corr.get("superseded") or []:
+                if s.get("episode_id") is not None:
+                    out.add(s["episode_id"])
+        return out
+
+    def out_evidence_texts(self):
+        """Normalised superseded episode texts: typed
+        relations whose evidence is one of these are OUT
+        downstream of the corrected premise."""
+        out = set()
+        for corr in self.corrections():
+            for s in corr.get("superseded") or []:
+                txt = " ".join(
+                    str(s.get("text") or "").lower().split())
+                if txt:
+                    out.add(txt)
+        return out
+
+    def _evidence_is_out(self, evidence):
+        ev = " ".join(str(evidence or "").lower().split())
+        if not ev:
+            return False
+        for txt in self.out_evidence_texts():
+            if ev == txt or ev.startswith(txt[:120]) \
+                    or txt.startswith(ev[:120]):
+                return True
+        return False
+
     @_locked
     def record_correction(self, assertion, negated=""):
         """Record a correction and the prior beliefs it
@@ -1421,10 +1455,11 @@ class Store:
         if len(anchors) < 2:
             return None
         superseded = []
+        truncated = False
         try:
             rows = self.db.execute(
                 "SELECT id, ts, text FROM episodes "
-                "ORDER BY id DESC LIMIT 200").fetchall()
+                "ORDER BY id DESC LIMIT 1000").fetchall()
         except Exception:
             rows = []
         for r in rows:
@@ -1435,23 +1470,62 @@ class Store:
             neg_hit = bool(negated) and bool(
                 content(negated) & content(txt))
             if len(shared) >= 2 or neg_hit:
+                if len(superseded) >= 12:
+                    truncated = True
+                    break
                 superseded.append({
                     "episode_id": r["id"], "ts": r["ts"],
                     "text": txt[:240],
+                    "status": "out",
                     "shared_anchors": sorted(shared)})
-            if len(superseded) >= 3:
-                break
+        # causal replacement: the correction's own typed
+        # relations, so applied composition leads with the
+        # replacement mechanism, not a bare negation
+        # (continued-influence: alternative causal account)
+        causal = []
+        try:
+            from meaning import extract_relations as _xr_c
+            causal = [[a, rel, b] for a, rel, b, _e
+                      in _xr_c(str(assertion))][:6]
+        except Exception:
+            causal = []
         record = {
             "assertion": str(assertion)[:300],
             "negated": str(negated or "")[:160],
             "anchors": sorted(anchors),
             "superseded": superseded,
+            "superseded_truncated": truncated,
+            "kind": "revision",
+            "status": "in",
+            "causal_replacement": causal,
             "ts": time.time()}
         rows = self.corrections()
         # an identical correction re-stated refreshes its
         # timestamp instead of stacking duplicates
         rows = [r for r in rows
                 if r.get("assertion") != record["assertion"]]
+        # correction of correction: an earlier correction
+        # on the same anchors goes OUT (latest explicit
+        # correction wins; both stay in the ledger)
+        for r in rows:
+            if len(anchors & set(
+                    r.get("anchors") or [])) >= 3:
+                r["status"] = "out"
+                r["superseded_by_ts"] = record["ts"]
+                # its assertion joins the stale set so a
+                # headline restating it is caught
+                if not any(
+                        s.get("text") == r.get("assertion")
+                        for s in record["superseded"]):
+                    record["superseded"].append({
+                        "episode_id": None,
+                        "ts": r.get("ts"),
+                        "text": str(
+                            r.get("assertion") or "")[:240],
+                        "status": "out",
+                        "shared_anchors": sorted(
+                            anchors & set(
+                                r.get("anchors") or []))})
         rows.append(record)
         self.set_state("corrections_v1", rows[-50:])
         return record
@@ -3210,7 +3284,12 @@ class Store:
                 sql += " ORDER BY weight DESC LIMIT ?"
                 args = args + [int(limit)]
             rows = self.db.execute(sql, args).fetchall()
-            return [self._row_with_versions(r) for r in rows]
+            # JTMS-lite: relations justified only by a
+            # superseded episode are OUT, not retrieval
+            # material (provenance view keeps the ledger)
+            return [self._row_with_versions(r) for r in rows
+                    if not self._evidence_is_out(
+                        r["evidence"])]
         return self._copy_rows(self._cached_read(
             ("typed_relations", tuple(words), limit,
              bool(include_co_observed)),
@@ -3238,6 +3317,8 @@ class Store:
             "ORDER BY updated_ts DESC LIMIT 600").fetchall()
         systems, order = {}, []
         for r in rows:
+            if self._evidence_is_out(r["evidence"]):
+                continue
             ev = r["evidence"] or ""
             if ev not in systems:
                 systems[ev] = []
@@ -3845,6 +3926,9 @@ class Store:
                  "failure_cases", "support_ids", "words"),
                 order="updated"):
             rec = dict(rec0)
+            _sup = set(rec.get("support_ids") or [])
+            if _sup and _sup <= self.out_episode_ids():
+                continue  # OUT: justified only by stale belief
             overlap = len(want & set(rec["words"]))
             if overlap:
                 rec["overlap"] = overlap
@@ -3930,6 +4014,9 @@ class Store:
                  "contradicts_ids"),
                 where="WHERE superseded_by IS NULL"):
             rec = dict(rec0)
+            _ev = set(rec.get("evidence_ids") or [])
+            if _ev and _ev <= self.out_episode_ids():
+                continue  # OUT: derived only from stale belief
             overlap = len(want & set(rec["scope_words"]))
             if overlap:
                 rec["overlap"] = overlap
