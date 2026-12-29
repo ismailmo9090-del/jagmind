@@ -19865,7 +19865,8 @@ def _enforce_payload_cap(result, cap=15500):
             result["latency"] = {
                 k: v for k, v in _lat.items()
                 if isinstance(v, (int, float, bool))
-                or k == "controller_stages_ms"}
+                or k in ("controller_stages_ms", "tier",
+                         "stages_ms", "simulation_cost")}
     if _size() >= cap:
         _honesty = [
             w for w in (inner.get("warnings") or [])
