@@ -19450,8 +19450,7 @@ def _enforce_payload_cap(result, cap=15500):
     if isinstance(dev, dict) and isinstance(
             dev.get("developed_ideas"), list):
         dev["developed_ideas"] = dev["developed_ideas"][:1]
-    for key, keep in (("hypotheses", 2),
-                      ("candidates_structured", 1),
+    for key, keep in (("candidates_structured", 1),
                       ("learned", 5),
                       ("curiosity_structured", 1)):
         if isinstance(result.get(key), list):
@@ -19520,7 +19519,8 @@ def _enforce_payload_cap(result, cap=15500):
         for key in ("loop", "remote_associates",
                     "metacognition",
                     "candidates_structured", "calibration",
-                    "confidence_ledger", "feelings"):
+                    "confidence_ledger", "feelings",
+                    "evaluation"):
             if key in result:
                 result[key] = None
     _round_floats(inner)
