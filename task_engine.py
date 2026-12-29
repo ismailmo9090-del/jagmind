@@ -19333,8 +19333,9 @@ def _enforce_payload_cap(result, cap=15500):
             and len(result["language_sense_task"]) > 240:
         result["language_sense_task"] = (
             "See agent_power contract: verbalize first, "
-            "propose, criticise, low_confidence honestly, "
-            "report back; no LLM runs inside JagMind.")
+            "propose, criticise (answer the sceptic "
+            "objection), low_confidence honestly, report "
+            "back; no LLM runs inside JagMind.")
     power = result.get("agent_power")
     if isinstance(power, dict):
         for k, v in list(power.items()):
@@ -19381,7 +19382,8 @@ def _enforce_payload_cap(result, cap=15500):
         _warn = sorted(
             inner["warnings"],
             key=lambda w: "not a lived fact" not in str(w)
-            and "hypothesis" not in str(w))
+            and "hypothesis" not in str(w)
+            and "sceptic" not in str(w))
         inner["warnings"] = [
             _tr(w, 120) for w in _warn[:4]]
     if _size() < cap:
@@ -19437,7 +19439,7 @@ def _enforce_payload_cap(result, cap=15500):
             for k in ("mechanism", "first_step"):
                 if k in sk:
                     sk[k] = _tr(sk[k], 96)
-    for key in ("idea_development", "hypotheses",
+    for key in ("idea_development",
                 "candidates_structured", "observability",
                 "critic", "evaluation", "world",
                 "agent_power"):
