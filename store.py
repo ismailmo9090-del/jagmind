@@ -1411,8 +1411,6 @@ class Store:
             return hit[1], hit[2]
         ids, texts = set(), set()
         for corr in self.corrections():
-            if str(corr.get("status") or "in") == "out":
-                continue
             for s in corr.get("superseded") or []:
                 if s.get("episode_id") is not None:
                     ids.add(s["episode_id"])
