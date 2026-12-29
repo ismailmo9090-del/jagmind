@@ -19658,7 +19658,11 @@ def _enforce_payload_cap(result, cap=15500):
     # operator prose duplicates candidate material; it is
     # the first inner projection dropped over cap
     inner["operators"] = []
-    inner["warnings"] = (inner.get("warnings") or [])[:2]
+    inner["warnings"] = sorted(
+        inner.get("warnings") or [],
+        key=lambda w: "not a lived fact" not in str(w)
+        and "hypothesis" not in str(w)
+        and "sceptic" not in str(w))[:2]
     for key in ("feelings_deep", "problem_root",
                 "evidence"):
         _truncate_strings(inner.get(key), 20)
@@ -19853,7 +19857,7 @@ def _enforce_payload_cap(result, cap=15500):
                 break
             if _honesty:
                 inner["warnings"] = [
-                    str(w)[:max(_n, 24)]
+                    str(w)[:max(_n, 80)]
                     for w in _honesty[:2]]
             elif isinstance(inner.get("warnings"), list) \
                     and inner["warnings"]:
