@@ -23168,7 +23168,9 @@ def _salad_gate(mind, task, result):
                 # modifier entity shared with another
                 # clause is a real argument link
                 ents |= {_stem(t) for t in toks
-                         if _noun_candidate(t)}
+                         if _noun_candidate(t)
+                         and t != "addressee"}
+                ents.discard("addressee")
                 clauses.append({
                     "seg": seg, "verb": p["verb"],
                     "class": p["class"],
@@ -24226,7 +24228,12 @@ def _lemma_candidates(tok):
         if len(stem) > 3 and stem[-1] == stem[-2]:
             out.append(stem[:-1])
     elif tok.endswith("ed") and len(tok) > 4:
-        out += [tok[:-1], tok[:-2]]
+        # consonant-final stems take -ed (open ->
+        # opened, unlatch -> unlatched); e-final
+        # stems take -d (shade -> shaded). Both
+        # candidates generated, lexicon validates;
+        # consonant stem first for unknown verbs.
+        out += [tok[:-2], tok[:-1]]
         stem = tok[:-2]
         if len(stem) > 3 and stem[-1] == stem[-2]:
             out.append(stem[:-1])
@@ -24764,6 +24771,12 @@ def _parse_relation_graph(clauses):
                     continue
                 lemmas = [c for c in _lemma_candidates(tok)
                           if _valid_move(c)]
+                if not lemmas and _passive is not None \
+                        and i == _passive:
+                    # copula + participle shape is a
+                    # passive predicate by construction,
+                    # lexicon or not
+                    lemmas = [_lemma_candidates(tok)[0]]
                 if tok in ("gets", "get", "makes", "make"):
                     lemmas = [tok.rstrip("s")]
                 if not lemmas:
