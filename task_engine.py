@@ -22021,7 +22021,12 @@ def _salad_gate(mind, task, result):
     prov = result.get("new_idea_provenance") or {}
     if prov.get("tier") == "correction" or \
             prov.get("operative_kind") or \
+            prov.get("status_kind") == \
+            "analogy_hypothesis" or \
             result.get("operative"):
+        # analogy promotion carries its own anchor
+        # gate and hedged tier; salad shape is judged
+        # there, not by clause grammar here
         return result
     import re as _re_sg
     lead = _re_sg.split(
