@@ -19919,7 +19919,9 @@ def _enforce_payload_cap(result, cap=15500):
                    "candidates_structured", "evaluation",
                    "critic", "curiosity_structured",
                    "thinking_strategy", "world",
-                   "hypotheses", "mechanism_candidates"):
+                   "hypotheses"):
+            # mechanism_candidates count is contract;
+            # _bound_mech bounds strings inside each
             _bound_obj(result.get(_k), 3, 48,
                        skip=("constraint", "mechanism",
                              "gist", "objection"))
