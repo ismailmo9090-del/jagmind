@@ -1653,6 +1653,14 @@ def _indirect_question_grammar(toks):
                   "answer", "see", "check",
                   "investigate", "tell", "find"}
     if _glem not in _assertive:
+        # epistemic-unknown framing is a question,
+        # not mere mention: "the question remains
+        # how...", "it remains unclear how..."
+        if any(t in ("question", "mystery",
+                     "unknown", "unclear", "remains",
+                     "remain", "curious")
+               for t in _before):
+            return True
         # unknown governor: complement is MENTIONED
         # (unproved assertion), but a declarative
         # subject+governor clause is not thereby a

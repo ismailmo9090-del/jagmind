@@ -23136,6 +23136,7 @@ def _salad_gate(mind, task, result):
                 r"grounded|anchored)\b.*\balready "
                 r"there\b", _seg_low) or _re_sg.match(
                 r"(?:at|in|on|with|without|beside|"
+                r"inside|within|under|"
                 r"is|are|was|were)\b", _seg_low) and \
                 len(segments) > 2:
             continue
@@ -23488,6 +23489,13 @@ def _salad_gate(mind, task, result):
             if i and c.get("colon_frame"):
                 # colon elaboration of the previous
                 # clause is an explicit discourse link
+                _union(i, i - 1)
+            _first_tok = _re_sg.findall(
+                r"[a-z][a-z-]*", c["seg"].lower())
+            if i and _first_tok and \
+                    _first_tok[0].endswith("ing"):
+                # participial adjunct elaborates the
+                # previous clause by construction
                 _union(i, i - 1)
             _nums_i = set(_re_sg.findall(
                 r"\d+", c["seg"]))
