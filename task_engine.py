@@ -23620,9 +23620,21 @@ def _transfer_leak_gate(mind, task, result, _retried=False):
         r"organise|organize|arrange|sketch|draft|"
         r"schedule|new use|how could|imagine)\b")
     def _mostly_source(text):
-        _c = _gate_content(text) - _framing
-        return len(_c) >= 3 and \
-            len(_c & source_c) * 2 >= len(_c)
+        # bare list only: every token is a source
+        # concept (or framing/stop word). A genuine
+        # ask clause sharing mechanism words ("how
+        # should the family store photo copies...")
+        # names novel target words too and is never
+        # stripped.
+        _toks = _re_tl.findall(
+            r"[a-z][a-z-]*", str(text or "").lower())
+        _stem = lambda w: w[:-1] if w.endswith("s") \
+            and len(w) > 4 else w
+        _c = {_stem(t) for t in _toks}
+        return len(_c & source_c) >= 3 and all(
+            _stem(t) in source_c or t in _framing
+            or t in ("the", "a", "an", "and", "of")
+            for t in _toks)
     def _is_ask_clause(text):
         _low = str(text or "").lower()
         if _re_tl.search(_creative_re, _low) or \

@@ -133,6 +133,24 @@ for seeds, ask, head in (
         out["new_idea"] == head, (ask, out)
     print("OK F6 same-domain control", ask[:36])
 
+# genuine ask clause after a colon sharing mechanism
+# words is not padding: composed transfer stands
+r = te.think_task_fast(fresh([
+    "a seed bank stores seed copies in two separate "
+    "stores so one store failure cannot lose a "
+    "variety",
+    "keepers sprout a sample of stored seeds "
+    "regularly so dead seed copies are discovered "
+    "early"]), "t",
+    "Design a backup for family photos kept on one "
+    "phone with no cloud subscription: how should "
+    "the family store photo copies in two houses "
+    "and check sample files regularly?")
+assert r["status"] in ("derived", "done"), \
+    (r["status"], r.get("low_confidence_reason"))
+assert "seed" not in (r.get("new_idea") or "").lower()
+print("OK F6 colon ask clause not padding", r["status"])
+
 # ---- F8 neighbouring forms ----
 for q in (
         # Mahnoor's leaked forms
