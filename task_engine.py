@@ -19995,7 +19995,11 @@ def _round_floats(obj):
     if isinstance(obj, dict):
         for k, v in list(obj.items()):
             if isinstance(v, float):
-                obj[k] = round(v, 3)
+                # hypothesis score identity is stated at
+                # 4dp (score == novelty * groundedness)
+                obj[k] = round(v, 4) if k in (
+                    "score", "novelty",
+                    "groundedness") else round(v, 3)
             else:
                 _round_floats(v)
     elif isinstance(obj, list):
