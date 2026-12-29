@@ -22412,6 +22412,62 @@ def _arith_expressions(text):
             "start": m.start(), "end": m.end(),
             "text": m.group(0),
             "ratio_claimed": c / d if d else 0})
+    # multiplier-plus composition (fix round 2):
+    # any proved expression composed with a
+    # following/preceding plus/minus quantity --
+    # "double 24 plus 5", "half of 90 minus 7",
+    # "5 plus triple 13", "16 times 9 plus 5" --
+    # by operator precedence (plus/minus bind
+    # loosest, so composition is unambiguous).
+    # Longest span wins below, so the composed
+    # expression beats its parts.
+    for _round in range(2):
+        _composed = []
+        for e in found:
+            if e["label"] in ("ratio",
+                              "sequential percent"):
+                continue
+            _mf = _re_ax.match(
+                r"\s*(plus|minus|\+|-)\s*" + num
+                + r"(?!\s*(?:percent|%))",
+                low[e["end"]:])
+            if _mf:
+                _b = float(_mf.group(2))
+                _val = e["value"] + _b if \
+                    _mf.group(1) in ("plus", "+") \
+                    else e["value"] - _b
+                _composed.append({
+                    "value": _val,
+                    "operands": [e["operands"][0], _b],
+                    "label": e["label"] + " "
+                    + _mf.group(1),
+                    "start": e["start"],
+                    "end": e["end"] + _mf.end(),
+                    "text": low[e["start"]:
+                                e["end"] + _mf.end()]})
+            _mp = _re_ax.search(
+                num + r"\s*(plus|minus|\+|-)\s*$",
+                low[:e["start"]])
+            if _mp and e["label"] not in (
+                    "plus", "minus", "+", "-",
+                    "coordinated sum", "chained"):
+                _a = float(_mp.group(1))
+                _val = _a + e["value"] if \
+                    _mp.group(2) in ("plus", "+") \
+                    else _a - e["value"]
+                _composed.append({
+                    "value": _val,
+                    "operands": [_a,
+                                 e["operands"][0]],
+                    "label": _mp.group(2) + " "
+                    + e["label"],
+                    "start": _mp.start(),
+                    "end": e["end"],
+                    "text": low[_mp.start():
+                                e["end"]]})
+        if not _composed:
+            break
+        found.extend(_composed)
     found.sort(key=lambda e: (e["start"],
                               -(e["end"] - e["start"])))
     out, covered = [], []
@@ -22705,6 +22761,45 @@ def _numeric_claims(headline):
         num_idx = [i for i, t in enumerate(toks)
                    if _is_num(t)]
         if len(num_idx) < 2:
+            continue
+        # reversed equation (fix round 2): result
+        # first, expression after the equality --
+        # "144 equals 16 times 9", "53 is double
+        # 24 plus 5", "48 equals double 24". The
+        # claimed value is the quantity BEFORE the
+        # equality, never the final operand; the
+        # verified equation then credits it. Only
+        # function words may precede the claimed
+        # quantity, so "double 24 equals 48" keeps
+        # its normal reading.
+        _reversed_claim = None
+        for _ei, _et in enumerate(toks):
+            if _et not in ("equals", "equal", "is",
+                           "=") or _ei == 0:
+                continue
+            if not _is_num(toks[_ei - 1]):
+                continue
+            if any(t not in _func
+                   for t in toks[:_ei - 1]):
+                continue
+            _after_nums = [i for i in num_idx
+                           if i > _ei]
+            _after_mult = any(
+                t.endswith("fold") or t in (
+                    "double", "triple", "twice",
+                    "thrice", "half", "quarter",
+                    "treble")
+                or t in _FRACTION_WORDS
+                for t in toks[_ei + 1:])
+            if len(_after_nums) >= 2 or (
+                    _after_nums and _after_mult):
+                _reversed_claim = _num_val(
+                    toks[_ei - 1])
+                break
+        if _reversed_claim is not None:
+            claims.append({
+                "claimed": _reversed_claim,
+                "clause": clause.strip()[:160]})
             continue
         for ri in reversed(num_idx):
             if ri == num_idx[0]:
