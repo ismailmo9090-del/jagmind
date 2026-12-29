@@ -19501,6 +19501,11 @@ def _enforce_payload_cap(result, cap=15500):
     def _size():
         return len(json.dumps(result, default=str))
 
+    # headroom target: compact to cap-700 so ordinary
+    # responses do not ride within bytes of the hard cap
+    # (association slate was being eaten by final bounding
+    # at 15,49x); hard cap itself is unchanged
+    cap = min(cap, cap - 700) if cap >= 15500 else cap
     if _size() < cap:
         return result
 
@@ -19584,10 +19589,11 @@ def _enforce_payload_cap(result, cap=15500):
     if isinstance(dev, dict) and isinstance(
             dev.get("developed_ideas"), list):
         dev["developed_ideas"] = dev["developed_ideas"][:2]
+    _truncate_strings(result.get("world"), 48)
     # hypotheses wording/constraint are contract
     for key in ("idea_development",
                 "candidates_structured", "observability",
-                "critic", "evaluation", "world",
+                "critic", "evaluation",
                 "curiosity_structured", "latency",
                 "learned", "feelings"):
         _truncate_strings(result.get(key), 44)
@@ -19626,7 +19632,7 @@ def _enforce_payload_cap(result, cap=15500):
                     sk[k] = _tr(sk[k], 96)
     for key in ("idea_development",
                 "candidates_structured", "observability",
-                "critic", "evaluation", "world"):
+                "critic", "evaluation"):
         _truncate_strings(result.get(key), 32)
     if _size() < cap:
         return result
@@ -19730,7 +19736,7 @@ def _enforce_payload_cap(result, cap=15500):
     # hypothesis/candidate wording untouched
     for key in ("idea_development",
                 "candidates_structured", "observability",
-                "critic", "evaluation", "world",
+                "critic", "evaluation",
                 "curiosity_structured", "latency",
                 "learned", "feelings", "loop",
                 "calibration", "metacognition",
@@ -19744,12 +19750,8 @@ def _enforce_payload_cap(result, cap=15500):
         # last projections to go: duplicate summaries whose
         # content rides elsewhere in the response
         for key in ("loop", "metacognition",
-                    "learned", "idea_development",
-                    "candidates_structured", "plan",
-                    "confidence_ledger", "feelings",
-                    "evaluation", "world",
-                    "thinking_strategy",
-                    "curiosity_structured", "critic"):
+                    "learned", "plan",
+                    "confidence_ledger", "feelings"):
             if key in result:
                 result[key] = None
     # FINAL bounding stage (re-audit 5): the stages above
@@ -19778,7 +19780,10 @@ def _enforce_payload_cap(result, cap=15500):
             "candidate_provenance", "candidates",
             "candidate_ranking", "analogy", "language",
             "partial", "inner_state", "agent_power",
-            "hypotheses", "mechanism_candidates"}
+            "hypotheses", "mechanism_candidates", "world",
+            "idea_development", "evaluation", "critic",
+            "curiosity_structured", "thinking_strategy",
+            "candidates_structured"}
 
         def _bound_obj(obj, keep, n, skip=()):
             if isinstance(obj, dict):
@@ -19812,7 +19817,8 @@ def _enforce_payload_cap(result, cap=15500):
                           (3, 28)):
             _bound_obj(inner, _keep, _n,
                        skip=("warnings",
-                             "mechanism_candidates"))
+                             "mechanism_candidates",
+                             "associations"))
             if _size() < cap:
                 break
             _bound_mech(_keep, _n)
@@ -19824,7 +19830,8 @@ def _enforce_payload_cap(result, cap=15500):
                 break
             _bound_obj(inner, _keep, _n,
                        skip=("warnings",
-                             "mechanism_candidates"))
+                             "mechanism_candidates",
+                             "associations"))
             if _size() < cap:
                 break
             _bound_mech(_keep, _n)
@@ -20229,7 +20236,14 @@ def _final_done_gate(mind, task, result):
         prov.get("operative_kind")
     grounded_route = operative or bool(kinds & {
         "belief-file", "rehearsal-register"}) or \
-        prov.get("tier") == "correction"
+        prov.get("tier") == "correction" or any(
+            k.startswith("operator:") for k in kinds) or any(
+            str(s).startswith("operator:")
+            for s in prov.get("sources") or []) or bool(
+            result.get("mechanism_candidates")) or bool(
+            result.get("epistemic_worlds")) or str(
+            (result.get("latency") or {}).get(
+                "tier") or "").startswith("tier0")
     if status == "done" and headline \
             and not grounded_route:
         import re as _re_fg
