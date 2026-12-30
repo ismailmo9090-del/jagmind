@@ -23511,7 +23511,8 @@ def _salad_gate(mind, task, result):
                 r"\b(?:so|because|therefore|then|"
                 r"thus|hence|if|when|unless|while|"
                 r"although|whereas|until)\b", seg) \
-                or ":" in seg:
+                or ":" in seg or _re_sg.match(
+                r"\s*(?:as|once|before|after)\b", seg):
             return True
         # segment-initial coordinator coordinates
         # with the previous clause by construction
@@ -23867,7 +23868,8 @@ def _salad_gate(mind, task, result):
             c.get("verb") and c.get("verb") != "be"
             and not c.get("fragment")
             and (c.get("imperative")
-                 or c.get("subject"))
+                 or c.get("subject") in (
+                     "you", "we", "addressee"))
             for c in clauses)
         if len(clauses) >= 2 and _all_action and \
                 len(_seq_clauses) >= max(
@@ -24233,6 +24235,162 @@ def _final_done_gate(mind, task, result):
                 headline = ""
         except Exception:
             pass
+    # Binding-validity audit (P1) + derived-without-
+    # mechanism (P8): a seeded-composition headline is
+    # a print of its mapping; audit the projections
+    # against the seeded relations they claim to bind.
+    # Role-inverted bindings, abstract/framing patients
+    # and chains with no mechanism class demote to
+    # abstention with the failure named -- novelty and
+    # clause shape alone never proved binding truth.
+    if status == "derived" and headline and \
+            prov.get("status_kind") == \
+            "seeded_composition" and \
+            prov.get("projections"):
+        try:
+            _projs = [list(p) for p in
+                      prov.get("projections") or []
+                      if isinstance(p, (list, tuple))
+                      and len(p) >= 4]
+            _mapping_b = prov.get("mapping") or {}
+            _inv_b = {_stem(str(v)): str(k)
+                      for k, v in _mapping_b.items()}
+            _seed_props_b = []
+            for _ep in mind.store.recent_episodes(40):
+                if str(_ep.get("source") or "") in (
+                        "agent-task", "agent-ask"):
+                    continue
+                _seed_props_b += _parse_relation_graph(
+                    [str(_ep.get("text") or "")]
+                )["props"]
+            _task_props_b = _parse_relation_graph(
+                [str(task or "")])["props"]
+            _abstract_patient = {
+                "opportunity", "observation", "turn",
+                "idea", "concept", "notion",
+                "mechanism", "principle", "pattern",
+                "approach", "method", "process",
+                "thing", "result", "outcome",
+                "difference", "effect", "impact",
+                "quality", "value", "way", "use"}
+            _mech_classes = {
+                "increases", "decreases", "prevents",
+                "enables", "causes", "transfers",
+                "signals", "contains", "cycles",
+                "cooperates", "requires", "competes",
+                "precedes"}
+            _bind_fail = ""
+            if _projs and not any(
+                    p[0] in _mech_classes
+                    for p in _projs):
+                _bind_fail = (
+                    "derived chain states no mechanism "
+                    "class; sequence of acts is not a "
+                    "mechanism")
+            for _cls_b, _subj_b, _verb_b, _obj_b in \
+                    _projs:
+                if _bind_fail:
+                    break
+                if _obj_b and _stem(_obj_b) in \
+                        _abstract_patient:
+                    _bind_fail = (
+                        "binding audit: abstract patient '"
+                        + str(_obj_b) + "' cannot carry "
+                        "the projected relation")
+                    break
+                if _subj_b and _obj_b and \
+                        _stem(_subj_b) == _stem(_obj_b):
+                    _bind_fail = (
+                        "binding audit: reflexive "
+                        "projection binds '" + str(_subj_b)
+                        + "' to itself")
+                    break
+                # source prop for this projection, via
+                # inverse mapping or identity
+                _src_subj = _inv_b.get(
+                    _stem(str(_subj_b)), str(_subj_b))
+                _src_obj = _inv_b.get(
+                    _stem(str(_obj_b)), str(_obj_b)) \
+                    if _obj_b else ""
+                _src_prop = next((
+                    sp for sp in _seed_props_b
+                    if sp["verb"] == _verb_b and
+                    _stem(sp["subject"]) ==
+                    _stem(_src_subj)), None)
+                if _src_prop is None:
+                    continue
+                for _mapped, _src_ent, _role_name in (
+                        (_subj_b, _src_prop["subject"],
+                         "subject"),
+                        (_obj_b, _src_prop["object"],
+                         "object")):
+                    if not _mapped or not _src_ent:
+                        continue
+                    _mr = _entity_role(str(_mapped))
+                    _sr = _entity_role(str(_src_ent))
+                    # hard fail only where an agent
+                    # role is bound to a non-agent:
+                    # person subject -> thing/place/
+                    # signal subject. Thing->person is
+                    # ordinary organ substitution in
+                    # transfer (beam -> nurse) and is
+                    # priced by the mapper, not gated.
+                    _inverted = (
+                        _role_name == "subject"
+                        and _stem(str(_src_ent))
+                        in _PERSON_ROLES
+                        and _mr == "thing")
+                    if not _inverted:
+                        continue
+                    # target task attesting this entity
+                    # in this verb's role licences it
+                    _attested = any(
+                        tp["verb"] == _verb_b and
+                        _stem(tp[_role_name]) ==
+                        _stem(str(_mapped))
+                        for tp in _task_props_b)
+                    if not _attested:
+                        _bind_fail = (
+                            "binding audit: " + _role_name
+                            + " '" + str(_mapped)
+                            + "' (" + _mr + ") is bound "
+                            "where the seeded relation "
+                            "has '" + str(_src_ent)
+                            + "' (" + _sr + ")")
+                        break
+            if _bind_fail:
+                result["status"] = "low_confidence"
+                result["candidates"] = [headline]
+                result["candidate_provenance"] = [{
+                    "kind": "cue:binding-audit",
+                    "tier": "derived",
+                    "reason": _bind_fail}]
+                result["new_idea"] = ""
+                result["mind_says"] = ""
+                result["low_confidence_reason"] = \
+                    _bind_fail
+                result["confidence"] = min(
+                    0.35, float(
+                        result.get("confidence")
+                        or 0.35))
+                _prov_b = dict(prov)
+                _prov_b.update({
+                    "tier": "derived",
+                    "demoted_from": "derived",
+                    "demotion_reason": _bind_fail,
+                    "binding_audit": "fail",
+                    "analogy_is_proof": False})
+                result["new_idea_provenance"] = _prov_b
+                prov = _prov_b
+                status = "low_confidence"
+                headline = ""
+            else:
+                _prov_b = dict(prov)
+                _prov_b["binding_audit"] = "pass"
+                result["new_idea_provenance"] = _prov_b
+                prov = _prov_b
+        except Exception:
+            pass
     result = _salad_gate(mind, task, result)
     status = result.get("status")
     headline = str(result.get("new_idea") or "")
@@ -24574,10 +24732,12 @@ def _final_done_gate(mind, task, result):
             cap = 0.55
         result["confidence"] = round(min(conf, cap), 3)
     elif result.get("status") == "derived":
-        # derived confidence stays below mechanism
-        # confidence: echo/salad must not sit at the
-        # same number as a proved mechanism
-        result["confidence"] = round(min(conf, 0.45), 3)
+        # Derived tier-split (P6): derived confidence
+        # never shares correction territory (floor
+        # 0.45) or done territory; cap 0.42, above the
+        # abstain cap 0.35, quality-ranked within tier
+        # by the generator's own score.
+        result["confidence"] = round(min(conf, 0.42), 3)
     elif result.get("status") == "low_confidence":
         result["confidence"] = round(min(conf, 0.35), 3)
     # per-route reliability + monitor discrimination:
@@ -25432,6 +25592,9 @@ def _parse_relation_graph(clauses):
                 # object noun homograph, not another
                 # verb ("rack lifts leaves above...")
                 if _noun_candidate(tok) and prev \
+                        and tok.endswith("s") \
+                        and _lemma_candidates(tok)[0] \
+                        != tok \
                         and _lemma_candidates(prev)[0] \
                         != prev and any(
                             _valid_move(c) for c in
@@ -25443,6 +25606,23 @@ def _parse_relation_graph(clauses):
                     # inflected finite verb ("practised
                     # scales", "deters slugs"): position
                     # is object, never a second verb
+                    continue
+                if tok.endswith("ing") and \
+                        cand != tok and prev not in _aux \
+                        and any(
+                            _valid_move(t2)
+                            and _lemma_candidates(t2)[0]
+                            == t2 or (
+                                t2.endswith(("s", "ed"))
+                                and _lemma_candidates(t2)[0]
+                                != t2 and any(
+                                    _valid_move(c) for c in
+                                    _lemma_candidates(t2)))
+                            for t2 in toks[i + 1:]):
+                    # -ing modifier with a later finite
+                    # verb ("bees returning with nectar
+                    # recruit nestmates"): recruit is
+                    # the finite verb, returning modifies
                     continue
                 # participle modifier before a noun;
                 # a base form that merely ends in -ed
@@ -25575,7 +25755,26 @@ def _parse_relation_graph(clauses):
                     and _lemma_candidates(toks[2])[0]
                     != toks[2]
                     and any(_valid_move(c) for c in
-                            _lemma_candidates(toks[2]))):
+                            _lemma_candidates(toks[2]))) and not (
+                    # compound subject + base verb +
+                    # object ("scout bees mark a patch")
+                    len(toks) > 3
+                    and toks[1] not in _det
+                    and _noun_candidate(toks[1])
+                    and _valid_move(toks[2])
+                    and _lemma_candidates(toks[2])[0]
+                    == toks[2]
+                    and (toks[3] in _det
+                         or _noun_candidate(toks[3]))) and not (
+                    # plural compound subject + base
+                    # verb, any complement ("tree roots
+                    # spread toward soil")
+                    len(toks) > 2
+                    and toks[1].endswith("s")
+                    and _noun_candidate(toks[1])
+                    and _valid_move(toks[2])
+                    and _lemma_candidates(toks[2])[0]
+                    == toks[2]):
                 # a declarative subject reading needs a
                 # finite verb after the subject noun;
                 # base-verb-first with an NP object has
@@ -25683,7 +25882,22 @@ def _parse_relation_graph(clauses):
                 for tok in reversed(
                         toks[:_prep_idx]):
                     if _noun_candidate(tok) and \
-                            tok not in _aux:
+                            not tok.endswith("ing") and \
+                            tok not in _aux and not (
+                            (tok.endswith(("ed", "en"))
+                             or tok in (
+                                 "kept", "lost", "held",
+                                 "made", "sold", "built",
+                                 "sent", "left", "found",
+                                 "given", "taken", "known",
+                                 "shown", "written"))
+                            and _lemma_candidates(tok)[0]
+                            != tok and any(
+                                _valid_move(c) for c in
+                                _lemma_candidates(tok))):
+                        # participle modifier ("variety
+                        # kept in one store is lost") is
+                        # not the subject head
                         subject = tok
                         break
             if not subject:
@@ -25702,6 +25916,7 @@ def _parse_relation_graph(clauses):
                             and prev_subject) else tok
                         break
                     if _noun_candidate(tok) and \
+                            not tok.endswith("ing") and \
                             tok not in _aux:
                         subject = tok
                         break
@@ -25760,6 +25975,17 @@ def _parse_relation_graph(clauses):
                             "sideways", "outward",
                             "inward", "upward",
                             "downward"):
+                        break
+                    if head and _valid_move(t) and \
+                            _lemma_candidates(t)[0] == t \
+                            and k + 1 < len(toks) and (
+                            toks[k + 1] in _det
+                            or _noun_candidate(
+                                toks[k + 1])):
+                        # verb + object ends the NP
+                        # ("with nectar recruit
+                        # nestmates": nectar is the PP
+                        # entity, recruit the next verb)
                         break
                     # a verb ends the phrase (lets young
                     # organisms move, peak faster)
@@ -26179,7 +26405,13 @@ def _composed_transfer(mind, task, result, seeded,
                      "until", "then"))
              and p["verb"] not in (
                  "love", "like", "hate", "enjoy",
-                 "prefer", "admire")]
+                 "prefer", "admire")
+             # reflexive/agentless-passive props
+             # (subject == patient) state no agent
+             # relation to project
+             and not (p["object"] and
+                      _stem(p["subject"]) ==
+                      _stem(p["object"]))]
     # target entities bind to the effective ask
     # (padding stripped), never to source-list nouns
     # bolted onto it (Mahnoor F6 r4)
@@ -26677,8 +26909,13 @@ def _composed_transfer(mind, task, result, seeded,
                             if v in goal_ids])
         score += 2.0 * goal_reach_c
         score += 1.0 * len(covered)
-        score -= 2.0 * len(set(targets) - covered)
-        score -= 3.0 * len(introduced_c)
+        # F7 bar repair (P3): uncovered-target
+        # penalty is capped -- it must not scale
+        # with how many nouns the ask happened to
+        # contain; introduced roles are already
+        # charged in the beam, not twice
+        score -= 2.0 * min(
+            2, len(set(targets) - covered))
         return score, named_clauses, specific, covered
 
     _beam = [(0.0, {}, frozenset(), [])]
@@ -27053,7 +27290,10 @@ def _composed_transfer(mind, task, result, seeded,
         _cap = min(rel["cap"], 0.5)
     except Exception:
         _cap = 0.5
-    conf = round(min(_cap, 0.32 + 0.18 * _quality), 3)
+    # tier-split: 0.36..0.42 by quality, below the
+    # correction floor (0.45) and above abstain cap
+    conf = round(min(_cap, 0.42,
+                     0.36 + 0.06 * _quality), 3)
     result["source_mechanism_evidence"] = clauses[:3]
     result["status"] = "derived"
     result["new_idea"] = headline

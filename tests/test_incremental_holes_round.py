@@ -159,10 +159,79 @@ def test_fidelity_fresh_variants():
         and ps[1]["connective"] == "and", ps
 
 
+# --- P1 binding audit + P6 confidence tier-split ---
+def test_binding_audit_and_confidence_split():
+    import copy
+    import tempfile
+    import task_engine as te
+    from mind import Mind
+    from store import Store
+
+    m = Mind(Store(tempfile.mktemp(suffix=".db")))
+    m.offline = True
+    for seed in ("the keeper sweeps the yard",
+                 "the hedge blocks the wind",
+                 "the shade cools the yard"):
+        m.observe(seed, source="test")
+
+    def gate(head, projs, mapping, conf=0.5):
+        res = {"status": "derived", "confidence": conf,
+               "new_idea": head, "mind_says": head,
+               "candidates": [head],
+               "new_idea_provenance": {
+                   "tier": "derived",
+                   "status_kind": "seeded_composition",
+                   "projections": projs,
+                   "mapping": mapping}}
+        return te._final_done_gate(
+            m, "invent a use for a canopy over a court with a warden and a hedge",
+            copy.deepcopy(res))
+
+    # abstract patient demotes
+    out = gate(
+        "the gardeners could sweep the opportunity; "
+        "the hedge could cool the yard",
+        [["acts", "gardeners", "sweep", "opportunity"],
+         ["decreases", "hedge", "cool", "yard"]],
+        {"keeper": "gardeners", "yard": "opportunity",
+         "shade": "hedge"})
+    assert out["status"] == "low_confidence", out
+    # role inversion: person subject bound to thing
+    out = gate(
+        "the hedge could sweep the yard; "
+        "the shade could cool the yard",
+        [["acts", "hedge", "sweep", "yard"],
+         ["decreases", "shade", "cool", "yard"]],
+        {"keeper": "hedge", "yard": "yard"})
+    assert out["status"] == "low_confidence", out
+    # no mechanism class demotes consistently
+    out = gate(
+        "the keeper could sweep the yard; "
+        "the hedge could block the wind",
+        [["acts", "keeper", "sweep", "yard"],
+         ["acts", "hedge", "block", "wind"]],
+        {"keeper": "keeper", "yard": "yard",
+         "hedge": "hedge", "wind": "wind"})
+    assert out["status"] == "low_confidence", out
+    # valid binding stands, confidence tier-split
+    out = gate(
+        "the warden could sweep the court; "
+        "the canopy could cool the court",
+        [["acts", "warden", "sweep", "court"],
+         ["decreases", "canopy", "cool", "court"]],
+        {"keeper": "warden", "yard": "court",
+         "shade": "canopy"})
+    assert out["status"] == "derived", out
+    assert out["confidence"] <= 0.42, out
+    assert out["new_idea_provenance"].get(
+        "binding_audit") == "pass", out
+
+
 if __name__ == "__main__":
     test_a_unproved_matrix_mention()
     test_a_settled_controls_stand()
     test_e_complement_clause_parses()
     test_d_sequence_only_demotes_controls_stand()
     test_fidelity_fresh_variants()
+    test_binding_audit_and_confidence_split()
     print("ok")
