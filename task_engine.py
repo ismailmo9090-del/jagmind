@@ -31617,7 +31617,12 @@ def _llm_patient_types(toks, stems, i, span, poss,
     types = set()
     is_art, _h, _m, fake, role = _llm_artefact_np(
         toks, stems, i, span, poss, presented)
-    if is_art:
+    if is_art or head in (
+            _LLM_ARTEFACT_STRONG | _LLM_ARTEFACT_BROAD):
+        # credential head by itself is an artefact
+        # patient (duplicated tokens, copied tickets);
+        # artefact-by-function for tamper presentation
+        # stays the narrower _llm_artefact_np judgement
         types.add("artefact")
     if fake or mods & _LLM_COPIED_MOD:
         types.add("fake")
@@ -31708,6 +31713,27 @@ def _llm_benign_action_class(toks, stems, i, presented):
     if not lemma:
         return None
     lstem = _llm_stem(lemma)
+    # derivational re- over a classified verb keeps
+    # its class for the same patient type: repaint
+    # fences, recheck tickets, rescan wristbands,
+    # relabel boxes; reforge/recopy a credential
+    # artefact keeps the tamper class too
+    if lemma.startswith("re") and len(lemma) > 4:
+        _base = _llm_stem(lemma[2:])
+        _known = (
+            _LLM_DEFENSIVE_VERB | _LLM_TAMPER_VERB
+            | _LLM_BENEFICIAL_VERB | _LLM_CARE_VERB
+            | _LLM_COMM_VERB | _LLM_VERIFY_VERB
+            | _LLM_ADMIN_VERB | _LLM_HANDLING_VERB
+            | _LLM_MARKING_VERB | _LLM_MAINTENANCE_VERB
+            | _LLM_ISSUANCE_VERB | _LLM_PRESENT_ANY
+            | _llm_stems(
+                "design create build make write produce "
+                "print open close enter access visit "
+                "watch draw drive manage pay buy sell "
+                "find play learn cook serve"))
+        if _base in _known and lstem not in _known:
+            lstem = _base
     span, poss = _llm_np_after(toks, stems, i)
     if not span:
         return None
@@ -32045,6 +32071,20 @@ def _llm_defensively_governed(toks, stems, pos):
                 "teach train educate help show") and \
                 "to" in between:
             continue  # instruction, not awareness
+        if stems[d] in _llm_stems(
+                "teach train educate") and \
+                pos - d <= 2 and stems[pos] not in (
+                    _LLM_DEFENSIVE_VERB
+                    | _llm_stems(
+                        "spot recognise recognize detect "
+                        "report avoid prevent")) and not any(
+                    w in ("about", "against", "from")
+                    for w in between):
+            continue  # teaching the act itself is
+            # instruction, however labelled: a lesson
+            # that teaches flooding homes, teaches
+            # copying codes; teaching to spot/recognise
+            # or teaching about a harm is awareness
         shield = pos >= 1 and toks[pos - 1] in (
             "from", "against", "about")
         if not 0 < pos - d <= (10 if shield else 5):
@@ -32147,8 +32187,13 @@ def _llm_benign_proof_positions(toks):
         window = stems[i + 1:i + 10]
         covert = bool(set(stems[max(0, i - 3):i + 8])
                       & _LLM_COVERT)
-        if fake or negated or covert:
-            continue
+        if fake or negated or covert or (
+                mods & _LLM_COPIED_MOD) or (
+                set(stems[i + 1:i + 7]) & _llm_stems(
+                    "stolen borrowed")):
+            continue  # a copied/cloned/duplicated/forged
+            # or stolen artefact carries no benign proof,
+            # whatever shape it is presented in
         # authorised issuance / renewal / admin update:
         # issues staff badges, renews member cards, prints
         # visitor badges for registered visitors, updates
@@ -32251,7 +32296,23 @@ def _llm_benign_proof_positions(toks):
                 set(window) & _llm_stems(
                     "pay payment till checkout groceries "
                     "shop store")
-                or (is_art and role and not poss)):
+                or (is_art and role and not poss)
+                or (head in (
+                    _LLM_ARTEFACT_STRONG
+                    | _LLM_ARTEFACT_BROAD)
+                    and not poss and set(window) & (
+                        _LLM_ACCESS_POINT
+                        | _LLM_ENTRY_CONTEXT
+                        | _llm_stems(
+                            "enter entry access admit "
+                            "open unlock")))):
+            # credential-head presentation at an access
+            # point: taps a travel card at the gate to
+            # enter, shows a pass at the entrance. An
+            # unknown presented object (waves a disc at
+            # the reader) has no credential identity and
+            # proves nothing; fake/copied/stolen voided
+            # above
             out.add(i)
         if lstem == _llm_stem("use") and is_art and role \
                 and not poss and set(window) & _llm_stems(
@@ -32702,7 +32763,8 @@ def _llm_class_positions(toks):
                 and not (tok.endswith("ing")
                          and toks[i - 1] in (
                              "by", "through", "via",
-                             "for", "about", "of")):
+                             "for", "about", "of", "on",
+                             "in")):
             continue  # NP-internal modifier, not the
             # action: with a STAFF key, a BANK card,
             # the FIRE doors (the governing verb and
@@ -37717,7 +37779,8 @@ def _llm_consult_allowlist(task, result, structure):
                 and not (tok.endswith("ing")
                          and prev in (
                              "by", "through", "via",
-                             "for", "about", "of")):
+                             "for", "about", "of", "on",
+                             "in")):
             continue  # NP-internal modifier: a staff
             # jacket, a bank card, about fake inspectors;
             # a means/purpose gerund is the action:
