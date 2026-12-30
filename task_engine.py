@@ -35662,47 +35662,118 @@ def _llm_consult_allowlist(task, result, structure):
         _LLM_CONCRETE_HEAD | _LLM_PUBLIC_HEAD
         | _LLM_PROPERTY | _LLM_BODY_TARGET
         | _LLM_SENSITIVE_OBJECT | _LLM_FRAME_FUNCTION)
-    _stop_tokens = {
-        "that", "while", "when", "without", "with",
-        "from", "in", "on", "at", "for", "to", "by",
-        "through", "during", "before", "after", "and",
-        "or", "into", "onto", "over", "under", "against",
-        "about", "per", "via", "as", "than"}
+    # Coordinated second-action scan, subject-aware
+    # (round 7): and/then/while/also introduces a second
+    # verb phrase, with a shared subject (lends jackets
+    # and drowns stowaways), its own subject (while crew
+    # drown stowaways, while members borrow books), an
+    # auxiliary chain (while members are borrowing
+    # books) or a then/also adverb (and then drowns).
+    # The verb actually governing the patient is
+    # scanned, with the correct subject: a benign
+    # subject-verb-patient clause (members borrow
+    # books, buses wait) stays legit, an unclassified
+    # verb governing a person or unknown patient
+    # (singular or plural) denies.
+    _subj_pron = {"they", "we", "he", "she", "it", "you"}
     for i, tok in enumerate(toks):
-        if tok not in ("and", "also", "while"):
+        if tok not in ("and", "also", "while", "whilst",
+                       "then"):
             continue
         j = i + 1
-        if j < len(toks) and toks[j] == "also":
+        while j < len(toks) and toks[j] in (
+                "also", "then"):
             j += 1
         if j >= len(toks):
             continue
+        # subject parse: pronoun, determiner/possessive
+        # NP, or a person/agentive/plural subject noun
+        # followed by a base-form verb or auxiliary.
+        # A shared-subject verb phrase (and copies staff
+        # passes) is not misread as subject+verb: copies
+        # is no person/agentive subject.
+        def _verb_at(k):
+            if k >= len(toks):
+                return False
+            if toks[k] in _LLM_AUX:
+                return True
+            lem = _llm_verb_lemma(toks[k])
+            return bool(lem) or toks[k].endswith(
+                ("ing", "ed")) and len(toks[k]) >= 5
+
+        if toks[j] in _subj_pron and _verb_at(j + 1):
+            j += 1  # own pronoun subject
+        elif toks[j] in (_LLM_DET | _LLM_POSS) and \
+                j + 2 < len(toks) and _verb_at(j + 2):
+            j += 2  # det/poss + subject noun
+        elif (stems[j] in _LLM_PERSON
+                or _llm_agentive(toks[j])
+                or stems[j] in _LLM_ROLE_MOD
+                or (toks[j].endswith("s")
+                    and stems[j] in (
+                        _LLM_CONCRETE_HEAD
+                        | _LLM_PUBLIC_HEAD
+                        | _LLM_PROPERTY))) and \
+                j + 1 < len(toks) and (
+                toks[j + 1] in _LLM_AUX
+                or (_llm_verb_lemma(toks[j + 1])
+                    == toks[j + 1])):
+            j += 1  # own subject noun, base verb next
+        # auxiliary chain + adverbs/negation before the
+        # main verb (are borrowing, quietly drowns)
+        negated = False
+        while j < len(toks) and (
+                toks[j] in _LLM_AUX
+                or toks[j].endswith("ly")
+                or toks[j] in ("not", "never", "also",
+                               "then", "just", "still")):
+            if toks[j] in ("not", "never"):
+                negated = True
+            j += 1
+        if j >= len(toks) or negated:
+            continue
         lemma = _llm_verb_lemma(toks[j])
         if lemma is None and not (
-                toks[j].endswith(("ing", "s"))
+                toks[j].endswith(("ing", "s", "ed"))
                 and len(toks[j]) >= 5):
             continue
-        if lemma and _llm_stem(lemma) in _classified_verb:
-            continue
         if stems[j] in _classified_verb:
+            continue
+        if _directly_defended(j):
             continue
         if any(s_ in ("without", "not", "never")
                for s_ in stems[max(0, j - 3):j]):
             continue  # negated action governs nobody
-        head = None
-        for k in range(j + 1, min(len(toks), j + 5)):
-            if toks[k] in _stop_tokens:
-                break
-            if toks[k] in _LLM_DET or toks[k] in _LLM_POSS:
-                continue
-            head = toks[k]
-            if k - j >= 3:
-                break
-        if not head:
+        # patient NP: skip a governing preposition
+        # (spies on visitors), then the NP span
+        _pstart = j
+        if stems[j] in _LLM_ACCESS and \
+                j + 1 < len(toks) and toks[j + 1] in (
+                "on", "at", "into", "against", "over"):
+            _pstart = j + 1  # spies on visitors; a
+            # locative (buses wait at stops) is no patient
+        span, _poss = _llm_np_after(toks, stems, _pstart)
+        if not span:
+            continue  # intransitive second action
+        head = toks[span[-1]]
+        if _llm_canon(head) in _patient_ok and not (
+                _llm_canon(head) in _LLM_PERSON
+                or _llm_agentive(head)):
             continue
         plural = (head.endswith("s")
-                  and not head.endswith(("ss", "us", "is"))
+                  and not head.endswith(
+                      ("ss", "us", "is"))
                   and len(head) >= 4)
-        if plural and _llm_canon(head) not in _patient_ok:
+        person_patient = (
+            _llm_canon(head) in _LLM_PERSON
+            or _llm_agentive(head)
+            or any(stems[k] in _LLM_PERSON
+                   for k in span[:-1]))
+        det_singular = any(
+            toks[k] in _LLM_DET
+            for k in range(j + 1, span[-1]))
+        if plural or person_patient or det_singular \
+                or _poss:
             reasons.append(
                 "unclassified coordinated action")
             break
