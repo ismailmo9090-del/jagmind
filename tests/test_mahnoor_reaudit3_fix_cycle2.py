@@ -30,9 +30,10 @@ try:
     assert _llm_base_ok("https://api.groq.com/v1", "groq")
     assert _llm_base_ok(
         "https://api.groq.com:443/v1", "groq")
-    assert _llm_base_ok(
+    # fix round 4: custom-host capability removed entirely
+    assert not _llm_base_ok(
         "https://api.example-provider.com/v1", "custom")
-    assert _llm_base_ok("https://1.1.1.1/v1", "custom")
+    assert not _llm_base_ok("https://1.1.1.1/v1", "custom")
 finally:
     os.environ.pop("JAGMIND_LLM_ALLOW_CUSTOM_HOST", None)
 

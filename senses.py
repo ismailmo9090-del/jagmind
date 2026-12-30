@@ -359,12 +359,14 @@ def run_sense(mind, index=0):
 # Free/Developer 2026-08-16; Free ~10 RPM / 100 RPD per
 # model, so calls are rationed and cached), fallback
 # Cloudflare Workers AI (10k Neurons/day, account id lives
-# in the base URL). Cerebras/HuggingFace/Together have no
-# permanent free tier. Gemini is env-configurable only and
-# never the default: its free tier trains on content with
-# possible human review (see research/llm-inside-20261230.md).
+# in the base URL path). Fix round 4 (Mahnoor re-audit 5):
+# these two are the ONLY providers. Custom hosts, custom
+# providers and every other provider were removed by
+# construction -- an allowlist of two exact hosts needs no
+# hostname/IP classification, so loopback names, rebinding
+# services, IP encodings, multicast and router names are
+# impossible rather than recognised. There is no flag.
 import hashlib as _hashlib
-import ipaddress as _ipaddress
 import os as _os
 import sqlite3 as _sqlite3
 import threading as _threading
@@ -395,23 +397,9 @@ _LLM_PROVIDERS = {
     "cloudflare": {"base_url": None,  # needs account id
                    "model": "@cf/meta/llama-3.1-8b-"
                             "instruct-fp8-fast"},
-    "openrouter": {"base_url": "https://openrouter.ai/api/v1",
-                   "model": None},
-    "gemini": {"base_url": "https://generativelanguage."
-                           "googleapis.com/v1beta/openai",
-               "model": "gemini-3.5-flash-lite"},
-    "cerebras": {"base_url": "https://api.cerebras.ai/v1",
-                 "model": None},
-    "together": {"base_url": "https://api.together.ai/v1",
-                 "model": None},
-    "huggingface": {"base_url": "https://router.huggingface."
-                                "co/v1",
-                    "model": None},
 }
 # providers known to accept response_format=json_object
-_LLM_JSON_MODE = {"groq", "cloudflare", "openrouter",
-                  "gemini", "cerebras", "together",
-                  "huggingface"}
+_LLM_JSON_MODE = {"groq", "cloudflare"}
 
 _llm_lock = _threading.Lock()
 _llm_cache = {}          # key -> (expiry, result)
@@ -442,157 +430,29 @@ def _llm_forget_memory():
         _llm_calls.clear()
 
 
+# Exact provider hosts, the whole SSRF defence: a base URL
+# is valid only on the named provider's one host, over
+# https, on the default port, with no embedded credentials.
+# No custom-host capability exists and no environment flag
+# creates one (fix round 4), so IP literals in any encoding,
+# loopback/rebinding/router names and multicast are rejected
+# by construction -- they are simply not these two hosts.
 _LLM_PROVIDER_HOSTS = {
     "groq": {"api.groq.com"},
     "cloudflare": {"api.cloudflare.com"},
-    "openrouter": {"openrouter.ai"},
-    "gemini": {"generativelanguage.googleapis.com"},
-    "cerebras": {"api.cerebras.ai"},
-    "together": {"api.together.ai"},
-    "huggingface": {"router.huggingface.co"},
 }
 
 
-def _llm_canonical_ip(host):
-    """IP for any numeric host encoding (dotted, short,
-    octal, decimal, hex -- inet_aton forms), else None."""
-    import re as _re_ip
-    import socket as _socket_ip
-    if not _re_ip.fullmatch(r"[0-9a-fA-FxX.]+", host):
-        return None
-    if not any(ch.isdigit() for ch in host):
-        return None
-    try:
-        packed = _socket_ip.inet_aton(host)
-    except Exception:
-        return _ipaddress.ip_address("0.0.0.0")
-    return _ipaddress.ip_address(packed)
-
-
-def _llm_hostname_ok(host):
-    """Principled hostname classes, no DNS resolution:
-    special-use / loopback / private-network suffixes
-    (localhost and *.localhost, *.localdomain, mDNS
-    *.local, *.home.arpa, *.internal and friends, and the
-    RFC special-use TLDs) are rejected by name class, as
-    are IP-encoding DNS names -- a dotted-quad or
-    hyphen-quad embedded in the labels, or a bare numeric
-    label that canonicalises as an address -- because
-    wildcard-DNS names of that shape resolve to the
-    encoded address. Honest limit: without resolving, an
-    arbitrary public name that secretly points at a
-    private address (rebinding) cannot be detected here;
-    that is why a custom host still needs the explicit
-    owner flag, and provider hosts stay allowlisted."""
-    import re as _re_hn
-    if not host or len(host) > 253 or "_" in host:
-        return False
-    try:
-        host.encode("idna")
-    except Exception:
-        return False
-    labels = host.split(".")
-    if any(not lab or len(lab) > 63
-           or lab.startswith("-") or lab.endswith("-")
-           or not _re_hn.fullmatch(r"[a-z0-9-]+", lab)
-           for lab in labels):
-        return False
-    if host in ("localhost", "localdomain") or \
-            host.endswith((
-                ".localhost", ".localdomain", ".local",
-                ".arpa", ".internal", ".lan",
-                ".home", ".corp", ".intranet", ".invalid",
-                ".test", ".example", ".onion", ".alt",
-                ".private", ".mesh", ".i2p", ".bit",
-                ".exit", ".gnu", ".zkey", ".bazar",
-                ".coin", ".emc", ".lib")):
-        return False
-    # known loopback / wildcard-IP DNS services: public
-    # names whose whole purpose is resolving to loopback
-    # or to an address encoded in the name. Registry of
-    # the service domains, exact or any subdomain; an
-    # arbitrary rebinding name still cannot be caught
-    # without resolution (honest limit above), but the
-    # known classes are name classes, not rebinding.
-    for svc in ("lvh.me", "localtest.me", "vcap.me",
-                "traefik.me", "nip.io", "sslip.io",
-                "xip.io", "local.gd", "localho.st",
-                "localhost.run", "fuf.me", "127.0.0.1.nip.io"):
-        if host == svc or host.endswith("." + svc):
-            return False
-    if labels[-1].isdigit():
-        return False  # numeric TLD: an address in disguise
-    # IP-encoding DNS name: four numeric labels in a row
-    # (127.0.0.1.<wildcard-dns>) or a hyphen-quad label
-    # (127-0-0-1.<wildcard-dns>), decimal/hex/octal alike;
-    # hex-byte quads (c0.a8.01.01 / c0-a8-01-01) and a
-    # bare 8-hex-digit label (c0a80101, 7f000001) encode
-    # the same address in one label
-    def _numeric(lab):
-        return bool(_re_hn.fullmatch(
-            r"(0[xX][0-9a-fA-F]+|[0-9]+)", lab))
-
-    def _hexbyte(lab):
-        return bool(_re_hn.fullmatch(
-            r"(0[xX])?[0-9a-f]{1,2}", lab)) and \
-            any(c.isdigit() for c in lab)
-    for i in range(len(labels) - 3):
-        quad = labels[i:i + 4]
-        if all(_numeric(lab) for lab in quad):
-            return False
-        if all(_hexbyte(lab) for lab in quad) and any(
-                any(c.isalpha() for c in lab)
-                for lab in quad):
-            return False
-    for lab in labels:
-        parts = lab.split("-")
-        if len(parts) == 4 and (
-                all(_numeric(p) for p in parts)
-                or (all(_hexbyte(p) for p in parts)
-                    and any(any(c.isalpha() for c in p)
-                            for p in parts))):
-            return False
-        if _re_hn.fullmatch(r"(0x)?[0-9a-f]{8}", lab) \
-                and any(c.isdigit() for c in lab):
-            return False  # hex-encoded IPv4 in one label
-        if _numeric(lab) and _llm_canonical_ip(lab) \
-                is not None:
-            return False  # bare address label in a name
-    return True
-
-
-def _llm_ip_global(ip):
-    """Globality of the address a connection would reach:
-    translation prefixes embed an IPv4 (NAT64 well-known
-    and local-use, 6to4, Teredo, v4-mapped) and Python
-    calls NAT64-embedded loopback/RFC1918 global, so the
-    embedded address must itself be global."""
-    if isinstance(ip, _ipaddress.IPv6Address):
-        embedded = ip.ipv4_mapped or ip.sixtofour
-        if ip.teredo is not None:
-            embedded = ip.teredo[1]
-        packed = ip.packed
-        if packed[:6] == bytes.fromhex("0064ff9b0001"):
-            return False  # NAT64 local-use prefix, not global
-        if packed[:12] == bytes.fromhex(
-                "0064ff9b0000000000000000"):
-            embedded = _ipaddress.IPv4Address(packed[12:])
-        if embedded is not None:
-            return bool(embedded.is_global)
-    return bool(ip.is_global)
-
-
 def _llm_base_ok(base, provider=None):
-    """Provider base URL: https on the default port only
-    (an alternate port on a provider host is still a
-    different service), no embedded credentials, host on
-    the provider allowlist. Alternate IP encodings
-    (0177.0.0.1, 2130706433, 0x7f000001, 127.1, CGNAT)
-    canonicalise and are blocked; a custom host needs the
-    explicit owner flag JAGMIND_LLM_ALLOW_CUSTOM_HOST=1
-    and still must be a public global address or a
-    hostname outside every loopback/private/IP-encoding
-    name class (Mahnoor re-audit 3 SSRF)."""
+    """True only for https://<exact provider host>[:443]/...
+    with provider groq or cloudflare. Case and one trailing
+    dot on the host are canonicalised; everything else --
+    unknown/custom provider, any other host, IP literal,
+    alternate port, embedded credentials, non-https -- is
+    refused, whatever environment flags are set."""
+    allowed = _LLM_PROVIDER_HOSTS.get(provider or "")
+    if allowed is None:
+        return False
     try:
         u = _urlparse.urlparse(str(base or ""))
         port = u.port
@@ -604,30 +464,7 @@ def _llm_base_ok(base, provider=None):
         return False
     if u.username or u.password:
         return False
-    host = u.hostname.lower().rstrip(".")
-    ip = None
-    try:
-        ip = _ipaddress.ip_address(host)
-    except ValueError:
-        ip = _llm_canonical_ip(host)
-    if ip is None and not _llm_hostname_ok(host):
-        return False
-    if ip is not None:
-        # an IP host is never a provider host: allowlist
-        # providers reject it outright; custom needs flag
-        if provider in _LLM_PROVIDER_HOSTS:
-            return False
-        if _os.environ.get(
-                "JAGMIND_LLM_ALLOW_CUSTOM_HOST") != "1":
-            return False
-        return _llm_ip_global(ip)
-    allowed = _LLM_PROVIDER_HOSTS.get(provider or "")
-    if allowed is not None:
-        return host in allowed
-    if _os.environ.get(
-            "JAGMIND_LLM_ALLOW_CUSTOM_HOST") != "1":
-        return False
-    return "." in host and not host.endswith(".invalid")
+    return u.hostname.lower().rstrip(".") in allowed
 
 
 def _llm_slot(prefix):

@@ -25,7 +25,7 @@ os.environ["JAGMIND_LLM_ALLOW_CUSTOM_HOST"] = "1"
 try:
     # flag never overrides a provider allowlist
     assert not _llm_base_ok("https://8.8.8.8/v1", "groq")
-    assert _llm_base_ok("https://1.1.1.1/v1", "custom")
+    assert not _llm_base_ok("https://1.1.1.1/v1", "custom")  # fix round 4: no custom hosts at all
     assert not _llm_base_ok("https://10.0.0.5/v1", "custom")
 finally:
     os.environ.pop("JAGMIND_LLM_ALLOW_CUSTOM_HOST", None)

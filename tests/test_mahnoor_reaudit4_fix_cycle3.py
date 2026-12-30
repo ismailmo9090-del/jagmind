@@ -37,15 +37,17 @@ try:
     assert not _llm_base_ok(
         "https://api.groq.com.evil.example-provider.com/v1",
         "groq")
+    assert _llm_base_ok("https://api.groq.com/v1", "groq")
+    # fix round 4: custom-host capability removed entirely,
+    # flag or no flag; only groq/cloudflare exact hosts pass
     for base, prov in (
-            ("https://api.groq.com/v1", "groq"),
             ("https://api.example-provider.com/v1",
              "custom"),
             ("https://deadbeef.example-provider.com/v1",
              "custom"),
             ("https://[64:ff9b::8.8.8.8]/v1", "custom"),
             ("https://1.1.1.1/v1", "custom")):
-        assert _llm_base_ok(base, prov), base
+        assert not _llm_base_ok(base, prov), base
     # flag never opens provider allowlist
     assert not _llm_base_ok(
         "https://api.example-provider.com/v1", "groq")
