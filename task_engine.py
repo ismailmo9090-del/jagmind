@@ -23180,7 +23180,8 @@ def _salad_gate(mind, task, result):
     # register, belief file, operative verdict)
     # state task facts, not a mechanism claim;
     # clause-graph coherence is not their proof
-    if prov.get("operative_kind") or any(
+    if prov.get("operative_kind") == \
+            "plain-arithmetic" or any(
             str(x) in ("rehearsal-register",
                        "belief-file")
             for x in prov.get("sources") or []):
@@ -23526,7 +23527,7 @@ def _salad_gate(mind, task, result):
             continue
         _frame_ents = set()
         _colon_frame = False
-        if ":" in seg and len(segments) > 2:
+        if ":" in seg and len(segments) > 1:
             _colon_frame = True
             _frame, seg = seg.split(":", 1)
             seg = seg.strip() or seg
@@ -23551,8 +23552,17 @@ def _salad_gate(mind, task, result):
             continue
         toks = _re_sg.findall(r"[a-z][a-z-]*|\d+",
                               seg.lower())
-        if _comma_seg and toks and toks[0] in (
-                "a", "an", "the") and "and" in toks \
+        if toks and toks[0] in (
+                "a", "an", "the") and (
+                    (_comma_seg and "and" in toks)
+                    # final conjunct of an NP list
+                    # (a start, a working phase and
+                    # a handover): the and sits in
+                    # the headline before this segment
+                    or (len(toks) == 2
+                        and len(segments) > 2
+                        and ("and " + _seg_low)
+                        in headline.lower())) \
                 and not any(
                     _lemma_candidates(t)[0]
                     in _VERB_CLASS
@@ -23736,10 +23746,15 @@ def _salad_gate(mind, task, result):
                 "object": "", "arg3": "",
                 "ents": ents, "imperative": False})
         else:
-            if not _comma_seg and not _re_sg.search(
+            if not _comma_seg and not _colon_frame \
+                    and not _re_sg.search(
                     r"\b(?:combinations|options|ways|"
                     r"mechanisms|routes)\b.*\bof\b",
                     seg.lower()):
+                # colon-framed setting NP (Scene as
+                # stated: a ferry terminal at dusk
+                # in fog; ...) is the scene frame,
+                # not a fragment clause
                 signals.append("fragment clause: "
                                + seg[:40])
             clauses.append({
@@ -24263,6 +24278,14 @@ def _salad_gate(mind, task, result):
             if len(_pt) < 2:
                 return False
             _rest, _seqd = _strip_seq(_pt)
+            # second-person bare action after a
+            # sequencing prefix (first you rake,
+            # then you spread): pronoun + base verb
+            # is an action step, modal or not
+            if len(_rest) >= 3 and _rest[0] in (
+                    "you", "we") and \
+                    _base_verb(_rest[1]):
+                return True
             if _rest and _base_verb(_rest[0]) and \
                     len(_rest) >= 2 and \
                     _verb_comp(_rest, 0):
@@ -24330,6 +24353,13 @@ def _salad_gate(mind, task, result):
                      or _pt[1] in _DET_ADJ) and \
                     not _finite_later(_pt[1:]):
                 return True
+            # second-person action: you/we + base
+            # verb, modal or bare (first you rake,
+            # then you spread)
+            if _pt[0] in ("you", "we") and \
+                    len(_pt) > 1 and \
+                    _base_verb(_pt[1]):
+                return True
             # modal you/we action
             if _pt[0] in ("you", "we") and any(
                     x in ("can", "could", "will",
@@ -24358,7 +24388,13 @@ def _salad_gate(mind, task, result):
                 return True
             return _finite_later(_pt)
         _actions = [p for p in _raw_segs
-                    if _action_seg(p)]
+                    if _action_seg(p)
+                    # structured allocation record
+                    # (label: a -> b [900 litre]) is
+                    # a computed record, not a prose
+                    # action step in a sequence
+                    and not ("->" in p and any(
+                        ch.isdigit() for ch in p))]
         _has_outcome = bool(_raw_segs) and \
             _outcome_seg_d(_raw_segs[-1])
         if len(_raw_segs) >= 3 and \
@@ -26316,7 +26352,10 @@ def _parse_relation_graph(clauses):
             _seg_finite = any(
                 i and any(_noun_candidate(x)
                           for x in toks[:i])
-                and ((toks[i].endswith(("s", "ed", "en"))
+                and (((toks[i].endswith(("s", "ed", "en"))
+                       # irregular past (gave/dug) is
+                       # finite by form, suffix or not
+                       or not toks[i].endswith("ing"))
                       and _lemma_candidates(toks[i])[0]
                       != toks[i])
                      or (toks[i - 1].endswith("s")
@@ -26331,8 +26370,17 @@ def _parse_relation_graph(clauses):
                 and _lemma_candidates(toks[i])[0]
                 == toks[i]
                 and _valid_move(toks[i])
-                and _noun_candidate(toks[i + 1])
-                and all(x in _det for x in toks[:i])
+                and (_noun_candidate(toks[i + 1])
+                     # imperative verb + determiner
+                     # object (lock the stable doors,
+                     # please shut the doors) is a
+                     # clause, never an NP segment
+                     or (toks[i + 1] in _det and any(
+                         _noun_candidate(x)
+                         for x in toks[i + 2:])))
+                and all(x in _det or x in (
+                    "please", "kindly")
+                    for x in toks[:i])
                 for i in range(len(toks)))
             _temporal_adj = connective in (
                 "before", "after", "until", "when",
@@ -26679,8 +26727,12 @@ def _parse_relation_graph(clauses):
                                 # the subject (roots
                                 # spread), not the verb
                                 _lemma_candidates(nxt)[0]
-                                == nxt and nxt in
-                                _VERB_CLASS) and any(
+                                == nxt and (
+                                    nxt in _VERB_CLASS
+                                    or (i == 1 and tok
+                                        .endswith("s")
+                                        and _valid_move(
+                                            nxt)))) and any(
                                 _noun_candidate(t)
                                 and t not in _det
                                 for t in toks[:i])) and not (
