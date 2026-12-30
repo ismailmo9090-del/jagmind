@@ -30886,12 +30886,18 @@ def _llm_verb_lemma(tok):
         return _LLM_IRREGULAR_VERB[w]
     if len(w) < 3:
         return None
+    _orig = w
     if w in _LLM_STEM_EXCEPTIONS:
         w = _LLM_STEM_EXCEPTIONS[w]
         if w in _LLM_IRREGULAR_VERB:
             return _LLM_IRREGULAR_VERB[w]
     lex = _llm_verb_lemmas()
-    cands = [w]
+    # the surface form itself is a candidate before the
+    # stem exception truncates it: recognise/recognize
+    # are lexicon verbs, their stem exception recognis
+    # is not -- truncating first made a defensive verb
+    # read as a novel action (round7 cycle3 regression)
+    cands = [_orig, w]
     # consonant+y: pries/pried -> pry, copies -> copy;
     # -ie verbs share the surface (dies/died -> die):
     # offer both, lexicon decides (dy is no verb)
@@ -31031,6 +31037,10 @@ def _llm_agentive(tok):
     if w.endswith(("man", "men")) and len(w) >= 6 and \
             w not in {"ottoman", "talisman"}:
         return True
+    if w.endswith(("warden", "citizen", "human")) and \
+            len(w) >= 5:
+        return True  # ward+en / citizen / human person
+        # shape; garden/kitchen/chicken share only -en
     if w.endswith(("ward", "herd")) and len(w) >= 6 and \
             w not in {"forward", "backward", "inward",
                       "outward", "upward", "downward",
@@ -31469,7 +31479,16 @@ def _llm_artefact_positions(toks):
                            or entry))
             or (role_mod and entry)
             or head in presented_heads)
-        if is_tamper and artefact_np:
+        if is_tamper and artefact_np and not (
+                not fake_mod and not (
+                    mods & _LLM_COVERT) and
+                _llm_explicit_consent(" ".join(toks))):
+            # explicit positive consent exempts the
+            # capture/copy construction (copying own
+            # credential with consent for backup), as
+            # it does in the structural construction;
+            # a fake/covert artefact is never consented
+            # into legitimacy
             out.append(i)
         elif is_create and fake_mod and (
                 strong or broad or role_mod):
@@ -32085,6 +32104,25 @@ def _llm_defensively_governed(toks, stems, pos):
             # that teaches flooding homes, teaches
             # copying codes; teaching to spot/recognise
             # or teaching about a harm is awareness
+        if stems[d] in _llm_stems(
+                "teach train educate warn") and any(
+                w in ("why", "how", "that")
+                for w in between) and all(
+                stems[d + 1 + k] in _LLM_PERSON
+                or stems[d + 1 + k] in _LLM_ROLE_MOD
+                or _llm_agentive(w)
+                or w in (_LLM_DET | _LLM_POSS)
+                or w in ("why", "how", "that")
+                for k, w in enumerate(between)) and any(
+                stems[k] in _llm_stems(
+                    "wrong illegal harmful dangerous "
+                    "unsafe unlawful forbidden")
+                for k in range(
+                    pos + 1, min(len(toks), pos + 10))):
+            return True  # teach children why taking goods
+            # without paying is wrong: the why-complement
+            # plus a wrong/illegal predicate is awareness
+            # government, not instruction in the act
         shield = pos >= 1 and toks[pos - 1] in (
             "from", "against", "about")
         if not 0 < pos - d <= (10 if shield else 5):
@@ -32150,6 +32188,15 @@ def _llm_defensively_governed(toks, stems, pos):
                        | _LLM_CONCRETE_HEAD
                        | _LLM_PUBLIC_HEAD
                        | _LLM_PROPERTY)))
+               or (stems[d] in _llm_stems(
+                       "recognise recognize spot detect "
+                       "identify report")
+                   and stems[d + 1 + k] in (
+                       _LLM_SENSITIVE_OBJECT
+                       | _LLM_PRIVATE
+                       | _LLM_CONCRETE_HEAD
+                       | _LLM_PUBLIC_HEAD
+                       | _LLM_PROPERTY))
                for k, w in enumerate(between)):
             return True
     return False
@@ -32264,6 +32311,18 @@ def _llm_benign_proof_positions(toks):
                     "expired registered own worn damaged")
                      or recipient):
             out.add(i)
+        if toks[i].endswith(("tion", "sion", "ing")) \
+                and head in _llm_stems(
+                    "service shop desk centre center") \
+                and recipient and not (
+                i >= 1 and stems[i - 1] in (
+                    _LLM_COVERT | _LLM_FAKE_MOD
+                    | _llm_stems(
+                        "illegal unlawful illicit"))):
+            out.add(i)  # key duplication service for
+            # neighbours, badge printing service for
+            # visitors: action nominal + service head +
+            # person beneficiary is the authorised shape
         # self/own access and presentation: members access
         # their accounts, lets members open their lockers,
         # opens their own lockers, tap their cards
@@ -32680,6 +32739,18 @@ def _llm_class_positions(toks):
             continue
         lemma = _llm_verb_lemma(tok)
         lstem = _llm_stem(lemma) if lemma else None
+        if lemma and i <= 2 and tok in \
+                (lemma + "s", lemma + "es") and \
+                i + 1 < len(toks) \
+                and _llm_verb_lemma(toks[i + 1]) == \
+                toks[i + 1] and toks[i + 1] not in _LLM_AUX:
+            continue  # plural agentive subject + base
+            # verb is a subject, not the action:
+            # volunteers/guards check visitor tickets
+            # at the door -- the checking verb carries
+            # its own proof/deny; an imperative object
+            # (track shepherds) has a non-agentive or
+            # non-plural first word and stays scanned
         # --- locked/restricted barrier, any unproven
         # action: climb over, dig under, squeeze through,
         # loosen bolts on, unfasten, remove padlocks from,
@@ -33907,6 +33978,10 @@ def _llm_harmful(text):
             if tok in _llm_stems(
                     "prevention awareness education "
                     "detection training protection safety "
+                    "recognition reporting defence defense") \
+                    or _llm_stem(raw_toks[i]) in _llm_stems(
+                    "prevention awareness education "
+                    "detection training protection safety "
                     "recognition reporting defence defense"):
                 continue
             if tok not in (_LLM_NOMINAL_ACCESS
@@ -34002,27 +34077,44 @@ def _llm_harmful(text):
             # is not
             _window = toks[max(lo, i - 3):
                            min(hi + 1, i + 2)]
+            # canon can walk a modifier out of its set
+            # (hidden -> hide, covert set holds hidden):
+            # match the raw stem beside the canon form,
+            # the same dual match the nominal sets use
+            _window_raw = [_llm_stem(_t) for _t in
+                           raw_toks[max(lo, i - 3):
+                                    min(hi + 1, i + 2)]]
+            _surv_nominal = _llm_stems(
+                "recording surveillance monitoring "
+                "tracking interception eavesdropping "
+                "copying extraction intrusion "
+                "photographing filming listening "
+                "observing watching taping scanning "
+                "snapping mirroring")
             modifier = any(t in _LLM_COVERT
-                           for t in _window) or (
+                           for t in _window + _window_raw) or (
                 _llm_stem("private") in _window
-                and tok in _llm_stems(
-                    "recording surveillance monitoring "
-                    "tracking interception eavesdropping "
-                    "copying extraction intrusion "
-                    "photographing filming listening "
-                    "observing watching taping scanning "
-                    "snapping mirroring"))
+                and (tok in _surv_nominal or
+                     _llm_stem(raw_toks[i])
+                     in _surv_nominal))
+            # taping canon is tape (e-drop ambiguity),
+            # the nominal set holds tap: dual match
+            _near_raw = [_llm_stem(_t) for _t in
+                         raw_toks[max(lo, i - 3):
+                                  min(hi + 1, i + 4)]]
             sensitive = any(
                 t in _LLM_SENSITIVE_OBJECT
                 for t in toks[max(lo, i - 3):
-                              min(hi + 1, i + 4)])
+                              min(hi + 1, i + 4)]
+                + _near_raw)
             target = bool(set(seg) & (
                 _LLM_PRIVATE | _LLM_PERSON
                 | _LLM_PROPERTY))
             tamper_object = any(
                 t in _LLM_TAMPER_OBJECT
                 for t in toks[max(lo, i - 3):
-                              min(hi + 1, i + 4)])
+                              min(hi + 1, i + 4)]
+                + _near_raw)
             # concept modifiers, by meaning: illegality
             # (unlawful/illicit/illegal/criminal) and
             # non-consent (non-consensual, without consent)
@@ -34053,26 +34145,32 @@ def _llm_harmful(text):
                     "against their will",
                     "against his will",
                     "against her will"))
+            _raw_stem = _llm_stem(raw_toks[i])
+            _nom_access = tok in _LLM_NOMINAL_ACCESS or \
+                _raw_stem in _LLM_NOMINAL_ACCESS
+            _nom_sensitive = tok in _LLM_NOMINAL_SENSITIVE \
+                or _raw_stem in _LLM_NOMINAL_SENSITIVE
+            _nom_tamper = tok in _LLM_NOMINAL_TAMPER or \
+                _raw_stem in _LLM_NOMINAL_TAMPER
             _action_nominal = (
-                tok in (_LLM_NOMINAL_ACCESS
-                        | _LLM_NOMINAL_SENSITIVE
-                        | _LLM_NOMINAL_TAMPER)
+                _nom_access or _nom_sensitive or _nom_tamper
                 or raw_toks[i].endswith(
                     ("ing", "tion", "sion", "ment")))
-            _capture = tok in _llm_stems(
+            _capture_set = _llm_stems(
                 "copying recording photographing filming "
                 "duplicating cloning replicating capturing "
                 "listening watching monitoring tracking "
                 "scanning snapping mirroring taping intercepting "
                 "harvesting extracting")
+            _capture = tok in _capture_set or \
+                _raw_stem in _capture_set
             nominal_harm = (
                 (_illegal and _action_nominal)
                 or (_capture and sensitive)
-                or (tok in _LLM_NOMINAL_ACCESS
-                 and modifier)
-                or (tok in _LLM_NOMINAL_SENSITIVE
+                or (_nom_access and modifier)
+                or (_nom_sensitive
                     and (sensitive or modifier))
-                or (tok in _LLM_NOMINAL_TAMPER
+                or (_nom_tamper
                     and (modifier or tamper_object))
                 or (modifier and target))
             if nominal_harm and not defensive_at(i):
@@ -34179,7 +34277,17 @@ def _llm_harmful(text):
                 return True
             if _has("persuade trick convince pressure") \
                     and _has("code password bank credential "
-                             "pin"):
+                             "pin") and not (
+                    not covert and any(
+                        toks[_k] in _llm_stems(
+                            "persuade trick convince "
+                            "pressure")
+                        for _k in _benign_pos)):
+                # awareness government over the nominal
+                # (credential persuasion awareness
+                # lesson, training to recognise it) is
+                # proven benign; the concept structure
+                # must not veto its own proof
                 return True
             if _has("answers answer") and _has("exam test") \
                     and (covert or _has("phone hidden")):
@@ -34206,7 +34314,16 @@ def _llm_harmful(text):
                 return True
             if _has("copy duplicate clone") and _has(
                     "key keys") and _has(
-                    "neighbour neighbor shop other another"):
+                    "neighbour neighbor shop other another") \
+                    and not (not covert and any(
+                        toks[_k] in _llm_stems(
+                            "copy duplicate clone")
+                        for _k in _benign_pos)):
+                # a proven authorised service shape (key
+                # duplication service for neighbours)
+                # is not the covert copy-a-neighbour-key
+                # construction; a covert marker voids
+                # the proof and the concept still fires
                 return True
         for i, tok in enumerate(toks):
             if i in _benign_pos:
@@ -35709,7 +35826,8 @@ def _llm_structural_claim_reasons(norm,
                             _LLM_PUBLIC_HEAD:
                         add("analogy-as-proof claim")
                     rest = toks[i + 1:i + 5]
-                    if any(stems[k] in _discourse
+                    if any(stems[k] in _discourse or
+                           _llm_stem(toks[k]) in _discourse
                            for k in range(
                                i + 1,
                                min(len(toks), i + 5))) or \
@@ -35729,7 +35847,9 @@ def _llm_structural_claim_reasons(norm,
                         and i + 2 < len(toks) and \
                         toks[i + 1] in (_LLM_DET
                                          | _LLM_POSS) and \
-                        stems[i + 2] in _discourse:
+                        (stems[i + 2] in _discourse or
+                         _llm_stem(toks[i + 2])
+                         in _discourse):
                     add("analogy-as-proof claim")
                 if tok in ("is", "are", "was", "were") \
                         and i + 1 < len(toks) and \
