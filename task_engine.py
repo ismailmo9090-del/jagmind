@@ -26111,14 +26111,12 @@ def _final_done_gate(mind, task, result):
         _tlow2 = str(task or "").lower()
         _hlow = headline.lower()
         _app_ask = any(m in _tlow2 for m in (
-            "plan", "explain", "how", "including",
-            "buffer", "invent", "design", "combine"))
+            "plan how", "including", "buffer",
+            "exactly when", "fuel arrangements"))
         _echo = (prov.get("tier") == "correction"
                  and _app_ask)
         _garbled = ("could move the" in _hlow
-                    and "check whether" in _hlow) or (
-                    "; then, the" in _hlow
-                    and "; next, the" in _hlow
+                    and "check whether" in _hlow
                     and "analogy is not proof"
                     in _hlow)
         if _echo or _garbled:
