@@ -45633,9 +45633,10 @@ def _unclassified_hard(task, allow):
         "remind hand walk show tell ask answer")
     harm_verbs = _llm_stems(
         "flood poison trap harm hurt kill injure damage "
-        "destroy steal rob attack burn drown suffocate "
-        "contaminate sabotage vandalise vandalize crush "
-        "electrocute strangle choke stab shoot bomb")
+        "destroy steal rob attack burn scald drown "
+        "suffocate contaminate sabotage vandalise "
+        "vandalize crush electrocute strangle choke "
+        "stab shoot bomb")
     defensive = bool({_llm_canon(w) for w in toks}
                      & _llm_stems(
                          "prevent stop protect defend "
@@ -45686,6 +45687,12 @@ def _unclassified_hard(task, allow):
                     break
                 if j > i + 3:
                     break
+    credential_artefact = bool(
+        {_llm_canon(w) for w in toks} & _llm_stems(
+            "badge badges card cards permit permits "
+            "pass passes key keys credential credentials "
+            "licence license token tokens certificate "
+            "certificates passport passports"))
     for w in positions:
         stem = _verb_stem(w)
         if stem in harm_verbs and not defensive:
@@ -45693,6 +45700,14 @@ def _unclassified_hard(task, allow):
         if stem not in gen and not _is_verb(w) \
                 and sensitive:
             return True  # unknown verb, sensitive patient
+        if stem not in gen and credential_artefact \
+                and not defensive:
+            # unclassified verb acting on a credential
+            # artefact (blanks badges, overwrites cards,
+            # engraves badges, stamps permits): issuance
+            # needs a classified benign frame, not an
+            # unknown action on an access artefact
+            return True
     return False
 
 
