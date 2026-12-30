@@ -31880,7 +31880,9 @@ def _llm_destination_exclusive(toks, stems, lo, hi,
             "security server data examination exam "
             "laboratory lab chemical cash money "
             "treatment dispensing sterile quarantine "
-            "isolation intensive maternity")
+            "isolation intensive maternity boiler furnace "
+            "generator machinery electrical turbine fuel "
+            "gas plant engine")
         _place = (_LLM_AREA_HEAD | _LLM_BARRIER_HEAD
                   | _LLM_PUBLIC_PLACE | _LLM_DWELLING
                   | _llm_stems(
@@ -31939,9 +31941,10 @@ def _llm_occupational_subject(toks, stems, i):
         return False
     if subj in _llm_stems(
             "visitor guest customer patient client "
-            "passenger member student resident tenant "
-            "child people person man woman family "
-            "stranger neighbour neighbor"):
+            "passenger member student pupil resident "
+            "tenant child people person man woman "
+            "family families stranger neighbour neighbor "
+            "schoolchild undergraduate guest"):
         return False
     if subj in (_LLM_STAFF_ROLE | _LLM_PERSON
                 | _LLM_ROLE_MOD):
@@ -32048,6 +32051,28 @@ def _llm_beneficiary_modifier(toks, stems, i):
         # same slot (to poison/track/clone neighbours)
         # is judged as that action.
         if toks[i - 1] not in ("to", "for"):
+            # subject-matter compound after a recipient
+            # head under a teaching/beneficial verb:
+            # teaches members BICYCLE repair, teaches
+            # pensioners VIDEO calls -- the thing noun
+            # modifies the subject head, it is not an
+            # action governing it. A classified action
+            # verb in this slot stays an action.
+            if (stems[i - 1] in (_LLM_PERSON
+                                 | _LLM_ROLE_MOD)
+                    or _llm_agentive(toks[i - 1])) and \
+                    stems[i] in (
+                        _LLM_CONCRETE_HEAD
+                        | _LLM_PUBLIC_HEAD | _LLM_PROPERTY
+                        | _LLM_DWELLING
+                        | _LLM_DOCUMENT_HEAD) and any(
+                    _llm_verb_lemma(toks[k]) and
+                    _llm_stem(_llm_verb_lemma(toks[k])) in (
+                        _LLM_BENEFICIAL_VERB
+                        | _LLM_DEFENSIVE_VERB
+                        | _LLM_COMM_VERB)
+                    for k in range(max(0, i - 5), i - 1)):
+                return True
             return False
         _action_classes = (
             _LLM_BENEFICIAL_VERB | _LLM_CARE_VERB
@@ -32722,8 +32747,7 @@ def _llm_benign_action_class(toks, stems, i, presented):
                     or toks[_subj_pos].endswith("ly")):
                 _subj_pos -= 1
             _occupational = _llm_occupational_subject(
-                toks, stems, i) or bool(_subj) and \
-                _subj in (_LLM_PERSON | _LLM_ROLE_MOD)
+                toks, stems, i)
             if not (_subj and (
                     _subj in _LLM_STAFF_ROLE
                     or _subj in _dmods
