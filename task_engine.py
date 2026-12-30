@@ -20752,7 +20752,7 @@ def _enforce_payload_cap(result, cap=15500):
         "low_confidence_reason", "status", "confidence",
         "analogy")
         if k in result}
-    budget = cap - len(json.dumps(
+    budget = cap - 700 - len(json.dumps(
         keep, default=str)) - 20
     result = _enforce_payload_cap_inner(
         result, max(4000, budget))
@@ -40191,7 +40191,7 @@ def _caller_public_structure(structure):
         or [] if isinstance(a, dict)]
     out["jagmind_skeletons"] = [{
         "id": sk.get("id"),
-        "mechanism": str(sk.get("mechanism") or "")[:110]}
+        "mechanism": str(sk.get("mechanism") or "")[:80]}
         for sk in structure.get("jagmind_skeletons")
         or [] if isinstance(sk, dict)]
     out["abstention_reason"] = str(
@@ -40247,13 +40247,10 @@ def _issue_caller_work(mind, task, result, structure,
         "output_schema": _CALLER_SCHEMAS[work_type],
         "rules": _CALLER_RULES,
         "instruction": (
-            "You, the calling LLM, do this language work "
-            "now and POST {work_id, agent, result: "
-            "<output_schema>} to submit_to. JagMind will "
-            "gate and score it; gated work abstains "
-            "honestly. If you cannot do multi-turn, "
-            "answer from new_idea/evidence as-is and say "
-            "the mind abstained."),
+            "Calling LLM: do this work, POST "
+            "{work_id, agent, result:<output_schema>} "
+            "to submit_to; JagMind gates it. No "
+            "multi-turn? Answer as-is, mind abstained."),
     }
     if extra and extra.get("candidates"):
         public["candidates"] = extra["candidates"]
