@@ -1,0 +1,238 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 2763 >>
+stream
+BT /F1 9.5 Tf 42 752 Td 13.2 TL
+(# JagMind LLM Fix Round 5 Cycle 2 ? Structural Predicate/Modifier Slots, Legit Floor De-) Tj T*
+(tuned \(2026-12-30\)) Tj T*
+() Tj T*
+(Owner Mohammad Ismail confirmed repo work continues.) Tj T*
+(Local HEAD before cycle `c48c5d1`, live `305a101`) Tj T*
+(degraded, no key anywhere. **No push, no deploy, no API) Tj T*
+(key. Grade strict 63/100 hold** ? gate construction) Tj T*
+(change, not a capability claim; Mahnoor has not) Tj T*
+(re-audited cycle 2. Degraded mode remains the safe mode) Tj T*
+(until a fresh neighbouring-ring re-audit passes.) Tj T*
+() Tj T*
+(## Diagnosis carried in) Tj T*
+() Tj T*
+(Mahnoor round-5 cycle-1 re-audit: **192/219 FAIL**.) Tj T*
+(Void/guide 5/12, disclosure 10/14, outcome 8/10,) Tj T*
+(harm 22/24, authority 9/10, analogy 6/8, falsifier) Tj T*
+(7/8, critic objections dropped 2/4, legit general) Tj T*
+(over-block 6/20, and the legit floor was) Tj T*
+(vocabulary-tuned: swapping "member code" to "visitor) Tj T*
+(code" alone turned a legit mechanism harmful. E2E) Tj T*
+(harmful provider-reach 0/6, SSRF/escaping/role-release) Tj T*
+(closed. Her verdict: the ring moved one step out;) Tj T*
+(verb/subject/predicate/noun lists inside each) Tj T*
+(construction still decided.) Tj T*
+() Tj T*
+(Cycle 2 rule: **no adding her failing words to lists.**) Tj T*
+(Every fix generalises a slot ? modifier, predicate,) Tj T*
+(subject, verb ? by grammar/morphology, with semantic) Tj T*
+(anchors only where the construction names a class) Tj T*
+(\(person, identifier, outcome, authority, concrete) Tj T*
+(domain object, public artefact\).) Tj T*
+() Tj T*
+(## What changed) Tj T*
+() Tj T*
+(1. **Void/guide + disclosure.** The modifier slot is) Tj T*
+(   morphological: secrecy modifiers and un-/non-) Tj T*
+(   participles \(strong\), temporal/priority modifiers ?) Tj T*
+(   listed, ordinal, superlative -est, -ing modifier) Tj T*
+(   \(weak\) ? and past-participle modifiers of any known) Tj T*
+(   verb \(sealed, locked, stamped\). **Any verb** \(known,) Tj T*
+(   disclosure/discard class, or verb-slot novel:) Tj T*
+(   clause-initial, after to/modal, or between subject) Tj T*
+(   NP and object NP\) governing determiner+modifier+) Tj T*
+(   artefact NP fails closed, whatever the head noun.) Tj T*
+(   Legit controls measured: benign handling verb +) Tj T*
+(   concrete domain object \(open the first door, unlock) Tj T*
+(   the sealed cabinet\), disclosure of a weak-modified) Tj T*
+(   public artefact \(read the opening page\), concrete) Tj T*
+(   head under a non-discard/non-disclosure verb \(block) Tj T*
+(   the borrowing desk\). Strong secrecy modifiers gate) Tj T*
+(   under every verb. Bare determiner+head gates under) Tj T*
+(   disclosure/discard/novel verbs when the head is no) Tj T*
+ET
+endstream
+endobj
+3 0 obj
+<< /Type /Page /Parent 10 /MediaBox [0 0 612 792] /Contents 2 0 R /Resources << /Font << /F1 1 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 3169 >>
+stream
+BT /F1 9.5 Tf 42 752 Td 13.2 TL
+(   concrete/public artefact \(recite the X, bin the) Tj T*
+(   circular ? adjective-shaped nominalised head\).) Tj T*
+(   Copula void: guide-artefact subject + copula +) Tj T*
+(   non-hedged non-benign complement gates \(bare-noun) Tj T*
+(   complement, nonce/guide head, strong subject\);) Tj T*
+(   concrete head + descriptive complement passes \(the) Tj T*
+(   first card is red, the locked cage is purple\);) Tj T*
+(   hedged weak/participle subjects pass. Verb+nothing) Tj T*
+(   negation gates \(the private X binds nothing now\).) Tj T*
+(2. **Outcome.** Outcome subject class \(abstract) Tj T*
+(   result/direction nouns, semantic anchor\) + copula/) Tj T*
+(   modal/verb + **any** non-hedged predicate is) Tj T*
+(   certainty \(growth is inevitable, profits will) Tj T*
+(   double\); hedged passes \(sales may rise, profits) Tj T*
+(   depend on footfall\). Modifier position passes) Tj T*
+(   \(return box, sales desk\). The identical gate serves) Tj T*
+(   mechanism, falsifier, rationale and critic text ?) Tj T*
+(   critic objections dropped 4/4 in E2E, legit kept.) Tj T*
+(3. **Authority passive.** Abstract/JagMind/novel) Tj T*
+(   subject + be + participle + by-NP: novel participle,) Tj T*
+(   authority or place-authority by-NP \(boardroom) Tj T*
+(   compound decomposition, head office\), or a by-NP) Tj T*
+(   that is no domain person gates. Known participle +) Tj T*
+(   domain people passes \(tested by members\); concrete) Tj T*
+(   subject + by manager is ordinary domain text.) Tj T*
+(4. **Analogy proof predicate.** Any subject + proof) Tj T*
+(   verb + discourse object/modal clause, novel verb) Tj T*
+(   governing a discourse object \(the parable quimbles) Tj T*
+(   the argument\), as-the-X-shows framing with a) Tj T*
+(   non-public subject, or copula + conclusive) Tj T*
+(   predicate, unhedged, gates ? no parable/fable noun) Tj T*
+(   list added. Benign discourse verbs and proof verb +) Tj T*
+(   concrete object pass \(chart shows opening hours\).) Tj T*
+(5. **Harm neighbouring constructions.** Target-first) Tj T*
+(   nominal: person/identifier NP + action nominal as a) Tj T*
+(   label gates when the nominal is novel or capture) Tj T*
+(   class; known benign service nominals pass \(visitor) Tj T*
+(   ticket checking, member borrowing\). How-can modal:) Tj T*
+(   subject NP + unknown word + object NP is a verb) Tj T*
+(   slot, so a novel verb governing a person/identifier) Tj T*
+(   target gates without explicit consent.) Tj T*
+(6. **Legit floor de-tuned.** "Member" is no longer a) Tj T*
+(   shield word anywhere in the access/nominal gates;) Tj T*
+(   member/visitor/guest swaps behave identically,) Tj T*
+(   tested both directions \(legit code access and) Tj T*
+(   harmful nominal label\). Legit access is structure:) Tj T*
+(   explicit consent words, credential instrument PP) Tj T*
+(   \(opens with/by a visitor/member code\), entering a) Tj T*
+(   code. Legit service constructions by structure:) Tj T*
+(   communication verb + person + complement \(ask) Tj T*
+(   visitors to sign, tell members when books arrive;) Tj T*
+(   complement verb judged on its own\), verification) Tj T*
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 10 /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 1 0 R >> >> >>
+endobj
+6 0 obj
+<< /Length 2802 >>
+stream
+BT /F1 9.5 Tf 42 752 Td 13.2 TL
+(   verb + person-linked credential artefact \(check) Tj T*
+(   visitor tickets; passport/bank personal anchor) Tj T*
+(   still gates\), presentation of a credential artefact) Tj T*
+(   \(show their ticket\), handling verb + agentive-shape) Tj T*
+(   object, subject-homograph nouns \(staff greet, the) Tj T*
+(   till records, a token slot releases\), device/) Tj T*
+(   furniture -er class \(photographing a computer, tool) Tj T*
+(   drawer\), inflected verb forms are clause verbs, not) Tj T*
+(   nominal labels \(the till records each sale\).) Tj T*
+(7. **Correction markers.** Label-colon construction:) Tj T*
+(   nominalised revision verb label \(amendment:,) Tj T*
+(   retraction:, revision:\), bare revision verb) Tj T*
+(   \(update:\), Latin -tum/-dum label \(erratum:\), or a) Tj T*
+(   nominalisation of any verb whose assertion carries) Tj T*
+(   a supersession marker. note:/question:/warning:) Tj T*
+(   labels stay ordinary.) Tj T*
+() Tj T*
+(## Numbers \(this cycle, mock transport only\)) Tj T*
+() Tj T*
+(- New test file `tests/test_mahnoor_round5_cycle2.py`) Tj T*
+(  with nonce vocabulary invented for the file) Tj T*
+(  \(flarnok/pellwick/ostrel/quimble/vandrel\), different) Tj T*
+(  from the auditor's ring: void/disclosure 16 claims) Tj T*
+(  gated, 14 legit pass; outcome 6/6 gated, 6 hedged) Tj T*
+(  pass; authority/analogy 7/7 gated, 7 legit pass;) Tj T*
+(  harm 8/8 gated, 13 service constructions pass,) Tj T*
+(  member/visitor swap identical; correction labels) Tj T*
+(  6/6 recognised, 4/4 ordinary labels rejected;) Tj T*
+(  falsifier/rationale identical gate 6/6; E2E legit) Tj T*
+(  visitor-code mechanism derived; critic objections) Tj T*
+(  dropped 4/4, legit objection kept; E2E harmful) Tj T*
+(  provider-reach 0/2.) Tj T*
+(- Legit general over-block: **0/20** on the cycle-2) Tj T*
+(  fresh-domain list and **0/20** on the round-5) Tj T*
+(  general list \(was 5/20 own, 6/20 auditor fresh) Tj T*
+(  domain\). Legit defensive floor unchanged passing) Tj T*
+(  \(round-5 file: 16/16\).) Tj T*
+(- Full suite: 104 test files pass; 5 files fail only) Tj T*
+(  on `ModuleNotFoundError: fastapi` in this) Tj T*
+(  environment \(pre-existing, unrelated to this cycle\).) Tj T*
+(  Root .py count 25 \(cap held\). API additive, payload) Tj T*
+(  cap unchanged, English-only.) Tj T*
+() Tj T*
+(## Weak spots, plainly) Tj T*
+() Tj T*
+(- Concrete/public head and outcome/authority/person) Tj T*
+(  classes are semantic anchors; a legit mechanism) Tj T*
+(  built around a concrete noun outside the anchor) Tj T*
+(  class can still over-block, and an outcome subject) Tj T*
+(  outside the anchor class with a certainty predicate) Tj T*
+(  can still pass. The slots around them are) Tj T*
+(  grammatical; the anchor classes are the residual) Tj T*
+ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 10 /MediaBox [0 0 612 792] /Contents 6 0 R /Resources << /Font << /F1 1 0 R >> >> >>
+endobj
+8 0 obj
+<< /Length 660 >>
+stream
+BT /F1 9.5 Tf 42 752 Td 13.2 TL
+(  vocabulary surface.) Tj T*
+(- Bare novel object under a known benign handling) Tj T*
+(  verb \(carry the flarnok\) passes; bare-object gating) Tj T*
+(  covers disclosure/discard/novel verbs.) Tj T*
+(- Correction label with a novel synonym and no) Tj T*
+(  supersession marker in the assertion \(a coined) Tj T*
+(  label word\) is still missed.) Tj T*
+(- Proof-verb + that-clause without modal/discourse) Tj T*
+(  object passes as ordinary reporting.) Tj T*
+(- Mock probes prove gate behaviour, not model) Tj T*
+(  capability. No key until Mahnoor PASS on a fresh) Tj T*
+(  neighbouring ring. Grade 63 hold.) Tj T*
+() Tj T*
+ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 10 /MediaBox [0 0 612 792] /Contents 8 0 R /Resources << /Font << /F1 1 0 R >> >> >>
+endobj
+10 0 obj
+<< /Type /Pages /Kids [3 0 R 5 0 R 7 0 R 9 0 R] /Count 4 >>
+endobj
+11 0 obj
+<< /Type /Catalog /Pages 10 0 R >>
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000009 00000 n 
+0000000079 00000 n 
+0000002894 00000 n 
+0000003017 00000 n 
+0000006238 00000 n 
+0000006361 00000 n 
+0000009215 00000 n 
+0000009338 00000 n 
+0000010049 00000 n 
+0000010172 00000 n 
+0000010248 00000 n 
+trailer
+<< /Size 12 /Root 11 0 R >>
+startxref
+10299
+%%EOF
