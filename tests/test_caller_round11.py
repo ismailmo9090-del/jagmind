@@ -106,3 +106,17 @@ assert ab["full"]["developed_load_bearing"] > \
     ab["seed_removed"]["developed_load_bearing"], ab
 
 print("test_caller_round11 PASS")
+
+# feelings flip proof: top need carries a
+# counterfactual selection proof, or is suppressed
+st, ps = parts(
+    "Design a rota so hospital night staff share "
+    "rest breaks fairly.")
+fb = st["feelings_bias"]
+if fb["top_need"]:
+    assert fb["flip_proof"]["selection_flipped"], fb
+    assert fb["flip_proof"]["state_dependent"] or \
+        fb["flip_proof"]["direction_flipped"], fb
+else:
+    assert fb.get("suppressed"), fb
+print("round11 feelings flip OK", fb["top_need"])

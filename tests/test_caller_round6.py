@@ -196,13 +196,15 @@ _r = run("Invent a way for a small library to lend "
          "umbrellas without a deposit.")
 _parts = _r["caller_work"]["structure"][
     "mechanism_skeleton"]["parts"]
-# round8: decomposition parts are not load-bearing;
-# honest seed_strength, roles/breaks_if still ride
+# round8/11: decomposition parts are not
+# load-bearing; the procedural operator decision
+# seed is held load-bearing, roles/breaks_if ride
 _load = [p for p in _parts if p["load_bearing"]]
-assert not _load, _parts
+assert _load and all(
+    p["kind"] == "decision_seed" for p in _load), _parts
 assert _r["caller_work"]["structure"][
     "mechanism_skeleton"]["seed_strength"] == \
-    "decomposition-only"
+    "held-or-computed"
 _decomp = [p for p in _parts if p["kind"] in (
     "derived_constraint", "carrier_binding",
     "curiosity_gap")]

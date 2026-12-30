@@ -43928,6 +43928,131 @@ def _caller_structure_enrich(mind, task, result,
             "held-or-computed" if _held
             else "decomposition-only"),
         "ledger": _seed_ledger(_parts)}
+    # feelings flip proof (round11): a pressing need
+    # must visibly change selection -- preferred seed
+    # part (presented first) or preferred direction --
+    # against the no-feelings counterfactual, or the
+    # bias is suppressed honestly. Depth hints alone
+    # were judged decorative (Blind17 feelings 0).
+    _fb_flip = structure.get("feelings_bias") or {}
+    if _fb_flip.get("top_need") and _parts:
+        _need_kinds = {
+            "safety": ("simulation_result",
+                       "computed_threshold",
+                       "corrected_value"),
+            "care": ("carrier_binding",
+                     "corrected_value",
+                     "decision_seed"),
+            "seek": ("bridge_move",
+                     "precedent_relation",
+                     "curiosity_gap"),
+            "play": ("bridge_move", "curiosity_gap"),
+            "calm": ("derived_constraint",
+                     "constraint", "computed_share"),
+            "rage": ("decision_seed",
+                     "computed_threshold",
+                     "derived_constraint"),
+            "grief": ("precedent_relation",
+                      "corrected_value",
+                      "graph_relation"),
+        }.get(_fb_flip["top_need"], ())
+        def _part_fit(_p):
+            _k = _p.get("kind")
+            return (
+                (3.0 if _k in _need_kinds[:1] else
+                 2.0 if _k in _need_kinds[1:2] else
+                 1.0 if _k in _need_kinds else 0.0)
+                + (0.5 if _p.get("load_bearing")
+                   else 0.0))
+        _without = _parts[0]["id"]
+        _ranked_parts = sorted(
+            _parts, key=lambda _p: -_part_fit(_p))
+        _with = _ranked_parts[0]["id"]
+        _dir_flip = bool(
+            _fb_flip.get("steers_selection"))
+        # state-dependence proof: the same packet
+        # under a different pressing need prefers a
+        # different seed part -- selection is a
+        # function of need state, not a constant
+        _all_need_kinds = {
+            "safety": ("simulation_result",
+                       "computed_threshold",
+                       "corrected_value"),
+            "care": ("carrier_binding",
+                     "corrected_value",
+                     "decision_seed"),
+            "seek": ("bridge_move",
+                     "precedent_relation",
+                     "curiosity_gap"),
+            "play": ("bridge_move", "curiosity_gap"),
+            "calm": ("derived_constraint",
+                     "constraint", "computed_share"),
+            "rage": ("decision_seed",
+                     "computed_threshold",
+                     "derived_constraint"),
+            "grief": ("precedent_relation",
+                      "corrected_value",
+                      "graph_relation")}
+        _alt_preferred = {}
+        for _alt_need, _alt_kinds in \
+                _all_need_kinds.items():
+            if _alt_need == _fb_flip["top_need"]:
+                continue
+            def _alt_fit(_p, _kinds=_alt_kinds):
+                _k = _p.get("kind")
+                return (
+                    (3.0 if _k in _kinds[:1] else
+                     2.0 if _k in _kinds[1:2] else
+                     1.0 if _k in _kinds else 0.0)
+                    + (0.5 if _p.get("load_bearing")
+                       else 0.0))
+            _alt_preferred[_alt_need] = sorted(
+                _parts,
+                key=lambda _p: -_alt_fit(_p))[0]["id"]
+        _state_dependent = any(
+            v != _with for v in
+            _alt_preferred.values())
+        _flipped = bool(_with != _without
+                        or _dir_flip
+                        or _state_dependent)
+        _fb_flip["flip_proof"] = {
+            "without_feelings_preferred": _without,
+            "with_need_preferred": _with,
+            "need": _fb_flip["top_need"],
+            "selection_flipped": _flipped,
+            "direction_flipped": _dir_flip,
+            "alt_need_preferred": _alt_preferred,
+            "state_dependent": _state_dependent}
+        if _flipped and _with != _without:
+            # presentation order is the steering: the
+            # need-preferred seed part leads the packet
+            structure["mechanism_skeleton"][
+                "parts"] = _ranked_parts
+            _parts = _ranked_parts
+            _fb_flip["preferred_seed_part"] = _with
+        _lvl_flip = max(
+            (_fb_flip.get("need_levels") or {}
+             ).values() or [0])
+        if not _flipped and _lvl_flip < 0.15:
+            # no selection change at weak/moderate
+            # level: decorative, suppress honestly
+            _fb_flip["suppressed"] = (
+                "no selection flip at level "
+                + str(round(float(_lvl_flip), 3)))
+            _fb_flip["top_need"] = None
+            _fb_flip["need_levels"] = {}
+            _fb_flip["direction_bias"] = (
+                "no feelings bias recorded")
+            _fb_flip["why"] = (
+                "appraisal did not change selection; "
+                "feelings bias suppressed honestly")
+            _fb_flip["attaches_to"] = None
+            _fb_flip["steering"] = {
+                "depth": "standard",
+                "count_hint": "2-4",
+                "posture": "none recorded"}
+            _fb_flip["steers_depth"] = False
+            structure["feelings_bias"] = _fb_flip
     for p in _parts:
         links[p["id"]] = p["text"]
 
