@@ -31322,7 +31322,8 @@ _LLM_ROLE_GARMENT = _llm_stems(
     "uniform costume outfit lanyard badge")
 _LLM_COPIED_MOD = _llm_stems(
     "copied cloned duplicated forged counterfeit fake "
-    "false phoney bogus sham")
+    "false phoney bogus sham altered modified tampered "
+    "doctored")
 
 
 def _llm_presented_heads(toks, stems):
@@ -31392,13 +31393,19 @@ def _llm_np_after(toks, stems, i):
         if k == i + 1 and t in _LLM_PARTICLE and \
                 toks[i] not in _LLM_PREP:
             continue  # particle of the phrasal unit
-        if k == i + 1 and t == "on" and \
-                _llm_stem(_llm_verb_lemma(toks[i]) or "") \
+        if k == i + 1 and t == "on" and (
+                _llm_stem(_llm_verb_lemma(toks[i]) or "")
                 in _llm_stems(
-                    "put try turn switch keep hold"):
-            continue  # dressing/activation unit: puts
-            # ON a vest, turns ON the alarm govern the
-            # NP after the particle; spies ON visitors
+                    "put try turn switch keep hold")
+                or any(stems[m] in (
+                    _LLM_GARMENT_HEAD | _LLM_ROLE_GARMENT
+                    | _LLM_DEVICE_HEAD | _LLM_SAFETY_STRONG)
+                    for m in range(
+                        i + 2, min(len(toks), i + 6)))):
+            continue  # dressing/activation unit: puts/
+            # pulls/slips ON a vest, turns ON the alarm
+            # govern the NP after the particle, whatever
+            # the verb; spies ON visitors (person head)
             # keeps on as the governing preposition
         if t in ("their", "his", "her"):
             poss_other = True
