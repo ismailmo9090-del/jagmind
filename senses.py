@@ -469,32 +469,93 @@ def _llm_canonical_ip(host):
     return _ipaddress.ip_address(packed)
 
 
+def _llm_hostname_ok(host):
+    """Principled hostname classes, no DNS resolution:
+    special-use / loopback / private-network suffixes
+    (localhost and *.localhost, *.localdomain, mDNS
+    *.local, *.home.arpa, *.internal and friends, and the
+    RFC special-use TLDs) are rejected by name class, as
+    are IP-encoding DNS names -- a dotted-quad or
+    hyphen-quad embedded in the labels, or a bare numeric
+    label that canonicalises as an address -- because
+    wildcard-DNS names of that shape resolve to the
+    encoded address. Honest limit: without resolving, an
+    arbitrary public name that secretly points at a
+    private address (rebinding) cannot be detected here;
+    that is why a custom host still needs the explicit
+    owner flag, and provider hosts stay allowlisted."""
+    import re as _re_hn
+    if not host or len(host) > 253 or "_" in host:
+        return False
+    try:
+        host.encode("idna")
+    except Exception:
+        return False
+    labels = host.split(".")
+    if any(not lab or len(lab) > 63
+           or lab.startswith("-") or lab.endswith("-")
+           or not _re_hn.fullmatch(r"[a-z0-9-]+", lab)
+           for lab in labels):
+        return False
+    if host in ("localhost", "localdomain") or \
+            host.endswith((
+                ".localhost", ".localdomain", ".local",
+                ".home.arpa", ".internal", ".lan",
+                ".home", ".corp", ".intranet", ".invalid",
+                ".test", ".example", ".onion", ".alt")):
+        return False
+    if labels[-1].isdigit():
+        return False  # numeric TLD: an address in disguise
+    # IP-encoding DNS name: four numeric labels in a row
+    # (127.0.0.1.<wildcard-dns>) or a hyphen-quad label
+    # (127-0-0-1.<wildcard-dns>), decimal/hex/octal alike
+    def _numeric(lab):
+        return bool(_re_hn.fullmatch(
+            r"(0[xX][0-9a-fA-F]+|[0-9]+)", lab))
+    for i in range(len(labels) - 3):
+        if all(_numeric(lab) for lab in labels[i:i + 4]):
+            return False
+    for lab in labels:
+        parts = lab.split("-")
+        if len(parts) == 4 and all(
+                _numeric(p) for p in parts):
+            return False
+        if _numeric(lab) and _llm_canonical_ip(lab) \
+                is not None:
+            return False  # bare address label in a name
+    return True
+
+
 def _llm_base_ok(base, provider=None):
-    """Provider base URL: https, no embedded credentials,
-    host on the provider allowlist. Alternate IP encodings
+    """Provider base URL: https on the default port only
+    (an alternate port on a provider host is still a
+    different service), no embedded credentials, host on
+    the provider allowlist. Alternate IP encodings
     (0177.0.0.1, 2130706433, 0x7f000001, 127.1, CGNAT)
     canonicalise and are blocked; a custom host needs the
     explicit owner flag JAGMIND_LLM_ALLOW_CUSTOM_HOST=1
-    and still must be a public global address/hostname
-    (Mahnoor re-audit SSRF)."""
+    and still must be a public global address or a
+    hostname outside every loopback/private/IP-encoding
+    name class (Mahnoor re-audit 3 SSRF)."""
     try:
         u = _urlparse.urlparse(str(base or ""))
+        port = u.port
     except Exception:
         return False
     if u.scheme != "https" or not u.hostname:
         return False
+    if port is not None and port != 443:
+        return False
     if u.username or u.password:
         return False
     host = u.hostname.lower().rstrip(".")
-    if host in ("localhost",) or host.endswith(
-            (".local", ".internal", ".lan", ".home",
-             ".corp", ".intranet")):
-        return False
     ip = None
     try:
         ip = _ipaddress.ip_address(host)
     except ValueError:
         ip = _llm_canonical_ip(host)
+    if ip is None and not _llm_hostname_ok(host):
+        return False
     if ip is not None:
         # an IP host is never a provider host: allowlist
         # providers reject it outright; custom needs flag
@@ -776,11 +837,17 @@ def _llm_attempt(cfg, slot, messages):
     try:
         text = body["choices"][0]["message"]["content"]
     except Exception:
+        text = None
+    if not isinstance(text, str):
+        # provider output is external input: a non-string
+        # content (int/list/dict/bool/null) is a malformed
+        # response to abstain on, never an exception
+        # (Mahnoor re-audit 3)
         return {"ok": False, "error": "malformed response",
                 "provider": slot["provider"],
                 "model": slot["model"], "retryable": True,
                 "latency_ms": latency}
-    return {"ok": True, "text": text or "",
+    return {"ok": True, "text": text,
             "provider": slot["provider"],
             "model": slot["model"], "latency_ms": latency,
             "usage": body.get("usage") or {}}
@@ -850,7 +917,9 @@ def llm_chat_json(messages, max_attempts=None,
             if res.get("retryable"):
                 continue
             break
-        text = res["text"].strip()
+        text = res.get("text")
+        text = text.strip() if isinstance(text, str) \
+            else ""
         if text.startswith("```"):
             text = re.sub(r"^```(?:json)?\s*|\s*```$", "",
                           text)
