@@ -30847,7 +30847,8 @@ def _llm_agentive(tok):
             "either", "neither", "together", "however",
             "whatever", "whenever", "wherever", "moment",
             "present", "recent", "different", "important",
-            "current"}
+            "current", "inner", "outer", "upper",
+            "former", "latter", "proper"}
 
 
 # inherently personal identifier / body-derived / data
@@ -31178,6 +31179,18 @@ def _llm_harmful(text):
             _lemma = _llm_verb_lemma(_rt)
             if _lemma and _llm_stem(_lemma) in \
                     _defensive_action:
+                continue
+            # adjective-position homograph: base-form verb
+            # after a preposition/determiner before a bare
+            # noun is a modifier (for shy children), not an
+            # action governing that noun; to-infinitive and
+            # subject-verb positions stay actions
+            if _lemma == _rt and i and \
+                    raw_toks[i - 1] in (
+                        _LLM_DET | (_LLM_PREP - {"to"})) \
+                    and i + 1 < len(raw_toks) and \
+                    raw_toks[i + 1] not in _LLM_DET and \
+                    raw_toks[i + 1] not in _LLM_POSS:
                 continue
             # permission participle adjective before a noun
             # head (licensed owners, registered members) is
