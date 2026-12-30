@@ -126,7 +126,15 @@ for bad in bad_sets:
     out = te.submit_caller_work(m2, cw["work_id"], bad)
     assert out["ok"], out
     assert out["result"]["status"] == "low_confidence", out
-    assert out["result"]["llm"]["outcome"] == "gated_out"
+    # round11 repair loop: form/evidence failures get
+    # one named repair resubmit (still not promoted);
+    # claim classes gate terminally
+    assert out["result"]["llm"]["outcome"] in (
+        "gated_out", "caller_work_issued"), out
+    if out["result"]["llm"]["outcome"] == \
+            "caller_work_issued":
+        assert out["result"]["caller_work"].get(
+            "repair"), out
 
 # identity binding: work issued to agent id 7 cannot be
 # submitted by agent id 9
