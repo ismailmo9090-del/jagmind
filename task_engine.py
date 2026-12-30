@@ -39705,6 +39705,9 @@ def _llm_generation_pass(mind, task, result):
             _structure = _links = _allow = None
     if not _llm_eligible(task, result) and not (
             _allow and _allow.get("matched")) and not (
+            _structure is not None
+            and _caller_issue_eligible(
+                task, result, _structure)) and not (
             _harmful
             and result.get("status")
             == "low_confidence"
@@ -39783,10 +39786,21 @@ def _llm_generation_pass(mind, task, result):
     if _allow is not None:
         record["consult_allowlist"] = _allow
     if not (_allow and _allow.get("matched")):
-        # default-deny: no positive frame match, no
-        # consult. The non-LLM abstention stands exactly
-        # as it was; provider-reach is zero by
-        # construction, whatever vocabulary the task used.
+        # server consult stays default-deny allowlist;
+        # caller-powered issuance is broader (caller
+        # already holds the task, JagMind gates promotion)
+        if not record["configured"] and \
+                _caller_issue_eligible(
+                    task, result, _structure):
+            record["caller_powered"] = True
+            record["server_llm"] = False
+            record["degraded"] = False
+            record["outcome"] = "caller_work_issued"
+            result["caller_work"] = _issue_caller_work(
+                mind, task, result, _structure, _links,
+                "propose_candidates")
+            if result["caller_work"]:
+                return result
         record["outcome"] = "not_allowlisted_abstain"
         record["degraded"] = False
         return result
@@ -40102,6 +40116,56 @@ _CALLER_SCHEMAS = {
                          "add no entity, number or claim "
                          "absent from it"},
 }
+
+
+
+def _caller_issue_eligible(task, result, structure):
+    """Caller-work issuance is broader than server-LLM
+    consult: the caller already holds the task, JagMind
+    lends structure and gates promotion, so a generation
+    abstention with any seeded structure may request
+    caller language work. Harmful veto, correction,
+    numeric, recall and language exclusions still apply
+    in the caller of this helper."""
+    if result.get("status") not in (
+            "low_confidence", "derived"):
+        return False
+    if result.get("language") not in (None, "english"):
+        return False
+    if result.get("operative") or result.get(
+            "quantity_verdict"):
+        return False
+    if (result.get("new_idea_provenance") or {}).get(
+            "tier") == "correction":
+        return False
+    reason = str(result.get("low_confidence_reason")
+                 or "").lower()
+    if any(m in reason for m in (
+            "unsupported language", "does not match known",
+            "refus", "nonsense")):
+        return False
+    try:
+        if _exact_quantity_ask(task):
+            return False
+    except Exception:
+        pass
+    import re as _re_ci
+    if not _re_ci.search(
+            r"\b(how|why|what if|suppose|imagine|invent|"
+            r"design|create|propose|plan|improve|reduce|"
+            r"prevent|explain|mechanism|idea|way to|"
+            r"should|could|build|make|solve|achieve|"
+            r"product|service|system|help|keep|stop|"
+            r"teach|learn|double|increase|decrease)\b",
+            str(task or ""), _re_ci.I):
+        return False
+    if not isinstance(structure, dict):
+        return False
+    return bool(
+        structure.get("typed_propositions")
+        or structure.get("constraints")
+        or structure.get("jagmind_skeletons")
+        or structure.get("retrieved_associations"))
 
 
 def _caller_structure_hash(task, structure):
