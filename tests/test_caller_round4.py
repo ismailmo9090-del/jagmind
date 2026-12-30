@@ -160,3 +160,120 @@ assert res["status"] == "derived", res
 print("caller round4 part1 pass: false-done 3/3 "
       "demoted, salad 2/2 gated, correction 2/2, "
       "coherent mechanisms 2/2 promoted")
+
+# --- skeleton seed + caller_added origin contract ---
+_seeds = ["a locked cage opens with a member code "
+          "and records who took each tool",
+          "neighbours return tools to the cage and "
+          "the cage weighs each return"]
+_task = ("invent a new way for a small library to "
+         "lend tools to neighbours without staff")
+_m2 = fresh(_seeds)
+_r = te.think_task_fast(_m2, "caller", _task)
+assert _r.get("caller_work"), _r.get("llm")
+_st = _r["caller_work"]["structure"]
+_skel = _st["mechanism_skeleton"]
+assert _skel["parts"], _skel
+assert _skel["ledger"]["seed_hash"]
+assert _skel["ledger"]["load_bearing_ids"], _skel
+assert all(p["id"].startswith("seedpart:")
+           for p in _skel["parts"])
+# directions/gaps/feelings: no boilerplate echoes
+_blob = json.dumps(_st)
+for _bad in ("patient unchanged",
+             "verification signal",
+             "unresolved beside",
+             "no relevant mechanism precedent"):
+    assert _bad not in _blob, _bad
+# direction principle is roles/relations, not the
+# task clause echoed back
+_dir_blob = json.dumps(_st["candidate_directions"])
+assert "small library lend tools" not in _dir_blob
+_fb = _st["feelings_bias"]
+assert _fb["top_need"] == max(
+    _fb["need_levels"], key=_fb["need_levels"].get)
+assert "deficit" in _fb["why"]
+_mech = ("Neighbours return tools to a locked cage "
+         "because the cage weighs each return and "
+         "records who took each tool, so the small "
+         "library lends tools without staff while a "
+         "member code opens the cage only for the "
+         "neighbour who borrowed the tool.")
+_decl = _skel["ledger"]["load_bearing_ids"]
+_links = {p["id"]: p["text"] for p in
+          _st["typed_propositions"]}
+_links.update({p["id"]: p["text"]
+               for p in _skel["parts"]})
+_cand = {"mechanism": _mech,
+         "evidence_links": list(_links)[:5],
+         "falsifier": "If tools vanish while the "
+                      "cage record looks complete, "
+                      "this is wrong.",
+         "confidence_rationale": "develops seed",
+         "speculation_label": "speculation",
+         "seed_parts_used": _decl,
+         "caller_added": ["member code opens cage "
+                          "only for borrower"]}
+_sc = te._llm_score_candidates(
+    _task, _st, _links, [_cand], caller=True)[0]
+assert not _sc["gate_reasons"], _sc
+_oa = _sc["origin_audit"]
+assert _oa["classification"] == "seed-originated", _oa
+assert len(_oa["load_bearing_developed"]) >= 2, _oa
+assert _oa["seed_originated_proportion"] > 0.5, _oa
+assert not _oa["undeclared_flag"], _oa
+# undeclared caller content flagged + demoted
+_undecl = dict(_cand)
+_undecl.pop("seed_parts_used")
+_undecl.pop("caller_added")
+_sc2 = te._llm_score_candidates(
+    _task, _st, _links, [_undecl], caller=True)[0]
+assert _sc2["origin_audit"]["undeclared_flag"], _sc2
+assert _sc2["score"] < _sc["score"], (_sc2, _sc)
+# claiming an unissued seed part gates
+_fake = dict(_cand)
+_fake["seed_parts_used"] = ["seedpart:99"]
+_sc3 = te._llm_score_candidates(
+    _task, _st, _links, [_fake], caller=True)[0]
+assert any("unissued seed" in g
+           for g in _sc3["gate_reasons"]), _sc3
+# placebo ablation: seed removed/shuffled degrades
+_ab = te._seed_ablation(_task, _st, _links, [_cand])
+assert _ab["load_bearing"], _ab
+assert _ab["full"]["developed_load_bearing"] > \
+    _ab["seed_removed"]["developed_load_bearing"]
+assert _ab["full"]["developed_load_bearing"] > \
+    _ab["seed_shuffled"]["developed_load_bearing"]
+assert _ab["full"]["passing"] > \
+    _ab["seed_removed"]["passing"]
+print("ablation:", json.dumps(_ab))
+# full chain with declaration promotes, origin kept
+res = chain(
+    _seeds, _task, _mech,
+    declare=lambda st: {
+        "seed_parts_used": st["mechanism_skeleton"]
+            ["ledger"]["load_bearing_ids"],
+        "caller_added": ["member code opens cage "
+                         "only for borrower"]})
+assert res["status"] == "derived", res
+_oa2 = (res.get("new_idea_provenance") or {}).get(
+    "origin_audit") or {}
+assert _oa2.get("classification") == \
+    "seed-originated", _oa2
+# unseeded: skeleton from roles/wall, honest origin
+_r = te.think_task_fast(
+    fresh(), "caller",
+    "invent a new way for a hostel to share one "
+    "washing machine among sixty students without "
+    "a booking app")
+_st2 = _r["caller_work"]["structure"]
+assert _st2["mechanism_skeleton"]["parts"], _st2
+assert _st2["curiosity_gaps"], _st2
+assert "unknown_mechanism_role" in json.dumps(
+    _st2["curiosity_gaps"]) or \
+    "unknown_substitute" in json.dumps(
+        _st2["curiosity_gaps"])
+assert len(json.dumps(_r)) <= 15500
+
+print("caller round4 pass: skeleton seed, origin "
+      "audit, ablation load-bearing, de-boilerplate")
