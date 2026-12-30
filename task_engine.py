@@ -24968,7 +24968,21 @@ def _own_headline_audit(mind, task, result):
         _mech_only = low.split("check whether")[0]
         _anchors_oh = _caller_content(task) \
             - _CALLER_TASK_FORM
-        if not _caller_causal_ok(
+        # a seeded sequence of distinct specific
+        # mechanism verbs over anchored patients
+        # (absorb the messages; then release the
+        # messages) is a mechanism sequence, not
+        # salad; one generic verb rotating objects
+        # (move the nurses; lose the shifts) is not
+        _mech_verbs = {
+            _llm_verb_lemma(w) for w in
+            _re_oh.findall(r"[a-z][a-z'-]*", _mech_only)
+            if w in _MECHANISM_VERBS}
+        _seq_mechanism = bool(
+            len(_mech_verbs) >= 2
+            and (prov.get("candidate") or {}).get(
+                "specific_verbs", 0) >= 2)
+        if not _seq_mechanism and not _caller_causal_ok(
                 _mech_only, _anchors_oh, set()):
             reason = (
                 "own generation headline states no "
