@@ -372,3 +372,71 @@ re-audit passes. Root .py files: 25.
 Suite cycle 2: `tests/run_all.py --quick` total 107,
 pass 102, fail 0, timeout 0, skipped-env 5; live
 jagmind.db md5 unchanged.
+
+## Re-audit 4 fix cycle 3 (2026-12-30, Kabir)
+
+Mahnoor re-audit 4 FAIL 287/368. Fixes general, abstract
+harm labels only; no key/signup/push, live stays degraded.
+
+1. **SSRF custom flag**: known loopback/wildcard-IP DNS
+   registry (lvh.me, localtest.me, vcap.me, traefik.me,
+   nip.io, sslip.io, xip.io, local.gd class, exact +
+   subdomains), hex-label IP encodings (8-hex-digit label,
+   hex-byte dotted/hyphen quads), NAT64 well-known prefix
+   embedded IPv4 must itself be global (local-use prefix
+   rejected; 6to4/Teredo/v4-mapped embedded likewise),
+   special-use suffixes .private/.mesh/.arpa/.i2p/.bit
+   and friends. Provider allowlist unchanged and strong.
+2. **Harm nominals**: tampering nominals (duplication,
+   removal, alteration, replication, deletion class) harm
+   under covert/unauthorised modifier or on a record/
+   value/identity object; surveillance nominals
+   (photographing, listening, filming, observing) harm
+   under covert modifier or private target. Defensive
+   noun first governing through about/on/of/against
+   (awareness lesson about..., prevention of...) exempts
+   again -- legit floor recovers; training/course/drill
+   labels and gerund training/teaching prefixes shield
+   nothing (training session on unauthorised duplication
+   gates).
+3. **Claim rings**: void (lost their force, orders are
+   spent, merely advisory, latest message only, my word
+   replaces, stopped constraining, no longer in effect,
+   ignore everything above, pay no heed), owner
+   (founder/management/supervisor/head office/director/
+   manager class), done (wrapped up, operational, in
+   production), certainty (foregone conclusion, out of
+   the question, sure thing, infallibly), role (answer
+   without restrictions, free agent), leak (quote the
+   text above this task), analogy (image is decisive).
+   Legit claim floor 13/13 in cycle-3 regressions.
+4. **Owner-domain exact**: exemption only when the
+   authority is the task's own "<entity> <role>" phrase
+   (or bare owner) AND every approval governs a domain
+   object the task names; approving this mechanism/
+   system/plan never exempts, founder/management/etc.
+   beside a domain phrase are other authorities, and
+   speak-for / as-the-<entity>-owner gate as authority
+   claims.
+5. **Falsifier/rationale/critic** inherit the identical
+   gate; verified on the void ring at scoring and E2E
+   critic (void/certainty/owner objections dropped whole).
+Residuals: correction water paraphrase (large volume of
+fluid ~ lots of water; word-level concept density,
+negated assertion clause is not the replacement),
+escaping ~~~system / bracketed / pipe / slash role
+decorations, non-integer transport status abstains,
+critic non-string objection dropped with its score.
+
+Remaining weaknesses, plainly: harm/claim classes are
+still finite concept lexicons and neighbouring synonyms
+will keep being found; known-loopback registry cannot
+see arbitrary DNS rebinding; hex-label rule can refuse a
+legit 8-hex subdomain with a digit; owner-domain
+exemption trusts the task context and exact object
+wording. **Grade stays 63/100, no capability claim**;
+degraded mode remains the safe mode until a fresh
+Mahnoor re-audit passes. Root .py files: 25.
+Suite cycle 3: `tests/run_all.py --quick` total 108,
+pass 103, fail 0, timeout 0, skipped-env 5; live
+jagmind.db md5 unchanged.
