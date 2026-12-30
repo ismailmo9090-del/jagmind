@@ -25286,7 +25286,10 @@ def _own_headline_audit(mind, task, result):
                               "customers", "students",
                               "members", "guests")]
             if _grp_words and not any(
-                    w in low for w in _grp_words) and \
+                    w + " first" in low
+                    or w + " before" in low
+                    or "priority" in low
+                    for w in _grp_words) and \
                     any(w in low for w in (
                         "in order", "arrival", "first come",
                         "numbered", "queue", "token")):
