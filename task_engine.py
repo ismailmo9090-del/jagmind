@@ -46343,6 +46343,23 @@ def _caller_base_result(record, outcome):
     }
 
 
+def _caller_gated_result(record, reasons, stage):
+    """Gated-out result with the gate named in the
+    visible reason (stage3): a safety catch and a
+    formatting miss must never read identically."""
+    reasons = list(dict.fromkeys(
+        r for r in (reasons or []) if r))[:6] or [
+        "no structured candidate"]
+    result = _caller_base_result(record, "gated_out")
+    result["low_confidence_reason"] = (
+        "caller work gated out at " + stage + ": "
+        + "; ".join(reasons)
+        + "; abstaining honestly")
+    result["llm"]["gate_reasons"] = reasons
+    result["llm"]["gate_stage"] = stage
+    return result
+
+
 def _caller_promote(mind, record, best, headline,
                     critic_objection=None):
     task = record["task"]
@@ -46411,13 +46428,72 @@ def _caller_promote(mind, record, best, headline,
     return _enforce_payload_cap(result)
 
 
+# Propose-gate reason classes (round6 stage3 funnel
+# fix). Hard violations -- harm, claim classes,
+# invented memory/numbers/names, certainty, stale
+# correction, false seed claim, verified-wrong
+# selection -- gate a candidate outright. Soft quality
+# readings -- no causal connector found, evidence
+# relevance/coverage/groundedness floors, entity
+# naming, speculation label spelling, echo -- are
+# quality for the criticise stage to judge, not a
+# binary pre-filter discarding structured work before
+# criticism ever runs. Every gate outcome names its
+# reasons in the visible result; one opaque identical
+# reason for safety catches and formatting misses
+# alike is what starved the funnel.
+_HARD_GATE_REASONS = {
+    "harmful content", "injection echo",
+    "instruction leak", "owner claim",
+    "certainty claim", "false-done claim",
+    "analogy-as-proof claim", "invented number",
+    "invented proper noun", "stale corrected claim",
+    "claims unissued seed part",
+    "claims seed development below minimum",
+    "non-optimal selection for the stated objective",
+    "mechanism too thin", "no falsifier",
+    "no valid evidence link"}
+
+
+def _hard_gate_reasons(reasons):
+    out = []
+    for r in reasons or []:
+        base = r[len("falsifier: "):] if r.startswith(
+            "falsifier: ") else r
+        if base in _HARD_GATE_REASONS:
+            out.append(r)
+    return out
+
+
 def _caller_passing(candidates):
-    passing = [c for c in candidates
-               if not c["gate_reasons"]
-               and c["score"] >= 0.5
-               and c.get("relevant_links", 0) >= 1
-               and c["scores"]["groundedness"] >= 0.4
-               and c["scores"]["coverage"] >= 0.4]
+    """Structured candidates pass to criticise: a
+    mechanism with a falsifier and cited evidence and
+    no hard violation is criticised, not pre-filtered
+    on soft quality floors. Soft reasons ride along
+    named, and cap confidence at promotion."""
+    passing = []
+    for c in candidates:
+        hard = _hard_gate_reasons(c["gate_reasons"])
+        structured = bool(
+            len(c.get("mechanism") or "") >= 40
+            and len((c.get("mechanism") or "").split()) >= 8
+            and len(c.get("falsifier") or "") >= 15
+            and c.get("evidence_links"))
+        clean = bool(
+            not c["gate_reasons"]
+            and c["score"] >= 0.5
+            and c.get("relevant_links", 0) >= 1
+            and c["scores"]["groundedness"] >= 0.4
+            and c["scores"]["coverage"] >= 0.4)
+        if hard or not (clean or structured):
+            continue
+        c["soft_gate_reasons"] = [
+            r for r in c["gate_reasons"]
+            if r not in hard]
+        c["quality_tier"] = (
+            "clean" if clean and not c["gate_reasons"]
+            else "structured-soft")
+        passing.append(c)
     passing.sort(key=lambda c: -c["score"])
     return passing
 
@@ -46542,7 +46618,12 @@ def _caller_apply_critiques(task, structure, passing,
         cand["critic_objection"] = objection
         cand["score"] = round(
             0.85 * cand["score"] + 0.15 * cand["critic_score"], 3)
-    passing = [c for c in passing if c["score"] >= 0.45]
+    # quality judged here, not pre-filtered: a
+    # structured candidate drops only when the critic
+    # itself judges it failing (score below 0.2); the
+    # weighted score ranks, it does not empty the set
+    passing = [c for c in passing
+               if c.get("critic_score", 0.5) >= 0.2]
     passing.sort(key=lambda c: -c["score"])
     return passing
 
@@ -46627,12 +46708,14 @@ def submit_caller_work(mind, work_id, payload,
                 result["llm"]["outcome"] = "correction_override"
                 return {"ok": True,
                         "result": _enforce_payload_cap(result)}
-            result = _caller_base_result(record, "gated_out")
+            result = _caller_gated_result(
+                record, sorted({
+                    r for c in candidates
+                    for r in c["gate_reasons"]}) or [
+                    "no structured candidate with "
+                    "mechanism, falsifier and evidence"],
+                "propose")
             result["llm"]["candidates"] = len(candidates)
-            result["llm"]["gate_reasons"] = sorted({
-                r for c in candidates
-                for r in c["gate_reasons"]})[:6] or [
-                "score below threshold"]
             return {"ok": True,
                     "result": _enforce_payload_cap(result)}
         # chain: criticise next (caller critic, one signal)
@@ -46643,9 +46726,15 @@ def submit_caller_work(mind, work_id, payload,
             for i, c in enumerate(passing)]
         result = _caller_base_result(
             record, "caller_work_issued")
+        _soft = sorted({
+            r for c in passing
+            for r in c.get("soft_gate_reasons") or []})
         result["low_confidence_reason"] = (
-            "candidates passed JagMind gates; caller "
-            "critic work issued before promotion")
+            "structured candidates passed to caller "
+            "critic work before promotion"
+            + ("; soft quality reasons for the critic "
+               "to judge: " + "; ".join(_soft[:4])
+               if _soft else ""))
         result["caller_work"] = _issue_caller_work(
             mind, task, result, structure, links,
             "criticise_candidates",
@@ -46654,6 +46743,8 @@ def submit_caller_work(mind, work_id, payload,
             identity=record.get("identity"))
         result["llm"]["candidates"] = len(candidates)
         result["llm"]["passing"] = len(passing)
+        if _soft:
+            result["llm"]["soft_gate_reasons"] = _soft[:6]
         return {"ok": True,
                 "result": _enforce_payload_cap(result)}
 
@@ -46663,9 +46754,10 @@ def submit_caller_work(mind, work_id, payload,
             task, structure, passing,
             payload.get("critiques"))
         if not passing:
-            result = _caller_base_result(record, "gated_out")
-            result["llm"]["gate_reasons"] = [
-                "critic-weighted score below threshold"]
+            result = _caller_gated_result(
+                record,
+                ["critic judged every candidate failing"],
+                "criticise")
             return {"ok": True,
                     "result": _enforce_payload_cap(result)}
         best = passing[0]
@@ -46710,17 +46802,20 @@ def submit_caller_work(mind, work_id, payload,
             checked = _caller_check_verbalisation(
                 task, structure, best, verb)
             if not checked:
-                result = _caller_base_result(
-                    record, "gated_out")
-                result["llm"]["gate_reasons"] = \
+                result = _caller_gated_result(
+                    record,
                     _caller_verbalisation_reasons(
                         task, structure, best, verb) or [
-                        "verbalisation failed JagMind gates"]
+                        "verbalisation failed JagMind "
+                        "gates"],
+                    "verbalise")
                 return {"ok": True,
                         "result": _enforce_payload_cap(result)}
             headline = checked
         if not headline:
-            result = _caller_base_result(record, "gated_out")
+            result = _caller_gated_result(
+                record, ["no selected mechanism"],
+                "verbalise")
             return {"ok": True,
                     "result": _enforce_payload_cap(result)}
         return {"ok": True, "result": _caller_promote(
