@@ -249,7 +249,7 @@ for _p in _prec_parts:
 _dirs = [d for d in _st["candidate_directions"]
          if d.get("origin") == "jagmind-precedent"]
 assert _dirs and all(
-    s.get("role_in_precedent")
+    s.get("as")
     for s in _dirs[0]["slots"]), _dirs
 print("round6 seed depth OK")
 

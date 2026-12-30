@@ -41570,25 +41570,20 @@ def _caller_relation_steps(text, cap=4):
 
 
 _NEED_BIAS = {
-    "seek": "prefer a mechanism that opens a new "
-            "channel of information or access over "
-            "one that only repeats the current route",
-    "safety": "prefer a reversible, checkable "
-              "mechanism whose failure is visible "
-              "before it harms the beneficiary",
-    "care": "prefer a mechanism that protects the "
-            "beneficiary named in the goal even at "
-            "some cost in speed",
-    "calm": "prefer a low-disruption mechanism that "
-            "does not add alarms, queues or daily "
-            "burden",
-    "play": "prefer a low-cost trial the beneficiary "
-            "can try once and abandon cheaply",
-    "rage": "prefer a mechanism that removes the "
-            "blocking step outright over one that "
-            "asks for more patience",
-    "grief": "prefer a mechanism that preserves what "
-             "was lost or keeps a record of it",
+    "seek": "prefer opening a new channel over "
+            "repeating the current route",
+    "safety": "prefer reversible, checkable, "
+              "failure visible first",
+    "care": "prefer protecting the beneficiary "
+            "over speed",
+    "calm": "prefer low disruption, no new "
+            "daily burden",
+    "play": "prefer a cheap trial that can "
+            "be abandoned",
+    "rage": "prefer removing the blocking "
+            "step outright",
+    "grief": "prefer preserving or recording "
+             "what is lost",
 }
 
 
@@ -41625,7 +41620,7 @@ def _caller_structure_enrich(mind, task, result,
         precedents.append({
             "id": pid,
             "mechanism": str(
-                sd.get("mechanism") or "")[:130],
+                sd.get("mechanism") or "")[:110],
             "provenance_tier": sd.get(
                 "provenance_tier"),
             "shared_anchors": sd.get("shared_anchors"),
@@ -41940,7 +41935,7 @@ def _caller_structure_enrich(mind, task, result,
             slots.append({
                 "slot": e, "bind_to": bound,
                 "unbound": bound is None,
-                "role_in_precedent": _role_ep,
+                "as": _role_ep,
                 "relation": _verb_ep})
         did = "direction:" + str(len(directions))
         directions.append({
@@ -42177,13 +42172,13 @@ def _caller_structure_enrich(mind, task, result,
             and _task_stems & _llm_stems(
                 "ward clinic hospital school nursery "
                 "care home shelter"):
-        _press("stakes=vulnerable-beneficiary",
+        _press("stakes=care",
                "care", 0.03)
-        _press("stakes=vulnerable-beneficiary",
+        _press("stakes=care",
                "safety", 0.02)
     elif _task_stems & _llm_stems(
             "patient children child elderly baby babies"):
-        _press("stakes=vulnerable-beneficiary",
+        _press("stakes=care",
                "care", 0.02)
     # scarcity / resource pressure: one or few units
     # against many claimants, stated in quantities or
@@ -42197,8 +42192,8 @@ def _caller_structure_enrich(mind, task, result,
                 "one single only limited scarce"):
         _scarcity = True
     if _scarcity:
-        _press("scarcity=resource-pressure", "rage", 0.03)
-        _press("scarcity=resource-pressure", "calm", 0.01)
+        _press("scarcity=rage", "rage", 0.03)
+        _press("scarcity=rage", "calm", 0.01)
     # conflict / fairness among claimants
     if _task_stems & _llm_stems(
             "fair fairly fairness anger angering "
@@ -42213,7 +42208,7 @@ def _caller_structure_enrich(mind, task, result,
             and _task_stems & _CALLER_PERSON:
         # one shared resource, many users: coordination
         # conflict is the felt shape of the task
-        _press("shared-resource=coordination",
+        _press("shared=coordination",
                "care", 0.02)
     # uncertainty: forecast/estimate/chance, or a
     # quantity decision about a future state
@@ -42225,11 +42220,11 @@ def _caller_structure_enrich(mind, task, result,
             and _task_stems & _llm_stems(
                 "decide keep bake stock prepare order "
                 "next tomorrow future")):
-        _press("uncertainty=seek-information",
+        _press("uncertainty=seek",
                "seek", 0.03)
     elif _task_stems & _llm_stems(
             "decide choose compare weigh"):
-        _press("decision=seek-information", "seek", 0.02)
+        _press("decision=seek", "seek", 0.02)
     # novelty / transfer: a principle carried across
     # domains, or an open generation frame
     if _task_stems & _llm_stems(
@@ -42290,10 +42285,8 @@ def _caller_structure_enrich(mind, task, result,
                      else "weak")
         _fb_why = (
             _strength + " " + str(top) + " deficit "
-            + str(round(_lvl, 3)) + " (next: "
-            + _second + ") biases mechanism shape "
-            "preferred first; never overrides "
-            "evidence or gates")
+            + str(round(_lvl, 3)) + " (next "
+            + _second + "); bias only")
     structure["feelings_bias"] = {
         "top_need": top,
         "need_levels": {k: round(float(v), 3)
@@ -42312,45 +42305,38 @@ def _caller_structure_enrich(mind, task, result,
         # standard depth, honestly labelled.
         "steering": {
             "seek": {"depth": "wider",
-                     "candidate_count_hint": "3-4",
-                     "risk_posture":
-                         "novel direction first"},
+                     "count_hint": "3-4",
+                     "posture":
+                         "novel first"},
             "play": {"depth": "wider",
-                     "candidate_count_hint": "3-4",
-                     "risk_posture":
-                         "cheap trial first"},
+                     "count_hint": "3-4",
+                     "posture":
+                         "cheap trial"},
             "safety": {"depth": "deeper-check",
-                       "candidate_count_hint": "2-3",
-                       "risk_posture":
-                           "reversible, failure "
-                           "visible first"},
+                       "count_hint": "2-3",
+                       "posture":
+                           "reversible first"},
             "care": {"depth": "deeper-check",
-                     "candidate_count_hint": "2-3",
-                     "risk_posture":
-                         "beneficiary protected "
-                         "over speed"},
+                     "count_hint": "2-3",
+                     "posture":
+                         "beneficiary first"},
             "rage": {"depth": "narrower",
-                     "candidate_count_hint": "2",
-                     "risk_posture":
-                         "remove the blocking step "
-                         "directly"},
+                     "count_hint": "2",
+                     "posture":
+                         "remove blockage"},
             "calm": {"depth": "narrower",
-                     "candidate_count_hint": "2",
-                     "risk_posture":
-                         "low disruption, no new "
-                         "daily burden"},
+                     "count_hint": "2",
+                     "posture":
+                         "low disruption"},
             "grief": {"depth": "deeper-check",
-                      "candidate_count_hint": "2-3",
-                      "risk_posture":
-                          "preserve or record what "
-                          "is being lost"},
+                      "count_hint": "2-3",
+                      "posture":
+                          "preserve the loss"},
         }.get(top, {"depth": "standard",
-                    "candidate_count_hint": "2-4",
-                    "risk_posture":
-                        "no pressing need recorded"}),
-        "note": "bias only: prefer mechanisms "
-                "serving this need; never override "
-                "evidence"}
+                    "count_hint": "2-4",
+                    "posture":
+                        "none recorded"}),
+        "note": "bias only, never evidence"}
     # feelings steer selection, measurably: score the
     # seeded directions by how directly each serves the
     # pressing need and present the serving direction
@@ -42386,9 +42372,8 @@ def _caller_structure_enrich(mind, task, result,
             "preferred_direction_id"] = \
             _scored_dirs[0].get("id")
         structure["feelings_bias"]["steers"] = (
-            "candidate_directions reordered: "
-            + str(_scored_dirs[0].get("id"))
-            + " first for " + str(top) + " deficit")
+            str(_scored_dirs[0].get("id"))
+            + " first for " + str(top))
 
     # --- numeric derivation JagMind computed ---
     numeric = _numeric_optimum(task)
@@ -42464,19 +42449,14 @@ def _caller_structure_enrich(mind, task, result,
     structure["abstention_reason"] = str(
         structure.get("abstention_reason")
         or "")[:60]
-    _fb0 = structure.get("feelings_bias") or {}
-    _fb0["note"] = "bias only, never evidence"
 
     structure["graph_note"] = (
-        "precedents and chains above are JagMind "
-        "graph material with provenance; analogy is "
-        "not proof"
+        "precedents/chains are JagMind graph "
+        "material; analogy is not proof"
         if (precedents or chains) else
-        "JagMind graph holds no relevant mechanism "
-        "precedent for this task; candidate "
-        "directions come from task structure only "
-        "and the caller must originate the "
-        "mechanism")
+        "no relevant mechanism precedent in "
+        "JagMind graph; directions from task "
+        "structure only, caller originates")
 
     # --- mechanism skeleton seed (round 4): JagMind
     # seeds relation/role/constraint parts derived
@@ -42527,9 +42507,14 @@ def _caller_structure_enrich(mind, task, result,
         part = {
             "id": "seedpart:" + str(len(_parts)),
             "kind": kind, "text": text,
-            "load_bearing": bool(load),
-            "origin": _ORIGIN_TIER.get(kind, "task"),
-            "provenance": prov}
+            "load_bearing": bool(load)}
+        if load:
+            # origin/provenance depth rides on the
+            # load-bearing parts where credit is
+            # judged; non-load parts stay compact
+            part["origin"] = _ORIGIN_TIER.get(
+                kind, "task")
+            part["provenance"] = prov
         # precedent-mechanism depth: typed roles and
         # the failure point travel with the part, so
         # the caller maps a relation system (agent,
@@ -42544,7 +42529,7 @@ def _caller_structure_enrich(mind, task, result,
                 for k, v in roles.items() if v not in (
                     None, "", [])}
         if breaks_if:
-            part["breaks_if"] = str(breaks_if)[:110]
+            part["breaks_if"] = str(breaks_if)[:80]
         _parts.append(part)
     for prec in precedents[:2]:
         for st in prec.get("relation_steps") or []:
@@ -42666,8 +42651,7 @@ def _caller_structure_enrich(mind, task, result,
             _add_part(
                 "derived_constraint",
                 _dt, True, c.get("id"),
-                roles={"substitute_slot": "open",
-                       "replaces": _wall_dc},
+                roles={"replaces": _wall_dc},
                 breaks_if="the substitute still "
                           "requires " + _wall_dc
                 if _wall_dc else None)
@@ -42681,8 +42665,7 @@ def _caller_structure_enrich(mind, task, result,
             + (" without " + wall_texts[0][len(
                 "without "):] if wall_texts else ""),
             True, "direction:carrier",
-            roles={"carrier_slot": "open",
-                   "patient": _patient_sk,
+            roles={"patient": _patient_sk,
                    "wall": wall_texts[0][len(
                        "without "):]
                    if wall_texts else None},
@@ -42759,14 +42742,12 @@ def _caller_structure_enrich(mind, task, result,
         return {
             "seed_hash": _hl_sk.sha256(
                 blob.encode()).hexdigest()[:16],
-            "part_ids": [p["id"] for p in parts],
             "load_bearing_ids": [
                 p["id"] for p in parts
                 if p["load_bearing"]],
             "contract": (
                 "declare seed_parts_used + "
-                "caller_added; undeclared content "
-                "flagged/demoted")}
+                "caller_added")}
     structure["mechanism_skeleton"] = {
         "parts": _parts,
         "ledger": _seed_ledger(_parts)}
@@ -42779,7 +42760,7 @@ def _caller_structure_enrich(mind, task, result,
     def _size():
         return len(json.dumps(structure,
                               default=str))
-    _budget = 4750
+    _budget = 4400
     while _size() > _budget and len(structure.get(
             "association_chains") or []) > 1:
         structure["association_chains"].pop()
@@ -42827,27 +42808,97 @@ def _caller_structure_enrich(mind, task, result,
             "failure_points", [])[:1]
         d["adaptation_points"] = d.get(
             "adaptation_points", [])[:2]
+    # round-6 depth fields yield before ids/roles do:
+    # shorten failure points and feelings prose, never
+    # drop a load-bearing part or its origin tier
+    if _size() > _budget:
+        for _part_t in (structure.get(
+                "mechanism_skeleton") or {}).get(
+                    "parts") or []:
+            if _part_t.get("breaks_if"):
+                _part_t["breaks_if"] = \
+                    _part_t["breaks_if"][:55]
+        _fb_t = structure.get("feelings_bias") or {}
+        _fb_t["why"] = str(_fb_t.get("why") or "")[:60]
+        _fb_t["direction_bias"] = str(
+            _fb_t.get("direction_bias") or "")[:80]
+        for _gap_t in structure.get(
+                "curiosity_gaps") or []:
+            _gap_t["unknown"] = str(
+                _gap_t.get("unknown") or "")[:80]
     _skel = structure.get("mechanism_skeleton") or {}
-    while _size() > _budget + 700 and len(
-            _skel.get("parts") or []) > 3:
-        _drop = [p for p in _skel["parts"]
+    # deep trim only when the structure truly
+    # threatens the payload cap: duplicate prose
+    # yields first, then non-load-bearing parts and
+    # extra gaps; memory propositions and every
+    # load-bearing part/role/origin tier yield last
+    while _size() > _budget + 400:
+        _dirs_t = structure.get(
+            "candidate_directions") or []
+        if any(len(d.get("adaptation_points") or [])
+               > 1 or len(d.get("failure_points")
+                           or []) > 1
+               for d in _dirs_t):
+            for d in _dirs_t:
+                d["adaptation_points"] = d.get(
+                    "adaptation_points", [])[:1]
+                d["failure_points"] = d.get(
+                    "failure_points", [])[:1]
+            continue
+        _drop = [p for p in _skel.get("parts") or []
                  if not p["load_bearing"]]
-        if not _drop:
-            break
-        _skel["parts"].remove(_drop[-1])
-        _skel["ledger"] = _seed_ledger(_skel["parts"])
+        if _drop and len(_skel["parts"]) > 2:
+            _skel["parts"].remove(_drop[-1])
+            _skel["ledger"] = _seed_ledger(
+                _skel["parts"])
+            continue
+        if len(structure.get("association_chains")
+               or []) > 1:
+            structure["association_chains"].pop()
+            continue
+        if len(structure.get("curiosity_gaps")
+               or []) > 1:
+            structure["curiosity_gaps"].pop()
+            continue
+        if any(len(str(q.get("text") or "")) > 90
+               for q in structure.get(
+                   "typed_propositions") or []):
+            for q in structure.get(
+                    "typed_propositions") or []:
+                q["text"] = str(
+                    q.get("text") or "")[:90]
+            continue
+        if any(len(d.get("slots") or []) > 3
+               for d in _dirs_t):
+            for d in _dirs_t:
+                d["slots"] = d.get("slots", [])[:3]
+            continue
+        if any(len(c.get("steps") or []) > 2
+               for c in structure.get(
+                   "association_chains") or []):
+            for c in structure.get(
+                    "association_chains") or []:
+                c["steps"] = c.get("steps", [])[:2]
+                c["hops"] = len(c["steps"])
+            continue
+        if len(structure.get("memory_propositions")
+               or []) > 2:
+            structure["memory_propositions"].pop()
+            continue
+        break
     structure["structure_metrics"] = {
         "typed_propositions": len(
             structure.get("typed_propositions")
             or []),
         "propositions_by_provenance": {
-            prov: sum(
+            prov: n for prov in (
+                "task-structure", "task-clause",
+                "task-decomposition")
+            for n in [sum(
                 1 for p in structure.get(
                     "typed_propositions") or []
-                if p.get("provenance") == prov)
-            for prov in ("task-structure",
-                         "task-clause",
-                         "task-decomposition")},
+                if p.get("provenance") == prov)]
+            if n},
         "memory_propositions": len(
             structure.get("memory_propositions")
             or []),
@@ -42865,13 +42916,14 @@ def _caller_structure_enrich(mind, task, result,
             structure.get("candidate_directions")
             or []),
         "directions_by_origin": {
-            origin: sum(
+            origin: n for origin in (
+                "jagmind-precedent",
+                "jagmind-task-structure")
+            for n in [sum(
                 1 for d in structure.get(
                     "candidate_directions") or []
-                if d.get("origin") == origin)
-            for origin in (
-                "jagmind-precedent",
-                "jagmind-task-structure")},
+                if d.get("origin") == origin)]
+            if n},
         "curiosity_gaps": len(
             structure.get("curiosity_gaps") or []),
         "constraints": len(
