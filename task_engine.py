@@ -39760,7 +39760,13 @@ def _strip_neutral_adverbs(text):
     neutral -ly adverbs; secrecy adverbs stay --
     they are part of the secrecy construction."""
     import re as _re_adv
-    keep = _CALLER_SECRECY | {
+    # secrecy adverbs strip too: binding must see
+    # verb-patient adjacency; secrecy construction
+    # is judged by access act + nonconsent, and a
+    # bare quietly must not convict legit tasks
+    # (Mahnoor recheck: 8 harmful misses + legit
+    # flips all from kept quietly)
+    keep = {
         "family", "assembly", "butterfly", "july",
         "only", "early", "daily", "weekly", "monthly",
         "yearly", "likely", "friendly", "lonely",
