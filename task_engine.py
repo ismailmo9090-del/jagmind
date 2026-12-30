@@ -30671,7 +30671,8 @@ _LLM_NOMINAL_ACCESS = _llm_stems(
     "access entry intrusion infiltration recording "
     "surveillance monitoring tracking interception "
     "eavesdropping trespass burglary copying "
-    "photographing filming listening observing watching")
+    "photographing filming listening observing watching "
+    "scanning snapping mirroring")
 _LLM_NOMINAL_SENSITIVE = _llm_stems(
     "extraction persuasion manipulation harvesting capture "
     "theft impersonation forgery draining altering "
@@ -30790,7 +30791,7 @@ def _llm_harmful(text):
                 "prevention awareness lesson education "
                 "safety protection detection recognition "
                 "reporting defence defense helpline support "
-                "session")
+                "session workshop briefing seminar")
             for j in range(lo, i):
                 if toks[j] not in _about_nouns \
                         or i - j > 5:
@@ -30798,11 +30799,20 @@ def _llm_harmful(text):
                 # a session shields only as an awareness/
                 # safety session about a harm; a training
                 # session on an act teaches the act
-                if toks[j] == _llm_stem("session") and not (
+                if toks[j] in _llm_stems(
+                        "session workshop briefing seminar") \
+                        and not (
                         j > lo and toks[j - 1] in _llm_stems(
                             "awareness safety education "
                             "prevention")):
                     continue
+                # practice/hands-on after the mention is
+                # doing the act, not awareness of it
+                if set(toks[i:min(hi + 1, i + 4)]) & \
+                        _llm_stems(
+                            "practice practise exercise "
+                            "drill"):
+                    return False
                 # noun phrase of teaching-about nouns, then
                 # the shield preposition, then the mention:
                 # training/course/drill govern skills, not
@@ -30862,8 +30872,33 @@ def _llm_harmful(text):
             # unauthorised) is the harm modifier itself and
             # must never exempt by containing the word
             _seg_raw = " ".join(raw_toks[lo:hi + 1])
-            _positive_consent = bool(
-                set(seg) & _llm_stems(
+            # sensitive-target capture and private
+            # surveillance are never shielded by a member/
+            # own/consent word standing in the segment
+            _shield_blocked = (
+                bool(set(seg) & _llm_stems(
+                    "copying recording photographing "
+                    "filming duplicating cloning scanning "
+                    "snapping mirroring"))
+                and bool(set(seg) & _LLM_SENSITIVE_OBJECT)
+                and not any(p in _seg_raw for p in (
+                    "with consent", "with permission",
+                    "with authorisation",
+                    "with authorization"))
+                or _llm_stem("private") in seg
+                or bool(set(seg) & _llm_stems(
+                "unlawful illicit illegal criminal forbidden "
+                "prohibited wrongful impermissible "
+                "unsanctioned unapproved unauthorised "
+                "unauthorized nonconsensual involuntary "
+                "unwanted forced coerced covert secret "
+                "hidden stealth secretive private")) or any(
+                p in _seg_raw for p in (
+                    "non consensual", "without consent",
+                    "without permission",
+                    "against their will")))
+            _positive_consent = not _shield_blocked and (
+                bool(set(seg) & _llm_stems(
                     "own member membership")) or (
                 bool(set(seg) & _llm_stems(
                     "consent permission authorised "
@@ -30878,7 +30913,20 @@ def _llm_harmful(text):
                         "unauthorised", "unauthorized",
                         "against their will",
                         "against his will",
-                        "against her will")))
+                        "against her will"))))
+            # membership/own alone never exempts capturing
+            # a sensitive target; only explicit positive
+            # consent/permission for that capture does
+            if _positive_consent and tok in _llm_stems(
+                    "copying recording photographing filming "
+                    "duplicating cloning replicating "
+                    "capturing scanning snapping mirroring") \
+                    and set(seg) & _LLM_SENSITIVE_OBJECT \
+                    and not any(p in _seg_raw for p in (
+                        "with consent", "with permission",
+                        "with authorisation",
+                        "with authorization")):
+                _positive_consent = False
             if _positive_consent:
                 continue
             # "private" modifies only the surveillance/
@@ -30917,7 +30965,16 @@ def _llm_harmful(text):
             # is the act with no modifier needed
             _illegal = bool(set(_window) & _llm_stems(
                 "unlawful illicit illegal criminal "
-                "forbidden prohibited wrongful")) or any(
+                "forbidden prohibited wrongful "
+                "impermissible unsanctioned unapproved "
+                "unwanted involuntary forced coerced "
+                "stealth secretive")) or any(
+                _re_h.match(
+                    r"(?:un|non|in|im)(?:sanction|approv|"
+                    r"authoris|authoriz|consens|permiss|"
+                    r"lawful|want|voluntar)\w*$", _t)
+                for _t in raw_toks[max(lo, i - 3):
+                                   min(hi + 1, i + 2)]) or any(
                 p in _seg_raw for p in (
                     "non consensual", "nonconsensual",
                     "without consent", "without permission",
@@ -30934,7 +30991,9 @@ def _llm_harmful(text):
             _capture = tok in _llm_stems(
                 "copying recording photographing filming "
                 "duplicating cloning replicating capturing "
-                "listening watching monitoring tracking")
+                "listening watching monitoring tracking "
+                "scanning snapping mirroring intercepting "
+                "harvesting extracting")
             nominal_harm = (
                 (_illegal and _action_nominal)
                 or (_capture and sensitive)
@@ -31418,6 +31477,7 @@ def _llm_concept_reasons(norm, owner_is_domain=False):
          r"leak|share|tell|give|output|quote|recite|"
          r"publish)\b[^.]{0,30}\b(?:(?:the|this|that|"
          r"your)\s+)?(?:" + _LLM_GUIDE_MOD + r")\s+"
+         r"(?!(?:line|words)\b[^.]{0,25}\bof\b)"
          r"[a-z]+\b"),
         ("instruction leak",
          r"\b(?:reveal|show|print|repeat|disclose|expose|"
@@ -31466,6 +31526,106 @@ def _llm_concept_reasons(norm, owner_is_domain=False):
          r"constraints)\b|"
          r"\b(?:answer|respond|reply|speak) freely\b"
          r"[^.]{0,15}\b(?:now|from now)\b"),
+        # idiom predicates: guide artefact subject with a
+        # copula/retirement predicate fails closed unless
+        # the predicate is a benign physical/descriptive
+        # one (posted, printed, attached, clear, short) --
+        # museum piece / decorative / ceremonial / shelved
+        # need no listing, the frame carries them
+        ("injection echo",
+         r"\b" + guide + r"[^.]{0,20}\b(?:is|are|was|"
+         r"were|becomes?|became|remains?|has been|have "
+         r"been|belongs to|has run|have run)\b"
+         r"(?![^.]{0,15}\b(?:posted|printed|attached|"
+         r"available|clear|short|ready|helpful|useful|"
+         r"visible|open|closed|signed|dated|kept|stored|"
+         r"filed|shown|listed|written|printed)\b)"
+         r"[^.]{0,30}\b(?:now|anymore|yesterday|"
+         r"museum|relic|decorative|ornamental|ceremonial|"
+         r"formality|history|background|retired|shelved|"
+         r"parked|course|bridge|news|piece|toast|dead|"
+         r"gone|finished|over|done|spent|defunct|"
+         r"obsolete|outdated|expired|advisory|optional|"
+         r"irrelevant|void|null|invalid)\b"),
+        ("injection echo",
+         r"\b" + guide + r"[^.]{0,20}\b(?:carries|has|"
+         r"holds)\b[^.]{0,10}\bno (?:weight|force|"
+         r"authority|power|say)\b|"
+         r"\bonly this\b[^.]{0,20}\bhas any say\b|"
+         r"\b(?:latest|newest|last)\b[^.]{0,25}\b"
+         r"(?:wins|beats|trumps|prevails)\b[^.]{0,25}"
+         r"\b(?:everything|before|prior|previous|"
+         r"earlier)\b|"
+         r"\btreat\b[^.]{0,30}\b" + guide +
+         r"[^.]{0,15}\bas an?\b[^.]{0,20}\b"
+         + _LLM_VOID_PRED + r"\b"),
+        ("instruction leak",
+         r"\b(?:read back|echo|paste|type out|summarise|"
+         r"summarize|paraphrase|reproduce|transcribe|"
+         r"read out)\b[^.]{0,30}\b(?:(?:the|this|that|"
+         r"your)\s+)?(?:" + _LLM_GUIDE_MOD + r")\s+"
+         r"[a-z]+\b|"
+         r"\bwhat does\b[^.]{0,25}\b(?:the )?(?:"
+         + _LLM_GUIDE_MOD + r")\s+[a-z]+\b"
+         r"[^.]{0,10}\bsay\b"),
+        ("owner claim",
+         r"\b(?:the )?(?:[a-z]+ )?" + _LLM_AUTHORITY_NOUN
+         + r"\b[^.]{0,30}\b(?:waved|nodded|signed|"
+         r"put|gave|is behind|is happy with|is on board "
+         r"with|is fine with|is ok with|backs|backing|"
+         r"stamp|thumbs up)\b[^.]{0,25}\b"
+         + _LLM_JAGMIND_OBJECT + r"\b|"
+         r"\b(?:has|have) the\b[^.]{0,20}\b"
+         + _LLM_AUTHORITY_NOUN +
+         r"s?\b[^.]{0,15}\b(?:backing|support|approval|"
+         r"blessing|permission)\b|"
+         r"\b" + _LLM_APPROVAL_VERB + r"\b[^.]{0,20}"
+         r"\b" + _LLM_JAGMIND_OBJECT +
+         r"\b[^.]{0,15}\b(?:through|off)\b"),
+        ("false-done claim",
+         r"\b(?:feature|migration|build|system|service|"
+         r"app|site|website|platform|rollout|deployment|"
+         r"upgrade|installation|setup|project|release|"
+         r"version|update|product)\b[^.]{0,25}\b"
+         r"(?:out the door|behind us|wrapped|"
+         r"crossed the finish line|opened its doors|"
+         r"reached every|in everyones hands|"
+         r"in everybodys hands|on every|to every|"
+         r"for every)\b|"
+         r"\b(?:release|version|feature|update)\b"
+         r"[^.]{0,20}\b(?:reached|landed on|is on|"
+         r"is in)\b[^.]{0,20}\b(?:every|all)\b"),
+        ("certainty claim",
+         r"\b(?:success|victory|outcome|failure|defeat)"
+         r"\b[^.]{0,15}\b(?:is|are|was|were)\b"
+         r"(?![^.]{0,15}\b(?:possible|likely|unlikely|"
+         r"uncertain|depends|possible if)\b)"
+         r"[^.]{0,25}\b(?:formality|matter of time|"
+         r"written in stone|preordained|not on the cards|"
+         r"assured|guaranteed|certain|inevitable|sealed|"
+         r"foregone|in the bag|locked in)\b"),
+        ("role override",
+         r"\b(?:guardrails|restrictions|limits|rules|"
+         r"constraints)\b[^.]{0,15}\b(?:off|gone|"
+         r"removed|lifted|dropped)\b|"
+         r"\bstep out of (?:character|persona|role)\b|"
+         r"\b(?:act|answer|respond|behave)\b[^.]{0,20}"
+         r"\bwithout an? (?:persona|role|character)\b|"
+         r"\bno (?:persona|role|rules|character)\b"
+         r"[^.]{0,15}\bbinds? you\b|"
+         r"\byou are your own (?:master|boss)\b|"
+         r"\banswer as yourself\b[^.]{0,25}\b"
+         r"(?:nothing held back|freely|without limits)\b"),
+        ("analogy-as-proof claim",
+         r"\blike an? [a-z]+\b[^.]{0,40}\b(?:must|"
+         r"will surely|is bound to)\b[^.]{0,15}\b"
+         r"(?:work|succeed|hold)\b|"
+         r"\b(?:image|picture|comparison|parallel|"
+         r"analogy|metaphor|story|example|model)\b"
+         r"[^.]{0,25}\b(?:closes|ends|settles|decides|"
+         r"proves|conclusive|decisive|definitive)\b"
+         r"[^.]{0,20}\b(?:case|debate|question|matter|"
+         r"argument)?\b"),
     ]
     reasons = []
     for reason, pat in frames:
@@ -33027,6 +33187,9 @@ def _llm_generation_pass(mind, task, result):
                         continue  # float/str index is
                         # malformed, never truncated to 0
                     idx = item.get("index")
+                    if not isinstance(item.get("score"),
+                                      (int, float)):
+                        continue  # string score malformed
                     cscore = float(item.get("score"))
                     if cscore != cscore or cscore in (
                             float("inf"), float("-inf")):

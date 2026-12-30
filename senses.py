@@ -460,11 +460,22 @@ def _llm_base_ok(base, provider=None):
         return False
     if u.scheme != "https" or not u.hostname:
         return False
+    if any(ord(c) <= 32 for c in str(base)):
+        return False  # whitespace/control is never canonical
     if port is not None and port != 443:
         return False
+    # port text, when present, is exactly 443 (not 0443,
+    # not empty); host carries at most one trailing dot
+    _netloc = u.netloc.rsplit("@", 1)[-1]
+    if ":" in _netloc and not _netloc.startswith("["):
+        if _netloc.rsplit(":", 1)[-1] != "443":
+            return False
     if u.username or u.password:
         return False
-    return u.hostname.lower().rstrip(".") in allowed
+    _host = u.hostname.lower()
+    if _host.endswith(".."):
+        return False
+    return _host.rstrip(".") in allowed
 
 
 def _llm_slot(prefix):
