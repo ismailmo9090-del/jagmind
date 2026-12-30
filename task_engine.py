@@ -45132,17 +45132,16 @@ def _seed_ablation(task, structure, links, raw):
     # parts rotate texts. Same vocabulary, broken
     # structure -- a placebo seed.
     if len(_parts) >= 2:
-        _texts = [p["text"] for p in _parts]
-        _rot = _texts[1:] + _texts[:1]
-        for p, t in zip(_parts, _rot):
-            _w = t.split()
-            if p.get("kind") in (
-                    "precedent_relation",
-                    "graph_relation") and len(_w) >= 3:
-                _w = [_w[-1]] + _w[1:-1] + [_w[0]]
-                p["text"] = " ".join(_w)
-            else:
-                p["text"] = t
+        # break every binding: reverse each part's word
+        # order (same vocabulary, subject/object and
+        # carrier/substitute order destroyed). Rotating
+        # texts across kinds left binding-kind parts
+        # developable under the wrong kind -- a placebo
+        # that did not placebo (round 5).
+        for p in _parts:
+            _w = str(p.get("text") or "").split()
+            if len(_w) >= 3:
+                p["text"] = " ".join(reversed(_w))
     shuffled_l = dict(links or {})
     for p in _parts:
         shuffled_l[p["id"]] = p["text"]
