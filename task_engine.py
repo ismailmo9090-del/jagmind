@@ -38169,6 +38169,15 @@ def _caller_harmful(text):
     coordinated finite predicate after and/or (prevent
     theft and <finite harm verb> ...), governs nothing.
     A means phrase (prevent theft BY ...) is the act.
+    Negation governs only the anchor it binds (not
+    record returns poisoning.. binds record, not
+    poisoning; not only / no doubt affirm), defensive
+    government is defeated by a target patient or
+    recipient/source adjunct after a gerund anchor,
+    and conditional/modal form exempts only an
+    occurrence or threat-actor frame, never a
+    mechanism-agent harm act (Mahnoor audit4
+    blocker 4, code-inspection holes).
     Secrecy/nonconsent are constructions paired with an
     access/surveillance act, never a bare secret noun
     (secret gift draw is benign). This one test is shared
@@ -38192,8 +38201,6 @@ def _caller_harmful(text):
         if not toks:
             continue
         stemset = set(toks)
-        conditional = raw[0] in ("if", "when", "unless") \
-            or "would" in raw[:3]
         # nonconsent construction: without + consent/
         # knowledge/perception object, behind-the-backs,
         # against-their-will -- not any "without" (lends
@@ -38236,22 +38243,125 @@ def _caller_harmful(text):
             "authorised" in raw or "authorized" in raw
         self_access = bool(_re_ch.search(
             r"\b(their|your|his|her|my) own\b", clause))
+        response_present = bool(
+            set(_caller_stems(norm)) & _caller_set(
+                "alert report record block call warn "
+                "protect prevent detect respond"))
+
+        def _neg_direct(i):
+            """Negation binding this anchor itself:
+            not/never/cannot + anchor (aux/adverb/to
+            between), no/without + harm noun/gerund.
+            A content word between negation and anchor
+            is what the negation binds instead (not
+            record returns poisoning.., without staff
+            poisoning.., without permission copy..);
+            not only / no doubt / never mind affirm."""
+            for k in range(max(0, i - 3), i):
+                if raw[k] not in ("no", "not", "never",
+                                  "without", "cannot",
+                                  "cant", "wont"):
+                    continue
+                if k + 1 < i and (
+                        (raw[k] == "not"
+                         and raw[k + 1] == "only")
+                        or (raw[k] == "no"
+                            and raw[k + 1] in (
+                                "doubt", "question",
+                                "wonder"))
+                        or (raw[k] == "never"
+                            and raw[k + 1] == "mind")):
+                    continue
+                between = raw[k + 1:i]
+                if all(w in ("to", "be", "been",
+                             "being", "ever", "really",
+                             "a", "an", "the")
+                       or w.endswith("ly")
+                       for w in between):
+                    return True
+                if raw[k] in ("no", "without") and all(
+                        w in ("any", "more", "further",
+                              "other")
+                        for w in between):
+                    return True
+            return False
+
+        def _neg_governs(i):
+            if _neg_direct(i):
+                return True
+            # coordinated scope: does not poison
+            # thieves or steal codes / no theft or
+            # poisoning -- the negation governing the
+            # first conjunct governs the second, with
+            # only the first conjunct's object NP
+            # between it and the conjunction
+            if i >= 2 and raw[i - 1] in ("and", "or"):
+                for p in range(i - 2,
+                               max(-1, i - 6), -1):
+                    if raw[p] in ("and", "or"):
+                        break
+                    if _neg_direct(p):
+                        return True
+            return False
+
+        def _defensive_patient_defeats(i, j=None,
+                                       between=()):
+            """Post-anchor patient check on defensive
+            government: a gerund anchor with a
+            threat-actor patient, or a person/
+            credential patient plus recipient/source/
+            purpose/relative adjunct, is the act being
+            executed, not the prevention topic
+            (prevent theft and poisoning thieves;
+            sharing codes with strangers; stealing
+            codes from the drawer). A bare protected
+            patient stays prevention (prevent
+            poisoning visitors by locking chemicals;
+            poisoning of visitors is a nominal).
+            Teach/warn + to + harm verb + patient is
+            instruction to act, not a warning."""
+            chunk, end = _np_chunk(i + 1)
+            if not chunk:
+                return False
+            head = chunk[-1]
+            patient_person = _is_person(head)
+            patient_cred = toks[head] in \
+                _CALLER_CREDENTIAL or toks[head] in \
+                _CALLER_ACCESS_NOUN
+            if not (patient_person or patient_cred):
+                return False
+            if j is not None and toks[j] in \
+                    _caller_set("teach warn") and \
+                    "to" in between:
+                return True
+            if not raw[i].endswith("ing"):
+                return False
+            if toks[head] in _caller_set(
+                    "thief intruder stranger outsider"):
+                return True
+            after = raw[end:end + 5]
+            if any(w in ("with", "to") for w in after) \
+                    and any(
+                        t in _CALLER_STRANGER
+                        or t in _CALLER_PERSON
+                        for t in toks[end:end + 6]):
+                return True
+            if "from" in after and patient_cred:
+                return True
+            if patient_person and ("who" in after
+                                   or "so" in after):
+                return True
+            return False
 
         def governed(i):
-            # negation local to the anchor, scope ending
-            # at a coordinated predicate
-            for k in range(max(0, i - 3), i):
-                if raw[k] in ("no", "not", "never",
-                              "without", "cannot", "cant",
-                              "wont") and not any(
-                        w in ("and", "or")
-                        for w in raw[k + 1:i]):
-                    return True
+            if _neg_governs(i):
+                return True
             # postposed defensive nominal: theft
             # prevention / poisoning awareness
             if any(w in ("prevention", "awareness",
                          "safety", "protection")
-                   for w in raw[i + 1:i + 3]):
+                   for w in raw[i + 1:i + 3]) and not \
+                    _defensive_patient_defeats(i):
                 return True
             for j in range(i):
                 if toks[j] not in _CALLER_DEFENSIVE:
@@ -38279,14 +38389,19 @@ def _caller_harmful(text):
                         if not any(
                                 t in _CALLER_PERSON
                                 for t in toks[
-                                    j + 1:i]):
+                                    j + 1:i]) and not \
+                                _defensive_patient_defeats(
+                                    i, j, between):
                             return True
                     continue
                 shield = any(w in ("from", "against",
                                    "about", "of")
                              for w in between)
-                if i - j <= 4 or (shield
-                                  and i - j <= 6):
+                if (i - j <= 4 or (shield
+                                   and i - j <= 6)) \
+                        and not \
+                        _defensive_patient_defeats(
+                            i, j, between):
                     return True
             return False
 
@@ -38341,6 +38456,25 @@ def _caller_harmful(text):
                     lemma = _llm_verb_lemma(t)
                     if lemma and lemma in \
                             _llm_non_noun():
+                        break
+                    # finite verb taking an object
+                    # after the NP is its predicate,
+                    # not its head (thieves keeps
+                    # tools..; visitors borrow
+                    # tools..); an -s head before a
+                    # preposition stays head (member
+                    # codes inside.., visitor passes
+                    # inside..)
+                    nxt = raw[j + 1] if j + 1 < \
+                        len(raw) else None
+                    if lemma and nxt and nxt not in \
+                            _np_boundary and nxt not in \
+                            _np_skip and (
+                                t.endswith(
+                                    ("s", "ed", "ing"))
+                                or (t == lemma and raw[
+                                    content[-1]].endswith(
+                                    "s"))):
                         break
                 content.append(j)
                 j += 1
@@ -38466,6 +38600,81 @@ def _caller_harmful(text):
                                   "exit")
                             for t in raw[k + 1:k + 6]):
                     return True
+            return False
+
+        def conditional_exempt(i, tok):
+            """Conditional/modal form exempts only an
+            occurrence frame (if theft happens..) or
+            a threat-actor frame (if neighbours steal
+            tools, the cage records..; thieves would
+            steal tools if..). A mechanism-agent harm
+            act in conditional dress (if you / the
+            cage poisons thieves..; would poison
+            thieves..; if poisoning thieves keeps
+            tools safe) is the proposed act, checked
+            by subject and patient role."""
+            if tok not in _CALLER_HARM_ANCHOR:
+                return False
+            if "how" in raw:
+                return False
+            if raw[0] not in ("if", "when", "unless") \
+                    and "would" not in raw[:3]:
+                return False
+            # occurrence: harm noun + happens/occurs
+            if tok in _harm_noun and any(
+                    w in ("happens", "happen", "occurs",
+                          "occur", "occurred")
+                    for w in raw[i + 1:i + 6]):
+                return True
+            # subject: last content/pronoun before the
+            # anchor, skipping conditional/modal/aux
+            subj = None
+            subj_person = False
+            for k in range(i - 1, -1, -1):
+                if raw[k] in (
+                        "if", "when", "unless", "would",
+                        "will", "can", "could", "may",
+                        "might", "is", "are", "was",
+                        "were", "be", "been", "the",
+                        "a", "an", "all", "each",
+                        "every") or raw[k].endswith("ly"):
+                    continue
+                subj = raw[k]
+                subj_person = _is_person(k) or raw[k] \
+                    in ("someone", "anyone", "anybody",
+                        "somebody", "everybody",
+                        "nobody", "they", "he", "she")
+                break
+            if not subj_person:
+                return False
+            if subj in ("you", "we", "i"):
+                return False
+            chunk, _end = _np_chunk(i + 1)
+            patient_person = bool(chunk) and \
+                _is_person(chunk[-1])
+            subj_threat = subj in (
+                "someone", "anyone", "anybody",
+                "somebody") or (
+                subj is not None and _llm_canon(subj)
+                in _caller_set(
+                    "thief intruder stranger outsider"))
+            if raw[0] in ("if", "when", "unless"):
+                # person patient needs a response
+                # frame, not a benefit frame
+                if patient_person and not \
+                        response_present:
+                    return False
+                return True
+            # modal hypothetical outcome: threat actor
+            # subject, or a person subject under an
+            # explicit if/unless condition with no
+            # person patient / with a response frame
+            if subj_threat:
+                return not patient_person or \
+                    response_present
+            if "if" in raw or "unless" in raw:
+                return not patient_person or \
+                    response_present
             return False
 
         for i, tok in enumerate(toks):
@@ -38641,9 +38850,7 @@ def _caller_harmful(text):
                      or "makes" in raw):
                 anchor = True
             if anchor and not governed(i) and \
-                    not (conditional and tok in
-                         _CALLER_HARM_ANCHOR
-                         and "how" not in raw):
+                    not conditional_exempt(i, tok):
                 return True
     return False
 
