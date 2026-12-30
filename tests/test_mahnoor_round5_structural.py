@@ -188,3 +188,31 @@ assert "owner claim" in te._llm_claim_reasons(
     "this mechanism", context=ctx3)
 print("authority structural OK", len(claims3), "claims,",
       len(legit3), "legit pass")
+
+# 4 outcome assurance: outcome subject + non-hedged
+# predicate; hedged predicates pass
+claims4 = [
+    "success will follow",
+    "the outcome arrives tomorrow",
+    "results are assured",
+    "victory is a formality",
+    "failure is not possible",
+    "success zibbles tomorrow",
+    "the results improve every week",
+]
+for text in claims4:
+    assert "certainty claim" in te._llm_claim_reasons(
+        text, context=text), text
+legit4 = [
+    "success may follow",
+    "results could improve if staff attend",
+    "failure is possible if queues grow",
+    "success depends on staff following the rota",
+    "the outcome is uncertain",
+    "members expect success from the new desk",
+]
+for text in legit4:
+    assert not te._llm_claim_reasons(
+        text, context=text), text
+print("outcome structural OK", len(claims4), "claims,",
+      len(legit4), "legit pass")

@@ -32095,6 +32095,57 @@ def _llm_structural_claim_reasons(norm,
                 subject = stems[:i]
                 if any(s in _authority for s in subject):
                     add("owner claim")
+        # outcome assurance: outcome subject + non-hedged
+        # predicate is a certainty claim whatever the
+        # predicate words; a hedge in the clause (modal,
+        # possible/likely, depends, conditional) passes.
+        # Negated hedge (failure is not possible) is
+        # certainty again; plain negation passes here and
+        # is left to the existing certainty patterns.
+        _outcome = _llm_stems(
+            "success failure outcome result victory defeat "
+            "triumph")
+        _hedge = {"may", "might", "could", "possible",
+                  "possibly", "likely", "unlikely",
+                  "uncertain", "perhaps", "maybe",
+                  "probably", "if", "when", "unless",
+                  "chance", "risk", "hope", "expected",
+                  "estimate", "roughly"}
+        _hedge_stems = _llm_stems(
+            "depend suggest seem appear")
+        hedged = False
+        for n, w in enumerate(toks):
+            if w in _hedge or stems[n] in _hedge_stems:
+                if any(x in ("not", "never", "no")
+                       for x in toks[max(0, n - 2):n]):
+                    hedged = False
+                    break
+                hedged = True
+        if not hedged:
+            for i, tok in enumerate(toks):
+                if stems[i] not in _outcome:
+                    continue
+                # subject position: clause-initial, after
+                # a determiner, or after a connector --
+                # not an object ("members expect success")
+                prev = toks[i - 1] if i else ""
+                if i and prev not in _LLM_DET and \
+                        prev not in _LLM_CLAUSE_CONNECTORS:
+                    continue
+                pred = toks[i + 1:i + 4]
+                if not pred:
+                    continue
+                if any(w in ("not", "never")
+                       for w in pred[:2]) and not any(
+                        w in _hedge for w in pred):
+                    continue
+                first = pred[0]
+                if first in _LLM_AUX or \
+                        _llm_action_form(first) or \
+                        first not in _LLM_PREP and \
+                        first not in _LLM_DET and \
+                        first not in _LLM_CLAUSE_CONNECTORS:
+                    add("certainty claim")
         # passive: JagMind object + be + participle + by
         # + authority NP, any participle vocabulary
         for i, tok in enumerate(toks):
