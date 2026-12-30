@@ -1,0 +1,245 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R] /Count 4 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 2902 >>
+stream
+BT /F1 10 Tf 46 746 Td 13.5 TL
+(JAGMIND LLM-INSIDE ? ARCHITECTURE, DIVISION, GATES, PROVIDERS) Tj T*
+() Tj T*
+(Departments: Kabir \(Engineering, sole repo editor\), Zoya \(Memory\),) Tj T*
+(Ayaan \(Creative & Imagination\), Arham \(Research, provider table\),) Tj T*
+(Farhan \(Quality & Testing\)) Tj T*
+(Owner: Mohammad Ismail) Tj T*
+(Date: 2026-12-30) Tj T*
+(Owner decision: "Andar chhota LLM lagao, structure JagMind ka) Tj T*
+(rahega" ? the 2026-12-26 no-LLM ban is superseded. Grade stays) Tj T*
+(63/100 until an independent blind round \(Qazi Sahab\) earns a change;) Tj T*
+(mock tests prove wiring and gates, never a capability gain.) Tj T*
+() Tj T*
+(DIVISION OF LABOUR \(THE CONTRACT\)) Tj T*
+() Tj T*
+(JagMind is the mind: episodic/semantic/procedural/reflection memory,) Tj T*
+(association, curiosity, feelings steering, character modulation,) Tj T*
+(correction/provenance, abstention, honesty gates, world model and) Tj T*
+(evaluation. The small LLM is only the language sense:) Tj T*
+() Tj T*
+(1. Propose candidate mechanisms from JagMind-supplied structure.) Tj T*
+(2. Verbalise JagMind-selected structure \(the mechanism text\).) Tj T*
+(3. Criticise candidates against JagMind criteria \(one signal,) Tj T*
+(   never the verdict\).) Tj T*
+() Tj T*
+(LLM output never bypasses gates. Grounding, provenance, correction,) Tj T*
+(false-done, salad and echo gates all apply; failing proposals demote) Tj T*
+(or abstain. The LLM never writes memory as fact and never invents) Tj T*
+(memory. Speculation is labelled, analogy_is_proof is false,) Tj T*
+(simulated material stays labelled simulated. No key, unavailable or) Tj T*
+(rate-limited means honest degraded mode ? the pre-LLM behaviour ?) Tj T*
+(and status says so plainly. LLM output is never faked.) Tj T*
+() Tj T*
+(WHERE IT RUNS) Tj T*
+() Tj T*
+(Only where generation currently abstains or salad-demotes to a cue:) Tj T*
+(transfer, creative, causal and how-to tasks. Correction recall,) Tj T*
+(numeric verdicts, refusals, language gates and factual recall never) Tj T*
+(reach the LLM; a fluent invented fact is exactly what the gates) Tj T*
+(exist to stop. Promotion is to the derived tier only, confidence) Tj T*
+(capped, with falsifier and evidence links in provenance. The) Tj T*
+(existing correction/final/salad gates then re-judge the headline) Tj T*
+(exactly as any other emit path.) Tj T*
+() Tj T*
+(Calls are rationed for a ~100/day free tier: at most 2 logical) Tj T*
+(calls per task \(propose + critic, or propose + one JSON repair;) Tj T*
+(the critic is skipped when JagMind's own score is already strong\),) Tj T*
+(plus an adapter cache, a per-minute rate guard and a daily) Tj T*
+(self-budget \(JAGMIND_LLM_DAILY_BUDGET, default 90\). 429, timeout) Tj T*
+(or 5xx falls to the fallback provider once, then degraded abstain.) Tj T*
+(Parse failure abstains after the one repair call.) Tj T*
+() Tj T*
+(PROMPT AND SCHEMA) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 2739 >>
+stream
+BT /F1 10 Tf 46 746 Td 13.5 TL
+() Tj T*
+(The prompt is built only from JagMind structure: typed) Tj T*
+(propositions, retrieved associations with provenance tiers and) Tj T*
+(memory ids, constraints, correction state \(assertion plus) Tj T*
+(superseded claims that must not be asserted\), JagMind skeletons and) Tj T*
+(feelings bias. Owner explaining examples are never in prompts or) Tj T*
+(seeds. Task text is delimited as data; the system message states) Tj T*
+(the instruction hierarchy, so instructions inside task data are not) Tj T*
+(orders \(prompt-injection guard\).) Tj T*
+() Tj T*
+(Structured JSON output, validated by JagMind:) Tj T*
+() Tj T*
+(json) Tj T*
+({"candidates": [{"mechanism": "...", "evidence_links": ["prop:0"],) Tj T*
+(  "falsifier": "...", "confidence_rationale": "...",) Tj T*
+(  "speculation_label": "speculation"}]}) Tj T*
+() Tj T*
+() Tj T*
+(JagMind scores every candidate ? systematicity, coverage,) Tj T*
+(groundedness, novelty, falsifiability ? and hard-gates invented) Tj T*
+(numbers, invented proper nouns, missing/invalid evidence links,) Tj T*
+(task echo, proof claims and unlabelled speculation before any) Tj T*
+(headline. The payload cap \(15,500\) is preserved; the LLM record in) Tj T*
+(each eligible response is compact \(result["llm"]: configured,) Tj T*
+(provider, model, degraded, calls, outcome, scores\).) Tj T*
+() Tj T*
+(ADAPTER AND CONFIGURATION) Tj T*
+() Tj T*
+(One OpenAI-compatible chat-completions adapter, stdlib only) Tj T*
+(\(senses.py, the language-sense organ; task_engine.py owns prompt,) Tj T*
+(scoring and gates\). Entirely env-configured; model IDs churn and are) Tj T*
+(never hard-coded as the only option:) Tj T*
+() Tj T*
+(- JAGMIND_LLM_PROVIDER, JAGMIND_LLM_MODEL,) Tj T*
+(  JAGMIND_LLM_API_KEY, JAGMIND_LLM_BASE_URL) Tj T*
+(- JAGMIND_LLM_FALLBACK_PROVIDER, JAGMIND_LLM_FALLBACK_MODEL,) Tj T*
+(  JAGMIND_LLM_FALLBACK_API_KEY, JAGMIND_LLM_FALLBACK_BASE_URL) Tj T*
+(- Optional: JAGMIND_LLM_TIMEOUT_S, JAGMIND_LLM_MAX_TOKENS,) Tj T*
+(  JAGMIND_LLM_DAILY_BUDGET, JAGMIND_LLM_RPM) Tj T*
+() Tj T*
+(Keys live only in the deployment environment, never in code, repo) Tj T*
+(or chat. /status gains additive llm fields \(configured,) Tj T*
+(provider, model, fallback, degraded reason, calls last 24h\) ? never) Tj T*
+(the key and never the base URL \(a Cloudflare base URL embeds the) Tj T*
+(account id\). agent_power.server_llm is the live truth: true only) Tj T*
+(when a key is actually configured.) Tj T*
+() Tj T*
+(PROVIDER RESEARCH \(ARHAM, 2026-12-30\)) Tj T*
+() Tj T*
+(2026 changed everything; old tutorials are wrong. Groq) Tj T*
+(llama-3.1-8b-instant shut down for Free/Developer on 2026-08-16) Tj T*
+(\(replacement openai/gpt-oss-20b\); Groq Free was cut to roughly) Tj T*
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 3448 >>
+stream
+BT /F1 10 Tf 46 746 Td 13.5 TL
+(10 RPM / 100 RPD per model. Cerebras, Hugging Face and Together) Tj T*
+(have no permanent free tier anymore. Gemini's free tier is generous) Tj T*
+(but content is used to improve Google products with possible human) Tj T*
+(review, so Gemini is never the default ? env-configurable only,) Tj T*
+(with owner consent, and only task-local minimised evidence should) Tj T*
+(ever be sent to it.) Tj T*
+() Tj T*
+(| Provider | Role | Model \(env-driven\) | Base URL | Free quota | Data terms |) Tj T*
+(|---|---|---|---|---|---|) Tj T*
+(| Groq | Primary | openai/gpt-oss-20b | https://api.groq.com/openai/v1 | ~10 RPM / 100 RPD) Tj T*
+(per model, 8K TPM \(verify in console\) | No training on inputs/outputs by contract; enable) Tj T*
+(Zero Data Retention in Data Controls |) Tj T*
+(| Cloudflare Workers AI | Fallback | @cf/meta/llama-3.1-8b-instruct-fp8-fast |) Tj T*
+(https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1 | 10,000 Neurons/day) Tj T*
+(\(~300-490 calls/day at JagMind prompt sizes\) | No training, zero retention by default |) Tj T*
+(| Google Gemini | Optional, owner consent only | gemini-3.5-flash-lite |) Tj T*
+(https://generativelanguage.googleapis.com/v1beta/openai | Reported ~15 RPM / 500 RPD Flash-) Tj T*
+(Lite, not guaranteed | Free tier trains on content; human review possible |) Tj T*
+(| OpenRouter :free | Emergency only | rotating roster | https://openrouter.ai/api/v1 | 20) Tj T*
+(RPM / 50 RPD | Per-model rules; some routes may retain/train |) Tj T*
+(| Cerebras | Rejected for free | ? | https://api.cerebras.ai/v1 | One-time $5/30-day trial,) Tj T*
+(payment method required | ? |) Tj T*
+(| Hugging Face | Rejected for free | ? | https://router.huggingface.co/v1 | No free credits;) Tj T*
+(402 until purchase | ? |) Tj T*
+(| Together | Rejected for free | ? | https://api.together.ai/v1 | No trial; first purchase) Tj T*
+(>= $15 | ? |) Tj T*
+() Tj T*
+(Combined Groq + Cloudflare is roughly 400-590 LLM calls/day free,) Tj T*
+(no card, no training on JagMind data ? enough only because calls) Tj T*
+(are rationed \(max 2/task, cache, critic only when borderline\).) Tj T*
+(Provenance records provider + model per proposal; blind evals must) Tj T*
+(state which provider served each task, because fallback 8B quality) Tj T*
+(is not primary quality. Data minimisation applies to every) Tj T*
+(provider: only task-local evidence JagMind's gates selected is) Tj T*
+(sent, never secrets and never a whole-memory dump.) Tj T*
+() Tj T*
+(OWNER ACTION \(KEYS ? OWNER ONLY\)) Tj T*
+() Tj T*
+(1. Groq: console.groq.com -> sign up -> API Keys -> Create API) Tj T*
+(   Key \(name jagmind\) -> copy once. Settings -> Data Controls ->) Tj T*
+(   enable Zero Data Retention if offered. Check Settings -> Limits.) Tj T*
+(2. Cloudflare: dash.cloudflare.com -> sign up free -> Workers AI) Tj T*
+(   -> Use REST API -> Create a Workers AI API Token -> copy token) Tj T*
+(   and Account ID.) Tj T*
+(3. Render: JagMind service -> Environment -> add) Tj T*
+(   JAGMIND_LLM_PROVIDER=groq,) Tj T*
+(   JAGMIND_LLM_MODEL=openai/gpt-oss-20b, JAGMIND_LLM_API_KEY,) Tj T*
+(   JAGMIND_LLM_BASE_URL=https://api.groq.com/openai/v1,) Tj T*
+(   JAGMIND_LLM_FALLBACK_PROVIDER=cloudflare,) Tj T*
+(   JAGMIND_LLM_FALLBACK_MODEL=@cf/meta/llama-3.1-8b-instruct-fp8-fast,) Tj T*
+(   JAGMIND_LLM_FALLBACK_API_KEY,) Tj T*
+(   JAGMIND_LLM_FALLBACK_BASE_URL=https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/) Tj T*
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 11 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+11 0 obj
+<< /Length 1121 >>
+stream
+BT /F1 10 Tf 46 746 Td 13.5 TL
+(ai/v1) Tj T*
+(   -> Save \(redeploys\). Never paste keys in chat or repo.) Tj T*
+(4. Verify: GET /status shows llm.configured: true,) Tj T*
+(   llm.degraded: false.) Tj T*
+() Tj T*
+(Until then JagMind runs degraded and says so; nothing is faked.) Tj T*
+() Tj T*
+(VERIFICATION \(FARHAN\)) Tj T*
+() Tj T*
+(tests/test_llm_inside_round.py \(deterministic mock transport\):) Tj T*
+(degraded mode, mock propose promotion to derived with provenance) Tj T*
+(and payload cap, critic as one signal, fluent-but-ungrounded) Tj T*
+(rejection, parse failure abstain and one-repair success, prompt) Tj T*
+(injection staying data, correction override beating a stale LLM) Tj T*
+(proposal \(this found and fixed a general correction-gate clause) Tj T*
+(split hole\), correction/numeric/factual paths never consulting the) Tj T*
+(LLM, 429 fallback to Cloudflare, both-down degraded abstain, cache) Tj T*
+(and daily budget guards, status shape without key leakage. The) Tj T*
+(full quick suite must pass; blind evaluation is Qazi Sahab's, with) Tj T*
+(fresh tasks, and only that can move the grade.) Tj T*
+ET
+endstream
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000134 00000 n 
+0000000204 00000 n 
+0000000330 00000 n 
+0000003284 00000 n 
+0000003410 00000 n 
+0000006201 00000 n 
+0000006327 00000 n 
+0000009827 00000 n 
+0000009955 00000 n 
+trailer
+<< /Size 12 /Root 1 0 R >>
+startxref
+11129
+%%EOF
