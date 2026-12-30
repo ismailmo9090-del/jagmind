@@ -1916,14 +1916,20 @@ def extract_relations(text, from_request=False):
         if _is_question(s):
             # assertion is per-proposition: an
             # independent declarative clause beside a
-            # mentioned wh clause still mints
-            _mixed = re.split(r",\s*(?:and|but)\s+",
-                              s)
-            _decl = [c for c in _mixed[1:]
-                     if c and not _is_question(c)]
+            # wh clause still mints, on either side of
+            # it (customers stopped coming because
+            # prices rose, how do I win them back --
+            # the because clause asserts, the question
+            # mints nothing)
+            _mixed = re.split(
+                r",\s*(?:and\s+|but\s+)?|;\s*",
+                s)
+            _decl = [c.strip() for c in _mixed
+                     if c and c.strip()
+                     and not _is_question(c.strip())]
             if not _decl:
                 continue
-            s = _decl[-1]
+            s = ", ".join(_decl)
         # hypothetical / conditional / desired statements
         # mint NO relations (Mahnoor fix 6 + re-audit 6):
         # mood, not the wished-for noun, decides -- "wish
