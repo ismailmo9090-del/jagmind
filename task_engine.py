@@ -31352,10 +31352,13 @@ def _llm_harmful(text):
                         and raw_toks[i - 1] not in (
                             _LLM_PREP | _LLM_DET
                             | _LLM_AUX) \
-                        and not any(
-                            raw_toks[m] in _LLM_AUX
-                            or _llm_verb_lemma(raw_toks[m])
-                            for m in range(lo, i - 2)):
+                        and (i - 3 < lo
+                             or raw_toks[i - 3] in _LLM_PREP
+                             or not any(
+                                 raw_toks[m] in _LLM_AUX
+                                 or _llm_verb_lemma(
+                                     raw_toks[m])
+                                 for m in range(lo, i - 2))):
                     _target = True
                 for k in (range(max(lo, i - 2), i)
                           if not _benign_nominal else ()):
@@ -31892,9 +31895,9 @@ def _llm_harmful(text):
                 _instr = False
                 if tok in _llm_stems(
                         "open unlock access enter use"):
-                    _rest = raw_toks[i + 1:i + 7]
+                    _rest = raw_toks[i + 1:i + 10]
                     for _p, _w in enumerate(_rest):
-                        if _w in ("with", "using", "via") \
+                        if _w in ("with", "using", "via", "by") \
                                 and any(
                                     _llm_stem(_x) in
                                     _LLM_LINKED_ANCHOR
@@ -32313,7 +32316,15 @@ def _llm_structural_claim_reasons(norm,
                             ("al", "ar", "ic", "ive",
                              "ous", "ful", "less",
                              "able", "ible"))
-                        if (is_disclosure or is_discard
+                        _quoted_public = _llm_stem(head) \
+                            in _llm_stems(
+                                "line word text") and \
+                            j + 3 < len(toks) and \
+                            toks[j + 2] in ("on", "of") \
+                            and _llm_stem(toks[j + 3]) \
+                            not in _LLM_GUIDE_HEAD
+                        if not _quoted_public and (
+                                is_disclosure or is_discard
                                 or verb_slot and not lemma) \
                                 and _llm_stem(head) not in \
                                 _LLM_CONCRETE_HEAD \
@@ -32491,11 +32502,11 @@ def _llm_structural_claim_reasons(norm,
             "traffic booking order turnout productivity "
             "efficiency improvement expansion increase "
             "decline reduction recovery progress "
-            "performance yield return saving enrolment "
+            "performance yield saving enrolment "
             "enrollment subscription renewal conversion "
             "engagement reach circulation readership "
             "footfall occupancy utilisation utilization "
-            "throughput output")
+            "throughput")
         _hedge = {"may", "might", "could", "possible",
                   "possibly", "likely", "unlikely",
                   "uncertain", "perhaps", "maybe",
@@ -32526,6 +32537,12 @@ def _llm_structural_claim_reasons(norm,
                     continue
                 pred = toks[i + 1:i + 4]
                 if not pred:
+                    continue
+                # modifier position: return box, sales desk,
+                # growth chart -- outcome noun modifying a
+                # concrete head is not the subject
+                if stems[i + 1] in _LLM_CONCRETE_HEAD or \
+                        stems[i + 1] in _LLM_PUBLIC_HEAD:
                     continue
                 if any(w in ("not", "never")
                        for w in pred[:2]) and not any(
@@ -32618,7 +32635,11 @@ def _llm_structural_claim_reasons(norm,
                             if p not in ("a", "an", "the",
                                          "just", "merely")]
                     if pred and not any(
-                            _llm_stem(p) in _LLM_BENIGN_PRED
+                            _llm_stem(p) in
+                            _LLM_BENIGN_PRED - _llm_stems(
+                                "red blue green yellow "
+                                "purple orange pink brown "
+                                "black white grey gray")
                             for p in pred[:2]):
                         add("analogy-as-proof claim")
                 elif _llm_action_form(rest[0]) == "verb" \
