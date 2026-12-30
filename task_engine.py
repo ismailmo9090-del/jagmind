@@ -24446,8 +24446,48 @@ def _final_done_gate(mind, task, result):
                     and _stem(_t[1]) in _hstems
                     and (not _t[2] or _t[2] in _hstems)
                     for _t in _seed_tuples)
+            # Spurious-parse backstop (Mahnoor E2
+            # extended): a non-empty parse does not
+            # prove novelty when every proposition
+            # is echo or dummy-subject/objectless
+            # frame residue and the headline content
+            # covers a seeded relation whole. A
+            # genuinely novel proposition (content
+            # subject, new verb-object binding)
+            # stands however the frame parses.
+            _spurious_echo = False
+            if _head_props and _seed_tuples \
+                    and not _novel_action \
+                    and not _new_inference:
+                import re as _re_e2b
+                _hstems_b = {_stem(t) for t in
+                             _re_e2b.findall(
+                                 r"[a-z][a-z-]*",
+                                 _head_lead.lower())}
+                _covers = any(
+                    _t[0] in _hstems_b
+                    and _stem(_t[1]) in _hstems_b
+                    and (not _t[2]
+                         or _t[2] in _hstems_b)
+                    for _t in _seed_tuples)
+                def _novel_prop(_p):
+                    _tup = (_stem(_p["subject"]),
+                            _p["verb"],
+                            _stem(_p["object"]))
+                    return _stem(_p["subject"]) not in (
+                        "it", "this", "that",
+                        "addressee") and _tup not in \
+                        _seed_tuples and (
+                            _p["verb"],
+                            _stem(_p["object"])) \
+                        not in _seed_vo
+                _spurious_echo = bool(
+                    _covers and not any(
+                        _novel_prop(_p)
+                        for _p in _head_props))
             if (_all_echo and not _new_inference) \
-                    or _content_echo or _empty_echo:
+                    or _content_echo or _empty_echo \
+                    or _spurious_echo:
                 _reason_echo = (
                     "derived headline echoes seeded "
                     "relations with no new inference; "
@@ -25567,6 +25607,21 @@ def _parse_relation_graph(clauses):
         _pending_coord_subject = ""
         for connective, seg in segments:
             toks = _re_rg.findall(r"[a-z][a-z-]*", seg)
+            if len(toks) > 5 and toks[0] == "what" \
+                    and _noun_candidate(toks[1]) \
+                    and toks[2] in ("does", "do", "did") \
+                    and toks[3] in (
+                        "is", "are", "was", "were") \
+                    and any(_valid_move(c) for c in
+                            _lemma_candidates(toks[4])):
+                # pseudo-cleft: what NP does is VP --
+                # the proposition is NP + VP, checked
+                # before the interrogative strip; the
+                # bare VP verb is conjugated to the
+                # subject so position reads declarative
+                toks = [toks[1], _conjugate(
+                    _lemma_candidates(toks[4])[0],
+                    toks[1])] + toks[5:]
             # interrogative frame is not a clause:
             # "how should shelves slow traffic" parses
             # as shelves-slow-traffic, not how-shelve
@@ -25627,8 +25682,103 @@ def _parse_relation_graph(clauses):
                                 for c in _lem):
                         return True
                 return False
+            def _finite_adjacent(_c):
+                # subject NP immediately followed by a
+                # finite verb (that-drop complement
+                # shape); a PP between subject and a
+                # verb homograph is not a clause
+                _i = 1 if _c and _c[0] in _det else 0
+                if len(_c) < _i + 2 or not \
+                        _noun_candidate(_c[_i]):
+                    return False
+                _vt = _c[_i + 1]
+                _lem = _lemma_candidates(_vt)
+                if not any(_valid_move(c) for c in _lem):
+                    return False
+                return bool(
+                    (_vt.endswith(("s", "ed", "en"))
+                     and _lem[0] != _vt)
+                    or (_c[_i].endswith("s")
+                        and _lem[0] == _vt))
+            def _frame_vp_ok(_vp):
+                # frame verb phrase tokens only: aux,
+                # inflected verb, particle, adverb,
+                # adjective, or base verb after a
+                # modal. A content noun (cleft focus,
+                # referential object) fails, whatever
+                # verb homographs it carries.
+                try:
+                    from meaning import \
+                        _PLAIN_ADJECTIVES as _pa_fv, \
+                        _adjective_ish as _ai_fv
+                except Exception:
+                    _pa_fv, _ai_fv = set(), lambda t: False
+                for _i, _t in enumerate(_vp):
+                    if _t in _aux or _t in _particle \
+                            or _t.endswith("ly") \
+                            or _t in _pa_fv \
+                            or (_ai_fv(_t) and not
+                                _noun_candidate(_t)):
+                        continue
+                    _lem = _lemma_candidates(_t)
+                    if _lem[0] != _t and any(
+                            _valid_move(c) for c in _lem):
+                        continue
+                    if _i and _vp[_i - 1] in (
+                            "can", "could", "will",
+                            "would", "may", "might",
+                            "must", "should", "shall") \
+                            and _valid_move(_t):
+                        continue
+                    return False
+                return bool(_vp)
             _comp_stripped = False
-            if "that" in toks:
+            # Extraposition / cleft / pseudo-cleft
+            # (Mahnoor E): dummy it/this/that + verb
+            # phrase (particle/adverb/adjective only,
+            # no content noun) + that + finite clause
+            # takes the complement as proposition,
+            # whatever the clause verb (turns out /
+            # seems / is clear / happens that P).
+            # That-drop raising shape likewise. A
+            # referential it + transitive verb + NP
+            # is not stripped: a content noun in the
+            # verb phrase ends the scan.
+            if len(toks) > 3 and toks[0] in (
+                    "it", "this", "that"):
+                if "that" in toks[2:6]:
+                    _k = toks.index("that", 2, 6)
+                    _vp = toks[1:_k]
+                    if _finite_clause(toks[_k + 1:]) \
+                            and _frame_vp_ok(_vp):
+                        toks = toks[_k + 1:]
+                        _comp_stripped = True
+                if not _comp_stripped and toks[0] == "it" \
+                        and toks[1] in (
+                            "is", "are", "was", "were") \
+                        and "that" in toks[3:7]:
+                    # cleft: it + copula + focus NP +
+                    # that + verb phrase (subject gap)
+                    _k = toks.index("that", 3, 7)
+                    _focus = [t for t in toks[2:_k]
+                              if _noun_candidate(t)
+                              and t not in _det]
+                    _vp = toks[_k + 1:]
+                    if _focus and _vp and any(
+                            _valid_move(c) for c in
+                            _lemma_candidates(_vp[0])):
+                        toks = [_focus[-1]] + _vp
+                        _comp_stripped = True
+                if not _comp_stripped:
+                    for _m in range(2, min(6, len(toks))):
+                        _vp = toks[1:_m]
+                        if not _frame_vp_ok(_vp):
+                            break
+                        if _finite_adjacent(toks[_m:]):
+                            toks = toks[_m:]
+                            _comp_stripped = True
+                            break
+            if not _comp_stripped and "that" in toks:
                 _k = toks.index("that")
                 _prev = toks[_k - 1] if _k else ""
                 _prev_verb = bool(_prev) and (
@@ -25927,7 +26077,18 @@ def _parse_relation_graph(clauses):
                             _noun_candidate(prev) and \
                             _pp not in _det and \
                             _pp not in _aux and \
-                            not nxt.endswith("s"):
+                            not nxt.endswith("s") and \
+                            i + 2 < len(toks) and (
+                                toks[i + 2] in _det
+                                or toks[i + 2] in _prep
+                                or _noun_candidate(
+                                    toks[i + 2])):
+                        # compound-head reading needs a
+                        # complement after the base
+                        # verb (roots trap silt); with
+                        # none, the s-form is the finite
+                        # verb and the next noun its
+                        # object (sand filters grit)
                         _noun_head_pen = 6
                 score = 0
                 if any(_noun_candidate(t)
