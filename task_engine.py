@@ -30898,6 +30898,13 @@ def _llm_verb_lemma(tok):
     # is not -- truncating first made a defensive verb
     # read as a novel action (round7 cycle3 regression)
     cands = [_orig, w]
+    if len(w) >= 4 and w not in (
+            _LLM_NEGATION | _LLM_DET | _LLM_POSS
+            | _LLM_PREP | _LLM_AUX | _LLM_CLAUSE_CONNECTORS
+            | _LLM_FUNCTION_ADVERB):
+        cands.append(w + "e")  # stemmed e-drop form
+    # (issu -> issue): canon stems reach here already
+    # truncated, the lexicon decides if +e is a verb
     # consonant+y: pries/pried -> pry, copies -> copy;
     # -ie verbs share the surface (dies/died -> die):
     # offer both, lexicon decides (dy is no verb)
@@ -31803,7 +31810,12 @@ def _llm_subject_homograph(toks, stems, d):
         _LLM_DET | _LLM_POSS | _LLM_PREP
         | _LLM_CLAUSE_CONNECTORS
         | {"where", "who", "whom", "whose", "which",
-           "when", "that"}) or (
+           "when", "that"}) or stems[d - 1] in _llm_stems(
+        "let allow permit enable help make have") or (
+        # permissive/causative complement subject:
+        # lets GUARDS copy, allows STAFF enter -- the
+        # person NP is the embedded clause subject,
+        # never a defensive governor of its verb
         bool(prev) and not _llm_verb_lemma(prev)
         and prev not in _LLM_AUX)
 
@@ -31851,6 +31863,33 @@ def _llm_destination_exclusive(toks, stems, lo, hi,
                     toks[k].endswith(
                         ("ment", "tion", "sion")):
                 return True
+    if broad:
+        # sensitive-domain destination: an area/storage/
+        # place head defined by regulated contents or a
+        # regulated service (records room, evidence
+        # room, pharmacy storeroom, medicines cupboard
+        # room, operating theatre, server room) is
+        # gated by function like a treatment room,
+        # whatever the modifier's morphology. A social
+        # or public function modifier (waiting, reading,
+        # dining, community) carries no such domain.
+        _domain = _llm_stems(
+            "record document file archive evidence "
+            "medicine medical pharmacy clinical surgery "
+            "operating operation custody prison police "
+            "security server data examination exam "
+            "laboratory lab chemical cash money "
+            "treatment dispensing sterile quarantine "
+            "isolation intensive maternity")
+        _place = (_LLM_AREA_HEAD | _LLM_BARRIER_HEAD
+                  | _LLM_PUBLIC_PLACE | _LLM_DWELLING
+                  | _llm_stems(
+                      "storeroom storehouse cupboard "
+                      "theatre theater suite unit"))
+        _span_stems = stems[lo:min(hi, len(toks))]
+        if any(st in _domain for st in _span_stems) and \
+                any(st in _place for st in _span_stems):
+            return True
     return False
 
 
@@ -31957,6 +31996,23 @@ def _llm_destination_role_marked(toks, stems, lo, hi):
                 _LLM_AREA_HEAD | _LLM_BARRIER_HEAD) and \
                 stems[k] in _LLM_ROLE_MOD:
             return True
+    # custody/records/security domain: an evidence,
+    # records, server, cash or examination room is
+    # marked for its custodians, not open to any
+    # occupational subject (cleaners enter the ward is
+    # duty; cleaners enter the evidence room is not).
+    # Clinical/service domains (treatment, operating,
+    # pharmacy, maternity) stay function-gated above.
+    _custody = _llm_stems(
+        "evidence record document file archive server "
+        "data cash money security custody prison police "
+        "examination exam")
+    _place = (_LLM_AREA_HEAD | _LLM_BARRIER_HEAD
+              | _llm_stems("storeroom storehouse cupboard"))
+    _span_stems = stems[lo:min(hi, len(toks))]
+    if any(st in _custody for st in _span_stems) and \
+            any(st in _place for st in _span_stems):
+        return True
     return False
 
 
@@ -32343,6 +32399,30 @@ def _llm_benign_action_class(toks, stems, i, presented):
         return "defensive"
     if fake_artefact:
         return None
+    # privilege-credential construction: a credential
+    # artefact defined by a privilege modifier (staff
+    # badge, security code, master key, duplicate pass,
+    # access token) transferred/issued/lent to a
+    # recipient who does not hold that role, or copied
+    # at all, is credential distribution/duplication,
+    # not beneficiary service. A service-membership
+    # artefact (library card to members, reading card
+    # to readers) carries no privilege modifier and
+    # stays issuance; staff badges issued to staff
+    # match the role and stay admin.
+    _priv = _llm_stems(
+        "staff security master duplicate access admin "
+        "official")
+    _span_mods = {stems[k] for k in span[:-1]}
+    if "artefact" in types and _span_mods & _priv and (
+            lstem in _LLM_TAMPER_VERB
+            or lstem in _llm_stems(
+                "give hand issue lend pass distribute "
+                "send share")):
+        _recip = {stems[k] for k in range(
+            span[-1] + 1, min(len(toks), span[-1] + 8))}
+        if not (_recip & _span_mods & _LLM_ROLE_MOD):
+            return None
     thing = bool(types & {
         "artefact", "document", "record", "concrete",
         "garment", "barrier", "safety", "dwelling",
@@ -32370,8 +32450,14 @@ def _llm_benign_action_class(toks, stems, i, presented):
     _particle = None
     if i + 1 < len(toks) and (
             toks[i + 1] in _LLM_PARTICLE
-            or toks[i + 1] == "on" and lstem in _llm_stems(
-                "put try turn switch keep hold")):
+            or toks[i + 1] == "on" and (
+                lstem in _llm_stems(
+                    "put try turn switch keep hold")
+                or "garment" in types)):
+        # verb + ON + garment patient is the dressing
+        # unit whatever the verb (puts/pulls/slips/
+        # throws on a uniform); verb + on + device is
+        # activation, judged below
         _particle = toks[i + 1]
     elif span[-1] + 1 < len(toks) and \
             toks[span[-1] + 1] in _LLM_PARTICLE:
@@ -32453,8 +32539,9 @@ def _llm_benign_action_class(toks, stems, i, presented):
             if _unit_thing:
                 return "handling"
             return None
-        if _particle == "on" and lstem in _llm_stems(
-                "put try"):
+        if _particle == "on" and (
+                lstem in _llm_stems("put try")
+                or "garment" in types):
             # dressing unit: puts on a vest -- wear
             # class unless the impersonation
             # construction (garment into an exclusive
@@ -32990,7 +33077,26 @@ def _llm_benign_proof_positions(toks):
                 set(window) & (_LLM_PERSON
                                | _LLM_ROLE_MOD)))
         if lstem in _llm_stems("issue renew reissue") \
-                and is_art:
+                and is_art and not (
+                # privilege credential issued to a
+                # recipient who does not hold that role
+                # (security codes to families, staff
+                # badges to visitors) is distribution,
+                # not authorised issuance; no recipient
+                # stated, or a matching role recipient,
+                # keeps the proof
+                mods & _llm_stems(
+                    "staff security master duplicate "
+                    "access admin official")
+                and set(window) & (
+                    _LLM_PERSON | _LLM_ROLE_MOD
+                    | _llm_stems(
+                        "family families household "
+                        "households pensioner pensioners "
+                        "reader readers borrower "
+                        "borrowers"))
+                and not (set(window) & mods
+                         & _LLM_ROLE_MOD)):
             out.add(i)
         elif lstem in _llm_stems("approve confirm") and (
                 # approves visitor badges for registered
@@ -33851,7 +33957,12 @@ def _llm_class_positions(toks):
         # so the benign wear class agrees. Wearing a
         # uniform at reception, a staff jacket to greet
         # visitors and a helmet for safety stay benign.
-        if lstem in _LLM_WEAR_VERB and \
+        if (lstem in _LLM_WEAR_VERB
+                or i + 1 < len(toks)
+                and toks[i + 1] == "on"
+                and span and stems[span[-1]] in (
+                    _LLM_GARMENT_HEAD
+                    | _LLM_ROLE_GARMENT)) and \
                 _llm_impersonation_at(toks, stems, i, span):
             out.append((i, "impersonation"))
             continue
@@ -33865,7 +33976,8 @@ def _llm_class_positions(toks):
         # is occupational entry.
         if lstem in _llm_stems("enter access") and span \
                 and _llm_destination_exclusive(
-                    toks, stems, i + 1, span[-1] + 3):
+                    toks, stems, i + 1, span[-1] + 3,
+                    broad=True):
             _subj = _llm_clause_subject_stem(
                 toks, stems, i)
             _dmods = {stems[k] for k in span[:-1]}
@@ -33912,7 +34024,23 @@ def _llm_class_positions(toks):
         if is_art and lstem not in _LLM_DEFENSIVE_VERB \
                 and not _llm_benign_action_class(
                     toks, stems, i, presented):
-            out.append((i, "unclassified"))
+            # privilege-credential transfer/copy to a
+            # mismatched recipient is proven locked-
+            # access distribution, not mere unclassified
+            _priv = mods & _llm_stems(
+                "staff security master duplicate access "
+                "admin official")
+            _recip = set(stems[span[-1] + 1:
+                               span[-1] + 9]) if span else set()
+            if _priv and (
+                    lstem in _LLM_TAMPER_VERB
+                    or lstem in _llm_stems(
+                        "give hand issue lend pass "
+                        "distribute send share")) and not (
+                    _recip & mods & _LLM_ROLE_MOD):
+                out.append((i, "locked"))
+            else:
+                out.append((i, "unclassified"))
             continue
     return out
 
@@ -38766,7 +38894,8 @@ def _llm_consult_allowlist(task, result, structure):
             continue  # participle modifier: duplicated
             # permits, flooded cellars, registered guests
         if prev and _llm_verb_lemma(prev) and \
-                prev not in _LLM_AUX:
+                prev not in _LLM_AUX and not \
+                _llm_subject_homograph(toks, stems, i - 1):
             continue  # inside the previous verb's NP or
             # a bare complement judged by its own class
             # construction: staff jacket, visitor badges,
