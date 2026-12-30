@@ -496,6 +496,13 @@ def _llm_base_ok(base, provider=None):
     except ValueError:
         ip = _llm_canonical_ip(host)
     if ip is not None:
+        # an IP host is never a provider host: allowlist
+        # providers reject it outright; custom needs flag
+        if provider in _LLM_PROVIDER_HOSTS:
+            return False
+        if _os.environ.get(
+                "JAGMIND_LLM_ALLOW_CUSTOM_HOST") != "1":
+            return False
         return bool(ip.is_global)
     allowed = _LLM_PROVIDER_HOSTS.get(provider or "")
     if allowed is not None:

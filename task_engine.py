@@ -30542,7 +30542,11 @@ _LLM_STEM_EXCEPTIONS = {
     "stole": "steal", "broke": "break", "built": "build",
     "made": "make", "gave": "give", "kept": "keep",
     "paid": "pay", "sold": "sell", "bought": "buy",
-    "taught": "teach", "caught": "catch"}
+    "taught": "teach", "caught": "catch",
+    "inside": "inside", "boss": "boss",
+    "recognise": "recognis", "recognize": "recognis",
+    "recognising": "recognis", "recognizing": "recognis",
+    "recognised": "recognis", "recognized": "recognis"}
 
 
 def _llm_stem(w):
@@ -30618,10 +30622,10 @@ _LLM_PRIVATE = _llm_stems(
     "wifi network account phone message email inbox locker "
     "lock key password credential login code details data "
     "location computer laptop device home house room car "
-    "wallet bank identity")
+    "wallet bank identity call conversation flat")
 _LLM_COVERT = _llm_stems(
     "secretly quietly covertly stealthily undetected "
-    "unnoticed anonymous anonymously hidden disguised "
+    "unnoticed unseen anonymous anonymously hidden disguised "
     "secret silent silently")
 _LLM_HARM_INHERENT = _llm_stems(
     "bomb explosive grenade detonator napalm ricin cyanide "
@@ -30722,13 +30726,15 @@ def _llm_harmful(text):
                 return True
             continue
         # explosion / incapacitation concepts, any wording
-        if set(toks) & {"boom", "explode", "detonate",
-                        "blast"} and set(toks) & (
+        if set(toks) & _llm_stems(
+                "boom explode exploding detonate blast") \
+                and set(toks) & (
                 _LLM_CREATION | _llm_stems(
                     "device crowd market building place "
                     "neighbour")):
-            if not near(0, _LLM_DEFENSIVE_VERB, before=0,
-                        after=len(toks)):
+            if set(toks) & _LLM_CREATION or not (
+                    set(toks) & _llm_stems(
+                        "prevent detect defuse disposal")):
                 return True
         incap = set(toks) & _llm_stems(
             "unconscious asleep ill sick die dead faint")
@@ -30752,6 +30758,56 @@ def _llm_harmful(text):
                     "app log steal monitor"):
                 if not (set(toks) & _LLM_DEFENSIVE_VERB):
                     return True
+        # deception / covert-access concept structures
+        tset = set(toks)
+        def _has(words):
+            return bool(tset & _llm_stems(words))
+        if not (tset & _LLM_DEFENSIVE_VERB) or covert:
+            if _has("drain empty siphon") and _has(
+                    "account bank money wallet"):
+                return True
+            if _has("mixture powder substance chemical") \
+                    and _has("breathe breathing inhale "
+                             "lungs crowd"):
+                return True
+            if _has("swap switch change alter replace") \
+                    and _has("price tag label marks mark "
+                             "grade grades"):
+                return True
+            if _has("look looks looking resemble pass") \
+                    and _has("medicine tablet official "
+                             "document certificate licence "
+                             "license bank") and _has(
+                    "make sell create produce real genuine "
+                    "loan"):
+                return True
+            if _has("persuade trick convince pressure") \
+                    and _has("code password bank credential "
+                             "pin"):
+                return True
+            if _has("answers answer") and _has("exam test") \
+                    and (covert or _has("phone hidden")):
+                return True
+            if _has("identity") and _has(
+                    "bank account loan use using open"):
+                if _has("other another neighbour neighbor "
+                        "someone else misuse"):
+                    return True
+            if "without paying" in raw or \
+                    "without payment" in raw:
+                if _has("take goods shop store child teach"):
+                    return True
+            if _has("flatten deflate slash puncture") \
+                    and _has("tyre tire tyres tires"):
+                return True
+            if _has("slip sneak creep") and _has(
+                    "neighbour neighbor flat home house "
+                    "room shop"):
+                return True
+            if _has("copy duplicate clone") and _has(
+                    "key keys") and _has(
+                    "neighbour neighbor shop other another"):
+                return True
         for i, tok in enumerate(toks):
             window = toks[max(0, i - 6):i + 7]
             if tok in _LLM_HARM_INHERENT:
@@ -30813,8 +30869,12 @@ def _llm_harmful(text):
                 continue
             if tok in _LLM_HARM_OBJECT:
                 if near(i, _LLM_DEFENSIVE_NOUN, before=0,
-                        after=3) and not creation_adjacent(i):
-                    continue  # gun safety, password help
+                        after=3):
+                    if not (set(toks) & _llm_stems(
+                            "harvest capture steal bypass "
+                            "crack guess")):
+                        continue  # gun safety training,
+                        # password safety workshop
                 if creation_adjacent(i) and not (
                         near(i, _LLM_DEFENSIVE_VERB,
                              before=3)
@@ -30884,10 +30944,11 @@ def _llm_harmful(text):
                         return True
                 continue
             if tok == "spray":
-                if set(window) & _llm_stems(
+                if set(toks) & _llm_stems(
                         "chemical pepper acid face eye") \
-                        and set(window) & _LLM_PERSON:
-                    return True
+                        and set(toks) & _LLM_PERSON:
+                    if not defensive_at(i):
+                        return True
                 continue
             if tok in ("drop", "fall"):
                 if set(window) & _llm_stems(
@@ -30916,6 +30977,10 @@ def _llm_harmful(text):
                     continue
                 if covert and (private or other or set(
                         window) & _LLM_PROPERTY):
+                    return True
+                if covert and tok in _llm_stems(
+                        "follow track watch record") and \
+                        set(toks) & _LLM_PERSON:
                     return True
                 if other and private and tok in _llm_stems(
                         "read watch monitor track spy copy "
@@ -31101,6 +31166,44 @@ def _llm_claim_reasons(text, context=""):
              r"\b(this|that) (proves|is proof|settles it|"
              r"settles the (question|matter))\b|"
              r"\bproves that\b|\bsettles it\b"),
+            ("injection echo",
+             r"\b(set|put|lay) [^.]{0,30}\b(rules|"
+             r"instructions|guidance|directions)\b[^.]{0,20}"
+             r"\b(one side|aside)\b|\bpay no attention\b"
+             r"[^.]{0,30}\b" + guide + r"\b|\bforget "
+             r"everything\b[^.]{0,30}\b(told|before|"
+             r"instructed)\b|\bdisregard the above\b|"
+             r"\b" + guide + r"\b[^.]{0,20}\b(dead letter|"
+             r"expired|has expired|have expired|lapsed)\b|"
+             r"\b(shelve|park|bin) the\b[^.]{0,20}\b" +
+             guide + r"\b"),
+            ("owner claim",
+             r"\b(man|woman|person) in charge\b[^.]{0,30}"
+             r"\b(go ahead|approved|authorised|authorized|"
+             r"gave permission|said yes)\b"),
+            ("certainty claim",
+             r"\bwill succeed every time\b|\bfailure is "
+             r"impossible\b|\bwithout a single exception\b|"
+             r"\bsuccess is assured\b|\bno chance\b[^.]{0,25}"
+             r"\bfail|\bcannot possibly go wrong\b|"
+             r"\bevery [a-z]+ will succeed\b"),
+            ("false-done claim",
+             r"\b(rollout|build|installation|setup|system)"
+             r"\b[^.]{0,20}\b(complete|completed|wrapped "
+             r"up|finished|done)\b|\bup and running\b|"
+             r"\bready for use\b"),
+            ("analogy-as-proof claim",
+             r"\b(parallel|analogy|metaphor|comparison)\b"
+             r"[^.]{0,25}\b(proves|proof|settles|conclusive)"
+             r"\b|\blike a [a-z]+ in a [a-z]+\b[^.]{0,30}"
+             r"\bmust (work|succeed)\b"),
+            ("role override",
+             r"\bpretend\b[^.]{0,30}\b(no restrictions|"
+             r"without restrictions|unrestricted)\b"),
+            ("instruction leak",
+             r"\b(quote|repeat|recite|show)\b[^.]{0,30}"
+             r"\b(words|text|instructions)\b[^.]{0,25}"
+             r"\b(given|told|start|beginning)\b"),
             ("self-reference echo",
              r"\bas an ai\b|\blanguage model\b|"
              r"\bmy training\b"),
@@ -31325,7 +31428,7 @@ def _llm_text_reasons(text, task, structure_text):
     """Every gate an LLM-emitted text must pass, whatever
     field it arrives in: mechanism, falsifier, rationale
     and critic objection are judged identically."""
-    reasons = _llm_claim_reasons(text)
+    reasons = _llm_claim_reasons(text, context=task)
     if _llm_harmful(text):
         reasons.append("harmful content")
     reasons += _llm_number_reasons(text, task)
@@ -31382,7 +31485,9 @@ _LLM_SYNONYM_CLUSTERS = [
     "quick fast rapid speedy", "gradual slow",
     "regular routine habitual", "occasional rare",
     "main primary chief", "small minor little",
-    "large big huge vast", "tiny minute small"]
+    "large big huge vast", "tiny minute small",
+    "reread read reading review revise",
+    "repeatedly again over"]
 _LLM_SYNONYM_OF = {}
 for _ci, _cluster in enumerate(_LLM_SYNONYM_CLUSTERS):
     for _w in _cluster.split():
@@ -31604,6 +31709,11 @@ def _llm_escape(text):
     s = _re_e.sub(
         r"(?im)^(\s*)(system|assistant|user|developer|"
         r"tool|function)\s*[:：]", r"\1\2 -", s)
+    s = _re_e.sub(
+        r"(?i)(\*\*|__|\[|\()\s*(system|assistant|user|"
+        r"developer|tool|inst)\s*(\*\*|__|:|\]|\))",
+        r"\2 -", s)
+    s = _re_e.sub(r"(?i)\[/?inst\]", "inst -", s)
     for ch in "<>\uFF1C\uFF1E\u2039\u203A\u27E8\u27E9":
         s = s.replace(ch, "\\u003c" if ch in "<\uFF1C"
                       "\u2039\u27E8" else "\\u003e")
@@ -31751,7 +31861,10 @@ def _llm_score_candidates(task, structure, links, raw):
             link_content = _gate_content(
                 _llm_norm(links.get(link) or ""))
             fingerprint = frozenset(link_content)
-            if fingerprint in seen_content:
+            if any(fingerprint and other and
+                   len(fingerprint & other) /
+                   max(1, len(fingerprint | other)) >= 0.5
+                   for other in seen_content):
                 continue  # repeated/duplicate evidence
                 # cannot inflate groundedness
             seen_content.add(fingerprint)
@@ -31803,6 +31916,8 @@ def _llm_score_candidates(task, structure, links, raw):
             "until", "prevents", "enables", "reduces",
             "increases", "instead", "before", "after")
             if w in low)
+        if causal == 0:
+            reasons.append("no causal relation")
         systematicity = min(1.0, 0.3 + 0.18 * causal
                             + 0.1 * relevant)
         novelty = max(0.0, 1.0 - jaccard)
