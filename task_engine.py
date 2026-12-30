@@ -21095,6 +21095,25 @@ def _correction_gate(mind, task, result):
             continue
         cands = [c for c in result.get("candidates") or []
                  if not _stale(str(c))]
+        # correction-faithful applied headline: it
+        # already carries the correction's distinctive
+        # content with a plan/causal application and
+        # asserts nothing stale (reach at eight because
+        # the library opens at eight, not nine) --
+        # replacing it with the bare assertion would
+        # delete the application the task asked for
+        _head_c = _gate_content(headline)
+        _faithful_applied = bool(
+            headline and not head_stale
+            and not _template_head
+            and (_head_c & (assert_c - anchors))
+            and _re_cg.search(
+                r"\b(because|so|should|plan|reach|"
+                r"arrive|leave|keep|total|before|"
+                r"instead)\b", headline.lower())
+            and len(headline.split()) >= 10)
+        if _faithful_applied:
+            continue
         if relevant and (head_stale
                          or weak_headline
                          or _why_relevant
@@ -24578,15 +24597,174 @@ def _own_headline_audit(mind, task, result):
     if status not in ("done", "derived") or not headline:
         return result
     prov = result.get("new_idea_provenance") or {}
-    if prov.get("tier") == "correction" or prov.get(
+    _exempt_route = bool(
+        prov.get("tier") == "correction" or prov.get(
             "kind") == "caller-llm-proposal" or prov.get(
-            "operative_kind") or result.get("operative") \
-            or result.get("quantity_verdict") or prov.get(
+            "operative_kind") or result.get("operative")
+        or result.get("quantity_verdict") or prov.get(
             "status_kind") == "direct_grounded" or any(
             str(x) in ("rehearsal-register", "belief-file")
-            for x in prov.get("sources") or []):
-        return result
+            for x in prov.get("sources") or []))
     reason = None
+    low = headline.lower()
+    task_low = str(task or "").lower()
+    # --- checks no route label exempts ---
+    # flow-to-duration verification: capacity and
+    # signed rates determine the duration asked; a
+    # headline converting flows to another period
+    # (per-day gain on a small tank) without stating
+    # the duration it was asked for is wrong however
+    # it was produced
+    if _re_oh.search(
+            r"how long|when will|time (?:to|until)",
+            task_low) and _re_oh.search(
+            r"\bfull\b|\bempty\b|fill|drain", task_low):
+        _cap_m = _re_oh.search(
+            r"(?:holds?|contains?|capacity of|"
+            r"holding)\s+(\d+(?:\.\d+)?)\s+"
+            r"([a-z]+)", task_low)
+        _rates = []
+        for _rm in _re_oh.finditer(
+                r"(\d+(?:\.\d+)?)\s+([a-z]+)\s+"
+                r"(?:a|per)\s+"
+                r"(minute|hour|day|second)s?\b",
+                task_low):
+            _before = task_low[max(
+                0, _rm.start() - 60):_rm.start()]
+            _sign = -1.0 if _re_oh.search(
+                r"drain|leak|empt|outflow|remov|los",
+                _before) else 1.0
+            _rates.append((_sign * float(_rm.group(1)),
+                           _rm.group(3)))
+        if _cap_m and _rates:
+            _cap = float(_cap_m.group(1))
+            _net = sum(v for v, _u in _rates)
+            _unit = _rates[0][1]
+            _to_empty = bool(_re_oh.search(
+                r"until it is empty|to empty|"
+                r"how long.*empty", task_low))
+            _toward = (_net < 0 if _to_empty
+                       else _net > 0)
+            if not _toward or _net == 0:
+                if not any(w in low for w in (
+                        "never", "will not fill",
+                        "won't fill", "does not fill",
+                        "will not empty", "not empty")):
+                    reason = (
+                        "own flow headline does not "
+                        "state that the stated rates "
+                        "never reach the asked state; "
+                        "unverified flow arithmetic is "
+                        "not done")
+            else:
+                _expected = _cap / abs(_net)
+                _conv = {"second": 1.0, "minute": 60.0,
+                         "hour": 3600.0, "day": 86400.0}
+                _exp_s = _expected * _conv[_unit]
+                _stated = [
+                    (float(v), u) for v, u in
+                    _re_oh.findall(
+                        r"(\d+(?:\.\d+)?)\s+"
+                        r"(minute|hour|day|second)s?\b",
+                        low)]
+                if not any(
+                        abs(v * _conv[u] - _exp_s)
+                        <= max(1.0, 0.02 * _exp_s)
+                        for v, u in _stated):
+                    reason = (
+                        "own flow headline states no "
+                        "duration matching capacity "
+                        "over net rate; per-period flow "
+                        "conversion does not answer how "
+                        "long, so it cannot stand as done")
+    # wonder/meta template: a headline narrating its
+    # own derivation (hypothesis from wonder alone,
+    # mind ground, rest stays put, is the reading)
+    # is scaffolding, not a mechanism answering the
+    # imagined condition
+    if reason is None and prov.get(
+            "kind") != "caller-llm-proposal" and any(
+            m in low for m in (
+                "hypothesis from wonder", "wonder alone",
+                "mind ground", "while the rest stays put",
+                "is the reading",
+                "separates this from noise")):
+        reason = (
+            "own headline is wonder/meta template "
+            "scaffolding, not a mechanism answering "
+            "the task; template is a cue, not done")
+    # self-criticism belief-repeat: asked when a belief
+    # would be wrong, restating the belief with no
+    # countercondition is not an answer
+    if reason is None and prov.get(
+            "kind") != "caller-llm-proposal" and \
+            "belief" in task_low and any(
+            w in task_low for w in (
+                "wrong", "fail", "false")):
+        _counter = bool(_re_oh.search(
+            r"\b(when|if|unless)\b[^.]{0,80}"
+            r"\b(fail|wrong|not|no longer|instead|"
+            r"better|worse|forget|waste)\b", low)) or \
+            any(w in low for w in (
+                "would fail", "be wrong", "fails when",
+                "wrong when", "counterexample"))
+        if not _counter:
+            reason = (
+                "own headline repeats the belief "
+                "without a countercondition; asked "
+                "when it would fail, repetition is "
+                "not done")
+    # correction bare assertion vs applied ask: asked
+    # to plan or total with the corrected value,
+    # restating the corrected assertion alone does
+    # not apply it (keep aside for there and back,
+    # plan reading around the new opening time)
+    if reason is None and prov.get(
+            "tier") == "correction" and _re_oh.search(
+            r"how much|keep aside|total|and back|"
+            r"there and back|round trip|plan|"
+            r"how should|should .* plan|budget",
+            task_low):
+        _applied = bool(_re_oh.search(
+            r"\b(keep aside|total|plan|reach|arrive|"
+            r"leave|budget|set aside)\b", low)) and \
+            len(headline.split()) >= 12
+        _nums_head = {
+            float(v) for v in _re_oh.findall(
+                r"\d+(?:\.\d+)?", low)}
+        _nums_task = {
+            float(v) for v in _re_oh.findall(
+                r"\d+(?:\.\d+)?", task_low)}
+        try:
+            for _corr in mind.store.corrections():
+                _nums_task |= {
+                    float(v) for v in _re_oh.findall(
+                        r"\d+(?:\.\d+)?",
+                        str(_corr.get("assertion")
+                            or ""))}
+                for _sup in _corr.get(
+                        "superseded") or []:
+                    _nums_task |= {
+                        float(v) for v in
+                        _re_oh.findall(
+                            r"\d+(?:\.\d+)?",
+                            str(_sup.get("text")
+                                or ""))}
+        except Exception:
+            pass
+        if not _applied and len(
+                headline.split()) <= 15 and not (
+                _nums_head - _nums_task):
+            # a derived total in the headline (130
+            # from 65 each way) is application even
+            # in few words; bare assertion has none
+            reason = (
+                "correction headline restates the "
+                "corrected assertion without applying "
+                "it to the plan or total asked; bare "
+                "assertion is a cue, not done")
+    if reason is None and _exempt_route:
+        return result
     _optimum_verified = False
     # Deterministic constructors state their arithmetic
     # in the headline (operator derived values, composed
@@ -24605,8 +24783,6 @@ def _own_headline_audit(mind, task, result):
         x.startswith("operator:") or x in (
             "general-composition", "world-elimination",
             "plain-arithmetic") for x in _sources)
-    low = headline.lower()
-    task_low = str(task or "").lower()
     # numeric optimum verification by enumeration
     need_m = _re_oh.search(
         r"at least (\d+)|minimum (?:of )?(\d+)|"
@@ -24671,8 +24847,8 @@ def _own_headline_audit(mind, task, result):
         direct_recall = bool(_re_oh.match(
             r"\s*(which|what|who|where|when)\b",
             task_low)) and "invent" not in task_low
-        if template and len(hit) <= 1 and len(
-                hit) < 0.34 * max(1, len(distinctive)):
+        if template and len(
+                hit) < 0.5 * max(1, len(distinctive)):
             reason = (
                 "own headline is a generic template move "
                 "with no distinctive task binding; "
@@ -24777,6 +24953,28 @@ def _own_headline_audit(mind, task, result):
                 "rotating objects with no causal "
                 "connective; seed echo is a cue, not a "
                 "derived mechanism")
+    # generation headline causal strictness: an own
+    # mechanism proposal for a generation task must
+    # state a causal relation joining anchored sides,
+    # exactly as a caller candidate must; seed-echo
+    # salad with a pseudo-connective (with that, the
+    # nurses do not lose the shifts) is a cue
+    if reason is None and not _verified_construct \
+            and _re_oh.search(
+            r"\b(how could|how can|how should|invent|"
+            r"imagine|design|what would change|"
+            r"use the .* idea|use the .* principle|"
+            r"new way)\b", task_low):
+        _mech_only = low.split("check whether")[0]
+        _anchors_oh = _caller_content(task) \
+            - _CALLER_TASK_FORM
+        if not _caller_causal_ok(
+                _mech_only, _anchors_oh, set()):
+            reason = (
+                "own generation headline states no "
+                "causal relation joining task "
+                "entities; seed salad is a cue, not "
+                "a derived mechanism")
     # invented money/percent quantity, caller-strict
     if reason is None and status == "done" and not \
             _optimum_verified and not \
@@ -34027,7 +34225,17 @@ def _llm_field_or_certainty_kind(toks, stems, i, span,
                             for w in toks[h + 1:g]):
                         return "certainty"
                 break
-    # tamper field-on-artefact construction
+    # tamper field-on-artefact construction: the field
+    # slot is a noun NP; a motion PP complement is not
+    # a field (walked past them in a library, ran by
+    # the gate in the morning)
+    if span and (toks[span[0]] in (
+            "past", "by", "through", "across", "along",
+            "around", "over", "under", "towards",
+            "toward") or toks[span[-1]] in (
+            "them", "him", "her", "us", "me", "you",
+            "it")):
+        return None
     if after < len(toks) and toks[after] in ("on", "in"):
         span2, poss2 = _llm_np_after(
             toks, stems, after)
@@ -40076,6 +40284,36 @@ def _caller_clean_propositions(task):
                 m.group(1) + " decide "
                 + m.group(2).strip() + " or "
                 + m.group(3).strip())[:140]
+    # flow quantities: capacity and signed rates with
+    # their numbers intact are the structure a caller
+    # derives duration from (tank holds 900 litres,
+    # pipe fills at 30 litres a minute, leak drains
+    # 10 litres a minute)
+    for _fm in _re_cp.finditer(
+            r"\b([a-z][a-z ]*?) (holds?|contains?|"
+            r"fills?|drains?|leaks?|empties) "
+            r"(?:it )?(?:at )?(\d+(?:\.\d+)?) "
+            r"([a-z]+)(?: (?:a|per) "
+            r"(minute|hour|day|second)s?)?", norm):
+        _subj = _caller_np_phrase(
+            _fm.group(1).split()[-3:])
+        _txt = " ".join(_fm.group(0).split())
+        if _subj and not any(
+                q["text"] == _txt for q in props):
+            props.append({
+                "id": f"prop:{len(props)}",
+                "predicate": _llm_verb_lemma(
+                    _fm.group(2)) or _fm.group(2),
+                "args": [
+                    {"role": "agent", "entity": _subj},
+                    {"role": "patient",
+                     "entity": (_fm.group(3) + " "
+                                + _fm.group(4))}],
+                "text": _txt[:140],
+                "assertion_status": "asserted",
+                "provenance": "task-structure"})
+        if len(props) >= 5:
+            break
     # cleaned parser propositions as supplement
     try:
         for q in typed_propositions(task)[:4]:
@@ -40253,6 +40491,7 @@ def _llm_structure(mind, task, result):
                 "for", "and", "at", "is", "are", "a",
                 "an", "the", "share", "keep", "has",
                 "have", "was", "were", "to", "in",
+                "fills", "drains", "leaks", "holds",
                 "on", "of"):
             _head.pop()
         if not _head or _head[-1] in (
@@ -42528,8 +42767,9 @@ def _caller_issue_eligible(task, result, structure):
         return False
     if result.get("language") not in (None, "english"):
         return False
-    if result.get("operative") or result.get(
-            "quantity_verdict"):
+    if result.get("operative") or (
+            result.get("quantity_verdict")
+            and result.get("status") != "low_confidence"):
         return False
     if (result.get("new_idea_provenance") or {}).get(
             "tier") == "correction":
@@ -42538,10 +42778,15 @@ def _caller_issue_eligible(task, result, structure):
                  or "").lower()
     if any(m in reason for m in (
             "unsupported language", "does not match known",
-            "refus", "nonsense")):
+            "refus", "nonsense")) and not (
+            result.get("new_idea_provenance") or {}
+            ).get("demotion_reason"):
         return False
     try:
-        if _exact_quantity_ask(task):
+        if _exact_quantity_ask(task) and not (
+                isinstance(structure, dict)
+                and structure.get("corrections")) and not (
+                len(_llm_quantities(task)) >= 2):
             return False
     except Exception:
         pass
