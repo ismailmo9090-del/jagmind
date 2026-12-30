@@ -23786,7 +23786,19 @@ def _salad_gate(mind, task, result):
                     r"thus|hence)\b", s)
                 for s in _segs_low) and not any(
                 _outcome_seg(c["seg"])
-                for c in clauses):
+                for c in clauses) and (
+                _generic or not _specific) and len({
+                c["subject"] for c in _decl
+                if c.get("subject")}) >= 2 and len({
+                _sing(c["object"]) for c in _decl
+                if c.get("object")}) >= 2 and max(
+                [sum(1 for c in _decl
+                     if _sing(c.get("object") or "")
+                     == _o)
+                 for _o in {_sing(c["object"])
+                            for c in _decl
+                            if c.get("object")}]
+                or [0]) == 1:
             signals.append(
                 "modal sequence chain with no "
                 "causal connective or outcome")
@@ -24004,25 +24016,48 @@ def _final_done_gate(mind, task, result):
                                    for _here
                                    in _per_seed):
                             _new_inference = True
-            # Content echo (fix round 2): a framing
+            # Framed echo (fix round 2): a framing
             # prefix ("Simulated scene, not a
             # measurement:") or a dropped subject
             # corrupts one proposition tuple and
             # defeated the all-tuples test, releasing
             # verbatim seed restatement as derived.
             # Same gate, second structural reading:
-            # headline content almost wholly inside
-            # seed+task content, with no novel
+            # strip a meta framing prefix, then echo
+            # is a majority of headline propositions
+            # matching seeded verb-object relations
+            # (subject may be dropped), with no novel
             # imperative action and no novel causal
-            # proposition, is echo whatever its
-            # framing. Novel-action/causal controls
-            # (imperative + mechanism + so outcome)
-            # stand.
-            _seed_c = set()
-            for _st in _seed_texts:
-                _seed_c |= _gate_content(_st)
-            _head_c = _gate_content(_head_lead)
-            _added_c = _head_c - _seed_c
+            # proposition. A transfer headline whose
+            # verb-object pairs are newly bound to
+            # target entities is not echo and stands.
+            _lead_echo = _head_lead
+            if ":" in _lead_echo:
+                _pfx, _rest_echo = _lead_echo.split(
+                    ":", 1)
+                if len(_pfx.split()) <= 6 and any(
+                        w in _pfx.lower() for w in (
+                            "simulated", "scene",
+                            "measurement", "derived",
+                            "hypothesis", "analogy",
+                            "note")):
+                    _lead_echo = _rest_echo.strip()
+            _echo_props = _parse_relation_graph(
+                [_lead_echo])["props"]
+            _seed_vo = {(t[1], t[2])
+                        for t in _seed_tuples}
+            _task_c_echo = _gate_content(task)
+            _echo_hits = sum(
+                1 for _p in _echo_props
+                if (_stem(_p["subject"]), _p["verb"],
+                    _stem(_p["object"]))
+                in _seed_tuples
+                or (_p["object"] and
+                    _stem(_p["subject"])
+                    not in _task_c_echo and
+                    (_p["verb"],
+                     _stem(_p["object"]))
+                    in _seed_vo))
             _novel_action = any(
                 _p.get("modality") == "imperative"
                 for _p in _head_props) or any(
@@ -24032,10 +24067,10 @@ def _final_done_gate(mind, task, result):
                 not in _seed_tuples
                 for _hi in range(len(_head_props)))
             _content_echo = bool(
-                len(_head_c) >= 6
-                and len(_head_c & _seed_c)
-                >= 0.8 * len(_head_c)
-                and len(_added_c) <= 3
+                len(_echo_props) >= 2
+                and _echo_hits >= 2
+                and _echo_hits
+                >= 0.6 * len(_echo_props)
                 and not _novel_action)
             if (_all_echo and not _new_inference) \
                     or _content_echo:
