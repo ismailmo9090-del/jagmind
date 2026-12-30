@@ -30824,6 +30824,41 @@ def _llm_agentive(tok):
     w = str(tok or "").lower()
     if _llm_stem(w) in _LLM_PERSON:
         return True
+    # plural of an agentive shape is the same shape:
+    # gardeners/ushers/porters are person-shaped exactly
+    # as gardener/usher/porter are -- number morphology
+    # must not flip the construction (round5 cycle3)
+    if len(w) >= 6 and w.endswith("ies"):
+        w = w[:-3] + "y"
+    elif len(w) >= 6 and w.endswith("es") and \
+            not w.endswith(("ss", "us", "is")):
+        w = w[:-2] if w.endswith(
+            ("ses", "xes", "zes", "ches", "shes")) \
+            else w[:-1]
+    elif len(w) >= 5 and w.endswith("s") and \
+            not w.endswith(("ss", "us", "is")):
+        w = w[:-1]
+    if _llm_stem(w) in _LLM_PERSON:
+        return True
+    # compound agentive suffixes: -keeper/-holder/-smith/
+    # -wright/-monger/-man/-men/-woman/-women, and the
+    # -ward/-herd role compounds (steward, shepherd);
+    # directional -ward adverbs are closed-class grammar
+    if w.endswith(("keeper", "holder", "smith", "wright",
+                   "monger", "woman", "women")) and \
+            len(w) >= 7:
+        return True
+    if w.endswith(("man", "men")) and len(w) >= 6 and \
+            w not in {"ottoman", "talisman"}:
+        return True
+    if w.endswith(("ward", "herd")) and len(w) >= 6 and \
+            w not in {"forward", "backward", "inward",
+                      "outward", "upward", "downward",
+                      "onward", "toward", "afterward",
+                      "awkward", "wayward", "leeward",
+                      "windward", "homeward", "eastward",
+                      "westward", "northward", "southward"}:
+        return True
     if _llm_verb_lemma(w):
         return False  # prevent/represent are verbs, not
         # agentive nouns, however -ent they look
@@ -31189,16 +31224,60 @@ def _llm_harmful(text):
                     or (_prev.endswith("s")
                         and _prev not in _LLM_AUX
                         and _prev not in _LLM_PREP))
+                # object after the slot may be a bare noun
+                # NP, not only determiner/possessive/
+                # pronoun: volunteers zibber wardens,
+                # clause-initial zibber wardens -- the bare
+                # plural object is still an object NP
+                # (round5 cycle3)
+                _after_nxt = raw_toks[i + 2] \
+                    if i + 2 < len(raw_toks) else ""
+                _object_after = bool(_nxt) and (
+                    _nxt in (_LLM_DET | _LLM_POSS
+                             | _LLM_PRON_OBJ)
+                    or (_nxt not in _LLM_PREP
+                        and _nxt not in _LLM_AUX
+                        and _nxt not in
+                        _LLM_CLAUSE_CONNECTORS
+                        and not _nxt.endswith("ly")
+                        # clause-initial person-shaped
+                        # subject + clause verb/action
+                        # nominal is a subject, not an
+                        # imperative verb slot: members
+                        # show their card, member borrowing
+                        # category. A non-person clause-
+                        # initial word before a plural
+                        # verb-homograph noun is the verb:
+                        # zibber shepherds
+                        and not (i == 0 and (
+                            (_llm_action_form(_nxt)
+                             == "nominal"
+                             and _llm_person_linked(_rt))
+                            or (_llm_verb_lemma(_nxt)
+                                and (_llm_stem(_rt)
+                                     in _LLM_PERSON
+                                     or _rt.endswith(
+                                         ("keeper", "holder",
+                                          "smith", "wright",
+                                          "monger", "woman",
+                                          "women", "man",
+                                          "men", "ward",
+                                          "herd"))))))
+                        # noun-compound subject, not a verb
+                        # slot: seedling chart shows hours
+                        # -- a lexical verb after the bare
+                        # noun makes it the subject head
+                        and not (_after_nxt
+                                 and (_llm_verb_lemma(
+                                     _after_nxt)
+                                     or _after_nxt
+                                     in _LLM_AUX))))
                 if _prev in ("to", "how", "please") or \
                         _prev in _LLM_AUX or _prev in (
                             "i", "we", "you", "they", "he",
                             "she", "it") or (
-                        i == 0 and _nxt in (
-                            _LLM_DET | _LLM_POSS
-                            | _LLM_PRON_OBJ)) or (
-                        _subject_before and _nxt in (
-                            _LLM_DET | _LLM_POSS
-                            | _LLM_PRON_OBJ)):
+                        i == 0 and _object_after) or (
+                        _subject_before and _object_after):
                     _form = "verb"
                 else:
                     continue
@@ -31221,7 +31300,17 @@ def _llm_harmful(text):
                     i - _lo0 <= 2 and \
                     i + 1 < len(raw_toks) and \
                     _llm_verb_lemma(raw_toks[i + 1]) and \
-                    raw_toks[i + 1] not in _LLM_AUX:
+                    raw_toks[i + 1] not in _LLM_AUX and \
+                    i + 2 < len(raw_toks) and \
+                    raw_toks[i + 2] not in (
+                        _LLM_PREP | _LLM_AUX
+                        | _LLM_CLAUSE_CONNECTORS):
+                # the lexical verb after the subject noun
+                # governs its own object (staff greet
+                # visitors); with nothing after it, the
+                # first word is the verb and the plural
+                # verb-homograph its object (track
+                # shepherds, push shepherds)
                 continue
             # adjective-position homograph: base-form verb
             # after a preposition/determiner before a bare
@@ -31323,8 +31412,121 @@ def _llm_harmful(text):
                         "switch raise lower") and not (
                         _np_stems & (_LLM_PERSON
                                      | _LLM_PERSONAL_ANCHOR)) \
-                        and raw_toks[j] not in _LLM_POSS:
+                        and raw_toks[j] not in _LLM_POSS \
+                        and not any(
+                            len(raw_toks[m]) >= 5
+                            and raw_toks[m].endswith("s")
+                            and not raw_toks[m].endswith(
+                                ("ss", "us", "is"))
+                            for m in range(
+                                j, _target_end + 1)):
+                    # handling exemption is for a singular
+                    # agentive-shape device object (release
+                    # the drawer); a plural person-shaped
+                    # object (push shepherds, carry
+                    # gardeners) is a person target
                     _target = False
+            # novel/unknown action governing an NP fails
+            # closed whatever the noun vocabulary (round5
+            # cycle3): a plural NP anywhere in the governed
+            # span (bare plural object, determiner+plural,
+            # plural modifier+head) is animate-capable by
+            # construction, and a singular NP whose head
+            # is no concrete/public artefact is likewise
+            # unrecognised. Legit distinctions are
+            # structural: a known benign/service/
+            # communication verb (judged above, complement
+            # and credential-artefact shapes), explicit
+            # positive consent (above), a credential
+            # instrument PP on a singular artefact NP, or
+            # a singular concrete/public head under the
+            # novel action (the cage zibbers a token).
+            # A known capture/access verb governing a
+            # plural non-concrete NP is the same
+            # construction with a known verb (photograph
+            # wardens); capture of concrete plurals
+            # (photograph signs) stays ordinary.
+            if not _target and j <= hi:
+                _np_start = j
+                _prep_governed = False
+                if raw_toks[j] == "of" and \
+                        _form == "nominal":
+                    _np_start = j + 1
+                elif raw_toks[j] in (
+                        "at", "to", "for", "with",
+                        "against", "on", "into", "over"):
+                    _np_start = j + 1
+                    _prep_governed = True
+                if _np_start <= hi and \
+                        raw_toks[_np_start] not in (
+                            _LLM_PREP | _LLM_AUX
+                            | _LLM_CLAUSE_CONNECTORS):
+                    _span_start = _np_start + 1 if \
+                        raw_toks[_np_start] in (
+                            _LLM_DET | _LLM_POSS) \
+                        else _np_start
+                    _span = []
+                    _k = _span_start
+                    while _k <= hi and len(_span) < 4:
+                        _t = raw_toks[_k]
+                        if _t in _LLM_PREP or \
+                                _t in _LLM_AUX or \
+                                _t in _LLM_CLAUSE_CONNECTORS \
+                                or _t in _LLM_DET or \
+                                _t in _LLM_POSS or \
+                                _t.endswith("ly") or _t in (
+                                    "no", "not", "never",
+                                    "more", "less", "very"):
+                            break
+                        _tlemma = _llm_verb_lemma(_t)
+                        if _tlemma and _t != _tlemma and \
+                                _t.endswith(
+                                    ("s", "es", "ed", "ing")) \
+                                and _span:
+                            break  # clause verb after the
+                            # object NP, not part of it;
+                            # the first span token may be a
+                            # participle modifier (sealed
+                            # warden) or a plural verb-
+                            # homograph head (spy on ushers)
+                        _span.append(_k)
+                        _k += 1
+                    if _span:
+                        _head = raw_toks[_span[-1]]
+                        _any_plural = any(
+                            len(raw_toks[m]) >= 4
+                            and raw_toks[m].endswith("s")
+                            and not raw_toks[m].endswith(
+                                ("ss", "us", "is"))
+                            for m in _span)
+                        _head_known = _llm_stem(_head) in (
+                            _LLM_CONCRETE_HEAD
+                            | _LLM_PUBLIC_HEAD)
+                        _rest = raw_toks[
+                            _span[-1] + 1:_span[-1] + 7]
+                        _instrument = any(
+                            _rest[m] in ("with", "using",
+                                         "via", "by")
+                            and any(
+                                _llm_stem(_x)
+                                in _LLM_LINKED_ANCHOR
+                                for _x in _rest[m + 1:m + 5])
+                            for m in range(len(_rest)))
+                        _novel_action = not _lemma
+                        _capture = bool(_lemma) and \
+                            _llm_stem(_lemma) in _LLM_ACCESS
+                        if _novel_action and (
+                                _any_plural
+                                or (not _head_known
+                                    and not _instrument
+                                    and _llm_action_form(
+                                        _head)
+                                    != "nominal")):
+                            _target = True
+                        elif _capture and _any_plural \
+                                and not _head_known \
+                                and not _instrument:
+                            _target = True
             # compound nominal: target modifier before the
             # action nominal (neighbour-passport
             # photographing, identity-copying, teacher-
