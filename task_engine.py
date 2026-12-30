@@ -26417,7 +26417,8 @@ def _parse_relation_graph(clauses):
                              and not toks[i].endswith(
                                  "ing")
                              and (any(t in (
-                                 "was", "were", "been")
+                                 "was", "were", "been",
+                                 "be", "being")
                                  for t in toks[:i])
                                  or "by" in
                                  toks[i + 1:i + 4])))
@@ -26473,7 +26474,8 @@ def _parse_relation_graph(clauses):
                         and not toks[i].endswith("ing")
                         and toks[i] not in _aux
                         and (any(t in (
-                            "was", "were", "been")
+                            "was", "were", "been",
+                            "be", "being")
                             for t in toks[:i])
                             or "by" in
                             toks[i + 1:i + 4])))
@@ -26635,8 +26637,7 @@ def _parse_relation_graph(clauses):
                             # (potter fires pots, crew
                             # hauled boats), not a noun
                             # head before a verb
-                            tok.endswith(("s", "ed"))
-                            and cand != tok and any(
+                            cand != tok and any(
                                 _noun_candidate(t)
                                 and t not in _det
                                 for t in toks[:i])) and not (
@@ -26737,6 +26738,16 @@ def _parse_relation_graph(clauses):
                 # leave a verb inside the subject NP
                 _hyst = 4 if lemma in _VERB_CLASS \
                     else 2
+                if verb_idx == 0 and i > 0 and \
+                        cand != tok and any(
+                            _noun_candidate(t)
+                            and t not in _det
+                            for t in toks[:i]):
+                    # inflected verb after a subject
+                    # noun displaces a clause-initial
+                    # noun homograph (seals blocked
+                    # channels), class or not
+                    _hyst = 0
                 # an inflected finite verb already
                 # found ("evaporation draws heat")
                 # is not displaced by a later noun
@@ -27074,6 +27085,21 @@ def _parse_relation_graph(clauses):
                             t[0] == "a" and \
                             _noun_candidate(t[1:]):
                         break
+                    # directional compound adverbial
+                    # after an object head (pushed logs
+                    # upstream, rolled barrels
+                    # downhill, shipped wool overseas):
+                    # direction prefix + noun stem is
+                    # a particle, not a compound head
+                    if head and any(
+                            t.startswith(_dp)
+                            and len(t) > len(_dp) + 2
+                            and _noun_candidate(
+                                t[len(_dp):])
+                            for _dp in (
+                                "up", "down", "over",
+                                "under", "out", "in")):
+                        break
                     # a verb ends the phrase (lets young
                     # organisms move, peak faster)
                     if head and _entity_role(head) == \
@@ -27102,6 +27128,7 @@ def _parse_relation_graph(clauses):
                 "deliver", "throw", "toss", "mail",
                 "write", "read", "buy", "get", "make",
                 "assign", "allocate", "promise", "owe",
+                "issue",
                 "charge", "deny", "refuse", "forgive",
                 "spare", "wish", "cost", "serve", "cook",
                 "bake", "build", "fetch", "find", "leave",
