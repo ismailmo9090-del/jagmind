@@ -130,3 +130,40 @@ correction total.
 No new literature was needed this round; design and
 ablation evidence above are the record. Prior verified
 sources stand in caller-structure-richness-20261230.md.
+
+## Round-4 fix: Mahnoor origin-contract audit
+
+Two scoped holes closed (Kabir/Farhan):
+
+1. **Token declaration suppressed the undeclared
+   flag.** Any non-empty `caller_added` disabled
+   the flag regardless of coverage. Now declared
+   text credits only the content stems it actually
+   covers, and the flag judges the undeclared
+   ratio that remains (> 0.55 flags and demotes,
+   declaration or not). Measured on the probe
+   candidate: honest declaration ratio 0.533
+   unflagged; one-word/unrelated declaration
+   ratio 0.733 flagged and demoted.
+2. **Role-shuffled mechanism earned seed-originated
+   promotion on 1/3 load-bearing developed.**
+   Seed-originated classification now requires a
+   minimum of the issued load-bearing seed
+   actually developed: at least min(2, total)
+   parts and a developed ratio >= 0.5, with a
+   declared part among those developed. Honest
+   2/3 still classifies seed-originated and
+   promotes; shuffled 1/3 classifies
+   seed-developed-insufficient. Promotion
+   decision: claiming more load-bearing seed
+   than was developed while below the minimum is
+   an overclaim and gates (no promotion on a
+   false seed claim, score also demoted); an
+   honest partial claim -- only the parts
+   actually developed declared -- may still
+   promote under the insufficient label, because
+   caller-originated work legitimately promotes
+   in the caller-power design and only the
+   seed-origin credit is gated. The audit now
+   also reports load_bearing_total,
+   developed_ratio and seed_minimum_met.

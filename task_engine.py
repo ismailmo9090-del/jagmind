@@ -43886,20 +43886,67 @@ def _llm_score_candidates(task, structure, links, raw,
                 _declared_content |= content_of(
                     _llm_norm(t))
             _novel = mech_content - anchors
+            # credit only content the declared text
+            # actually covers: a token declaration
+            # removes only its own stems from the
+            # undeclared set, and the flag judges the
+            # ratio that remains -- the mere presence
+            # of a caller_added entry never suppresses
+            # it (Mahnoor round-4 origin audit)
             _undeclared = (_novel - _seed_content
                            - _declared_content)
             _undeclared_ratio = round(
                 len(_undeclared)
                 / max(1, len(_novel)), 3)
             _undeclared_flag = bool(
-                _undeclared_ratio > 0.55
-                and not _added_texts)
+                _undeclared_ratio > 0.55)
             if _undeclared_flag:
                 score = max(0.0, score - 0.06)
             _seed_prop = round(
                 len(_developed_load) / max(
                     1, len(_developed_load)
                     + len(_added_texts)), 3)
+            # seed-originated credit needs a minimum
+            # of the issued load-bearing seed actually
+            # developed: at least min(2, total) parts
+            # and at least half of them (honest 2/3
+            # earns it, a role-shuffled 1/3 does not).
+            # Promotion decision: claiming more
+            # load-bearing seed than was developed
+            # while below that minimum is an overclaim
+            # and gates (no promotion on a false seed
+            # claim); an honest partial claim -- only
+            # the parts actually developed declared --
+            # may still promote, labelled
+            # seed-developed-insufficient, never
+            # seed-originated.
+            _load_total = sum(
+                1 for p in _parts_o
+                if p.get("load_bearing"))
+            _developed_ratio = round(
+                len(_developed_load)
+                / max(1, _load_total), 3)
+            _declared_load = {
+                x for x in _declared_seed
+                if x in _part_ids and any(
+                    p.get("id") == x
+                    and p.get("load_bearing")
+                    for p in _parts_o)}
+            _seed_minimum_met = bool(
+                _load_total
+                and len(_developed_load) >= min(
+                    2, _load_total)
+                and _developed_ratio >= 0.5
+                and _declared_load
+                & set(_developed_load))
+            if _declared_load and not _seed_minimum_met \
+                    and not _declared_load <= set(
+                        _developed_load):
+                score = max(0.0, score - 0.06)
+                if _developed_ratio < 0.5:
+                    reasons.append(
+                        "claims seed development "
+                        "below minimum")
             _origin = {
                 "seed_hash": (_skel_o.get("ledger")
                               or {}).get("seed_hash"),
@@ -43909,6 +43956,10 @@ def _llm_score_candidates(task, structure, links, raw,
                 "seed_parts_developed": _developed,
                 "load_bearing_developed":
                     _developed_load,
+                "load_bearing_total": _load_total,
+                "developed_ratio": _developed_ratio,
+                "seed_minimum_met":
+                    _seed_minimum_met,
                 "caller_added_declared":
                     len(_added_texts),
                 "undeclared_ratio": _undeclared_ratio,
@@ -43917,9 +43968,11 @@ def _llm_score_candidates(task, structure, links, raw,
                     _seed_prop,
                 "classification": (
                     "seed-originated"
-                    if _developed_load
-                    and _declared_seed else
+                    if _seed_minimum_met else
                     "seed-developed-undeclared"
+                    if _developed_load
+                    and not _declared_seed else
+                    "seed-developed-insufficient"
                     if _developed_load else
                     "caller-originated")}
         scored.append({

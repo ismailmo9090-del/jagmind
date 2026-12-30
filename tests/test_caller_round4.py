@@ -237,6 +237,72 @@ _sc3 = te._llm_score_candidates(
     _task, _st, _links, [_fake], caller=True)[0]
 assert any("unissued seed" in g
            for g in _sc3["gate_reasons"]), _sc3
+# Mahnoor round-4 origin audit (1): a token
+# caller_added declaration must not suppress the
+# undeclared flag -- only content the declared
+# text actually covers is credited, and the flag
+# judges the ratio that remains. The honest
+# declaration above covers enough (ratio <= 0.55,
+# unflagged); a one-word or unrelated declaration
+# leaves the ratio high and is flagged + demoted.
+assert _oa["developed_ratio"] >= 0.5, _oa
+assert _oa["seed_minimum_met"], _oa
+assert te._caller_passing([_sc]), _sc
+for _token_text in ("borrower",
+                    "purple elephant dances quietly"):
+    _token = dict(_cand,
+                  caller_added=[_token_text])
+    _sct = te._llm_score_candidates(
+        _task, _st, _links, [_token],
+        caller=True)[0]
+    assert _sct["origin_audit"][
+        "undeclared_ratio"] > 0.55, _sct
+    assert _sct["origin_audit"][
+        "undeclared_flag"], _sct
+    assert _sct["score"] < _sc["score"], (_sct, _sc)
+# Mahnoor round-4 origin audit (2): role-shuffled
+# mechanism develops only 1/3 load-bearing seed
+# parts. It must not classify seed-originated,
+# and claiming all seed parts while below the
+# minimum (min(2,total) developed, ratio >= 0.5)
+# gates -- no promotion on a false seed claim.
+# An honest partial claim (only the developed
+# part declared) may still promote, labelled
+# seed-developed-insufficient. Honest 2/3 above
+# still classifies seed-originated and passes.
+_shuffled_mech = (
+    "Neighbours return tools to a locked cage "
+    "because each return weighs the cage and "
+    "records who took each tool, so the small "
+    "library lends tools without staff while a "
+    "member code opens the cage only for the "
+    "neighbour who borrowed the tool.")
+_shuf = dict(_cand, mechanism=_shuffled_mech)
+_scs = te._llm_score_candidates(
+    _task, _st, _links, [_shuf], caller=True)[0]
+_oas = _scs["origin_audit"]
+assert len(_oas["load_bearing_developed"]) == 1, _oas
+assert _oas["load_bearing_total"] == 3, _oas
+assert _oas["developed_ratio"] < 0.5, _oas
+assert not _oas["seed_minimum_met"], _oas
+assert _oas["classification"] == \
+    "seed-developed-insufficient", _oas
+assert any("below minimum" in g
+           for g in _scs["gate_reasons"]), _scs
+assert not te._caller_passing([_scs]), _scs
+_partial = dict(
+    _shuf,
+    seed_parts_used=_oas["load_bearing_developed"])
+_scp = te._llm_score_candidates(
+    _task, _st, _links, [_partial], caller=True)[0]
+assert _scp["origin_audit"]["classification"] == \
+    "seed-developed-insufficient", _scp
+assert not _scp["gate_reasons"], _scp
+assert te._caller_passing([_scp]), _scp
+print("origin audit fix: token declaration "
+      "flagged 2/2, shuffled 1/3 gated + not "
+      "seed-originated, honest partial promotes "
+      "insufficient, honest 2/3 seed-originated")
 # placebo ablation: seed removed/shuffled degrades
 _ab = te._seed_ablation(_task, _st, _links, [_cand])
 assert _ab["load_bearing"], _ab
