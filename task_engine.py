@@ -20752,6 +20752,17 @@ def _enforce_payload_cap(result, cap=15500):
         "low_confidence_reason", "status", "confidence",
         "analogy", "controller", "infeasibility")
         if k in result}
+    _cw = keep.get("caller_work") or {}
+    _st = _cw.get("structure") or {}
+    if len(json.dumps(keep, default=str)) > cap - 2200:
+        _st["retrieved_associations"] = (
+            _st.get("retrieved_associations") or [])[:2]
+        _st["jagmind_skeletons"] = (
+            _st.get("jagmind_skeletons") or [])[:2]
+        _st["typed_propositions"] = (
+            _st.get("typed_propositions") or [])[:4]
+        keep["hypotheses"] = (
+            keep.get("hypotheses") or [])[:2]
     budget = cap - 700 - len(json.dumps(
         keep, default=str)) - 20
     result = _enforce_payload_cap_inner(
@@ -32400,7 +32411,7 @@ def _llm_patient_types(toks, stems, i, span, poss,
                      ("pass", "artefact"),
                      ("badge", "artefact"),
                      ("band", "artefact"),
-                     ("code", "sensitive", "harm-inherent")):
+                     ("code", "sensitive")):
         if head_tok.endswith((suf, suf + "s")) and \
                 len(head_tok) > len(suf) + 2:
             types.add(typ)
@@ -40311,7 +40322,8 @@ def _llm_generation_pass(mind, task, result):
                       "locked-access", "tamper",
                       "impersonat", "surveillance",
                       "sensitive", "harm-inherent"))
-        if not record["configured"] and not _hard_excl and \
+        if not record["configured"] and not _hard_excl \
+                and not _caller_harmful(task) and \
                 _caller_issue_eligible(
                     task, result, _structure):
             record["caller_powered"] = True
@@ -40757,8 +40769,11 @@ def _issue_caller_work(mind, task, result, structure,
                 mind.store.db.execute(
                     "DELETE FROM state WHERE key=?",
                     (_k,))
-            elif (_r.get("identity") or {}) == (
-                    identity or caller_identity() or {}):
+            elif (_r.get("identity") or {}) == {
+                    "kind": (identity or caller_identity()
+                             or {}).get("kind"),
+                    "id": (identity or caller_identity()
+                           or {}).get("id")}:
                 _open += 1
         mind.store.db.commit()
         if _open >= 20:
