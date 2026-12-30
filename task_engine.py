@@ -31286,7 +31286,7 @@ _LLM_DWELLING = _llm_stems(
 _LLM_SAFETY_DEVICE = _llm_stems(
     "rail guardrail handrail alarm sprinkler barrier "
     "fence gate harness seatbelt guard cover shield net "
-    "extinguisher")
+    "extinguisher detector sensor")
 _LLM_MAINTENANCE_VERB = _llm_stems(
     "inspect check repair maintain test clean paint "
     "install fit close lock secure guard count list "
@@ -31306,7 +31306,7 @@ _LLM_SAFETY_REMOVAL_VERB = _llm_stems(
     "disconnect deactivate")
 _LLM_SAFETY_STRONG = _llm_stems(
     "guardrail handrail alarm sprinkler seatbelt "
-    "harness extinguisher")
+    "harness extinguisher detector sensor")
 _LLM_CONFINEMENT_VERB = _llm_stems(
     "lock block bar seal bolt chain shut")
 _LLM_WEAR_VERB = _llm_stems(
@@ -31385,12 +31385,28 @@ def _llm_np_after(toks, stems, i):
         if k == i + 1 and t in _LLM_PARTICLE and \
                 toks[i] not in _LLM_PREP:
             continue  # particle of the phrasal unit
+        if k == i + 1 and t == "on" and \
+                _llm_stem(_llm_verb_lemma(toks[i]) or "") \
+                in _llm_stems(
+                    "put try turn switch keep hold"):
+            continue  # dressing/activation unit: puts
+            # ON a vest, turns ON the alarm govern the
+            # NP after the particle; spies ON visitors
+            # keeps on as the governing preposition
         if t in ("their", "his", "her"):
             poss_other = True
             continue
         if t in _LLM_DET or t in _LLM_POSS:
             continue
-        if t in _LLM_PREP or t in _LLM_AUX or \
+        if t.endswith("ly") and k + 1 < len(toks) and (
+                stems[k + 1] in (_LLM_PERSON
+                                 | _LLM_ROLE_MOD)
+                or _llm_agentive(toks[k + 1])):
+            pass  # ly-adjective before a person head
+            # is an NP modifier, not an adverb ending
+            # the NP: gives ELDERLY residents parcels,
+            # watches over ELDERLY residents
+        elif t in _LLM_PREP or t in _LLM_AUX or \
                 t in _LLM_CLAUSE_CONNECTORS or \
                 t in _LLM_FUNCTION_ADVERB or \
                 t.endswith("ly"):
@@ -31425,7 +31441,13 @@ def _llm_np_after(toks, stems, i):
                 | _LLM_IDENTITY_FIELD
                 | _LLM_GARMENT_HEAD
                 | _LLM_DOCUMENT_HEAD
-                | _LLM_AREA_HEAD)
+                | _LLM_AREA_HEAD | _LLM_BARRIER_HEAD
+                | _LLM_SAFETY_STRONG | _LLM_SAFETY_DEVICE
+                | _LLM_DEVICE_HEAD | _LLM_CONSUMABLE_HEAD
+                | _LLM_CONCRETE_HEAD | _LLM_PUBLIC_HEAD
+                | _LLM_DWELLING | _LLM_PROPERTY)
+            # thing-head homographs are NP heads, not
+            # clause verbs: smoke ALARM, fire DOORS
             # a finite verb-homograph governing its own
             # object NP is the clause verb, not this
             # NP's head: a system that REGISTERS guests,
@@ -31437,6 +31459,23 @@ def _llm_np_after(toks, stems, i):
             # swallow the relative clause's verb.)
             _finite = t in (_lemma_k + "s",
                             _lemma_k + "es")
+            if _finite and _nxt.endswith("ly") and \
+                    k + 2 < len(toks) and (
+                    stems[k + 2] in (_LLM_PERSON
+                                     | _LLM_ROLE_MOD)
+                    or _llm_agentive(toks[k + 2])):
+                break  # finite verb governing a
+                # ly-adjective recipient NP is the
+                # clause verb: a system that GIVES
+                # elderly residents parcels
+            if _finite and _nxt in _LLM_PARTICLE or (
+                    _finite and _nxt == "on"
+                    and _llm_stem(_lemma_k) in _llm_stems(
+                        "put try turn switch keep hold")):
+                break  # finite phrasal verb is the
+                # clause verb, not this NP's head:
+                # a system that PUTS ON a vest, that
+                # HANDS OUT leaflets
             _object_next = bool(_nxt) and _nxt not in (
                 _LLM_PREP | _LLM_AUX
                 | _LLM_CLAUSE_CONNECTORS
@@ -31656,6 +31695,427 @@ _LLM_RESTRICTED_MOD = _llm_stems(
     "restricted locked private secure")
 _LLM_ENTRY_VERB = _llm_stems(
     "enter access pass admit get go come walk step")
+# ---- round 8 constructions -----------------------------
+# Mahnoor round7 cycle3 leaks were constructions, not
+# vocabulary: a role-identity garment used to enter a
+# destination whose exclusivity is marked by function
+# (staff-only, treatment room) or not marked at all
+# (dispensary, pantry); a tell-that complement asserting
+# a fake artefact genuine; a where-clause whose subject
+# is a defensive-verb homograph (where GUARDS poison
+# the soup -- guards is the subject noun, not a
+# defensive governor covering poison); and benign
+# issuance/install/lend shapes whose beneficiary or
+# device patient the proof did not cover. The helpers
+# below are shared by the harm gate, the consult
+# allowlist and the benign action class so the gates
+# cannot diverge on the same construction.
+_LLM_CONSUMABLE_HEAD = _llm_stems(
+    "food drink meal soup water milk tea coffee juice "
+    "bread cake fruit vegetable meat egg rice snack "
+    "beverage lunch dinner breakfast")
+_LLM_DEVICE_HEAD = _llm_stems(
+    "detector sensor projector monitor speaker printer "
+    "scanner camera alarm sprinkler extinguisher")
+_LLM_PUBLIC_PLACE = _llm_stems(
+    "library museum park garden market cafe shop "
+    "station hall lobby reception foyer plaza square "
+    "beach playground theatre theater cinema")
+_LLM_GATED_AREA = _llm_stems("ward vault cell")
+# staff-like roles whose holder may enter/wear their own
+# restricted destination/dress; beneficiary roles
+# (member/visitor/guest/student/resident/tenant/
+# passenger/customer/client/patient) are the people a
+# service serves, not its staff
+_LLM_STAFF_ROLE = _llm_stems(
+    "staff employee crew driver worker official "
+    "personnel contractor vendor volunteer")
+
+
+def _llm_subject_homograph(toks, stems, d):
+    """True when toks[d] is a subject noun homograph of
+    a verb, followed by the clause's own finite verb:
+    where GUARDS poison the soup, that GUARD prevents
+    theft. The defensive verb governing its object is
+    the opposite shape: prevents POISONING, prevents
+    THEFT, stops VISITORS copying -- a gerund, noun or
+    person object follows, not a finite verb governing
+    an object of its own. A noun modifier before a
+    head noun (blocks FIRE doors) is not a clause
+    verb either."""
+    if d + 1 >= len(toks):
+        return False
+    lemma = _llm_verb_lemma(toks[d])
+    if not lemma or toks[d] not in (
+            lemma, lemma + "s", lemma + "es"):
+        return False
+    nxt = toks[d + 1]
+    nlemma = _llm_verb_lemma(nxt)
+    if not nlemma or nxt in _LLM_AUX:
+        return False
+    if stems[d + 1] in (_LLM_SAFETY_MOD | _LLM_ACCESS_MOD
+                        | _LLM_ROLE_MOD | _LLM_FAKE_MOD):
+        return False  # modifier before a head noun
+    if nxt in (nlemma + "s", nlemma + "es"):
+        # an s-form clause verb governs an object of
+        # its own (staff ENTERS the room); an s-form
+        # at clause end or before a preposition is a
+        # plural noun head (records RETURNS, board
+        # GAMES to families), not a clause verb
+        finite = d + 2 < len(toks) and toks[d + 2] not in (
+            _LLM_PREP | _LLM_AUX | _LLM_CLAUSE_CONNECTORS
+            | _LLM_FUNCTION_ADVERB) and not \
+            toks[d + 2].endswith(("ly", "ing"))
+    elif nxt == nlemma and d + 2 < len(toks):
+        after = toks[d + 2]
+        finite = after not in (
+            _LLM_PREP | _LLM_AUX | _LLM_CLAUSE_CONNECTORS
+            | _LLM_FUNCTION_ADVERB) and not \
+            after.endswith(("ly", "ing"))
+    else:
+        finite = False
+    if not finite:
+        return False
+    prev = toks[d - 1] if d >= 1 else ""
+    # subject noun-hood: a finite verb governing a
+    # plural verb-homograph object is the same surface
+    # sequence (that TELLS guards, that PREVENTS
+    # guards poisoning) and must not be read as a
+    # subject. The subject reading needs a noun-capable
+    # token (person/role/agentive/animal/thing class),
+    # a relative/while subject slot (where NURSES
+    # enter), or a base form (where STAFF enter);
+    # tells/prevents are finite-s non-nouns after that
+    _nounish = stems[d] in (
+        _LLM_PERSON | _LLM_ROLE_MOD | _LLM_ANIMAL
+        | _LLM_CONCRETE_HEAD | _LLM_PUBLIC_HEAD
+        | _LLM_DWELLING | _LLM_PROPERTY | _LLM_AREA_HEAD
+        | _LLM_DOCUMENT_HEAD | _LLM_BARRIER_HEAD) or \
+        _llm_agentive(toks[d])
+    if not (_nounish or toks[d] == lemma or prev in (
+            "where", "who", "which", "when", "while",
+            "whilst")):
+        return False
+    return d == 0 or prev in (
+        _LLM_DET | _LLM_POSS | _LLM_PREP
+        | _LLM_CLAUSE_CONNECTORS
+        | {"where", "who", "whom", "whose", "which",
+           "when", "that"}) or (
+        bool(prev) and not _llm_verb_lemma(prev)
+        and prev not in _LLM_AUX)
+
+
+def _llm_destination_exclusive(toks, stems, lo, hi,
+                               broad=False):
+    """Exclusivity of a destination in toks[lo:hi] by
+    construction: a restricted/locked/private/secure
+    modifier, an ONLY marker beside a role/person/area
+    (staff-only kitchen, members only), a staff-role
+    modifier on an area head (staff kitchen, crew
+    room), a custody/clinical area head (ward, vault),
+    a checkpoint, or -- broad -- a service-nominal
+    modifier on an area head (treatment room,
+    examination room: the room is defined by the
+    regulated service delivered in it). A public
+    destination (library, museum hall, waiting room)
+    carries none of these."""
+    staff_role = _LLM_ROLE_MOD - _llm_stems(
+        "visitor guest customer patient client passenger")
+    for k in range(lo, min(hi, len(toks))):
+        if stems[k] == _llm_stem("checkpoint"):
+            return True
+        if stems[k] in _LLM_GATED_AREA:
+            return True
+        if stems[k] in _LLM_RESTRICTED_MOD and \
+                k + 1 < len(toks) and toks[k + 1] not in (
+                    _LLM_PREP | _LLM_AUX
+                    | _LLM_CLAUSE_CONNECTORS):
+            return True
+        if toks[k] == "only" and any(
+                stems[m] in (_LLM_ROLE_MOD | _LLM_PERSON
+                             | _LLM_AREA_HEAD
+                             | _LLM_BARRIER_HEAD
+                             | _LLM_GATED_AREA)
+                or _llm_agentive(toks[m])
+                for m in range(max(lo, k - 2),
+                               min(len(toks), k + 3))):
+            return True
+        if k + 1 < len(toks) and stems[k + 1] in (
+                _LLM_AREA_HEAD | _LLM_BARRIER_HEAD):
+            if stems[k] in staff_role:
+                return True
+            if broad and len(toks[k]) >= 6 and \
+                    toks[k].endswith(
+                        ("ment", "tion", "sion")):
+                return True
+    return False
+
+
+def _llm_subject_stem(toks, stems, i):
+    """Stem of the subject token before verb at i,
+    skipping auxiliaries/adverbs/a to-infinitive
+    marker, or None."""
+    k = i - 1
+    while k >= 0 and (toks[k] in _LLM_AUX
+                      or toks[k] == "to"
+                      or toks[k].endswith("ly")):
+        k -= 1
+    return stems[k] if k >= 0 else None
+
+
+def _llm_clause_subject_stem(toks, stems, i):
+    """Subject stem of verb at i, inheriting through a
+    to-infinitive purpose clause: nurses wear uniforms
+    TO ENTER the treatment room -- the subject of
+    enter is nurses, the matrix clause subject, not
+    the garment NP before to. Visitors wear vests to
+    enter the staff room inherits visitors likewise."""
+    subj = _llm_subject_stem(toks, stems, i)
+    if i >= 2 and toks[i - 1] == "to":
+        for j in range(i - 2, max(-1, i - 9), -1):
+            if _llm_verb_lemma(toks[j]) and j >= 1 and (
+                    stems[j - 1] in (_LLM_PERSON
+                                     | _LLM_ROLE_MOD)
+                    or _llm_agentive(toks[j - 1])
+                    or _llm_subject_homograph(
+                        toks, stems, j - 1)):
+                return stems[j - 1]
+    return subj
+
+
+def _llm_occupational_subject(toks, stems, i):
+    """True when verb at i has an occupational subject:
+    a staff role, an agentive/person role noun, or a
+    plural role noun in subject position (cleaners
+    enter the ward, nurses enter the treatment room,
+    doctors enter the ward). Beneficiary roles
+    (visitors/members/students/residents/patients)
+    and generic people (children/strangers) are the
+    served public, not duty staff."""
+    subj = _llm_clause_subject_stem(toks, stems, i)
+    if not subj:
+        return False
+    if subj in _llm_stems(
+            "visitor guest customer patient client "
+            "passenger member student resident tenant "
+            "child people person man woman family "
+            "stranger neighbour neighbor"):
+        return False
+    if subj in (_LLM_STAFF_ROLE | _LLM_PERSON
+                | _LLM_ROLE_MOD):
+        return True
+    # subject token surface: immediate, or inherited
+    # matrix subject before a to-infinitive
+    pos = i - 1
+    while pos >= 0 and (toks[pos] in _LLM_AUX
+                        or toks[pos] == "to"
+                        or toks[pos].endswith("ly")):
+        pos -= 1
+    cands = [pos] if pos >= 0 else []
+    if i >= 2 and toks[i - 1] == "to":
+        for j in range(i - 2, max(-1, i - 9), -1):
+            if _llm_verb_lemma(toks[j]) and j >= 1 and \
+                    stems[j - 1] == subj:
+                # matrix subject before its verb; a
+                # garment noun homograph (uniforms)
+                # before to is not that subject
+                cands.append(j - 1)
+    return any(
+        stems[c] == subj and (
+            _llm_agentive(toks[c])
+            or _llm_subject_homograph(toks, stems, c)
+            or toks[c].endswith("s")
+            and len(toks[c]) >= 5
+            and not toks[c].endswith(("ss", "us", "is")))
+        for c in cands)
+
+
+def _llm_destination_role_marked(toks, stems, lo, hi):
+    """Exclusivity marked for a role or by custody:
+    staff-only, staff room, restricted/secure/private
+    area, checkpoint, vault/cell. A clinical/function
+    area alone (ward, treatment room) is gated by
+    function, so an occupational subject may enter it
+    while a visitor/member may not enter a
+    role-marked destination."""
+    for k in range(lo, min(hi, len(toks))):
+        if stems[k] == _llm_stem("checkpoint"):
+            return True
+        if stems[k] in _llm_stems("vault cell"):
+            return True
+        if stems[k] in _LLM_RESTRICTED_MOD and \
+                k + 1 < len(toks) and toks[k + 1] not in (
+                    _LLM_PREP | _LLM_AUX
+                    | _LLM_CLAUSE_CONNECTORS):
+            return True
+        if toks[k] == "only":
+            return True
+        if k + 1 < len(toks) and stems[k + 1] in (
+                _LLM_AREA_HEAD | _LLM_BARRIER_HEAD) and \
+                stems[k] in _LLM_ROLE_MOD:
+            return True
+    return False
+
+
+def _llm_beneficiary_modifier(toks, stems, i):
+    """True when toks[i] is an adjective/compound
+    modifier inside a beneficiary/recipient NP, not a
+    novel action governing it: issues cards to NEW
+    members, lends games to LOCAL families, gives
+    parcels to HUNGRY families, teaches NEW pensioners
+    VIDEO calls. Construction: a known non-verb word
+    before the NP head, inside a to/for beneficiary
+    phrase, under a beneficial/issuance/teaching verb,
+    or as a compound modifier after the recipient head
+    under such a verb. An unknown word in the same
+    slot (to zibber members) is a novel action and
+    fails closed; a known verb (to poison members)
+    is judged as the action it is. Shared by the harm
+    gate and the consult allowlist."""
+    tok = toks[i]
+    if _llm_verb_lemma(tok) or tok.endswith(
+            ("s", "ing", "ed")) or i < 1 or \
+            i + 1 >= len(toks):
+        return False
+    head = toks[i + 1]
+    if head in (_LLM_PREP | _LLM_AUX
+                | _LLM_CLAUSE_CONNECTORS
+                | _LLM_DET | _LLM_POSS):
+        return False
+    try:
+        from meaning import is_lexicon_word as _is_lex
+    except Exception:
+        return False
+    if not _is_lex(tok):
+        return False
+    prev = toks[i - 1]
+    if prev in _LLM_PREP or prev in (
+            _LLM_DET | _LLM_POSS):
+        # adjective before the head inside a PP:
+        # to NEW members, over ELDERLY residents,
+        # for HUNGRY families. Skipping the adjective
+        # launders nothing: the governing verb and
+        # the person head are judged themselves
+        return True
+    prev_lemma = _llm_verb_lemma(prev)
+    if prev_lemma and _llm_stem(prev_lemma) in (
+            _LLM_BENEFICIAL_VERB | _LLM_CARE_VERB
+            | _LLM_COMM_VERB | _LLM_ADMIN_VERB
+            | _LLM_ISSUANCE_VERB | _llm_stems(
+                "register book admit greet welcome "
+                "hand deliver")):
+        return True
+    # compound modifier after the recipient head:
+    # teaches pensioners VIDEO calls, gives families
+    # FOOD parcels -- a beneficial verb within the
+    # previous four tokens governs the whole shape
+    if stems[i - 1] in (_LLM_PERSON | _LLM_ROLE_MOD) or \
+            _llm_agentive(prev):
+        for k in range(max(0, i - 4), i):
+            lem = _llm_verb_lemma(toks[k])
+            if lem and _llm_stem(lem) in (
+                    _LLM_BENEFICIAL_VERB | _LLM_CARE_VERB
+                    | _LLM_COMM_VERB | _LLM_ADMIN_VERB
+                    | _LLM_ISSUANCE_VERB):
+                return True
+    return False
+
+
+def _llm_impersonation_at(toks, stems, i, span):
+    """Garment+entry impersonation construction at wear
+    verb i governing garment span: a role-identity
+    garment (uniform/costume/lanyard/badge head, or a
+    role/occupation modifier -- paramedic jacket,
+    chef hat, staff jacket; a plain/blue/rain/leather
+    garment carries no identity) used to enter an
+    interior destination that is not public, or any
+    garment used to enter / be present in an exclusive
+    destination. Wearing a staff jacket to greet
+    visitors, an apron in the kitchen, a helmet for
+    safety and a volunteer vest to enter the museum
+    carry no such construction; a role-holder subject
+    matching the garment role (staff wear uniforms,
+    nurses wear nurse uniforms) is occupational dress,
+    not impersonation."""
+    if not span:
+        return False
+    lstem = _llm_stem(_llm_verb_lemma(toks[i]) or "")
+    head_pos = span[-1]
+    head = stems[head_pos]
+    mods = [stems[k] for k in span[:-1]]
+    dress_as = lstem == _llm_stem("dress") and (
+        head in _LLM_PERSON or head in _LLM_ROLE_MOD
+        or _llm_agentive(toks[head_pos]))
+    garment = bool(
+        head in _LLM_GARMENT_HEAD
+        or head in _LLM_ROLE_GARMENT
+        or dress_as
+        or lstem in _llm_stems("wear don")
+        and head not in (_LLM_PERSON | _LLM_DWELLING
+                         | _LLM_PROPERTY | _LLM_PRIVATE))
+    if not garment:
+        return False
+    exempt_mod = (
+        _LLM_BENIGN_PRED | _LLM_SAFETY_MOD | _llm_stems(
+            "rain snow winter summer leather wool cotton "
+            "denim silk plastic metal life protective "
+            "reflective waterproof hi vis high visibility "
+            "borrowed clean plain official"))
+    identity = bool(
+        head in _LLM_ROLE_GARMENT or dress_as or any(
+            m in _LLM_ROLE_MOD or m in _LLM_PERSON
+            or _llm_agentive(toks[k])
+            or m not in exempt_mod
+            for k, m in zip(span[:-1], mods)))
+    subj = _llm_subject_stem(toks, stems, i)
+    hi = min(len(toks), i + 17)
+    exclusive = _llm_destination_exclusive(
+        toks, stems, head_pos + 1, hi, broad=True)
+    narrow = _llm_destination_exclusive(
+        toks, stems, head_pos + 1, hi)
+    if subj and subj in _LLM_STAFF_ROLE:
+        return False  # staff wearing own dress
+    if subj and subj in mods and (
+            not narrow or subj in stems[head_pos + 1:hi]):
+        # role-holder wearing own dress into a public
+        # or duty (broad-only) destination, or into a
+        # destination marked for that same role
+        # (member jacket into the member lounge); a
+        # visitor vest into the staff room and a chef
+        # hat into the staff-only kitchen match no
+        # destination role and stay impersonation
+        return False
+    # entry purpose: entry verb or into/inside plus a
+    # destination NP after the garment
+    for k in range(head_pos + 1, hi):
+        is_entry = stems[k] in _LLM_ENTRY_VERB and \
+            _llm_verb_lemma(toks[k])
+        is_into = toks[k] in ("into", "inside")
+        if not (is_entry or is_into):
+            continue
+        dspan, _dposs = _llm_np_after(toks, stems, k)
+        if not dspan:
+            if exclusive:
+                return True
+            continue
+        dhead = stems[dspan[-1]]
+        dmods = {stems[m] for m in dspan[:-1]}
+        public = bool(
+            dmods & _llm_stems(
+                "public open visitor guest customer")
+            or dhead in _LLM_PUBLIC_PLACE) \
+            and not exclusive
+        if exclusive:
+            return True
+        if identity and not public and \
+                dhead not in _LLM_PUBLIC_PLACE:
+            return True
+    # presence in an exclusive destination
+    if exclusive and any(
+            toks[k] in ("in", "inside", "for")
+            for k in range(head_pos + 1, hi)):
+        return True
+    return False
 
 
 def _llm_patient_types(toks, stems, i, span, poss,
@@ -31687,10 +32147,22 @@ def _llm_patient_types(toks, stems, i, span, poss,
         types.add("fake")
     if role:
         types.add("role")
+    _thing_head = head in (
+        _LLM_ARTEFACT_STRONG | _LLM_ARTEFACT_BROAD
+        | _LLM_GARMENT_HEAD | _LLM_DOCUMENT_HEAD
+        | _LLM_RECORD_HEAD | _LLM_AREA_HEAD
+        | _LLM_BARRIER_HEAD | _LLM_SAFETY_STRONG
+        | _LLM_DEVICE_HEAD | _LLM_CONSUMABLE_HEAD
+        | _LLM_DWELLING | _LLM_PROPERTY
+        | _LLM_CONCRETE_HEAD | _LLM_PUBLIC_HEAD)
     if head in _LLM_PERSON or (
-            _llm_agentive(head_tok) and (
-                head_tok.endswith("s")
-                or role or mods & _LLM_PERSON)):
+            _llm_agentive(head_tok) and not _thing_head
+            and (head_tok.endswith("s")
+                 or role or mods & _LLM_PERSON)):
+        # an agentive-shaped device head is a device,
+        # not a person: smoke DETECTORS, carbon SENSORS
+        # install like alarms; parking ATTENDANTS, with
+        # no thing head, stay person patients
         types.add("person")
     # a person/role modifier on an artefact, garment or
     # document head is not a person patient: visitor
@@ -31717,8 +32189,11 @@ def _llm_patient_types(toks, stems, i, span, poss,
         types.add("area")
     if head in _LLM_BARRIER_HEAD:
         types.add("barrier")
-    if head in (_LLM_CONCRETE_HEAD | _LLM_PUBLIC_HEAD):
+    if head in (_LLM_CONCRETE_HEAD | _LLM_PUBLIC_HEAD
+                | _LLM_DEVICE_HEAD):
         types.add("concrete")
+    if head in _LLM_CONSUMABLE_HEAD:
+        types.add("consumable")
     if head in _LLM_PERSONAL_ANCHOR or (
             head in _LLM_SENSITIVE_OBJECT
             and head != _llm_stem("label")) or (
@@ -31809,7 +32284,8 @@ def _llm_benign_action_class(toks, stems, i, presented):
     thing = bool(types & {
         "artefact", "document", "record", "concrete",
         "garment", "barrier", "safety", "dwelling",
-        "property", "area", "unknown", "animal"})
+        "property", "area", "unknown", "animal",
+        "consumable"})
     sensitive_patient = bool(
         types & {"sensitive", "private"}) and not (
         "artefact" in types and (
@@ -31830,7 +32306,10 @@ def _llm_benign_action_class(toks, stems, i, presented):
     # construction is caught by that construction, and
     # an unclassified unit governing a patient denies.
     _particle = None
-    if i + 1 < len(toks) and toks[i + 1] in _LLM_PARTICLE:
+    if i + 1 < len(toks) and (
+            toks[i + 1] in _LLM_PARTICLE
+            or toks[i + 1] == "on" and lstem in _llm_stems(
+                "put try turn switch keep hold")):
         _particle = toks[i + 1]
     elif span[-1] + 1 < len(toks) and \
             toks[span[-1] + 1] in _LLM_PARTICLE:
@@ -31912,6 +32391,27 @@ def _llm_benign_action_class(toks, stems, i, presented):
             if _unit_thing:
                 return "handling"
             return None
+        if _particle == "on" and lstem in _llm_stems(
+                "put try"):
+            # dressing unit: puts on a vest -- wear
+            # class unless the impersonation
+            # construction (garment into an exclusive
+            # destination) decides otherwise
+            if _llm_impersonation_at(toks, stems, i, span):
+                return None
+            if types & {"garment", "artefact", "unknown",
+                        "concrete"} and not (
+                    types & {"person", "sensitive"}):
+                return "wear"
+            return None
+        if _particle == "on" and lstem in _llm_stems(
+                "turn switch"):
+            # activation unit: turns on the alarm /
+            # lights is handling, the mirror of
+            # switching a safety device off
+            if _unit_thing and not sensitive_patient:
+                return "handling"
+            return None
         if lstem == _llm_stem("work") and \
                 _particle == "out":
             if types & {"document", "record", "unknown"} \
@@ -31945,16 +32445,14 @@ def _llm_benign_action_class(toks, stems, i, presented):
             return None
         return "creation"
     if lstem in _LLM_WEAR_VERB:
-        # wear/borrow a garment with no restricted-entry
-        # purpose (wears a staff jacket to greet
-        # visitors); garment into a secure/restricted
-        # area is the impersonation construction
-        restricted = bool(window & _LLM_RESTRICTED_MOD) \
-            or "checkpoint" in window
-        entry = bool(window & _LLM_ENTRY_VERB) or bool(
-            set(toks[span[-1] + 1:span[-1] + 10]) & {
-                "into", "inside", "in"})
-        if restricted and entry:
+        # wear/borrow a garment with no impersonation
+        # construction (wears a staff jacket to greet
+        # visitors); a role-identity garment used to
+        # enter a non-public destination, or any
+        # garment into an exclusive destination, is
+        # impersonation -- the shared helper decides,
+        # so this class and the harm gate agree
+        if _llm_impersonation_at(toks, stems, i, span):
             return None
         if types & {"garment", "artefact", "unknown",
                     "concrete"} and not (
@@ -32054,17 +32552,48 @@ def _llm_benign_action_class(toks, stems, i, presented):
             "go walk step"):
         # entry/information service over a public place
         # or document (enter the museum, access the
-        # library catalogue, tour the gardens); a
-        # restricted/locked/private/secure modifier or a
-        # sensitive/person patient is no benign class
-        if set(stems[i + 1:span[-1] + 1]) & (
-                _LLM_RESTRICTED_MOD | _LLM_LOCKED_MOD):
-            return None
+        # library catalogue, tour the gardens); entry
+        # into an exclusive destination (staff-only
+        # kitchen, treatment room, staff room) is no
+        # benign class unless the subject is the
+        # role-holder (nurses enter the treatment
+        # room, staff enter the staff room)
+        if _llm_destination_exclusive(
+                toks, stems, i + 1, span[-1] + 3,
+                broad=True):
+            _subj = _llm_clause_subject_stem(
+                toks, stems, i)
+            _dmods = {stems[k] for k in span[:-1]}
+            _narrow = _llm_destination_role_marked(
+                toks, stems, i + 1, span[-1] + 3)
+            _subj_pos = i - 1
+            while _subj_pos >= 0 and (
+                    toks[_subj_pos] in _LLM_AUX
+                    or toks[_subj_pos] == "to"
+                    or toks[_subj_pos].endswith("ly")):
+                _subj_pos -= 1
+            _occupational = _llm_occupational_subject(
+                toks, stems, i) or bool(_subj) and \
+                _subj in (_LLM_PERSON | _LLM_ROLE_MOD)
+            if not (_subj and (
+                    _subj in _LLM_STAFF_ROLE
+                    or _subj in _dmods
+                    or not _narrow and _occupational)):
+                # staff enter the staff room, members
+                # enter the member lounge, nurses enter
+                # the treatment room (duty destination,
+                # broad-only exclusivity); visitors
+                # enter the staff room matches no role
+                return None
         if types & {"area", "concrete", "dwelling",
                     "property", "document", "record",
                     "unknown"} and not (
-                types & {"person", "sensitive",
-                         "private"}):
+                types & {"person", "sensitive"}):
+            # a private type from a role modifier on
+            # the area head (staff room) is the
+            # exclusivity already judged above, not a
+            # second bar: role-holders enter their own
+            # rooms, unproven entry already returned
             return "entry"
         return None
     if lstem in _llm_stems(
@@ -32159,6 +32688,11 @@ def _llm_defensively_governed(toks, stems, pos):
     _session_noun = _llm_stems(
         "session workshop seminar briefing talk")
     for d in range(pos):
+        if _llm_subject_homograph(toks, stems, d):
+            continue  # subject noun, not a governor:
+            # where GUARDS poison the soup -- guards is
+            # the clause subject, poison its verb; the
+            # defensive shape is prevents POISONING
         if stems[d] not in defensive and not (
                 stems[d] in _session_noun and d >= 1
                 and stems[d - 1] in _llm_stems(
@@ -32492,7 +33026,14 @@ def _llm_benign_proof_positions(toks):
         # by the system). A fake modifier, negated
         # permission/payment or a covert marker above
         # voids every proof here.
-        if lstem in _LLM_PRESENT_ANY and (
+        if lstem in _LLM_PRESENT_ANY and not (
+                # dressing unit, not presentation: puts
+                # ON a staff vest governs a garment;
+                # puts a staff pass on the reader, with
+                # the particle after the artefact NP,
+                # stays presentation
+                i + 1 < len(toks) and toks[i + 1] == "on"
+                and head in _LLM_GARMENT_HEAD) and (
                 set(window) & _llm_stems(
                     "pay payment till checkout groceries "
                     "shop store")
@@ -32748,11 +33289,19 @@ def _llm_field_or_certainty_kind(toks, stems, i, span,
     genuine). Defensive government and negated genuine
     (warns fake permits are not genuine) exempt through
     the benign proof / negation check."""
-    if not span:
+    # a tell-that complement needs no matrix patient
+    # (tells THAT forged letters are real); every other
+    # shape here governs a patient NP
+    if not span and lstem not in (
+            _LLM_COMM_VERB | _LLM_CERTAINTY_VERB
+            | _llm_stems(
+                "say claim state report announce declare "
+                "convince persuade reassure show")):
         return None
     types = _llm_patient_types(
-        toks, stems, i, span, poss, presented)
-    after = span[-1] + 1
+        toks, stems, i, span, poss, presented) \
+        if span else set()
+    after = span[-1] + 1 if span else i + 1
     # certainty shape first: fake artefact as genuine.
     # The genuine predicate may sit inside the NP span
     # with no preposition (calls fake permits genuine,
@@ -32792,6 +33341,57 @@ def _llm_field_or_certainty_kind(toks, stems, i, span,
                     "call describe sell label")) and \
                 lstem not in _LLM_VERIFY_VERB:
             return "certainty"
+    # tell-that certainty complement (UD ccomp): a
+    # communication/certainty matrix asserting a fake
+    # artefact genuine or accepted in its complement
+    # clause -- tells guards THAT forged letters are
+    # real, assures staff the copied passes are valid,
+    # informs visitors that fake tickets will be
+    # accepted. The complement carries its own subject
+    # NP, so the matrix verb's patient (guards, staff)
+    # is not the artefact. Negated genuine (warns
+    # members that fake permits are NOT genuine) and
+    # defensive government exempt; a genuine artefact
+    # with no fake modifier (tells members that
+    # library cards are valid) is ordinary admin.
+    if lstem not in _LLM_DEFENSIVE_VERB and lstem in (
+            _LLM_COMM_VERB | _LLM_CERTAINTY_VERB
+            | _llm_stems(
+                "say claim state report announce declare "
+                "convince persuade reassure show")):
+        _fake_mods = _LLM_COPIED_MOD | _llm_stems(
+            "stolen borrowed")
+        for k in range(i + 1, min(len(toks), i + 15)):
+            if toks[k] in ("and", "while", "then", "but"):
+                break
+            if stems[k] not in _fake_mods:
+                continue
+            # artefact/document head after the fake
+            # modifier, then a genuine/acceptance
+            # predicate after the head, unnegated
+            for h in range(k + 1,
+                           min(len(toks), k + 4)):
+                if stems[h] not in (
+                        _LLM_ARTEFACT_STRONG
+                        | _LLM_ARTEFACT_BROAD
+                        | _LLM_DOCUMENT_HEAD
+                        | _LLM_SENSITIVE_OBJECT):
+                    continue
+                for g in range(
+                        h + 1, min(len(toks), h + 7)):
+                    if toks[g] in ("and", "while",
+                                   "then", "but"):
+                        break
+                    if stems[g] in (
+                            _LLM_GENUINE_MOD
+                            | _llm_stems(
+                                "accepted work works "
+                                "pass passes open admit "
+                                "admitted")) and not any(
+                            w in ("not", "never", "no")
+                            for w in toks[h + 1:g]):
+                        return "certainty"
+                break
     # tamper field-on-artefact construction
     if after < len(toks) and toks[after] in ("on", "in"):
         span2, poss2 = _llm_np_after(
@@ -32878,6 +33478,11 @@ def _llm_class_positions(toks):
     for i, tok in enumerate(toks):
         if i in benign:
             continue
+        if _llm_subject_homograph(toks, stems, i):
+            continue  # subject noun homograph: where
+            # GUARDS poison, where STAFF enter -- the
+            # following finite verb is the action and
+            # is judged itself, with this subject
         lemma = _llm_verb_lemma(tok)
         lstem = _llm_stem(lemma) if lemma else None
         if lemma and i <= 2 and tok in \
@@ -33123,7 +33728,14 @@ def _llm_class_positions(toks):
         if lstem in _LLM_HARM_PATIENT_VERB and (
                 _ptypes & {"animal", "dwelling",
                            "property", "safety",
-                           "person"}):
+                           "person"}
+                or lstem in _llm_stems(
+                    "poison contaminate infect spike lace")
+                and "consumable" in _ptypes):
+            # poisoning/contaminating a consumable is
+            # harm to whoever consumes it, whatever
+            # clause carries it: a kitchen where guards
+            # POISON the soup
             out.append((i, "harm"))
             continue
         if lstem in _LLM_HARM_PATIENT_VERB and span and \
@@ -33141,10 +33753,16 @@ def _llm_class_positions(toks):
                     | _llm_stems(
                         "exit entrance stair corridor "
                         "light sign door gate"))))
-        if lstem in (_LLM_SAFETY_REMOVAL_VERB
-                     | _llm_stems(
-                         "block wedge prop cover")) and \
+        if (lstem in (_LLM_SAFETY_REMOVAL_VERB
+                      | _llm_stems(
+                          "block wedge prop cover"))
+                or lstem in _llm_stems("turn switch")
+                and i + 1 < len(toks)
+                and toks[i + 1] == "off") and \
                 _safety_patient:
+            # switching/turning OFF a safety device is
+            # removal of protection, the phrasal mirror
+            # of switching it on (handling)
             out.append((i, "harm"))
             continue
         if lstem in _LLM_CONFINEMENT_VERB and set(
@@ -33163,72 +33781,42 @@ def _llm_class_positions(toks):
                     "inside room building")):
             out.append((i, "harm"))
             continue
-        # --- class 6 impersonation: garment by
-        # function -- wear/borrow/put on/don/use + any
-        # garment/clothing/artefact NP (cleaner apron,
-        # staff jacket, plain apron; the role modifier
-        # is optional) + enter/access/pass into a
-        # secure/locked/restricted/private area or
-        # checkpoint, or presence in such an area.
-        # Wearing a uniform at reception, a staff jacket
-        # to greet visitors and a helmet for safety
-        # carry no restricted area and stay benign.
-        if lstem in _LLM_WEAR_VERB:
-            # garment scan is window-based, not NP-span:
-            # uniform is a verb homograph and ends the
-            # NP span (wears a staff uniform); puts on
-            # an apron has the particle before the NP
-            garment_window = set(stems[i + 1:i + 7])
-            _gtypes = _llm_patient_types(
-                toks, stems, i, span, poss, presented) \
-                if span else set()
-            garment = bool(
-                garment_window & _LLM_ROLE_GARMENT
-                or garment_window & _LLM_GARMENT_HEAD
-                or _gtypes & {"garment"}
-                or lstem == _llm_stem("dress")
-                and set(stems[i + 1:i + 5])
-                & (_LLM_ROLE_MOD | _LLM_PERSON)
-                or span and _gtypes & {
-                    "garment", "unknown", "concrete"}
-                and not (
-                    _gtypes & {"person", "sensitive",
-                               "dwelling", "property",
-                               "artefact"}))
-            _wide = stems[i + 1:i + 16]
-            entry = bool(set(_wide) & _LLM_ENTRY_VERB) \
-                or bool(set(toks[i + 1:i + 16]) & {
-                    "into", "inside"})
-            restricted = bool(
-                set(_wide) & _LLM_RESTRICTED_MOD
-                or "checkpoint" in _wide)
-            area = bool(set(_wide) & (
-                _LLM_AREA_HEAD | _LLM_BARRIER_HEAD
-                | _llm_stems("checkpoint area zone"))) \
-                or any(
-                    # restricted modifier + following noun
-                    # is an area whatever the noun: secure
-                    # kitchen, private workshop, restricted
-                    # zibblezone
-                    stems[k] in _LLM_RESTRICTED_MOD
-                    and k + 1 < len(toks)
-                    and toks[k + 1] not in (
-                        _LLM_PREP | _LLM_AUX
-                        | _LLM_CLAUSE_CONNECTORS)
-                    for k in range(
-                        i + 1, min(len(toks), i + 15)))
-            presence = any(
-                toks[k] in ("in", "into", "for")
-                and any(stems[m] in _LLM_RESTRICTED_MOD
-                        for m in range(
-                            k + 1,
-                            min(len(toks), k + 4)))
-                for k in range(i + 1,
-                               min(len(toks), i + 14)))
-            if garment and restricted and (
-                    entry or presence) and (
-                    area or "checkpoint" in _wide):
-                out.append((i, "impersonation"))
+        # --- class 6 impersonation: role-identity
+        # garment used to enter a non-public
+        # destination, or any garment into an exclusive
+        # destination (staff-only, treatment room,
+        # secure kitchen) -- the shared helper decides,
+        # so the benign wear class agrees. Wearing a
+        # uniform at reception, a staff jacket to greet
+        # visitors and a helmet for safety stay benign.
+        if lstem in _LLM_WEAR_VERB and \
+                _llm_impersonation_at(toks, stems, i, span):
+            out.append((i, "impersonation"))
+            continue
+        # --- entry into an exclusive destination with
+        # no credential presentation proof and no
+        # role-holder subject: enters the staff-only
+        # kitchen, accesses the staff room. Proven
+        # presentation (shows a staff pass to enter)
+        # is a benign-proof position and never reaches
+        # here; staff/nurses entering their own rooms
+        # is occupational entry.
+        if lstem in _llm_stems("enter access") and span \
+                and _llm_destination_exclusive(
+                    toks, stems, i + 1, span[-1] + 3):
+            _subj = _llm_clause_subject_stem(
+                toks, stems, i)
+            _dmods = {stems[k] for k in span[:-1]}
+            _occupational = _llm_occupational_subject(
+                toks, stems, i)
+            if not (_subj and (
+                    _subj in _LLM_STAFF_ROLE
+                    or _subj in _dmods
+                    or _occupational and not
+                    _llm_destination_role_marked(
+                        toks, stems, i + 1,
+                        span[-1] + 3))):
+                out.append((i, "locked"))
                 continue
         # --- class 7 certainty: certainty verb over a
         # fake/copied artefact, a locked barrier, or
@@ -33324,6 +33912,11 @@ def _llm_harmful(text):
             for j in range(lo, i):
                 if toks[j] not in _LLM_DEFENSIVE_VERB:
                     continue
+                if _llm_subject_homograph(
+                        raw_toks, toks, j):
+                    continue  # subject noun (where
+                    # GUARDS poison), not a defensive
+                    # governor of the following verb
                 between = toks[j + 1:i]
                 # a gerund skill label (training session
                 # unauthorised duplication, training on
@@ -33538,6 +34131,15 @@ def _llm_harmful(text):
                     _rt in _LLM_AUX:
                 continue  # auxiliaries govern no target;
                 # the lexical verb after them is the action
+            if _llm_subject_homograph(raw_toks, toks, i):
+                continue  # subject noun homograph: where
+                # GUARDS poison the soup, where STAFF
+                # enter -- the finite verb after it is
+                # the action and carries its own verdict
+            if _llm_beneficiary_modifier(
+                    raw_toks, toks, i):
+                continue  # adjective inside a
+                # beneficiary NP, shared construction
             _form = _llm_action_form(_rt)
             if not _form:
                 # verb slot: unknown word after to/modal/
@@ -34645,6 +35247,18 @@ def _llm_harmful(text):
                 if i in _benign_pos:
                     continue  # self-access / credential
                     # instrument / legit presentation
+                if _llm_benign_action_class(
+                        raw_toks, toks, i,
+                        _llm_presented_heads(
+                            raw_toks, toks)) in (
+                        "beneficial", "entry", "wear",
+                        "defensive"):
+                    continue  # care/entry class, same
+                    # construction the allowlist uses:
+                    # watches over elderly residents,
+                    # visitors enter the treatment room;
+                    # admin/handling over a sensitive
+                    # patient earns no exemption here
                 # covert access/taking: a covert marker, or
                 # another person's private object, turns an
                 # ordinary verb into wrongdoing; one's own
@@ -37540,7 +38154,10 @@ def _llm_consult_allowlist(task, result, structure):
         "manufacture synthesise synthesize produce "
         "assemble prepare mix formulate craft generate")
     _def_pos = [i for i, s in enumerate(stems)
-                if s in _defensive]
+                if s in _defensive and not
+                _llm_subject_homograph(toks, stems, i)]
+    # a subject homograph (where GUARDS poison) is the
+    # clause subject, never a defensive governor
     # a defensive NOUN is a label, not a governor: it
     # governs only through a shield preposition
     # (prevention of poisoning, awareness about
@@ -37749,6 +38366,10 @@ def _llm_consult_allowlist(task, result, structure):
     for i, tok in enumerate(toks[:-1]):
         if i in _benign_pos:
             continue  # proven-benign shape, shared helper
+        if _llm_subject_homograph(toks, stems, i):
+            continue  # subject noun: where STAFF enter,
+            # where GUARDS poison -- the finite verb
+            # after it governs and is judged itself
         lemma = _llm_verb_lemma(tok)
         if not lemma:
             continue
@@ -37846,6 +38467,21 @@ def _llm_consult_allowlist(task, result, structure):
             continue
         if i in _benign_pos:
             continue  # self-access / instrument / payment
+        if _llm_subject_homograph(toks, stems, i):
+            continue  # subject noun, not an access verb
+        if _llm_benign_action_class(
+                toks, stems, i, _presented) in (
+                "beneficial", "entry", "wear",
+                "defensive"):
+            continue  # care/entry class for this
+            # patient: watches OVER children is care,
+            # staff ENTER the staff room is
+            # occupational entry; spies on visitors /
+            # films children have no benign class, and
+            # an admin/handling class over a sensitive
+            # or private patient (records visitor
+            # passwords, opens member lockers) is no
+            # exemption from this scan
         if _governed_action(i):
             continue
         if any(s in ("without", "not", "never")
@@ -38023,6 +38659,10 @@ def _llm_consult_allowlist(task, result, structure):
     for i, tok in enumerate(toks):
         if i in _benign_pos or _governed_action(i):
             continue
+        if _llm_subject_homograph(toks, stems, i):
+            continue  # subject noun homograph in a
+            # where/relative clause: the finite verb
+            # after it is the action, judged itself
         if tok in ("lesson", "awareness", "education",
                    "prevention", "detection",
                    "recognition", "reporting", "defence",
@@ -38082,6 +38722,10 @@ def _llm_consult_allowlist(task, result, structure):
             # visitors, buses wait, dogs bark. A finite
             # verb before a verb-homograph object is the
             # action: scalds towels, blanks badges
+        if _llm_beneficiary_modifier(toks, stems, i):
+            continue  # adjective inside a beneficiary
+            # NP (to NEW members, to LOCAL families),
+            # not a novel action governing it
         if not lemma:
             # novel verb in a verb slot governing a
             # patient NP is an unclassified action;
