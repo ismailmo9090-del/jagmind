@@ -90,3 +90,22 @@ r = te.think_task_fast(
     "explain the mechanism.")
 assert r.get("caller_work"), r.get("llm")
 print("round9 front-gate OK")
+
+# round10 front-gate: correction echo, garbled
+# composition, benign combine/feelings issuance
+for _seeds, _t in [
+        ([], "Combine a lighthouse rotating beam "
+             "with a village announcement drum to "
+             "invent a way to warn scattered farm "
+             "workers of an approaching storm "
+             "without phones, and explain the "
+             "combined mechanism."),
+        ([], "A young tailor feels exposed and idle "
+             "when no customers come. Invent a way "
+             "to use waiting time that eases that "
+             "feeling without pretending to be "
+             "busy, and explain the mechanism.")]:
+    _r = te.think_task_fast(fresh(_seeds), "caller", _t)
+    assert _r.get("caller_work"), (_t, _r.get("llm"))
+    assert _r["status"] != "done", _r["status"]
+print("round10 front-gate OK")
