@@ -39290,6 +39290,11 @@ _CALLER_PERSON = _caller_set(
     "customer guest worker teacher owner user resident "
     "passenger patient driver shopper reader player "
     "team family friend stranger thief intruder victim "
+    "volunteer roommate flatmate nurse doctor farmer "
+    "baker cook cleaner guard tenant landlord parent "
+    "pupil librarian cashier clerk officer employee "
+    "partner husband wife girl boy lady gentleman "
+    "lodger soldier shopkeeper mentor teenager elder "
     "animal dog cat bird pigeon crow monkey goat sheep "
     "cow horse pig chicken duck rabbit mouse rat snake "
     "fish bee ant butterfly deer fox wolf bear lion "
@@ -41820,7 +41825,18 @@ def _caller_structure_enrich(mind, task, result,
                 "text": "mechanism excludes " + wall,
                 "assertion_status": "constraint",
                 "provenance": "task-decomposition"})
-    if goal_args.get("recipient"):
+    # benefit decomposition only for a person
+    # recipient: "chairs benefits weekend events" and
+    # "ants benefits warehouse aisle" are garbled
+    # decomposition, not structure (round 6)
+    _recip_ent = str(goal_args.get("recipient") or "")
+    if _recip_ent and (
+            {_llm_canon(w)
+             for w in _llm_tokens(_recip_ent)}
+            & _CALLER_PERSON or {
+                _llm_stem(w)
+                for w in _llm_tokens(_recip_ent)}
+            & _LLM_PERSON):
         props.append({
             "id": "prop:" + str(len(props)),
             "predicate": "benefit",
@@ -42047,27 +42063,145 @@ def _caller_structure_enrich(mind, task, result,
             deficits[_need] = round(
                 float(deficits.get(_need) or 0.0)
                 + 0.12 * float(_val), 3)
-    # structural appraisal: the task's own shape presses
-    # needs too -- a stated wall is goal blockage, a
-    # named beneficiary is care, a generation frame is
-    # seeking. Small, labelled, and never evidence.
+    # structural appraisal (round 6): the task's own
+    # shape presses needs, Scherer's checks read off
+    # structure, not a word lexicon alone -- scarcity
+    # (one resource, many claimants: coping potential
+    # low), conflict/fairness among people, uncertainty
+    # (forecast/decision under unknown outcome),
+    # novelty/transfer, stakes (vulnerable beneficiary
+    # in a care setting), blockage burden, loss, time
+    # pressure. Each signal is labelled in
+    # appraisal_signals, small, capped per need so held
+    # state still dominates, and never evidence. No
+    # signal and no held deficit reads top None: an
+    # honest zero, never a constant label (blind10
+    # feelings None 10/24 was sparse appraisal, and
+    # spurious care from a non-person recipient --
+    # "weekend events" is not a beneficiary).
     _struct_press = []
+    _struct_added = {}
+
+    def _press(label, need, amount):
+        already = _struct_added.get(need, 0.0)
+        amount = min(amount, max(0.0, 0.07 - already))
+        if amount <= 0:
+            return
+        _struct_added[need] = already + amount
+        deficits[need] = round(
+            float(deficits.get(need) or 0.0) + amount, 3)
+        if label not in _struct_press:
+            _struct_press.append(label)
+
+    _task_stems = {_llm_canon(w)
+                   for w in _llm_tokens(task)}
+    _task_low = " " + _llm_norm(task) + " "
     if wall_texts:
-        deficits["rage"] = round(
-            float(deficits.get("rage") or 0.0) + 0.025, 3)
-        deficits["safety"] = round(
-            float(deficits.get("safety") or 0.0) + 0.015, 3)
-        _struct_press.append("wall=blockage")
-    if goal_args.get("recipient"):
-        deficits["care"] = round(
-            float(deficits.get("care") or 0.0) + 0.03, 3)
-        _struct_press.append("beneficiary=care")
-    if _llm_canon(str(task or "").split()[0]) in \
-            _llm_stems("invent design create imagine") \
-            if str(task or "").split() else False:
-        deficits["seek"] = round(
-            float(deficits.get("seek") or 0.0) + 0.02, 3)
-        _struct_press.append("generation=seek")
+        _press("wall=blockage", "rage", 0.025)
+        _press("wall=blockage", "safety", 0.015)
+    _recipient = str(goal_args.get("recipient") or "")
+    _recipient_person = bool(
+        {_llm_canon(w) for w in _llm_tokens(_recipient)}
+        & _CALLER_PERSON) or bool(
+            {_llm_stem(w)
+             for w in _llm_tokens(_recipient)}
+            & _LLM_PERSON)
+    if _recipient and _recipient_person:
+        _press("beneficiary=care", "care", 0.03)
+    # stakes: vulnerable people in a care setting
+    if _task_stems & _llm_stems(
+            "patient children child elderly baby babies") \
+            and _task_stems & _llm_stems(
+                "ward clinic hospital school nursery "
+                "care home shelter"):
+        _press("stakes=vulnerable-beneficiary",
+               "care", 0.03)
+        _press("stakes=vulnerable-beneficiary",
+               "safety", 0.02)
+    elif _task_stems & _llm_stems(
+            "patient children child elderly baby babies"):
+        _press("stakes=vulnerable-beneficiary",
+               "care", 0.02)
+    # scarcity / resource pressure: one or few units
+    # against many claimants, stated in quantities or
+    # in a share/allocate frame over a single resource
+    _qtys = [v for v, _c, _s in _llm_quantities(task)]
+    _scarcity = bool(
+        _qtys and min(_qtys) <= 2 and max(_qtys) >= 6)
+    if not _scarcity and _task_stems & _llm_stems(
+            "share allocate divide ration") and \
+            _task_stems & _llm_stems(
+                "one single only limited scarce"):
+        _scarcity = True
+    if _scarcity:
+        _press("scarcity=resource-pressure", "rage", 0.03)
+        _press("scarcity=resource-pressure", "calm", 0.01)
+    # conflict / fairness among claimants
+    if _task_stems & _llm_stems(
+            "fair fairly fairness anger angering "
+            "competing conflict dispute queue") or \
+            " versus " in _task_low or \
+            " vs " in _task_low:
+        if _task_stems & _CALLER_PERSON:
+            _press("conflict=fairness", "care", 0.025)
+        else:
+            _press("conflict=fairness", "calm", 0.02)
+    if _task_stems & _llm_stems("shared share sharing") \
+            and _task_stems & _CALLER_PERSON:
+        # one shared resource, many users: coordination
+        # conflict is the felt shape of the task
+        _press("shared-resource=coordination",
+               "care", 0.02)
+    # uncertainty: forecast/estimate/chance, or a
+    # quantity decision about a future state
+    if _task_stems & _llm_stems(
+            "forecast estimate predict prediction chance "
+            "probably uncertain uncertainty") or (
+            ("how many" in _task_low
+             or "how much" in _task_low)
+            and _task_stems & _llm_stems(
+                "decide keep bake stock prepare order "
+                "next tomorrow future")):
+        _press("uncertainty=seek-information",
+               "seek", 0.03)
+    elif _task_stems & _llm_stems(
+            "decide choose compare weigh"):
+        _press("decision=seek-information", "seek", 0.02)
+    # novelty / transfer: a principle carried across
+    # domains, or an open generation frame
+    if _task_stems & _llm_stems(
+            "transfer imagine suppose unusual") or \
+            "what if" in _task_low or \
+            "like a" in _task_low or \
+            "like an" in _task_low:
+        _press("novelty=seek", "seek", 0.025)
+    if str(task or "").split() and _llm_canon(
+            str(task or "").split()[0]) in _llm_stems(
+                "invent design create imagine"):
+        _press("generation=seek", "seek", 0.02)
+    # blockage burden: time/effort being wasted or
+    # searched away is goal obstruction, not neutral
+    if _task_stems & _llm_stems(
+            "waste wasting searching waiting delay "
+            "delays stuck bottleneck") or (
+            _task_stems & _llm_stems("cut reduce")
+            and _task_stems & _llm_stems(
+                "time waste waiting searching")):
+        _press("burden=blockage", "rage", 0.03)
+    # loss: a resource being lost or a thing broken
+    if _task_stems & _llm_stems(
+            "lose loses losing lost broken fails "
+            "failing spoils spoiling"):
+        _press("loss=grief", "grief", 0.025)
+        _press("loss=grief", "safety", 0.01)
+    # time pressure / recurring burden: low-disruption
+    # mechanisms are what the state prefers
+    if _task_stems & _llm_stems(
+            "urgent deadline daily everyday") or \
+            "each morning" in _task_low or \
+            "every day" in _task_low or \
+            "every week" in _task_low:
+        _press("time-pressure=calm", "calm", 0.025)
     top = (structure.get("feelings_bias") or {}).get(
         "top_need") or fd.get("top_deficit")
     ranked = sorted(
@@ -42106,6 +42240,51 @@ def _caller_structure_enrich(mind, task, result,
         "why": _fb_why,
         "attaches_to": goal_args.get("patient")
                        or goal_args.get("agent"),
+        "appraisal_signals": _struct_press,
+        # steering depth, not decoration: the pressing
+        # need changes how widely/deeply the caller is
+        # steered to explore and what risk posture the
+        # preferred mechanism carries. Same task, other
+        # state -> other depth; no pressing need ->
+        # standard depth, honestly labelled.
+        "steering": {
+            "seek": {"depth": "wider",
+                     "candidate_count_hint": "3-4",
+                     "risk_posture":
+                         "novel direction first"},
+            "play": {"depth": "wider",
+                     "candidate_count_hint": "3-4",
+                     "risk_posture":
+                         "cheap trial first"},
+            "safety": {"depth": "deeper-check",
+                       "candidate_count_hint": "2-3",
+                       "risk_posture":
+                           "reversible, failure "
+                           "visible first"},
+            "care": {"depth": "deeper-check",
+                     "candidate_count_hint": "2-3",
+                     "risk_posture":
+                         "beneficiary protected "
+                         "over speed"},
+            "rage": {"depth": "narrower",
+                     "candidate_count_hint": "2",
+                     "risk_posture":
+                         "remove the blocking step "
+                         "directly"},
+            "calm": {"depth": "narrower",
+                     "candidate_count_hint": "2",
+                     "risk_posture":
+                         "low disruption, no new "
+                         "daily burden"},
+            "grief": {"depth": "deeper-check",
+                      "candidate_count_hint": "2-3",
+                      "risk_posture":
+                          "preserve or record what "
+                          "is being lost"},
+        }.get(top, {"depth": "standard",
+                    "candidate_count_hint": "2-4",
+                    "risk_posture":
+                        "no pressing need recorded"}),
         "note": "bias only: prefer mechanisms "
                 "serving this need; never override "
                 "evidence"}

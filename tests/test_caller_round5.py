@@ -168,9 +168,12 @@ for _name, _t in [
         ("rage", "How could a hostel kitchen reduce "
                  "food waste without buying new "
                  "equipment?"),
-        ("none", "How can farmers share one tractor "
-                 "across twenty fields in sowing "
-                 "week?")]:
+        # round6: one tractor / twenty fields is now
+        # scarcity appraisal (rage), so the honest-zero
+        # example is a task with no appraisal signal
+        ("none", "Arrange seating so forty students "
+                 "can all see the board in a narrow "
+                 "room.")]:
     _fb = run(_t)["caller_work"]["structure"][
         "feelings_bias"]
     _tops[_name] = _fb["top_need"]

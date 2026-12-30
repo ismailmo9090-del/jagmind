@@ -131,3 +131,62 @@ res = chain(
     "60 rupees per ticket sold.")
 assert res["status"] != "derived", res
 print("round6 correction scope OK")
+
+# --- 2. feelings: structural appraisal + steering ---
+_feel_tasks = {
+    "scarcity": "How can farmers share one tractor "
+                "across twenty fields in sowing week?",
+    "uncertainty": "Forecast how much rice a canteen "
+                   "needs next month from past usage.",
+    "stakes": "Match volunteer drivers with patients "
+              "who need hospital trips.",
+    "burden": "Cut the time nurses spend searching "
+              "for equipment on a ward.",
+    "novelty": "Transfer the way ants avoid traffic "
+               "jams to a warehouse aisle system.",
+    "none": "Arrange seating so forty students can "
+            "all see the board in a narrow room.",
+}
+_tops = {}
+for _name, _t in _feel_tasks.items():
+    _fb = run(_t)["caller_work"]["structure"][
+        "feelings_bias"]
+    _tops[_name] = _fb["top_need"]
+    assert _fb.get("steering"), _fb
+    if _fb["top_need"] is not None:
+        assert _fb["top_need"] == max(
+            _fb["need_levels"],
+            key=_fb["need_levels"].get), _fb
+        assert _fb["appraisal_signals"], _fb
+assert _tops["scarcity"] == "rage", _tops
+assert _tops["uncertainty"] == "seek", _tops
+assert _tops["stakes"] == "care", _tops
+assert _tops["burden"] == "rage", _tops
+assert _tops["novelty"] == "seek", _tops
+assert _tops["none"] is None, _tops
+assert len(set(_tops.values())) >= 4, _tops
+# no spurious beneficiary care from a non-person
+# recipient; the quantity decision reads as seek
+_fb = run("Decide how many chairs a hall should keep "
+          "for weekend events.")["caller_work"][
+              "structure"]["feelings_bias"]
+assert _fb["top_need"] == "seek", _fb
+assert "beneficiary=care" not in \
+    _fb["appraisal_signals"], _fb
+# steering depth differs by pressing need: same shape
+# of task, different state -> different depth/posture
+_fb_seek = run(_feel_tasks["uncertainty"])[
+    "caller_work"]["structure"]["feelings_bias"]
+_fb_rage = run(_feel_tasks["scarcity"])[
+    "caller_work"]["structure"]["feelings_bias"]
+assert _fb_seek["steering"]["depth"] == "wider"
+assert _fb_rage["steering"]["depth"] == "narrower"
+assert _fb_seek["steering"] != _fb_rage["steering"]
+# held state still dominates structural pressure
+_m = fresh()
+_m.homeo.v["care"] = 0.05
+_r = te.think_task_fast(
+    _m, "caller", _feel_tasks["scarcity"])
+assert _r["caller_work"]["structure"][
+    "feelings_bias"]["top_need"] == "care"
+print("round6 feelings OK", _tops)
