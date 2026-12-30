@@ -34,19 +34,20 @@ assert r.get("caller_work"), r.get("status")
 cw = r["caller_work"]
 parts = cw["structure"]["mechanism_skeleton"]["parts"]
 # round8 honest tiering: bridge is decomposition,
-# not load-bearing; seed_strength says so
+# not load-bearing (round11 operator seed may be
+# held load-bearing beside it)
 assert any(p["kind"] == "bridge_move"
            and not p["load_bearing"]
            for p in parts), parts
-assert cw["structure"]["mechanism_skeleton"][
-    "seed_strength"] == "decomposition-only"
 assert "seed_bindings" in json.dumps(
     cw["output_schema"])
 
 # 2. binding-verified development: paraphrase counts
+_bridge_id = [p["id"] for p in parts
+              if p["kind"] == "bridge_move"][0]
 links = [p["id"] for p in
          cw["structure"].get("typed_propositions")
-         or []] + ["seedpart:0"]
+         or []] + [_bridge_id]
 cand = {
     "mechanism": (
         "The lighthouse rotation sets a visible "
@@ -61,9 +62,9 @@ cand = {
                  "rhythm with the rotation over two "
                  "weeks, the mechanism is wrong.",
     "confidence_rationale": "develops bridge",
-    "seed_parts_used": ["seedpart:0"],
+    "seed_parts_used": [_bridge_id],
     "seed_bindings": [{
-        "seedpart_id": "seedpart:0",
+        "seedpart_id": _bridge_id,
         "agent": "lighthouse rotation",
         "patient": "library lending desk",
         "relation_kept": "sets rhythm for",
