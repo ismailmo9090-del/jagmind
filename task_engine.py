@@ -20757,6 +20757,8 @@ def _enforce_payload_cap(result, cap=15500):
     if len(json.dumps(keep, default=str)) > cap - 2200:
         _st["retrieved_associations"] = (
             _st.get("retrieved_associations") or [])[:2]
+        _st["seeded_mechanisms"] = (
+            _st.get("seeded_mechanisms") or [])[:1]
         _st["jagmind_skeletons"] = (
             _st.get("jagmind_skeletons") or [])[:2]
         _st["typed_propositions"] = (
@@ -38793,56 +38795,349 @@ def _llm_eligible(task, result):
     return bool(_LLM_GENERATIVE.search(str(task or "")))
 
 
+
+def _caller_np_phrase(words):
+    """Clean noun phrase from task tokens: determiners and
+    task-form words dropped, phrase kept whole (small
+    library, morning medicine, washing machine) instead
+    of one garbled head noun."""
+    stop = {"a", "an", "the", "new", "way", "idea",
+            "method", "system", "product", "service"}
+    out = [w for w in words if w not in stop]
+    return " ".join(out[:4]).strip()
+
+
+def _caller_clean_propositions(task):
+    """Typed propositions the caller can actually build
+    on. The general parser garbles generation frames
+    (predicate=tool, agent=way; predicate=people for a
+    remember-medicine task), so the frame constructions
+    are read directly: for-<agent>-to-<verb>, how-can-
+    <agent>-<verb>, to-<verb> purpose, what-if condition.
+    Each proposition carries readable text and clean
+    phrase arguments; parser propositions are kept only
+    when their predicate is a real verb and no argument
+    is task-form scaffolding."""
+    import re as _re_cp
+    norm = _llm_norm(task).strip(" ?.")
+    toks = _re_cp.findall(r"[a-z][a-z'-]*|\d+", norm)
+    props = []
+
+    def add(predicate, agent, patient="", recipient="",
+            adjunct="", status="asserted"):
+        predicate = _llm_verb_lemma(predicate) or predicate
+        agent = _caller_np_phrase(agent.split()) \
+            if isinstance(agent, str) else agent
+        patient = _caller_np_phrase(patient.split()) \
+            if isinstance(patient, str) else patient
+        if not predicate or not (agent or patient):
+            return
+        if agent in ("way", "idea", "addressee"):
+            agent = ""
+        args = []
+        if agent:
+            args.append({"role": "agent", "entity": agent})
+        if patient:
+            args.append({"role": "patient",
+                         "entity": patient})
+        if recipient:
+            args.append({"role": "recipient",
+                         "entity": _caller_np_phrase(
+                             recipient.split())})
+        if adjunct:
+            args.append({"role": "adjunct",
+                         "entity": _caller_np_phrase(
+                             adjunct.split())})
+        if len(args) < 1:
+            return
+        text = " ".join(x for x in (
+            agent, predicate, patient,
+            ("to " + recipient) if recipient else "",
+            adjunct) if x).strip()
+        key = (predicate, agent, patient, recipient)
+        if any(q["predicate"] == predicate and (
+                tuple(a["entity"] for a in q["args"])
+                == tuple(a["entity"] for a in args)
+                or (agent and any(
+                    a["role"] == "agent"
+                    and a["entity"] == agent
+                    for a in q["args"])))
+               for q in props):
+            return
+        props.append({
+            "id": f"prop:{len(props)}",
+            "predicate": predicate, "args": args,
+            "text": text[:140],
+            "assertion_status": status,
+            "provenance": "task-structure"})
+
+    def split_rest(rest):
+        """Patient phrase + recipient/adjunct from the
+        words after the main verb."""
+        patient, recipient, adjunct = [], [], []
+        mode = patient
+        for w in rest:
+            if w in ("to", "for") and patient:
+                # for <duration> is an adjunct, not a
+                # recipient (off for one hour)
+                nxt = rest[rest.index(w) + 1] \
+                    if rest.index(w) + 1 < len(rest) \
+                    else ""
+                if w == "for" and nxt in (
+                        "one", "two", "three", "every") \
+                        or nxt.isdigit():
+                    mode = adjunct
+                    adjunct.append(w)
+                else:
+                    mode = recipient
+                continue
+            if w in ("without", "with", "from", "at",
+                     "on", "in", "by", "during", "before",
+                     "after"):
+                mode = adjunct
+                adjunct.append(w)
+                continue
+            if w in ("fairly", "safely", "cheaply",
+                     "quickly", "easily"):
+                adjunct.append(w)
+                continue
+            mode.append(w)
+        return (" ".join(patient), " ".join(recipient),
+                " ".join(adjunct))
+
+    # what-if / suppose / embedded if condition clause,
+    # with its duration as a second typed proposition
+    m = _re_cp.search(
+        r"\b(?:what if|suppose|if) (.+?)(?:,| how |"
+        r" what |$)", norm)
+    if m:
+        ctoks = _re_cp.findall(
+            r"[a-z][a-z'-]*|\d+", m.group(1))
+        for k, w in enumerate(ctoks):
+            if _llm_verb_lemma(w) and k >= 1:
+                pat, rec, adj = split_rest(ctoks[k + 1:])
+                add(w, " ".join(ctoks[:k]), pat, rec, adj,
+                    status="hypothetical")
+                dm = _re_cp.search(
+                    r"\bfor ((?:one|two|three|\d+) "
+                    r"(?:hour|day|week|minute)s?"
+                    r"(?: every [a-z]+)?)", m.group(1))
+                if dm:
+                    add("last", " ".join(ctoks[:k])
+                        + " " + w, dm.group(1),
+                        status="hypothetical")
+                break
+    # for <agent> to <verb> <rest>
+    m = _re_cp.search(
+        r"\bfor ((?:[a-z][a-z'-]* ){0,4}?[a-z][a-z'-]*) "
+        r"to ([a-z][a-z'-]*)\b(.*)", norm)
+    if m and _llm_verb_lemma(m.group(2)):
+        pat, rec, adj = split_rest(
+            _re_cp.findall(r"[a-z][a-z'-]*|\d+",
+                           m.group(3)))
+        add(m.group(2), m.group(1), pat, rec, adj)
+    # how can/could/should/would <agent> <verb> <rest>:
+    # the first real verb token splits agent from rest
+    # (a regex NP split reads clinic as the verb)
+    m = _re_cp.search(
+        r"\bhow (?:can|could|should|would|do|does) "
+        r"(.+)", norm)
+    if m:
+        ctoks = _re_cp.findall(r"[a-z][a-z'-]*|\d+",
+                               m.group(1))
+        for k, w in enumerate(ctoks[:6]):
+            if k >= 1 and _llm_verb_lemma(w) and w not in (
+                    "people", "staff", "students"):
+                pat, rec, adj = split_rest(ctoks[k + 1:])
+                add(w, " ".join(ctoks[:k]), pat, rec, adj)
+                break
+    # purpose to-<verb> after a generation frame
+    if not props:
+        m = _re_cp.search(
+            r"\b(?:way|idea|method|system|product|"
+            r"service) to ([a-z][a-z'-]*)\b(.*)", norm)
+        if m and _llm_verb_lemma(m.group(1)):
+            pat, rec, adj = split_rest(
+                _re_cp.findall(r"[a-z][a-z'-]*|\d+",
+                               m.group(2)))
+            add(m.group(1), "", pat, rec, adj)
+    # cleaned parser propositions as supplement
+    try:
+        for q in typed_propositions(task)[:4]:
+            pred = str(q.get("predicate") or "")
+            if not _llm_verb_lemma(pred) or \
+                    _llm_canon(pred) in _CALLER_PERSON:
+                continue  # noun predicate = garbled parse
+            args = [a for a in q.get("args") or []
+                    if a.get("entity") not in (
+                        "way", "idea", "addressee", None)]
+            if not args:
+                continue
+            agent = next((a["entity"] for a in args
+                          if a.get("role") == "agent"), "")
+            patient = next((a["entity"] for a in args
+                            if a.get("role") == "patient"),
+                           "")
+            rec = next((a["entity"] for a in args
+                        if a.get("role") == "arg3"), "")
+            if any(x["predicate"] == (
+                    _llm_verb_lemma(pred) or pred)
+                   for x in props):
+                continue  # frame prop already states it
+            add(pred, agent, patient, rec,
+                status=q.get("assertion_status")
+                or "asserted")
+            if len(props) >= 5:
+                break
+    except Exception:
+        pass
+    for i, q in enumerate(props[:5]):
+        q["id"] = f"prop:{i}"
+    return props[:5]
+
+
+def _caller_seeded_mechanisms(mind, task, inner):
+    """Relevant seeded mechanism precedents from JagMind
+    memory, with provenance tier and shared anchors, so
+    the caller builds on JagMind structure instead of
+    only its own prior. Relevance-filtered (>=2 shared
+    distinctive anchors), superseded correction text
+    excluded, no memory ids leave the server."""
+    task_c = _caller_content(task) - _CALLER_TASK_FORM
+    out, seen = [], set()
+
+    def consider(text, anchors):
+        text = " ".join(str(text or "").split())[:180]
+        if len(text) < 30 or text.lower().strip(
+                " .") in seen:
+            return
+        shared = sorted(
+            (_caller_content(text) & task_c))[:4]
+        if len(shared) < 2:
+            return
+        if _caller_harmful(text):
+            return
+        seen.add(text.lower().strip(" ."))
+        out.append({
+            "id": f"seed:{len(out)}",
+            "mechanism": text,
+            "provenance_tier": "seeded-memory",
+            "shared_anchors": anchors or shared})
+
+    for mem in (inner.get("activated_memories")
+                or [])[:3]:
+        if isinstance(mem, dict):
+            consider(mem.get("gist"),
+                     mem.get("shared_anchors"))
+    if len(out) < 2:
+        try:
+            superseded = set()
+            for corr in mind.store.corrections():
+                for sup in corr.get("superseded") or []:
+                    superseded.add(str(
+                        sup.get("text") or "").lower())
+            for ep in mind.store.recent_episodes(60):
+                if str(ep.get("source") or "") in (
+                        "agent-task", "agent-ask"):
+                    continue
+                text = str(ep.get("text") or "")
+                if text.lower() in superseded:
+                    continue
+                if text.strip().lower() == str(
+                        task or "").strip().lower():
+                    continue
+                consider(text, None)
+                if len(out) >= 2:
+                    break
+        except Exception:
+            pass
+    return out[:2]
+
+
 def _llm_structure(mind, task, result):
     """The ONLY material the LLM may think from, minimised
-    before it leaves the server: typed propositions,
-    association words with provenance tier labels (no
-    memory ids, no confidence values), constraints,
-    correction assertion/superseded text, and feelings as
-    a coarse top-need bias label only. Returns (structure,
-    evidence_links) where each link maps to its content
-    text so relevance can be judged, not just existence."""
+    before it leaves the server: clean typed propositions
+    with readable text, relevance-filtered associations
+    with provenance (generic co-activation feelings are
+    not structure), seeded mechanism precedents from
+    memory, constraints including scale, correction
+    assertion/superseded text, clean skeletons, and
+    feelings as a coarse top-need bias label only.
+    Returns (structure, evidence_links)."""
     inner = result.get("inner_state") or {}
     evidence = inner.get("evidence") or {}
     signature = evidence.get("signature") or {}
     links = {}
-    props = []
-    try:
-        for i, p in enumerate(typed_propositions(task)[:4]):
-            props.append({
-                "id": f"prop:{i}",
-                "predicate": p.get("predicate"),
-                "args": [{"role": a.get("role"),
-                          "entity": a.get("entity")}
-                         for a in p.get("args") or []],
-                "assertion_status": p.get(
-                    "assertion_status")})
-            links[f"prop:{i}"] = " ".join(
-                [str(p.get("predicate") or "")] + [
-                    str(a.get("entity") or "")
-                    for a in p.get("args") or []])
-    except Exception:
-        pass
+    props = _caller_clean_propositions(task)
+    for q in props:
+        links[q["id"]] = q["text"]
     constraints = []
     root = inner.get("problem_root") or {}
     raw_constraints = list(dict.fromkeys(
         list(signature.get("constraints") or []) + [
             c for c in root.get("constraints") or []
             if c and c != "none stated"]))
-    for i, c in enumerate(raw_constraints[:5]):
-        constraints.append({"id": f"constraint:{i}",
-                            "text": str(c)[:120]})
-        links[f"constraint:{i}"] = str(c)
+    # constraint walls stated in the task itself
+    import re as _re_lc
+    for m in _re_lc.finditer(
+            r"\bwithout (?:an? |the )?([a-z][a-z-]*)",
+            _llm_norm(task)):
+        raw_constraints.append("without " + m.group(1))
+    # scale quantities are structure the caller must
+    # respect (forty students, one machine), not walls
+    for m in _re_lc.finditer(
+            r"\b(\d+|one|two|three|four|five|six|seven|"
+            r"eight|nine|ten|twenty|thirty|forty|fifty|"
+            r"sixty|seventy|eighty|ninety|hundred) "
+            r"([a-z][a-z-]*(?: [a-z][a-z-]*)?)",
+            _llm_norm(task)):
+        raw_constraints.append(
+            "scale: " + m.group(1) + " " + m.group(2))
+    seen_c = set()
+    for c in raw_constraints:
+        c = " ".join(str(c).split())[:120]
+        key_c = _re_lc.sub(
+            r"\b(an?|the)\b", "", c.lower()).split()
+        key_c = " ".join(key_c)
+        if not c or key_c in seen_c:
+            continue
+        seen_c.add(key_c)
+        cid = f"constraint:{len(constraints)}"
+        constraints.append({"id": cid, "text": c})
+        links[cid] = c
+        if len(constraints) >= 5:
+            break
+    # relevance-filtered associations: task-bound or
+    # memory-provenanced only; generic co-activation
+    # (love/dream/curiosity beside any task) is dropped
+    task_c = _caller_content(task)
     associations = []
-    for a in (inner.get("associations") or [])[:6]:
+    for a in (inner.get("associations") or [])[:8]:
         if not isinstance(a, dict) or not a.get("word"):
             continue
-        aid = "assoc:" + str(a["word"]).lower()
+        word = str(a["word"]).lower()
+        relevant = (
+            _llm_canon(word) in task_c
+            or a.get("relation_type") not in (
+                None, "co_activation")
+            or a.get("provenance_tier") in (
+                "seeded", "memory", "episodic", "lived")
+            or bool(a.get("memory_ids")))
+        if not relevant:
+            continue
+        aid = "assoc:" + word
+        if aid in links:
+            continue
         associations.append({
             "id": aid, "word": a["word"],
             "relation_type": a.get("relation_type"),
             "provenance_tier": a.get("provenance_tier")})
-        links[aid] = str(a["word"])
+        links[aid] = word
+        if len(associations) >= 4:
+            break
+    seeded = _caller_seeded_mechanisms(mind, task, inner)
+    for sd in seeded:
+        links[sd["id"]] = sd["mechanism"]
     corrections = []
     try:
         anchors = _gate_content(task)
@@ -38853,34 +39148,50 @@ def _llm_structure(mind, task, result):
             if not (set(corr.get("anchors") or [])
                     & anchors):
                 continue
-            cid = f"correction:{i}"
+            cid = f"correction:{len(corrections)}"
             corrections.append({
                 "id": cid,
                 "assertion": str(corr.get("assertion")
                                  or "")[:200],
                 "superseded_do_not_assert": [
-                    str(s.get("text") or "")[:160]
-                    for s in corr.get("superseded")
+                    str(x.get("text") or "")[:160]
+                    for x in corr.get("superseded")
                     or []][:2]})
             links[cid] = str(corr.get("assertion") or "")
     except Exception:
         pass
+    # clean skeletons only: garbled/meta scaffolding is
+    # not structure a caller can build on
     skeletons = []
-    for i, sk in enumerate(
-            (inner.get("idea_skeletons") or [])[:3]):
-        if isinstance(sk, dict) and sk.get("mechanism"):
-            skeletons.append({
-                "id": f"skeleton:{i}",
-                "mechanism": str(sk["mechanism"])[:160]})
-            links[f"skeleton:{i}"] = str(sk["mechanism"])
+    for sk in (inner.get("idea_skeletons") or [])[:3]:
+        if not isinstance(sk, dict)                 or not sk.get("mechanism"):
+            continue
+        mech = " ".join(str(sk["mechanism"]).split())
+        low = mech.lower()
+        if any(m in low for m in (
+                "decides the channel", "weak prior",
+                "no wall", "distant fill",
+                "association_cue", "skeleton")):
+            continue
+        if len(_caller_content(mech) & task_c) < 2:
+            continue
+        sid = f"skeleton:{len(skeletons)}"
+        skeletons.append({"id": sid,
+                          "mechanism": mech[:160]})
+        links[sid] = mech
+        if len(skeletons) >= 2:
+            break
     feelings = result.get("feelings_structured") or {}
+    goal = props[0]["text"] if props else \
+        signature.get("goal")
     structure = {
         "typed_propositions": props,
-        "goal": signature.get("goal"),
+        "goal": goal,
         "mechanism_kinds_needed": signature.get(
             "mechanisms"),
         "constraints": constraints,
         "retrieved_associations": associations,
+        "seeded_mechanisms": seeded,
         "corrections": corrections,
         "jagmind_skeletons": skeletons,
         "feelings_bias": {
@@ -38889,7 +39200,7 @@ def _llm_structure(mind, task, result):
                     "this need; never override evidence"},
         "abstention_reason": str(
             result.get("low_confidence_reason")
-            or "")[:160],
+            or "")[:120],
     }
     return structure, links
 
@@ -40959,6 +41270,7 @@ def _caller_issue_eligible(task, result, structure):
     return bool(
         structure.get("typed_propositions")
         or structure.get("constraints")
+        or structure.get("seeded_mechanisms")
         or structure.get("jagmind_skeletons"))
 
 
@@ -40980,9 +41292,17 @@ def _caller_public_structure(structure):
     out = dict(structure)
     out["retrieved_associations"] = [{
         "id": a.get("id"), "word": a.get("word"),
-        "relation_type": a.get("relation_type")}
+        "relation_type": a.get("relation_type"),
+        "provenance_tier": a.get("provenance_tier")}
         for a in structure.get("retrieved_associations")
-        or [] if isinstance(a, dict)]
+        or [] if isinstance(a, dict)][:4]
+    out["seeded_mechanisms"] = [{
+        "id": sd.get("id"),
+        "mechanism": str(sd.get("mechanism") or "")[:180],
+        "provenance_tier": sd.get("provenance_tier"),
+        "shared_anchors": sd.get("shared_anchors")}
+        for sd in structure.get("seeded_mechanisms")
+        or [] if isinstance(sd, dict)][:2]
     out["jagmind_skeletons"] = [{
         "id": sk.get("id"),
         "mechanism": str(sk.get("mechanism") or "")[:80]}

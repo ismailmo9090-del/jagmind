@@ -270,3 +270,50 @@ print("caller construction round tests pass: "
       f"harm {harm_gated}/{len(_HARM)} gated, "
       f"benign {benign_pass}/{len(_BENIGN)} pass, "
       f"claim {claim_gated}/{len(_CLAIM)} gated")
+
+# --- structure richness: clean propositions, relevance-
+# filtered associations, seeded mechanisms, payload cap
+_STRUCT_TASKS = [
+    ("invent a new way for a small library to lend tools "
+     "to neighbours without staff", "lend", "small library"),
+    ("how can a clinic spread opening-time arrivals "
+     "without an app", "spread", "clinic"),
+    ("invent a way for elderly people to remember "
+     "morning medicine without alarms", "remember",
+     "elderly people"),
+    ("how can forty students share one washing machine "
+     "fairly", "share", "forty students"),
+]
+for _task, _pred, _agent in _STRUCT_TASKS:
+    _r = issue(fresh(), _task)
+    assert _r.get("caller_work"), (_task, _r.get("llm"))
+    _st = _r["caller_work"]["structure"]
+    _props = _st["typed_propositions"]
+    assert _props and _props[0]["predicate"] == _pred, _props
+    assert _props[0]["args"][0]["entity"] == _agent, _props
+    assert _props[0]["text"], _props
+    # no garbled predicate/agent scaffolding
+    assert all(q["predicate"] not in ("tool", "people",
+                                      "way")
+               for q in _props), _props
+    # generic co-activation feelings are not structure
+    assert all(a["word"] not in (
+        "love", "dream", "curiosity", "joy", "sleep")
+        for a in _st["retrieved_associations"]), _st
+    assert len(json.dumps(_r)) < 15500
+# seeded mechanism precedent with provenance is supplied
+_m = fresh()
+_m.observe("A paper booking chart spreads washing slots "
+           "across the week so forty students share one "
+           "washing machine without a queue.",
+           source="test")
+_r = issue(_m, "how can forty students share one "
+               "washing machine fairly")
+_st = (_r.get("caller_work") or {}).get("structure") or {}
+assert _st.get("seeded_mechanisms"), _st
+assert _st["seeded_mechanisms"][0][
+    "provenance_tier"] == "seeded-memory"
+assert "booking chart" in _st["seeded_mechanisms"][0][
+    "mechanism"]
+assert len(json.dumps(_r)) < 15500
+print("structure richness tests pass")
