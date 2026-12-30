@@ -8386,10 +8386,17 @@ def _compact_feelings_deep(fd):
     if not fd:
         return {}
     out = {k: fd[k] for k in (
-        "needs", "deficits", "top_deficit", "appraisal",
+        "needs", "top_deficit", "appraisal",
         "dominant",
         "mind_wants", "mind_fears", "tone_for_agent")
         if k in fd}
+    # deficits ride compact (top 3): full vector bloated
+    # payload past cap and truncated associations/
+    # hypotheses downstream (Farhan round5)
+    _defs = fd.get("deficits") or {}
+    if _defs:
+        out["deficits"] = dict(sorted(
+            _defs.items(), key=lambda kv: -kv[1])[:3])
     steering = fd.get("steering") or {}
     compact_steering = {}
     for key in ("field_bias", "method_bias"):
