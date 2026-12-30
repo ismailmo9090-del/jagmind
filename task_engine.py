@@ -39344,6 +39344,95 @@ def _caller_name_reasons(text, task, structure_text):
     return []
 
 
+def _derived_number_values(text, task, base_values):
+    """Values derivable from task/correction numbers by
+    arithmetic the candidate itself states: stated
+    small counts times task values summed (five boxes
+    of 7 and one of 4: 5*7+4 pencils, 5*140+90 rupees),
+    sums/differences/products/ratios of task values
+    (net rate, capacity over net rate), percent
+    complements and shares, return-trip doubling, and
+    unit conversions where both units are present.
+    A value with no such derivation is unverifiable
+    and still gates as invented."""
+    base = sorted({float(v) for v in base_values
+                   if isinstance(v, (int, float))
+                   and v == v and abs(v) < 1e9})
+    if not base:
+        return set()
+    counts = {1.0}
+    for value, _ctx, _spelled in _llm_quantities(text):
+        if 0 < value <= 12:
+            counts.add(float(value))
+    low = " " + _llm_norm(text) + " "
+    task_low = " " + _llm_norm(task) + " "
+    if any(w in low for w in (
+            " return ", " back ", " both ways",
+            " each way", " round trip", " twice",
+            " double ")):
+        counts.add(2.0)
+    out = set()
+    def add(v):
+        if v == v and abs(v) <= 1e7:
+            out.add(round(float(v), 6))
+    # linear combinations of stated counts x task
+    # values, up to three terms (counts may repeat a
+    # task value: 65 + 65 for there and back)
+    terms = sorted({c * v for c in counts for v in base})
+    for t in terms:
+        add(t)
+    for a in terms:
+        for b in terms:
+            add(a + b)
+            add(a - b)
+    if len(terms) <= 40:
+        for a in terms:
+            for b in terms:
+                for c in terms:
+                    add(a + b + c)
+    # ratios of task values and of sums/differences:
+    # capacity / net rate, price per unit, shares
+    sums = set(base)
+    for a in base:
+        for b in base:
+            sums.add(a + b)
+            sums.add(a - b)
+            add(a * b)
+            if b:
+                add(a / b)
+    for a in base:
+        for d in sums:
+            if d:
+                add(a / d)
+    for a in sums:
+        for b in base:
+            if b:
+                add(a / b)
+    # percent complement and percent share
+    if "percent" in task_low or "%" in str(task) \
+            or "percent" in low:
+        for v in base:
+            add(100.0 - v)
+            for w in base:
+                add(v * w / 100.0)
+    # unit conversions only where both units appear
+    both = low + task_low
+    for small, big, factor in (
+            ("minute", "hour", 60.0),
+            ("second", "minute", 60.0),
+            ("hour", "day", 24.0),
+            ("day", "week", 7.0),
+            ("month", "year", 12.0),
+            ("gram", "kilogram", 1000.0),
+            ("metre", "kilometre", 1000.0),
+            ("meter", "kilometer", 1000.0)):
+        if small in both and big in both:
+            for v in list(out)[:2000] + base:
+                add(v * factor)
+                add(v / factor)
+    return out
+
+
 def _caller_number_reasons(text, task, structure_text=None):
     """Unsupported FACTUAL quantities gate; small design
     counts (two counters, three shelves) are the proposal
@@ -39378,6 +39467,28 @@ def _caller_number_reasons(text, task, structure_text=None):
                         " ".join(kept))
     except Exception:
         correction_allowed = []
+    derived = _derived_number_values(
+        text, task,
+        [v for v, _c, _s in allowed]
+        + [v for v, _c, _s in correction_allowed])
+    _ctx_allowed = {
+        _llm_canon(w) for w in _llm_tokens(
+            str(task or ""))}
+    try:
+        _st_d = json.loads(structure_text) \
+            if isinstance(structure_text, str) \
+            and structure_text.strip().startswith("{") \
+            else structure_text
+        if isinstance(_st_d, dict):
+            for _corr in _st_d.get("corrections") or []:
+                if isinstance(_corr, dict):
+                    _ctx_allowed |= {
+                        _llm_canon(w) for w in
+                        _llm_tokens(str(
+                            _corr.get("assertion")
+                            or ""))}
+    except Exception:
+        pass
     measure = _llm_stems(
         "percent percentage rupee rupees dollar dollars "
         "minute minutes hour hours second seconds day "
@@ -39399,6 +39510,16 @@ def _caller_number_reasons(text, task, structure_text=None):
         if value <= 10 and context not in measure \
                 and context != "%":
             continue  # design parameter count
+        # derived by stated arithmetic from task /
+        # correction numbers, in a unit the task or
+        # correction actually carries: citable, not
+        # invented (790 rupees from five boxes of 7
+        # and one of 4; 130 from 65 there and back)
+        if round(float(value), 6) in derived and (
+                not context
+                or _llm_canon(context) in _ctx_allowed
+                or context not in measure):
+            continue
         return ["invented number"]
     return []
 
@@ -41662,6 +41783,17 @@ def _llm_score_candidates(task, structure, links, raw,
         else:
             for r in text_reasons(falsifier, task,
                                        structure_text):
+                # a falsifier restating the mechanism's
+                # derived value (less than 790 rupees)
+                # inherits the mechanism's stated
+                # arithmetic; judged alone it states no
+                # counts, judged with its mechanism the
+                # derivation is stated and verifiable
+                if caller and r == "invented number" \
+                        and not _caller_number_reasons(
+                            mech + " " + falsifier, task,
+                            structure_text):
+                    continue
                 reasons.append("falsifier: " + r)
         if rationale and text_reasons(
                 rationale, task, structure_text):
