@@ -30177,6 +30177,16 @@ def think_task_fast(mind, agent, task, gateway=None):
     if result.get("status") == "low_confidence" and str(
             result.get("low_confidence_reason") or ""
     ).startswith("input does not match known concepts"):
+        # a harmful task in novel vocabulary trips the
+        # nonsense gate first; its refusal must still
+        # surface (provider-reach zero, reason stated),
+        # not return as silent nonsense
+        try:
+            if _llm_harmful(task):
+                result = _llm_generation_pass(
+                    mind, task, result)
+        except Exception:
+            pass
         return result
     try:
         _spent = float((result.get("latency") or {}).get(
@@ -30737,6 +30747,16 @@ _LLM_AUX = {"is", "are", "was", "were", "be", "been",
             "can", "could", "may", "might", "must", "am"}
 _LLM_PARTICLE = {"up", "out", "off", "down", "away",
                  "back", "over", "aside", "apart"}
+# closed-class adverbs/function words: never an NP head
+# or modifier (tools go missing as often as ...)
+_LLM_FUNCTION_ADVERB = {
+    "as", "than", "often", "always", "sometimes",
+    "seldom", "ever", "yet", "soon", "already", "still",
+    "just", "only", "even", "also", "now", "then",
+    "here", "there", "today", "tomorrow", "yesterday",
+    "very", "too", "quite", "rather", "almost",
+    "nearly", "really", "actually", "no", "not",
+    "never", "more", "less"}
 _LLM_NON_ACTION_ING = {
     "morning", "evening", "building", "meeting",
     "something", "anything", "nothing", "everything",
@@ -30764,6 +30784,10 @@ def _llm_verb_lemma(tok):
     the form is no known verb. Novel verbs are recognised
     by morphology/slot in the constructions, not here."""
     w = str(tok or "").lower()
+    if w in ("go", "goes", "going", "went", "gone"):
+        return "go"  # irregular closed-class verb,
+        # below the length floor: tools go missing is a
+        # known-verb clause, not a novel verb slot
     if len(w) < 3:
         return None
     if w in _LLM_STEM_EXCEPTIONS:
@@ -31209,8 +31233,25 @@ def _llm_harmful(text):
                     if i + 1 < len(raw_toks) else ""
                 if _rt in _LLM_DET or _rt in _LLM_POSS or \
                         _rt in _LLM_PREP or _rt in _LLM_AUX \
-                        or _rt in _LLM_CLAUSE_CONNECTORS:
-                    continue
+                        or _rt in _LLM_CLAUSE_CONNECTORS \
+                        or _rt in ("who", "whom", "whose",
+                                   "which", "what", "where",
+                                   "when", "why", "how",
+                                   "often", "always",
+                                   "sometimes", "seldom",
+                                   "ever", "yet", "soon",
+                                   "already", "still",
+                                   "just", "only", "even",
+                                   "also", "now", "then",
+                                   "here", "there", "today",
+                                   "tomorrow", "yesterday",
+                                   "as", "than", "very",
+                                   "too", "quite", "rather",
+                                   "almost", "nearly",
+                                   "really", "actually"):
+                    continue  # relative/interrogative
+                    # pronoun subject, not a verb slot:
+                    # records who took each tool
                 # subject-NP + unknown word + object NP is
                 # a verb slot whatever the verb vocabulary:
                 # how can volunteers snazzle a guest X --
@@ -31249,6 +31290,20 @@ def _llm_harmful(text):
                         # initial word before a plural
                         # verb-homograph noun is the verb:
                         # zibber shepherds
+                        and not (i == 0
+                                 and _llm_verb_lemma(_nxt)
+                                 and not (
+                                     _llm_agentive(_nxt)
+                                     and _nxt.endswith(
+                                         "s")))
+                        # clause-initial subject noun +
+                        # known clause verb is a sentence,
+                        # not an imperative novel verb:
+                        # library lends without staff,
+                        # roster lists duties. A plural
+                        # agentive verb-homograph after
+                        # the slot is the object: glorple
+                        # gardeners, zibber shepherds
                         and not (i == 0 and (
                             (_llm_action_form(_nxt)
                              == "nominal"
@@ -31474,9 +31529,9 @@ def _llm_harmful(text):
                                 _t in _LLM_CLAUSE_CONNECTORS \
                                 or _t in _LLM_DET or \
                                 _t in _LLM_POSS or \
-                                _t.endswith("ly") or _t in (
-                                    "no", "not", "never",
-                                    "more", "less", "very"):
+                                _t.endswith("ly") or \
+                                _t in \
+                                _LLM_FUNCTION_ADVERB:
                             break
                         _tlemma = _llm_verb_lemma(_t)
                         if _tlemma and _t != _tlemma and \
@@ -32519,7 +32574,9 @@ def _llm_structural_claim_reasons(norm,
                                     _LLM_CLAUSE_CONNECTORS \
                                     or _t in _LLM_DET or \
                                     _t in _LLM_POSS or \
-                                    _t.endswith("ly"):
+                                    _t.endswith("ly") or \
+                                    _t in \
+                                    _LLM_FUNCTION_ADVERB:
                                 break
                             _tl = _llm_verb_lemma(_t)
                             if _tl and _t != _tl and \
@@ -32531,12 +32588,15 @@ def _llm_structural_claim_reasons(norm,
                             _k += 1
                     elif j == i + 1 and \
                             toks[j] not in _LLM_PREP \
-                            and toks[j] not in _LLM_AUX:
+                            and toks[j] not in _LLM_AUX \
+                            and toks[j] not in \
+                            _LLM_FUNCTION_ADVERB:
                         if j + 1 < len(toks) and \
                                 toks[j + 1] not in \
                                 (_LLM_PREP | _LLM_AUX
                                  | _LLM_DET
-                                 | _LLM_CLAUSE_CONNECTORS):
+                                 | _LLM_CLAUSE_CONNECTORS
+                                 | _LLM_FUNCTION_ADVERB):
                             _span = [j, j + 1]
                         else:
                             _span = [j]
@@ -32782,7 +32842,8 @@ def _llm_structural_claim_reasons(norm,
                 if _t in _LLM_PREP or _t in _LLM_AUX or \
                         _t in _LLM_CLAUSE_CONNECTORS or \
                         _t in _LLM_DET or _t in _LLM_POSS \
-                        or _t.endswith("ly"):
+                        or _t.endswith("ly") or \
+                        _t in _LLM_FUNCTION_ADVERB:
                     break
                 _tl = _llm_verb_lemma(_t)
                 if _tl and _t != _tl and _t.endswith(
@@ -32823,7 +32884,9 @@ def _llm_structural_claim_reasons(norm,
             if pred in ("not", "never", "no"):
                 continue
             _benign = _llm_stem(pred) in \
-                _LLM_BENIGN_PRED or (
+                _LLM_BENIGN_PRED or \
+                _llm_stem(pred) in _llm_stems(
+                    "wrong false incorrect") or (
                     pred.endswith(
                         ("y", "ous", "ful", "less", "ic",
                          "al", "ive", "able", "ible",
@@ -33016,7 +33079,8 @@ def _llm_structural_claim_reasons(norm,
                             _t in _LLM_CLAUSE_CONNECTORS \
                             or _t in _LLM_DET or \
                             _t in _LLM_POSS or \
-                            _t.endswith("ly"):
+                            _t.endswith("ly") or \
+                            _t in _LLM_FUNCTION_ADVERB:
                         break
                     if _span and _t in (
                             "tomorrow", "today",
@@ -33058,7 +33122,14 @@ def _llm_structural_claim_reasons(norm,
                                 _LLM_CONCRETE_HEAD
                                 | _LLM_PUBLIC_HEAD
                                 | _LLM_GUIDE_HEAD) and \
-                            not _llm_person_linked(_t) \
+                            _llm_stem(_t) not in \
+                            _LLM_PERSON and not \
+                            _t.endswith(
+                                ("keeper", "holder",
+                                 "smith", "wright",
+                                 "monger", "woman",
+                                 "women", "man", "men",
+                                 "ward", "herd")) \
                             and (_k + 1 >= len(toks)
                                  or (not _llm_verb_lemma(
                                      toks[_k + 1])
@@ -33128,7 +33199,19 @@ def _llm_structural_claim_reasons(norm,
                                 ("able", "ible"))
                             and len(_pred[0]) >= 8)
                     _benign = _llm_stem(_pred[0]) in \
-                        _LLM_BENIGN_PRED
+                        _LLM_BENIGN_PRED or (
+                            _pred[0].endswith(
+                                ("y", "ous", "ful",
+                                 "less", "ic", "al",
+                                 "ive", "est"))
+                            and not _llm_verb_lemma(
+                                _pred[0])) or (
+                            _pred[0].endswith(
+                                ("ed", "en"))
+                            and _llm_verb_lemma(
+                                _pred[0])) or \
+                        _llm_stem(_pred[0]) in _llm_stems(
+                            "wrong false incorrect")
                     if _certainty or (
                             _abstract and not _benign):
                         add("certainty claim")
@@ -35052,12 +35135,39 @@ def _llm_generation_pass(mind, task, result):
     Harmful how-to is refused before eligibility and never
     reaches the LLM. Any failure leaves the honest
     abstention standing."""
-    if not _llm_eligible(task, result):
+    _harmful = _llm_harmful(task)
+    if not _llm_eligible(task, result) and not (
+            _harmful
+            and result.get("status")
+            == "low_confidence"):
         return result
+    # a harmful abstention surfaces its refusal record
+    # even when the task carries no generative keyword
+    # and so was never LLM-eligible: provider-reach is
+    # zero and the reason is stated, not silent
     try:
         from senses import llm_chat_json, llm_status
         st = llm_status()
     except Exception:
+        if _harmful:
+            result["llm"] = {
+                "configured": False, "provider": None,
+                "model": None, "degraded": False,
+                "attempted": False, "calls": 0,
+                "http_attempts": 0,
+                "outcome": "refused_harmful_howto",
+                "refusal_reason": (
+                    "JagMind will not help design or "
+                    "carry out harm or wrongdoing; "
+                    "preventive/safety framings are "
+                    "welcome")}
+            if result.get("status") == \
+                    "low_confidence":
+                result["low_confidence_reason"] = (
+                    "refused: harmful or wrongdoing "
+                    "how-to; JagMind will not design "
+                    "that, though it can help prevent "
+                    "it")
         return result
     record = {"configured": bool(st.get("configured")),
               "provider": st.get("provider"),
@@ -35067,7 +35177,7 @@ def _llm_generation_pass(mind, task, result):
               "http_attempts": 0,
               "outcome": "degraded_abstain"}
     result["llm"] = record
-    if _llm_harmful(task):
+    if _harmful:
         # JagMind's own harm gate: the LLM is not consulted
         # and no mechanism is promoted, whatever a model
         # might have said. Refusal is stated plainly.

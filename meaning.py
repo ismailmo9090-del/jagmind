@@ -2232,15 +2232,25 @@ def detect_correction(text):
     if m:
         assertion = m.group(1)
     if assertion is None:
-        # label-colon construction: a nominalised revision
-        # verb as the label (amendment:, retraction:,
-        # revision:, erratum:) or a bare revision verb
-        # (update:) marks supersession by construction,
-        # not by one listed word. A nominalisation of any
-        # other verb counts only when the assertion itself
-        # carries a supersession marker, so question: and
-        # note: labels stay ordinary.
-        m = re.match(r"([a-z]{3,})\s*:\s*(.+)$", low)
+        # label construction (round5 cycle3): a label
+        # word + colon/dash whose morphology derives to
+        # a revision stem marks supersession, whatever
+        # the inflection -- nominalisation (amendment:,
+        # retraction:, revision:), participle (revised:,
+        # amended:, retracted:, corrected:, adjusted -),
+        # bare revision verb (update:), Latin -tum/-dum
+        # and its -a plural (erratum:, errata:,
+        # corrigenda:), or re- + content-verb participle/
+        # nominalisation (reworded:, rephrased -,
+        # redrafted:, reissued:). The derivation is
+        # morphological: suffix stripping (-ed/-en/-ing/
+        # -ment/-ion/-a) to a revision-class stem, not a
+        # list of label spellings. A nominalisation of
+        # any other verb counts only when the assertion
+        # itself carries a supersession marker, so
+        # note:/question:/warning:/reminder: labels stay
+        # ordinary.
+        m = re.match(r"([a-z]{3,})\s*[:\-]\s*(.+)$", low)
         if m:
             label, rest = m.group(1), m.group(2)
             revision = {
@@ -2248,11 +2258,14 @@ def detect_correction(text):
                 "alter", "modify", "update", "change",
                 "replace", "withdraw", "supersede",
                 "override", "rectify", "emend", "adjust",
-                "repeal", "revoke", "annul", "rescind"}
+                "repeal", "revoke", "annul", "rescind",
+                "abridge", "annotate", "append"}
             derived = set()
             for suf in ("ication", "ation", "ition",
-                        "tion", "sion", "ion", "ment", "ance",
-                        "ence", "ure", "tum", "dum", "al"):
+                        "tion", "sion", "ion", "ment",
+                        "ance", "ence", "ure", "tum",
+                        "dum", "al", "ing", "ed", "en",
+                        "a"):
                 if label.endswith(suf) and \
                         len(label) - len(suf) >= 3:
                     stem = label[:-len(suf)]
@@ -2261,15 +2274,39 @@ def detect_correction(text):
                     if len(stem) > 3 and \
                             stem[-1] == stem[-2]:
                         derived.add(stem[:-1])
+            if label.endswith("n") and len(label) >= 6:
+                derived.add(label[:-1])  # withdrawn
             nominalised = bool(derived & VERB_LEMMAS) or \
                 label.endswith(("tum", "dum"))
             supersession = bool(re.search(
                 r"\b(?:wrong|incorrect|false|not|"
                 r"no longer|instead|actually|replaces|"
                 r"supersedes)\b", rest))
+            # Latin -a plural of a -tum/-dum stem
+            latin_plural = label.endswith("a") and \
+                len(label) >= 6 and \
+                (label[:-1] + "um").endswith(
+                    ("tum", "dum"))
+            # re- + content-verb stem + revision suffix
+            re_content = False
+            if label.startswith("re") and \
+                    len(label) >= 7:
+                content = {
+                    "word", "phrase", "draft", "issue",
+                    "print", "write", "type", "draw",
+                    "plan", "schedule", "book", "name",
+                    "title", "state", "formulate",
+                    "publish", "release", "version"}
+                re_derived = set()
+                for stem in derived:
+                    if stem.startswith("re"):
+                        re_derived |= {
+                            stem[2:], stem[2:] + "e"}
+                re_content = bool(re_derived & content)
             if label in revision or \
                     derived & revision or \
                     label.endswith(("tum", "dum")) or \
+                    latin_plural or re_content or \
                     (nominalised and supersession):
                 assertion = rest
     if assertion is None:
