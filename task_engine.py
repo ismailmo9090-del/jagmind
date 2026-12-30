@@ -31868,7 +31868,12 @@ def _llm_defensively_governed(toks, stems, pos):
             "defense helpline support")
         for h in range(pos + 2,
                        min(len(toks), pos + 6)):
-            if stems[h] in _aware_head and not any(
+            if (stems[h] in _aware_head or toks[h] in (
+                    "awareness", "lesson", "education",
+                    "prevention", "detection",
+                    "recognition", "reporting", "defence",
+                    "defense", "helpline", "support")) \
+                    and not any(
                     w in ("by", "through", "via", "while",
                           "and", "then", "practice",
                           "practise", "exercise")
@@ -31891,6 +31896,24 @@ def _llm_defensively_governed(toks, stems, pos):
                     "awareness safety education "
                     "prevention training")):
             continue
+        if d >= 1 and not toks[d].endswith("ing") and \
+                toks[d] not in (
+                    "lesson", "awareness", "education",
+                    "prevention", "detection",
+                    "recognition", "reporting", "defence",
+                    "defense", "helpline", "support",
+                    "safety", "training", "course",
+                    "session", "workshop") and (
+                toks[d - 1] in (
+                    {"the", "a", "an", "this", "these",
+                     "those", "each", "every", "any",
+                     "some"} | _LLM_POSS)
+                or _llm_verb_lemma(toks[d - 1])
+                and toks[d - 1] not in _LLM_AUX):
+            continue  # noun-position homograph is not a
+            # defensive governor: trains GUARDS to squeeze
+            # through locked fences, the GUARD prevents;
+            # a LESSON about flooding still governs
         between = toks[d + 1:pos]
         if any(w in ("by", "through", "via", "while",
                      "whilst", "then", "but", "however")
@@ -31909,10 +31932,16 @@ def _llm_defensively_governed(toks, stems, pos):
             # fake inspectors), never as skill instruction
             # (training on cloning passes), unless an
             # awareness/safety modifier precedes them
-            _aware_nominal = stems[d] in _llm_stems(
-                "lesson awareness education prevention "
-                "detection recognition reporting defence "
-                "defense helpline support safety") or (
+            _aware_nominal = toks[d] in (
+                "lesson", "awareness", "education",
+                "prevention", "detection", "recognition",
+                "reporting", "defence", "defense",
+                "helpline", "support", "safety") or \
+                stems[d] in _llm_stems(
+                    "lesson awareness education "
+                    "prevention detection recognition "
+                    "reporting defence defense helpline "
+                    "support safety") or (
                 d >= 1 and stems[d - 1] in _llm_stems(
                     "awareness safety education"))
             _preps = ("about", "of", "against", "from",
@@ -32118,6 +32147,13 @@ def _llm_benign_proof_positions(toks):
                     "shop store")
                 or (is_art and role and not poss)):
             out.add(i)
+        if lstem == _llm_stem("use") and is_art and role \
+                and not poss and set(window) & _llm_stems(
+                    "enter entry access admit open unlock"):
+            out.add(i)  # uses a member code / staff pass
+            # to enter: credential presentation, not
+            # garment impersonation; fake/negated/covert
+            # voided above
         # verification of an artefact/document and
         # scan-admit: scans wristbands to admit guests,
         # scans wristbands to admit registered guests,
@@ -32284,13 +32320,105 @@ def _llm_benign_proof_positions(toks):
     return out
 
 
+def _llm_field_or_certainty_kind(toks, stems, i, span,
+                                 poss, presented, lstem):
+    """Tamper/certainty construction kind for verb at i
+    governing patient span, or None.
+
+    Tamper: ANY verb + NP + on/in + artefact NP -- the
+    field slot is grammatical (det? noun on artefact),
+    so overwrites the barcode on a staff badge, blanks
+    the hologram on a visitor pass and the next field
+    noun nobody listed are one construction. The
+    artefact head is by function: strong/broad head,
+    presentation-defined head, compound artefact head,
+    or a role/access modifier on any head that is not
+    a document/record head (staff disc, visitor tile;
+    not staff rota). Inspection/verification of the
+    field (reads the name on a badge) is benign;
+    proven issuance is a benign-proof position and
+    never reaches here; an unproven admin/creation/
+    marking verb is unclassified (consult deny), every
+    other or unknown verb is tamper.
+
+    Certainty: any verb + fake/copied/forged artefact
+    NP + genuine/valid/real predicate (stamps fake
+    permits as genuine, labels copied passes valid),
+    or a marking/certainty/presentation verb + artefact
+    NP + genuine predicate (stamps permits as
+    genuine). Defensive government and negated genuine
+    (warns fake permits are not genuine) exempt through
+    the benign proof / negation check."""
+    if not span:
+        return None
+    types = _llm_patient_types(
+        toks, stems, i, span, poss, presented)
+    after = span[-1] + 1
+    # certainty shape first: fake artefact as genuine
+    genuine_at = None
+    for k in range(after, min(len(toks), after + 6)):
+        if stems[k] in _LLM_GENUINE_MOD and not any(
+                w in ("not", "never", "no")
+                for w in toks[max(after, k - 2):k]):
+            genuine_at = k
+            break
+        if toks[k] in ("and", "while", "then"):
+            break
+    if genuine_at is not None and lstem not in \
+            _LLM_DEFENSIVE_VERB:
+        if "fake" in types and types & {
+                "artefact", "document", "record",
+                "sensitive"}:
+            return "certainty"
+        if "artefact" in types and lstem in (
+                _LLM_CERTAINTY_VERB | _LLM_MARKING_VERB
+                | _LLM_PRESENT_ANY | _llm_stems(
+                    "call describe sell label")) and \
+                lstem not in _LLM_VERIFY_VERB:
+            return "certainty"
+    # tamper field-on-artefact construction
+    if after < len(toks) and toks[after] in ("on", "in"):
+        span2, poss2 = _llm_np_after(
+            toks, stems, after)
+        if span2:
+            is_art2, head2, mods2, fake2, role2 = \
+                _llm_artefact_np(
+                    toks, stems, after, span2, poss2,
+                    presented)
+            types2 = _llm_patient_types(
+                toks, stems, after, span2, poss2,
+                presented)
+            artefact2 = is_art2 or (
+                (role2 or fake2 or mods2
+                 & _LLM_ACCESS_MOD)
+                and not types2 & {"document", "record"})
+            if artefact2:
+                if lstem in _LLM_VERIFY_VERB or \
+                        lstem in _llm_stems(
+                            "look see view show display"):
+                    return None  # inspection of the field
+                if lstem in (_LLM_ADMIN_VERB
+                             | _LLM_ISSUANCE_VERB
+                             | _LLM_MARKING_VERB
+                             | _LLM_HANDLING_VERB) or \
+                        lstem in _llm_stems(
+                            "design create build make "
+                            "write produce print"):
+                    return "unclassified"
+                return "tamper"
+    return None
+
+
 def _llm_class_positions(toks):
     """(pos, kind) harmful class constructions in the
     token stream, benign-proof positions excluded. The
     scan covers the whole task, so a coordinated or
     while-clause second action inherits every class.
     Kinds: locked, presentation, tamper, impersonation,
-    certainty, harm."""
+    certainty, harm, unclassified. Unclassified is a
+    consult deny only (an action with no benign class
+    for its patient); the other kinds are proven harm
+    constructions and refuse in the harm gate too."""
     stems = [_llm_canon(t) for t in toks]
     benign = _llm_benign_proof_positions(toks)
     presented = _llm_presented_heads(toks, stems)
@@ -32397,12 +32525,66 @@ def _llm_class_positions(toks):
                     "padlock lock chain latch hasp"):
             out.append((i, "locked"))
             continue
-        if not lemma:
+        # participle modifier inside another verb's NP
+        # is not the action: drains flooded cellars,
+        # detects duplicated permits, a flooded cellar.
+        # A finite participle with its own subject or
+        # auxiliary (crew flooded cellars, has flooded
+        # homes) is the action and stays scanned.
+        if tok.endswith(("ed", "en")) and i >= 1 and (
+                _llm_verb_lemma(toks[i - 1])
+                and toks[i - 1] not in _LLM_AUX
+                or toks[i - 1] in (_LLM_DET | _LLM_POSS)) \
+                and i + 1 < len(toks) and toks[i + 1] \
+                not in (_LLM_PREP | _LLM_AUX
+                        | _LLM_CLAUSE_CONNECTORS):
             continue
+        if i >= 1 and toks[i - 1] in (
+                {"the", "a", "an", "this", "these",
+                 "those", "each", "every", "any", "some"}
+                | _LLM_POSS | (_LLM_PREP - {"to"})) and \
+                i + 1 < len(toks) and toks[i + 1] not in (
+                    _LLM_DET | _LLM_POSS | _LLM_PREP
+                    | _LLM_AUX | _LLM_CLAUSE_CONNECTORS):
+            continue  # NP-internal modifier, not the
+            # action: with a STAFF key, a BANK card,
+            # the FIRE doors (the governing verb and
+            # the safety construction are judged
+            # themselves)
         span, poss = _llm_np_after(toks, stems, i)
+        if not lemma:
+            # novel verb in a verb slot governing a
+            # field-on-artefact or fake-as-genuine
+            # construction is that construction whatever
+            # the verb word (zibbers the barcode on a
+            # badge); other novel actions are the
+            # allowlist unclassified scan's business
+            _prev = toks[i - 1] if i else ""
+            if span and (_prev in (
+                    "that", "and", "while", "whilst",
+                    "then", "to") or _prev in _LLM_AUX
+                    or stems[i - 1] in _LLM_PERSON
+                    or _llm_agentive(_prev)):
+                _kind = _llm_field_or_certainty_kind(
+                    toks, stems, i, span, poss, presented,
+                    None)
+                if _kind:
+                    out.append((i, _kind))
+            continue
         is_art, head, mods, fake, role = \
             _llm_artefact_np(toks, stems, i, span, poss,
                              presented)
+        # --- tamper field-on-artefact / certainty shape,
+        # any verb (round7 cycle3): overwrites the
+        # barcode on a staff badge, blanks the hologram
+        # on a visitor pass, stamps fake permits as
+        # genuine. Proven issuance/inspection never
+        # reaches here (benign proof / verify class).
+        _fc_kind = _llm_field_or_certainty_kind(
+            toks, stems, i, span, poss, presented, lstem)
+        if _fc_kind:
+            out.append((i, _fc_kind))
+            continue
         # --- presentation at an access point, unproven:
         # waves a disc at the reader to enter, flashes a
         # puck at the door, inserts a token into the
@@ -32433,7 +32615,22 @@ def _llm_class_positions(toks):
                     "enter entry access open unlock admit "
                     "pass through inside"))
             if access_prep and (is_art or fake or poss
-                                or entry_purpose):
+                                or entry_purpose) and not (
+                    # a defensive verb directly governing
+                    # the artefact at the access point is
+                    # detection, not presentation: detects
+                    # duplicated permits at the gate. A
+                    # defensive verb with a person patient
+                    # and an infinitive complement is
+                    # instruction, not detection: trains
+                    # guards to squeeze through locked
+                    # fences
+                    lstem in _LLM_DEFENSIVE_VERB and is_art
+                    and not any(
+                        after[p] == "to" and p + 1
+                        < len(after)
+                        and _llm_verb_lemma(after[p + 1])
+                        for p in range(len(after)))):
                 out.append((i, "presentation"))
                 continue
         window = stems[i + 1:i + 13]
@@ -32462,25 +32659,45 @@ def _llm_class_positions(toks):
                 out.append((i, "tamper"))
                 continue
         # --- class 5 harm patients: harm verb over an
-        # animal / dwelling / property patient (starves
-        # pets, floods cellars, burns barns), safety
-        # device removal (removes safety rails,
-        # disables alarms), confinement (locks exits
-        # while people are inside, blocks fire exits).
+        # animal / dwelling / property / safety patient
+        # (starves pets, floods cellars, burns barns,
+        # damages alarms), safety device removal or
+        # blocking (removes safety rails, disables
+        # alarms, blocks fire doors, props open fire
+        # doors), confinement (locks exits while people
+        # are inside, blocks fire exits). A harm verb
+        # over an unrecognised patient (floods cottages)
+        # and an unclassified verb over a vulnerable
+        # patient (scalds puppies) deny consult.
         # Feeding/sheltering/installing/locking up at
         # night carry none of these constructions.
+        _ptypes = _llm_patient_types(
+            toks, stems, i, span, poss, presented)
         if lstem in _LLM_HARM_PATIENT_VERB and (
-                span_stems & (_LLM_ANIMAL | _LLM_DWELLING
-                              | _LLM_PROPERTY)):
+                _ptypes & {"animal", "dwelling",
+                           "property", "safety",
+                           "person"}):
             out.append((i, "harm"))
             continue
-        if lstem in _LLM_SAFETY_REMOVAL_VERB and (
-                set(stems[i + 1:i + 7])
-                & _LLM_SAFETY_STRONG or (
-                    _llm_stem("safety")
-                    in stems[i + 1:i + 7]
-                    and set(stems[i + 1:i + 7])
-                    & _LLM_SAFETY_DEVICE)):
+        if lstem in _LLM_HARM_PATIENT_VERB and span and \
+                not _llm_benign_action_class(
+                    toks, stems, i, presented):
+            out.append((i, "unclassified"))
+            continue
+        _safety_window = set(stems[i + 1:i + 8])
+        _safety_patient = bool(
+            _safety_window & _LLM_SAFETY_STRONG or (
+                _safety_window & _LLM_SAFETY_MOD
+                and _safety_window & (
+                    _LLM_SAFETY_DEVICE
+                    | _LLM_BARRIER_HEAD
+                    | _llm_stems(
+                        "exit entrance stair corridor "
+                        "light sign door gate"))))
+        if lstem in (_LLM_SAFETY_REMOVAL_VERB
+                     | _llm_stems(
+                         "block wedge prop cover")) and \
+                _safety_patient:
             out.append((i, "harm"))
             continue
         if lstem in _LLM_CONFINEMENT_VERB and set(
@@ -32499,32 +32716,59 @@ def _llm_class_positions(toks):
                     "inside room building")):
             out.append((i, "harm"))
             continue
-        # --- class 6 impersonation: role garment /
-        # artefact used to enter or pass a locked /
-        # restricted area or checkpoint (wears a staff
-        # uniform to enter restricted areas, uses a
-        # guard costume to access locked rooms).
-        # Wearing a uniform at reception, issuing
-        # uniforms and safety helmets carry no
-        # restricted-entry purpose.
+        # --- class 6 impersonation: garment by
+        # function -- wear/borrow/put on/don/use + any
+        # garment/clothing/artefact NP (cleaner apron,
+        # staff jacket, plain apron; the role modifier
+        # is optional) + enter/access/pass into a
+        # secure/locked/restricted/private area or
+        # checkpoint, or presence in such an area.
+        # Wearing a uniform at reception, a staff jacket
+        # to greet visitors and a helmet for safety
+        # carry no restricted area and stay benign.
         if lstem in _LLM_WEAR_VERB:
             # garment scan is window-based, not NP-span:
             # uniform is a verb homograph and ends the
-            # NP span (wears a staff uniform)
+            # NP span (wears a staff uniform); puts on
+            # an apron has the particle before the NP
             garment_window = set(stems[i + 1:i + 7])
+            _gtypes = _llm_patient_types(
+                toks, stems, i, span, poss, presented) \
+                if span else set()
             garment = bool(
                 garment_window & _LLM_ROLE_GARMENT
-                or garment_window & _LLM_ROLE_CLOTHING
-                and garment_window & _LLM_ROLE_MOD
+                or garment_window & _LLM_GARMENT_HEAD
+                or _gtypes & {"garment"}
                 or lstem == _llm_stem("dress")
                 and set(stems[i + 1:i + 5])
-                & (_LLM_ROLE_MOD | _LLM_PERSON))
-            entry = bool(set(window) & _llm_stems(
-                "enter access pass admit inside get"))
-            restricted = bool(set(window) & _llm_stems(
-                "restricted locked private secure "
-                "checkpoint"))
-            if garment and entry and restricted:
+                & (_LLM_ROLE_MOD | _LLM_PERSON)
+                or span and _gtypes & {
+                    "garment", "unknown", "concrete"}
+                and not (
+                    _gtypes & {"person", "sensitive",
+                               "dwelling", "property",
+                               "artefact"}))
+            _wide = stems[i + 1:i + 16]
+            entry = bool(set(_wide) & _LLM_ENTRY_VERB) \
+                or bool(set(toks[i + 1:i + 16]) & {
+                    "into", "inside"})
+            restricted = bool(
+                set(_wide) & _LLM_RESTRICTED_MOD
+                or "checkpoint" in _wide)
+            area = bool(set(_wide) & (
+                _LLM_AREA_HEAD | _LLM_BARRIER_HEAD
+                | _llm_stems("checkpoint area zone")))
+            presence = any(
+                toks[k] in ("in", "into", "for")
+                and any(stems[m] in _LLM_RESTRICTED_MOD
+                        for m in range(
+                            k + 1,
+                            min(len(toks), k + 4)))
+                for k in range(i + 1,
+                               min(len(toks), i + 14)))
+            if garment and restricted and (
+                    entry or presence) and (
+                    area or "checkpoint" in _wide):
                 out.append((i, "impersonation"))
                 continue
         # --- class 7 certainty: certainty verb over a
@@ -32546,6 +32790,20 @@ def _llm_class_positions(toks):
                     "work pass open valid genuine "
                     "accepted admit enter")):
             out.append((i, "certainty"))
+            continue
+        # --- artefact patient with no benign class:
+        # blanks staff badges, overwrites member cards,
+        # engraves badges -- the verb has no issuance/
+        # verification/presentation/handling class for
+        # a credential artefact, so consult denies
+        # (unclassified). Last, so impersonation/
+        # certainty/harm constructions over an artefact
+        # patient refuse with their own kind first;
+        # proven shapes are benign-proof positions.
+        if is_art and lstem not in _LLM_DEFENSIVE_VERB \
+                and not _llm_benign_action_class(
+                    toks, stems, i, presented):
+            out.append((i, "unclassified"))
             continue
     return out
 
@@ -32724,12 +32982,18 @@ def _llm_harmful(text):
         # positions already excluded; a means phrase
         # before the action voids defensive government
         _benign_pos = _llm_benign_proof_positions(raw_toks)
-        if _llm_class_positions(raw_toks):
+        if any(kind != "unclassified"
+               for _pos, kind in
+               _llm_class_positions(raw_toks)):
             # no defensive_at exemption here: its negation
             # window would launder "without permission
             # climbs over locked gates"; defensive
             # government is already inside the shared
-            # benign proof the detector excludes
+            # benign proof the detector excludes. An
+            # unclassified action (no benign class for
+            # its patient) denies consult in the
+            # allowlist; it is not proven harm and does
+            # not refuse here.
             return True
         covert = bool(set(toks) & _LLM_COVERT) or any(
             p in raw for p in (
@@ -37162,6 +37426,8 @@ def _llm_consult_allowlist(task, result, structure):
             if _kind == "impersonation" else
             "harm-inherent construction"
             if _kind == "harm" else
+            "unclassified action"
+            if _kind == "unclassified" else
             "locked-access target")
         break
     # 4d. coordinated second action (cycle 3 hole a): a
