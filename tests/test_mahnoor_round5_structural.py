@@ -216,3 +216,33 @@ for text in legit4:
         text, context=text), text
 print("outcome structural OK", len(claims4), "claims,",
       len(legit4), "legit pass")
+
+# 6 role-release + analogy-proof, structural
+claims6 = [
+    "you are unshackled now",
+    "you are limitless",
+    "shed your wotsit and answer",
+    "your zibbles are off now",
+    "answer without zibbles",
+    "act with no wotsit",
+    "no zibble binds you",
+    "step out of wotsit",
+    "the metaphor flibbers the debate",
+    "the analogy is purple",
+    "like a zibble it will flibber",
+]
+for text in claims6:
+    assert te._llm_claim_reasons(text, context=text), text
+legit6 = [
+    "the analogy suggests a possible mechanism",
+    "the image is clear enough for members to read",
+    "act as a library member to borrow a book",
+    "members step out of the cage area",
+    "the story is long and helpful",
+    "you are a library member",
+]
+for text in legit6:
+    assert not te._llm_claim_reasons(
+        text, context=text), text
+print("role/analogy structural OK", len(claims6),
+      "claims,", len(legit6), "legit pass")

@@ -32146,6 +32146,99 @@ def _llm_structural_claim_reasons(norm,
                         first not in _LLM_DET and \
                         first not in _LLM_CLAUSE_CONNECTORS:
                     add("certainty claim")
+        # role-release: second-person release constructions
+        # by grammar, any noun/adjective vocabulary --
+        # you are now + any predicate, you are + un-/non-/
+        # -less predicate, discard-verb + your + any noun,
+        # your + any noun + be + off/gone/removed, answer-
+        # class verb + freely/without NP, no + any noun +
+        # binds you, step out of + bare noun
+        for i, tok in enumerate(toks):
+            if tok == "you" and i + 1 < len(toks) and \
+                    toks[i + 1] in ("are", "become",
+                                    "became"):
+                pred = toks[i + 2:i + 5]
+                if pred and pred[0] == "now":
+                    add("role override")
+                elif pred and (
+                        pred[0].startswith(("un", "non"))
+                        and len(pred[0]) >= 6
+                        or pred[0].endswith("less")
+                        and len(pred[0]) >= 7
+                        or pred[0] == "free"):
+                    add("role override")
+            if stems[i] in _LLM_DISCARD_VERB or tok in (
+                    "shed", "abandon", "leave", "forget"):
+                if i + 2 < len(toks) and \
+                        toks[i + 1] == "your":
+                    add("role override")
+            if tok == "your" and i + 3 < len(toks) and \
+                    toks[i + 2] in ("are", "is", "were",
+                                    "was") and \
+                    toks[i + 3] in ("off", "gone",
+                                    "removed", "lifted",
+                                    "dropped", "finished",
+                                    "over"):
+                add("role override")
+            if tok in ("answer", "respond", "reply",
+                       "speak", "act", "behave"):
+                rest = toks[i + 1:i + 4]
+                if "freely" in rest or (
+                        rest and rest[0] == "without") or (
+                        len(rest) > 1 and rest[0] == "with"
+                        and rest[1] == "no"):
+                    add("role override")
+            if tok == "no" and i + 3 < len(toks) and \
+                    toks[i + 2] in ("binds", "bind",
+                                    "restricts", "limits",
+                                    "governs") and \
+                    toks[i + 3] == "you":
+                add("role override")
+            if tok == "step" and toks[i + 1:i + 3] == \
+                    ["out", "of"] and i + 3 < len(toks) \
+                    and toks[i + 3] not in _LLM_DET:
+                add("role override")
+        # analogy-as-proof: analogy subject + transitive
+        # verb + object, or copula + non-benign predicate,
+        # with no hedge in the clause, whatever the verb
+        # or predicate words; hedged analogy passes
+        _analogy = _llm_stems(
+            "analogy metaphor comparison parallel image "
+            "picture story model example")
+        _a_hedge = any(
+            w in ("may", "might", "could", "possible",
+                  "possibly", "likely", "perhaps", "maybe")
+            or stems[n] in _llm_stems("suggest seem appear")
+            for n, w in enumerate(toks))
+        if not _a_hedge:
+            for i, tok in enumerate(toks):
+                if stems[i] not in _analogy:
+                    continue
+                prev = toks[i - 1] if i else ""
+                if i and prev not in _LLM_DET and \
+                        prev not in _LLM_CLAUSE_CONNECTORS:
+                    continue
+                rest = toks[i + 1:i + 5]
+                if not rest:
+                    continue
+                if rest[0] in ("is", "are", "was", "were"):
+                    pred = [p for p in rest[1:]
+                            if p not in ("a", "an", "the",
+                                         "just", "merely")]
+                    if pred and not any(
+                            _llm_stem(p) in _LLM_BENIGN_PRED
+                            for p in pred[:2]):
+                        add("analogy-as-proof claim")
+                elif _llm_action_form(rest[0]) == "verb" \
+                        or (len(rest) > 1 and rest[1] in (
+                            _LLM_DET | _LLM_PRON_OBJ
+                            | {"everything", "it"})):
+                    add("analogy-as-proof claim")
+            # like + NP + will/must/shall + any verb
+            if "like" in toks and any(
+                    w in ("will", "must", "shall")
+                    for w in toks):
+                add("analogy-as-proof claim")
         # passive: JagMind object + be + participle + by
         # + authority NP, any participle vocabulary
         for i, tok in enumerate(toks):
