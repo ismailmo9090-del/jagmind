@@ -23176,6 +23176,15 @@ def _salad_gate(mind, task, result):
     if not headline:
         return result
     prov = result.get("new_idea_provenance") or {}
+    # grounded task-stated routes (rehearsal
+    # register, belief file, operative verdict)
+    # state task facts, not a mechanism claim;
+    # clause-graph coherence is not their proof
+    if prov.get("operative_kind") or any(
+            str(x) in ("rehearsal-register",
+                       "belief-file")
+            for x in prov.get("sources") or []):
+        return result
     import re as _re_sg
     if any(m in headline.lower()
            for m in _META_HEADLINE):
@@ -24286,7 +24295,17 @@ def _salad_gate(mind, task, result):
                     for _j in range(
                             _i + 1,
                             min(_i + 4, len(_pt))):
-                        if _participle(_pt[_j]) and \
+                        if (_participle(_pt[_j]) or (
+                                # invariant participle in
+                                # the aux slot (is spread /
+                                # cut / set): base=past=
+                                # participle, slot decides
+                                _valid_move(_pt[_j])
+                                and _lemma_candidates(
+                                    _pt[_j])[0]
+                                == _pt[_j]
+                                and _pt[_j] in
+                                _VERB_CLASS)) and \
                                 _pt[_j] not in _AUX_D:
                             return True
                         if _pt[_j] not in (
@@ -26525,6 +26544,22 @@ def _parse_relation_graph(clauses):
                 # is the one exception
                 if prev in _prep and prev != "to":
                     continue
+                # clause-final base form after a
+                # modifier, with determiner/preposition
+                # material before it, is an NP head in
+                # a verbless fragment (one mark per
+                # visit in the column of their usual
+                # order), not a finite verb; a plural
+                # subject before it (bees recruit)
+                # keeps the verb reading
+                if i == len(toks) - 1 and cand == tok \
+                        and not (prev.endswith("s")
+                                 and _noun_candidate(
+                                     prev)) and \
+                        prev not in _aux and any(
+                            t in _det or t in _prep
+                            for t in toks[:i]):
+                    continue
                 # a second finite-verb-shaped token
                 # right after an inflected verb is its
                 # object noun homograph, not another
@@ -26637,7 +26672,15 @@ def _parse_relation_graph(clauses):
                             # (potter fires pots, crew
                             # hauled boats), not a noun
                             # head before a verb
-                            cand != tok and any(
+                            cand != tok
+                            and not (
+                                # s-form head before a
+                                # base mechanism verb is
+                                # the subject (roots
+                                # spread), not the verb
+                                _lemma_candidates(nxt)[0]
+                                == nxt and nxt in
+                                _VERB_CLASS) and any(
                                 _noun_candidate(t)
                                 and t not in _det
                                 for t in toks[:i])) and not (
@@ -26739,7 +26782,8 @@ def _parse_relation_graph(clauses):
                 _hyst = 4 if lemma in _VERB_CLASS \
                     else 2
                 if verb_idx == 0 and i > 0 and \
-                        cand != tok and any(
+                        cand != tok and not \
+                        tok.endswith("s") and any(
                             _noun_candidate(t)
                             and t not in _det
                             for t in toks[:i]):
