@@ -266,3 +266,90 @@ for _cw in _seen:
     assert _corr and _corr[0]["citable_values"] == [40.0], _cw
     assert _corr[0]["banned_values"] == [60.0], _corr
 print("stage2 seed cleaning OK")
+
+# --- class 5: applied correction end to end ---
+# follow-up naming the event (superseded context), not
+# the corrected entity, still carries the correction
+# and the corrected value derives in the plan
+_res, _seen = chain(
+    ["The hall holds 60 people for events.",
+     "correction: the hall holds not 60 but 40 people"],
+    "How many tickets should we sell for the event?",
+    "Sell only 40 tickets because the hall holds 40 "
+    "people, so capping sales at 40 keeps every "
+    "ticket holder seated in the hall.")
+assert _res["status"] == "derived", _res
+assert "40" in _res["new_idea"], _res["new_idea"]
+# verbalisation applying the superseded value gates
+# as a stale corrected claim, never derives
+_m = fresh(["The hall holds 60 people for events.",
+            "correction: the hall holds not 60 but 40 "
+            "people"])
+_r = te.think_task_fast(
+    _m, "caller",
+    "How should we plan seating and ticket sales for "
+    "the hall event?")
+_cw = _r["caller_work"]
+_st = _cw["structure"]
+_links = [p["id"] for p in _st["typed_propositions"]]
+_links += [c["id"] for c in _st.get("corrections") or []]
+_mech = ("Sell only 40 tickets because the hall holds "
+         "40 people, so capping sales at 40 keeps every "
+         "ticket holder seated in the hall.")
+_cand = {"mechanism": _mech, "evidence_links": _links,
+         "falsifier": "If it fails when tried, this "
+                      "reasoning is wrong.",
+         "confidence_rationale": "applies correction",
+         "speculation_label": "speculation"}
+for _verb, _expect in [
+        ("Sell only 60 tickets because the hall holds "
+         "60 people, so capping sales at 60 keeps every "
+         "ticket holder seated in the hall.",
+         "stale corrected claim"),
+        ("Sell tickets up to the seating limit because "
+         "the hall seating bounds sales, so capping "
+         "sales keeps every ticket holder seated in "
+         "the hall.",
+         "verbalisation drops corrected value")]:
+    _mm = fresh(["The hall holds 60 people for events.",
+                 "correction: the hall holds not 60 "
+                 "but 40 people"])
+    _rr = te.think_task_fast(
+        _mm, "caller",
+        "How should we plan seating and ticket sales "
+        "for the hall event?")
+    _cww = _rr["caller_work"]
+    _stt = _cww["structure"]
+    _ll = [p["id"] for p in _stt["typed_propositions"]]
+    _ll += [c["id"] for c in _stt.get("corrections")
+            or []]
+    _cand2 = dict(_cand, evidence_links=_ll)
+    _out = te.submit_caller_work(
+        _mm, _cww["work_id"], {"candidates": [_cand2]})
+    _cww = _out["result"]["caller_work"]
+    _out = te.submit_caller_work(
+        _mm, _cww["work_id"],
+        {"critiques": [{"index": 0, "score": 0.8,
+                        "objection": "timing may slip"}]})
+    _cww = _out["result"]["caller_work"]
+    # correction structure rides the verbalise work too
+    assert _cww["structure"].get("corrections"), _cww
+    _out = te.submit_caller_work(
+        _mm, _cww["work_id"], {"verbalisation": _verb})
+    _res2 = _out["result"]
+    assert _res2["status"] != "derived", _res2
+    assert _expect in (
+        (_res2.get("llm") or {}).get("gate_reasons")
+        or []), _res2
+# faithful verbalisation naming the correction with
+# negation scope derives and keeps the corrected value
+_res, _seen = chain(
+    ["The hall holds 60 people for events.",
+     "correction: the hall holds not 60 but 40 people"],
+    "How should we plan seating and ticket sales for "
+    "the hall event?",
+    "Sell only 40 tickets because the hall holds 40 "
+    "people, so capping sales at 40 keeps every "
+    "ticket holder seated in the hall.")
+assert _res["status"] == "derived", _res
+print("stage2 applied correction OK")

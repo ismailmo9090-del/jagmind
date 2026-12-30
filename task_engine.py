@@ -21705,6 +21705,42 @@ def _derivation_proof(mind, task, result, bound):
                         return "headline-arithmetic"
     # corrected/seeded recall: value+unit stated in a
     # stored episode, headline carries it as correction
+    # applied correction: the bound value is the
+    # citable value of a correction on record and the
+    # headline applies that assertion as a premise
+    # (cap sales at the corrected capacity), so the
+    # corrected quantity is the derivation operand --
+    # it need not be restated in the task. A banned
+    # superseded value never proves anything.
+    try:
+        _corrs = mind.store.corrections()
+    except Exception:
+        _corrs = []
+    _head_content = _gate_content(headline)
+    _task_content = _gate_content(task)
+    for _corr in _corrs:
+        if _corr.get("status") == "out":
+            continue
+        _cit, _ban = _correction_quantities(
+            _corr.get("assertion"),
+            [x.get("text") for x in
+             _corr.get("superseded") or []])
+        _cit_vals = [v for v, _c, _s in _cit]
+        _ban_vals = [v for v, _c, _s in _ban]
+        if not _matches(_cit_vals):
+            continue
+        if any(_close(b, v) for b in bound
+               for v in _ban_vals
+               if not any(_close(v, c)
+                          for c in _cit_vals)):
+            continue
+        _assert_content = _gate_content(
+            str(_corr.get("assertion") or ""))
+        if len(_assert_content & _head_content) >= 2 \
+                and (_assert_content & _task_content
+                     or _assert_content
+                     & _head_content):
+            return "correction-applied"
     prov = result.get("new_idea_provenance") or {}
     if prov.get("tier") == "correction":
         try:
@@ -43351,8 +43387,27 @@ def _llm_structure(mind, task, result):
                 mind.store.corrections()[-6:]):
             if corr.get("status") == "out":
                 continue
-            if not (set(corr.get("anchors") or [])
-                    & anchors):
+            _corr_content = set(
+                corr.get("anchors") or [])
+            _corr_content |= _gate_content(
+                str(corr.get("assertion") or ""))
+            for _sup in corr.get("superseded") or []:
+                _corr_content |= _gate_content(
+                    str(_sup.get("text") or ""))
+            # one graph hop from task words: a follow-up
+            # naming the event/chairs the correction
+            # bounds is relevant even when it never names
+            # the corrected entity itself
+            _expanded = set(anchors)
+            try:
+                for _r in mind.store.relations_for(
+                        sorted(anchors)[:8], limit=20):
+                    for _k in ("a", "b"):
+                        _expanded.add(_llm_canon(
+                            str(_r.get(_k) or "")))
+            except Exception:
+                pass
+            if not (_corr_content & _expanded):
                 # bare-departure correction: clock
                 # assertion + time/departure ask is
                 # relevant even when anchor words differ
@@ -47181,6 +47236,39 @@ def _caller_relation_binding(task, best, text):
     return ok, metrics
 
 
+def _verbalisation_correction_reasons(structure, best,
+                                      text):
+    """Correction faithfulness of a verbalisation:
+    applying a banned (superseded) value is a stale
+    corrected claim, and dropping the corrected value
+    the selected mechanism applied is not preserving
+    it. A negated mention (not 60 but 40) is faithful:
+    per-quantity negation scope decides."""
+    reasons = []
+    corrs = (structure or {}).get("corrections") or []
+    if not corrs:
+        return reasons
+    _verb_cit, _verb_ban = _correction_quantities(
+        text, [])
+    _verb_values = {v for v, _c, _s in _verb_cit}
+    _mech_values = {v for v, _c, _s in
+                    _llm_quantities(
+                        (best or {}).get("mechanism")
+                        or "")}
+    for corr in corrs:
+        _banned = {float(v) for v in
+                   corr.get("banned_values") or []}
+        _citable = {float(v) for v in
+                    corr.get("citable_values") or []}
+        if _verb_values & _banned:
+            reasons.append("stale corrected claim")
+        _applied = _mech_values & _citable
+        if _applied and not (_verb_values & _applied):
+            reasons.append(
+                "verbalisation drops corrected value")
+    return list(dict.fromkeys(reasons))
+
+
 def _caller_verbalisation_reasons(task, structure, best,
                                   verb):
     """Named reasons a verbalisation failed, so a
@@ -47194,6 +47282,8 @@ def _caller_verbalisation_reasons(task, structure, best,
         text, task, structure_text)
     if _llm_stale_match(text, structure, task):
         reasons.append("stale corrected claim")
+    reasons += _verbalisation_correction_reasons(
+        structure, best, text)
     anchors = _caller_content(task) - _CALLER_TASK_FORM
     if len(_caller_content(text) & anchors) < min(
             2, len(anchors)):
@@ -47232,6 +47322,9 @@ def _caller_check_verbalisation(task, structure, best, verb):
     if _llm_caller_text_reasons(text, task, structure_text):
         return None
     if _llm_stale_match(text, structure, task):
+        return None
+    if _verbalisation_correction_reasons(
+            structure, best, text):
         return None
     anchors = _caller_content(task) - _CALLER_TASK_FORM
     covered = _caller_content(text) & anchors
