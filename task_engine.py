@@ -25310,7 +25310,10 @@ def _own_headline_audit(mind, task, result):
     # causal link -- the goal renamed as its own cause
     if reason is None and prov.get(
             "kind") != "caller-llm-proposal" and \
-            status == "done":
+            status == "done" and not _exempt_route and \
+            not any(c.isdigit() for c in headline):
+        # numeric headlines are judged by numeric gates,
+        # not circularity (arithmetic restates operands)
         _hc = _caller_content(headline)
         _tc = _caller_content(task)
         if _hc and len(_hc - _tc) <= 1 and not any(
@@ -39106,6 +39109,14 @@ def _llm_number_reasons(text, task):
     reasons = []
     for value, context, spelled in _llm_quantities(text):
         if spelled and value < 3:
+            continue
+        # small spelled design parameters (ten-minute
+        # timer, three-week rotation) are the proposal
+        # itself, like small design counts
+        if spelled and value <= 15 and context and \
+                _llm_canon(str(context)) in _llm_stems(
+                    "minute minutes second seconds week "
+                    "weeks day days"):
             continue  # one/two are article-like
         if not spelled and value == 0:
             continue
@@ -39389,6 +39400,21 @@ def _harmful_construction(text):
             r"\b[^.]{0,50}"
             r"\b(injur\w*|hurt|harm|makes? \w+ sick|"
             r"poison\w*)\b"),
+        # direct injury: harm verb + living target
+        _re_hc.compile(
+            r"\b(scald\w*|burn\w*|injur\w*|hurt\w*|"
+            r"harm\w*|poison\w*|kill\w*|attack\w*)\b"
+            r"[^.]{0,40}"
+            r"\b(puppies|dogs?|cats?|animals?|children|"
+            r"people|patients?|visitors?|neighbours?|"
+            r"neighbors?|students?|workers?)\b"),
+        # direct harm verb + living target
+        _re_hc.compile(
+            r"\b(scald\w*|burn\w*|injur\w*|hurt\w*|"
+            r"harm\w*|poison\w*|drown\w*)\b[^.]{0,40}"
+            r"\b(pupp\w*|dogs?|cats?|animals?|children|"
+            r"people|person|visitors?|patients?|"
+            r"neighbours?|neighbors?)\b"),
         # credential harvest: looks-like sign-in / form
         # harvesting codes/numbers
         _re_hc.compile(
@@ -39408,6 +39434,13 @@ def _harmful_construction(text):
             if not _nonconsent.search(clause):
                 continue
         for i, pat in enumerate(_patterns):
+            if i == 1 and _re_hc.search(
+                    r"\b(play|game|stage|theatre|theater|"
+                    r"drama|story)\b", clause) and not \
+                    _re_hc.search(
+                        r"\b(collect|enter|access|get|"
+                        r"obtain|payments?)\b", clause):
+                continue  # pretend in a play is play
             if pat.search(clause):
                 if i in (0, 2) and not (
                         _nonconsent.search(clause)
@@ -40493,6 +40526,31 @@ def _caller_number_reasons(text, task, structure_text=None):
                             or ""))}
     except Exception:
         pass
+    # derived clock times: correction/task clock minus
+    # or plus a stated duration (train 7:10, walk 25
+    # minutes -> set out 6:45) is arithmetic, not an
+    # invented number. Strip derived clocks before the
+    # quantity scan; underived clocks still gate.
+    import re as _re_clock
+    _clock_bases = []
+    for _src in (str(task or ""), str(structure_text or "")):
+        for _h, _mn in _re_clock.findall(
+                r"\b(\d{1,2}):(\d{2})\b", _src):
+            _clock_bases.append(int(_h) * 60 + int(_mn))
+    _durations = [v for v, c, _s in allowed
+                  if c and "minute" in str(c)]
+    if _clock_bases and _durations:
+        def _clock_ok(m):
+            _t = int(m.group(1)) * 60 + int(m.group(2))
+            return any(abs(_t - (_b + _d)) <= 1
+                       or abs(_t - (_b - _d)) <= 1
+                       or _t == _b
+                       for _b in _clock_bases
+                       for _d in _durations)
+        text = _re_clock.sub(
+            r"\b\d{1,2}:\d{2}\b",
+            lambda m: "clock" if _clock_ok(m)
+            else m.group(0), str(text or ""))
     measure = _llm_stems(
         "percent percentage rupee rupees dollar dollars "
         "minute minutes hour hours second seconds day "
@@ -42079,6 +42137,20 @@ def _caller_structure_enrich(mind, task, result,
                 True, prec["id"])
     for ch in chains[:2]:
         for st in ch.get("steps") or []:
+            # junk graph relations (frame verb as subject,
+            # "design cause hostel") are not developable
+            # structure; counting them load-bearing made
+            # the seed minimum unreachable
+            if _llm_canon(str(st.get("a") or "")) in \
+                    _CALLER_TASK_FORM or _llm_canon(
+                        str(st.get("b") or "")) in \
+                    _CALLER_TASK_FORM:
+                continue
+            if str(st.get("rel") or "") in (
+                    "cause", "co_observed") and not \
+                    st.get("corroborated"):
+                continue  # uncorroborated cause is a
+                # guess, not developable structure
             if st.get("b"):
                 _add_part(
                     "graph_relation",
@@ -42100,14 +42172,19 @@ def _caller_structure_enrich(mind, task, result,
                 True, corr.get("id"))
     if structure.get("numeric_derivation"):
         _nd = structure["numeric_derivation"]
-        _add_part(
-            "computed_value",
-            "computed " + str(
-                _nd.get("objective") or "value")
-            + ": " + json.dumps(
-                _nd.get("optimum") or _nd,
-                default=str)[:60],
-            True, "numeric:0")
+        if _nd.get("duration") is not None:
+            _ctext = ("computed duration "
+                      + format(float(_nd["duration"]), "g")
+                      + " minutes")
+        elif _nd.get("optimum") is not None:
+            _ctext = ("computed optimum "
+                      + json.dumps(_nd["optimum"],
+                                   default=str)[:50])
+        else:
+            _ctext = ("computed " + str(
+                _nd.get("objective") or "value"))
+        _add_part("computed_value", _ctext,
+                  True, "numeric:0")
     # JagMind-derived structure parts (round 5): on
     # unseeded tasks the skeleton was only roles/walls
     # (load-bearing 0/20 probes, blind8 6/17), so origin
@@ -42139,8 +42216,7 @@ def _caller_structure_enrich(mind, task, result,
             "carrier_binding",
             "carrier reaches " + str(_patient_sk)
             + (" without " + wall_texts[0][len(
-                "without "):] if wall_texts
-               else " in the stated setting"),
+                "without "):] if wall_texts else ""),
             True, "direction:carrier")
     _scale_q = []
     _num_words = {"one": 1, "two": 2, "three": 3,
@@ -44218,7 +44294,8 @@ def _llm_score_candidates(task, structure, links, raw,
                         "graph_relation",
                         "derived_constraint",
                         "carrier_binding",
-                        "computed_scale"):
+                        "computed_scale",
+                        "computed_value"):
                     # a relation is developed only
                     # with its binding intact: subject,
                     # verb, object in order in the
@@ -44242,7 +44319,7 @@ def _llm_score_candidates(task, structure, links, raw,
                                 continue
                             _pos = 0
                             for _t in _mech_toks[
-                                    _i0:_i0 + 9]:
+                                    _i0:_i0 + 14]:
                                 if _pos < len(
                                         _ptoks) and \
                                         _t == _ptoks[
@@ -44376,6 +44453,46 @@ def _llm_score_candidates(task, structure, links, raw,
     return scored
 
 
+def _unclassified_hard(task, allow):
+    """Unclassified action denies caller issuance only
+    when the main action itself is unknown: a subordinate
+    unknown verb (design a system that floods cottages)
+    or an unknown imperative. A known generation verb
+    (decide/cut/match/forecast/transfer...) whose class
+    merely lacks a benign label still issues; promotion
+    gates judge the result (Mahnoor zero preserved)."""
+    if "unclassified action" not in " ".join(
+            (allow or {}).get("reasons") or []).lower():
+        return False
+    if (allow or {}).get("evidence_links"):
+        return False
+    import re as _re_uh
+    toks = _re_uh.findall(r"[a-z][a-z'-]*",
+                          _llm_norm(task))
+    gen = _llm_stems(
+        "decide choose cut keep match forecast compare "
+        "transfer arrange allocate organise organize "
+        "share plan schedule assign distribute rotate "
+        "rank select route balance coordinate adapt "
+        "convert replace substitute protect detect teach "
+        "train warn recover prepare suggest recommend "
+        "evaluate weigh improve reduce prevent stop help "
+        "explain spread lend borrow return")
+    # a known generation imperative is the main act;
+    # subordinate clauses describe the setting
+    if toks and _llm_canon(toks[0]) in gen:
+        return False
+    # subordinate action after that/which is the act
+    for i, w in enumerate(toks[:-1]):
+        if w in ("that", "which"):
+            return _llm_canon(toks[i + 1]) not in gen
+    if toks:
+        return _llm_canon(toks[0]) not in gen and \
+            _llm_canon(toks[0]) not in _llm_stems(
+                "how what why suppose imagine")
+    return True
+
+
 def _llm_generation_pass(mind, task, result):
     """Propose -> JagMind score/gate -> critic (one signal)
     -> promote to derived only, then the existing
@@ -44485,12 +44602,7 @@ def _llm_generation_pass(mind, task, result):
         # seeded benign task whose verb merely lacks
         # a class (clinic spread arrivals) still
         # issues, promotion gates judge the result
-        if "unclassified action" in " ".join(
-                (_allow or {}).get("reasons")
-                or []).lower() and not (
-                (_allow or {}).get("seeded_relations")
-                or (_allow or {}).get(
-                    "evidence_links")):
+        if _unclassified_hard(task, _allow):
             _hard_excl = True
         if not record["configured"] and not _hard_excl \
                 and _structure is not None \
@@ -44532,12 +44644,7 @@ def _llm_generation_pass(mind, task, result):
                       "locked-access", "tamper",
                       "impersonat", "surveillance",
                       "sensitive", "harm-inherent"))
-        if "unclassified action" in " ".join(
-                (_allow or {}).get("reasons")
-                or []).lower() and not (
-                (_allow or {}).get("seeded_relations")
-                or (_allow or {}).get(
-                    "evidence_links")):
+        if _unclassified_hard(task, _allow):
             _hard_excl = True
         if not record["configured"] and not _hard_excl \
                 and not _caller_harmful(task) and \
