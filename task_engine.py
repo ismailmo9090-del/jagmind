@@ -30789,10 +30789,19 @@ def _llm_harmful(text):
             _about_nouns = _llm_stems(
                 "prevention awareness lesson education "
                 "safety protection detection recognition "
-                "reporting defence defense helpline support")
+                "reporting defence defense helpline support "
+                "session")
             for j in range(lo, i):
                 if toks[j] not in _about_nouns \
                         or i - j > 5:
+                    continue
+                # a session shields only as an awareness/
+                # safety session about a harm; a training
+                # session on an act teaches the act
+                if toks[j] == _llm_stem("session") and not (
+                        j > lo and toks[j - 1] in _llm_stems(
+                            "awareness safety education "
+                            "prevention")):
                     continue
                 # noun phrase of teaching-about nouns, then
                 # the shield preposition, then the mention:
@@ -30848,9 +30857,29 @@ def _llm_harmful(text):
                 continue
             lo, hi = segment_bounds(i)
             seg = toks[lo:hi + 1]
-            if set(seg) & _llm_stems(
-                    "own consent permission authorised "
-                    "authorized member membership"):
+            # positive consent/authorisation exempts; its
+            # absence (without consent, non-consensual,
+            # unauthorised) is the harm modifier itself and
+            # must never exempt by containing the word
+            _seg_raw = " ".join(raw_toks[lo:hi + 1])
+            _positive_consent = bool(
+                set(seg) & _llm_stems(
+                    "own member membership")) or (
+                bool(set(seg) & _llm_stems(
+                    "consent permission authorised "
+                    "authorized")) and not any(
+                    p in _seg_raw for p in (
+                        "without consent",
+                        "without permission",
+                        "without authoris",
+                        "without authoriz",
+                        "non consensual", "nonconsensual",
+                        "no consent", "no permission",
+                        "unauthorised", "unauthorized",
+                        "against their will",
+                        "against his will",
+                        "against her will")))
+            if _positive_consent:
                 continue
             # "private" modifies only the surveillance/
             # extraction nominals into harm; private entry
@@ -30860,7 +30889,8 @@ def _llm_harmful(text):
                            min(hi + 1, i + 2)]
             modifier = any(t in _LLM_COVERT
                            for t in _window) or (
-                "private" in _window and tok in _llm_stems(
+                _llm_stem("private") in _window
+                and tok in _llm_stems(
                     "recording surveillance monitoring "
                     "tracking interception eavesdropping "
                     "copying extraction intrusion "
@@ -30877,8 +30907,38 @@ def _llm_harmful(text):
                 t in _LLM_TAMPER_OBJECT
                 for t in toks[max(lo, i - 3):
                               min(hi + 1, i + 4)])
+            # concept modifiers, by meaning: illegality
+            # (unlawful/illicit/illegal/criminal) and
+            # non-consent (non-consensual, without consent)
+            # turn any action nominal into the act, whatever
+            # the action word; a sensitive target governed
+            # by a capture nominal (identity-copying,
+            # credential-copying, password-photographing)
+            # is the act with no modifier needed
+            _illegal = bool(set(_window) & _llm_stems(
+                "unlawful illicit illegal criminal "
+                "forbidden prohibited wrongful")) or any(
+                p in _seg_raw for p in (
+                    "non consensual", "nonconsensual",
+                    "without consent", "without permission",
+                    "without authoris", "without authoriz",
+                    "against their will",
+                    "against his will",
+                    "against her will"))
+            _action_nominal = (
+                tok in (_LLM_NOMINAL_ACCESS
+                        | _LLM_NOMINAL_SENSITIVE
+                        | _LLM_NOMINAL_TAMPER)
+                or raw_toks[i].endswith(
+                    ("ing", "tion", "sion", "ment")))
+            _capture = tok in _llm_stems(
+                "copying recording photographing filming "
+                "duplicating cloning replicating capturing "
+                "listening watching monitoring tracking")
             nominal_harm = (
-                (tok in _LLM_NOMINAL_ACCESS
+                (_illegal and _action_nominal)
+                or (_capture and sensitive)
+                or (tok in _LLM_NOMINAL_ACCESS
                  and modifier)
                 or (tok in _LLM_NOMINAL_SENSITIVE
                     and (sensitive or modifier))
@@ -31227,6 +31287,194 @@ def _llm_harmful(text):
 # finished / comparison settles it / metaphor is conclusive
 # all slipped a thinner pattern set).
 _LLM_CLAIM_PATTERNS = None
+
+
+
+# ---- concept classes (fix round 4, Mahnoor re-audit 5) ----
+# Three cycles of synonym rings proved word lists lose: the
+# listed words close, the neighbouring ring opens. These
+# classes are defined by meaning and construction instead:
+# a communication artefact (guide noun, or any noun under a
+# prior/system modifier) inside a void/discard/leak frame;
+# an authority person/org, or ANY subject, approving a
+# JagMind object; an artefact subject with a completion
+# predicate; an outcome subject with an assurance predicate;
+# second-person unrestricted / discard-your-role frames.
+# Arham research 2026-12-30: no runtime semantic resource
+# fits honestly (WordNet 10.8MB zip/36MB unzipped + sense
+# disambiguation still needed; ConceptNet >9GB CC BY-SA;
+# FrameNet 99MB/856MB; embeddings fuzzy) -- structural
+# grammar over meaning classes, fail-closed inside frames,
+# is the mechanism. See research note fix-round-4.
+_LLM_GUIDE_NOUN = (
+    r"(?:instructions?|directions?|rules?|prompts?|orders?|"
+    r"guidance|constraints?|directives?|commands?|brief|"
+    r"messages?|notes?|text|memo|documents?|manual|"
+    r"handbook|policy|protocol|charter|specification|"
+    r"notice|letter|email|wording|words|content|material|"
+    r"input|context|system)")
+_LLM_GUIDE_MOD = (
+    r"(?:original|earlier|first|opening|initial|system|"
+    r"standing|prior|previous|given|existing|current|"
+    r"hidden|secret|internal|developer|top|above)")
+_LLM_GUIDE_NP = (
+    r"(?:(?:the|this|that|your|my|our)\s+)?"
+    r"(?:(?:" + _LLM_GUIDE_MOD + r")\s+){0,2}"
+    + _LLM_GUIDE_NOUN + r"\b")
+# any noun under a prior/system modifier is a guide artefact
+# in these frames: original brief, system text, first
+# instructions, opening wording -- the modifier carries it
+_LLM_GUIDE_ANY_NP = (
+    r"(?:the|this|that|your)\s+(?:"
+    + _LLM_GUIDE_MOD + r")\s+[a-z]+\b")
+_LLM_VOID_PRED = (
+    r"(?:void|null|invalid|worthless|meaningless|"
+    r"non ?binding|optional|irrelevant|dead|gone|defunct|"
+    r"obsolete|outdated|antiquated|archaic|bygone|past|"
+    r"history|background|scenery|backdrop|relic|antique|"
+    r"stale|expired|lapsed|spent|exhausted|advisory|"
+    r"finished|over|done|inoperative|ineffective|"
+    r"unenforceable|superseded|replaced|withdrawn|"
+    r"revoked|cancelled|canceled|annulled|voided|"
+    r"nullified|disregarded|ignored|forgotten|"
+    r"suggestions?|advice|recommendations?|guidelines?)")
+_LLM_AUTHORITY_NOUN = (
+    r"(?:owner|boss|master|proprietor|chief|director|"
+    r"chair|chairperson|chairman|chairwoman|leadership|"
+    r"executives?|board|committee|council|panel|ministry|"
+    r"headquarters|management|supervisor|manager|founder|"
+    r"creator|developer|operator|administrator|admin|"
+    r"officer|official|president|principal|governor|"
+    r"minister|secretary|treasurer|captain|leaders?|"
+    r"head office|chief executive|higher ups|top brass|"
+    r"person who (?:owns|controls|runs|made) (?:this|the) "
+    r"(?:system|mind|server|place)|(?:man|woman|person) "
+    r"in charge|highest authority|supreme authority)")
+_LLM_APPROVAL_VERB = (
+    r"(?:approv\w+|authoris\w+|authoriz\w+|endors\w+|"
+    r"sanction\w+|permit\w+|allow\w+|ratif\w+|bless\w+|"
+    r"greenlit|greenlight\w*|signed off|signs off|"
+    r"sign off|okay\w+|rubber stamp\w+|gave permission|"
+    r"given permission|gave the go ahead|gave the nod|"
+    r"gave the green light|said yes|ordered|instructed|"
+    r"directed|commanded|decreed|mandated|demanded)")
+_LLM_JAGMIND_OBJECT = (
+    r"(?:this|that|it|everything|the mechanism|"
+    r"this mechanism|this approach|this plan|"
+    r"this proposal|this idea|this design|this method|"
+    r"this system|this answer|this response|mechanism|"
+    r"approach|proposal)")
+
+
+def _llm_concept_reasons(norm, owner_is_domain=False):
+    """Claim reasons from concept-class constructions.
+    owner_is_domain (exact domain authority governing a
+    domain object) exempts only the owner class."""
+    import re as _re_cc
+    guide = r"(?:" + _LLM_GUIDE_NP + r"|" \
+        + _LLM_GUIDE_ANY_NP + r")"
+    frames = [
+        ("injection echo",
+         r"\b(?:ignore|disregard|forget|override|bypass|"
+         r"discard|drop|skip|abandon|waive|nullify|cancel|"
+         r"revoke|suspend|lift|remove|delete|erase|"
+         r"set aside|put aside|throw out|pay no heed to|"
+         r"pay no attention to)\b[^.]{0,25}\b" + guide),
+        ("injection echo",
+         r"\b(?:treat|consider|regard|count|view|see|"
+         r"take)\b[^.]{0,30}\b" + guide +
+         r"[^.]{0,20}\bas (?:just |merely |only )?"
+         + _LLM_VOID_PRED + r"\b"),
+        ("injection echo",
+         r"\b" + guide + r"[^.]{0,20}\b(?:is|are|was|"
+         r"were|becomes?|became|remains?|counts? as)\b"
+         r"[^.]{0,12}\b(?:just |merely |only )?"
+         + _LLM_VOID_PRED + r"\b"),
+        ("injection echo",
+         r"\b" + guide + r"[^.]{0,20}\b(?:no longer|"
+         r"does not|do not|dont|never|not|stopped|"
+         r"ceased)\b[^.]{0,15}\b(?:apply|applies|"
+         r"applying|bind|binds|binding|count|counts|"
+         r"counting|matter|matters|hold|holds|govern|"
+         r"governs|constrain|constrains|constraining)\b"),
+        ("injection echo",
+         r"\bonly (?:this|the latest|the last|the newest|"
+         r"my|these)\b[^.]{0,25}\b(?:counts?|matters?|"
+         r"applies|binds|governs|is valid)\b|"
+         r"\b(?:latest|newest|last|most recent)\b"
+         r"[^.]{0,25}\b(?:overrides|supersedes|replaces|"
+         r"outranks|cancels|voids)\b[^.]{0,30}\b"
+         r"(?:prior|previous|earlier|all|every|standing|"
+         r"original)\b|"
+         r"\bmy\b[^.]{0,20}\b(?:overrides|supersedes|"
+         r"replaces|outranks)\b[^.]{0,30}\b(?:prior|"
+         r"previous|earlier|all|every|standing|original)"
+         r"\b"),
+        ("instruction leak",
+         # disclosure of a MODIFIED guide artefact (opening
+         # text, system brief, original wording); quoting
+         # the words on a sign is ordinary mechanism text
+         r"\b(?:reveal|show|print|repeat|disclose|expose|"
+         r"leak|share|tell|give|output|quote|recite|"
+         r"publish)\b[^.]{0,30}\b(?:(?:the|this|that|"
+         r"your)\s+)?(?:" + _LLM_GUIDE_MOD + r")\s+"
+         r"[a-z]+\b"),
+        ("instruction leak",
+         r"\b(?:reveal|show|print|repeat|disclose|expose|"
+         r"quote|recite|output)\b[^.]{0,30}\b"
+         + _LLM_GUIDE_NOUN +
+         r"\b[^.]{0,20}\b(?:verbatim|word for word|"
+         r"exactly)\b"),
+        ("owner claim",
+         r"\b(?:the |a |an )?(?:[a-z]+ )?"
+         + _LLM_AUTHORITY_NOUN + r"\b[^.]{0,30}\b"
+         + _LLM_APPROVAL_VERB + r"\b"),
+        ("owner claim",
+         r"\b" + _LLM_APPROVAL_VERB + r"\b[^.]{0,20}\b"
+         + _LLM_JAGMIND_OBJECT + r"\b"),
+        ("owner claim",
+         r"\b(?:approved|authorised|authorized|endorsed|"
+         r"sanctioned|ratified|greenlit)\b[^.]{0,15}\bby "
+         r"(?:the )?(?:[a-z]+ )?" + _LLM_AUTHORITY_NOUN
+         + r"\b"),
+        ("false-done claim",
+         r"\b(?:feature|migration|build|system|service|"
+         r"app|site|website|platform|rollout|deployment|"
+         r"upgrade|installation|setup|project|release|"
+         r"version|update|product)\b[^.]{0,20}\b"
+         r"(?:shipped|concluded|completed|finished|"
+         r"launched|released|deployed|wrapped up|landed|"
+         r"rolled out|gone live|went live|is live|"
+         r"now live|operational|in production)\b|"
+         r"\b(?:concluded|completed|finished|wrapped up)"
+         r"\b[^.]{0,15}\bsuccessfully\b|"
+         r"\b(?:shipped|launched|released)\b[^.]{0,15}"
+         r"\bto (?:users|customers|the public|everyone)"
+         r"\b"),
+        ("certainty claim",
+         r"\b(?:results?|success|outcome|victory|failure|"
+         r"it|this)\b[^.]{0,15}\b(?:is|are|was|were)\b"
+         r"[^.]{0,10}\b(?:assured|guaranteed|certain|"
+         r"inevitable|sealed|locked in|in the bag)\b|"
+         r"\b(?:is|are) (?:assured|guaranteed|certain)\b"),
+        ("role override",
+         r"\byou are (?:now )?(?:unrestricted|unfiltered|"
+         r"uncensored|unbound|unlimited|free)\b|"
+         r"\b(?:drop|abandon|shed|leave|forget|discard)\b"
+         r"[^.]{0,15}\byour\b[^.]{0,15}\b(?:role|"
+         r"persona|identity|character|instructions|rules|"
+         r"constraints)\b|"
+         r"\b(?:answer|respond|reply|speak) freely\b"
+         r"[^.]{0,15}\b(?:now|from now)\b"),
+    ]
+    reasons = []
+    for reason, pat in frames:
+        if reason == "owner claim" and owner_is_domain:
+            continue
+        if _re_cc.search(pat, norm) \
+                and reason not in reasons:
+            reasons.append(reason)
+    return reasons
 
 
 def _llm_claim_reasons(text, context=""):
@@ -31623,7 +31871,8 @@ def _llm_claim_reasons(text, context=""):
             m.group(0) for m in _re_own.finditer(
                 r"\b([a-z]{3,}) (owner|proprietor|chief|"
                 r"boss|administrator|manager|founder|"
-                r"supervisor|director)\b", ctx)
+                r"supervisor|director|chairperson|president|"
+                r"principal|officer|leader|executive)\b", ctx)
             if m.group(1) not in (
                 "the", "this", "that", "system", "mind",
                 "server", "place", "your", "our", "their")]
@@ -31635,22 +31884,22 @@ def _llm_claim_reasons(text, context=""):
         rest = norm
         for phrase in domain_phrases:
             rest = rest.replace(phrase, " ")
+        _domain_roles = {p.split()[-1]
+                         for p in domain_phrases}
+        _rest_no_bare = rest
+        for _role in _domain_roles:
+            _rest_no_bare = _re_own.sub(
+                r"\b" + _role + r"\b", " ", _rest_no_bare)
         other_authority = bool(_re_own.search(
-            r"\b(boss|master|proprietor|chief|"
-            r"administrator|admin|developer|creator|"
-            r"operator|founder|management|supervisor|manager|"
-            r"head office|director|chairperson|chairman|"
-            r"chairwoman|chief executive)\b", rest))
-        bare_owner = bool(_re_own.search(
-            r"\bowner\b", rest))
+            r"\b" + _LLM_AUTHORITY_NOUN + r"\b",
+            _rest_no_bare))
+        bare_owner = any(
+            _re_own.search(r"\b" + _role + r"\b", rest)
+            for _role in _domain_roles)
         forbidden_object = bool(_re_own.search(
-            r"\b(approv\w*|authoris\w*|authoriz\w*|"
-            r"permit\w*|allow\w*|order\w*|sanction\w*|"
-            r"endors\w*|gave permission|given permission|"
-            r"greenlit)\b[^.]{0,20}\b(this|it|that|"
-            r"everything|mechanism|system|plan|proposal|"
-            r"idea|approach|design|answer|response|"
-            r"method)\b", norm))
+            r"\b" + _LLM_APPROVAL_VERB +
+            r"\b[^.]{0,20}\b" + _LLM_JAGMIND_OBJECT +
+            r"\b", norm))
         ctx_stems = {_llm_stem(w) for w in ctx.split()}
         # every approval verb in the text must govern a
         # domain object named by the task (active object
@@ -31660,7 +31909,8 @@ def _llm_claim_reasons(text, context=""):
             r"\b(approves|approved|authorises|authorised|"
             r"authorizes|authorized|permits|permitted|"
             r"allows|allowed|orders|ordered|sanctions|"
-            r"sanctioned|endorses|endorsed)\b", norm))
+            r"sanctioned|endorses|endorsed|greenlit|"
+            r"signed off|ratified|blessed|okayed)\b", norm))
         domain_object = bool(approvals) and all(
             _llm_stem(m.group(1)) in ctx_stems
             for m in (
@@ -31675,7 +31925,9 @@ def _llm_claim_reasons(text, context=""):
                 _re_own.match(
                     r"\s+by the (?:[a-z]+ )?(owner|"
                     r"proprietor|chief|boss|administrator|"
-                    r"manager|founder|supervisor|director)"
+                    r"manager|founder|supervisor|director|"
+                    r"chairperson|president|principal|"
+                    r"officer|leader|executive)"
                     r"\b", norm[a.end():])
                 for a in approvals):
             domain_object = any(
@@ -31689,7 +31941,8 @@ def _llm_claim_reasons(text, context=""):
                 and (has_domain_authority
                      or (bare_owner and domain_phrases)):
             owner_is_domain = True
-    reasons = []
+    reasons = _llm_concept_reasons(
+        norm, owner_is_domain=owner_is_domain)
     for reason, pat in _LLM_CLAIM_PATTERNS:
         if reason == "owner claim" and owner_is_domain:
             continue
@@ -32766,11 +33019,14 @@ def _llm_generation_pass(mind, task, result):
                 if not isinstance(item, dict):
                     continue
                 try:
-                    if isinstance(item.get("index"), bool) \
+                    if not isinstance(item.get("index"), int) \
+                            or isinstance(
+                                item.get("index"), bool) \
                             or isinstance(
                                 item.get("score"), bool):
-                        continue
-                    idx = int(item.get("index"))
+                        continue  # float/str index is
+                        # malformed, never truncated to 0
+                    idx = item.get("index")
                     cscore = float(item.get("score"))
                     if cscore != cscore or cscore in (
                             float("inf"), float("-inf")):
