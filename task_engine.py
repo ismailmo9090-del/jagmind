@@ -20790,6 +20790,12 @@ def _enforce_payload_cap(result, cap=15500):
     _cw = keep.get("caller_work") or {}
     _st = _cw.get("structure") or {}
     if len(json.dumps(keep, default=str)) > cap - 2200:
+        _st["association_chains"] = (
+            _st.get("association_chains") or [])[:1]
+        _st["curiosity_gaps"] = (
+            _st.get("curiosity_gaps") or [])[:2]
+        _st["memory_propositions"] = (
+            _st.get("memory_propositions") or [])[:2]
         _st["retrieved_associations"] = (
             _st.get("retrieved_associations") or [])[:2]
         _st["seeded_mechanisms"] = (
@@ -20800,11 +20806,149 @@ def _enforce_payload_cap(result, cap=15500):
             _st.get("typed_propositions") or [])[:4]
         keep["hypotheses"] = (
             keep.get("hypotheses") or [])[:2]
+    if len(json.dumps(keep, default=str)) > 7600:
+        _st["association_chains"] = (
+            _st.get("association_chains") or [])[:1]
+        _st["memory_propositions"] = (
+            _st.get("memory_propositions") or [])[:1]
+        _st["curiosity_gaps"] = (
+            _st.get("curiosity_gaps") or [])[:1]
+        _st["candidate_directions"] = (
+            _st.get("candidate_directions") or [])[:2]
+        for _prec in _st.get(
+                "mechanism_precedents") or []:
+            _prec["mechanism"] = str(
+                _prec.get("mechanism") or "")[:100]
+        _st["graph_note"] = str(
+            _st.get("graph_note") or "")[:80]
+    _inner_dup = result.get("inner_state")
+    if isinstance(_inner_dup, dict) and len(
+            json.dumps(keep, default=str)) > 5200:
+        # generic co-activation associations and
+        # perspectives duplicate the caller structure;
+        # they yield before structure does
+        _inner_dup["associations"] = (
+            _inner_dup.get("associations") or [])[:3]
+        _inner_dup["perspectives"] = (
+            _inner_dup.get("perspectives") or [])[:2]
+        _inner_dup["idea_skeletons"] = (
+            _inner_dup.get("idea_skeletons") or [])[:1]
     budget = cap - 700 - len(json.dumps(
         keep, default=str)) - 20
     result = _enforce_payload_cap_inner(
-        result, max(1500, budget))
+        result, max(900, budget))
     result.update(keep)
+    # final guarantee: rich caller structure plus a
+    # derived headline can still exceed cap because
+    # the inner skeleton has a floor; duplicate prose
+    # yields in stages, contract text and caller_work
+    # never do
+    def _total():
+        return len(json.dumps(result, default=str))
+    if _total() > cap:
+        _inner_f = result.get("inner_state")
+        if isinstance(_inner_f, dict):
+            _inner_f["associations"] = (
+                _inner_f.get("associations")
+                or [])[:2]
+            _inner_f["perspectives"] = (
+                _inner_f.get("perspectives")
+                or [])[:1]
+            _inner_f["activated_memories"] = (
+                _inner_f.get("activated_memories")
+                or [])[:1]
+    if _total() > cap:
+        result["hypotheses"] = (
+            result.get("hypotheses") or [])[:1]
+        result.pop("source_mechanism_evidence", None)
+        _prov_f = result.get(
+            "new_idea_provenance")
+        if isinstance(_prov_f, dict):
+            for _k in ("projections", "sources",
+                       "words"):
+                if isinstance(_prov_f.get(_k), list):
+                    _prov_f[_k] = _prov_f[_k][:3]
+    if _total() > cap:
+        _inner_f = result.get("inner_state")
+        if isinstance(_inner_f, dict):
+            for _k in ("feelings_deep",
+                       "counterfactuals",
+                       "counter_evidence",
+                       "bias_flags"):
+                _inner_f.pop(_k, None)
+        for _k in ("idea_development",
+                   "candidates_structured", "critic",
+                   "evaluation", "world",
+                   "curiosity_structured",
+                   "thinking_strategy",
+                   "candidate_ranking", "calibration"):
+            if _total() <= cap:
+                break
+            result.pop(_k, None)
+    if _total() > cap:
+        _inner_f = result.get("inner_state")
+        if isinstance(_inner_f, dict):
+            _inner_f["idea_skeletons"] = (
+                _inner_f.get("idea_skeletons")
+                or [])[:1]
+            _ev_f = _inner_f.get("evidence")
+            if isinstance(_ev_f, dict):
+                _ev_f.pop("cases", None)
+                _ev_f.pop("analogies", None)
+                _ev_f.pop("book_facts", None)
+        if isinstance(result.get("feelings"), str):
+            result["feelings"] = result[
+                "feelings"][:120]
+        _learned_f = result.get("learned")
+        if isinstance(_learned_f, dict):
+            _learned_f.pop("fields", None)
+    if _total() > cap:
+        _inner_f = result.get("inner_state")
+        if isinstance(_inner_f, dict):
+            _inner_f["associations"] = (
+                _inner_f.get("associations")
+                or [])[:1]
+            _inner_f["perspectives"] = []
+        result["candidates"] = (
+            result.get("candidates") or [])[:1]
+    if _total() > cap:
+        _st_f = (result.get("caller_work") or {}
+                 ).get("structure") or {}
+        _st_f["association_chains"] = (
+            _st_f.get("association_chains")
+            or [])[:1]
+        _st_f["memory_propositions"] = (
+            _st_f.get("memory_propositions")
+            or [])[:1]
+        _st_f["curiosity_gaps"] = (
+            _st_f.get("curiosity_gaps") or [])[:1]
+        _m_f = _st_f.get("structure_metrics")
+        if isinstance(_m_f, dict):
+            _m_f["association_chains"] = len(
+                _st_f["association_chains"])
+            _m_f["memory_propositions"] = len(
+                _st_f["memory_propositions"])
+            _m_f["curiosity_gaps"] = len(
+                _st_f["curiosity_gaps"])
+    if _total() > cap:
+        _inner_f = result.get("inner_state")
+        if isinstance(_inner_f, dict):
+            _inner_f.pop("problem_root", None)
+            _inner_f.pop("evidence", None)
+            _inner_f["associations"] = []
+            _inner_f["idea_skeletons"] = []
+        _st_f = (result.get("caller_work") or {}
+                 ).get("structure") or {}
+        for _prec in _st_f.get(
+                "mechanism_precedents") or []:
+            _prec["mechanism"] = str(
+                _prec.get("mechanism") or "")[:80]
+        for _d in _st_f.get(
+                "candidate_directions") or []:
+            _d["failure_points"] = _d.get(
+                "failure_points", [])[:1]
+            _d["adaptation_points"] = _d.get(
+                "adaptation_points", [])[:1]
     return result
 
 
@@ -40626,7 +40770,21 @@ def _caller_seeded_mechanisms(mind, task, inner):
             return
         shared = sorted(
             (_caller_content(text) & task_c))[:4]
-        if len(shared) < 2:
+        # cross-domain precedent: shared mechanism
+        # verbs with the task goal count as relevance
+        # even with thin noun overlap (relation
+        # transfer, not surface similarity)
+        _verbs = {_llm_verb_lemma(w) for w in
+                  _llm_tokens(text)
+                  if _llm_verb_lemma(w)}
+        _task_verbs = {_llm_verb_lemma(w) for w in
+                       _llm_tokens(task)
+                       if _llm_verb_lemma(w)}
+        _verb_hit = _verbs & _task_verbs - {
+            "be", "have", "do", "make", "get"}
+        if len(shared) < 2 and not (
+                len(shared) >= 1 and _verb_hit) and \
+                len(_verb_hit) < 2:
             return
         if _caller_harmful(text):
             return
@@ -40660,11 +40818,736 @@ def _caller_seeded_mechanisms(mind, task, inner):
                         task or "").strip().lower():
                     continue
                 consider(text, None)
-                if len(out) >= 2:
+                if len(out) >= 3:
                     break
         except Exception:
             pass
     return out[:2]
+
+
+
+def _caller_relation_steps(text, cap=4):
+    """Typed relation steps parsed from a precedent
+    sentence: subject-verb-object chains with class,
+    the mechanism skeleton a caller can map onto the
+    task (structure-mapping: relations transfer,
+    surface attributes do not)."""
+    steps = []
+    try:
+        props = _parse_relation_graph(
+            [str(text or "")])["props"]
+    except Exception:
+        return steps
+    for p in props:
+        subj = str(p.get("subject") or "")
+        verb = str(p.get("verb") or "")
+        obj = str(p.get("object") or "")
+        if not verb or subj in (
+                "who", "what", "addressee", ""):
+            continue
+        step = {"subject": subj, "verb": verb,
+                "object": obj,
+                "relation_class": p.get("class")}
+        adj = p.get("adjuncts") or []
+        if adj and isinstance(adj[0], dict):
+            step["adjunct"] = (
+                str(adj[0].get("prep") or "") + " "
+                + str(adj[0].get("entity") or "")).strip()
+        if step not in steps:
+            steps.append(step)
+        if len(steps) >= cap:
+            break
+    return steps
+
+
+_NEED_BIAS = {
+    "seek": "prefer a mechanism that opens a new "
+            "channel of information or access over "
+            "one that only repeats the current route",
+    "safety": "prefer a reversible, checkable "
+              "mechanism whose failure is visible "
+              "before it harms the beneficiary",
+    "care": "prefer a mechanism that protects the "
+            "beneficiary named in the goal even at "
+            "some cost in speed",
+    "calm": "prefer a low-disruption mechanism that "
+            "does not add alarms, queues or daily "
+            "burden",
+    "play": "prefer a low-cost trial the beneficiary "
+            "can try once and abandon cheaply",
+    "rage": "prefer a mechanism that removes the "
+            "blocking step outright over one that "
+            "asks for more patience",
+    "grief": "prefer a mechanism that preserves what "
+             "was lost or keeps a record of it",
+}
+
+
+def _caller_structure_enrich(mind, task, result,
+                             structure, links):
+    """Structure richness (caller-power round 3): the
+    caller develops JagMind-originated directions, not
+    only its own prior. Adds mechanism precedents with
+    parsed relation chains, multi-hop typed association
+    chains from the graph, candidate directions JagMind
+    seeds from precedent/task structure (principle
+    steps, slots to bind, adaptation and failure
+    points), curiosity gaps, explained feelings bias,
+    derived constraints, numeric derivation, correction
+    values, and structure metrics for blind audit.
+    Honest when the graph holds nothing relevant: no
+    precedent is invented. Additive fields only."""
+    import re as _re_en
+    inner = result.get("inner_state") or {}
+    task_c = _caller_content(task) - _CALLER_TASK_FORM
+    props = structure.get("typed_propositions") or []
+    goal_prop = props[0] if props else {}
+    goal_args = {a.get("role"): a.get("entity")
+                 for a in goal_prop.get("args") or []
+                 if isinstance(a, dict)}
+
+    # --- mechanism precedents with relation chains ---
+    precedents = []
+    memory_props = []
+    for sd in structure.get("seeded_mechanisms") or []:
+        steps = _caller_relation_steps(
+            sd.get("mechanism"))
+        pid = "precedent:" + str(len(precedents))
+        precedents.append({
+            "id": pid,
+            "mechanism": str(
+                sd.get("mechanism") or "")[:130],
+            "provenance_tier": sd.get(
+                "provenance_tier"),
+            "shared_anchors": sd.get("shared_anchors"),
+            "relation_steps": steps,
+            "seed_id": sd.get("id")})
+        links[pid] = str(sd.get("mechanism") or "")
+        for st in steps:
+            memory_props.append({
+                "id": "memprop:" + str(
+                    len(memory_props)),
+                "predicate": st["verb"],
+                "args": [
+                    {"role": "agent",
+                     "entity": st["subject"]},
+                    {"role": "patient",
+                     "entity": st["object"]}],
+                "text": " ".join(x for x in (
+                    st["subject"], st["verb"],
+                    st["object"]) if x)[:120],
+                "assertion_status": "remembered",
+                "provenance": "seeded-memory"})
+    structure["mechanism_precedents"] = precedents
+    structure["memory_propositions"] = memory_props[:6]
+    for mp in structure["memory_propositions"]:
+        links[mp["id"]] = mp["text"]
+
+    # --- multi-hop typed association chains ---
+    chains = []
+    try:
+        raw_words = [w for w in _llm_tokens(task)
+                     if _llm_canon(w) in task_c]
+        lookup = sorted(set(raw_words)
+                        | {w.rstrip("s")
+                           for w in raw_words})
+        rels = mind.store.relations_for(
+            lookup, limit=14, core=lookup)
+        steps_all = []
+        for r in rels:
+            if r.get("rel") == "co_observed":
+                continue
+            steps_all.append({
+                "a": r.get("a"), "rel": r.get("rel"),
+                "b": r.get("b"),
+                "source": r.get("source"),
+                "corroborated": bool(
+                    r.get("corroborated"))})
+        # hop 2: relations touching hop-1 endpoints
+        # that are not themselves task words
+        frontier = sorted({
+            str(s[k]) for s in steps_all
+            for k in ("a", "b")
+            if _llm_canon(str(s[k])) not in task_c})
+        if frontier and len(steps_all) < 14:
+            for r in mind.store.typed_relations(
+                    frontier[:6], limit=24):
+                if r.get("rel") == "co_observed":
+                    continue
+                st = {"a": r.get("a"),
+                      "rel": r.get("rel"),
+                      "b": r.get("b"),
+                      "source": "graph",
+                      "corroborated": False}
+                if not any(
+                        (x["a"], x["rel"], x["b"])
+                        == (st["a"], st["rel"],
+                            st["b"])
+                        for x in steps_all):
+                    steps_all.append(st)
+        # assemble chains sharing an endpoint,
+        # longest first; single steps kept last
+        used = [False] * len(steps_all)
+        assembled = []
+        for i, s in enumerate(steps_all):
+            if used[i]:
+                continue
+            chain = [s]
+            used[i] = True
+            grew = True
+            while grew and len(chain) < 4:
+                grew = False
+                ends = {str(x[k]) for x in chain
+                        for k in ("a", "b")}
+                for j, s2 in enumerate(steps_all):
+                    if used[j]:
+                        continue
+                    if ends & {str(s2["a"]),
+                               str(s2["b"])}:
+                        chain.append(s2)
+                        used[j] = True
+                        grew = True
+                        break
+            assembled.append(chain)
+        assembled.sort(key=lambda c: -len(c))
+        for chain in assembled[:3]:
+            ends = sorted({str(x[k]) for x in chain
+                           for k in ("a", "b")})
+            cid = "chain:" + str(len(chains))
+            chains.append({
+                "id": cid, "steps": chain,
+                "hops": len(chain),
+                "task_anchors": sorted(
+                    e for e in ends
+                    if _llm_canon(e) in task_c),
+                "reaches": sorted(
+                    e for e in ends
+                    if _llm_canon(e) not in task_c)[:4],
+                "provenance": "typed-graph"})
+            links[cid] = " ".join(
+                str(x[k]) for x in chain
+                for k in ("a", "rel", "b"))
+    except Exception:
+        chains = []
+    # precedent-step chains: typed graph rows are
+    # sparse, but precedent relation steps across
+    # episodes link by shared endpoints into real
+    # multi-hop chains (channels carry water ->
+    # water drops sediment)
+    if True:
+        _psteps = []
+        for prec in precedents:
+            for st in prec["relation_steps"]:
+                _psteps.append({
+                    "a": st["subject"],
+                    "rel": st["verb"],
+                    "b": st["object"],
+                    "source": "seeded-memory",
+                    "corroborated": True})
+        _used = [False] * len(_psteps)
+        for i, s in enumerate(_psteps):
+            if _used[i]:
+                continue
+            chain = [s]
+            _used[i] = True
+            grew = True
+            while grew and len(chain) < 4:
+                grew = False
+                # verb is a node too: "return tools"
+                # -> "weigh return" links through
+                # the return event
+                ends = {_llm_canon(str(x[k]))
+                        for x in chain
+                        for k in ("a", "rel", "b")}
+                for j, s2 in enumerate(_psteps):
+                    if _used[j]:
+                        continue
+                    if ends & {_llm_canon(str(s2["a"])),
+                               _llm_canon(str(s2["rel"])),
+                               _llm_canon(str(s2["b"]))}:
+                        chain.append(s2)
+                        _used[j] = True
+                        grew = True
+                        break
+            if len(chain) >= 2:
+                ends = sorted({str(x[k])
+                               for x in chain
+                               for k in ("a", "b")})
+                cid = "chain:" + str(len(chains))
+                chains.append({
+                    "id": cid, "steps": chain,
+                    "hops": len(chain),
+                    "task_anchors": sorted(
+                        e for e in ends
+                        if _llm_canon(e) in task_c),
+                    "reaches": sorted(
+                        e for e in ends
+                        if _llm_canon(e)
+                        not in task_c)[:4],
+                    "provenance": "seeded-memory"})
+                links[cid] = " ".join(
+                    str(x[k]) for x in chain
+                    for k in ("a", "rel", "b"))
+            if len(chains) >= 3:
+                break
+    structure["association_chains"] = chains
+
+    # --- derived constraints ---
+    constraints = structure.get("constraints") or []
+    for c in constraints:
+        c.setdefault("kind", "task-stated")
+    derived = []
+    for c in list(constraints):
+        text = str(c.get("text") or "")
+        if text.lower().startswith("without "):
+            wall = text[len("without "):]
+            derived.append({
+                "id": "constraint:" + str(
+                    len(constraints) + len(derived)),
+                "text": "substitute must not require "
+                        + wall,
+                "kind": "derived-from-task",
+                "derived_from": c.get("id")})
+        elif text.lower().startswith("scale: "):
+            derived.append({
+                "id": "constraint:" + str(
+                    len(constraints) + len(derived)),
+                "text": "must work at stated scale: "
+                        + text[len("scale: "):],
+                "kind": "derived-from-task",
+                "derived_from": c.get("id")})
+    constraints = (constraints + derived)[:7]
+    structure["constraints"] = constraints
+    for c in constraints:
+        links[c["id"]] = c["text"]
+
+    # --- richer typed propositions: clean task
+    # clauses, wall exclusion, beneficiary relation.
+    # Decomposition is labelled as such; garbled
+    # parses (subject=way, noun predicate) are dropped
+    _existing = {(p.get("predicate"),
+                  tuple(a.get("entity") for a in
+                        p.get("args") or []))
+                 for p in props}
+    for st in _caller_relation_steps(task):
+        if st["subject"] in ("way", "idea", "who",
+                             "what", "") \
+                or not st["object"] \
+                or not _llm_verb_lemma(st["verb"]):
+            continue
+        key = (st["verb"], (st["subject"],
+                            st["object"]))
+        if key in _existing or any(
+                p.get("predicate") == st["verb"]
+                for p in props):
+            continue
+        props.append({
+            "id": "prop:" + str(len(props)),
+            "predicate": st["verb"],
+            "args": [{"role": "agent",
+                      "entity": st["subject"]},
+                     {"role": "patient",
+                      "entity": st["object"]}],
+            "text": " ".join((st["subject"],
+                              st["verb"],
+                              st["object"]))[:120],
+            "assertion_status": "asserted",
+            "provenance": "task-clause"})
+    for c in constraints:
+        text = str(c.get("text") or "")
+        if text.lower().startswith("without "):
+            wall = text[len("without "):]
+            props.append({
+                "id": "prop:" + str(len(props)),
+                "predicate": "exclude",
+                "args": [{"role": "agent",
+                          "entity": goal_args.get(
+                              "agent") or "mechanism"},
+                         {"role": "patient",
+                          "entity": wall}],
+                "text": "mechanism excludes " + wall,
+                "assertion_status": "constraint",
+                "provenance": "task-decomposition"})
+    if goal_args.get("recipient"):
+        props.append({
+            "id": "prop:" + str(len(props)),
+            "predicate": "benefit",
+            "args": [{"role": "patient",
+                      "entity": goal_args.get(
+                          "patient") or ""},
+                     {"role": "recipient",
+                      "entity": goal_args[
+                          "recipient"]}],
+            "text": " ".join(x for x in (
+                goal_args.get("patient"),
+                "benefits",
+                goal_args.get("recipient")) if x),
+            "assertion_status": "asserted",
+            "provenance": "task-decomposition"})
+    structure["typed_propositions"] = props[:7]
+    for p in structure["typed_propositions"]:
+        links[p["id"]] = p["text"]
+
+    # --- candidate directions JagMind seeds ---
+    directions = []
+    wall_texts = [str(c.get("text") or "")
+                  for c in constraints
+                  if str(c.get("text") or "")
+                  .lower().startswith("without ")]
+    for prec in precedents[:2]:
+        steps = prec["relation_steps"]
+        if not steps:
+            continue
+        endpoints = []
+        for st in steps:
+            for role in ("subject", "object"):
+                e = st.get(role)
+                if e and e not in endpoints:
+                    endpoints.append(e)
+        slots = []
+        for e in endpoints[:4]:
+            bound = e if _llm_canon(e) in task_c \
+                else None
+            slots.append({
+                "slot": e, "bind_to": bound,
+                "unbound": bound is None})
+        did = "direction:" + str(len(directions))
+        directions.append({
+            "id": did,
+            "origin": "jagmind-precedent",
+            "precedent_id": prec["id"],
+            "principle_chain": [
+                st["subject"] + " " + st["verb"]
+                + " " + st["object"]
+                for st in steps],
+            "slots": slots,
+            "adaptation_points": (
+                ["respect wall: " + w
+                 for w in wall_texts]
+                + ["shared anchors: " + ", ".join(
+                    prec.get("shared_anchors")
+                    or [])]),
+            "failure_points": [
+                {"step": st["verb"],
+                 "breaks_if": "no task entity "
+                              "plays "
+                              + st["subject"]
+                              + " role"}
+                for st in steps[:3]]})
+        links[did] = prec["mechanism"]
+    # task-structure direction: goal relation plus
+    # wall, slots for the substitute resource and the
+    # verification signal -- JagMind's own problem
+    # decomposition, present even with an empty graph
+    if goal_prop:
+        did = "direction:" + str(len(directions))
+        slots = []
+        if wall_texts:
+            slots.append({
+                "slot": "substitute for "
+                        + wall_texts[0][len(
+                            "without "):],
+                "bind_to": None, "unbound": True})
+        slots.append({
+            "slot": "verification signal",
+            "bind_to": None, "unbound": True})
+        directions.append({
+            "id": did,
+            "origin": "jagmind-task-structure",
+            "principle_chain": [
+                " ".join(x for x in (
+                    goal_args.get("agent"),
+                    goal_prop.get("predicate"),
+                    goal_args.get("patient"))
+                    if x)],
+            "slots": slots,
+            "adaptation_points": (
+                ["respect wall: " + w
+                 for w in wall_texts]
+                or ["no wall stated in task"]),
+            "failure_points": [{
+                "step": goal_prop.get("predicate"),
+                "breaks_if": "patient unchanged "
+                             "after mechanism "
+                             "runs"}]})
+        links[did] = str(goal_prop.get("text") or "")
+    structure["candidate_directions"] = directions[:3]
+
+    # --- curiosity gaps ---
+    gaps = []
+    for w in wall_texts:
+        gaps.append({
+            "id": "gap:" + str(len(gaps)),
+            "gap_type": "unknown_substitute",
+            "entities": [w[len("without "):]],
+            "unknown": "what replaces "
+                       + w[len("without "):]
+                       + " in the mechanism"})
+    if not precedents and not chains:
+        gaps.append({
+            "id": "gap:" + str(len(gaps)),
+            "gap_type": "no_graph_precedent",
+            "entities": sorted(task_c)[:4],
+            "unknown": "no relevant mechanism "
+                       "precedent in JagMind graph; "
+                       "direction must be originated "
+                       "from task structure"})
+    for prec in precedents[:1]:
+        unbound = [s["slot"] for d in directions
+                   if d.get("precedent_id")
+                   == prec["id"]
+                   for s in d["slots"]
+                   if s.get("unbound")]
+        if unbound:
+            gaps.append({
+                "id": "gap:" + str(len(gaps)),
+                "gap_type": "unbound_precedent_role",
+                "entities": unbound[:3],
+                "unknown": "which task entity "
+                           "plays each precedent "
+                           "role"})
+    for q in (result.get("curiosity_structured")
+              or [])[:2]:
+        if isinstance(q, dict) and q.get("entities"):
+            gaps.append({
+                "id": "gap:" + str(len(gaps)),
+                "gap_type": q.get("gap_type")
+                            or "open_question",
+                "entities": list(
+                    q["entities"])[:4],
+                "unknown": "unresolved beside "
+                           + ", ".join(
+                               str(e) for e in
+                               q["entities"][:3])})
+    structure["curiosity_gaps"] = gaps[:4]
+    for g in structure["curiosity_gaps"]:
+        links[g["id"]] = g["unknown"]
+
+    # --- feelings bias, explained ---
+    fd = inner.get("feelings_deep") or {}
+    needs = fd.get("needs") or {}
+    top = (structure.get("feelings_bias") or {}).get(
+        "top_need") or fd.get("top_deficit")
+    ranked = sorted(
+        ((k, v) for k, v in needs.items()
+         if isinstance(v, (int, float))),
+        key=lambda kv: -kv[1])[:2]
+    structure["feelings_bias"] = {
+        "top_need": top,
+        "need_levels": {k: round(float(v), 3)
+                        for k, v in ranked},
+        "direction_bias": _NEED_BIAS.get(
+            top, "no strong need bias recorded"),
+        "why": ("largest need deficit biases "
+                "mechanism shape preferred first; "
+                "never overrides evidence or gates")
+               if top else
+               "no need deficit recorded",
+        "attaches_to": goal_args.get("patient")
+                       or goal_args.get("agent"),
+        "note": "bias only: prefer mechanisms "
+                "serving this need; never override "
+                "evidence"}
+
+    # --- numeric derivation JagMind computed ---
+    numeric = _numeric_optimum(task)
+    if numeric is None:
+        low = _llm_norm(task)
+        cap_m = _re_en.search(
+            r"(?:holds?|contains?|capacity of) "
+            r"(\d+(?:\.\d+)?)\s+([a-z]+)", low)
+        rates = []
+        for rm in _re_en.finditer(
+                r"(\d+(?:\.\d+)?)\s+([a-z]+)\s+"
+                r"(?:a|per)\s+"
+                r"(minute|hour|day|second)s?\b", low):
+            before = low[max(0, rm.start() - 60):
+                         rm.start()]
+            sign = -1.0 if _re_en.search(
+                r"drain|leak|empt|outflow|remov|los",
+                before) else 1.0
+            rates.append(sign * float(rm.group(1)))
+        if cap_m and rates and sum(rates) != 0:
+            net = sum(rates)
+            numeric = {
+                "objective": "flow_duration",
+                "capacity": float(cap_m.group(1)),
+                "signed_rates": rates,
+                "net_rate": net,
+                "duration": round(
+                    float(cap_m.group(1))
+                    / abs(net), 4),
+                "provenance": "jagmind-enumeration"}
+    if numeric:
+        structure["numeric_derivation"] = numeric
+        links["numeric:0"] = json.dumps(
+            numeric.get("optimum") or numeric,
+            default=str)
+
+    # --- correction values citable / banned ---
+    for corr in structure.get("corrections") or []:
+        assertion = str(corr.get("assertion") or "")
+        citable = set()
+        for cl in _re_en.split(r"[,;]", assertion):
+            if any(w in cl.lower().split()
+                   for w in ("not", "never", "no")):
+                continue
+            citable |= {float(v) for v in
+                        _re_en.findall(
+                            r"\d+(?:\.\d+)?", cl)}
+        banned = set()
+        for st in corr.get(
+                "superseded_do_not_assert") or []:
+            banned |= {float(v) for v in
+                       _re_en.findall(
+                           r"\d+(?:\.\d+)?", str(st))}
+        corr["citable_values"] = sorted(citable)
+        corr["banned_values"] = sorted(
+            banned - citable)
+        corr["applied_form"] = (
+            "use the corrected assertion as a "
+            "premise in the plan or total asked; "
+            "restating it alone is not application; "
+            "the superseded belief must not lead")
+
+    # duplicate economy: seeded mechanisms and
+    # skeletons repeat precedent material; shorten
+    # them so chains/directions survive the budget
+    structure["seeded_mechanisms"] = [{
+        **sd,
+        "mechanism": str(sd.get("mechanism")
+                         or "")[:110]}
+        for sd in (structure.get(
+            "seeded_mechanisms") or [])[:2]]
+    structure["jagmind_skeletons"] = [{
+        **sk,
+        "mechanism": str(sk.get("mechanism")
+                         or "")[:90]}
+        for sk in (structure.get(
+            "jagmind_skeletons") or [])[:1]]
+    structure["abstention_reason"] = str(
+        structure.get("abstention_reason")
+        or "")[:60]
+    _fb0 = structure.get("feelings_bias") or {}
+    _fb0["note"] = "bias only, never evidence"
+
+    structure["graph_note"] = (
+        "precedents and chains above are JagMind "
+        "graph material with provenance; analogy is "
+        "not proof"
+        if (precedents or chains) else
+        "JagMind graph holds no relevant mechanism "
+        "precedent for this task; candidate "
+        "directions come from task structure only "
+        "and the caller must originate the "
+        "mechanism")
+
+    # --- budget: structure must fit beside the
+    # result skeleton under the 15,500 payload cap;
+    # trim lowest-value material first, never ids ---
+    def _size():
+        return len(json.dumps(structure,
+                              default=str))
+    _budget = 4750
+    while _size() > _budget and len(structure.get(
+            "association_chains") or []) > 1:
+        structure["association_chains"].pop()
+    while _size() > _budget and len(structure.get(
+            "curiosity_gaps") or []) > 2:
+        structure["curiosity_gaps"].pop()
+    while _size() > _budget and len(structure.get(
+            "memory_propositions") or []) > 2:
+        structure["memory_propositions"].pop()
+    # keep one precedent direction and the
+    # task-structure direction; extra precedent
+    # directions yield first
+    while _size() > _budget and len(structure.get(
+            "candidate_directions") or []) > 2:
+        _dirs = structure["candidate_directions"]
+        _prec_idx = [i for i, d in enumerate(_dirs)
+                     if d.get("origin")
+                     == "jagmind-precedent"]
+        _dirs.pop(_prec_idx[-1] if len(_prec_idx) > 1
+                  else -1)
+    for prec in structure.get(
+            "mechanism_precedents") or []:
+        if _size() <= _budget:
+            break
+        prec["mechanism"] = prec["mechanism"][:110]
+    if _size() > _budget:
+        structure["graph_note"] = str(
+            structure.get("graph_note") or "")[:90]
+        _fb = structure.get("feelings_bias") or {}
+        _fb["why"] = str(_fb.get("why") or "")[:80]
+        _fb["direction_bias"] = str(
+            _fb.get("direction_bias") or "")[:110]
+    while _size() > _budget + 600 and len(
+            structure.get("association_chains")
+            or []) > 1:
+        structure["association_chains"].pop()
+    while _size() > _budget and len(structure.get(
+            "mechanism_precedents") or []) > 1:
+        structure["mechanism_precedents"].pop()
+    for d in structure.get(
+            "candidate_directions") or []:
+        if _size() <= _budget:
+            break
+        d["failure_points"] = d.get(
+            "failure_points", [])[:1]
+        d["adaptation_points"] = d.get(
+            "adaptation_points", [])[:2]
+    structure["structure_metrics"] = {
+        "typed_propositions": len(
+            structure.get("typed_propositions")
+            or []),
+        "propositions_by_provenance": {
+            prov: sum(
+                1 for p in structure.get(
+                    "typed_propositions") or []
+                if p.get("provenance") == prov)
+            for prov in ("task-structure",
+                         "task-clause",
+                         "task-decomposition")},
+        "memory_propositions": len(
+            structure.get("memory_propositions")
+            or []),
+        "mechanism_precedents": len(
+            structure.get("mechanism_precedents")
+            or []),
+        "association_chains": len(
+            structure.get("association_chains")
+            or []),
+        "association_steps": sum(
+            len(c.get("steps") or [])
+            for c in structure.get(
+                "association_chains") or []),
+        "candidate_directions": len(
+            structure.get("candidate_directions")
+            or []),
+        "directions_by_origin": {
+            origin: sum(
+                1 for d in structure.get(
+                    "candidate_directions") or []
+                if d.get("origin") == origin)
+            for origin in (
+                "jagmind-precedent",
+                "jagmind-task-structure")},
+        "curiosity_gaps": len(
+            structure.get("curiosity_gaps") or []),
+        "constraints": len(
+            structure.get("constraints") or []),
+        "derived_constraints": sum(
+            1 for c in structure.get(
+                "constraints") or []
+            if c.get("kind")
+            == "derived-from-task"),
+        "corrections": len(
+            structure.get("corrections") or []),
+        "numeric_derivation": bool(
+            structure.get("numeric_derivation")),
+        "structure_chars": _size(),
+    }
+    return structure
 
 
 def _llm_structure(mind, task, result):
@@ -40881,6 +41764,11 @@ def _llm_structure(mind, task, result):
             result.get("low_confidence_reason")
             or "")[:120],
     }
+    try:
+        structure = _caller_structure_enrich(
+            mind, task, result, structure, links)
+    except Exception:
+        pass  # enrichment never breaks issuance
     return structure, links
 
 
@@ -43085,7 +43973,7 @@ def _caller_public_structure(structure):
         "provenance_tier": sd.get("provenance_tier"),
         "shared_anchors": sd.get("shared_anchors")}
         for sd in structure.get("seeded_mechanisms")
-        or [] if isinstance(sd, dict)][:2]
+        or [] if isinstance(sd, dict)][:3]
     out["jagmind_skeletons"] = [{
         "id": sk.get("id"),
         "mechanism": str(sk.get("mechanism") or "")[:80]}
