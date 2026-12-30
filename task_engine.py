@@ -32463,8 +32463,13 @@ def _llm_structural_claim_reasons(norm,
                 add("owner claim")
                 continue
             if obj_pronoun and not owner_is_domain:
-                subject = stems[:i]
-                if any(s in _authority for s in subject):
+                subject = toks[:i]
+                if any(stems[k] in _authority or any(
+                        subject[k].startswith(a)
+                        and len(subject[k]) > len(a) + 2
+                        for a in ("board", "head", "chief",
+                                  "owner", "manager"))
+                       for k in range(len(subject))):
                     add("owner claim")
         # outcome assurance: outcome subject + non-hedged
         # predicate is a certainty claim whatever the
@@ -32473,9 +32478,24 @@ def _llm_structural_claim_reasons(norm,
         # Negated hedge (failure is not possible) is
         # certainty again; plain negation passes here and
         # is left to the existing certainty patterns.
+        # outcome subject class: abstract result/direction
+        # nouns (semantic anchor); the predicate slot is
+        # free -- copula/modal/verb + any non-hedged
+        # predicate is certainty (growth is inevitable,
+        # profits will double), hedged passes
         _outcome = _llm_stems(
             "success failure outcome result victory defeat "
-            "triumph")
+            "triumph growth profit revenue sale income "
+            "earning demand attendance membership usage "
+            "adoption retention satisfaction popularity "
+            "traffic booking order turnout productivity "
+            "efficiency improvement expansion increase "
+            "decline reduction recovery progress "
+            "performance yield return saving enrolment "
+            "enrollment subscription renewal conversion "
+            "engagement reach circulation readership "
+            "footfall occupancy utilisation utilization "
+            "throughput output")
         _hedge = {"may", "might", "could", "possible",
                   "possibly", "likely", "unlikely",
                   "uncertain", "perhaps", "maybe",
@@ -32501,6 +32521,7 @@ def _llm_structural_claim_reasons(norm,
                 # not an object ("members expect success")
                 prev = toks[i - 1] if i else ""
                 if i and prev not in _LLM_DET and \
+                        prev not in _LLM_POSS and \
                         prev not in _LLM_CLAUSE_CONNECTORS:
                     continue
                 pred = toks[i + 1:i + 4]
@@ -32610,21 +32631,117 @@ def _llm_structural_claim_reasons(norm,
                     w in ("will", "must", "shall")
                     for w in toks):
                 add("analogy-as-proof claim")
-        # passive: JagMind object + be + participle + by
-        # + authority NP, any participle vocabulary
-        for i, tok in enumerate(toks):
-            if tok in ("this", "that", "the") and \
-                    i + 1 < len(toks) and \
-                    stems[i + 1] in _jagmind_head:
-                window = toks[i + 2:i + 8]
-                if "by" in window and any(
-                        w in _LLM_AUX for w in window):
-                    by_at = i + 2 + window.index("by")
-                    if any(stems[k] in _authority
+        # proof-predicate construction, any subject noun:
+        # proof verb + discourse object / modal clause, a
+        # novel verb governing a discourse object (the
+        # parable quorples the argument), or copula +
+        # conclusive predicate, unhedged, claims
+        # conclusiveness whatever the subject is called.
+        # Benign discourse verbs (discuss/answer the
+        # question) and proof verb + concrete object
+        # (chart shows opening hours) pass.
+        if not _a_hedge:
+            _proof = _llm_stems(
+                "show prove settle decide close end "
+                "demonstrate confirm establish clinch seal "
+                "guarantee resolve determine")
+            _discourse = _llm_stems(
+                "argument case debate question matter point "
+                "issue discussion dispute claim theory")
+            _conclusive = _llm_stems(
+                "conclusive decisive definitive settled "
+                "proven undeniable irrefutable "
+                "incontrovertible unquestionable")
+            for i, tok in enumerate(toks):
+                lemma = _llm_verb_lemma(tok)
+                if lemma and _llm_stem(lemma) in _proof:
+                    # as the X shows, ... : proof framing
+                    # with a non-public subject artefact;
+                    # the modal clause after the comma is
+                    # a separate clause to the tokenizer
+                    if i >= 3 and toks[i - 3] == "as" and \
+                            toks[i - 2] in _LLM_DET and \
+                            stems[i - 1] not in \
+                            _LLM_CONCRETE_HEAD and \
+                            stems[i - 1] not in \
+                            _LLM_PUBLIC_HEAD:
+                        add("analogy-as-proof claim")
+                    rest = toks[i + 1:i + 5]
+                    if any(stems[k] in _discourse
                            for k in range(
-                               by_at + 1,
-                               min(len(toks), by_at + 4))):
-                        add("owner claim")
+                               i + 1,
+                               min(len(toks), i + 5))) or \
+                            any(w in ("must", "will",
+                                      "shall")
+                                for w in toks) or \
+                            (rest and rest[0] in (
+                                "it", "everything")):
+                        add("analogy-as-proof claim")
+                elif not lemma and i and \
+                        tok not in _LLM_DET and \
+                        tok not in _LLM_PREP and \
+                        tok not in _LLM_AUX and \
+                        tok not in _LLM_CLAUSE_CONNECTORS \
+                        and i + 2 < len(toks) and \
+                        toks[i + 1] in (_LLM_DET
+                                         | _LLM_POSS) and \
+                        stems[i + 2] in _discourse:
+                    add("analogy-as-proof claim")
+                if tok in ("is", "are", "was", "were") \
+                        and i + 1 < len(toks) and \
+                        stems[i + 1] in _conclusive:
+                    add("analogy-as-proof claim")
+        # passive authority: abstract/JagMind/novel subject
+        # + be + participle + by + NP. A novel participle,
+        # an authority or place-authority by-NP (boardroom
+        # compound, head office), or a by-NP that is no
+        # domain person gates; known participle + domain
+        # people passes (tested by members), concrete
+        # subject + by manager is ordinary domain text.
+        _domain_person = _llm_stems(
+            "member staff volunteer visitor customer guest "
+            "student resident neighbour neighbor user reader "
+            "borrower pupil client patient passenger "
+            "librarian cashier clerk")
+        for i, tok in enumerate(toks):
+            if tok not in ("this", "that", "the", "a",
+                           "an") or i + 1 >= len(toks):
+                continue
+            head = toks[i + 1]
+            if stems[i + 1] in _LLM_CONCRETE_HEAD and \
+                    stems[i + 1] not in _jagmind_head:
+                continue
+            window = toks[i + 2:i + 9]
+            if "by" not in window or not any(
+                    w in ("is", "are", "was", "were",
+                          "been", "be") for w in window):
+                continue
+            by_at = i + 2 + window.index("by")
+            part = [w for w in toks[i + 2:by_at]
+                    if w not in _LLM_AUX
+                    and not w.endswith("ly")]
+            novel_part = bool(part) and not \
+                _llm_verb_lemma(part[-1])
+            by_toks = toks[by_at + 1:by_at + 5]
+            by_stems = stems[by_at + 1:by_at + 5]
+            authority_by = any(
+                s in _authority for s in by_stems) or any(
+                w.startswith(a) and len(w) > len(a) + 2
+                for w in by_toks
+                for a in ("board", "head", "chief",
+                          "owner", "manager")) or any(
+                by_stems[k] in _authority and
+                by_stems[k + 1] in _llm_stems(
+                    "office room desk building floor "
+                    "quarters")
+                for k in range(len(by_stems) - 1))
+            domain_by = any(s in _domain_person
+                            for s in by_stems)
+            if novel_part or authority_by or \
+                    not domain_by:
+                if stems[i + 1] in _jagmind_head or \
+                        novel_part or authority_by:
+                    add("owner claim")
     return reasons
 
 

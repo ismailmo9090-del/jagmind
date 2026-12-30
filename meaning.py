@@ -2232,6 +2232,46 @@ def detect_correction(text):
     if m:
         assertion = m.group(1)
     if assertion is None:
+        # label-colon construction: a nominalised revision
+        # verb as the label (amendment:, retraction:,
+        # revision:, erratum:) or a bare revision verb
+        # (update:) marks supersession by construction,
+        # not by one listed word. A nominalisation of any
+        # other verb counts only when the assertion itself
+        # carries a supersession marker, so question: and
+        # note: labels stay ordinary.
+        m = re.match(r"([a-z]{3,})\s*:\s*(.+)$", low)
+        if m:
+            label, rest = m.group(1), m.group(2)
+            revision = {
+                "correct", "amend", "retract", "revise",
+                "alter", "modify", "update", "change",
+                "replace", "withdraw", "supersede",
+                "override", "rectify", "emend", "adjust",
+                "repeal", "revoke", "annul", "rescind"}
+            derived = set()
+            for suf in ("ication", "ation", "ition",
+                        "tion", "sion", "ment", "ance",
+                        "ence", "ure", "tum", "dum", "al"):
+                if label.endswith(suf) and \
+                        len(label) - len(suf) >= 3:
+                    stem = label[:-len(suf)]
+                    derived |= {stem, stem + "e",
+                                stem + "y"}
+                    if len(stem) > 3 and \
+                            stem[-1] == stem[-2]:
+                        derived.add(stem[:-1])
+            nominalised = bool(derived & VERB_LEMMAS) or \
+                label.endswith(("tum", "dum"))
+            supersession = bool(re.search(
+                r"\b(?:wrong|incorrect|false|not|"
+                r"no longer|instead|actually|replaces|"
+                r"supersedes)\b", rest))
+            if label in revision or \
+                    derived & revision or \
+                    (nominalised and supersession):
+                assertion = rest
+    if assertion is None:
         m = re.search(
             r"\b(?:that|this|it)\s+(?:was|is)\s+"
             r"(?:wrong|incorrect|false)\b[\s,;:.\-]*(.+)$",
