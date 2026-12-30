@@ -32022,7 +32022,7 @@ def _llm_stale_match(mechanism, structure, task):
         kept = [c for c in clauses if not any(
             w in _llm_norm(c).split() for w in (
                 "not", "never", "no", "dont", "avoid"))]
-        replacement = " ".join(kept) if kept else (
+        replacement = kept[-1] if kept else (
             clauses[-1] if len(clauses) > 1 else assertion)
         repl = _llm_concepts(replacement)
         superseded = corr.get("superseded_do_not_assert")
