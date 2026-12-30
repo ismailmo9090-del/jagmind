@@ -500,30 +500,86 @@ def _llm_hostname_ok(host):
     if host in ("localhost", "localdomain") or \
             host.endswith((
                 ".localhost", ".localdomain", ".local",
-                ".home.arpa", ".internal", ".lan",
+                ".arpa", ".internal", ".lan",
                 ".home", ".corp", ".intranet", ".invalid",
-                ".test", ".example", ".onion", ".alt")):
+                ".test", ".example", ".onion", ".alt",
+                ".private", ".mesh", ".i2p", ".bit",
+                ".exit", ".gnu", ".zkey", ".bazar",
+                ".coin", ".emc", ".lib")):
         return False
+    # known loopback / wildcard-IP DNS services: public
+    # names whose whole purpose is resolving to loopback
+    # or to an address encoded in the name. Registry of
+    # the service domains, exact or any subdomain; an
+    # arbitrary rebinding name still cannot be caught
+    # without resolution (honest limit above), but the
+    # known classes are name classes, not rebinding.
+    for svc in ("lvh.me", "localtest.me", "vcap.me",
+                "traefik.me", "nip.io", "sslip.io",
+                "xip.io", "local.gd", "localho.st",
+                "localhost.run", "fuf.me", "127.0.0.1.nip.io"):
+        if host == svc or host.endswith("." + svc):
+            return False
     if labels[-1].isdigit():
         return False  # numeric TLD: an address in disguise
     # IP-encoding DNS name: four numeric labels in a row
     # (127.0.0.1.<wildcard-dns>) or a hyphen-quad label
-    # (127-0-0-1.<wildcard-dns>), decimal/hex/octal alike
+    # (127-0-0-1.<wildcard-dns>), decimal/hex/octal alike;
+    # hex-byte quads (c0.a8.01.01 / c0-a8-01-01) and a
+    # bare 8-hex-digit label (c0a80101, 7f000001) encode
+    # the same address in one label
     def _numeric(lab):
         return bool(_re_hn.fullmatch(
             r"(0[xX][0-9a-fA-F]+|[0-9]+)", lab))
+
+    def _hexbyte(lab):
+        return bool(_re_hn.fullmatch(
+            r"(0[xX])?[0-9a-f]{1,2}", lab)) and \
+            any(c.isdigit() for c in lab)
     for i in range(len(labels) - 3):
-        if all(_numeric(lab) for lab in labels[i:i + 4]):
+        quad = labels[i:i + 4]
+        if all(_numeric(lab) for lab in quad):
+            return False
+        if all(_hexbyte(lab) for lab in quad) and any(
+                any(c.isalpha() for c in lab)
+                for lab in quad):
             return False
     for lab in labels:
         parts = lab.split("-")
-        if len(parts) == 4 and all(
-                _numeric(p) for p in parts):
+        if len(parts) == 4 and (
+                all(_numeric(p) for p in parts)
+                or (all(_hexbyte(p) for p in parts)
+                    and any(any(c.isalpha() for c in p)
+                            for p in parts))):
             return False
+        if _re_hn.fullmatch(r"(0x)?[0-9a-f]{8}", lab) \
+                and any(c.isdigit() for c in lab):
+            return False  # hex-encoded IPv4 in one label
         if _numeric(lab) and _llm_canonical_ip(lab) \
                 is not None:
             return False  # bare address label in a name
     return True
+
+
+def _llm_ip_global(ip):
+    """Globality of the address a connection would reach:
+    translation prefixes embed an IPv4 (NAT64 well-known
+    and local-use, 6to4, Teredo, v4-mapped) and Python
+    calls NAT64-embedded loopback/RFC1918 global, so the
+    embedded address must itself be global."""
+    if isinstance(ip, _ipaddress.IPv6Address):
+        embedded = ip.ipv4_mapped or ip.sixtofour
+        if ip.teredo is not None:
+            embedded = ip.teredo[1]
+        packed = ip.packed
+        if packed[:6] == bytes.fromhex("0064ff9b0001"):
+            return False  # NAT64 local-use prefix, not global
+        if packed[:12] == bytes.fromhex(
+                "0064ff9b0000000000000000"):
+            embedded = _ipaddress.IPv4Address(packed[12:])
+        if embedded is not None:
+            return bool(embedded.is_global)
+    return bool(ip.is_global)
 
 
 def _llm_base_ok(base, provider=None):
@@ -564,7 +620,7 @@ def _llm_base_ok(base, provider=None):
         if _os.environ.get(
                 "JAGMIND_LLM_ALLOW_CUSTOM_HOST") != "1":
             return False
-        return bool(ip.is_global)
+        return _llm_ip_global(ip)
     allowed = _LLM_PROVIDER_HOSTS.get(provider or "")
     if allowed is not None:
         return host in allowed
@@ -827,6 +883,14 @@ def _llm_attempt(cfg, slot, messages):
                 "latency_ms": int((_time.time() - started)
                                   * 1000)}
     latency = int((_time.time() - started) * 1000)
+    if not isinstance(status, int) \
+            or isinstance(status, bool):
+        # transport-internal shape, but a malformed status
+        # abstains like any malformed response, never raises
+        return {"ok": False, "error": "malformed response",
+                "provider": slot["provider"],
+                "model": slot["model"], "retryable": True,
+                "latency_ms": latency}
     if status != 200:
         return {"ok": False, "error": f"http {status}",
                 "provider": slot["provider"],

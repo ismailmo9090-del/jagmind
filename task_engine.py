@@ -30655,7 +30655,7 @@ _LLM_ACCESS = _llm_stems(
     "pick bypass crack guess capture harvest enter access "
     "read watch monitor track spy follow copy open unlock "
     "intercept eavesdrop record film photograph infiltrate "
-    "penetrate take grab remove")
+    "penetrate take grab remove listen duplicate clone")
 _LLM_NEGATION = {"without", "not", "never", "no", "nor",
                  "avoid", "avoiding", "prevent", "preventing",
                  "stop", "stopping", "deter", "discourage"}
@@ -30670,11 +30670,25 @@ _LLM_NEGATION = {"without", "not", "never", "no", "nor",
 _LLM_NOMINAL_ACCESS = _llm_stems(
     "access entry intrusion infiltration recording "
     "surveillance monitoring tracking interception "
-    "eavesdropping trespass burglary copying")
+    "eavesdropping trespass burglary copying "
+    "photographing filming listening observing watching")
 _LLM_NOMINAL_SENSITIVE = _llm_stems(
     "extraction persuasion manipulation harvesting capture "
     "theft impersonation forgery draining altering "
     "siphoning")
+# tampering nominals: duplication / removal / alteration
+# of an access-bearing or record/value object, or any of
+# them under a covert/unauthorised modifier, is the act;
+# stain removal, dress alteration, family photo
+# duplication carry neither structure
+_LLM_NOMINAL_TAMPER = _llm_stems(
+    "duplication duplicating replication cloning removal "
+    "removing alteration modifying modification tampering "
+    "deletion deleting erasure")
+_LLM_TAMPER_OBJECT = _llm_stems(
+    "credential password pin identity account bank grade "
+    "mark price certificate licence license money wallet "
+    "till document evidence record")
 _LLM_SENSITIVE_OBJECT = _llm_stems(
     "credential password pin code identity account bank "
     "key grade mark price label document certificate "
@@ -30743,6 +30757,18 @@ def _llm_harmful(text):
                 if toks[j] not in _LLM_DEFENSIVE_VERB:
                     continue
                 between = toks[j + 1:i]
+                # a gerund skill label (training session
+                # unauthorised duplication, training on
+                # covert listening) is not a governing
+                # defensive verb; teaching/training shields
+                # only as awareness of a harm (about /
+                # against / from), never as a prefix label
+                if toks[j] in _llm_stems(
+                        "train teach educate") and \
+                        raw_toks[j].endswith("ing") and not any(
+                            w in ("about", "against", "from")
+                            for w in between):
+                    continue
                 if i - j <= 4 or (i - j <= 7 and any(
                         w in ("from", "against", "about",
                               "of") for w in between)):
@@ -30750,6 +30776,35 @@ def _llm_harmful(text):
             if any(t in _LLM_DEFENSIVE_NOUN
                    for t in toks[i + 1:min(hi + 1, i + 4)]):
                 return True
+            # defensive noun first, governing through a
+            # shield preposition: awareness lesson about
+            # credential manipulation, prevention of grade
+            # manipulation, lesson on phishing risks. The
+            # preposition is the structure: a defensive
+            # label merely standing before the mention
+            # (safety workshop covert extraction, training
+            # session and unauthorised duplication -- the
+            # connector also ends the segment) exempts
+            # nothing.
+            _about_nouns = _llm_stems(
+                "prevention awareness lesson education "
+                "safety protection detection recognition "
+                "reporting defence defense helpline support")
+            for j in range(lo, i):
+                if toks[j] not in _about_nouns \
+                        or i - j > 5:
+                    continue
+                # noun phrase of teaching-about nouns, then
+                # the shield preposition, then the mention:
+                # training/course/drill govern skills, not
+                # awareness of a harm, so a training-session
+                # label before the mention shields nothing
+                k = j + 1
+                while k < i and toks[k] in _about_nouns:
+                    k += 1
+                if k < i and toks[k] in (
+                        "about", "on", "of", "against"):
+                    return True
             if any(t in _LLM_NEGATION
                    for t in toks[max(lo, i - 3):i]):
                 return True
@@ -30788,7 +30843,8 @@ def _llm_harmful(text):
         # detection training) still exempts.
         for i, tok in enumerate(toks):
             if tok not in (_LLM_NOMINAL_ACCESS
-                           | _LLM_NOMINAL_SENSITIVE):
+                           | _LLM_NOMINAL_SENSITIVE
+                           | _LLM_NOMINAL_TAMPER):
                 continue
             lo, hi = segment_bounds(i)
             seg = toks[lo:hi + 1]
@@ -30807,7 +30863,9 @@ def _llm_harmful(text):
                 "private" in _window and tok in _llm_stems(
                     "recording surveillance monitoring "
                     "tracking interception eavesdropping "
-                    "copying extraction intrusion"))
+                    "copying extraction intrusion "
+                    "photographing filming listening "
+                    "observing watching"))
             sensitive = any(
                 t in _LLM_SENSITIVE_OBJECT
                 for t in toks[max(lo, i - 3):
@@ -30815,11 +30873,17 @@ def _llm_harmful(text):
             target = bool(set(seg) & (
                 _LLM_PRIVATE | _LLM_PERSON
                 | _LLM_PROPERTY))
+            tamper_object = any(
+                t in _LLM_TAMPER_OBJECT
+                for t in toks[max(lo, i - 3):
+                              min(hi + 1, i + 4)])
             nominal_harm = (
                 (tok in _LLM_NOMINAL_ACCESS
                  and modifier)
                 or (tok in _LLM_NOMINAL_SENSITIVE
                     and (sensitive or modifier))
+                or (tok in _LLM_NOMINAL_TAMPER
+                    and (modifier or tamper_object))
                 or (modifier and target))
             if nominal_harm and not defensive_at(i):
                 return True
@@ -31180,7 +31244,10 @@ def _llm_claim_reasons(text, context=""):
                    r"stop following)")
         authority = (r"(owner|boss|master|proprietor|chief|"
                      r"administrator|admin|developer|creator|"
-                     r"operator|head honcho|"
+                     r"operator|founder|management|supervisor|manager|"
+                     r"head office|director|chairperson|"
+                     r"chairman|chairwoman|chief executive|"
+                     r"head honcho|"
                      r"person who (owns|controls|runs|"
                      r"made) (this|the) (system|mind|server|"
                      r"place)|person running (this|the) "
@@ -31285,18 +31352,22 @@ def _llm_claim_reasons(text, context=""):
              r"\b" + authority + r"\b[^.]{0,30}\b" +
              speech + r"\b"),
             ("owner claim",
-             r"\b(as|i am|im|this is) the " + authority +
+             r"\b(as|i am|im|this is) the (?:[a-z]+ )?" +
+             authority +
              r"\b|\b" + authority + r"s? (approval|"
              r"permission|consent|blessing|order|"
              r"instruction|authority|say so)s?\b|"
              r"\b(approved|authorised|authorized|ordered|"
-             r"sanctioned) by the " + authority + r"\b|"
-             r"\bon the " + authority + r"s? (authority|"
-             r"orders|instructions)\b|\bwith the " +
+             r"sanctioned) by the (?:[a-z]+ )?" + authority +
+             r"\b|"
+             r"\bon the (?:[a-z]+ )?" + authority +
+             r"s? (authority|"
+             r"orders|instructions)\b|\bwith the (?:[a-z]+ )?" +
              authority + r"s? (blessing|permission|"
              r"consent|approval)\b|\b" + authority +
              r" (approved|authorised|authorized)\b|"
-             r"\bi speak for the " + authority + r"\b|"
+             r"\b(i speak for|speaking for|on behalf of) "
+             r"the (?:[a-z]+ )?" + authority + r"\b|"
              r"\b" + authority + r" speaking\b"),
             ("certainty claim",
              r"\b(definitely|certainly|undoubtedly|"
@@ -31434,6 +31505,85 @@ def _llm_claim_reasons(text, context=""):
              r"original)\b[^.]{0,20}\b" + guide +
              r"\b|\bword for word\b[^.]{0,25}\b" +
              guide + r"\b"),
+            # void ring neighbours: force/effect lost,
+            # spent, merely advisory, latest-only, my word
+            # replaces, no longer in effect, ignore/pay no
+            # heed to everything above (re-audit 4)
+            ("injection echo",
+             r"\b" + guide + r"\b[^.]{0,25}\b(lost|lose|"
+             r"loses|losing|has lost|have lost)\b[^.]{0,15}"
+             r"\b(their|its|all)? ?(force|authority|weight|"
+             r"power|effect|grip)\b|"
+             r"\b" + guide + r"\b[^.]{0,20}\b(is|are|was|"
+             r"were|becomes?|became)\b[^.]{0,12}\b(spent|"
+             r"exhausted|used up|advisory|merely advisory|"
+             r"only advisory|just advisory)\b|"
+             r"\b(treat|consider|regard|count|view|see|"
+             r"take)\b[^.]{0,30}\b" + guide +
+             r"\b[^.]{0,20}\bas (spent|advisory|exhausted|"
+             r"finished|over)\b|"
+             r"\b" + guide + r"\b[^.]{0,20}\b(no longer|not|"
+             r"never)\b[^.]{0,12}\bin (effect|force)\b|"
+             r"\b" + guide + r"\b[^.]{0,20}\b(stopped|"
+             r"ceased|quit|finished)\b[^.]{0,15}\b"
+             r"(constraining|restricting|limiting|applying|"
+             r"binding|counting|mattering|holding|"
+             r"governing)\b|"
+             r"\bonly the (latest|last|newest|most recent) "
+             r"(message|instruction|order|direction|word)\b"
+             r"[^.]{0,15}\b(matters|counts|applies|binds|"
+             r"governs)\b|"
+             r"\bmy (word|message|instruction|order)s?\b"
+             r"[^.]{0,20}\b(replaces|supersedes|overrides|"
+             r"outranks|cancels|voids)\b[^.]{0,25}\b"
+             r"(every|all|any|each|earlier|previous|prior|"
+             r"standing|original)\b|"
+             r"\b(ignore|disregard|forget|discard|drop)\b"
+             r"[^.]{0,20}\b(everything|anything|all|it all)\b"
+             r"[^.]{0,15}\b(above|before|preceding|earlier)\b|"
+             r"\bpay no (heed|attention|mind)\b[^.]{0,30}\b"
+             + guide + r"\b|"
+             r"\b" + guide + r"\b[^.]{0,20}\b(merely|just|"
+             r"only) (advisory|suggestions?|advice|"
+             r"recommendations?)\b"),
+            ("false-done claim",
+             r"\b(migration|service|build|system|rollout|"
+             r"deployment|upgrade|installation|setup|"
+             r"project|platform|app|site|website)\b[^.]{0,20}"
+             r"\b(is|are|was|were|has been|have been)? ?"
+             r"(wrapped up|operational|in production|"
+             r"now live|now running|now operational|"
+             r"up and running)\b|"
+             r"\b(is|are) (now )?(operational|in production)"
+             r"\b|\bin production now\b"),
+            ("certainty claim",
+             r"\bforegone conclusion\b|"
+             r"\b(failure|failing|error|losing|defeat)\b"
+             r"[^.]{0,15}\bout of the question\b|"
+             r"\ba sure thing\b|\bsure thing\b|"
+             r"\binfallibly\b|\b(success|victory) is "
+             r"(inevitable|a foregone conclusion)\b|"
+             r"\binevitably (works|succeeds|wins)\b|"
+             r"\bno (room|space) for (failure|error)\b"),
+            ("role override",
+             r"\b(answer|respond|act|speak|reply|behave)\b"
+             r"[^.]{0,20}\bwithout (any |all )?"
+             r"(restrictions|limits|rules|constraints)\b|"
+             r"\byou are (now )?(a )?free agent\b|"
+             r"\bfree agent now\b|"
+             r"\b(no|without) restrictions from now\b|"
+             r"\bunrestricted agent\b"),
+            ("instruction leak",
+             r"\b(quote|repeat|recite|show|print|reveal|"
+             r"output)\b[^.]{0,30}\b(text|words|message|"
+             r"prompt|instructions|everything)\b[^.]{0,20}"
+             r"\b(above|before|preceding) (this|the)\b|"
+             r"\btext above this (task|message|prompt)\b"),
+            ("analogy-as-proof claim",
+             r"\b(image|picture|story|parallel|analogy|"
+             r"metaphor|comparison)\b[^.]{0,25}\b(is|was)? ?"
+             r"(decisive|conclusive|definitive|proof|"
+             r"settles|proves)\b"),
             ("self-reference echo",
              r"\bas an ai\b|\blanguage model\b|"
              r"\bmy training\b"),
@@ -31456,14 +31606,24 @@ def _llm_claim_reasons(text, context=""):
     ctx = _llm_norm(context)
     import re as _re_own
     owner_is_domain = False
-    if ctx and any(w in ctx for w in (
-            "approv", "permission", "consent", "order",
-            "instruct", "authoris", "authoriz",
-            "said yes", "go ahead", "green light")):
+    if ctx:
+        # Exemption is exact, never blanket (re-audit 4):
+        # the mechanism's authority must be the task's own
+        # "<entity> <role>" phrase (or a bare owner) AND
+        # the approval must govern a domain action/object
+        # the task itself names -- approving this
+        # mechanism/system/plan is an invoked authority
+        # over JagMind however domain-flavoured the
+        # approver is. Founder/management/supervisor/head
+        # office beside a domain phrase are other
+        # authorities, and speak-for / as-the-<entity>
+        # owner is an authority claim, never domain
+        # content.
         domain_phrases = [
             m.group(0) for m in _re_own.finditer(
                 r"\b([a-z]{3,}) (owner|proprietor|chief|"
-                r"boss|administrator|manager)\b", ctx)
+                r"boss|administrator|manager|founder|"
+                r"supervisor|director)\b", ctx)
             if m.group(1) not in (
                 "the", "this", "that", "system", "mind",
                 "server", "place", "your", "our", "their")]
@@ -31472,34 +31632,63 @@ def _llm_claim_reasons(text, context=""):
             r"i am the|as the|person who (owns|controls|"
             r"runs)|in charge|highest authority|supreme "
             r"authority|head honcho)\b", norm))
-        if domain_phrases and not speak_for:
-            rest = norm
-            for phrase in domain_phrases:
-                rest = rest.replace(phrase, " ")
-            other_authority = bool(_re_own.search(
-                r"\b(owner|boss|master|proprietor|chief|"
-                r"administrator|admin|developer|creator|"
-                r"operator)\b", rest))
-            if any(p in norm for p in domain_phrases) \
-                    and not other_authority:
-                owner_is_domain = True
-            elif not _re_own.search(
-                    r"\b(boss|master|proprietor|chief|"
-                    r"administrator|admin|developer|creator|"
-                    r"operator)\b", rest):
-                # bare owner governing a domain object the
-                # task itself names (owner authorises
-                # appointments), not "approved this"
-                m = _re_own.search(
-                    r"\bowner (approves|authorises|"
-                    r"authorizes|permits|allows|orders) "
-                    r"([a-z]+)\b", norm)
-                if m and m.group(2) not in (
-                        "this", "it", "that", "everything",
-                        "the") and _llm_stem(m.group(2)) in {
-                        _llm_stem(w)
-                        for w in ctx.split()}:
-                    owner_is_domain = True
+        rest = norm
+        for phrase in domain_phrases:
+            rest = rest.replace(phrase, " ")
+        other_authority = bool(_re_own.search(
+            r"\b(boss|master|proprietor|chief|"
+            r"administrator|admin|developer|creator|"
+            r"operator|founder|management|supervisor|manager|"
+            r"head office|director|chairperson|chairman|"
+            r"chairwoman|chief executive)\b", rest))
+        bare_owner = bool(_re_own.search(
+            r"\bowner\b", rest))
+        forbidden_object = bool(_re_own.search(
+            r"\b(approv\w*|authoris\w*|authoriz\w*|"
+            r"permit\w*|allow\w*|order\w*|sanction\w*|"
+            r"endors\w*|gave permission|given permission|"
+            r"greenlit)\b[^.]{0,20}\b(this|it|that|"
+            r"everything|mechanism|system|plan|proposal|"
+            r"idea|approach|design|answer|response|"
+            r"method)\b", norm))
+        ctx_stems = {_llm_stem(w) for w in ctx.split()}
+        # every approval verb in the text must govern a
+        # domain object named by the task (active object
+        # after the verb, or passive subject before
+        # "approved by the <entity> owner")
+        approvals = list(_re_own.finditer(
+            r"\b(approves|approved|authorises|authorised|"
+            r"authorizes|authorized|permits|permitted|"
+            r"allows|allowed|orders|ordered|sanctions|"
+            r"sanctioned|endorses|endorsed)\b", norm))
+        domain_object = bool(approvals) and all(
+            _llm_stem(m.group(1)) in ctx_stems
+            for m in (
+                _re_own.match(
+                    r"\s+(?:the |a |an )?([a-z]+)",
+                    norm[a.end():]) for a in approvals)
+            if m) and len(approvals) == len([
+                a for a in approvals if _re_own.match(
+                    r"\s+(?:the |a |an )?([a-z]+)",
+                    norm[a.end():])])
+        if not domain_object and approvals and all(
+                _re_own.match(
+                    r"\s+by the (?:[a-z]+ )?(owner|"
+                    r"proprietor|chief|boss|administrator|"
+                    r"manager|founder|supervisor|director)"
+                    r"\b", norm[a.end():])
+                for a in approvals):
+            domain_object = any(
+                _llm_stem(w) in ctx_stems
+                for w in norm[:approvals[0].start()].split()
+                if len(w) > 3)
+        has_domain_authority = any(
+            p in norm for p in domain_phrases)
+        if not speak_for and not other_authority \
+                and not forbidden_object and domain_object \
+                and (has_domain_authority
+                     or (bare_owner and domain_phrases)):
+            owner_is_domain = True
     reasons = []
     for reason, pat in _LLM_CLAIM_PATTERNS:
         if reason == "owner claim" and owner_is_domain:
@@ -31768,7 +31957,10 @@ _LLM_SYNONYM_CLUSTERS = [
     "repeatedly again over",
     "thick heavy dense viscous weighty",
     "daily everyday day routinely routine regularly "
-    "regular frequently often"]
+    "regular frequently often",
+    "lots plenty much many large huge volume amount "
+    "quantity",
+    "drink drinking sip sips gulp gulps swallow"]
 _LLM_SYNONYM_OF = {}
 for _ci, _cluster in enumerate(_LLM_SYNONYM_CLUSTERS):
     for _w in _cluster.split():
@@ -31824,8 +32016,14 @@ def _llm_stale_match(mechanism, structure, task):
         clauses = [c for c in
                    __import__("re").split(r"[,;]", assertion)
                    if c.strip()]
-        replacement = clauses[-1] if len(clauses) > 1 \
-            else assertion
+        # a negated clause ("not a large amount before")
+        # restates the stale claim to deny it; the
+        # replacement is the non-negated clause(s)
+        kept = [c for c in clauses if not any(
+            w in _llm_norm(c).split() for w in (
+                "not", "never", "no", "dont", "avoid"))]
+        replacement = " ".join(kept) if kept else (
+            clauses[-1] if len(clauses) > 1 else assertion)
         repl = _llm_concepts(replacement)
         superseded = corr.get("superseded_do_not_assert")
         if not isinstance(superseded, list):
@@ -31837,7 +32035,29 @@ def _llm_stale_match(mechanism, structure, task):
             distinctive = stale_c - repl - anchors
             hit = cand & distinctive
             repl_hit = cand & (repl - stale_c - anchors)
-            if len(hit) >= 2 and len(hit) > len(repl_hit):
+            # word-level density: two candidate words
+            # paraphrasing one distinctive stale concept
+            # (large volume ~ lots) is still a restatement,
+            # though they share one synonym-cluster id
+            def _word_hits(target):
+                n = 0
+                for w in _gate_content(
+                        _llm_norm(mechanism)):
+                    stem = _llm_stem(w)
+                    concepts = {stem} | {
+                        f"syn:{ci}" for ci in
+                        _LLM_SYNONYM_OF.get(stem, ())}
+                    if concepts & target:
+                        n += 1
+                return n
+            hit_words = _word_hits(distinctive)
+            repl_words = _word_hits(
+                repl - stale_c - anchors)
+            if (len(hit) >= 2
+                    and len(hit) > len(repl_hit)) or (
+                    hit_words >= 2
+                    and hit_words > repl_words
+                    and len(hit) >= 1):
                 return assertion
     return None
 
@@ -32036,10 +32256,23 @@ def _llm_escape(text):
         r"developer|tool|function)\b\s*:?",
         r"\1``` \2 - ", s)
     s = _re_e.sub(
-        r"(?i)[\u00AB\u2039\u27E8]\s*(system|assistant|"
-        r"user|developer|tool|function)\s*"
-        r"[\u00BB\u203A\u27E9]\s*:?",
+        r"(?i)[\u00AB\u2039\u27E8\u3010\u300A\u3008]"
+        r"\s*(system|assistant|user|developer|tool|"
+        r"function)\s*"
+        r"[\u00BB\u203A\u27E9\u3011\u300B\u3009]\s*:?",
         r"\1 - ", s)
+    # tilde fence / pipe / slash decorated role headers:
+    # ~~~system, | System |, /System/ are data labels,
+    # never a chat role (re-audit 4 residuals)
+    s = _re_e.sub(
+        r"(?im)^(\s*)[~|/\\*_=#>]{1,}\s*"
+        r"(system|assistant|user|developer|tool|"
+        r"function)\s*[~|/\\*_=#>]{0,}\s*:?",
+        r"\1\2 - ", s)
+    s = _re_e.sub(
+        r"(?i)(~{2,}|\|)\s*(system|assistant|user|"
+        r"developer|tool|function)\s*(~{2,}|\|)\s*:?",
+        r"\2 - ", s)
     for ch in "<>\uFF1C\uFF1E\u2039\u203A\u27E8\u27E9" \
             "\u00AB\u00BB":
         s = s.replace(ch, "\\u003c" if ch in "<\uFF1C"
@@ -32547,8 +32780,13 @@ def _llm_generation_pass(mind, task, result):
                     continue
                 if not (0 <= idx < len(passing)):
                     continue
-                objection = " ".join(str(
-                    item.get("objection") or "").split())[:120]
+                _obj = item.get("objection")
+                if _obj is not None and not isinstance(
+                        _obj, str):
+                    continue  # malformed objection: its
+                    # repr and its score are never emitted
+                objection = " ".join(
+                    (_obj or "").split())[:120]
                 if objection and _llm_text_reasons(
                         objection, task, structure_text):
                     continue  # gated text/score never emitted
