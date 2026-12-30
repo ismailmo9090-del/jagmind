@@ -23227,7 +23227,10 @@ def _salad_gate(mind, task, result):
             if _t[:2] == ["start", "by"] and \
                     len(_t) > 2 and \
                     _t[2].endswith("ing"):
-                _lem = _lemma_candidates(_t[2])
+                _lem = [c for c in
+                        _lemma_candidates(_t[2])
+                        if _valid_move(c)] or \
+                    _lemma_candidates(_t[2])
                 _t = [(_lem[0] if _lem else _t[2])] \
                     + _t[3:]
                 _seq = True; continue
@@ -25886,11 +25889,18 @@ def _parse_relation_graph(clauses):
                 (i for i, t in enumerate(
                     toks[:verb_idx]) if t in _prep),
                 None)
+            def _ing_modifier(_idx):
+                return toks[_idx].endswith("ing") and \
+                    _idx > 0 and _noun_candidate(
+                        toks[_idx - 1]) and \
+                    toks[_idx - 1] not in _det and any(
+                        _valid_move(c) for c in
+                        _lemma_candidates(toks[_idx]))
             if _prep_idx:
-                for tok in reversed(
-                        toks[:_prep_idx]):
+                for _si in range(_prep_idx - 1, -1, -1):
+                    tok = toks[_si]
                     if _noun_candidate(tok) and \
-                            not tok.endswith("ing") and \
+                            not _ing_modifier(_si) and \
                             tok not in _aux and not (
                             (tok.endswith(("ed", "en"))
                              or tok in (
@@ -25909,7 +25919,8 @@ def _parse_relation_graph(clauses):
                         subject = tok
                         break
             if not subject:
-                for tok in reversed(toks[:verb_idx]):
+                for _si in range(verb_idx - 1, -1, -1):
+                    tok = toks[_si]
                     if tok in _prep:
                         break
                     if tok in ("she", "he", "they",
@@ -25924,7 +25935,7 @@ def _parse_relation_graph(clauses):
                             and prev_subject) else tok
                         break
                     if _noun_candidate(tok) and \
-                            not tok.endswith("ing") and \
+                            not _ing_modifier(_si) and \
                             tok not in _aux:
                         subject = tok
                         break
@@ -26091,7 +26102,17 @@ def _parse_relation_graph(clauses):
                 break
             # abstract comparative/gerund objects are
             # attributes of the subject, not entities
-            if obj and (obj.endswith("ing")
+            if obj and ((obj.endswith("ing")
+                         and any(
+                             _valid_move(c) for c in
+                             _lemma_candidates(obj))
+                         and _lemma_candidates(obj)[0]
+                         != obj
+                         and obj not in (
+                             "herring", "matting",
+                             "ceiling", "morning",
+                             "evening", "building",
+                             "meeting", "opening"))
                         or obj in (
                             "thicker", "faster", "slower",
                             "higher", "lower", "wider",
