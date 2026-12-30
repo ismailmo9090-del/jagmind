@@ -20760,7 +20760,7 @@ def _enforce_payload_cap(result, cap=15500):
         "new_idea_provenance", "hypotheses",
         "low_confidence_reason", "status", "confidence",
         "analogy", "controller", "infeasibility",
-        "underdetermination")
+        "underdetermination", "thinking_strategy")
         if k in result}
     if isinstance(keep.get("underdetermination"),
                   dict):
