@@ -46326,6 +46326,13 @@ def _llm_score_candidates(task, structure, links, raw,
                     for _e in _roles_o.get(
                             "eliminated") or []:
                         _distinct.add(str(_e))
+                    # developing a shortlisted operator
+                    # by name is decision-seed use
+                    for _e in _roles_o.get(
+                            "shortlist") or []:
+                        _distinct.add(
+                            str(_e).split(" (")[0]
+                            .split(":")[0])
                     _task_nums = {
                         format(float(x), "g")
                         for x in __import__(

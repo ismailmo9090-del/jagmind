@@ -223,9 +223,12 @@ res = chain(
     "so the small library lends umbrellas and records "
     "who holds each one until it returns.",
     declare=lambda st: {
+        # honest claim: only the decomposition parts
+        # actually developed (round11 operator seed
+        # declared-but-undeveloped would overclaim)
         "seed_parts_used": [
             p["id"] for p in st["mechanism_skeleton"]
-            ["parts"] if p["load_bearing"]],
+            ["parts"] if not p["load_bearing"]],
         "caller_added": ["member card scanned at desk"]})
 assert res["status"] == "derived", res
 _oa = res["new_idea_provenance"]["origin_audit"]
