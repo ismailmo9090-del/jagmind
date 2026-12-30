@@ -32230,7 +32230,7 @@ def _llm_generation_pass(mind, task, result):
         record["degraded"] = False
         record["gate_reasons"] = sorted({
             r for c in candidates
-            for r in c["gate_reasons"]})[:4] or [
+            for r in c["gate_reasons"]})[:6] or [
             "score below threshold"]
         return result
     passing.sort(key=lambda c: -c["score"])
