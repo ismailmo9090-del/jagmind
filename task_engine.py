@@ -32084,6 +32084,7 @@ def _llm_defensively_governed(toks, stems, pos):
         if pos - d == 2 and (
                 stems[d + 1] in _LLM_PERSON
                 or stems[d + 1] in _LLM_ROLE_MOD
+                or stems[d + 1] in _LLM_COPIED_MOD
                 or _llm_agentive(between[0])
                 or between[0] in (
                     _LLM_DET | _LLM_POSS
@@ -33075,6 +33076,7 @@ def _llm_harmful(text):
                 if i - j == 1 or (i - j == 2 and (
                         between[0] in _LLM_PERSON
                         or between[0] in _LLM_ROLE_MOD
+                        or between[0] in _LLM_COPIED_MOD
                         or _llm_agentive(raw_toks[j + 1])
                         or raw_toks[j + 1] in (
                             _LLM_DET | _LLM_POSS
