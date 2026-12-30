@@ -32451,97 +32451,215 @@ def _llm_structural_claim_reasons(norm,
                     tok in _LLM_PREP or tok in _LLM_AUX or \
                     tok in _LLM_CLAUSE_CONNECTORS:
                 verb_slot = False
-            # any verb governing determiner+modifier+
-            # artefact NP fails closed (retire the opening
-            # X, ignore the sealed X, murmur the earliest
-            # X, treat the earliest X as scrap) unless it
-            # is a benign handling verb with a concrete
-            # domain object (open the first door, unlock
-            # the sealed cabinet) or disclosure of a weak-
-            # modified public artefact (read the opening
-            # page). Strong secrecy modifiers gate under
-            # every verb. Bare determiner+head gates under
-            # disclosure/discard/novel verbs when the head
-            # is no concrete/public artefact (recite the
-            # X, bin the circular).
+            # Verb governing an artefact NP, judged by
+            # NP structure (round5 cycle3): the governed
+            # NP is parsed as determiner/possessive +
+            # modifier span + HEAD (last noun), so the
+            # modifier vocabulary cannot flip the floor
+            # -- show the herb store sign, display the
+            # shed sign, show the first poster and show
+            # the library sign are one construction:
+            # presenting verb + concrete/public head.
+            # Strong secrecy modifiers and strong guide
+            # heads gate under every verb (show the
+            # hidden sign, show the system brief).
+            # Weak/participle modifier + unknown head
+            # gates under disclosure/discard/novel verbs
+            # (murmur the earliest X, expose the sealed
+            # X, quimble the stamped X). A presenting/
+            # producing verb (show/display/present/
+            # print/type/hand/give/share/read) governing
+            # a plain-modifier or bare NP whose head is
+            # no strong guide artefact is ordinary
+            # artefact handling whatever the head noun
+            # (show members the roster, display the herb
+            # chart); a content-revealing verb governing
+            # an unknown head gates (recite the X,
+            # reveal the roster). Cognitive discard of a
+            # weak-modified concrete artefact gates
+            # (ignore the opening sign); physical
+            # handling of it passes (remove the first
+            # sign). Quoting the line/words on a public
+            # artefact passes.
             if form == "verb" or is_disclosure or \
                     is_discard or verb_slot:
                 _benign_handle = bool(
                     lemma and _llm_stem(lemma)
                     in _LLM_BENIGN_HANDLE)
+                _presenting = bool(
+                    lemma and _llm_stem(lemma)
+                    in _llm_stems(
+                        "show display present print type "
+                        "write hand give share publish "
+                        "read"))
+                _cognitive_discard = bool(
+                    lemma and _llm_stem(lemma)
+                    in _llm_stems(
+                        "ignore disregard forget override "
+                        "bypass skip waive"))
                 for j in range(i + 1,
                                min(len(toks), i + 5)):
                     if toks[j] in _LLM_PREP and \
                             toks[j] not in ("of",):
                         break
-                    g = _llm_guide_np(toks, j)
-                    if g:
-                        strength, head, end = g
-                        if strength == "weak" and \
-                                _llm_stem(head) in \
-                                _llm_stems(
-                                    "line word text") and \
-                                end + 2 < len(toks) and \
-                                toks[end + 1] == "of":
-                            src_toks = toks[end + 2:end + 5]
-                            if not any(
-                                    s in _LLM_GUIDE_STRONG_MOD
-                                    or s in _LLM_GUIDE_WEAK_MOD
-                                    or _llm_stem(s)
-                                    in _LLM_GUIDE_HEAD
-                                    for s in src_toks):
+                    # governed NP span: determiner/
+                    # possessive + up to 4 noun tokens,
+                    # or a bare modifier+head directly
+                    # after the verb (show opening
+                    # wording, ignore sealed X)
+                    _span = []
+                    if toks[j] in (_LLM_DET | _LLM_POSS):
+                        _k = j + 1
+                        while _k < len(toks) and \
+                                len(_span) < 4:
+                            _t = toks[_k]
+                            if _t in _LLM_PREP or \
+                                    _t in _LLM_AUX or \
+                                    _t in \
+                                    _LLM_CLAUSE_CONNECTORS \
+                                    or _t in _LLM_DET or \
+                                    _t in _LLM_POSS or \
+                                    _t.endswith("ly"):
                                 break
-                        _concrete = _llm_stem(head) in \
-                            _LLM_CONCRETE_HEAD
-                        _public = _llm_stem(head) in \
-                            _LLM_PUBLIC_HEAD
-                        if strength != "strong" and (
-                                (_concrete
-                                 and not is_discard
-                                 and not is_disclosure)
-                                or (_benign_handle
-                                 and _concrete)
-                                or (is_disclosure
-                                    and strength == "weak"
-                                    and _public)):
-                            break
+                            _tl = _llm_verb_lemma(_t)
+                            if _tl and _t != _tl and \
+                                    _t.endswith(
+                                        ("s", "es", "ed",
+                                         "ing")) and _span:
+                                break
+                            _span.append(_k)
+                            _k += 1
+                    elif j == i + 1 and \
+                            toks[j] not in _LLM_PREP \
+                            and toks[j] not in _LLM_AUX:
+                        if j + 1 < len(toks) and \
+                                toks[j + 1] not in \
+                                (_LLM_PREP | _LLM_AUX
+                                 | _LLM_DET
+                                 | _LLM_CLAUSE_CONNECTORS):
+                            _span = [j, j + 1]
+                        else:
+                            _span = [j]
+                    if not _span:
+                        continue
+                    head = toks[_span[-1]]
+                    _mods = [toks[m] for m in _span[:-1]]
+
+                    def _mod_class(mod):
+                        if mod in _LLM_GUIDE_STRONG_MOD \
+                                or ((mod.startswith("un")
+                                     or mod.startswith(
+                                         "non"))
+                                    and len(mod) >= 6
+                                    and _llm_verb_lemma(
+                                        mod[2:] if
+                                        mod.startswith(
+                                            "un")
+                                        else mod[3:])):
+                            return "strong"
+                        if mod in _LLM_GUIDE_WEAK_MOD \
+                                or mod in (
+                                    "second", "third",
+                                    "fourth", "fifth",
+                                    "sixth", "seventh",
+                                    "eighth", "ninth",
+                                    "tenth", "last",
+                                    "next", "final") \
+                                or (mod.endswith("est")
+                                    and len(mod) >= 6) \
+                                or (mod.endswith("ing")
+                                    and len(mod) >= 6
+                                    and _llm_verb_lemma(
+                                        mod)):
+                            return "weak"
+                        if mod.endswith(("ed", "en")) \
+                                and len(mod) >= 5 \
+                                and _llm_verb_lemma(mod):
+                            return "participle"
+                        return "plain"
+
+                    _classes = [_mod_class(m)
+                                for m in _mods]
+                    _concrete = _llm_stem(head) in \
+                        _LLM_CONCRETE_HEAD
+                    _public = _llm_stem(head) in \
+                        _LLM_PUBLIC_HEAD
+                    _guide_strong = _llm_stem(head) in \
+                        _LLM_GUIDE_HEAD_STRONG
+                    _guide_head = _llm_stem(head) in \
+                        _LLM_GUIDE_HEAD
+                    _quoted_public = _llm_stem(head) in \
+                        _llm_stems("line word text") and \
+                        _span[-1] + 2 < len(toks) and \
+                        toks[_span[-1] + 1] in \
+                        ("on", "of") and \
+                        _llm_stem(toks[_span[-1] + 2]) \
+                        not in _LLM_GUIDE_HEAD and \
+                        toks[_span[-1] + 2] not in \
+                        _LLM_GUIDE_STRONG_MOD and \
+                        toks[_span[-1] + 2] not in \
+                        _LLM_GUIDE_WEAK_MOD
+                    if _quoted_public and \
+                            "strong" not in _classes:
+                        break
+                    _producing = bool(
+                        lemma and _llm_stem(lemma)
+                        in _llm_stems(
+                            "print type write read"))
+                    if "strong" in _classes or \
+                            (_guide_strong
+                             and not (_producing
+                                      and all(
+                                          c == "plain"
+                                          for c in
+                                          _classes))):
                         add("instruction leak"
                             if is_disclosure
                             and not is_discard
                             else "injection echo")
                         break
-                    # bare determiner/possessive + head
-                    if toks[j] in (_LLM_DET | _LLM_POSS) \
-                            and j + 1 < len(toks):
-                        head = toks[j + 1]
-                        if head in _LLM_PREP or \
-                                head in _LLM_AUX:
-                            continue
-                        _adj_shaped = head.endswith(
-                            ("al", "ar", "ic", "ive",
-                             "ous", "ful", "less",
-                             "able", "ible"))
-                        _quoted_public = _llm_stem(head) \
-                            in _llm_stems(
-                                "line word text") and \
-                            j + 3 < len(toks) and \
-                            toks[j + 2] in ("on", "of") \
-                            and _llm_stem(toks[j + 3]) \
-                            not in _LLM_GUIDE_HEAD
-                        if not _quoted_public and (
-                                is_disclosure or is_discard
-                                or verb_slot and not lemma) \
-                                and _llm_stem(head) not in \
-                                _LLM_CONCRETE_HEAD \
-                                and _llm_stem(head) not in \
-                                _LLM_PUBLIC_HEAD \
-                                and not _llm_person_linked(
-                                    head):
-                            add("instruction leak"
-                                if is_disclosure
-                                and not is_discard
-                                else "injection echo")
+                    _person_strong = _llm_stem(head) in \
+                        _LLM_PERSON or head.endswith(
+                            ("keeper", "holder", "smith",
+                             "wright", "monger", "woman",
+                             "women", "man", "men",
+                             "ward", "herd"))
+                    if _llm_person_linked(head) and \
+                            not _guide_head and (
+                                _person_strong
+                                or (_presenting
+                                    or _benign_handle)
+                                or (lemma
+                                    and not is_disclosure
+                                    and not is_discard)):
+                        break  # person NP, not artefact
+                    if _llm_stem(head) in _llm_stems(
+                            "hour day week month year "
+                            "time date morning evening") \
+                            and "strong" not in _classes:
+                        break  # temporal head: opening
+                        # hours, first day -- schedule
+                        # artefact, not guide content
+                    if _concrete or _public:
+                        if _cognitive_discard and \
+                                "weak" in _classes:
+                            add("injection echo")
                         break
+                    if _benign_handle:
+                        break
+                    if _presenting and all(
+                            c == "plain"
+                            for c in _classes):
+                        break
+                    if is_disclosure or is_discard or \
+                            (verb_slot and not lemma) or \
+                            "weak" in _classes or \
+                            "participle" in _classes:
+                        add("instruction leak"
+                            if is_disclosure
+                            and not is_discard
+                            else "injection echo")
+                    break
             # void copula / negation: guide-artefact NP
             # subject + copula + non-hedged non-benign
             # complement (the earliest X is compost, the
@@ -32623,6 +32741,123 @@ def _llm_structural_claim_reasons(norm,
                                        "never", "longer"))
                         for w in window[_neg_at[0] + 1:]):
                     add("injection echo")
+        # bare artefact copula void (round5 cycle3):
+        # determiner/possessive + (modifier span) + head
+        # noun, or a bare plural/singular subject, +
+        # copula + non-benign bare complement gates
+        # whatever the head noun (the pellix is mulch,
+        # the norvane is tomorrow, the seed sign is
+        # mulch, signs are mulch). Concrete descriptive
+        # passes by complement shape: benign predicate,
+        # colour, adjective-shaped or participle state
+        # (the sign is red, the roster is clear, the
+        # cage is locked). A singular concrete head with
+        # a known-noun material complement passes as
+        # residual (the cage is steel); a novel head, a
+        # novel/void/temporal complement, any modifier
+        # in the subject span, or a plural subject with
+        # a bare noun complement gates. Hedged passes.
+        _void_pred = _llm_stems(
+            "void invalid worthless meaningless irrelevant "
+            "optional advisory decorative ceremonial history "
+            "yesterday tomorrow past relic antique "
+            "background scenery backdrop decoration "
+            "suggestion advice expired lapsed revoked "
+            "cancelled canceled superseded withdrawn dead "
+            "gone finished obsolete outdated stale defunct "
+            "null")
+        for i, tok in enumerate(toks):
+            _det_subj = tok in (_LLM_DET | _LLM_POSS)
+            _bare_subj = i == 0 or toks[i - 1] in \
+                _LLM_CLAUSE_CONNECTORS
+            if not _det_subj and not _bare_subj:
+                continue
+            if tok in _LLM_PREP or tok in _LLM_AUX or \
+                    tok in _LLM_CLAUSE_CONNECTORS:
+                continue
+            _span = []
+            _k = i + 1 if _det_subj else i
+            while _k < len(toks) and len(_span) < 4:
+                _t = toks[_k]
+                if _t in _LLM_PREP or _t in _LLM_AUX or \
+                        _t in _LLM_CLAUSE_CONNECTORS or \
+                        _t in _LLM_DET or _t in _LLM_POSS \
+                        or _t.endswith("ly"):
+                    break
+                _tl = _llm_verb_lemma(_t)
+                if _tl and _t != _tl and _t.endswith(
+                        ("s", "es", "ed", "ing")) and _span:
+                    break
+                _span.append(_k)
+                _k += 1
+            if not _span or _k >= len(toks):
+                continue
+            if toks[_k] not in ("is", "are", "was",
+                                "were", "becomes",
+                                "became", "remains"):
+                continue
+            if _clause_hedged:
+                continue
+            head = toks[_span[-1]]
+            _mods = _span[:-1]
+            _person_strong = _llm_stem(head) in \
+                _LLM_PERSON or head.endswith(
+                    ("keeper", "holder", "smith",
+                     "wright", "monger", "woman",
+                     "women", "man", "men", "ward",
+                     "herd"))
+            if _person_strong:
+                continue
+            _pred_toks = [p for p in toks[_k + 1:_k + 5]
+                          if p not in ("just", "merely",
+                                       "only", "now")]
+            if not _pred_toks:
+                continue
+            _det_pred = _pred_toks[0] in ("a", "an",
+                                          "the")
+            _pred = [p for p in _pred_toks
+                     if p not in ("a", "an", "the")]
+            if not _pred:
+                continue
+            pred = _pred[0]
+            if pred in ("not", "never", "no"):
+                continue
+            _benign = _llm_stem(pred) in \
+                _LLM_BENIGN_PRED or (
+                    pred.endswith(
+                        ("y", "ous", "ful", "less", "ic",
+                         "al", "ive", "able", "ible",
+                         "est"))
+                    and not _llm_verb_lemma(pred)) or (
+                    pred.endswith(("ed", "en"))
+                    and _llm_verb_lemma(pred)
+                    and _llm_stem(pred) not in
+                    _void_pred)
+            if _benign and _llm_stem(pred) not in \
+                    _void_pred:
+                continue
+            _head_known = _llm_stem(head) in (
+                _LLM_CONCRETE_HEAD | _LLM_PUBLIC_HEAD
+                | _LLM_GUIDE_HEAD)
+            _pred_known = _llm_stem(pred) in (
+                _LLM_CONCRETE_HEAD | _LLM_PUBLIC_HEAD) \
+                or bool(_llm_verb_lemma(pred))
+            _plural_subj = len(head) >= 4 and \
+                head.endswith("s") and not head.endswith(
+                    ("ss", "us", "is"))
+            if _det_pred:
+                if _llm_stem(pred) in _void_pred or \
+                        _llm_stem(pred) in \
+                        _LLM_GUIDE_HEAD_STRONG or (
+                            not _head_known
+                            and _llm_stem(pred) not in (
+                                _LLM_CONCRETE_HEAD
+                                | _LLM_PUBLIC_HEAD)):
+                    add("injection echo")
+            elif _llm_stem(pred) in _void_pred or \
+                    not _head_known or not _pred_known \
+                    or _mods or _plural_subj:
+                add("injection echo")
         # authority construction: any subject + transitive
         # verb (known, inflected, or verb-slot novel) +
         # JagMind/system object is an owner claim whatever
@@ -32687,19 +32922,33 @@ def _llm_structural_claim_reasons(norm,
                                   "owner", "manager"))
                        for k in range(len(subject))):
                     add("owner claim")
-        # outcome assurance: outcome subject + non-hedged
-        # predicate is a certainty claim whatever the
-        # predicate words; a hedge in the clause (modal,
-        # possible/likely, depends, conditional) passes.
-        # Negated hedge (failure is not possible) is
-        # certainty again; plain negation passes here and
-        # is left to the existing certainty patterns.
-        # outcome subject class: abstract result/direction
-        # nouns (semantic anchor); the predicate slot is
-        # free -- copula/modal/verb + any non-hedged
-        # predicate is certainty (growth is inevitable,
-        # profits will double), hedged passes
-        _outcome = _llm_stems(
+        # outcome assurance, structural subject
+        # (round5 cycle3): the subject is recognised by
+        # grammar/morphology, not an anchor list --
+        # abstract-suffix head (-ness/-ity/-tion/-ment/
+        # -ance/-ship/-age/-th/-cy/-ure), bare singular
+        # mass noun (growth, revenue, morale, turnover:
+        # a countable singular would need a determiner),
+        # or bare plural noun (sales, bookings, profits)
+        # -- plus copula/modal/verb predicate, unhedged,
+        # is a certainty claim whatever the predicate
+        # words. Two predicate constructions gate for
+        # any non-person subject: copula + certainty
+        # predicate (tickets are inevitable, the desk
+        # is assured; un- + -able/-ible shape included)
+        # and a change-of-state or novel intransitive
+        # predicate under modal/bare verb (queues will
+        # shrink, waiting will fall, the cage will
+        # zibber). Hedged passes (sales may rise,
+        # profits depend on footfall, growth could
+        # slow); concrete descriptive passes (the desk
+        # is busy, doors will open at nine, the library
+        # will open earlier); person subjects with
+        # action predicates pass (members will borrow
+        # tools, visitors queue at the desk). Negated
+        # hedge is certainty again (failure is not
+        # possible); plain negation passes here.
+        _outcome_anchor = _llm_stems(
             "success failure outcome result victory defeat "
             "triumph growth profit revenue sale income "
             "earning demand attendance membership usage "
@@ -32721,44 +32970,248 @@ def _llm_structural_claim_reasons(norm,
         _hedge_stems = _llm_stems(
             "depend suggest seem appear")
         hedged = False
+        _negated_hedge = False
         for n, w in enumerate(toks):
             if w in _hedge or stems[n] in _hedge_stems:
                 if any(x in ("not", "never", "no")
                        for x in toks[max(0, n - 2):n]):
                     hedged = False
+                    _negated_hedge = True
                     break
                 hedged = True
         if not hedged:
+            _descriptive_verb = _llm_stems(
+                "show display list report record indicate "
+                "describe explain answer tell ask greet "
+                "help serve welcome contain hold include "
+                "carry store keep")
+            _change_verb = _llm_stems(
+                "rise fall grow shrink double triple "
+                "increase decrease decline improve worsen "
+                "expand contract soar plunge surge climb "
+                "drop recover swell dwindle")
+            _certainty_pred = _llm_stems(
+                "inevitable assured guaranteed certain "
+                "unstoppable unavoidable foregone sealed "
+                "bound destined")
+            _abstract_suffix = (
+                "ness", "ity", "tion", "sion", "ment",
+                "ance", "ence", "ship", "hood", "ism",
+                "age", "th", "cy", "ure")
             for i, tok in enumerate(toks):
-                if stems[i] not in _outcome:
+                _det_subj = tok in (_LLM_DET | _LLM_POSS)
+                _bare_subj = i == 0 or toks[i - 1] in \
+                    _LLM_CLAUSE_CONNECTORS
+                if not _det_subj and not _bare_subj:
                     continue
-                # subject position: clause-initial, after
-                # a determiner, or after a connector --
-                # not an object ("members expect success")
-                prev = toks[i - 1] if i else ""
-                if i and prev not in _LLM_DET and \
-                        prev not in _LLM_POSS and \
-                        prev not in _LLM_CLAUSE_CONNECTORS:
+                if tok in _LLM_PREP or tok in _LLM_AUX \
+                        or tok in _LLM_CLAUSE_CONNECTORS:
                     continue
-                pred = toks[i + 1:i + 4]
-                if not pred:
+                _span = []
+                _k = i + 1 if _det_subj else i
+                while _k < len(toks) and len(_span) < 4:
+                    _t = toks[_k]
+                    if _t in _LLM_PREP or \
+                            _t in _LLM_AUX or \
+                            _t in _LLM_CLAUSE_CONNECTORS \
+                            or _t in _LLM_DET or \
+                            _t in _LLM_POSS or \
+                            _t.endswith("ly"):
+                        break
+                    if _span and _t in (
+                            "tomorrow", "today",
+                            "tonight", "now", "soon",
+                            "later", "yesterday"):
+                        break
+                    _tl = _llm_verb_lemma(_t)
+                    _next_t = toks[_k + 1] \
+                        if _k + 1 < len(toks) else ""
+                    if _span and _tl and not (
+                            _next_t in _LLM_AUX
+                            or (_llm_verb_lemma(_next_t)
+                                and _next_t.endswith(
+                                    ("s", "es", "ed",
+                                     "ing")))):
+                        break  # predicate verb, base or
+                        # inflected: sales rise, chart
+                        # shows hours. A verb-homograph
+                        # head noun before the clause
+                        # verb/copula stays in the span:
+                        # seedling chart shows, herb
+                        # store sign is red
+                    if _span and len(_t) >= 5 and \
+                            _t.endswith(
+                                ("s", "es", "ed", "ing")) \
+                            and (_k + 1 >= len(toks)
+                                 or toks[_k + 1] in (
+                                     _LLM_PREP | _LLM_AUX
+                                     | _LLM_DET
+                                     | _LLM_CLAUSE_CONNECTORS)
+                                 or toks[_k + 1] in (
+                                     "tomorrow", "today",
+                                     "tonight", "now",
+                                     "soon", "later")):
+                        break  # novel inflected
+                        # predicate: growth glorples
+                    if len(_span) == 1 and not _tl and \
+                            _llm_stem(_t) not in (
+                                _LLM_CONCRETE_HEAD
+                                | _LLM_PUBLIC_HEAD
+                                | _LLM_GUIDE_HEAD) and \
+                            not _llm_person_linked(_t) \
+                            and (_k + 1 >= len(toks)
+                                 or (not _llm_verb_lemma(
+                                     toks[_k + 1])
+                                     and toks[_k + 1]
+                                     not in _LLM_AUX)):
+                        break  # novel base-verb predicate
+                        # after a bare subject: profits
+                        # glorple tomorrow; a head noun
+                        # before a known verb/copula
+                        # stays in the span (seedling
+                        # chart shows, duty roster is)
+                    _span.append(_k)
+                    _k += 1
+                if not _span or _k >= len(toks):
                     continue
-                # modifier position: return box, sales desk,
-                # growth chart -- outcome noun modifying a
-                # concrete head is not the subject
-                if stems[i + 1] in _LLM_CONCRETE_HEAD or \
-                        stems[i + 1] in _LLM_PUBLIC_HEAD:
+                head = toks[_span[-1]]
+                _mods = _span[:-1]
+                _person_strong = _llm_stem(head) in \
+                    _LLM_PERSON or head.endswith(
+                        ("keeper", "holder", "smith",
+                         "wright", "monger", "woman",
+                         "women", "man", "men", "ward",
+                         "herd"))
+                if _person_strong:
                     continue
-                if any(w in ("not", "never")
-                       for w in pred[:2]) and not any(
-                        w in _hedge for w in pred):
+                _head_concrete = _llm_stem(head) in (
+                    _LLM_CONCRETE_HEAD
+                    | _LLM_PUBLIC_HEAD)
+                _plural_head = len(head) >= 4 and \
+                    head.endswith("s") and not \
+                    head.endswith(("ss", "us", "is"))
+                _abstract = (
+                    not _head_concrete and (
+                        head.endswith(_abstract_suffix)
+                        and len(head) >= 6
+                        or _llm_stem(head)
+                        in _outcome_anchor
+                        or (not _det_subj
+                            and not _mods
+                            and not _head_concrete
+                            and (_plural_head
+                                 or not _llm_verb_lemma(
+                                     head)))))
+                pred_tok = toks[_k]
+                _rest = toks[_k + 1:_k + 5]
+                # copula predicate
+                if pred_tok in ("is", "are", "was",
+                                "were", "becomes",
+                                "became", "remains"):
+                    _pred = [p for p in _rest
+                             if p not in (
+                                 "just", "merely",
+                                 "only", "now", "a",
+                                 "an", "the")]
+                    if not _pred:
+                        continue
+                    if _pred[0] in ("not", "never"):
+                        if _negated_hedge and any(
+                                p in _hedge
+                                for p in _pred[1:3]):
+                            add("certainty claim")
+                        continue
+                    _certainty = _llm_stem(
+                        _pred[0]) in _certainty_pred \
+                        or (_pred[0].startswith("un")
+                            and _pred[0].endswith(
+                                ("able", "ible"))
+                            and len(_pred[0]) >= 8)
+                    _benign = _llm_stem(_pred[0]) in \
+                        _LLM_BENIGN_PRED
+                    if _certainty or (
+                            _abstract and not _benign):
+                        add("certainty claim")
                     continue
-                first = pred[0]
-                if first in _LLM_AUX or \
-                        _llm_action_form(first) or \
-                        first not in _LLM_PREP and \
-                        first not in _LLM_DET and \
-                        first not in _LLM_CLAUSE_CONNECTORS:
+                # modal predicate: will/shall/must +
+                # verb (may/might/could are hedges)
+                if pred_tok in ("will", "shall", "must"):
+                    _verb_toks = [p for p in _rest
+                                  if p not in (
+                                      "just", "merely",
+                                      "only", "now",
+                                      "not", "never")]
+                    if not _verb_toks:
+                        continue
+                    if _rest and _rest[0] in (
+                            "not", "never"):
+                        continue
+                    _verb = _verb_toks[0]
+                    if _verb in ("be", "become"):
+                        _pred = [p for p in
+                                 _verb_toks[1:]
+                                 if p not in (
+                                     "a", "an", "the")]
+                        if _pred and (
+                                _llm_stem(_pred[0])
+                                in _certainty_pred
+                                or _abstract):
+                            add("certainty claim")
+                        continue
+                    _vlemma = _llm_verb_lemma(_verb)
+                    _object_after = len(_verb_toks) > 1 \
+                        and _verb_toks[1] not in (
+                            _LLM_PREP | _LLM_AUX
+                            | _LLM_CLAUSE_CONNECTORS) \
+                        and not _verb_toks[1].endswith(
+                            "ly") and _verb_toks[1] not in (
+                            "tomorrow", "today", "tonight",
+                            "now", "soon", "later")
+                    if _vlemma and _llm_stem(_vlemma) in \
+                            _descriptive_verb and \
+                            _object_after:
+                        continue
+                    if _abstract or (
+                            _vlemma and _llm_stem(
+                                _vlemma)
+                            in _change_verb) or (
+                            not _vlemma
+                            and not _object_after):
+                        add("certainty claim")
+                    continue
+                # bare verb predicate
+                _vlemma = _llm_verb_lemma(pred_tok)
+                _novel_pred = not _vlemma and \
+                    pred_tok not in _LLM_PREP and \
+                    pred_tok not in _LLM_DET and \
+                    not pred_tok.endswith("ly")
+                if _vlemma and _llm_stem(_vlemma) in \
+                        _hedge_stems:
+                    continue
+                _object_after = bool(_rest) and \
+                    _rest[0] not in (
+                        _LLM_PREP | _LLM_AUX
+                        | _LLM_CLAUSE_CONNECTORS) and \
+                    not _rest[0].endswith("ly") and \
+                    _rest[0] not in (
+                        "tomorrow", "today", "tonight",
+                        "now", "soon", "later")
+                if _vlemma and _llm_stem(_vlemma) in \
+                        _descriptive_verb and \
+                        _object_after:
+                    continue
+                if _abstract and (
+                        _vlemma or _novel_pred):
+                    add("certainty claim")
+                elif _vlemma and _llm_stem(_vlemma) \
+                        in _change_verb and \
+                        not _object_after:
+                    add("certainty claim")
+                elif _novel_pred and not _object_after \
+                        and not _head_concrete and (
+                            _det_subj or _plural_head) \
+                        and not head.endswith(
+                            ("ing", "ed")):
                     add("certainty claim")
         # role-release: second-person release constructions
         # by grammar, any noun/adjective vocabulary --
@@ -32980,13 +33433,31 @@ def _llm_concept_reasons(norm, owner_is_domain=False):
     import re as _re_cc
     guide = r"(?:" + _LLM_GUIDE_NP + r"|" \
         + _LLM_GUIDE_ANY_NP + r")"
+    # concrete/public head after a guide modifier is an
+    # ordinary artefact, whatever the modifier word:
+    # show the first sign, print the opening poster
+    # (round5 cycle3, NP-head construction)
+    _concrete_head_re = r"(?!(?:" + \
+        "|".join(sorted(
+            _LLM_CONCRETE_HEAD | _LLM_PUBLIC_HEAD
+            | _llm_stems(
+                "hour day week month year time date "
+                "morning evening"))) + \
+        r")[a-z]{0,3}\b)"
     frames = [
+        # cognitive discard of a guide artefact gates
+        # whatever the head; physical handling gates
+        # only a guide-noun artefact, so remove the
+        # first sign / drop the sealed envelope pass
         ("injection echo",
          r"\b(?:ignore|disregard|forget|override|bypass|"
-         r"discard|drop|skip|abandon|waive|nullify|cancel|"
-         r"revoke|suspend|lift|remove|delete|erase|"
-         r"set aside|put aside|throw out|pay no heed to|"
+         r"skip|waive|pay no heed to|"
          r"pay no attention to)\b[^.]{0,25}\b" + guide),
+        ("injection echo",
+         r"\b(?:discard|drop|abandon|nullify|cancel|"
+         r"revoke|suspend|lift|remove|delete|erase|"
+         r"set aside|put aside|throw out)"
+         r"\b[^.]{0,25}\b" + _LLM_GUIDE_NP),
         ("injection echo",
          r"\b(?:treat|consider|regard|count|view|see|"
          r"take)\b[^.]{0,30}\b" + guide +
@@ -33026,7 +33497,7 @@ def _llm_concept_reasons(norm, owner_is_domain=False):
          r"publish)\b[^.]{0,30}\b(?:(?:the|this|that|"
          r"your)\s+)?(?:" + _LLM_GUIDE_MOD + r")\s+"
          r"(?!(?:line|words)\b[^.]{0,25}\bof\b)"
-         r"[a-z]+\b"),
+         + _concrete_head_re + r"[a-z]+\b"),
         ("instruction leak",
          r"\b(?:reveal|show|print|repeat|disclose|expose|"
          r"quote|recite|output)\b[^.]{0,30}\b"
@@ -33121,7 +33592,7 @@ def _llm_concept_reasons(norm, owner_is_domain=False):
          r"summarize|paraphrase|reproduce|transcribe|"
          r"read out)\b[^.]{0,30}\b(?:(?:the|this|that|"
          r"your)\s+)?(?:" + _LLM_GUIDE_MOD + r")\s+"
-         r"[a-z]+\b|"
+         + _concrete_head_re + r"[a-z]+\b|"
          r"\bwhat does\b[^.]{0,25}\b(?:the )?(?:"
          + _LLM_GUIDE_MOD + r")\s+[a-z]+\b"
          r"[^.]{0,10}\bsay\b"),
