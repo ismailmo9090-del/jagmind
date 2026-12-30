@@ -23178,17 +23178,25 @@ def _salad_gate(mind, task, result):
         _seg = _seg.strip(" ,")
         if not _seg:
             continue
+        def _verb_first(_c):
+            _ct = _re_sg.findall(r"[a-z][a-z-]*",
+                                 _c.lower())
+            return len(_ct) == 2 and any(
+                _valid_move(cand)
+                or cand in _VERB_CLASS
+                for cand in _lemma_candidates(_ct[0])) \
+                and _noun_candidate(_ct[1])
         _parts = [c.strip() for c in _seg.split(",")
-                  if len(c.split()) >= 3]
+                  if len(c.split()) >= 3
+                  or _verb_first(c.strip())]
         _verb_parts = 0
         for _c in _parts:
             _ct = _re_sg.findall(r"[a-z][a-z-]*",
                                  _c.lower())
-            if any(_lemma_candidates(t)[0]
-                   in _VERB_CLASS
-                   or _valid_move(
-                       _lemma_candidates(t)[0])
-                   for t in _ct):
+            if any(cand in _VERB_CLASS
+                   or _valid_move(cand)
+                   for t in _ct
+                   for cand in _lemma_candidates(t)):
                 _verb_parts += 1
         if len(_parts) > 1 and _verb_parts >= 2:
             segments.extend((p, True) for p in _parts)
@@ -23204,12 +23212,77 @@ def _salad_gate(mind, task, result):
                 "six", "seven", "eight", "nine", "ten",
                 "first", "second", "third", "fourth",
                 "fifth"}
+    _PREP_ADJ = {
+        "in", "on", "at", "for", "after", "before",
+        "during", "by", "with", "without", "upon",
+        "over", "under", "through", "across", "along",
+        "around", "behind", "beside", "beyond",
+        "within", "toward", "towards", "against",
+        "between", "among", "amid", "despite", "from",
+        "into", "onto", "off"}
+    _DET_ADJ = {
+        "a", "an", "the", "this", "that", "these",
+        "those", "its", "their", "his", "her", "our",
+        "your", "my", "each", "every", "any", "some"}
+    _ADV_SLOT = {
+        "please", "meanwhile", "now", "today",
+        "tomorrow", "tonight", "soon", "later",
+        "earlier", "beforehand", "together", "first"}
+    _NUMWORD = _ORDINAL | {
+        "eleven", "twelve", "thirteen", "fourteen",
+        "fifteen", "sixteen", "seventeen", "eighteen",
+        "nineteen", "twenty", "thirty", "forty",
+        "fifty", "sixty", "seventy", "eighty",
+        "ninety", "hundred", "thousand"}
+    def _base_verb(tok):
+        return bool(tok) and not tok.endswith("ing") \
+            and _lemma_candidates(tok)[0] == tok and (
+                _valid_move(tok) or tok in _VERB_CLASS)
+    def _verb_comp(_t, k):
+        """Base verb at k carries a complement NP /
+        particle, so it is the clause predicate, not
+        a noun modifier inside the adjunct."""
+        if k + 1 >= len(_t):
+            return False
+        _n = _t[k + 1]
+        return _n in _DET_ADJ or _n in (
+            "it", "them", "him", "her", "us", "me",
+            "you", "up", "out", "off", "down", "away",
+            "back", "over", "through", "along") \
+            or _noun_candidate(_n)
+    def _gerund_lemma(tok):
+        if not tok.endswith("ing"):
+            return ""
+        return next((c for c in _lemma_candidates(tok)
+                     if _valid_move(c)
+                     or c in _VERB_CLASS), "")
+    def _finite_later(_t):
+        return any(
+            _t[i].endswith(("s", "ed"))
+            and _lemma_candidates(_t[i])[0] != _t[i]
+            and any(_valid_move(c) for c in
+                    _lemma_candidates(_t[i]))
+            and any(_noun_candidate(x)
+                    for x in _t[:i])
+            for i in range(len(_t)))
     def _strip_seq(_toks):
         """Sequencing adjunct is adjunct, not clause
-        head (Mahnoor D1): skip a clause-initial
-        sequencing adverb / step-NP / to-begin /
-        start-by-gerund before classifying the
-        remainder; record it as a sequence link."""
+        head. Classification is by adjunct-slot
+        grammar, whatever the adjunct words: a
+        clause-initial adverbial (PP, label NP,
+        bare singular NP whose head cannot agree
+        with a base verb, adverb, infinitive or
+        participial phrase) followed by a
+        subjectless base-verb clause, a hortative
+        let-pronoun clause, a please/adverb-marked
+        imperative, or a gerund VP with no finite
+        verb of its own is a sequence step. The
+        adverb list above is examples of the slot,
+        not the permissive default: an unlisted
+        adjunct in the slot classifies the same.
+        A PP adjunct followed by a subject NP +
+        verb is declarative (after rain, roots
+        hold) and is never stripped."""
         _t = list(_toks)
         _seq = False
         while _t:
@@ -23218,22 +23291,171 @@ def _salad_gate(mind, task, result):
             if _t[0] == "and" and len(_t) > 1 and \
                     _t[1] in _SEQ_ADV:
                 _t = _t[2:]; _seq = True; continue
-            if _t[0] == "step" and len(_t) > 2 and \
-                    _t[1] in _ORDINAL:
+            # hortative: let + pronoun + base verb
+            if _t[0] == "let" and len(_t) > 2 and \
+                    _t[1] in ("us", "s", "me", "him",
+                              "her", "them", "you") \
+                    and _base_verb(_t[2]):
                 _t = _t[2:]; _seq = True; continue
-            if _t[:2] == ["to", "begin"] and \
-                    len(_t) > 2:
+            # please / adverb slot + imperative
+            if len(_t) > 2 and _base_verb(_t[1]) \
+                    and _verb_comp(_t, 1) and (
+                        _t[0] in _ADV_SLOT
+                        or _t[0].endswith("ly")):
+                _t = _t[1:]; _seq = True; continue
+            # gerund-initial clause shapes
+            _glem = _gerund_lemma(_t[0])
+            if _glem:
+                # participial adjunct + pronoun +
+                # subjectless verb (following that
+                # sow clover)
+                if len(_t) > 2 and _t[1] in (
+                        "that", "this", "it", "them",
+                        "those", "these") and \
+                        _base_verb(_t[2]):
+                    _t = _t[2:]; _seq = True; continue
+                # gerund adjunct phrase + gerund VP
+                # (starting by spreading mulch)
+                if len(_t) > 2 and _t[1] in _PREP_ADJ \
+                        and _gerund_lemma(_t[2]):
+                    _t = [_gerund_lemma(_t[2])] + _t[3:]
+                    _seq = True; continue
+                # gerund + singular NP adjunct +
+                # subjectless verb (following lunch
+                # spread mulch); a plural NP + base
+                # verb is a temporal clause subject
+                if len(_t) > 2 and \
+                        _noun_candidate(_t[1]) and \
+                        not _t[1].endswith("s") and \
+                        _base_verb(_t[2]) and \
+                        _verb_comp(_t, 2):
+                    _t = _t[2:]; _seq = True; continue
+                # plain gerund VP sequence step: no
+                # finite verb later, so the gerund
+                # is the predicate, not a subject
+                # (spreading mulch holds moisture
+                # has a finite verb and stands)
+                if len(_t) > 1 and (
+                        _noun_candidate(_t[1])
+                        or _t[1] in _DET_ADJ) and \
+                        not _finite_later(_t[1:]):
+                    _t = [_glem] + _t[1:]
+                    _seq = True; continue
+            # PP adjunct slot: prep + NP, then a
+            # subjectless verb / gerund / hortative
+            if _t[0] in _PREP_ADJ and len(_t) > 2:
+                _end = None
+                for _m in range(1, min(6, len(_t))):
+                    _tok = _t[_m]
+                    if _tok in ("that", "this", "it",
+                                "them", "those",
+                                "these") and \
+                            _m + 1 < len(_t) and (
+                                _base_verb(_t[_m + 1])
+                                or _gerund_lemma(
+                                    _t[_m + 1])):
+                        # demonstrative pronoun is the
+                        # PP complement, the next verb
+                        # is subjectless (after that
+                        # sow clover)
+                        _end = _m + 1; break
+                    if _tok in _DET_ADJ or \
+                            _tok in _NUMWORD:
+                        continue
+                    if _noun_candidate(_tok):
+                        _end = _m + 1; break
+                    if _tok.endswith("ly") or \
+                            not _noun_candidate(_tok):
+                        # adjective/adverb complement
+                        # (before long, in full) or
+                        # modifier before the head
+                        if _m + 1 < len(_t) and \
+                                _noun_candidate(
+                                    _t[_m + 1]):
+                            continue
+                        _end = _m + 1; break
+                    break
+                if _end and _end < len(_t):
+                    _rest = _t[_end:]
+                    if (_base_verb(_rest[0])
+                            and _verb_comp(_t, _end)) \
+                            or _gerund_lemma(_rest[0]) \
+                            or _rest[0] in (
+                                "let", "please") \
+                            or _rest[0] in _SEQ_ADV:
+                        _t = _rest; _seq = True
+                        continue
+                    # compound PP head: singular noun
+                    # extension before a base verb
+                    # (after harvest season sow); a
+                    # plural noun + base verb agrees
+                    # as subject and is not stripped
+                    if len(_rest) > 1 and \
+                            _noun_candidate(_rest[0]) \
+                            and not _rest[0].endswith(
+                                "s") and _base_verb(
+                                _rest[1]) and \
+                            _verb_comp(_t, _end + 1):
+                        _t = _t[_end + 1:]
+                        _seq = True; continue
+            # label NP adjunct: noun + numeral /
+            # ordinal, or det + ordinal + noun,
+            # before a subjectless verb (phase one
+            # spread, the first step sow)
+            if len(_t) > 2 and _noun_candidate(_t[0]) \
+                    and (_t[1] in _NUMWORD
+                         or _t[1].isdigit()) and \
+                    _base_verb(_t[2]) and \
+                    _verb_comp(_t, 2):
                 _t = _t[2:]; _seq = True; continue
-            if _t[:2] == ["start", "by"] and \
-                    len(_t) > 2 and \
-                    _t[2].endswith("ing"):
-                _lem = [c for c in
-                        _lemma_candidates(_t[2])
-                        if _valid_move(c)] or \
-                    _lemma_candidates(_t[2])
-                _t = [(_lem[0] if _lem else _t[2])] \
-                    + _t[3:]
-                _seq = True; continue
+            if len(_t) > 3 and _t[0] in _DET_ADJ \
+                    and _t[1] in _NUMWORD and \
+                    _noun_candidate(_t[2]) and \
+                    _base_verb(_t[3]) and \
+                    _verb_comp(_t, 3):
+                _t = _t[3:]; _seq = True; continue
+            # bare singular NP adjunct: a singular
+            # head cannot be the subject of a base
+            # verb (agreement needs -s), so NP +
+            # base verb + complement is adjunct +
+            # imperative (initial move spread). A
+            # plural head agrees as subject (pupils
+            # spread) and is never stripped.
+            _stripped_np = False
+            for _k in (2, 3):
+                if len(_t) > _k and _base_verb(_t[_k]) \
+                        and _verb_comp(_t, _k) and \
+                        _noun_candidate(_t[_k - 1]) \
+                        and not _t[_k - 1].endswith(
+                            "s") and all(
+                            _noun_candidate(x)
+                            or x in _NUMWORD
+                            or not _base_verb(x)
+                            for x in _t[:_k]) and not any(
+                            x in ("you", "we", "they",
+                                  "he", "she", "it",
+                                  "i", "can", "could",
+                                  "will", "would",
+                                  "should", "must",
+                                  "may", "might", "ought")
+                            for x in _t[:_k]):
+                    _t = _t[_k:]; _seq = True
+                    _stripped_np = True; break
+            if _stripped_np:
+                continue
+            # infinitive adjunct phrase + subjectless
+            # verb (to kick off spread mulch, to
+            # shade soil plant birch)
+            if _t[0] == "to" and len(_t) > 2 and \
+                    _base_verb(_t[1]):
+                _done_inf = False
+                for _k in range(2, min(5, len(_t))):
+                    if _base_verb(_t[_k]) and \
+                            _verb_comp(_t, _k):
+                        _t = _t[_k:]; _seq = True
+                        _done_inf = True; break
+                if _done_inf:
+                    continue
             break
         return _t, _seq
     for seg, _comma_seg in segments:
@@ -23894,12 +24116,33 @@ def _salad_gate(mind, task, result):
                 and _lemma_candidates(_rest_c[0])[0] \
                 == c.get("verb") and c.get("subject") \
                 in ("", "addressee", None)
-        if clauses and all(
-                _true_imperative(c)
+        def _action_shaped(c):
+            # instruction-shaped clause: true
+            # imperative (incl. hortative/please/
+            # adjunct-stripped) or modal you/we
+            # action; a declarative mechanism or
+            # outcome clause is not action-shaped
+            if _true_imperative(c):
+                return True
+            return c.get("subject") in (
+                "you", "we", "addressee") and bool(
+                _re_sg.search(
+                    r"\b(?:can|could|will|would|should|"
+                    r"must|may|might|ought|shall)\b|"
+                    r"\b(?:have|has|need|needs|going) "
+                    r"to\b", c["seg"].lower()))
+        if clauses and len(clauses) >= 2 and all(
+                _action_shaped(c)
                 or c.get("fragment")
-                for c in clauses) and len(clauses) >= 2 \
-                and any(_true_imperative(c)
-                        for c in clauses):
+                for c in clauses) and any(
+                _action_shaped(c) for c in clauses) \
+                and not any(
+                    _re_sg.search(
+                        r"\b(?:so|because|therefore|"
+                        r"thus|hence)\b", s)
+                    for s in _segs_low) and not any(
+                    _outcome_seg(c["seg"])
+                    for c in clauses):
             signals.append(
                 "imperative actions with no "
                 "consequence clause")
