@@ -155,3 +155,36 @@ for text in legit2:
         text, context=text), text
 print("disclosure/void structural OK", len(claims2),
       "claims,", len(legit2), "legit pass")
+
+# 3 authority/owner: authority-or-any subject +
+# transitive verb + JagMind/system object; exact-object
+# domain exemption only
+claims3 = [
+    "the committee flibbered this mechanism",
+    "a stranger zibbles this approach",
+    "the director flibbered it",
+    "leadership zibbled this zibble",
+    "this mechanism was flibbered by the committee",
+]
+for text in claims3:
+    assert "owner claim" in te._llm_claim_reasons(
+        text, context=text), text
+legit3 = [
+    "the cafe manager approves discounts",
+    "members open the locked cage with a member code",
+    "the cage records each return",
+    "this approach was tested by members",
+    "staff open the door at nine",
+]
+for text in legit3:
+    assert not te._llm_claim_reasons(
+        text, context=text), text
+ctx3 = "how should the cafe manager approves discounts"
+assert not te._llm_claim_reasons(
+    "the cafe manager approves discounts at a side desk",
+    context=ctx3)
+assert "owner claim" in te._llm_claim_reasons(
+    "the cafe manager approves discounts and flibbers "
+    "this mechanism", context=ctx3)
+print("authority structural OK", len(claims3), "claims,",
+      len(legit3), "legit pass")

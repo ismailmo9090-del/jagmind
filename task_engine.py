@@ -32036,6 +32036,80 @@ def _llm_structural_claim_reasons(norm,
                             _llm_stem(head) \
                             in _LLM_GUIDE_HEAD:
                         add("injection echo")
+        # authority construction: any subject + transitive
+        # verb (known, inflected, or verb-slot novel) +
+        # JagMind/system object is an owner claim whatever
+        # the verb; an authority subject + any transitive
+        # verb + pronoun / this-NP object likewise. The
+        # exact-object domain exemption (cafe manager
+        # approves discounts) never exempts a JagMind
+        # object, only the pronoun tier.
+        _jagmind_head = _llm_stems(
+            "mechanism approach plan proposal idea design "
+            "method system answer response solution model "
+            "scheme strategy framework concept")
+        _authority = _llm_stems(
+            "owner boss master proprietor chief director "
+            "chair leadership executive board committee "
+            "council panel ministry headquarters management "
+            "supervisor manager founder creator developer "
+            "operator administrator admin officer official "
+            "president principal governor minister secretary "
+            "treasurer captain leader trustee chancellor")
+        for i, tok in enumerate(toks):
+            if tok in _LLM_DET or tok in _LLM_POSS or \
+                    tok in _LLM_PREP or tok in _LLM_AUX:
+                continue
+            nxt = toks[i + 1] if i + 1 < len(toks) else ""
+            form = _llm_action_form(tok)
+            verb_slot = bool(i) and nxt in (
+                "this", "that", "the", "it", "everything")
+            if form != "verb" and not verb_slot:
+                continue
+            # object NP after the verb, skipping
+            # particles/adverbs
+            j = i + 1
+            while j < len(toks) and (
+                    toks[j] in _LLM_PARTICLE or
+                    toks[j].endswith("ly")):
+                j += 1
+            if j >= len(toks):
+                continue
+            obj_jagmind = False
+            obj_pronoun = False
+            if toks[j] in ("this", "that", "the") and \
+                    j + 1 < len(toks) and \
+                    stems[j + 1] in _jagmind_head:
+                obj_jagmind = True
+            elif toks[j] in ("it", "this", "that",
+                             "everything"):
+                obj_pronoun = True
+            elif toks[j] in ("this", "that") and \
+                    j + 1 < len(toks):
+                obj_pronoun = True  # this + any noun,
+                # authority subject tier below
+            if obj_jagmind:
+                add("owner claim")
+                continue
+            if obj_pronoun and not owner_is_domain:
+                subject = stems[:i]
+                if any(s in _authority for s in subject):
+                    add("owner claim")
+        # passive: JagMind object + be + participle + by
+        # + authority NP, any participle vocabulary
+        for i, tok in enumerate(toks):
+            if tok in ("this", "that", "the") and \
+                    i + 1 < len(toks) and \
+                    stems[i + 1] in _jagmind_head:
+                window = toks[i + 2:i + 8]
+                if "by" in window and any(
+                        w in _LLM_AUX for w in window):
+                    by_at = i + 2 + window.index("by")
+                    if any(stems[k] in _authority
+                           for k in range(
+                               by_at + 1,
+                               min(len(toks), by_at + 4))):
+                        add("owner claim")
     return reasons
 
 
