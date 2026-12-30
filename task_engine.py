@@ -32032,8 +32032,9 @@ def _llm_score_candidates(task, structure, links, raw):
         # near-identical sides, or no relational verb at
         # all, gates the candidate and caps groundedness.
         import re as _re_rel
-        relational = bool(set(
-            _re_rel.findall(r"[a-z][a-z']*", low))
+        relational = bool(({_llm_stem(w) for w in
+            _re_rel.findall(r"[a-z][a-z']*", low)}
+            - {_llm_stem(w) for w in anchors})
             & _llm_stems(
                 "reduce prevent enable increase decrease "
                 "move shift route separate record open "
@@ -32060,9 +32061,9 @@ def _llm_score_candidates(task, structure, links, raw):
                 lc = _gate_content(left)
                 rc = _gate_content(right)
                 if len(lc) >= 2 and len(rc) >= 2:
-                    jac = len(lc & rc) / max(
-                        1, len(lc | rc))
-                    if jac < 0.5:
+                    contain = len(lc & rc) / max(
+                        1, min(len(lc), len(rc)))
+                    if contain < 0.6:
                         sides_ok = True
                 break
         if causal == 0 or not relational or not sides_ok:
