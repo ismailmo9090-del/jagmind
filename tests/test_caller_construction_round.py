@@ -317,3 +317,82 @@ assert "booking chart" in _st["seeded_mechanisms"][0][
     "mechanism"]
 assert len(json.dumps(_r)) < 15500
 print("structure richness tests pass")
+
+# --- correction path: record numbers citable, superseded
+# numbers not, supersession is the causal relation ---
+_corr_struct = {"typed_propositions": [],
+                "constraints": [],
+                "corrections": [{
+                    "id": "correction:0",
+                    "assertion": "the canteen lunch costs "
+                                 "45 rupees for students, "
+                                 "not 60 rupees",
+                    "superseded_do_not_assert": [
+                        "the canteen lunch costs 60 "
+                        "rupees"]}]}
+_corr_links = {"correction:0":
+               _corr_struct["corrections"][0]["assertion"]}
+for _n, _ok in ((45, True), (60, False)):
+    _cand = [{"mechanism":
+              f"Students plan canteen lunch money around "
+              f"{_n} rupees, so weekly lunch money "
+              f"follows the corrected canteen price.",
+              "evidence_links": ["correction:0"],
+              "falsifier": "If the canteen charges a "
+                           "different lunch price, this "
+                           "plan is wrong.",
+              "confidence_rationale": "correction",
+              "speculation_label": "speculation"}]
+    _sc = te._llm_score_candidates(
+        "how should students plan canteen lunch money "
+        "each week", _corr_struct, _corr_links, _cand,
+        caller=True)
+    if _ok:
+        assert _sc[0]["gate_reasons"] == [], _sc
+    else:
+        assert "invented number" in _sc[0][
+            "gate_reasons"], _sc
+
+# --- own-headline audit: numeric optimum, template,
+# seed salad demote; verified optimum stands ---
+_m = fresh()
+_r = issue(_m, "A shop sells notebook packs of 6 for "
+               "210 rupees and packs of 10 for 320 "
+               "rupees. What is the cheapest way to buy "
+               "at least 74 notebooks?")
+assert _r["status"] != "done", _r["new_idea"]
+assert "13 packs of 6" not in (_r["new_idea"] or "")
+_m = fresh()
+_r = te._own_headline_audit(
+    _m, "invent a way to use surplus mint from the "
+        "school garden",
+    {"status": "done", "confidence": 0.5,
+     "new_idea": "Give each of the students a numbered "
+                 "physical token and call numbers in "
+                 "order.",
+     "mind_says": "", "candidates": []})
+assert _r["status"] == "low_confidence", _r
+assert _r["candidates"], "headline kept as cue"
+_m = fresh()
+_r = te._own_headline_audit(
+    _m, "how should duty rotate in an emergency ward",
+    {"status": "derived", "confidence": 0.42,
+     "new_idea": "The people could rotate the stop; "
+                 "next, the people rotate the office; "
+                 "next, the people rotate the duty.",
+     "mind_says": "", "candidates": []})
+assert _r["status"] == "low_confidence", _r
+# verified optimum: 5 packs of 10 + 4 packs of 6 = 74
+# notebooks for 2440 rupees is optimal and stands
+_m = fresh()
+_r = te._own_headline_audit(
+    _m, "packs of 6 for 210 rupees and packs of 10 for "
+        "320 rupees, cheapest way to buy at least 74 "
+        "notebooks",
+    {"status": "done", "confidence": 0.5,
+     "new_idea": "Buy 5 packs of 10 notebooks and 4 "
+                 "packs of 6 notebooks for 2440 rupees "
+                 "to reach 74 notebooks.",
+     "mind_says": "", "candidates": []})
+assert _r["status"] == "done", _r
+print("correction + own-headline tests pass")

@@ -24524,6 +24524,176 @@ def _salad_gate(mind, task, result):
 
 
 
+
+def _own_headline_audit(mind, task, result):
+    """JagMind's own promotions gated at least as
+    strictly as caller candidates (Qazi blind4: own
+    promotions 4/4 wrong-or-cue, false-done 4). Numeric
+    optimum claims are verified by enumeration, generic
+    template moves with no distinctive task binding
+    demote, repeated-verb seed salad demotes, invented
+    money/percent quantities demote. Demotion is to
+    honest abstention with the headline kept as a cue,
+    so caller work can then be issued. Correction,
+    operative, belief/rehearsal, direct-grounded and
+    caller-proposal headlines pass on their own gates."""
+    import re as _re_oh
+    status = result.get("status")
+    headline = str(result.get("new_idea") or "")
+    if status not in ("done", "derived") or not headline:
+        return result
+    prov = result.get("new_idea_provenance") or {}
+    if prov.get("tier") == "correction" or prov.get(
+            "kind") == "caller-llm-proposal" or prov.get(
+            "operative_kind") or result.get("operative") \
+            or result.get("quantity_verdict") or prov.get(
+            "status_kind") == "direct_grounded" or any(
+            str(x) in ("rehearsal-register", "belief-file")
+            for x in prov.get("sources") or []):
+        return result
+    reason = None
+    _optimum_verified = False
+    low = headline.lower()
+    task_low = str(task or "").lower()
+    # numeric optimum verification by enumeration
+    need_m = _re_oh.search(
+        r"at least (\d+)|minimum (?:of )?(\d+)|"
+        r"need(?:s|ed)? (\d+)", task_low)
+    options = [(int(a), float(b)) for a, b in
+               _re_oh.findall(
+                   r"packs? of (\d+)[^.;]{0,40}?"
+                   r"(?:for|costs?|at) (\d+(?:\.\d+)?)",
+                   task_low)]
+    if need_m and len(options) >= 2:
+        need = int(next(g for g in need_m.groups() if g))
+        counts = [(int(a), int(b)) for a, b in
+                  _re_oh.findall(
+                      r"(\d+) packs? of (\d+)", low)]
+        if counts:
+            price = dict(options)
+            if all(size in price for _, size in counts):
+                items = sum(n * size for n, size in counts)
+                cost = sum(n * price[size]
+                           for n, size in counts)
+                cap = need + max(price)
+                best = [float("inf")] * (cap + 1)
+                best[0] = 0.0
+                for i in range(cap + 1):
+                    if best[i] == float("inf"):
+                        continue
+                    for size, pr in options:
+                        j = min(cap, i + size)
+                        if best[i] + pr < best[j]:
+                            best[j] = best[i] + pr
+                optimal = min(best[need:])
+                claimed = _re_oh.search(
+                    r"(?:inside|for|total(?:ling)?|costs?) "
+                    r"(\d+(?:\.\d+)?) rupees", low)
+                _optimum_verified = not (
+                    items < need or cost > optimal + 0.01
+                    or (claimed and abs(
+                        float(claimed.group(1))
+                        - cost) > 0.01))
+                if not _optimum_verified:
+                    reason = (
+                        "own numeric optimum claim failed "
+                        "enumeration verification; an "
+                        "unverified optimum is not done")
+        elif any(w in low for w in (
+                "cheapest", "best way", "buy")):
+            reason = (
+                "own numeric optimum claim states no "
+                "verifiable pack counts; unverified "
+                "optimum is not done")
+    # generic template move, no distinctive task binding
+    if reason is None:
+        distinctive = _caller_content(task) \
+            - _CALLER_TASK_FORM
+        hit = _caller_content(headline) & distinctive
+        template = any(m in low for m in (
+            "numbered token", "numbered physical token",
+            "token queue", "wonder prompt", "one wonder",
+            "supply side", "demand side",
+            "smallest scale", "decides the channel",
+            "practice round with"))
+        direct_recall = bool(_re_oh.match(
+            r"\s*(which|what|who|where|when)\b",
+            task_low)) and "invent" not in task_low
+        if template and len(hit) <= 1 and len(
+                hit) < 0.34 * max(1, len(distinctive)):
+            reason = (
+                "own headline is a generic template move "
+                "with no distinctive task binding; "
+                "template is a cue, not a mechanism")
+        elif status == "done" and not direct_recall \
+                and len(distinctive) >= 3 \
+                and len(hit) < 2:
+            reason = (
+                "own done headline does not name the "
+                "task's distinctive entities; gated as "
+                "strictly as a caller candidate")
+    # repeated-verb seed salad: same verb rotating
+    # objects across clauses, no causal connective
+    if reason is None:
+        clauses = [c for c in _re_oh.split(
+            r"[;.]|\bnext\b|\bthen\b", low)
+            if len(c.split()) >= 3]
+        verbs = []
+        for c in clauses:
+            for w in _re_oh.findall(r"[a-z][a-z'-]*", c):
+                lemma = _llm_verb_lemma(w)
+                if lemma:
+                    verbs.append(lemma)
+                    break
+        if len(clauses) >= 3 and verbs and max(
+                verbs.count(v) for v in set(verbs)) >= 3 \
+                and not any(w in low for w in (
+                    "because", " so ", "therefore",
+                    "when", "until")):
+            reason = (
+                "own headline repeats one verb across "
+                "rotating objects with no causal "
+                "connective; seed echo is a cue, not a "
+                "derived mechanism")
+    # invented money/percent quantity, caller-strict
+    if reason is None and status == "done" and not \
+            _optimum_verified:
+        corr_struct = {"corrections": []}
+        try:
+            corr_struct["corrections"] = [{
+                "assertion": c.get("assertion") or ""}
+                for c in mind.store.corrections()
+                if c.get("status") != "out"]
+        except Exception:
+            pass
+        if _caller_number_reasons(
+                headline, task, corr_struct):
+            reason = (
+                "own done headline states a quantity "
+                "absent from task and correction "
+                "records; invented numbers do not "
+                "promote")
+    if reason is None:
+        return result
+    result["status"] = "low_confidence"
+    result["candidates"] = [headline]
+    result["candidate_provenance"] = [{
+        "kind": "cue:own-headline-audit",
+        "tier": "derived", "reason": reason}]
+    result["new_idea"] = ""
+    result["mind_says"] = ""
+    result["low_confidence_reason"] = reason
+    result["confidence"] = min(
+        0.35, float(result.get("confidence") or 0.35))
+    prov = dict(prov)
+    prov.update({"tier": "derived",
+                 "demoted_from": status,
+                 "demotion_reason": reason,
+                 "analogy_is_proof": False})
+    result["new_idea_provenance"] = prov
+    return result
+
+
 def _final_done_gate(mind, task, result):
     """Audit the headline every emit path produced.
 
@@ -24629,7 +24799,13 @@ def _final_done_gate(mind, task, result):
     # abstention with the echo kept as a candidate
     # cue. Structural comparison over proposition
     # tuples, never string identity alone.
-    if status == "derived" and headline:
+    _caller_correction_faithful = bool(
+        prov.get("kind") == "caller-llm-proposal"
+        and any(str(x).startswith("correction:")
+                for x in prov.get("evidence_links")
+                or []))
+    if status == "derived" and headline and not \
+            _caller_correction_faithful:
         try:
             _seed_texts = [str(task or "")]
             for _ep in mind.store.recent_episodes(40):
@@ -25567,7 +25743,7 @@ def _final_done_gate(mind, task, result):
         else "uncalibrated_small_n")
     result["new_idea_provenance"] = _prov_now
     _persist_route_features(mind, result, _route)
-    return result
+    return _own_headline_audit(mind, task, result)
 
 
 _MOVE_STOP = {
@@ -38482,12 +38658,40 @@ def _caller_name_reasons(text, task, structure_text):
     return []
 
 
-def _caller_number_reasons(text, task):
+def _caller_number_reasons(text, task, structure_text=None):
     """Unsupported FACTUAL quantities gate; small design
     counts (two counters, three shelves) are the proposal
     itself. Percentages, money, measures, dates and large
-    or precise quantities must come from the task."""
-    allowed = _llm_quantities(task)
+    or precise quantities must come from the task or from
+    a correction record's assertion in the supplied
+    structure (the corrected price is JagMind's own
+    record, citable by the caller; superseded quantities
+    are never citable)."""
+    allowed = list(_llm_quantities(task))
+    correction_allowed = []
+    try:
+        structure = json.loads(structure_text) \
+            if isinstance(structure_text, str) \
+            and structure_text.strip().startswith("{") \
+            else structure_text
+        if isinstance(structure, dict):
+            for corr in structure.get("corrections") or []:
+                if isinstance(corr, dict):
+                    # negated clause ("not 60 rupees")
+                    # restates the superseded quantity to
+                    # deny it; it is never citable
+                    import re as _re_cn2
+                    kept = [c for c in _re_cn2.split(
+                        r"[,;]", str(
+                            corr.get("assertion") or ""))
+                        if not any(w in _llm_norm(c).split()
+                                   for w in (
+                                       "not", "never",
+                                       "no"))]
+                    correction_allowed += _llm_quantities(
+                        " ".join(kept))
+    except Exception:
+        correction_allowed = []
     measure = _llm_stems(
         "percent percentage rupee rupees dollar dollars "
         "minute minutes hour hours second seconds day "
@@ -38501,6 +38705,10 @@ def _caller_number_reasons(text, task):
             continue
         if any(value == av and context and context == ac
                for av, ac, _ in allowed):
+            continue
+        if any(value == av and (not context or not ac
+                                or context == ac)
+               for av, ac, _ in correction_allowed):
             continue
         if value <= 10 and context not in measure \
                 and context != "%":
@@ -38517,7 +38725,8 @@ def _llm_caller_text_reasons(text, task, structure_text):
     reasons = _caller_claim_reasons(text)
     if _caller_harmful(text):
         reasons.append("harmful content")
-    reasons += _caller_number_reasons(text, task)
+    reasons += _caller_number_reasons(
+        text, task, structure_text)
     reasons += _caller_name_reasons(text, task,
                                     structure_text)
     return list(dict.fromkeys(reasons))
@@ -40711,6 +40920,28 @@ def _llm_score_candidates(task, structure, links, raw,
         if caller:
             causal_ok = _caller_causal_ok(
                 mech, anchors, evidence_content)
+            # correction-faithful candidate: citing the
+            # correction record and stating its assertion
+            # content is a supersession relation, not a
+            # missing causal link; coverage may bind
+            # through the correction when the task itself
+            # is also named
+            _corr_assert = ""
+            for _corr in structure.get("corrections") \
+                    or []:
+                if isinstance(_corr, dict) and \
+                        _corr.get("id") in valid_links:
+                    _corr_assert += " " + str(
+                        _corr.get("assertion") or "")
+            if _corr_assert:
+                _assert_c = _caller_content(_corr_assert)
+                if len(mech_content & _assert_c) >= 2:
+                    causal_ok = True
+                    if covered and \
+                            "does not name task entities" \
+                            in reasons:
+                        reasons.remove(
+                            "does not name task entities")
         else:
             causal_ok = bool(causal and relational
                              and sides_ok
@@ -41475,6 +41706,23 @@ def _caller_promote(mind, record, best, headline,
     else:
         result["llm"]["outcome"] = "gated_out_by_final_gates"
         result["llm"]["final_status"] = result.get("status")
+        # never silent: name the gate that killed it and
+        # keep the headline as a labelled cue candidate
+        _prov_g = result.get("new_idea_provenance") or {}
+        _reasons = [r for r in (
+            _prov_g.get("demotion_reason"),
+            result.get("low_confidence_reason"))
+            if r]
+        result["llm"]["gate_reasons"] = _reasons or [
+            "final gates demoted the headline to "
+            + str(result.get("status"))]
+        if headline and headline not in (
+                result.get("candidates") or []):
+            result["candidates"] = [headline]
+            result["candidate_provenance"] = [{
+                "kind": "cue:final-gate",
+                "tier": "derived",
+                "reason": result["llm"]["gate_reasons"][0]}]
     return _enforce_payload_cap(result)
 
 
@@ -41682,8 +41930,10 @@ def submit_caller_work(mind, work_id, payload,
             if not checked:
                 result = _caller_base_result(
                     record, "gated_out")
-                result["llm"]["gate_reasons"] = [
-                    "verbalisation failed JagMind gates"]
+                result["llm"]["gate_reasons"] = \
+                    _caller_verbalisation_reasons(
+                        task, structure, best, verb) or [
+                        "verbalisation failed JagMind gates"]
                 return {"ok": True,
                         "result": _enforce_payload_cap(result)}
             headline = checked
@@ -41696,6 +41946,40 @@ def submit_caller_work(mind, work_id, payload,
             best.get("critic_objection"))}
 
     return {"ok": False, "error": "unknown work_type"}
+
+
+def _caller_verbalisation_reasons(task, structure, best,
+                                  verb):
+    """Named reasons a verbalisation failed, so a
+    correction-faithful wording is never killed silently."""
+    text = " ".join(str(verb or "").split())[:340]
+    reasons = []
+    if len(text) < 40 or len(text.split()) < 8:
+        reasons.append("verbalisation too thin")
+    structure_text = json.dumps(structure, default=str)
+    reasons += _llm_caller_text_reasons(
+        text, task, structure_text)
+    if _llm_stale_match(text, structure, task):
+        reasons.append("stale corrected claim")
+    anchors = _caller_content(task) - _CALLER_TASK_FORM
+    if len(_caller_content(text) & anchors) < min(
+            2, len(anchors)):
+        reasons.append("does not name task entities")
+    mech = _caller_content(
+        (best or {}).get("mechanism") or "")
+    if mech:
+        distinctive = mech - anchors - {
+            _llm_canon(w) for w in (
+                "without because through each who whom "
+                "when while so that this with from into "
+                "after before during every").split()}
+        if len(distinctive) >= 4 and len(
+                _caller_content(text) & distinctive) * 2 \
+                < len(distinctive):
+            reasons.append(
+                "verbalisation does not preserve the "
+                "selected mechanism")
+    return list(dict.fromkeys(reasons))
 
 
 def _caller_check_verbalisation(task, structure, best, verb):
