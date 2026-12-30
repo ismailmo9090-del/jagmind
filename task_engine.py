@@ -24286,6 +24286,8 @@ def _final_done_gate(mind, task, result):
             _bind_fail = ""
             if _projs and not any(
                     p[0] in _mech_classes
+                    or p[2] in _MECHANISM_VERBS
+                    or p[2] in _VERB_CLASS
                     for p in _projs):
                 _bind_fail = (
                     "derived chain states no mechanism "
@@ -25743,7 +25745,11 @@ def _parse_relation_graph(clauses):
             # declarative; "close the vents", "rub
             # wax into..." are imperatives whatever
             # noun homographs follow)
-            if len(toks) >= 2 and _valid_move(toks[0]) \
+            if connective not in (
+                    "while", "when", "if", "until",
+                    "because", "unless", "although") \
+                    and len(toks) >= 2 \
+                    and _valid_move(toks[0]) \
                     and _lemma_candidates(toks[0])[0] \
                     == toks[0] and (
                     toks[1] in _det
@@ -25968,7 +25974,7 @@ def _parse_relation_graph(clauses):
                 head = ""
                 while k < len(toks):
                     t = toks[k]
-                    if t in ("one", "two", "three",
+                    if t in ("zero", "one", "two", "three",
                              "four", "five", "six",
                              "seven", "eight", "nine",
                              "ten", "eleven", "twelve",
