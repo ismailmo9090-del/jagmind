@@ -31780,13 +31780,15 @@ def _llm_subject_homograph(toks, stems, d):
         # GAMES to families), not a clause verb
         finite = d + 2 < len(toks) and toks[d + 2] not in (
             _LLM_PREP | _LLM_AUX | _LLM_CLAUSE_CONNECTORS
-            | _LLM_FUNCTION_ADVERB) and not \
+            | _LLM_FUNCTION_ADVERB
+            | {"that", "who", "which"}) and not \
             toks[d + 2].endswith(("ly", "ing"))
     elif nxt == nlemma and d + 2 < len(toks):
         after = toks[d + 2]
         finite = after not in (
             _LLM_PREP | _LLM_AUX | _LLM_CLAUSE_CONNECTORS
-            | _LLM_FUNCTION_ADVERB) and not \
+            | _LLM_FUNCTION_ADVERB
+            | {"that", "who", "which"}) and not \
             after.endswith(("ly", "ing"))
     else:
         finite = False
