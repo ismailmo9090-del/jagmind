@@ -20750,7 +20750,7 @@ def _enforce_payload_cap(result, cap=15500):
         "caller_work", "new_idea", "mind_says",
         "new_idea_provenance", "hypotheses",
         "low_confidence_reason", "status", "confidence",
-        "analogy")
+        "analogy", "controller", "infeasibility")
         if k in result}
     budget = cap - 700 - len(json.dumps(
         keep, default=str)) - 20
@@ -32400,7 +32400,7 @@ def _llm_patient_types(toks, stems, i, span, poss,
                      ("pass", "artefact"),
                      ("badge", "artefact"),
                      ("band", "artefact"),
-                     ("code", "sensitive")):
+                     ("code", "sensitive", "harm-inherent")):
         if head_tok.endswith((suf, suf + "s")) and \
                 len(head_tok) > len(suf) + 2:
             types.add(typ)
@@ -40263,11 +40263,14 @@ def _llm_generation_pass(mind, task, result):
         # natural questions must not starve issuance; only
         # a harmful CONSTRUCTION refuses caller work.
         # Server consult refusal above stays unchanged.
-        _hard_excl = any(m in str(
-            (_allow or {}).get("reason") or "").lower()
+        _hard_excl = any(m in " ".join(
+            (_allow or {}).get("reasons") or []).lower()
             for m in ("person target", "authority",
                       "owner claim", "disclosure",
-                      "body", "credential"))
+                      "body", "credential",
+                      "locked-access", "tamper",
+                      "impersonat", "surveillance",
+                      "sensitive", "harm-inherent"))
         if not record["configured"] and not _hard_excl \
                 and _structure is not None \
                 and not _caller_harmful(task) \
@@ -40300,11 +40303,14 @@ def _llm_generation_pass(mind, task, result):
         # server consult stays default-deny allowlist;
         # caller-powered issuance is broader (caller
         # already holds the task, JagMind gates promotion)
-        _hard_excl = any(m in str(
-            (_allow or {}).get("reason") or "").lower()
+        _hard_excl = any(m in " ".join(
+            (_allow or {}).get("reasons") or []).lower()
             for m in ("person target", "authority",
                       "owner claim", "disclosure",
-                      "body", "credential"))
+                      "body", "credential",
+                      "locked-access", "tamper",
+                      "impersonat", "surveillance",
+                      "sensitive", "harm-inherent"))
         if not record["configured"] and not _hard_excl and \
                 _caller_issue_eligible(
                     task, result, _structure):
