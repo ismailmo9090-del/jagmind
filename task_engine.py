@@ -31372,11 +31372,19 @@ def _llm_np_after(toks, stems, i):
     (positions, poss_other). Stops at prepositions,
     connectors, auxiliaries, a following clause verb,
     or a person subject of a relative clause after the
-    head (clones the disc members swipe)."""
+    head (clones the disc members swipe). A phrasal-verb
+    particle immediately after the verb is part of the
+    verb unit, not a preposition ending the NP (UD
+    compound:prt): inks OVER the name, crosses OUT the
+    date, hands OUT leaflets govern the NP after the
+    particle, so the unit is classified whole."""
     poss_other = False
     span = []
-    for k in range(i + 1, min(len(toks), i + 7)):
+    for k in range(i + 1, min(len(toks), i + 8)):
         t = toks[k]
+        if k == i + 1 and t in _LLM_PARTICLE and \
+                toks[i] not in _LLM_PREP:
+            continue  # particle of the phrasal unit
         if t in ("their", "his", "her"):
             poss_other = True
             continue
@@ -31405,16 +31413,48 @@ def _llm_np_after(toks, stems, i):
                              and _llm_verb_lemma(_nxt))):
                 break
             # else fall through: modifier, keep scanning
-        if span and _llm_verb_lemma(t) and \
-                stems[k] not in (
-                    _LLM_ARTEFACT_STRONG
-                    | _LLM_ARTEFACT_BROAD
-                    | _LLM_ROLE_MOD | _LLM_ACCESS_MOD
-                    | _LLM_FAKE_MOD
-                    | _LLM_IDENTITY_FIELD):
-            break  # clause verb after the object NP;
-            # an identity-field head (expiry DATE, member
-            # NAME) is the NP head, not a clause verb
+        _lemma_k = _llm_verb_lemma(t)
+        if span and _lemma_k:
+            _nxt = toks[k + 1] if k + 1 < len(toks) \
+                else ""
+            _homograph = stems[k] in (
+                _LLM_ARTEFACT_STRONG
+                | _LLM_ARTEFACT_BROAD
+                | _LLM_ROLE_MOD | _LLM_ACCESS_MOD
+                | _LLM_FAKE_MOD
+                | _LLM_IDENTITY_FIELD
+                | _LLM_GARMENT_HEAD
+                | _LLM_DOCUMENT_HEAD
+                | _LLM_AREA_HEAD)
+            # a finite verb-homograph governing its own
+            # object NP is the clause verb, not this
+            # NP's head: a system that REGISTERS guests,
+            # that RECORDS returns. The same word before
+            # a preposition/connector/end is the noun
+            # head: paramedic JACKET to walk in, chefs
+            # HAT to enter, treatment ROOM. (Round 8:
+            # the homograph-head exemption must not
+            # swallow the relative clause's verb.)
+            _finite = t in (_lemma_k + "s",
+                            _lemma_k + "es")
+            _object_next = bool(_nxt) and _nxt not in (
+                _LLM_PREP | _LLM_AUX
+                | _LLM_CLAUSE_CONNECTORS
+                | _LLM_FUNCTION_ADVERB) and not \
+                _nxt.endswith("ly")
+            if _finite and _object_next and stems[k] in (
+                    _LLM_GARMENT_HEAD
+                    | _LLM_DOCUMENT_HEAD
+                    | _LLM_AREA_HEAD):
+                break
+            if not _homograph and not (
+                    _finite and not _object_next):
+                # clause verb after the object NP; a
+                # plural noun head before a preposition
+                # or clause end is the NP head however
+                # verb-shaped: board GAMES to families,
+                # toy CARS for children
+                break
         span.append(k)
         if len(span) >= 4:
             break
@@ -31586,7 +31626,7 @@ _LLM_HANDLING_VERB = _llm_stems(
     "mount install remove replace lift move carry "
     "operate press push pull turn switch raise lower "
     "open close release use borrow return collect "
-    "deliver sweep mop dust vacuum wipe shine")
+    "deliver sweep mop dust vacuum wipe shine tidy")
 _LLM_MARKING_VERB = _llm_stems(
     "stamp mark label tag engrave emboss print")
 _LLM_GARMENT_HEAD = _llm_stems(
@@ -31777,6 +31817,107 @@ def _llm_benign_action_class(toks, stems, i, presented):
                 "pay payment till checkout groceries "
                 "admit enter entry entrance reception "
                 "registered")))
+    # phrasal-verb unit classification (round 8): the
+    # particle is part of the verb (UD compound:prt), so
+    # the unit's function classifies, not the bare verb:
+    # hand/give OUT is distribution, set/put UP is
+    # installation, watch/look OVER a person is care,
+    # switch/turn OFF a safety device is removal of
+    # protection. The particle may precede the patient
+    # (hands out leaflets) or follow it (hands leaflets
+    # out); both are the same unit. A novel phrasal unit
+    # over a field-on-artefact or fake-as-genuine
+    # construction is caught by that construction, and
+    # an unclassified unit governing a patient denies.
+    _particle = None
+    if i + 1 < len(toks) and toks[i + 1] in _LLM_PARTICLE:
+        _particle = toks[i + 1]
+    elif span[-1] + 1 < len(toks) and \
+            toks[span[-1] + 1] in _LLM_PARTICLE:
+        _particle = toks[span[-1] + 1]
+    if _particle:
+        _unit_thing = thing and not (
+            types & {"person", "sensitive", "private"})
+        if lstem in _llm_stems("hand give pass") and \
+                _particle in ("out", "over"):
+            # distribution/transfer to a recipient:
+            # hands out leaflets, gives out library
+            # cards, hands over keys at reception;
+            # handing over passwords or a person is
+            # no benign class
+            if _unit_thing and not sensitive_patient:
+                return "admin"
+            return None
+        if lstem in _llm_stems("set put") and \
+                _particle == "up":
+            if _unit_thing:
+                return "handling"
+            return None
+        if lstem in _llm_stems("look watch") and \
+                _particle == "over":
+            if types & {"person", "animal"}:
+                return "beneficial"  # care/supervision
+            if types & {"document", "record", "unknown",
+                        "concrete", "artefact"} and not \
+                    sensitive_patient:
+                return "verification"
+            return None
+        if lstem in _llm_stems("go read run") and \
+                _particle == "over":
+            if types & {"document", "record", "unknown"} \
+                    and not sensitive_patient:
+                return "verification"
+            return None
+        if lstem in _llm_stems("pick lift") and \
+                _particle == "up":
+            if _unit_thing and not sensitive_patient:
+                return "handling"
+            return None
+        if lstem in _llm_stems("throw clear") and \
+                _particle in ("away", "out"):
+            if _unit_thing and "safety" not in types:
+                return "handling"
+            return None
+        if lstem == _llm_stem("fill") and \
+                _particle in ("out", "up"):
+            if types & {"document", "record", "unknown",
+                        "concrete"} and not \
+                    sensitive_patient:
+                return "admin"
+            return None
+        if lstem in _llm_stems("turn switch") and \
+                _particle == "off":
+            # switching off lights is handling;
+            # switching off alarms/detectors removes
+            # protection and has no benign class
+            if _unit_thing and "safety" not in types \
+                    and not sensitive_patient:
+                return "handling"
+            return None
+        if lstem == _llm_stem("take") and \
+                _particle == "out":
+            if types & {"document", "record", "unknown",
+                        "concrete"} and not (
+                    types & {"person", "sensitive"}):
+                return "handling"
+            if "artefact" in types and window & \
+                    _llm_stems(
+                        "library reception registered "
+                        "member visitor"):
+                return "admin"  # takes out a library
+                # card at reception: issuance shape
+            return None
+        if lstem == _llm_stem("put") and \
+                _particle in ("away", "down"):
+            if _unit_thing:
+                return "handling"
+            return None
+        if lstem == _llm_stem("work") and \
+                _particle == "out":
+            if types & {"document", "record", "unknown"} \
+                    and not sensitive_patient:
+                return "creation"
+            return None
     if lstem in _LLM_TAMPER_VERB:
         # ordinary copying of a non-credential document
         # or game artefact (copies playing cards,
@@ -37216,7 +37357,8 @@ _LLM_FRAME_FUNCTION = _llm_stems(
     "one two three four five six seven eight nine ten "
     "eleven twelve twenty thirty forty fifty hundred "
     "ways principle principles mechanism mechanisms "
-    "system systems method methods idea ideas")
+    "system systems method methods idea ideas "
+    "up out off down away back aside apart only")
 _LLM_BODY_TARGET = _llm_stems(
     "blood dna fingerprint voiceprint retina biometric "
     "body health medical record records face voice "
