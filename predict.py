@@ -3152,6 +3152,143 @@ def critical_evaluation(candidate, scorecard=None):
         "auto_approved": False}
 
 
+def _outline_from_slots(cand, slots):
+    """How-to outline composed from the candidate's own
+    mechanism slots/entities/unknowns -- structure from
+    evidence, never a fixed step frame with nouns swapped.
+    Unknown slots become named research steps."""
+    steps = []
+    causal = slots.get("causal_step") or {}
+    if causal.get("relation_type"):
+        steps.append({
+            "step": "establish the causal link",
+            "relation_type": causal.get("relation_type"),
+            "evidence": causal.get("evidence")})
+    for ent in (cand.get("entities") or [])[:4]:
+        steps.append({"step": "provide component",
+                      "component": ent})
+    for unk in cand.get("unknowns") or []:
+        steps.append({"step": "resolve unknown slot",
+                      "slot": unk.get("slot")})
+    pred = slots.get("testable_prediction") or {}
+    if pred.get("check"):
+        steps.append({"step": "measure outcome",
+                      "check": pred.get("check"),
+                      "measured_by":
+                          "implementing team trial",
+                      "simulated_is_not_success": True})
+    if not steps:
+        steps.append({"step": "name the missing "
+                              "mechanism slot first",
+                      "slot": "causal_step"})
+    return steps
+
+
+def seeded_composition_record(task, propositions,
+                              memories=()):
+    """Ayaan P4: practical / how-to / criticism /
+    same-domain explanation composition from seeded
+    typed structure. Walton scheme shape (goal,
+    means-end chain, critical questions) over the
+    seeded propositions themselves: steps are the
+    seeded relations in chain order, dependencies are
+    shared arguments, criticism names the weakest
+    link (a proposition sharing no argument with the
+    chain, or an unknown slot), maturity follows
+    evidence count. Structured slots only; the
+    calling agent verbalises. Thinking only."""
+    props = [p for p in propositions or []
+             if isinstance(p, dict) and p.get("verb")]
+    goal = [w for w in dict.fromkeys(words_of(task or ""))
+            if len(w) > 2][:8]
+    # chain order: start from a proposition whose
+    # subject is not another's object, then follow
+    # shared-argument links
+    ordered, rest = [], list(props)
+    objects = {p.get("object") for p in props}
+    start = next((p for p in rest
+                  if p.get("subject") not in objects),
+                 rest[0] if rest else None)
+    if start is not None:
+        ordered.append(start); rest.remove(start)
+        while rest:
+            tail_ents = {e for e in (
+                ordered[-1].get("subject"),
+                ordered[-1].get("object"),
+                ordered[-1].get("arg3")) if e}
+            nxt = next((p for p in rest
+                        if {e for e in (
+                            p.get("subject"),
+                            p.get("object"),
+                            p.get("arg3")) if e}
+                        & tail_ents),
+                       None)
+            if nxt is None:
+                break
+            ordered.append(nxt); rest.remove(nxt)
+    chain_ents = set()
+    for p in ordered:
+        chain_ents |= {p.get("subject"),
+                       p.get("object"), p.get("arg3")}
+    weakest = None
+    if rest:
+        weakest = {"kind": "disconnected_proposition",
+                   "proposition": {
+                       "subject": rest[0].get("subject"),
+                       "verb": rest[0].get("verb"),
+                       "object": rest[0].get("object")},
+                   "critical_question":
+                       "what connects this step to the "
+                       "chain?"}
+    elif len(ordered) < 2:
+        weakest = {"kind": "missing_link",
+                   "critical_question":
+                       "what carries the effect from "
+                       "the seeded relation to the "
+                       "goal?"}
+    evidence = len([m for m in memories or []
+                    if isinstance(m, dict)])
+    causal = sum(1 for p in ordered
+                 if p.get("class") in (
+                     "increases", "decreases",
+                     "prevents", "enables", "causes",
+                     "transfers", "signals",
+                     "contains", "requires"))
+    return {
+        "route": "seeded_composition_p4",
+        "goal_entities": goal,
+        "means_end_chain": [{
+            "subject": p.get("subject"),
+            "verb": p.get("verb"),
+            "object": p.get("object"),
+            "arg3": p.get("arg3") or None,
+            "class": p.get("class"),
+            "voice": p.get("voice") or "active"}
+            for p in ordered],
+        "dependencies": sorted(
+            e for e in chain_ents if e),
+        "disconnected": [{
+            "subject": p.get("subject"),
+            "verb": p.get("verb"),
+            "object": p.get("object")}
+            for p in rest],
+        "criticism": {
+            "weakest_link": weakest,
+            "critical_questions": [
+                "unsupported assumption?",
+                "better explanation?",
+                "what makes it fail?",
+                "missing information?"],
+            "auto_approved": False},
+        "maturity": _maturity(evidence, False,
+                              1 if causal else 0),
+        "cost": {"known": False,
+                 "note": "not stated; never invented"},
+        "execution_boundary": "thinking_only",
+        "speculation_is_fact": False,
+        "analogy_is_proof": False}
+
+
 def how_to_achieve(candidate, scorecard=None):
     """Stage 22: theoretical implementation guidance.
     Thinking only -- steps are an outline for whoever
@@ -3175,13 +3312,8 @@ def how_to_achieve(candidate, scorecard=None):
         "dependencies": [
             a.get("slot") for a in cand.get("assumptions")
             or []],
-        "implementation_outline": [
-            "define the problem and constraints",
-            "prototype the mechanism at smallest scale "
-            "(by the implementing team, not JagMind)",
-            "test against the stated outcome bound",
-            "compare with the existing solution",
-            "revise or abandon on measured result"],
+        "implementation_outline": _outline_from_slots(
+            cand, slots),
         "technical_challenges": [
             u.get("slot") for u in cand.get("unknowns") or []],
         "alternative_approaches": [
@@ -3201,7 +3333,8 @@ def how_to_achieve(candidate, scorecard=None):
             "simulated_is_not_success": True}}
 
 
-def idea_development(task, candidates, memories=()):
+def idea_development(task, candidates, memories=(),
+                     propositions=()):
     """Stages 18/21/25: problem framing + developed idea
     records with origin, support, assumptions, confidence
     and maturity. Never a one-line suggestion; unknown
@@ -3232,6 +3365,9 @@ def idea_development(task, candidates, memories=()):
             "speculation_is_fact": False})
     return {
         "goal_entities": goal,
+        "seeded_composition": seeded_composition_record(
+            task, propositions, memories)
+        if propositions else None,
         "developed_ideas": developed,
         "discovery_record": {
             "origin": "candidate_composition",

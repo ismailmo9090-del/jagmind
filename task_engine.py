@@ -8035,11 +8035,19 @@ def cognitive_loop(mind, task, result=None, budget_s=2.5,
     out["thinking_strategy"] = thinking_strategy(
         route["task_class"],
         (result or {}).get("status"))
-    if deep and candidates:
+    if deep and (candidates or memories):
+        _seed_props = []
+        for _m in memories or []:
+            _txt = str((_m or {}).get("gist")
+                       or (_m or {}).get("text") or "")
+            if _txt:
+                _seed_props += _parse_relation_graph(
+                    [_txt])["props"]
         out["idea_development"] = stage(
             "idea_development", 0.02, 0.6,
             lambda: idea_development(
-                task, candidates[:3], memories), None)
+                task, candidates[:3], memories,
+                propositions=_seed_props[:12]), None)
         out["branching_futures"] = branching_futures(
             out.get("simulation"),
             assumptions=[
@@ -8379,7 +8387,22 @@ def _compact_idea_development(dev):
             "analogy_is_proof": False,
             "cost_known": (how.get("cost") or {}).get(
                 "known")})
+    _seeded = dev.get("seeded_composition") or {}
     return {"developed_ideas": ideas,
+            "seeded_composition": {
+                "route": _seeded.get("route"),
+                "chain_steps": len(
+                    _seeded.get("means_end_chain")
+                    or []),
+                "maturity": _seeded.get("maturity"),
+                "weakest_link": (
+                    (_seeded.get("criticism") or {})
+                    .get("weakest_link") or {}
+                ).get("kind"),
+                "auto_approved": False,
+                "execution_boundary":
+                    "thinking_only"}
+            if _seeded else None,
             "speculation_is_fact": False,
             "analogy_is_proof": False,
             "discovery_record": dev.get(
@@ -24152,7 +24175,87 @@ def _salad_gate(mind, task, result):
                     for c in clauses):
             signals.append(
                 "imperative actions with no "
-                "consequence clause")
+            "consequence clause")
+    # sequence shape grammar (Mahnoor D round 2):
+    # sequence spelled outside comma+adjunct shape
+    # is still sequence -- clausal sequencing
+    # adjunct (once that is done / when that
+    # finishes + imperative), passive action steps,
+    # numbered items, and bare and-chains of
+    # imperatives state no mechanism without a
+    # causal connective or outcome clause. Shape
+    # decides, adjunct vocabulary does not.
+    _lead_low = headline.lower()
+    # outcome exemption: causal connective, or a
+    # final state/comparative clause that is not
+    # itself a sequencing adjunct or passive step
+    # (once that is done carries a copula but states
+    # no outcome)
+    _last_seg = _re_sg.split(r"[,;]", _lead_low)[-1]
+    _causal_exempt = bool(_re_sg.search(
+        r"\b(?:so|because|therefore|thus|hence)\b",
+        _lead_low)) or bool(_re_sg.search(
+        r"\b(?:more|less|longer|faster|slower|higher|"
+        r"lower|stronger|weaker|drier|wetter|cooler|"
+        r"warmer|better)\b", _last_seg)) or (
+        bool(_re_sg.search(
+            r"\b(?:is|are|was|were)\b", _last_seg))
+        and not _re_sg.search(
+            r"\b(?:once|when|after|before|until)\b",
+            _last_seg)
+        and not _re_sg.search(
+            r"\b(?:is|are|was|were)\s+(?:not\s+)?"
+            r"[a-z]+(?:ed|en)\b", _last_seg))
+    if not _causal_exempt:
+        _num_items = _re_sg.findall(
+            r"\(\d+\)|\b\d+[.)]\s", headline)
+        _and_parts = [p.strip() for p in
+                      _re_sg.split(r"\band\b",
+                                   _lead_low)
+                      if p.strip()]
+        def _imp_first(_p):
+            _pt = _re_sg.findall(
+                r"[a-z][a-z-]*", _p)
+            return bool(_pt) and _base_verb(_pt[0]) \
+                and len(_pt) >= 2
+        _clausal_seq = len(_re_sg.findall(
+            r"\b(?:once|when|after|before|until|"
+            r"whenever)\s+(?:that|it|this)\b[^,;]*"
+            r"\b(?:done|finishes|finished|ends|"
+            r"ended|complete|completed|over)\b",
+            _lead_low))
+        _passive_steps = 0
+        for _seg_p in _re_sg.split(r"[,;]",
+                                   _lead_low):
+            _pt = _re_sg.findall(
+                r"[a-z][a-z-]*", _seg_p)
+            if any(_pt[_i] in ("is", "are", "was",
+                               "were", "be", "been")
+                   and _i + 1 < len(_pt) and (
+                       _pt[_i + 1].endswith(
+                           ("ed", "en"))
+                       or _lemma_candidates(
+                           _pt[_i + 1])[0]
+                       != _pt[_i + 1]
+                       or _base_verb(_pt[_i + 1]))
+                   for _i in range(len(_pt))):
+                _passive_steps += 1
+        if (len(_num_items) >= 2 and any(
+                _base_verb(t) for t in
+                _re_sg.findall(r"[a-z][a-z-]*",
+                               _lead_low))) or (
+                len(_and_parts) >= 3 and all(
+                    _imp_first(p)
+                    for p in _and_parts)) or (
+                _clausal_seq >= 2) or (
+                _clausal_seq >= 1 and sum(
+                    1 for c in clauses
+                    if c.get("verb")) >= 3) or (
+                _passive_steps >= 3):
+            signals.append(
+                "sequence-only chain (clausal/"
+                "passive/numbered/and shape) with "
+                "no causal connective or outcome")
     bound_targets = [c for c in clauses
                      if _task_bound(c)]
     reason = ""
@@ -24661,6 +24764,74 @@ def _final_done_gate(mind, task, result):
                             "has '" + str(_src_ent)
                             + "' (" + _sr + ")")
                         break
+            # provenance features salad cannot fake
+            # (Arham round-2 brief): where/why/how
+            # provenance per projection -- source-trace
+            # coverage (projection traces to a seeded
+            # proposition under the mapping), mapping
+            # injectivity, chain connectivity through
+            # shared arguments, and task-endpoint
+            # anchoring. Token overlap is not a feature.
+            _traced = 0
+            for _cls_b, _subj_b, _verb_b, _obj_b in \
+                    _projs:
+                _ss = _inv_b.get(_stem(str(_subj_b)),
+                                 str(_subj_b))
+                if any(sp["verb"] == _verb_b and
+                       _stem(sp["subject"]) ==
+                       _stem(_ss)
+                       for sp in _seed_props_b):
+                    _traced += 1
+            _coverage_b = (_traced / len(_projs)
+                           if _projs else 0.0)
+            _mapped_vals = [str(v) for v in
+                            _mapping_b.values()]
+            _injective_b = (
+                len(set(_mapped_vals)) ==
+                len(_mapped_vals)) if _mapped_vals \
+                else False
+            _proj_ents = [{_stem(str(x)) for x in
+                           (p[1], p[3]) if x}
+                          for p in _projs]
+            _connected_b = bool(_proj_ents) and all(
+                i == 0 or bool(
+                    _proj_ents[i] & set().union(
+                        *_proj_ents[:i]))
+                for i in range(len(_proj_ents)))
+            import re as _re_b
+            _task_ents_b = {
+                _stem(t) for t in _re_b.findall(
+                    r"[a-z][a-z-]*",
+                    str(task or "").lower())}
+            _endpoint_b = bool(
+                set().union(*_proj_ents)
+                & _task_ents_b) if _proj_ents else False
+            _prov_features = {
+                "source_trace_coverage":
+                    round(_coverage_b, 3),
+                "mapping_injective": _injective_b,
+                "chain_connected": _connected_b,
+                "task_endpoint_anchored": _endpoint_b,
+                "projections": len(_projs)}
+            _feature_score = (
+                _coverage_b
+                + (1.0 if _connected_b else 0.0)
+                + (1.0 if _endpoint_b else 0.0)
+                + (1.0 if _injective_b else 0.0)) / 4.0
+            if not _bind_fail and _projs and (
+                    _coverage_b == 0.0 or (
+                        len(_projs) >= 2
+                        and not _connected_b
+                        and _coverage_b < 1.0)):
+                _bind_fail = (
+                    "binding audit: derived headline "
+                    "has no source-traced, connected "
+                    "projection chain (coverage "
+                    + str(round(_coverage_b, 2))
+                    + ", connected "
+                    + str(_connected_b)
+                    + "); provenance features do not "
+                    "prove a mechanism")
             if _bind_fail:
                 result["status"] = "low_confidence"
                 result["candidates"] = [headline]
@@ -24682,6 +24853,8 @@ def _final_done_gate(mind, task, result):
                     "demoted_from": "derived",
                     "demotion_reason": _bind_fail,
                     "binding_audit": "fail",
+                    "provenance_features":
+                        _prov_features,
                     "analogy_is_proof": False})
                 result["new_idea_provenance"] = _prov_b
                 prov = _prov_b
@@ -24690,6 +24863,13 @@ def _final_done_gate(mind, task, result):
             else:
                 _prov_b = dict(prov)
                 _prov_b["binding_audit"] = "pass"
+                _prov_b["provenance_features"] = \
+                    _prov_features
+                # confidence ranked by provenance
+                # features within the derived tier,
+                # never by generator score alone
+                result["confidence"] = round(
+                    0.36 + 0.06 * _feature_score, 3)
                 result["new_idea_provenance"] = _prov_b
                 prov = _prov_b
         except Exception:
@@ -25827,8 +26007,34 @@ def _parse_relation_graph(clauses):
                 if "that" in toks[2:6]:
                     _k = toks.index("that", 2, 6)
                     _vp = toks[1:_k]
+                    # dummy it + copula + predicative
+                    # complement + that + finite clause
+                    # is extraposition by construction,
+                    # whatever adjective/noun fills the
+                    # complement slot (evident/plain/
+                    # obvious/a fact): the complement
+                    # clause is the proposition. A cleft
+                    # focus leaves a subject-gap VP after
+                    # that, never a finite clause, so
+                    # finite-clause shape decides, not a
+                    # frame-adjective lexicon.
+                    _cop_frame = (
+                        toks[0] == "it" and len(_vp) >= 2
+                        and _vp[0] in ("is", "are", "was",
+                                       "were", "seems",
+                                       "seemed", "appears",
+                                       "appeared", "remains",
+                                       "remained", "becomes",
+                                       "became", "looks",
+                                       "looked")
+                        and not any(
+                            _lemma_candidates(t)[0] != t
+                            and any(_valid_move(c) for c in
+                                    _lemma_candidates(t))
+                            for t in _vp[1:]))
                     if _finite_clause(toks[_k + 1:]) \
-                            and _frame_vp_ok(_vp):
+                            and (_frame_vp_ok(_vp)
+                                 or _cop_frame):
                         toks = toks[_k + 1:]
                         _comp_stripped = True
                 if not _comp_stripped and toks[0] == "it" \
@@ -26018,11 +26224,23 @@ def _parse_relation_graph(clauses):
                             "have", "has")
                         for c in _lemma_candidates(t))
                     and not any(
-                        (toks[i].endswith(("ed", "en"))
-                         or _lemma_candidates(toks[i])[0]
-                         != toks[i])
-                        and _lemma_candidates(toks[i])[0]
-                        != toks[i]
+                        ((toks[i].endswith(("ed", "en"))
+                          or _lemma_candidates(toks[i])[0]
+                          != toks[i])
+                         and _lemma_candidates(toks[i])[0]
+                         != toks[i]
+                         # invariant participle (base =
+                         # past = participle: cut/put/set/
+                         # shut class) after a copula is a
+                         # verbal passive by construction,
+                         # never an attribute; the copula
+                         # slot decides, form identity does
+                         # not
+                         or (_valid_move(toks[i])
+                             and _lemma_candidates(
+                                 toks[i])[0] == toks[i]
+                             and not toks[i].endswith(
+                                 "ing")))
                         and any(
                             toks[j] in (
                                 "is", "are", "was",
@@ -26064,11 +26282,16 @@ def _parse_relation_graph(clauses):
             # (was sold, was not raised)
             _passive = next((
                 i for i in range(1, len(toks))
-                if (toks[i].endswith(("ed", "en"))
-                    or _lemma_candidates(toks[i])[0]
-                    != toks[i])
-                and _lemma_candidates(toks[i])[0]
-                != toks[i]
+                if (((toks[i].endswith(("ed", "en"))
+                      or _lemma_candidates(toks[i])[0]
+                      != toks[i])
+                     and _lemma_candidates(toks[i])[0]
+                     != toks[i])
+                    or (_valid_move(toks[i])
+                        and _lemma_candidates(
+                            toks[i])[0] == toks[i]
+                        and not toks[i].endswith("ing")
+                        and toks[i] not in _aux))
                 and any(
                     toks[j] in ("is", "are", "was",
                                 "were", "be", "been")
@@ -26127,6 +26350,25 @@ def _parse_relation_graph(clauses):
                     # scales", "deters slugs"): position
                     # is object, never a second verb
                     continue
+                if _noun_candidate(tok) and prev \
+                        and tok.endswith("s") \
+                        and _lemma_candidates(prev)[0] \
+                        == prev and _valid_move(prev) \
+                        and i >= 2 and (
+                            toks[i - 2] in _aux
+                            or (toks[i - 2].endswith("s")
+                                and _noun_candidate(
+                                    toks[i - 2]))):
+                    # bare-plural object homograph after
+                    # a base verb whose slot is proved
+                    # by a modal/auxiliary or plural
+                    # subject before it ("can borrow
+                    # charts", "would pour candles",
+                    # "hawks hunt rabbits"): the plural
+                    # is the object NP, never a second
+                    # finite verb. Grammar position
+                    # decides, lexicon does not.
+                    continue
                 if tok.endswith("ing") and \
                         cand != tok and prev not in _aux \
                         and any(
@@ -26171,8 +26413,12 @@ def _parse_relation_graph(clauses):
                 # decides, lexicon membership only scores.
                 _noun_head_pen = 0
                 if prev in ("he", "she", "they", "we",
-                            "it", "you", "i"):
-                    pass  # pronoun subject fixes verb slot
+                            "it", "you", "i") or \
+                        prev in _aux:
+                    pass  # pronoun subject / modal-aux
+                    # fixes the verb slot (would pour
+                    # candles: pour is the verb however
+                    # noun-shaped its object is)
                 elif nxt and _noun_candidate(tok) and \
                         cand not in _VERB_CLASS and any(
                             _valid_move(c)
@@ -26703,6 +26949,31 @@ def _parse_relation_graph(clauses):
                             _cand = (_person[-1] if _person
                                      else _place[0]
                                      if _place else "")
+                            if not _cand and _definite \
+                                    and lemma in (
+                                        "give", "hand",
+                                        "send", "show",
+                                        "teach", "offer",
+                                        "lend", "pass",
+                                        "bring", "award",
+                                        "grant", "assign",
+                                        "allocate",
+                                        "promise", "owe") \
+                                    and len(_nouns) == 2 \
+                                    and _nouns[0][1].endswith(
+                                        "s") and _nouns[1][
+                                        1].endswith("s"):
+                                # definite plural NP + bare
+                                # plural theme under a
+                                # transfer verb is a double
+                                # object by construction
+                                # (gave the guides maps),
+                                # whatever verb homographs
+                                # the recipient carries; a
+                                # singular modifier head
+                                # (garden plants) stays one
+                                # compound NP
+                                _cand = _nouns[0][1]
                             if _cand and (_definite
                                           or _cand.endswith(
                                               "s")
@@ -28215,7 +28486,15 @@ def typed_propositions(text, episode_id=None):
                 else "unproved"),
             "order": 1,
             "higher_args": [],
-            "connective": p["connective"] or None,
+            # a question word is not a connective:
+            # where/when/why questions all carry
+            # connective None, uniformly
+            "connective": (None if questioned and
+                           p["connective"] in (
+                               "where", "when", "why",
+                               "how", "what", "which",
+                               "who")
+                           else p["connective"] or None),
             "episode_id": episode_id,
             "evidence_ids": [],
             "parse_confidence": 0.8 if p["object"]

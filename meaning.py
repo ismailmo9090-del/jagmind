@@ -1731,8 +1731,18 @@ def _indirect_question_grammar(toks):
         for _pi in range(1, _gk):
             if toks[_pi] in ("she", "he", "they", "we",
                              "it", "you") and any(
-                    t not in _AUX and not _is_adverb(t)
+                    t not in _AUX
                     for t in toks[:_pi]):
+                # any adjunct material before the
+                # pronoun subject -- adverb included --
+                # is a frame scoping the governor
+                # (immediately/directly she establishes
+                # = as-soon-as subordinate in one
+                # reading); assertion is unproved and
+                # defaults to mention. Subject-first
+                # order (she immediately establishes)
+                # proves assertion. Named tradeoff:
+                # clearly-she-establishes mentions.
                 return True
         # sentence-initial subordinator frame over a
         # present governor is a filter, not assertion
