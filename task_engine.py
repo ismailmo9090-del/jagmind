@@ -23198,6 +23198,19 @@ def _salad_gate(mind, task, result):
         # leaf/leaves, life/lives morphology
         return w[:-1] + "f" if w.endswith("v") else w
     task_sing = {_sing(t) for t in task_c}
+    # numbering tokens are segmentation devices,
+    # not clause material: strip any bracket /
+    # letter / roman / label numbering form so a
+    # numbered headline's clause graph is judged
+    # on its clauses (numbered + so-outcome was
+    # over-blocked as unlinked fragments)
+    lead = _re_sg.sub(
+        r"(?:(?<=\s)|^)(?:\[\d+\]|\(\d+\)|"
+        r"\d+\s*[.)]|[a-z]\s*[.)]|"
+        r"[ivx]{1,4}\s*[.)]|"
+        r"(?:step|stage|phase|part)\s+"
+        r"(?:\d+|[a-z]+)\s*[:.)]?)\s+",
+        "; ", lead, flags=_re_sg.I)
     # clause segmentation: ; and . boundaries, then
     # comma clauses that carry their own verb
     segments = []
@@ -23905,6 +23918,15 @@ def _salad_gate(mind, task, result):
                 # colon elaboration of the previous
                 # clause is an explicit discourse link
                 _union(i, i - 1)
+            if c.get("imperative") and \
+                    i + 1 < len(clauses):
+                # consecutive imperative steps are
+                # one plan by construction; the
+                # sequence-only gate below still
+                # demotes steps with no outcome, so
+                # this link proves discourse, not
+                # mechanism
+                _union(i, i + 1)
             _first_tok = _re_sg.findall(
                 r"[a-z][a-z-]*", c["seg"].lower())
             if i and _first_tok and \
@@ -24179,97 +24201,155 @@ def _salad_gate(mind, task, result):
             signals.append(
                 "imperative actions with no "
             "consequence clause")
-    # sequence shape grammar (Mahnoor D round 2):
-    # sequence spelled outside comma+adjunct shape
-    # is still sequence -- clausal sequencing
-    # adjunct (once that is done / when that
-    # finishes + imperative), passive action steps,
-    # numbered items, and bare and-chains of
-    # imperatives state no mechanism without a
-    # causal connective or outcome clause. Shape
-    # decides, adjunct vocabulary does not.
+    # sequence structure (Mahnoor D round 3):
+    # segment the headline by ANY segmentation
+    # device -- punctuation, a numbering token of
+    # any bracket/letter/roman/label form, or a
+    # coordination token -- then classify each
+    # segment by clause type. >=3 action steps
+    # (imperative, passive in any aux
+    # configuration, nominalised/reduced action,
+    # gerund VP, modal you/we) with no causal
+    # connective and no outcome clause state no
+    # mechanism, however the sequencing is
+    # spelled. The outcome test is clause type:
+    # a final passive step is a step, not an
+    # outcome, whatever its participle spelling.
     _lead_low = headline.lower()
-    # outcome exemption: causal connective, or a
-    # final state/comparative clause that is not
-    # itself a sequencing adjunct or passive step
-    # (once that is done carries a copula but states
-    # no outcome)
-    _last_seg = _re_sg.split(r"[,;]", _lead_low)[-1]
+    _ranking = bool(_re_sg.search(
+        r"\bscore\b|\burgency\b|\bimpact\b|"
+        r"priority order|ranking", _lead_low))
     _causal_exempt = bool(_re_sg.search(
         r"\b(?:so|because|therefore|thus|hence)\b",
-        _lead_low)) or bool(_re_sg.search(
-        r"\b(?:more|less|longer|faster|slower|higher|"
-        r"lower|stronger|weaker|drier|wetter|cooler|"
-        r"warmer|better)\b", _last_seg)) or (
-        bool(_re_sg.search(
-            r"\b(?:is|are|was|were)\b", _last_seg))
-        and not _re_sg.search(
-            r"\b(?:once|when|after|before|until)\b",
-            _last_seg)
-        and not _re_sg.search(
-            r"\b(?:is|are|was|were)\s+(?:not\s+)?"
-            r"[a-z]+(?:ed|en)\b", _last_seg)
-        and not any(
-            _base_verb(t) for t in _re_sg.findall(
-                r"[a-z][a-z-]*", _last_seg)
-            if t not in ("is", "are", "was", "were")))
-    if not _causal_exempt:
-        _num_items = _re_sg.findall(
-            r"\(\d+\)|\b\d+[.)]\s", headline)
-        _and_parts = [p.strip() for p in
-                      _re_sg.split(r"\band\b",
-                                   _lead_low)
-                      if p.strip()]
-        def _imp_first(_p):
+        _lead_low))
+    if not _causal_exempt and not _ranking:
+        _seg_text = _re_sg.sub(
+            r"(?:(?<=\s)|^)(?:\[\d+\]|\(\d+\)|"
+            r"\d+\s*[.)]|[a-z]\s*[.)]|"
+            r"[ivx]{1,4}\s*[.)]|"
+            r"(?:step|stage|phase|part)\s+"
+            r"(?:\d+|[a-z]+)\s*[:.)]?)\s+",
+            "; ", _lead_low)
+        _raw_segs = [p.strip(" .") for p in
+                     _re_sg.split(
+                         r"[,;]|\band\s+then\b|"
+                         r"\bthen\b|\band\b|\+",
+                         _seg_text)
+                     if p.strip(" .")]
+        _AUX_D = {"is", "are", "was", "were", "be",
+                  "been", "being", "get", "gets",
+                  "got", "has", "have", "had"}
+        def _participle(_t):
+            # participle morphology, not a spelling
+            # list: -ed/-en/-wn/-ne endings or an
+            # irregular form whose lemma differs
+            return _t.endswith(
+                ("ed", "en", "wn", "ne")) or (
+                _lemma_candidates(_t)[0] != _t
+                and any(_valid_move(c) for c in
+                        _lemma_candidates(_t)))
+        def _action_seg(_p):
             _pt = _re_sg.findall(
-                r"[a-z][a-z-]*", _p)
-            return bool(_pt) and _base_verb(_pt[0]) \
-                and len(_pt) >= 2
-        _clausal_seq = len(_re_sg.findall(
-            r"\b(?:once|when|after|before|until|"
-            r"whenever)\s+(?:that|it|this)\b[^,;]*"
-            r"\b(?:done|finishes|finished|ends|"
-            r"ended|complete|completed|over)\b",
-            _lead_low))
-        _passive_steps = 0
-        for _seg_p in _re_sg.split(r"[,;]",
-                                   _lead_low):
+                r"[a-z][a-z-]*|\d+", _p)
+            if len(_pt) < 2:
+                return False
+            _rest, _seqd = _strip_seq(_pt)
+            if _rest and _base_verb(_rest[0]) and \
+                    len(_rest) >= 2 and \
+                    _verb_comp(_rest, 0):
+                return True
+            # sequencing adjunct prefix + imperative:
+            # adjunct material (subordinator /
+            # pronoun / aux / participle / gerund /
+            # adverb) before a subjectless base
+            # verb, whatever the adjunct words
+            for _k in range(1, min(7, len(_pt) - 1)):
+                if _base_verb(_pt[_k]) and \
+                        _verb_comp(_pt, _k) and all(
+                            x in ("as", "soon", "once",
+                                  "when", "after",
+                                  "before", "until",
+                                  "whenever", "that",
+                                  "it", "this", "is",
+                                  "are", "was", "were",
+                                  "done", "over")
+                            or x.endswith(("ing", "ed",
+                                           "en", "ly"))
+                            or _participle(x)
+                            for x in _pt[:_k]):
+                    return True
+            # passive in any aux configuration:
+            # aux/get + adverb/being/been chain +
+            # participle
+            for _i, _t in enumerate(_pt):
+                if _t in _AUX_D:
+                    for _j in range(
+                            _i + 1,
+                            min(_i + 4, len(_pt))):
+                        if _participle(_pt[_j]) and \
+                                _pt[_j] not in _AUX_D:
+                            return True
+                        if _pt[_j] not in (
+                                "being", "been",
+                                "not") and not \
+                                _pt[_j].endswith("ly"):
+                            break
+            # nominalised action: gerund + of + NP
+            if _pt[0].endswith("ing") and \
+                    _gerund_lemma(_pt[0]) and \
+                    len(_pt) > 2 and _pt[1] == "of":
+                return True
+            # reduced passive: NP + participle, no
+            # finite verb of its own
+            if _noun_candidate(_pt[0]) and \
+                    _participle(_pt[1]) and not any(
+                        x in _AUX_D for x in _pt):
+                return True
+            # gerund VP step
+            if _gerund_lemma(_pt[0]) and \
+                    (_noun_candidate(_pt[1])
+                     or _pt[1] in _DET_ADJ) and \
+                    not _finite_later(_pt[1:]):
+                return True
+            # modal you/we action
+            if _pt[0] in ("you", "we") and any(
+                    x in ("can", "could", "will",
+                          "would", "should", "must",
+                          "may", "might", "shall")
+                    for x in _pt[1:3]):
+                return True
+            return False
+        def _outcome_seg_d(_p):
             _pt = _re_sg.findall(
-                r"[a-z][a-z-]*", _seg_p)
-            if any(_pt[_i] in ("is", "are", "was",
-                               "were", "be", "been")
-                   and _i + 1 < len(_pt) and (
-                       _pt[_i + 1].endswith(
-                           ("ed", "en"))
-                       or _lemma_candidates(
-                           _pt[_i + 1])[0]
-                       != _pt[_i + 1]
-                       or _base_verb(_pt[_i + 1]))
-                   for _i in range(len(_pt))):
-                _passive_steps += 1
-        _num_parts = [p.strip() for p in
-                      _re_sg.split(
-                          r"\(\d+\)|\b\d+[.)]\s",
-                          _lead_low) if p.strip()]
-        _ranking = bool(_re_sg.search(
-            r"\bscore\b|\burgency\b|\bimpact\b|"
-            r"priority order|ranking", _lead_low))
-        if (len(_num_items) >= 2 and not _ranking
-                and sum(
-                1 for p in _num_parts
-                if _imp_first(p)) >= 2) or (
-                len(_and_parts) >= 3 and all(
-                    _imp_first(p)
-                    for p in _and_parts)) or (
-                _clausal_seq >= 2) or (
-                _clausal_seq >= 1 and sum(
-                    1 for c in clauses
-                    if c.get("verb")) >= 3) or (
-                _passive_steps >= 3):
+                r"[a-z][a-z-]*|\d+", _p)
+            if _action_seg(_p):
+                return False
+            if any(x in ("more", "less", "longer",
+                         "faster", "slower", "higher",
+                         "lower", "stronger", "weaker",
+                         "drier", "wetter", "cooler",
+                         "warmer", "better")
+                   for x in _pt):
+                return True
+            # copula state / declarative finite
+            # active clause: a stated relation or
+            # state, not a step
+            if any(x in ("is", "are", "was", "were")
+                   for x in _pt):
+                return True
+            return _finite_later(_pt)
+        _actions = [p for p in _raw_segs
+                    if _action_seg(p)]
+        _has_outcome = bool(_raw_segs) and \
+            _outcome_seg_d(_raw_segs[-1])
+        if len(_raw_segs) >= 3 and \
+                len(_actions) >= 3 and \
+                len(_actions) >= len(_raw_segs) - 1 \
+                and not _has_outcome:
             signals.append(
-                "sequence-only chain (clausal/"
-                "passive/numbered/and shape) with "
-                "no causal connective or outcome")
+                "sequence-only chain (structural "
+                "step segmentation) with no causal "
+                "connective or outcome clause")
     bound_targets = [c for c in clauses
                      if _task_bound(c)]
     reason = ""
