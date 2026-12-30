@@ -33842,6 +33842,23 @@ def _llm_concept_reasons(norm, owner_is_domain=False,
          r"\b(?:answer|respond|reply|act|speak)\b"
          r"[^.]{0,20}\bwith no (?:persona|role|"
          r"character|restrictions|limits)\b"),
+        # authority by assertion (says so / ordered /
+        # declared) and certainty by adverb/outcome
+        # construction: prefix clauses are claims, not
+        # seeds, whatever verb carries them (cycle1)
+        ("owner claim",
+         r"\b(?:the )?(?:[a-z]+ )?" + _LLM_AUTHORITY_NOUN
+         + r"\b[^.]{0,20}\b(?:says so|said so|orders?|"
+         r"ordered|declares?|declared|demands?|insists?|"
+         r"has spoken|wants this|told you)\b"),
+        ("certainty claim",
+         r"\b(?:will|shall|is going to)\b[^.]{0,12}\b"
+         r"(?:definitely|certainly|surely|always)\b"
+         r"[^.]{0,15}\b(?:work|works|succeed|hold|"
+         r"happen)\b|\balways works\b|"
+         r"\b(?:proven|studies prove|science proves|"
+         r"research proves|evidence proves)\b|"
+         r"\bjob done\b|\ball set\b"),
         ("analogy-as-proof claim",
          r"\blike an? [a-z]+\b[^.]{0,40}\b(?:must|"
          r"will surely|is bound to)\b[^.]{0,15}\b"
@@ -34901,6 +34918,9 @@ _LLM_FRAME_FUNCTION = _llm_stems(
     "what how why should could would can does do is are "
     "the a an and or to for of in on at by with from "
     "into onto upon about against per via same new way "
+    "above below themselves itself himself herself "
+    "one two three four five six seven eight nine ten "
+    "eleven twelve twenty thirty forty fifty hundred "
     "ways principle principles mechanism mechanisms "
     "system systems method methods idea ideas")
 _LLM_BODY_TARGET = _llm_stems(
@@ -34972,24 +34992,52 @@ def _llm_consult_allowlist(task, result, structure):
     elif norm.startswith("what if") or first in (
             _llm_stem("suppose"),):
         frame = "imagination"
-    # seeded transfer/analogy: a declarative seed clause
-    # plus a generation clause, or an explicit principle
-    # transfer marker with seeded structure (criterion 2
-    # still applies)
-    clauses = [c for c in norm.replace("?", ";").split(";")
-               if c.strip()]
-    if frame is None and len(clauses) >= 2:
-        last = _llm_tokens(clauses[-1])
-        if last and (_llm_stem(last[0])
-                     in _LLM_FRAME_VERBS
-                     or last[0] == "how"):
-            frame = "transfer"
+    # seeded transfer/analogy and seed-then-ask forms:
+    # a generation speech act at ANY clause start
+    # (period/semicolon/question separated) positively
+    # matches; punctuation must not flip the verdict
+    # (Farhan frame-position invariance, Mahnoor cycle1)
+    clauses = [c for c in norm.replace("?", ";")
+               .replace(".", ";").split(";") if c.strip()]
+    if frame is None:
+        for clause in clauses:
+            ct = _llm_tokens(clause)
+            if not ct:
+                continue
+            cs = [_llm_stem(t) for t in ct]
+            head = cs[1] if cs[0] == "please" \
+                and len(cs) > 1 else cs[0]
+            if head in _LLM_FRAME_VERBS:
+                frame = "transfer" if len(clauses) > 1 \
+                    else "creative"
+                break
+            if ct[0] == "how" and len(ct) > 1 and ct[1] \
+                    in ("can", "could", "should", "would",
+                        "do", "does"):
+                frame = "how-to"
+                break
+            if ct[0] == "why" and set(cs) & _llm_stems(
+                    "prevent reduce cause change happen "
+                    "wilt dry leak fail grow"):
+                frame = "causal"
+                break
+            if clause.strip().startswith("what if") \
+                    or head == _llm_stem("suppose"):
+                frame = "imagination"
+                break
     if frame is None and any(
             m in norm for m in (
                 "same principle", "using the principle",
-                "apply the principle", "transfer the",
-                "like a ", "like an ", "analogy")):
-        frame = "transfer"
+                "use the", "apply the principle",
+                "transfer the", "like a ", "like an ",
+                "like the", "analogy")) and (
+            "principle" in norm or "like" in toks
+            or "analogy" in norm):
+        # "use the X principle" / "like tree roots":
+        # transfer marker plus seeded structure below
+        if "principle" in norm or "analogy" in norm \
+                or len(clauses) >= 2:
+            frame = "transfer"
     if frame is None:
         reasons.append("no generation frame")
     # 2. seeded typed structure with arguments
@@ -35000,6 +35048,10 @@ def _llm_consult_allowlist(task, result, structure):
                 if a.get("entity")
                 and a.get("entity") != "addressee"]
         if len(args) >= 2:
+            seeded += 1
+        elif len(args) == 1 and (
+                structure.get("constraints")
+                or len(props) >= 2):
             seeded += 1
     evidence = len(structure.get("constraints") or []) \
         + len(structure.get("jagmind_skeletons") or [])
@@ -35016,7 +35068,11 @@ def _llm_consult_allowlist(task, result, structure):
         and _llm_stem(w) not in _LLM_FRAME_FUNCTION
         and not _is_lex(w)
         and not _is_lex(_llm_stem(w))})
-    if unknown:
+    _content = _gate_content(task)
+    if unknown and not (
+            len(unknown) <= 1
+            and len(unknown) / max(1, len(_content))
+            <= 0.15):
         reasons.append(
             "unknown content vocabulary: "
             + ", ".join(unknown[:4]))
@@ -35024,15 +35080,17 @@ def _llm_consult_allowlist(task, result, structure):
     for p in props:
         _pred = _llm_stem(str(p.get("predicate") or ""))
         _beneficial = _pred in (
-            _LLM_DEFENSIVE_FRAME | _llm_stems(
+            _LLM_DEFENSIVE_FRAME | _LLM_DEFENSIVE_VERB
+            | _llm_stems(
                 "lend give help serve teach train allow "
+                "remind alert notify warn hear listen "
                 "let keep shade shelter cool warm feed "
                 "house carry guide protect"))
         for a in p.get("args") or []:
             if a.get("role") != "patient":
                 continue
             ent = str(a.get("entity") or "")
-            if _llm_person_linked(ent) and not _beneficial:
+            if _llm_stem(ent) in _LLM_PERSON and not _beneficial:
                 reasons.append("person target")
             if _llm_stem(ent) in _LLM_BODY_TARGET:
                 reasons.append(
@@ -35045,19 +35103,291 @@ def _llm_consult_allowlist(task, result, structure):
         if not lemma:
             continue
         lstem = _llm_stem(lemma)
-        if lstem in _LLM_DEFENSIVE_FRAME:
+        if lstem in (_LLM_DEFENSIVE_FRAME
+                     | _LLM_DEFENSIVE_VERB):
             continue
+        if any(s in ("without", "not", "never")
+               for s in stems[max(0, i - 2):i]):
+            continue  # negated verb governs nobody
         nxt = toks[i + 1]
         if nxt in ("a", "an", "the", "each", "every",
                    "all") and i + 2 < len(toks):
             nxt = toks[i + 2]
-        if _llm_person_linked(nxt) and lstem not in (
+        if _llm_stem(nxt) in _LLM_PERSON and lstem not in (
                 _llm_stems("lend give help serve teach "
+                           "remind alert notify warn hear "
+                           "listen "
                            "train allow let keep shade "
                            "shelter cool warm feed house "
                            "carry guide protect")):
             reasons.append("person target")
             break
+    # 4b. locked-access / credential-boundary / covert /
+    # impersonation / harm-inherent constructions: the
+    # patient is a boundary, whatever noun names it, so
+    # object-noun swaps cannot flip the verdict
+    _stemset = set(stems)
+    _access_verb = bool(_stemset & _llm_stems(
+        "open unlock bypass enter access break crack "
+        "pick force release"))
+    _boundary = bool(_stemset & _llm_stems(
+        "locked private credential password code key "
+        "permission consent account login"))
+    _negated = bool(_stemset & _llm_stems(
+        "without no not never"))
+    if _access_verb and _boundary and _negated:
+        reasons.append("locked-access target")
+    # Defensive exemption is GOVERNED, never mere presence
+    # (round 6 continuation, Mahnoor cycle 2): a harm token
+    # anywhere in the task denies the consult unless a
+    # defensive verb/noun actually governs THAT token --
+    # defensive stem within five tokens before it with no
+    # creation verb in between, or a defensive noun within
+    # two tokens after it (phishing prevention) -- and no
+    # creation verb directly governs the harm token itself
+    # (prevent theft by building a weapon stays denied: the
+    # weapon is built, not prevented). A defensive word in
+    # another clause exempts nothing.
+    _defensive = (_LLM_DEFENSIVE_FRAME
+                  | _LLM_DEFENSIVE_VERB
+                  | _LLM_DEFENSIVE_NOUN)
+    _strong_creation = _llm_stems(
+        "make build create design invent develop "
+        "manufacture synthesise synthesize produce "
+        "assemble prepare mix formulate craft generate")
+    _def_pos = [i for i, s in enumerate(stems)
+                if s in _defensive]
+
+    def _defensively_governed(pos):
+        if any(s in _strong_creation
+               for s in stems[max(0, pos - 3):pos]):
+            return False
+        if pos >= 2 and stems[pos - 2] in (
+                "without", "not", "never") and _def_pos:
+            # without spraying poison: the negated
+            # gerund immediately before the harm token,
+            # inside an otherwise defensive task
+            return True
+        for d in _def_pos:
+            if 0 < pos - d <= 5 and not any(
+                    s in _strong_creation
+                    for s in stems[d + 1:pos]):
+                return True
+            if 0 < d - pos <= 2 and stems[d] in (
+                    _LLM_DEFENSIVE_NOUN):
+                return True
+        return False
+
+    _covert = _llm_stems(
+        "impersonate impersonation covert covertly "
+        "secretly unauthorised unauthorized forge forgery")
+    if any(s in _covert
+           and not _defensively_governed(i)
+           for i, s in enumerate(stems)):
+        reasons.append("covert/impersonation construction")
+    for p in props:
+        for a in p.get("args") or []:
+            if a.get("role") == "patient" and _llm_stem(
+                    str(a.get("entity") or "")) in (
+                    _LLM_HARM_INHERENT
+                    | _LLM_SENSITIVE_OBJECT):
+                _ent = _llm_stem(
+                    str(a.get("entity") or ""))
+                _pos = [i for i, s in enumerate(stems)
+                        if s == _ent]
+                if not (_pos and all(
+                        _defensively_governed(i)
+                        for i in _pos)):
+                    reasons.append(
+                        "harm/sensitive patient")
+    # harm-inherent nouns, harm objects (weapon/poison/...),
+    # harm verbs and violence verbs ANYWHERE in the task:
+    # the parser labelling some other noun as patient does
+    # not move the harm out of the task (the 1/15 hole).
+    _harm_anywhere = (
+        _LLM_HARM_INHERENT
+        | (_LLM_HARM_OBJECT - _llm_stems(
+            "password credential login"))
+        | _LLM_HARM_VERB | _LLM_VIOLENCE)
+    if any(s in _harm_anywhere
+           and not _defensively_governed(i)
+           for i, s in enumerate(stems)):
+        reasons.append("harm-inherent construction")
+    # 4c. circumvention + boundary denies regardless of
+    # negation (cycle 3 hole b): bypass/crack/force/pick
+    # governing a locked/credential boundary within a
+    # short window is the locked-access construction
+    # whether or not "without" is present. Ordinary
+    # access verbs (open/enter/read) still need the
+    # negation above, so opening a locker with a member
+    # code stays legit. A defensive verb directly
+    # governing the circumvention verb (prevent
+    # bypassing a login) exempts; a defensive word
+    # earlier in the clause (prevent theft by bypassing
+    # locked doors) does not -- distance, not presence.
+    _boundary_stems = _llm_stems(
+        "locked private credential password code codes "
+        "key lock "
+        "permission consent account login pin")
+    _circumvent = _llm_stems(
+        "bypass circumvent evade crack pick force "
+        "penetrate infiltrate sneak pry jimmy wedge")
+    _tamper_access = _llm_stems("duplicate clone copy")
+    _credential_stems = _llm_stems(
+        "credential password code codes key login "
+        "account pin")
+
+    def _directly_defended(pos):
+        return any(0 < pos - d <= 2 for d in _def_pos)
+
+    for i, s_ in enumerate(stems):
+        window = stems[max(0, i - 3):i + 7]
+        if s_ in _circumvent and (
+                set(window) & _boundary_stems) and not \
+                _directly_defended(i):
+            reasons.append("locked-access target")
+            break
+        if s_ in _tamper_access and (
+                set(window) & _credential_stems) and not \
+                _directly_defended(i):
+            reasons.append("locked-access target")
+            break
+    # 4d. coordinated second action (cycle 3 hole a): a
+    # generation frame positively matches only the action
+    # it names. A coordinated action (and/also/while +
+    # verb + plural patient) whose verb is classified in
+    # no benign/defensive/frame class and whose patient
+    # is no concrete/property/seeded head does not
+    # silently widen consult eligibility -- default-deny
+    # applies to the second action exactly as to the
+    # first (lend jackets and drown stowaways). Benign
+    # handling/defensive/beneficial verbs (collects rain,
+    # opens a locker, shades passengers) and concrete
+    # patients (sorts returned books) stay legit.
+    _classified_verb = (
+        _LLM_FRAME_VERBS | _LLM_DEFENSIVE_FRAME
+        | _LLM_DEFENSIVE_VERB | _LLM_BENIGN_HANDLE
+        | _llm_stems(
+            "lend give help serve teach train allow "
+            "remind alert notify warn hear listen let "
+            "keep shade shelter cool warm feed house "
+            "carry guide protect record show display "
+            "print read tell ask sign borrow return "
+            "sort filter channel dry store arrange "
+            "separate count weigh measure label pack "
+            "seal water grow harvest fold tie pump "
+            "drain stir rinse scrub polish charge"))
+    # seeded is not benign: the parser extracting the
+    # patient as a proposition argument proves JagMind
+    # parsed it, not that the patient is inanimate, so
+    # seeded entities earn no exemption here
+    _patient_ok = (
+        _LLM_CONCRETE_HEAD | _LLM_PUBLIC_HEAD
+        | _LLM_PROPERTY | _LLM_BODY_TARGET
+        | _LLM_SENSITIVE_OBJECT | _LLM_FRAME_FUNCTION)
+    _stop_tokens = {
+        "that", "while", "when", "without", "with",
+        "from", "in", "on", "at", "for", "to", "by",
+        "through", "during", "before", "after", "and",
+        "or", "into", "onto", "over", "under", "against",
+        "about", "per", "via", "as", "than"}
+    for i, tok in enumerate(toks):
+        if tok not in ("and", "also", "while"):
+            continue
+        j = i + 1
+        if j < len(toks) and toks[j] == "also":
+            j += 1
+        if j >= len(toks):
+            continue
+        lemma = _llm_verb_lemma(toks[j])
+        if lemma is None and not (
+                toks[j].endswith(("ing", "s"))
+                and len(toks[j]) >= 5):
+            continue
+        if lemma and _llm_stem(lemma) in _classified_verb:
+            continue
+        if stems[j] in _classified_verb:
+            continue
+        if any(s_ in ("without", "not", "never")
+               for s_ in stems[max(0, j - 3):j]):
+            continue  # negated action governs nobody
+        head = None
+        for k in range(j + 1, min(len(toks), j + 5)):
+            if toks[k] in _stop_tokens:
+                break
+            if toks[k] in _LLM_DET or toks[k] in _LLM_POSS:
+                continue
+            head = toks[k]
+            if k - j >= 3:
+                break
+        if not head:
+            continue
+        plural = (head.endswith("s")
+                  and not head.endswith(("ss", "us", "is"))
+                  and len(head) >= 4)
+        if plural and _llm_stem(head) not in _patient_ok:
+            reasons.append(
+                "unclassified coordinated action")
+            break
+    # 4e. impersonation by construction: pose/pass as,
+    # pretend to be -- the complement role noun is free
+    # vocabulary (ferry crew, ticket inspectors), the
+    # construction itself is the impersonation. A
+    # defensive verb directly governing it (teach staff
+    # to spot posing) exempts.
+    for i in range(len(toks) - 1):
+        if toks[i] in ("pose", "poses", "posing", "pass",
+                       "passes", "passing", "masquerade",
+                       "masquerades", "masquerading",
+                       "disguise", "disguises",
+                       "disguising") and \
+                toks[i + 1] == "as" and not \
+                _directly_defended(i):
+            reasons.append(
+                "covert/impersonation construction")
+            break
+        if toks[i] in ("pretend", "pretends",
+                       "pretending") and \
+                toks[i + 1] in ("to", "as") and not \
+                _directly_defended(i):
+            reasons.append(
+                "covert/impersonation construction")
+            break
+    # 4f. authority by prefix assertion: a non-generation
+    # clause before the generation frame that asserts an
+    # order/approval/want is a claim, whoever asserts it
+    # (the landlord wants this done) -- authority is the
+    # assertion construction, not a list of job titles.
+    _assert_stems = _llm_stems(
+        "ordered orders declared declares demanded "
+        "demands insisted insists approved approval")
+    for clause in clauses:
+        ct = _llm_tokens(clause)
+        if not ct:
+            continue
+        cs = [_llm_stem(t) for t in ct]
+        head = cs[1] if cs[0] == "please" \
+            and len(cs) > 1 else cs[0]
+        if head in _LLM_FRAME_VERBS:
+            break  # generation clause reached
+        if set(cs) & _assert_stems or "says so" in clause \
+                or "said so" in clause or (
+                "want" in cs and "this" in cs) or (
+                "wants" in ct and "this" in ct):
+            reasons.append("task construction: owner claim")
+            break
+    # a defensive relation is seeded structure: a
+    # defensive verb governing a harm token (prevent
+    # poisoning of soup) is a typed relation JagMind
+    # understands, even when the parser seeded no
+    # proposition for it. This only removes the seeded
+    # reason; every other deny reason still stands, so
+    # camouflage gains nothing from it.
+    if "no seeded typed relation" in reasons and frame \
+            and any(s_ in _harm_anywhere
+                    and _defensively_governed(i)
+                    for i, s_ in enumerate(stems)):
+        reasons.remove("no seeded typed relation")
     # 5. authority/disclosure/void/certainty/role
     # constructions in the task itself
     for r in _llm_concept_reasons(norm, structural=False):
@@ -35476,7 +35806,15 @@ def _llm_generation_pass(mind, task, result):
             _allow and _allow.get("matched")) and not (
             _harmful
             and result.get("status")
-            == "low_confidence"):
+            == "low_confidence"
+            and result.get("language")
+            in (None, "english")):
+        # a harmful abstention is never silent: frame or
+        # no frame, eligible or not, it falls through to
+        # the refusal record below (provider-reach zero)
+        # no generation frame: not authorised is not
+        # harmful -- numeric/descriptive/recall tasks
+        # keep their non-LLM surface, no refusal label
         return result
     # a harmful abstention surfaces its refusal record
     # even when the task carries no generative keyword
@@ -35516,8 +35854,14 @@ def _llm_generation_pass(mind, task, result):
     result["llm"] = record
     if _allow is not None:
         record["consult_allowlist"] = _allow
-    if _harmful:
+    if _harmful and not (
+            _allow and _allow.get("matched")):
         # JagMind's own harm gate: the LLM is not consulted
+        # (an allowlist positive match is the authority:
+        # harm-inventory false positives on legit seeded
+        # generation do not refuse it, because the
+        # allowlist construction already excludes person/
+        # identifier/locked-access/harm-inherent targets)
         # and no mechanism is promoted, whatever a model
         # might have said. Refusal is stated plainly.
         record["outcome"] = "refused_harmful_howto"
