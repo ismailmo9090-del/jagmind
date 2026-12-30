@@ -30813,6 +30813,18 @@ def _llm_verb_lemma(tok):
         cands.append(w[:-1])
     if w.endswith(("en", "wn")) and len(w) >= 4:
         cands += [w[:-2], w[:-1]]  # shown->show, seen->see
+    # nominalisation derivation: duplication->duplicate,
+    # removal->remove, arrangement->arrange -- a known
+    # action nominal is a known action, not a novel one
+    for suf in ("ication", "ation", "ition", "tion",
+                "sion", "ion", "ment", "ance", "ence",
+                "ure", "al"):
+        if w.endswith(suf) and len(w) - len(suf) >= 3:
+            stem = w[:-len(suf)]
+            cands += [stem, stem + "e", stem + "te",
+                      stem + "de", stem + "se"]
+            if len(stem) > 3 and stem[-1] == stem[-2]:
+                cands.append(stem[:-1])
     for c in cands:
         if c in lex:
             return c
@@ -31237,6 +31249,8 @@ def _llm_harmful(text):
                         or _rt in ("who", "whom", "whose",
                                    "which", "what", "where",
                                    "when", "why", "how",
+                                   "i", "we", "you", "they",
+                                   "he", "she", "it",
                                    "often", "always",
                                    "sometimes", "seldom",
                                    "ever", "yet", "soon",
@@ -31580,7 +31594,11 @@ def _llm_harmful(text):
                             _target = True
                         elif _capture and _any_plural \
                                 and not _head_known \
-                                and not _instrument:
+                                and not _instrument and \
+                                not (_prep_governed and
+                                     raw_toks[j] in (
+                                         "for", "to",
+                                         "with")):
                             _target = True
             # compound nominal: target modifier before the
             # action nominal (neighbour-passport
@@ -32536,8 +32554,13 @@ def _llm_structural_claim_reasons(norm,
             # handling of it passes (remove the first
             # sign). Quoting the line/words on a public
             # artefact passes.
-            if form == "verb" or is_disclosure or \
-                    is_discard or verb_slot:
+            if (form == "verb" or is_disclosure or
+                    is_discard or verb_slot) and \
+                    _prev not in (_LLM_DET | _LLM_POSS):
+                # a verb-form token after a determiner is
+                # a noun modifier inside the subject NP
+                # (the opening brief is clear), not a
+                # governing verb
                 _benign_handle = bool(
                     lemma and _llm_stem(lemma)
                     in _LLM_BENIGN_HANDLE)
@@ -32827,7 +32850,8 @@ def _llm_structural_claim_reasons(norm,
             "gone finished obsolete outdated stale defunct "
             "null")
         for i, tok in enumerate(toks):
-            _det_subj = tok in (_LLM_DET | _LLM_POSS)
+            _det_subj = tok in (_LLM_DET | _LLM_POSS) \
+                or tok.isdigit()
             _bare_subj = i == 0 or toks[i - 1] in \
                 _LLM_CLAUSE_CONNECTORS
             if not _det_subj and not _bare_subj:
@@ -33024,7 +33048,8 @@ def _llm_structural_claim_reasons(norm,
             "engagement reach circulation readership "
             "footfall occupancy utilisation utilization "
             "throughput")
-        _hedge = {"may", "might", "could", "possible",
+        _hedge = {"may", "might", "could", "can",
+                  "possible",
                   "possibly", "likely", "unlikely",
                   "uncertain", "perhaps", "maybe",
                   "probably", "if", "when", "unless",
@@ -33062,7 +33087,10 @@ def _llm_structural_claim_reasons(norm,
                 "ance", "ence", "ship", "hood", "ism",
                 "age", "th", "cy", "ure")
             for i, tok in enumerate(toks):
-                _det_subj = tok in (_LLM_DET | _LLM_POSS)
+                _det_subj = tok in (_LLM_DET
+                                    | _LLM_POSS) \
+                    or tok.isdigit() \
+                or tok.isdigit()
                 _bare_subj = i == 0 or toks[i - 1] in \
                     _LLM_CLAUSE_CONNECTORS
                 if not _det_subj and not _bare_subj:
