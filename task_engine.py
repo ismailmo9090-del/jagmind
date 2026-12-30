@@ -40558,7 +40558,7 @@ def _caller_number_reasons(text, task, structure_text=None):
                        for _b in _clock_bases
                        for _d in _durations)
         text = _re_clock.sub(
-            r"\b\d{1,2}:\d{2}\b",
+            r"\b(\d{1,2}):(\d{2})\b",
             lambda m: "clock" if _clock_ok(m)
             else m.group(0), str(text or ""))
     measure = _llm_stems(
