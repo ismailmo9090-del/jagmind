@@ -68,3 +68,25 @@ fb = r["caller_work"]["structure"]["feelings_bias"]
 assert fb["attaches_to"], fb
 
 print("test_caller_round8 PASS")
+
+# round9 front-gate: correction false-done demoted,
+# benign transfer occurrence clause issues
+r = te.think_task_fast(
+    fresh(["The pharmacy closes at 8 in the evening."]),
+    "caller",
+    "Correction: the pharmacy does not close at 8 "
+    "in the evening; it closes at 10 in the evening. "
+    "A nurse finishes her shift at 8:40 and needs "
+    "25 minutes to reach the pharmacy. Plan whether "
+    "she can collect medicine the same evening and "
+    "explain using the corrected closing time.")
+assert r["status"] != "done", r["status"]
+assert r.get("caller_work"), r.get("llm")
+r = te.think_task_fast(
+    fresh(), "caller",
+    "Transfer how a forest floor of fallen leaves "
+    "slows rainwater and feeds the soil to a city "
+    "street that floods after heavy rain, and "
+    "explain the mechanism.")
+assert r.get("caller_work"), r.get("llm")
+print("round9 front-gate OK")

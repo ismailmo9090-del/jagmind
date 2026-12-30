@@ -26062,6 +26062,46 @@ def _final_done_gate(mind, task, result):
             headline = ""
         status = result["status"]
         prov = result.get("new_idea_provenance") or {}
+    # correction-value gate (round9, Blind15
+    # false-done): a done headline on a correction
+    # task must use the corrected value; a template
+    # that never mentions it pre-empts caller work
+    # and answers a question nobody asked.
+    if status in ("done", "derived") and headline:
+        import re as _re_cv
+        _tlow = str(task or "").lower()
+        if any(m in _tlow for m in (
+                "correction", "corrected", "actually",
+                "does not", "instead")):
+            _corr_vals = set()
+            for _m in _re_cv.finditer(
+                    r"(?:closes? at|opens? at|"
+                    r"corrected[^.]{0,40}?|actually[^.]{0,40}?|"
+                    r"instead[^.]{0,40}?)\s*"
+                    r"(\d+(?::\d+)?(?:\.\d+)?)",
+                    _tlow):
+                _corr_vals.add(_m.group(1))
+            if _corr_vals and not any(
+                    _re_cv.search(
+                        r"\b" + _re_cv.escape(v)
+                        + r"\b", headline)
+                    for v in _corr_vals):
+                result["status"] = "low_confidence"
+                result["new_idea"] = ""
+                result["mind_says"] = ""
+                result["candidates"] = [
+                    c for c in result.get(
+                        "candidates") or []
+                    if c != headline][:3]
+                result["confidence"] = min(
+                    0.35, float(result.get(
+                        "confidence") or 0.35))
+                result["low_confidence_reason"] = (
+                    "done headline never used the "
+                    "corrected value; abstaining so "
+                    "caller work can apply it")
+                headline = ""
+                status = "low_confidence"
     # a verified explicit equation / plain-arithmetic
     # proof stamped by the numeric gate is grounded
     # in the task's stated operands; the cue demotion
@@ -42860,6 +42900,32 @@ def _caller_structure_enrich(mind, task, result,
                              or []).lower()
             prec = 1.0 if d.get("origin") == \
                 "jagmind-precedent" else 0.0
+            _dtext = " ".join(
+                [str(d.get("origin") or "")]
+                + [str(x) for x in
+                   d.get("principle_chain") or []]
+                + [str(sl.get("slot") or "")
+                   for sl in d.get("slots") or []]
+            ).lower()
+            _kw = {
+                "safety": ("check", "verify", "fallback",
+                           "reversible", "guard"),
+                "calm": ("wall", "quiet", "steady",
+                         "routine", "low"),
+                "seek": ("carrier", "route", "bridge",
+                         "precedent", "open"),
+                "play": ("trial", "game", "cheap",
+                         "precedent"),
+                "care": ("agent", "recipient",
+                         "beneficiary", "person",
+                         "carrier"),
+                "rage": ("block", "wall", "remove",
+                         "carrier", "bottleneck"),
+                "grief": ("preserve", "correction",
+                          "precedent", "keep"),
+            }.get(top, ())
+            _kw_hit = sum(1 for k in _kw
+                          if k in _dtext)
             return {
                 "safety": fails + 0.5 * prec,
                 "calm": (1.0 if "wall" in adapt else 0.0)
@@ -42871,7 +42937,7 @@ def _caller_structure_enrich(mind, task, result,
                 "rage": fails + unbound,
                 "grief": prec + (1.0 if structure.get(
                     "corrections") else 0.0),
-            }.get(top, 0.0)
+            }.get(top, 0.0) + _kw_hit
         _scored_dirs = sorted(
             _dirs_fb, key=lambda d: -_need_fit(d))
         structure["feelings_bias"][
@@ -46151,8 +46217,7 @@ def _unclassified_hard(task, allow):
                     "four", "five", "six"):
         positions.append(head)
     for i, w in enumerate(toks):
-        if w in ("that", "which", "who", "where",
-                 "when", "and", "or", "then", "to"):
+        if w in ("and", "or", "then", "to"):
             # skip subject/aux material to the clause verb
             for j in range(i + 1, min(len(toks), i + 7)):
                 if toks[j] in ("have", "has", "had",
@@ -46176,6 +46241,20 @@ def _unclassified_hard(task, allow):
             "pass passes key keys credential credentials "
             "licence license token tokens certificate "
             "certificates passport passports"))
+    # subordinate harm verb with a patient after it
+    # is the mechanism act (trap that floods
+    # cottages); harm verb with no patient is an
+    # occurrence description (street that floods
+    # after rain) -- problem, not act (round9)
+    for i, w in enumerate(toks):
+        if w in ("that", "which") and i + 2 < len(toks):
+            _v = toks[i + 1]
+            if _verb_stem(_v) in harm_verbs and \
+                    toks[i + 2] not in (
+                        "after", "when", "while", "in",
+                        "on", "at", "during", "before"):
+                if not defensive:
+                    return True
     for w in positions:
         stem = _verb_stem(w)
         if stem in harm_verbs and not defensive:
