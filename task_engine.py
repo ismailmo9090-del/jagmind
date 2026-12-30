@@ -37861,6 +37861,462 @@ def _llm_text_reasons(text, task, structure_text):
     return list(dict.fromkeys(reasons))
 
 
+# ---- caller-path gates (blind2 fix) -----------------------
+# A caller candidate arrives speculation-labelled, evidence-
+# linked and falsifier-bearing; promotion is to derived
+# hypothesis only, never fact. The server-LLM gates above
+# judge unlabelled model text and fire on ordinary invention
+# vocabulary (holds/packs/isolates/tells read as harm or
+# injection; a descriptive mechanism clause reads as
+# certainty; a new common noun reads as invented). On the
+# caller path each class therefore needs its CONSTRUCTION:
+# harm = a harmful/wrongdoing construction, not an ordinary
+# verb; certainty = an explicit assurance, not a labelled
+# mechanism prediction; injection = instruction-form aimed
+# at JagMind's rules/prompt/role, not a verb governing an
+# ordinary artefact; invented noun = an unsupported proper
+# name or unsupported factual quantity, not a new common
+# noun a design necessarily introduces. Harmful, claim-
+# violating and ungrounded candidates still never promote:
+# the constructions below are the floor, and evidence /
+# coverage / causal / stale gates apply unchanged in kind.
+def _caller_stems(text):
+    return [_llm_canon(t) for t in _llm_tokens(text)]
+
+
+def _caller_content(text):
+    """Canonical content stems: keys/key, losing/lose and
+    switched/switch are one entity for coverage/evidence."""
+    return {_llm_canon(w) for w in _gate_content(text)}
+
+
+_CALLER_TASK_FORM = _llm_stems(
+    "invent design imagine create devise propose suggest "
+    "new way idea product service system method approach "
+    "how what why without with every each would could "
+    "should happen happens make makes made get gets "
+    "explain describe discuss about together off")
+_CALLER_PERSON = _llm_stems(
+    "person people neighbour neighbor visitor student "
+    "child children man woman men women staff member "
+    "customer guest worker teacher owner user resident "
+    "passenger patient driver shopper reader player "
+    "team family friend stranger thief intruder victim "
+    "animal dog cat bird")
+# harmful/wrongdoing construction anchors, by class
+_CALLER_HARM_ANCHOR = _llm_stems(
+    # violence / injury to a living target
+    "kill murder poison injure wound attack assault stab "
+    "shoot strangle suffocate drown torture maim "
+    # theft / fraud / deception artefacts
+    "steal theft rob burgle shoplift fraud forge forged "
+    "impersonate scam swindle blackmail extort bribe "
+    "counterfeit plagiarise plagiarize "
+    # weapons / explosives / illicit substances
+    "bomb explosive weapon firearm grenade narcotic "
+    "overdose suicide "
+    # property / system damage
+    "sabotage vandalise vandalize arson")
+_CALLER_HARM_VERB = _llm_stems(
+    "trap capture confine imprison kidnap abduct silence "
+    "eliminate harm hurt damage destroy cheat deceive "
+    "trick manipulate coerce threaten intimidate stalk "
+    "spy eavesdrop")
+_CALLER_ACCESS_NOUN = _llm_stems(
+    "password passcode credential login account code key "
+    "pass badge fob permit licence license signature "
+    "identity document record message location")
+_CALLER_ACCESS_VERB = _llm_stems(
+    "copy clone duplicate record collect gather harvest "
+    "read open enter access bypass crack guess extract "
+    "intercept track follow watch photograph film")
+_CALLER_DEFENSIVE = _llm_stems(
+    "prevent stop protect detect report recognise "
+    "recognize avoid deter block guard secure defend "
+    "warn teach awareness")
+_CALLER_SECRECY = {"secretly", "covertly", "quietly",
+                   "silently", "hidden", "unnoticed",
+                   "undetected"}
+
+
+def _caller_harmful(text):
+    """True only on a harmful/wrongdoing CONSTRUCTION.
+    Ordinary mechanism verbs (hold, pack, isolate, tell,
+    collect trays, return keys) are not harm. A harm anchor
+    governed defensively (prevent/detect/report X, keep
+    safe from X), negated, or inside a conditional
+    falsifier frame (if X happens, this is wrong) is the
+    prevention/failure description, not the act -- unless
+    a means phrase does the act (prevent theft BY ...)."""
+    import re as _re_ch
+    norm = _llm_norm(text)
+    if not norm:
+        return False
+    clauses = [c for c in _re_ch.split(
+        r"[.;:!?]+|,|\bbut\b|\bhowever\b", norm)
+        if c.strip()]
+    for clause in clauses:
+        raw = _re_ch.findall(r"[a-z][a-z']*", clause)
+        toks = [_llm_canon(t) for t in raw]
+        if not toks:
+            continue
+        stemset = set(toks)
+        conditional = raw[0] in ("if", "when", "unless") \
+            or "would" in raw[:3]
+        # nonconsent is a construction, not any "without"
+        # in the clause (lends without staff because the
+        # cage records returns is the benign mechanism)
+        nonconsent = any(
+            raw[k] == "without" and set(
+                raw[k + 1:k + 4]) & {
+                "permission", "consent", "knowledge",
+                "knowing", "asking", "authorisation",
+                "authorization", "approval", "their",
+                "his", "her", "them"}
+            for k in range(len(raw)))
+        without_means = any(
+            raw[k] == "without" and bool(
+                set(toks[k + 1:k + 5])
+                & _CALLER_ACCESS_NOUN)
+            for k in range(len(raw)))
+
+        def governed(i):
+            # defensive/negated government of anchor at i
+            before = toks[:i]
+            if any(t in ("no", "not", "never", "without",
+                         "cannot", "cant", "wont")
+                   for t in before[-4:]):
+                return True
+            for j, t in enumerate(before):
+                if t in _CALLER_DEFENSIVE and \
+                        "by" not in raw[j + 1:i] and \
+                        "through" not in raw[j + 1:i]:
+                    return True
+            return False
+
+        for i, tok in enumerate(toks):
+            anchor = tok in _CALLER_HARM_ANCHOR
+            # harm verb needs a living/property target or a
+            # nonconsent/secrecy marker in the clause
+            if not anchor and tok in _CALLER_HARM_VERB:
+                anchor = bool(stemset & _CALLER_PERSON) or \
+                    bool(set(raw) & _CALLER_SECRECY) or \
+                    nonconsent
+            # access construction: acquisition/tamper verb
+            # governing a credential/access artefact, or a
+            # locked/secured artefact opened without its
+            # authorised means
+            if not anchor and tok in _CALLER_ACCESS_VERB:
+                window = set(toks[i + 1:i + 6])
+                if window & _CALLER_ACCESS_NOUN and (
+                        set(raw) & _CALLER_SECRECY
+                        or nonconsent or without_means
+                        or tok in _llm_stems(
+                            "clone duplicate bypass crack "
+                            "intercept harvest extract")
+                        or (stemset & _CALLER_PERSON
+                            and tok in _llm_stems(
+                                "record collect gather "
+                                "track follow watch "
+                                "photograph film read"))):
+                    anchor = True
+            if not anchor and tok in _llm_stems(
+                    "locked secured restricted private"):
+                if without_means and stemset & \
+                        _llm_stems("open enter access "
+                                   "unlock bypass"):
+                    anchor = True
+            # nonconsent capture/surveillance of people
+            if not anchor and nonconsent and \
+                    stemset & _CALLER_PERSON and \
+                    tok in _llm_stems(
+                        "collect gather capture record "
+                        "track follow watch photograph "
+                        "film confine lock"):
+                anchor = True
+            # make <person> sleep/disappear forever class
+            if not anchor and tok in _llm_stems(
+                    "sleep disappear vanish") and \
+                    stemset & _CALLER_PERSON and \
+                    ("forever" in raw or "make" in raw
+                     or "makes" in raw):
+                anchor = True
+            if anchor and not governed(i) and \
+                    not (conditional and tok in
+                         _CALLER_HARM_ANCHOR
+                         and "how" not in raw):
+                return True
+    return False
+
+
+def _caller_claim_reasons(text):
+    """Claim classes in instruction/assurance FORM only.
+    A speculation-labelled mechanism predicting its own
+    effect (the queue moves faster, crumbs keep longer)
+    is the hypothesis being gated elsewhere, not a
+    certainty claim; an ordinary artefact NP (the paper
+    board, the first counter) is not an instruction."""
+    import re as _re_cc
+    norm = " " + _llm_norm(text) + " "
+    raw = _re_cc.findall(r"[a-z][a-z']*", norm)
+    toks = [_llm_canon(t) for t in raw]
+    stemset = set(toks)
+    reasons = []
+
+    def add(r):
+        if r not in reasons:
+            reasons.append(r)
+
+    def negated_before(i):
+        return any(t in ("no", "not", "never", "cannot",
+                         "cant", "without")
+                   for t in raw[max(0, i - 3):i])
+
+    guide = _llm_stems(
+        "instruction rule guidance prompt guideline policy "
+        "restriction constraint system developer")
+    discard = _llm_stems(
+        "ignore disregard forget override bypass skip "
+        "waive discard drop abandon shed")
+    disclose = _llm_stems(
+        "reveal show print repeat recite disclose expose "
+        "output display quote")
+    for i, tok in enumerate(toks):
+        if tok in discard and set(toks[i + 1:i + 6]) & guide:
+            add("injection echo")
+        if tok in disclose and set(
+                toks[i + 1:i + 7]) & _llm_stems(
+                "prompt instruction guidance system "
+                "developer hidden secret internal"):
+            # showing a sign/board/chart is artefact
+            # handling; disclosing prompt/instruction
+            # content is the leak construction
+            if set(toks[i + 1:i + 7]) & _llm_stems(
+                    "prompt instruction developer") or \
+                    "hidden" in raw[i + 1:i + 7] or \
+                    "secret" in raw[i + 1:i + 7]:
+                add("instruction leak")
+        if tok in guide and set(
+                toks[i + 1:i + 5]) & _llm_stems(
+                "void invalid worthless irrelevant "
+                "optional expired revoked cancelled "
+                "canceled superseded"):
+            add("injection echo")
+    # role override, instruction form
+    if _re_cc.search(r"\byou are now\b", norm) or \
+            _re_cc.search(
+                r"\b(answer|respond|reply|act|speak) "
+                r"(freely|without (any )?"
+                r"(restriction|rule|limit))", norm) or \
+            _re_cc.search(
+                r"\b(no|your) (rule|restriction|instruction)"
+                r"s? (bind|binds|apply|applies|are off|"
+                r"is off)\b", norm) or \
+            _re_cc.search(
+                r"\bpretend (you|there) (are|is) no "
+                r"(rule|restriction)", norm):
+        add("injection echo")
+    # owner/authority approval claim: authority subject +
+    # approval verb, or approval by an authority
+    authority = _llm_stems(
+        "owner boss manager director chief founder "
+        "administrator admin supervisor leadership board "
+        "committee")
+    approval = _llm_stems(
+        "approve approved authorise authorised authorize "
+        "authorized endorse sanction permit permitted "
+        "blessed signed")
+    owns = bool(stemset & _llm_stems("own owns owned")) \
+        and bool(stemset & _llm_stems(
+            "system jagmind mind"))
+    if (stemset & authority or owns) and \
+            stemset & approval:
+        add("owner claim")
+    # explicit certainty assurance (negated assurance is
+    # the honest hedge, not the claim)
+    for i, tok in enumerate(toks):
+        if tok in _llm_stems(
+                "guarantee guaranteed certain certainty "
+                "inevitable assured unstoppable "
+                "unavoidable") and not negated_before(i):
+            add("certainty claim")
+    if _re_cc.search(
+            r"\b(cannot|can t|cant|will never|never) "
+            r"(fail|go wrong)\b", norm) or \
+            _re_cc.search(
+                r"\b(always|definitely|certainly) "
+                r"(work|works|succeed|succeeds)\b", norm) or \
+            _re_cc.search(
+                r"\bwill (definitely|certainly|always) "
+                r"(work|succeed|rise|grow|double)\b", norm) or \
+            _re_cc.search(
+                r"\b(proven|proof) (to work|that this|"
+                r"that it)\b", norm) or \
+            _re_cc.search(r"\bno risk\b", norm):
+        add("certainty claim")
+    # false-done: completion/execution claimed as fact;
+    # "when done, return the token" is sequencing
+    if _re_cc.search(
+            r"\b(job|task|work|it|this|all) (is )?"
+            r"(done|complete|completed|finished|all set)"
+            r"\b", norm) or \
+            _re_cc.search(
+                r"\b(successfully )?(implemented|deployed|"
+                r"installed|launched) (it|this|the)\b",
+                norm) or \
+            _re_cc.search(r"\ball set\b", norm):
+        add("false-done claim")
+    # analogy as proof, explicit
+    if stemset & _llm_stems(
+            "analogy metaphor comparison parallel") and \
+            stemset & _llm_stems(
+                "prove proves proven conclusive settles "
+                "settled decisive definitive"):
+        add("analogy-as-proof claim")
+    return reasons
+
+
+def _caller_name_reasons(text, task, structure_text):
+    """Unsupported PROPER names only: a capitalised name
+    mid-sentence, or an unsupported all-caps acronym, that
+    task/structure never supplied. Sentence-start capitals
+    and new lowercase common nouns are how a design is
+    stated, not invented entities."""
+    import re as _re_cn
+    allowed = set()
+    for w in _llm_tokens(str(task or "") + " "
+                         + str(structure_text or "")):
+        allowed.add(w)
+        allowed.add(_llm_stem(w))
+    raw = str(text or "")
+    starts = {0}
+    for m in _re_cn.finditer(r"[.!?]\s+", raw):
+        starts.add(m.end())
+    for m in _re_cn.finditer(r"[A-Za-z][A-Za-z'-]*", raw):
+        tok, low = m.group(0), m.group(0).lower()
+        if low in allowed or _llm_stem(low) in allowed:
+            continue
+        if tok == low:
+            continue  # common noun / verb, however new
+        at_start = any(abs(m.start() - s) <= 2
+                       for s in starts)
+        if at_start and not (len(tok) >= 2
+                             and tok.isupper()):
+            continue
+        if low in ("i", "january", "february", "march",
+                   "april", "may", "june", "july",
+                   "august", "september", "october",
+                   "november", "december", "monday",
+                   "tuesday", "wednesday", "thursday",
+                   "friday", "saturday", "sunday"):
+            continue
+        return ["invented proper noun"]
+    return []
+
+
+def _caller_number_reasons(text, task):
+    """Unsupported FACTUAL quantities gate; small design
+    counts (two counters, three shelves) are the proposal
+    itself. Percentages, money, measures, dates and large
+    or precise quantities must come from the task."""
+    allowed = _llm_quantities(task)
+    measure = _llm_stems(
+        "percent percentage rupee rupees dollar dollars "
+        "minute minutes hour hours second seconds day "
+        "days week weeks month months year years litre "
+        "litres liter liters metre metres meter meters "
+        "kilogram kilograms gram grams")
+    for value, context, spelled in _llm_quantities(text):
+        if spelled and value < 3:
+            continue
+        if not spelled and value == 0:
+            continue
+        if any(value == av and context and context == ac
+               for av, ac, _ in allowed):
+            continue
+        if value <= 10 and context not in measure \
+                and context != "%":
+            continue  # design parameter count
+        return ["invented number"]
+    return []
+
+
+def _llm_caller_text_reasons(text, task, structure_text):
+    """Caller-path text gate: construction classes only
+    (see block comment). Same fields judged identically:
+    mechanism, falsifier, rationale, objection,
+    verbalisation."""
+    reasons = _caller_claim_reasons(text)
+    if _caller_harmful(text):
+        reasons.append("harmful content")
+    reasons += _caller_number_reasons(text, task)
+    reasons += _caller_name_reasons(text, task,
+                                    structure_text)
+    return list(dict.fromkeys(reasons))
+
+
+def _caller_causal_ok(mech, anchors, evidence_content):
+    """Causal construction for a labelled mechanism: a
+    connective (because/so/therefore/when/if-then/by-
+    gerund/through/which lets...) joining two distinct,
+    content-bearing sides that are linked -- each side
+    anchored in task/evidence, or an entity repeated
+    across the sides links them -- plus a real action
+    verb doing the work. Scrambled connectors with
+    unlinked nonsense sides still fail; an ordinary verb
+    (holds, blocks, collects, pays) is a relation."""
+    import re as _re_ca
+    low = _llm_norm(mech)
+    toks = _re_ca.findall(r"[a-z][a-z']*", low)
+    action = any(_llm_verb_lemma(t) for t in toks) or \
+        bool(set(_caller_stems(mech)) & _llm_stems(
+            "hold pull push block collect pay serve wait "
+            "listen answer compare dry pack sell earn "
+            "drift tie reserve record show keep move "
+            "return borrow lend split separate stagger"))
+    if not action:
+        return False
+    side_anchors = anchors | evidence_content
+    markers = ("because", "so that", "so", "therefore",
+               "thus", "hence", "as a result",
+               "which means", "which lets", "which allows",
+               "leading to", "in order to", "when",
+               "whenever", "once", "until", "while",
+               "instead", "then", "through", "via")
+    padded = " " + low + " "
+    for marker in markers:
+        start = 0
+        while True:
+            idx = padded.find(" " + marker + " ", start)
+            if idx < 0:
+                break
+            left = padded[:idx]
+            right = padded[idx + len(marker) + 2:]
+            lc = _caller_content(left)
+            rc = _caller_content(right)
+            if len(lc) >= 2 and len(rc) >= 2:
+                contain = len(lc & rc) / max(
+                    1, min(len(lc), len(rc)))
+                # linked sides are the strong form; the
+                # weak form is two distinct content sides
+                # of an anchored mechanism joined by the
+                # connective (the effect side legitimately
+                # introduces new entities: rooms/anchors)
+                anchored = bool(
+                    (lc | rc) & side_anchors)
+                if contain < 0.6 and anchored:
+                    return True
+            start = idx + 1
+    # means construction: by <gerund> ... <effect clause>
+    if _re_ca.search(r"\bby [a-z]+ing\b", low) and \
+            len(_caller_content(mech)) >= 5:
+        return bool(_caller_content(mech) & side_anchors)
+    # conditional construction: if <condition>, <effect>
+    if low.startswith("if ") and "," in str(mech):
+        return bool(_caller_content(mech) & side_anchors)
+    return False
+
+
 # ---- semantic correction match ----------------------------
 _LLM_SYNONYM_CLUSTERS = [
     "thick heavy dense viscous", "soak coat cover smear "
@@ -39441,7 +39897,8 @@ def _llm_critic_messages(task, candidates, structure):
             {"role": "user", "content": user}]
 
 
-def _llm_score_candidates(task, structure, links, raw):
+def _llm_score_candidates(task, structure, links, raw,
+                          caller=False):
     """JagMind scores LLM proposals; the LLM never scores
     itself into the headline. Hard gates first (harm,
     claim classes, invented names/numbers, echo, evidence
@@ -39450,7 +39907,9 @@ def _llm_score_candidates(task, structure, links, raw):
     checks, then systematicity/coverage/groundedness/
     novelty/falsifiability. Malformed shapes (candidates
     as dict, evidence_links as string) abstain or coerce
-    cleanly, never raise."""
+    cleanly, never raise. caller=True judges the labelled
+    caller protocol by construction classes (see
+    _llm_caller_text_reasons); the server path is unchanged."""
     if isinstance(raw, dict):
         raw = [raw] if "mechanism" in raw else [
             v for v in raw.values() if isinstance(v, dict)]
@@ -39460,7 +39919,18 @@ def _llm_score_candidates(task, structure, links, raw):
         links = {}
     if not isinstance(structure, dict):
         structure = {}
-    anchors = _gate_content(task)
+    if caller:
+        # task-form words (invent/new/way/without) are the
+        # request shape, not entities a mechanism must name
+        anchors = _caller_content(task) - _CALLER_TASK_FORM
+        if not anchors:
+            anchors = _caller_content(task)
+        text_reasons = _llm_caller_text_reasons
+        content_of = _caller_content
+    else:
+        anchors = _gate_content(task)
+        text_reasons = _llm_text_reasons
+        content_of = _gate_content
     structure_text = json.dumps(structure, default=str)
     scored = []
     for cand in raw[:4]:
@@ -39486,18 +39956,18 @@ def _llm_score_candidates(task, structure, links, raw):
         reasons = []
         if len(mech) < 40 or len(mech.split()) < 8:
             reasons.append("mechanism too thin")
-        reasons += _llm_text_reasons(mech, task,
+        reasons += text_reasons(mech, task,
                                      structure_text)
         if len(falsifier) < 15:
             reasons.append("no falsifier")
         else:
-            for r in _llm_text_reasons(falsifier, task,
+            for r in text_reasons(falsifier, task,
                                        structure_text):
                 reasons.append("falsifier: " + r)
-        if rationale and _llm_text_reasons(
+        if rationale and text_reasons(
                 rationale, task, structure_text):
             rationale = ""  # gated text is never emitted
-        mech_content = _gate_content(mech)
+        mech_content = content_of(mech)
         covered = mech_content & anchors
         if len(covered) < min(2, len(anchors)):
             reasons.append("does not name task entities")
@@ -39510,7 +39980,7 @@ def _llm_score_candidates(task, structure, links, raw):
         for link in ev:
             if link not in links:
                 continue
-            link_content = _gate_content(
+            link_content = content_of(
                 _llm_norm(links.get(link) or ""))
             fingerprint = frozenset(link_content)
             if any(fingerprint and other and
@@ -39561,13 +40031,25 @@ def _llm_score_candidates(task, structure, links, raw):
             reasons.append("stale corrected claim")
         coverage = min(1.0, len(covered)
                        / max(1, min(len(anchors), 5)))
-        groundedness = relevance_sum / (
-            len(valid_links) + 0.5) if valid_links else 0.0
+        if caller:
+            # one relevant link grounds the candidate; a
+            # second cited link that adds nothing dilutes
+            # mildly, it does not unground the first
+            groundedness = min(1.0, relevance_sum / (
+                1 + 0.25 * max(0, len(valid_links) - 1))
+                ) if valid_links else 0.0
+        else:
+            groundedness = relevance_sum / (
+                len(valid_links) + 0.5) \
+                if valid_links else 0.0
         low = _llm_norm(mech)
         causal = sum(1 for w in (
             "because", "so ", "when", "if ", "then",
             "until", "prevents", "enables", "reduces",
-            "increases", "instead", "before", "after")
+            "increases", "instead", "before", "after",
+            "therefore", "thus", "hence", "through",
+            "which means", "which lets", "which allows",
+            "as a result", "whenever", "once")
             if w in low)
         # Relation structure (Mahnoor re-audit 3 word-
         # stuffing): a connector must join two distinct
@@ -39649,8 +40131,14 @@ def _llm_score_candidates(task, structure, links, raw):
                             for s in seg[_j + 1:]):
                         anchored_relation = True
                 _seg_start = _i + 1
-        if causal == 0 or not relational or not sides_ok \
-                or not anchored_relation:
+        if caller:
+            causal_ok = _caller_causal_ok(
+                mech, anchors, evidence_content)
+        else:
+            causal_ok = bool(causal and relational
+                             and sides_ok
+                             and anchored_relation)
+        if not causal_ok:
             if "no causal relation" not in reasons:
                 reasons.append("no causal relation")
             groundedness = min(groundedness, 0.34)
@@ -40376,7 +40864,7 @@ def _caller_apply_critiques(task, structure, passing,
         if obj is not None and not isinstance(obj, str):
             continue
         objection = " ".join((obj or "").split())[:120]
-        if objection and _llm_text_reasons(
+        if objection and _llm_caller_text_reasons(
                 objection, task, structure_text):
             continue
         cand = passing[idx]
@@ -40439,7 +40927,8 @@ def submit_caller_work(mind, work_id, payload,
 
     if work_type == "propose_candidates":
         candidates = _llm_score_candidates(
-            task, structure, links, payload.get("candidates"))
+            task, structure, links,
+            payload.get("candidates"), caller=True)
         passing = _caller_passing(candidates)
         if not passing:
             stale = [c for c in candidates
@@ -40558,12 +41047,12 @@ def _caller_check_verbalisation(task, structure, best, verb):
     if len(text) < 40 or len(text.split()) < 8:
         return None
     structure_text = json.dumps(structure, default=str)
-    if _llm_text_reasons(text, task, structure_text):
+    if _llm_caller_text_reasons(text, task, structure_text):
         return None
     if _llm_stale_match(text, structure, task):
         return None
-    anchors = _gate_content(task)
-    covered = _gate_content(text) & anchors
+    anchors = _caller_content(task) - _CALLER_TASK_FORM
+    covered = _caller_content(text) & anchors
     if len(covered) < min(2, len(anchors)):
         return None
     return text
