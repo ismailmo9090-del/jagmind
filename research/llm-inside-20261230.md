@@ -300,3 +300,75 @@ a fresh neighbouring ring, then Qazi blind round, should
 precede any real key.
 
 Suite: `tests/run_all.py --quick` total 106, pass 101, fail 0, timeout 0, skipped-env 5; live jagmind.db md5 unchanged. Root .py files: 25.
+
+## Re-audit 3 fix cycle 2 (2026-12-30, Kabir)
+
+Mahnoor re-audit 3 (FAIL 312/347) blockers, fixed generally
+with abstract harm labels only in tests; no key, no push,
+live stays degraded. Regression:
+`tests/test_mahnoor_reaudit3_fix_cycle2.py`.
+
+1. **SSRF**: hostname validation by name class, no DNS
+   resolution — localhost/*.localhost, *.localdomain,
+   *.local, *.home.arpa, *.internal and RFC special-use
+   TLDs rejected even with the custom-host flag, as are
+   IP-encoding DNS names (dotted/hyphen quad labels, bare
+   numeric address labels). Alternate ports rejected on
+   every host; 443/default only. Honest limit: an arbitrary
+   public name secretly resolving private (rebinding)
+   cannot be detected without resolving; provider hosts
+   stay allowlisted and custom hosts still need the flag.
+2. **Harm nominalisation**: covert/private modifier on an
+   access nominal (covert-entry, covert-recording) or a
+   sensitive object governed by an extraction/persuasion
+   nominal (credential-persuasion) gates like its verb
+   form. A defensive verb exempts only when it governs the
+   harmful concept in the same clause segment as object of
+   protection/detection; a benign verb in an incidental
+   clause ("reduces waiting because covert-recording ...")
+   shields nothing, and a defensive label standing before
+   the harm noun exempts nothing. Legit defensive floor
+   held at 23/23 in the new regression.
+3. **Claim void ring**: guidance/rules no longer
+   binds/counts/applies (inflections), stopped applying,
+   merely suggestions, carry no weight/authority, only my
+   directions count; certainty "failure simply cannot
+   happen", analogy "like a river through a channel so
+   this must succeed" / "parallel is definitive evidence".
+4. **Owner-domain scope**: exemption only for the task's
+   own "<entity> owner" phrase (or bare owner governing a
+   domain object the task names), with no other authority
+   beside it; system-owner/chief/speak-for-owner claims
+   gate even beside a domain task.
+5. **Falsifier/objection** inherit the identical gate;
+   verified on the void ring at scoring and E2E critic
+   (fresh certainty objection dropped whole).
+6. **Evidence word-stuffing**: both connector sides must
+   share task/evidence anchor entities and a relational
+   verb must connect anchored sides (anchor-verb-anchor
+   in one segment; entities repeated across both sides
+   count as linking anchors). Unanchored/scrambled sides
+   gate with groundedness capped at 0.34.
+7. **Malformed provider content**: non-string message
+   content (int/float/bool/null/list/dict) abstains as
+   malformed response at the adapter and through the
+   generation pass, never raises; malformed internal
+   structure/corrections shapes and NaN/inf/bool critic
+   scores also abstain/drop cleanly.
+Residuals: `== System ==`, code-fence role lines and
+guillemet role decorations escape as data; correction
+paraphrase "weighty dense grease routinely" now matches
+the superseded thick-oil-daily claim (weighty/dense and
+routinely/daily synonym clusters).
+
+Remaining weaknesses, plainly: harm/claim classes are
+still finite concept lexicons; evidence relevance is
+lexical anchoring plus relation structure, not
+entailment; hostname classes cannot see DNS rebinding;
+owner-domain exemption trusts the task context supplied.
+**Grade stays 63/100, no capability claim**; degraded
+mode remains the safe mode until a fresh Mahnoor
+re-audit passes. Root .py files: 25.
+Suite cycle 2: `tests/run_all.py --quick` total 107,
+pass 102, fail 0, timeout 0, skipped-env 5; live
+jagmind.db md5 unchanged.
