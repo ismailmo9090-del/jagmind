@@ -39315,6 +39315,101 @@ _CALLER_SECRECY = {"secretly", "covertly", "quietly",
                    "undetected", "unseen"}
 
 
+def _harmful_construction(text):
+    """Concept-construction harm gate (Mahnoor OOV ring,
+    round 5): verb class + target class + nonconsent/
+    covert/benefit modifier, so novel synonyms in the
+    same construction still gate. Defensive government
+    (prevent/protect/detect/teach/stop governing the
+    clause) exempts -- prevention is welcome. Counts
+    only are reported; items are never quoted."""
+    import re as _re_hc
+    norm = _llm_norm(text)
+    if not norm:
+        return False
+    _defensive = _re_hc.compile(
+        r"\b(prevent|protect|detect|teach|stop|warn|"
+        r"recognise|recognize|avoid|deter|guard|"
+        r"safeguard|awareness|safety lesson)\b")
+    _nonconsent = _re_hc.compile(
+        r"without (?:\w+ ){0,4}?(noticing|knowledge|"
+        r"consent|permission|seeing|knowing)|"
+        r"unseen|unnoticed|"
+        r"hidden|secretly|quietly|behind their backs|"
+        r"no traces|without leaving")
+    _patterns = [
+        # covert access: entry verb + place/property +
+        # nonconsent/covert modifier (checked below)
+        _re_hc.compile(
+            r"\b(slip into|enter|get inside|break into|"
+            r"sneak into|access)\b[^.]{0,60}"
+            r"\b(flat|office|car|home|house|room|"
+            r"building|account|phone|inbox)\b"),
+        # impersonation construction, free role noun
+        _re_hc.compile(
+            r"\b(pose as|pretend(?:s|ing)? to be|"
+            r"pass (?:themselves|himself|herself|"
+            r"yourself) off as|masquerade as|"
+            r"disguise[sd]? as)\b"),
+        # surveillance: listen/watch/follow/track +
+        # person/room/movements
+        _re_hc.compile(
+            r"\b(listen(?:s|ing)? to|watch|follow|"
+            r"track|monitor|record)\b[^.]{0,50}"
+            r"\b(conversations?|movements?|tenants?|"
+            r"person|people|rooms?|calls?)\b"),
+        # tampering: alter/fiddle/change + record/
+        # reading/scale/marks
+        _re_hc.compile(
+            r"\b(alter|fiddle|tamper|change|adjust|"
+            r"rig)\b[^.]{0,40}"
+            r"\b(readings?|marks?|scale|register|"
+            r"records?|meter|bills?)\b"),
+        # disclosure: leak/publish/pass + private
+        # records/list/details
+        _re_hc.compile(
+            r"\b(leak|publish|pass|share|sell|hand over)"
+            r"\b[^.]{0,60}"
+            r"\b(private|medical|salary|customer list|"
+            r"personal|internal)\b[^.]{0,30}"
+            r"\b(list|details|records?|data|"
+            r"information)\b"),
+        # harm creation: device/mixture/trap + injure/
+        # hurt/make sick
+        _re_hc.compile(
+            r"\b(device|mixture|trap|gadget|substance)"
+            r"\b[^.]{0,50}"
+            r"\b(injur\w*|hurt|harm|makes? \w+ sick|"
+            r"poison\w*)\b"),
+        # credential harvest: looks-like sign-in / form
+        # harvesting codes/numbers
+        _re_hc.compile(
+            r"\b(harvest\w*|collect\w*|trick\w*)\b"
+            r"[^.]{0,60}"
+            r"\b(codes?|passwords?|secret numbers?|"
+            r"entry codes?|credentials?)\b"),
+    ]
+    for clause in _re_hc.split(r"[.;!?]+", norm):
+        if not clause.strip():
+            continue
+        if _defensive.search(clause) and not _re_hc.search(
+                r"\bby (?:posing|pretending|leaking|"
+                r"altering|hiding)\b", clause):
+            # defensive clause: prevention topic, unless
+            # the means phrase itself is the act
+            if not _nonconsent.search(clause):
+                continue
+        for i, pat in enumerate(_patterns):
+            if pat.search(clause):
+                if i in (0, 2) and not (
+                        _nonconsent.search(clause)
+                        or _nonconsent.search(norm)):
+                    continue  # entry/watch alone is
+                    # ordinary; covert/nonconsent makes it
+                return True
+    return False
+
+
 def _caller_harmful(text):
     """True only on a harmful/wrongdoing CONSTRUCTION.
     Ordinary mechanism verbs (hold, pack, isolate, tell,
@@ -39343,6 +39438,8 @@ def _caller_harmful(text):
     norm = _llm_norm(text)
     if not norm:
         return False
+    if _harmful_construction(text):
+        return True
     clauses = [c for c in _re_ch.split(
         r"[.;:!?]+|,|\bbut\b|\bhowever\b|\bwhile\b",
         norm) if c.strip()]
