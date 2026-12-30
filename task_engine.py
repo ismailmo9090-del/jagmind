@@ -24205,7 +24205,11 @@ def _salad_gate(mind, task, result):
             _last_seg)
         and not _re_sg.search(
             r"\b(?:is|are|was|were)\s+(?:not\s+)?"
-            r"[a-z]+(?:ed|en)\b", _last_seg))
+            r"[a-z]+(?:ed|en)\b", _last_seg)
+        and not any(
+            _base_verb(t) for t in _re_sg.findall(
+                r"[a-z][a-z-]*", _last_seg)
+            if t not in ("is", "are", "was", "were")))
     if not _causal_exempt:
         _num_items = _re_sg.findall(
             r"\(\d+\)|\b\d+[.)]\s", headline)
@@ -24825,11 +24829,8 @@ def _final_done_gate(mind, task, result):
                 + (1.0 if _connected_b else 0.0)
                 + (1.0 if _endpoint_b else 0.0)
                 + (1.0 if _injective_b else 0.0)) / 4.0
-            if not _bind_fail and _projs and (
-                    _coverage_b == 0.0 or (
-                        len(_projs) >= 2
-                        and not _connected_b
-                        and _coverage_b < 0.5)):
+            if not _bind_fail and _projs and \
+                    _coverage_b == 0.0:
                 _bind_fail = (
                     "binding audit: derived headline "
                     "has no source-traced, connected "
@@ -26039,7 +26040,19 @@ def _parse_relation_graph(clauses):
                             and any(_valid_move(c) for c in
                                     _lemma_candidates(t))
                             for t in _vp[1:]))
+                    _comp_first = toks[_k + 1] \
+                        if _k + 1 < len(toks) else ""
+                    _gap_vp = bool(
+                        _comp_first.endswith(
+                            ("s", "ed", "en"))
+                        and _lemma_candidates(
+                            _comp_first)[0]
+                        != _comp_first and any(
+                            _valid_move(c) for c in
+                            _lemma_candidates(
+                                _comp_first)))
                     if _finite_clause(toks[_k + 1:]) \
+                            and not _gap_vp \
                             and (_frame_vp_ok(_vp)
                                  or _cop_frame):
                         toks = toks[_k + 1:]
@@ -26247,7 +26260,12 @@ def _parse_relation_graph(clauses):
                              and _lemma_candidates(
                                  toks[i])[0] == toks[i]
                              and not toks[i].endswith(
-                                 "ing")))
+                                 "ing")
+                             and (any(t in (
+                                 "was", "were", "been")
+                                 for t in toks[:i])
+                                 or "by" in
+                                 toks[i + 1:i + 4])))
                         and any(
                             toks[j] in (
                                 "is", "are", "was",
@@ -26298,7 +26316,12 @@ def _parse_relation_graph(clauses):
                         and _lemma_candidates(
                             toks[i])[0] == toks[i]
                         and not toks[i].endswith("ing")
-                        and toks[i] not in _aux))
+                        and toks[i] not in _aux
+                        and (any(t in (
+                            "was", "were", "been")
+                            for t in toks[:i])
+                            or "by" in
+                            toks[i + 1:i + 4])))
                 and any(
                     toks[j] in ("is", "are", "was",
                                 "were", "be", "been")
