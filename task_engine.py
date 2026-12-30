@@ -34930,6 +34930,13 @@ def _llm_consult_allowlist(task, result, structure):
     # 6. router/status exclusions (eligibility, widened
     # only by the imagination frame below)
     cls = (result.get("controller") or {}).get("task_class")
+    if cls is None:
+        # direct callers may not carry the controller
+        # record; the router itself is the authority
+        try:
+            cls = classify_task(task)["task_class"]
+        except Exception:
+            cls = None
     if cls not in ("creative", "complex"):
         reasons.append("router class not generation")
     if result.get("status") not in (
