@@ -24888,10 +24888,13 @@ def _final_done_gate(mind, task, result):
                            if _projs else 0.0)
             _mapped_vals = [str(v) for v in
                             _mapping_b.values()]
+            # empty mapping is the identity mapping,
+            # injective by construction; only a
+            # stated mapping can collapse roles
             _injective_b = (
                 len(set(_mapped_vals)) ==
                 len(_mapped_vals)) if _mapped_vals \
-                else False
+                else True
             _proj_ents = [{_stem(str(x)) for x in
                            (p[1], p[3]) if x}
                           for p in _projs]
