@@ -1,0 +1,583 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R 12 0 R 14 0 R 16 0 R 18 0 R 20 0 R] /Count 9 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 3741 >>
+stream
+BT /F1 9 Tf 40 800 Td 13 TL
+(# JagMind incremental round ? Research notes \(Arham, Research Department\)) Tj T*
+(Date: 2026-12-30) Tj T*
+() Tj T*
+(Scope and constraints honoured in these notes: JagMind is a thinking system, not an) Tj T*
+(execution system. Hand parser + rule gates only; no LLM inside, no ML component, no) Tj T*
+(templates. Analogy is not proof. Simulated material stays labelled simulated.) Tj T*
+(Current failure picture supplied by coordinator: extraction fidelity all-fields) Tj T*
+(14/26; derived "salad" confidence indistinguishable from mechanism confidence;) Tj T*
+(abstention 20/24 in blind evaluation.) Tj T*
+() Tj T*
+(Verification method: web search on 2026-12-30; citations below are only to sources) Tj T*
+(whose title/abstract/text appeared in search results with a full URL returned by) Tj T*
+(the search tool. Anything I could not verify that way is explicitly marked) Tj T*
+(UNVERIFIED or EXCLUDED at the end. No citation has been invented; where a number) Tj T*
+(is quoted it is the number shown in the retrieved source text.) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(## 1. Rule-based semantic role labelling / proposition extraction: error classes and non-ML) Tj T*
+(fixes) Tj T*
+() Tj T*
+(### 1.1 Separate clause detection from proposition rendering \(ClausIE pattern\)) Tj T*
+(- Finding: ClausIE separates \(i\) detection of clauses and clause type from) Tj T*
+(  \(ii\) generation of propositions from a clause. It uses dependency parsing plus) Tj T*
+(  "a small set of domain-independent lexica" \(e.g. copular verbs\), operates) Tj T*
+(  sentence by sentence, and "requires no training data \(whether labeled or) Tj T*
+(  unlabeled\)". English clause types are treated as a small closed inventory) Tj T*
+(  \(e.g. SV, SVC, SVO patterns in the slides\).) Tj T*
+(- Source: Del Corro & Gemulla, "ClausIE: Clause-Based Open Information) Tj T*
+(  Extraction", WWW 2013. https://dl.acm.org/doi/10.1145/2488388.2488420) Tj T*
+(  \(abstract text retrieved via search result\).) Tj T*
+(- Engineering implication for JagMind: this is the closest published analogue) Tj T*
+(  to JagMind's hand parser and it is fully rule-based, so it is admissible under) Tj T*
+(  the no-ML constraint. Incremental fix: make the intermediate representation) Tj T*
+(  explicit and inspectable ? first emit a typed clause record \(clause type,) Tj T*
+(  subject span, verb span, object/complement span, adverbials, source offsets\),) Tj T*
+(  and only then derive typed proposition fields from it. Fidelity failures then) Tj T*
+(  localise to one stage: wrong clause type vs. wrong field projection. That) Tj T*
+(  directly attacks the 14/26 all-fields score, because today a single wrong) Tj T*
+(  field presumably zeroes the whole record with no stage attribution.) Tj T*
+(- Limitation: ClausIE still depends on a dependency parser, which JagMind does) Tj T*
+(  not have; JagMind's hand parser must approximate clause typing with its own) Tj T*
+(  lexica, so ClausIE's reported precision/recall do not transfer. Only the) Tj T*
+(  architecture \(closed clause-type inventory + two stages\) transfers.) Tj T*
+() Tj T*
+(### 1.2 Two named error classes: incoherent and uninformative extractions \(ReVerb\)) Tj T*
+(- Finding: Fader, Soderland & Etzioni report that earlier Open IE output is) Tj T*
+(  "rife with uninformative and incoherent extractions". Incoherent = relation) Tj T*
+(  phrase has no meaningful interpretation, arising from word-by-word inclusion) Tj T*
+(  decisions. Uninformative = critical information omitted, e.g. light-verb) Tj T*
+(  constructions \("Faust made a deal with the devil" -> \(Faust, made, a deal\)) Tj T*
+(  instead of including "made a deal with"\). Their fix is a syntactic constraint:) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 3959 >>
+stream
+BT /F1 9 Tf 40 800 Td 13 TL
+(  a multi-word relation phrase must begin with a verb, end with a preposition,) Tj T*
+(  and be contiguous; plus a lexical constraint against overly-specific relation) Tj T*
+(  phrases. This "more than doubles the area under the precision-recall curve") Tj T*
+(  vs. TextRunner/WOE in their evaluation.) Tj T*
+(- Source: Fader, Soderland & Etzioni, "Identifying Relations for Open) Tj T*
+(  Information Extraction", EMNLP 2011, pp. 1535-1545.) Tj T*
+(  https://aclweb.org/anthology/D11-1142.pdf) Tj T*
+(- Engineering implication: JagMind's "derived salad" is the analogue of the) Tj T*
+(  incoherent class: locally plausible words assembled without a contiguity /) Tj T*
+(  well-formedness constraint. Incremental, non-ML gates to add:) Tj T*
+(  \(a\) contiguity/provenance gate ? every content word in a derived clause must) Tj T*
+(  trace to a contiguous source span or to a named mechanism step; a clause) Tj T*
+(  whose words come from scattered, unrelated spans is salad by construction and) Tj T*
+(  must be demoted/abstained, not merely scored lower.) Tj T*
+(  \(b\) light-verb / verb+noun lexicon ? a small hand list \(make a deal, take) Tj T*
+(  part, give rise to, etc.\) so the noun is not dropped into the object field) Tj T*
+(  and the relation is not left uninformative.) Tj T*
+(  \(c\) over-specificity cap ? relation phrase length / modifier load limit;) Tj T*
+(  excess modifiers move to separate fields \(see 1.3\) instead of inflating the) Tj T*
+(  relation string.) Tj T*
+(- Limitation: ReVerb's lexical constraint uses corpus frequency of relation) Tj T*
+(  phrases with distinct arguments; JagMind has no such corpus at inference time,) Tj T*
+(  so only the syntactic constraint and a hand lexicon are portable. ReVerb is) Tj T*
+(  binary-relation only; n-ary relations forced into binary form were a residual) Tj T*
+(  error class in their analysis \(per retrieved slide summary ? treat the exact) Tj T*
+(  percentages as UNVERIFIED, see Excluded\).) Tj T*
+() Tj T*
+(### 1.3 Polarity, modality, attribution, quantity are separate fields, not relation text) Tj T*
+(\(MinIE\)) Tj T*
+(- Finding: MinIE, built on ClausIE, represents "polarity, modality,) Tj T*
+(  attribution, and quantities with semantic annotations instead of in the actual) Tj T*
+(  extraction", and removes overly-specific constituents. Example from the) Tj T*
+(  paper's materials: "The Joker believes that Batman was not actually born in) Tj T*
+(  foggy Gotham City" -> \(Batman; was born in; Gotham City\) with factuality) Tj T*
+(  \(-, CT\) and attribution \(The Joker, +, PS\); dropped words are kept as) Tj T*
+(  annotations rather than deleted silently.) Tj T*
+(- Source: Gashteovski, Gemulla & Del Corro, "MinIE: Minimizing Facts in Open) Tj T*
+(  Information Extraction", EMNLP 2017, pp. 2630-2640.) Tj T*
+(  https://aclanthology.org/D17-1278.pdf) Tj T*
+(- Engineering implication: if JagMind folds negation \("not"\), modality) Tj T*
+(  \("may/probably"\), attribution \("X believes/said"\) or quantities into the) Tj T*
+(  relation/object strings, all-fields fidelity will keep failing on exactly) Tj T*
+(  those sentences, and downstream reasoning will treat a believed/possible/) Tj T*
+(  negated proposition as asserted fact ? a mechanism-level error, not a) Tj T*
+(  wording error. Incremental fix: add four typed fields \(polarity, modality,) Tj T*
+(  attribution, quantity\) with a closed value set, defaulting to) Tj T*
+(  positive/certain/none only when the trigger lexicon is absent; when a trigger) Tj T*
+(  is present but its scope is ambiguous, set the field to unknown and lower) Tj T*
+(  tier \(see Section 2\) instead of guessing. Keep dropped modifiers in a) Tj T*
+(  `dropped` annotation list so minimisation is auditable and reversible.) Tj T*
+(- Limitation: MinIE's minimisation modes trade precision against recall) Tj T*
+(  \(aggressive mode loses precision in their table\); JagMind should use the) Tj T*
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 4002 >>
+stream
+BT /F1 9 Tf 40 800 Td 13 TL
+(  safe/complete end ? annotate, do not aggressively delete ? because JagMind's) Tj T*
+(  problem is fidelity, not compactness. Scope of negation/modality in complex) Tj T*
+(  sentences remains genuinely hard for rules; unknown is the honest value.) Tj T*
+() Tj T*
+(### 1.4 Argument identification is the bottleneck, not role labelling \(SRL error analysis\)) Tj T*
+(- Finding: Pradhan et al.'s error analysis: labelling nodes already known to be) Tj T*
+(  arguments was ~90% accurate, while argument identification achieved only) Tj T*
+(  ~80% recall at 86% precision; "approximately half of the argument) Tj T*
+(  identification errors resulted from parse errors in which there was no) Tj T*
+(  syntactic constituent that aligned with the correct argument.") Tj T*
+(- Source: Pradhan et al., "Semantic Role Labeling Using Different Syntactic) Tj T*
+(  Views", ACL 2005, pp. 581-588. https://aclanthology.org/P05-1072.pdf) Tj T*
+(- Engineering implication: JagMind should score and log identification) Tj T*
+(  \(did we find the right spans?\) separately from classification \(did we label) Tj T*
+(  the span's role/field correctly?\). A single all-fields 14/26 hides which one) Tj T*
+(  is failing. If identification dominates ? as in the literature ? the fix is) Tj T*
+(  span-boundary rules \(noun-phrase chunk boundaries, PP-attachment decisions,) Tj T*
+(  coordination splitting\), not more role rules. Also: when no candidate span) Tj T*
+(  aligns cleanly \(boundary ambiguity\), that is a principled abstain/unknown) Tj T*
+(  trigger rather than a forced choice.) Tj T*
+(- Limitation: those numbers come from a supervised SVM system on PropBank/WSJ;) Tj T*
+(  the qualitative ordering \(identification harder than labelling\) is the) Tj T*
+(  transferable claim, not the percentages. JagMind must measure its own split.) Tj T*
+() Tj T*
+(### 1.5 Shared arguments across predicates; multi-predicate sentences) Tj T*
+(- Finding: In PropBank, ">80% sentences carry multiple predicates" \(per the) Tj T*
+(  retrieved text\), and one constituent can be shared with different roles for) Tj T*
+(  different predicates \(their example: "the justices" as A1 for "force" and A0) Tj T*
+(  for "reconsider" ? role transition\). Ignoring predicate interaction causes) Tj T*
+(  identification errors.) Tj T*
+(- Source: "Multi-Predicate Semantic Role Labeling", EMNLP 2014, pp. 363-373.) Tj T*
+(  https://aclanthology.org/D14-1041.pdf) Tj T*
+(- Engineering implication: JagMind's parser should not assume one proposition) Tj T*
+(  per sentence. Incremental fix: allow one span to fill fields in two clause) Tj T*
+(  records with different roles, and explicitly handle coordination and control/) Tj T*
+(  raising patterns \("X forced Y to reconsider" -> Y is object of force, subject) Tj T*
+(  of reconsider\) with a small hand rule set. Forcing a single assignment is a) Tj T*
+(  predictable fidelity leak on multi-clause inputs, which blind tasks likely) Tj T*
+(  contain.) Tj T*
+(- Limitation: their remedy is learned features/reranking \(ML ? excluded for) Tj T*
+(  JagMind\). Only the error class and the shared-argument representation are) Tj T*
+(  portable; coverage will be limited to patterns JagMind hand-codes, and) Tj T*
+(  unhandled patterns should abstain rather than misassign.) Tj T*
+() Tj T*
+(### 1.6 Implicit \(null-instantiated\) arguments: mark unknown, do not invent) Tj T*
+(- Finding: SRL traditionally only finds overt arguments inside the sentence;) Tj T*
+(  implicit arguments inferable from discourse are a separate, hard task.) Tj T*
+(  FrameNet distinguishes definite null instantiations \(recoverable from) Tj T*
+(  context\) from indefinite ones \(generic/unknown\). Retrieved text cites) Tj T*
+(  Gerber & Chai \(2010\) via NomBank: implicit arguments "can add up to 65% to) Tj T*
+(  the coverage of the instantiations" \(secondary citation inside the retrieved) Tj T*
+(  paper ? treat the 65% as reported, not independently verified by me\).) Tj T*
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 11 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+11 0 obj
+<< /Length 3679 >>
+stream
+BT /F1 9 Tf 40 800 Td 13 TL
+(- Source: Laparra & Rigau-line work retrieved as "Sources of Evidence for) Tj T*
+(  Implicit Argument Resolution", ACL workshop 2013.) Tj T*
+(  https://aclanthology.org/W13-0114.pdf ; also Roth & Frank, "Inducing Implicit) Tj T*
+(  Arguments from Comparable Texts", Computational Linguistics 41\(4\), 2015) Tj T*
+(  \(pre-edited PDF retrieved\). https://www.cl.uni-heidelberg.de/~frank/papers/article_pre-) Tj T*
+(edited.pdf) Tj T*
+(- Engineering implication: when a required field \(agent, source, location\) is) Tj T*
+(  not overtly present, JagMind must emit `implicit_unknown` \(or) Tj T*
+(  `implicit_definite` only if a unique antecedent span exists in the provided) Tj T*
+(  context and is cited by offset\), never a plausible filler. Invented fillers) Tj T*
+(  are exactly how derived salad acquires mechanism-like confidence. This also) Tj T*
+(  gives the calling agent an honest signal: it may supply context, JagMind may) Tj T*
+(  not hallucinate it. \(Blueprint-consistent: thinking system; simulated/) Tj T*
+(  inferred material labelled as such.\)) Tj T*
+(- Limitation: definite-null resolution is coreference-hard; a rule system will) Tj T*
+(  resolve only the easy, unique-antecedent cases. That is acceptable if the) Tj T*
+(  rest abstain ? coverage loss is the price of fidelity.) Tj T*
+() Tj T*
+(### 1.7 SRL-style extraction vs. shallow extraction quality) Tj T*
+(- Finding: Christensen, Mausam, Soderland & Etzioni found an SRL-based Open IE) Tj T*
+(  extractor \(SRL-IE\) "robust to noisy heterogeneous Web data and outperforms) Tj T*
+(  TEXTRUNNER on extraction quality", while shallow TextRunner was far faster;) Tj T*
+(  semantically labelled arguments "almost always correspond" to Open IE) Tj T*
+(  arguments.) Tj T*
+(- Source: "Semantic Role Labeling for Open Information Extraction", NAACL) Tj T*
+(  workshop 2010. https://www.cse.iitd.ac.in/~mausam/papers/naaclwork10a.pdf) Tj T*
+(- Engineering implication: depth of syntactic/semantic analysis buys extraction) Tj T*
+(  quality; there is no shallow shortcut that keeps fidelity. For JagMind this) Tj T*
+(  argues for investing the incremental round in clause typing + field typing) Tj T*
+(  \(1.1-1.3\) rather than in more downstream generation rules on top of a leaky) Tj T*
+(  extraction layer.) Tj T*
+(- Limitation: SRL-IE used a trained SRL system \(ML ? excluded\). The finding is) Tj T*
+(  used here only as evidence about where quality comes from, not as a component) Tj T*
+(  JagMind can adopt.) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(## 2. Confidence calibration and selective prediction \(abstention\) for rule systems) Tj T*
+() Tj T*
+(### 2.1 The core diagnosis: a confidence signal that does not separate right from wrong is) Tj T*
+(useless at any threshold) Tj T*
+(- Finding: Selective prediction pairs a predictor with a selection \(reject\)) Tj T*
+(  function; performance is measured by selective risk \(error among answered\)) Tj T*
+(  vs. coverage \(fraction answered\) ? the risk-coverage curve \(El-Yaniv &) Tj T*
+(  Wiener 2010 framing, as cited inside Fisch et al. and Geifman & El-Yaniv\).) Tj T*
+(  If the confidence signal does not rank correct above incorrect, abstaining) Tj T*
+(  more does not reduce risk; the curve is flat.) Tj T*
+(- Sources: Geifman & El-Yaniv, "Selective Classification for Deep Neural) Tj T*
+(  Networks", NeurIPS 2017 \(arXiv:1705.08500\). https://arxiv.org/abs/1705.08500) Tj T*
+(  Fisch, Jaakkola & Barzilay, "Calibrated Selective Classification" \(arXiv) Tj T*
+(  version retrieved\). https://arxiv.org/html/2208.12084v2/) Tj T*
+(- Engineering implication: JagMind's stated problem ? derived-salad confidence) Tj T*
+ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 13 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+13 0 obj
+<< /Length 4003 >>
+stream
+BT /F1 9 Tf 40 800 Td 13 TL
+(  indistinguishable from mechanism confidence ? is precisely a flat) Tj T*
+(  risk-coverage curve for the derived tier. No threshold tuning can fix it.) Tj T*
+(  The fix must be a better ranking signal, built from provenance features that) Tj T*
+(  salad cannot fake: fraction of content words with source-span provenance,) Tj T*
+(  clause-type match strength, presence of polarity/modality/attribution) Tj T*
+(  triggers handled vs. unhandled, entity-continuity score \(Section 3\), and) Tj T*
+(  whether every field is overt vs. implicit. Mechanism-tier outputs have these) Tj T*
+(  by construction; salad does not. Until the tiers separate on a held-out set,) Tj T*
+(  they must not share one numeric confidence scale ? report tier + separate) Tj T*
+(  within-tier score, and let the gate treat derived as abstain-by-default for) Tj T*
+(  headline claims.) Tj T*
+(- Limitation: selective-classification theory assumes a labelled calibration/) Tj T*
+(  test distribution; JagMind's blind sets are tiny \(n=24\) and adversarially) Tj T*
+(  chosen, so curves will be coarse and guarantees \(2.3\) will not hold. Use the) Tj T*
+(  curve as a diagnostic, not as a certificate.) Tj T*
+() Tj T*
+(### 2.2 Calibration means stated confidence equals empirical frequency; measure with bins/ECE) Tj T*
+(- Finding: A calibrated system that says 80% is right ~80% of the time.) Tj T*
+(  Guo et al. measure miscalibration with reliability diagrams and Expected) Tj T*
+(  Calibration Error \(ECE: bin predictions by confidence, weighted average) Tj T*
+(  |accuracy - confidence| per bin; they use 15 bins\) and show accuracy does) Tj T*
+(  not imply calibration. Their fix, temperature scaling \(one scalar fitted on) Tj T*
+(  held-out data\), does not change predictions, only confidences.) Tj T*
+(- Source: Guo, Pleiss, Sun & Weinberger, "On Calibration of Modern Neural) Tj T*
+(  Networks", ICML 2017, PMLR 70. http://proceedings.mlr.press/v70/guo17a/guo17a.pdf) Tj T*
+(- Engineering implication: JagMind should publish, per tier, a small) Tj T*
+(  reliability table from its own held-out \(non-blind, non-tuning\) tasks:) Tj T*
+(  confidence bin -> n, empirical correctness. With small n, use few wide bins) Tj T*
+(  \(e.g. 3-4\) and show counts, not just ECE. A single monotone remapping of) Tj T*
+(  scores \(the rule-system analogue of temperature scaling: e.g. piecewise) Tj T*
+(  mapping fitted on held-out data, then frozen\) is admissible ? it is a fixed) Tj T*
+(  lookup, not an ML component inside the mind ? but it must be fitted on data) Tj T*
+(  that is neither the blind set nor the tuning set, or it is contamination.) Tj T*
+(  If no such held-out set exists yet, the honest output is tier labels without) Tj T*
+(  pseudo-probabilities.) Tj T*
+(- Limitation: ECE is binning-sensitive and meaningless at very small n; Guo et) Tj T*
+(  al.'s results are for neural classifiers. Only the measurement discipline) Tj T*
+(  transfers. Fitting any mapping on blind tasks would invalidate future blind) Tj T*
+(  rounds ? explicitly do not do this.) Tj T*
+() Tj T*
+(### 2.3 Risk-controlled abstention: choose the threshold from an explicit risk/coverage) Tj T*
+(contract) Tj T*
+(- Finding: Geifman & El-Yaniv construct a selective classifier where the user) Tj T*
+(  sets a desired risk level and the system rejects as needed to grant it with) Tj T*
+(  high probability, choosing the threshold on held-out labelled data \(their) Tj T*
+(  ImageNet example: 2% top-5 error guaranteed with 99.9% probability at almost) Tj T*
+(  60% coverage\). Fisch et al. add selective calibration: abstain not only on) Tj T*
+(  uncertain predictions but on "uncertain uncertainties" ? cases where the) Tj T*
+(  confidence estimate itself is unreliable ? so that accepted predictions have) Tj T*
+(  well-calibrated confidences.) Tj T*
+(- Sources: Geifman & El-Yaniv 2017 \(above\); Fisch et al. \(above\).) Tj T*
+(- Engineering implication: JagMind's 20/24 abstention is not by itself a) Tj T*
+ET
+endstream
+endobj
+14 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 15 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+15 0 obj
+<< /Length 3810 >>
+stream
+BT /F1 9 Tf 40 800 Td 13 TL
+(  failure or a success; it is an operating point. The coordinator/owner should) Tj T*
+(  state the contract explicitly \(e.g. "headline mechanism claims: selective) Tj T*
+(  risk near zero, coverage whatever it is; cue-tier: higher coverage allowed,) Tj T*
+(  clearly labelled"\), and thresholds follow from that contract instead of from) Tj T*
+(  round numbers. Fisch et al.'s twist maps directly onto salad: when the) Tj T*
+(  provenance features disagree \(e.g. high lexical overlap but broken entity) Tj T*
+(  continuity\), the uncertainty estimate itself is uncertain -> abstain or demote) Tj T*
+(  tier even if the raw score is high. Concretely: gate = \(tier is mechanism\)) Tj T*
+(  AND \(provenance complete\) AND \(no unhandled trigger\) AND \(coherence check) Tj T*
+(  passes\); anything else is cue/derived/abstain with the failing condition) Tj T*
+(  named in the output.) Tj T*
+(- Limitation: the statistical guarantee needs i.i.d. held-out data from the) Tj T*
+(  deployment distribution; blind tasks are neither large nor i.i.d. JagMind can) Tj T*
+(  adopt the contract-and-threshold discipline but must not claim a guaranteed) Tj T*
+(  risk level. Coverage will stay low until extraction fidelity \(Section 1\)) Tj T*
+(  rises; lowering the threshold to raise coverage before the signal separates) Tj T*
+(  \(2.1\) only converts abstentions into wrong answers.) Tj T*
+() Tj T*
+(### 2.4 Cost-based threshold \(Chow's rule\) ? secondary, use with care) Tj T*
+(- Finding \(as reported in secondary sources retrieved\): Chow's optimal reject) Tj T*
+(  rule answers only when P\(correct\) exceeds a threshold set by the relative) Tj T*
+(  cost of error vs. abstention.) Tj T*
+(- Source status: UNVERIFIED primary ? I retrieved only secondary summaries) Tj T*
+(  \(blog/wiki pages\), not Chow 1957/1970 itself. Listed here because the) Tj T*
+(  principle is also implicit in Geifman & El-Yaniv's risk contract, which I did) Tj T*
+(  verify. Do not cite Chow directly from these notes.) Tj T*
+(- Engineering implication: if the owner can state relative costs \(a wrong) Tj T*
+(  mechanism headline vs. an abstention\), the threshold is determined, not) Tj T*
+(  guessed. If costs cannot be stated, use the risk-contract form \(2.3\).) Tj T*
+(- Limitation: requires calibrated P\(correct\) ? which JagMind does not yet have) Tj T*
+(  \(2.2\). Applying the formula to uncalibrated scores gives false precision.) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(## 3. Coherence checking for generated clause chains) Tj T*
+() Tj T*
+(### 3.1 Entity grid: track entity role transitions across clauses \(S/O/X/absent\)) Tj T*
+(- Finding: Barzilay & Lapata represent a text as an entity grid: rows are) Tj T*
+(  sentences/clauses, columns are discourse entities, cells record grammatical) Tj T*
+(  role \(Subject, Object, other/X, absent\). The distribution of entity) Tj T*
+(  transition sequences distinguishes coherent from incoherent orderings and) Tj T*
+(  correlates with human coherence judgements; the representation is computable) Tj T*
+(  automatically from raw text and inspired by Centering Theory. \(ACL 2005) Tj T*
+(  conference version; journal version Computational Linguistics 2008 ? both) Tj T*
+(  appeared in search results; the abstract page retrieved is the authors') Tj T*
+(  project page.\)) Tj T*
+(- Source: Barzilay & Lapata, "Modeling Local Coherence: An Entity-Based) Tj T*
+(  Approach". https://groups.csail.mit.edu/rbg/code/entity_grid.html) Tj T*
+(  \(abstract + code page retrieved via search\).) Tj T*
+(- Engineering implication: this is a fully rule-computable coherence check for) Tj T*
+(  JagMind's generated clause chains, no ML needed if JagMind uses hand-set) Tj T*
+(  transition penalties instead of a learned ranking function. Concrete gate:) Tj T*
+ET
+endstream
+endobj
+16 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 17 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+17 0 obj
+<< /Length 4128 >>
+stream
+BT /F1 9 Tf 40 800 Td 13 TL
+(  build the grid over the generated chain using JagMind's own typed fields) Tj T*
+(  \(subject field = S, object field = O, other mention = X\). Flag salad) Tj T*
+(  signatures: entities that appear once and vanish without role \(dangling) Tj T*
+(  mentions\), subject switching every clause with no shared entity between) Tj T*
+(  adjacent clauses, and entities introduced in object position that never) Tj T*
+(  become subject/topic when the chain claims to be about them. Adjacent clauses) Tj T*
+(  sharing zero entities and zero typed relation \(3.2\) should fail the gate.) Tj T*
+(  A cheap weighted variant \(shared subject > shared object > shared other\)) Tj T*
+(  is described in the Guinaudeau & Strube line of work as summarised in a) Tj T*
+(  retrieved secondary source ? treat exact weights as UNVERIFIED; JagMind) Tj T*
+(  should set and justify its own.) Tj T*
+(- Limitation: entity grids measure local coherence \(adjacent clauses\), not) Tj T*
+(  truth, not mechanism validity, and not global structure. A fluent salad can) Tj T*
+(  be locally coherent. Coherence is therefore a necessary gate for headline) Tj T*
+(  output, never a sufficient one ? and it must not be used to raise confidence) Tj T*
+(  in the mechanism claim itself, only to veto incoherent chains. Coreference) Tj T*
+(  errors \(pronouns, synonyms\) will cause false flags; restrict the grid to) Tj T*
+(  exact/typed entity IDs from JagMind's own extraction to keep it deterministic.) Tj T*
+() Tj T*
+(### 3.2 Every adjacent clause pair needs a named discourse relation, or it is a list, not a) Tj T*
+(chain) Tj T*
+(- Finding: Rhetorical Structure Theory \(Mann & Thompson, 1988\) explains) Tj T*
+(  coherence via a hierarchical structure of rhetorical relations \(elaboration,) Tj T*
+(  background, cause, evidence, contrast, concession, etc.\) between adjacent) Tj T*
+(  spans, most of them nucleus-satellite: the nucleus carries the central point,) Tj T*
+(  the satellite supports it and is often incomprehensible alone; deleting) Tj T*
+(  satellites leaves a still-understandable core.) Tj T*
+(- Source status: SECONDARY ONLY ? I retrieved encyclopaedia/summary pages, not) Tj T*
+(  the 1988 primary text. https://en.wikipedia.org/wiki/Rhetorical_structure_theory) Tj T*
+(  Use as a pointer to the theory; verify against the primary source before) Tj T*
+(  citing RST formally in JagMind documentation.) Tj T*
+(- Engineering implication: require each generated clause after the first to) Tj T*
+(  declare \(a\) its relation to the previous clause from a small closed inventory) Tj T*
+(  \(cause, evidence, elaboration, contrast, condition, sequence, concession\),) Tj T*
+(  \(b\) which clause is nucleus, and \(c\) the typed fields that license the) Tj T*
+(  relation \(e.g. cause requires a mechanism step or an explicit causal marker) Tj T*
+(  in source; evidence requires a cited observation\). If no relation can be) Tj T*
+(  licensed, the chain is a list ? demote to cue tier or abstain. The) Tj T*
+(  satellite-deletion test is a cheap self-check: delete satellites; if the) Tj T*
+(  remaining nuclei do not form a standalone claim, the headline was being) Tj T*
+(  carried by decoration. This directly targets derived salad, which typically) Tj T*
+(  concatenates clauses with connective words \("therefore", "thus"\) that no) Tj T*
+(  typed field licenses ? connective present but relation unlicensed = flag.) Tj T*
+(- Limitation: RST relations are functional/intentional, not purely syntactic;) Tj T*
+(  the same connective can signal different relations, and relations can hold) Tj T*
+(  with no connective. A rule gate will be conservative \(false demotions\).) Tj T*
+(  That bias is correct for JagMind's current risk profile. Also: analogy) Tj T*
+(  relations must be labelled analogy and can never license a cause/evidence) Tj T*
+(  relation \(blueprint: analogy is not proof\); simulated clauses must be) Tj T*
+(  labelled simulated and cannot serve as evidence satellites for a real claim.) Tj T*
+() Tj T*
+(### 3.3 Coherence models do not validate content; keep the checks independent) Tj T*
+ET
+endstream
+endobj
+18 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 19 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+19 0 obj
+<< /Length 3592 >>
+stream
+BT /F1 9 Tf 40 800 Td 13 TL
+(- Finding: Later work \(e.g. neural entity-grid models, ACL 2017\) improves) Tj T*
+(  coherence discrimination but remains a model of text organisation, evaluated) Tj T*
+(  on ordering/insertion/rating tasks ? not on factual or mechanistic) Tj T*
+(  correctness.) Tj T*
+(- Source: "A Neural Local Coherence Model", ACL 2017, pp. 1320-1330.) Tj T*
+(  https://aclanthology.org/P17-1121.pdf) Tj T*
+(- Engineering implication: keep three independent gates and report them) Tj T*
+(  separately ? extraction fidelity \(Section 1\), confidence/tier \(Section 2\),) Tj T*
+(  coherence \(Section 3\). Do not let a coherence pass compensate for a fidelity) Tj T*
+(  or provenance fail in a single blended score; blended scores are how salad) Tj T*
+(  becomes indistinguishable from mechanism. The neural model itself is) Tj T*
+(  EXCLUDED for JagMind \(ML inside\), cited only for the task definition.) Tj T*
+(- Limitation: independent gates lower coverage further. That is the honest) Tj T*
+(  trade at current fidelity; coverage should be recovered by fixing extraction,) Tj T*
+(  not by blending gates.) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(## Prioritised incremental fixes implied by the literature \(for coordinator\)) Tj T*
+() Tj T*
+(1. Typed clause record + two-stage projection \(1.1\); score identification vs.) Tj T*
+(   classification separately \(1.4\). Expected effect: fidelity failures become) Tj T*
+(   attributable; 14/26 becomes diagnosable instead of a single opaque number.) Tj T*
+(2. Polarity/modality/attribution/quantity as typed fields with unknown state) Tj T*
+(   \(1.3\); implicit arguments as implicit_unknown, never invented \(1.6\).) Tj T*
+(   Expected effect: fewer mechanism-level errors where believed/possible/) Tj T*
+(   negated content is treated as fact.) Tj T*
+(3. Provenance/contiguity gate + light-verb lexicon + over-specificity cap) Tj T*
+(   \(1.2\). Expected effect: salad becomes detectable by construction.) Tj T*
+(4. Split confidence by tier; no shared numeric scale until separation is shown) Tj T*
+(   on held-out data; publish per-tier reliability counts; explicit) Tj T*
+(   risk/coverage contract per tier; abstain on "uncertain uncertainty") Tj T*
+(   \(feature disagreement\) \(2.1-2.3\). Expected effect: abstention 20/24 becomes) Tj T*
+(   an interpretable operating point; wrong-headline risk drops before coverage) Tj T*
+(   rises.) Tj T*
+(5. Entity-grid + licensed-relation coherence gate, reported separately, veto) Tj T*
+(   only \(3.1-3.3\). Expected effect: incoherent chains demoted; coherence never) Tj T*
+(   inflates mechanism confidence.) Tj T*
+() Tj T*
+(Honest ceiling note: none of this literature shows a hand-rule system reaching) Tj T*
+(high open-domain extraction fidelity; ClausIE/MinIE/ReVerb all plateau with) Tj T*
+(residual argument-boundary and scope errors, and SRL quality in the literature) Tj T*
+(comes from trained models JagMind excludes. These fixes should raise fidelity) Tj T*
+(and, more importantly, make confidence honest ? they will not by themselves) Tj T*
+(close the generation/transfer gap. That remains an owner-level constraint) Tj T*
+(decision, not a research finding.) Tj T*
+() Tj T*
+(## UNVERIFIED / EXCLUDED \(do not cite as verified\)) Tj T*
+(- Chow \(1957/1970\) reject rule: only secondary summaries retrieved; primary not) Tj T*
+(  opened. Principle used via Geifman & El-Yaniv instead.) Tj T*
+(- Mann & Thompson \(1988\) RST primary text: only secondary summaries retrieved.) Tj T*
+(- ReVerb residual-error percentages from slide summaries \(e.g. 65%/52%\):) Tj T*
+ET
+endstream
+endobj
+20 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 21 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+21 0 obj
+<< /Length 2880 >>
+stream
+BT /F1 9 Tf 40 800 Td 13 TL
+(  secondary slides, not verified against the paper's error-analysis section.) Tj T*
+(- Gerber & Chai 65% implicit-argument coverage figure: secondary citation) Tj T*
+(  inside a retrieved paper; not independently verified.) Tj T*
+(- Guinaudeau & Strube \(2013\) entity-grid weighting scheme: known only via a) Tj T*
+(  retrieved secondary summary; exact weights unverified.) Tj T*
+(- Blog/wiki explainers of selective prediction, calibration and coherence) Tj T*
+(  retrieved during search: used for orientation only, EXCLUDED as sources.) Tj T*
+(- Neural/ML methods \(trained SRL, neural coherence model, temperature scaling) Tj T*
+(  as a learned component, learned reranking\): EXCLUDED as JagMind components) Tj T*
+(  under the no-ML-inside constraint; cited only for error classes, task) Tj T*
+(  definitions, or measurement discipline, as noted per item.) Tj T*
+(- Barzilay & Lapata venue details: search results show both ACL 2005 and) Tj T*
+(  Computational Linguistics 2008 versions; I verified the abstract/project) Tj T*
+(  page, not the journal PDF. Cite as 2005/2008 with that caveat until the) Tj T*
+(  primary PDF is opened.) Tj T*
+() Tj T*
+(## Verified sources used) Tj T*
+(1. Fader, Soderland & Etzioni \(2011\), EMNLP. https://aclweb.org/anthology/D11-1142.pdf) Tj T*
+(2. Del Corro & Gemulla \(2013\), WWW \(ClausIE\). https://dl.acm.org/doi/10.1145/2488388.2488420) Tj T*
+(3. Gashteovski, Gemulla & Del Corro \(2017\), EMNLP \(MinIE\).) Tj T*
+(https://aclanthology.org/D17-1278.pdf) Tj T*
+(4. Pradhan et al. \(2005\), ACL. https://aclanthology.org/P05-1072.pdf) Tj T*
+(5. Multi-Predicate Semantic Role Labeling \(2014\), EMNLP. https://aclanthology.org/D14-1041.pdf) Tj T*
+(6. Christensen, Mausam, Soderland & Etzioni \(2010\), NAACL workshop \(SRL-IE\).) Tj T*
+(https://www.cse.iitd.ac.in/~mausam/papers/naaclwork10a.pdf) Tj T*
+(7. Sources of Evidence for Implicit Argument Resolution \(2013\).) Tj T*
+(https://aclanthology.org/W13-0114.pdf) Tj T*
+(8. Roth & Frank \(2015\), Computational Linguistics \(pre-edited PDF\). https://www.cl.uni-) Tj T*
+(heidelberg.de/~frank/papers/article_pre-edited.pdf) Tj T*
+(9. Geifman & El-Yaniv \(2017\), NeurIPS / arXiv:1705.08500. https://arxiv.org/abs/1705.08500) Tj T*
+(10. Fisch, Jaakkola & Barzilay, Calibrated Selective Classification \(arXiv version\).) Tj T*
+(https://arxiv.org/html/2208.12084v2/) Tj T*
+(11. Guo, Pleiss, Sun & Weinberger \(2017\), ICML.) Tj T*
+(http://proceedings.mlr.press/v70/guo17a/guo17a.pdf) Tj T*
+(12. Barzilay & Lapata, Modeling Local Coherence \(abstract/project page\).) Tj T*
+(https://groups.csail.mit.edu/rbg/code/entity_grid.html) Tj T*
+(13. A Neural Local Coherence Model \(2017\), ACL. https://aclanthology.org/P17-1121.pdf) Tj T*
+(14. Open IE survey \(orientation for ClausIE/MinIE lineage\).) Tj T*
+(https://ar5iv.labs.arxiv.org/abs/1806.05599) Tj T*
+ET
+endstream
+endobj
+xref
+0 22
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000169 00000 n 
+0000000239 00000 n 
+0000000365 00000 n 
+0000004158 00000 n 
+0000004284 00000 n 
+0000008295 00000 n 
+0000008421 00000 n 
+0000012475 00000 n 
+0000012603 00000 n 
+0000016335 00000 n 
+0000016463 00000 n 
+0000020519 00000 n 
+0000020647 00000 n 
+0000024510 00000 n 
+0000024638 00000 n 
+0000028819 00000 n 
+0000028947 00000 n 
+0000032592 00000 n 
+0000032720 00000 n 
+trailer << /Size 22 /Root 1 0 R >>
+startxref
+35653
+%%EOF
