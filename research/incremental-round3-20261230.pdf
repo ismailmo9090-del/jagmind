@@ -1,0 +1,723 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R 12 0 R 14 0 R 16 0 R 18 0 R 20 0 R 22 0 R 24 0 R] /Count 11 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 3412 >>
+stream
+BT /F1 9 Tf 40 800 Td 13 TL
+(# Arham Research ? JagMind Incremental Round 3 \(2026-12-30\)) Tj T*
+() Tj T*
+(**Department:** Research \(Arham\) · **Owner:** Mohammad Ismail · **Repo:** read-only, not) Tj T*
+(edited.) Tj T*
+(**Question for this round:** how to design *principled* gates ? not inventory lists of) Tj T*
+(allowed/blocked surface forms ? that let legitimate correction and composition through) Tj T*
+(while blocking seed-echo and derived salad, given the observed tradeoff between) Tj T*
+(over-refusal \(abstaining on answerable/correctable tasks\) and false-done \(claiming a) Tj T*
+(mechanism that is only echo/salad\).) Tj T*
+() Tj T*
+(**Verification rule used:** every source below was checked by web search in this round) Tj T*
+(for authors, year and venue. Sources that could not be verified that way are excluded) Tj T*
+(\(§8\). Sources seen only as abstract/publisher page are marked **[abstract-only]** and) Tj T*
+(no claim below rests on their full text. Two bibliographic corrections fell out of the) Tj T*
+(checking and are worth recording because earlier informal citations had them wrong:) Tj T*
+(AGM \(Alchourrón, Gärdenfors & Makinson 1985\) is in *The Journal of Symbolic Logic*,) Tj T*
+(not *Erkenntnis*; Dolan & Brockett's paraphrase-corpus paper is IWP **2005**, not 2004.) Tj T*
+(Hedberg \(2000\) issue number is reported inconsistently by secondary sources, so it is) Tj T*
+(omitted rather than guessed.) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(## 0. The one-sentence synthesis) Tj T*
+() Tj T*
+(All six topics converge on the same architecture: **canonicalise the input into typed) Tj T*
+(propositions, require every claimed conclusion to carry a checkable derivation) Tj T*
+(\(provenance DAG\) over those propositions, and make the accept/abstain decision on) Tj T*
+(separated confidences with an explicit cost ratio ? never on surface resemblance to) Tj T*
+(known-good or known-bad strings.** Echo and salad are what you get when resemblance) Tj T*
+(substitutes for derivation; over-refusal is what you get when a gate that cannot tell) Tj T*
+(the difference is tightened globally instead of being given a better discriminator.) Tj T*
+() Tj T*
+(Three separations do most of the work, and each section below is an instance of one:) Tj T*
+() Tj T*
+(1. **Parse confidence ? derivation confidence ? world confidence.** A sentence can be) Tj T*
+(   parsed certainly and still support no mechanism; a derivation can be valid over) Tj T*
+(   premises that are themselves only user-asserted. Collapsing these into one score is) Tj T*
+(   what makes a single threshold simultaneously too strict \(corrections, clefts\) and) Tj T*
+(   too lax \(fluent salad\).) Tj T*
+(2. **Identity of proposition ? identity of wording.** Clefts, extraposition, paraphrase) Tj T*
+(   and particle alternation change wording without changing \(or while changing\) the) Tj T*
+(   proposition. Gates must compare canonical propositions, not strings.) Tj T*
+(3. **Adjacency/sequence ? causation, and mention ? assertion.** Discourse relations,) Tj T*
+(   presupposition and attribution are fields on a proposition, not decorations.) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(## 1. Over-refusal vs false-done: risk?coverage / selective prediction) Tj T*
+() Tj T*
+(### 1.1 What the literature establishes) Tj T*
+() Tj T*
+(- Chow \(1970\) **[abstract-only]** framed classification with a reject option as an) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 4146 >>
+stream
+BT /F1 9 Tf 40 800 Td 13 TL
+(  error/reject tradeoff with an optimum rejection rule: reject when the best) Tj T*
+(  posterior is below a threshold set by the relative costs of error, rejection and) Tj T*
+(  correct recognition. The threshold is therefore a *cost statement*, not a quality) Tj T*
+(  constant.) Tj T*
+(- El-Yaniv & Wiener \(2010\) named the **risk?coverage \(RC\) tradeoff**: selective) Tj T*
+(  classification trades coverage for accuracy, and the object of study is the whole) Tj T*
+(  RC curve ? risk as a function of coverage ? not a single operating point.) Tj T*
+(- Geifman & El-Yaniv \(2019, SelectiveNet\) showed empirically that integrating the) Tj T*
+(  reject option into the model \(optimising prediction and selection jointly for a) Tj T*
+(  target coverage\) beats thresholding a confidence score bolted onto a frozen model,) Tj T*
+(  i.e. *where* abstention is decided matters as much as the threshold.) Tj T*
+(- Röttger et al. \(2024, XSTest\) measured over-refusal directly: 250 safe prompts that) Tj T*
+(  a well-calibrated model should not refuse, paired with 200 unsafe contrasts, across) Tj T*
+(  ten prompt types \(homonyms, figurative language, safe targets, ?\). Their diagnosis) Tj T*
+(  was **lexical overfitting** ? refusal triggered by surface words rather than by the) Tj T*
+(  request's actual content ? and their method was *contrast pairs*: minimally) Tj T*
+(  different items on opposite sides of the boundary.) Tj T*
+() Tj T*
+(### 1.2 Design implications for JagMind) Tj T*
+() Tj T*
+(1. **Report the curve, not the point.** For each task family \(correction, composition,) Tj T*
+(   transfer, generation\), evaluation should report risk \(false-done + wrong\) at) Tj T*
+(   several coverages, plus over-refusal rate on the answerable subset. A round that) Tj T*
+(   lowers false-done by abstaining on everything has moved along the curve, not) Tj T*
+(   improved the system; only a curve shift \(lower risk at same coverage\) is progress.) Tj T*
+(   This is the formal version of "safer, not smarter" and should be stated that way.) Tj T*
+(2. **Costs are asymmetric per speech act, so thresholds must be too.** Chow's rule) Tj T*
+(   makes this explicit: threshold = f\(cost of error / cost of rejection\). For a) Tj T*
+(   *mechanism claim*, false-done is the expensive error \(it corrupts the grade and) Tj T*
+(   the user's trust\), so the bar is high. For an *explicit user correction*, refusing) Tj T*
+(   to apply it is the expensive error \(the system keeps reasoning from a value the) Tj T*
+(   user just retracted ? a guaranteed wrong\), so the bar for applying a well-formed) Tj T*
+(   correction should be low, with abstention reserved for genuine target ambiguity) Tj T*
+(   \(§2\). One global confidence threshold cannot express both; that is a principled) Tj T*
+(   reason the current gate oscillates between over-refusal and false-done.) Tj T*
+(3. **Build XSTest-style contrast pairs for the gate itself.** For every salad/echo) Tj T*
+(   pattern the gate blocks, there should exist a minimally different legitimate item) Tj T*
+(   it must pass \(same vocabulary, real derivation\), and vice versa. If a proposed gate) Tj T*
+(   change cannot be stated as separating such pairs by a *structural* feature) Tj T*
+(   \(derivation shape, role binding, relation type\), it is lexical overfitting in) Tj T*
+(   Röttger et al.'s sense and will buy false-done reduction with over-refusal.) Tj T*
+(4. **Integrate selection with derivation, don't bolt it on.** SelectiveNet's lesson) Tj T*
+(   translated to a rule system: the abstain decision should be made by the same) Tj T*
+(   machinery that builds the derivation \(it knows which premise is missing, which) Tj T*
+(   parse is ambiguous\), producing a *reason-coded* abstention) Tj T*
+(   \(`missing-premise`, `ambiguous-target`, `sequence-only`, `parse-ambiguous`\), not) Tj T*
+(   by a post-hoc score over the finished headline. Reason codes are also what let the) Tj T*
+(   calling agent rescue intelligently instead of guessing.) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(## 2. Correction application and belief-revision gating) Tj T*
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 4202 >>
+stream
+BT /F1 9 Tf 40 800 Td 13 TL
+() Tj T*
+(### 2.1 What the literature establishes) Tj T*
+() Tj T*
+(- Alchourrón, Gärdenfors & Makinson \(1985, AGM\) formalised theory change:) Tj T*
+(  **contraction** \(remove a proposition and whatever depends on it, preserving as) Tj T*
+(  much else as possible ? partial meet over maximal consistent subsets\), **revision**) Tj T*
+(  via the Levi identity \(contract by ¬x, then expand with x\), and postulates including) Tj T*
+(  *success* \(the new proposition is in the revised theory\), *consistency*, and) Tj T*
+(  *minimal change* \(nothing unrelated is lost\).) Tj T*
+(- Katsuno & Mendelzon \(1991\) showed AGM describes **revision** \(new information about) Tj T*
+(  a static world ? the old belief was wrong\) but not **update** \(the world itself) Tj T*
+(  changed ? the old belief was right, then\). The operators differ: revision selects) Tj T*
+(  the closest models of the new fact; update moves each old model minimally. Applying) Tj T*
+(  the wrong operator gives wrong inferences \(their examples turn on exactly this\).) Tj T*
+(- Lewandowsky et al. \(2012\) **[abstract-only]** and Ecker et al. \(2022\) review the) Tj T*
+(  **continued influence effect**: corrected misinformation keeps influencing reasoning) Tj T*
+(  even when the correction is remembered and believed, because the original) Tj T*
+(  information is not erased/replaced and because retraction leaves a coherence gap.) Tj T*
+(  Corrections work better when they supply an **alternative causal explanation** that) Tj T*
+(  fills the gap, rather than merely negating.) Tj T*
+(- Schegloff, Jefferson & Sacks \(1977\) analysed **repair** in conversation: repair) Tj T*
+(  *initiation* \(locating the trouble source\) is distinct from repair *outcome*, and) Tj T*
+(  other-initiated repair typically only locates the trouble, leaving the correction) Tj T*
+(  itself to the speaker. A correction that does not identify its trouble source is) Tj T*
+(  structurally incomplete.) Tj T*
+(- Clark & Schaefer \(1989\) modelled **grounding**: a contribution is added to common) Tj T*
+(  ground only after presentation *and* acceptance ? mutual belief that it was) Tj T*
+(  understood well enough for current purposes. Assertion alone does not ground.) Tj T*
+() Tj T*
+(### 2.2 Design implications) Tj T*
+() Tj T*
+(1. **A correction is a typed operation, not a new fact to append.** Gate it on) Tj T*
+(   structure, not vocabulary: \(a\) a *target* ? an existing proposition/slot it) Tj T*
+(   replaces, identified explicitly \(old value, negation, "not X but Y"\) or by unique) Tj T*
+(   match on slot type + entity + unit; \(b\) a *replacement* of the same slot type;) Tj T*
+(   \(c\) *scope* \(this instance / henceforth / in general\). If \(a\) is uniquely) Tj T*
+(   resolvable, apply it ? this is the low-bar case of §1.2. If \(a\) matches several) Tj T*
+(   targets, abstain *narrowly* with `ambiguous-target` and name the candidates;) Tj T*
+(   do not reject the whole task. If no target exists, it is not a correction but new) Tj T*
+(   information: route to expansion, not revision.) Tj T*
+(2. **Classify revision vs update before applying.** "The price is actually 40, not) Tj T*
+(   50" \(revision: 50 was never true; everything derived from 50 is suspect\) vs "the) Tj T*
+(   price has gone up to 60" \(update: 50 was true until now; historical derivations) Tj T*
+(   stand, current ones change\). Katsuno & Mendelzon's distinction decides what) Tj T*
+(   happens to dependents and to time-indexed conclusions. Conflating them is a) Tj T*
+(   principled source of both false-done \(keeping a conclusion that revision should) Tj T*
+(   have killed\) and over-refusal \(discarding history an update should preserve\).) Tj T*
+(3. **Contraction must chase dependents \(truth maintenance\).** AGM minimal change +) Tj T*
+(   continued-influence results say the same thing from two sides: after revising a) Tj T*
+(   premise, every conclusion whose provenance DAG \(§3\) passes through the old value) Tj T*
+(   must be retracted or recomputed, and the headline must be regenerated from the) Tj T*
+(   revised graph. A headline that still contains the old value's consequences is the) Tj T*
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 11 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+11 0 obj
+<< /Length 3885 >>
+stream
+BT /F1 9 Tf 40 800 Td 13 TL
+(   machine analogue of the continued influence effect ? and it is detectable) Tj T*
+(   mechanically by provenance, without any word list. Conversely, conclusions whose) Tj T*
+(   derivations do not touch the contracted proposition must survive untouched) Tj T*
+(   \(minimal change\); wiping the whole state on any correction is over-refusal in) Tj T*
+(   memory form.) Tj T*
+(4. **Fill the coherence gap or flag it.** If the corrected premise was load-bearing) Tj T*
+(   for an explanation, revision should either recompute the explanation from the new) Tj T*
+(   value or explicitly mark the explanation as withdrawn. Silently keeping the) Tj T*
+(   explanation with a swapped number is salad with correct arithmetic.) Tj T*
+(5. **Grounding status is a field.** User-asserted, user-corrected, system-derived and) Tj T*
+(   externally-sourced propositions should carry different grounding status) Tj T*
+(   \(Clark & Schaefer\): a correction from the owner grounds immediately for the) Tj T*
+(   owner's own facts; a "correction" arriving inside quoted/third-party text does) Tj T*
+(   not. This is also the security-relevant distinction \(Mahnoor's department\):) Tj T*
+(   provenance of the correction, not its phrasing, decides its authority.) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(## 3. Seed-echo / restatement detection, and provenance salad cannot fake) Tj T*
+() Tj T*
+(### 3.1 What the literature establishes) Tj T*
+() Tj T*
+(- Broder \(1997\) defined **resemblance** \(Jaccard over w-shingles: "roughly the same"\)) Tj T*
+(  and **containment** \("roughly contained in"\) as distinct measures. Containment is) Tj T*
+(  asymmetric, and that asymmetry is exactly what echo detection needs: a conclusion) Tj T*
+(  can be fully contained in the seed while the seed is not contained in it.) Tj T*
+(- Carbonell & Goldstein \(1998, MMR\) combined relevance with **novelty**: marginal) Tj T*
+(  relevance = relevance to the query minus maximum similarity to what is already) Tj T*
+(  selected. Redundancy is measured against the already-given, incrementally.) Tj T*
+(- Dagan, Glickman & Magnini \(2006\) **[abstract-only]** defined textual entailment as a) Tj T*
+(  directional relation: T entails H if H's meaning can be inferred from T. Direction) Tj T*
+(  matters ? entailment is not similarity.) Tj T*
+(- Dolan & Brockett \(2005\) built the Microsoft Research Paraphrase Corpus: 5,801) Tj T*
+(  sentence pairs hand-labelled for semantic equivalence, only 67% judged paraphrases) Tj T*
+(  despite being pre-selected for high lexical overlap. Lexical overlap is a weak,) Tj T*
+(  misleading proxy for sameness of meaning ? in both directions.) Tj T*
+() Tj T*
+(### 3.2 Design implications) Tj T*
+() Tj T*
+(1. **Echo = bidirectional entailment at proposition level.** Canonicalise seed and) Tj T*
+(   conclusion into typed tuples \(predicate, argument-role fillers, polarity,) Tj T*
+(   modality, quantification, temporal anchor\). A conclusion is echo if every tuple in) Tj T*
+(   it is entailed by the seed set *individually or by trivial conjunction*, i.e. no) Tj T*
+(   tuple is new. A legitimate composition conclusion contains at least one tuple) Tj T*
+(   that is **not entailed by any single seed proposition** but *is* entailed by the) Tj T*
+(   conjunction of seeds plus a named operator \(arithmetic, comparison, causal chain,) Tj T*
+(   role recombination\). That asymmetry ? not-entailed-by-one, entailed-by-the-) Tj T*
+(   derivation ? is the principled line between restatement and mechanism, and no) Tj T*
+(   surface rewording crosses it in either direction.) Tj T*
+(2. **Containment asymmetry as a cheap pre-filter, tuples as the judge.** Broder-style) Tj T*
+(   containment of conclusion shingles in seed shingles flags candidate echo;) Tj T*
+(   paraphrase research warns it must not decide alone \(high overlap can be a real) Tj T*
+ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 13 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+13 0 obj
+<< /Length 3937 >>
+stream
+BT /F1 9 Tf 40 800 Td 13 TL
+(   correction ? "not 50 but 40" ? and low overlap can be pure echo in synonyms\).) Tj T*
+(   Decide on tuples; use containment only to route scrutiny.) Tj T*
+(3. **Novelty is marginal and question-relative \(MMR at tuple level\).** Score a) Tj T*
+(   candidate conclusion by relevance to the asked slot minus its maximum tuple-level) Tj T*
+(   similarity to seed propositions. A conclusion can be novel but irrelevant) Tj T*
+(   \(salad's favourite disguise: true, new, and not an answer\) or relevant but not) Tj T*
+(   novel \(echo\). Mechanism requires both terms.) Tj T*
+(4. **Provenance features salad cannot fake.** Require each claimed conclusion to ship) Tj T*
+(   a derivation DAG whose leaves are seed/correction proposition IDs and whose) Tj T*
+(   internal nodes are operators with typed preconditions. Then run checks that are) Tj T*
+(   cheap for a real derivation and impossible to satisfy by fluency:) Tj T*
+(   - **Role binding:** the same entity ID must fill consistent roles across steps) Tj T*
+(     \(the thing that increases is the thing whose increase causes the effect\).) Tj T*
+(     Salad typically reuses nouns without binding them.) Tj T*
+(   - **Deletion test:** removing any load-bearing premise must collapse support for) Tj T*
+(     the conclusion. If the headline survives deletion of its supposed premises, it) Tj T*
+(     was never derived from them.) Tj T*
+(   - **Perturbation sensitivity:** changing a seed value/entity in a way the operator) Tj T*
+(     is sensitive to must change the conclusion predictably; echo is invariant to) Tj T*
+(     such changes \(or changes only cosmetically\), and salad changes arbitrarily.) Tj T*
+(   - **Renaming invariance:** systematically renaming entities must leave the) Tj T*
+(     derivation valid. A "mechanism" that only works with the original nouns was) Tj T*
+(     memorised phrasing, not structure.) Tj T*
+(   - **Arity/type discipline:** every operator's arguments must be present, of the) Tj T*
+(     right type and unit, with polarity/modality preserved through the step.) Tj T*
+(     Salad characteristically drops a qualifier \(modal, negation, quantifier\) at) Tj T*
+(     exactly the step where it becomes inconvenient.) Tj T*
+(   - **Source independence:** two premises that are paraphrases of one seed count as) Tj T*
+(     one source. Counting echo as corroboration inflates confidence \(§6\).) Tj T*
+(5. **Correction is the controlled exception to echo-blocking.** A correction) Tj T*
+(   conclusion *should* be highly contained in the seed plus the correction turn ?) Tj T*
+(   that is what applying it means. The gate must therefore evaluate echo relative to) Tj T*
+(   the *task type*: for correction, the novelty is the slot change and the retraction) Tj T*
+(   of dependents; for generation/composition, novelty must be a new tuple. Applying) Tj T*
+(   the generation echo test to corrections is a direct cause of correction) Tj T*
+(   over-refusal.) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(## 4. Sequence vs causation in discourse \(RST and neighbours\)) Tj T*
+() Tj T*
+(### 4.1 What the literature establishes) Tj T*
+() Tj T*
+(- Mann & Thompson \(1988\) **[abstract-only]** founded Rhetorical Structure Theory:) Tj T*
+(  texts decompose into nucleus?satellite spans joined by rhetorical relations, each) Tj T*
+(  relation defined by constraints on nucleus, satellite and their combination, plus) Tj T*
+(  its intended effect on the reader. Nuclearity is the load-bearing idea: the nucleus) Tj T*
+(  carries the main point; the satellite supports it.) Tj T*
+(- Taboada & Mann \(2006\) review RST's open problems, including reliability of) Tj T*
+(  analyses and the nature of relations ? a warning that relation labels assigned) Tj T*
+(  without constraint-checking are not reproducible, even for humans.) Tj T*
+(- Asher & Lascarides \(2003\) **[abstract-only, book]** \(SDRT\) separate **Narration**) Tj T*
+ET
+endstream
+endobj
+14 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 15 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+15 0 obj
+<< /Length 3882 >>
+stream
+BT /F1 9 Tf 40 800 Td 13 TL
+(  \(events in sequence, the second a consequence in the loose narrative sense\) from) Tj T*
+(  **Explanation/Result** \(a causal relation between events\), with defeasible rules) Tj T*
+(  whose application depends on causal knowledge, not on adjacency or tense alone.) Tj T*
+(- Prasad et al. \(2008, PDTB 2.0\) annotate discourse relations lexically: explicit) Tj T*
+(  connectives, implicit relations between adjacent sentences, AltLex, and crucially) Tj T*
+(  **EntRel** \(entity coherence only\) and **NoRel** categories ? i.e. the corpus) Tj T*
+(  explicitly records that adjacency often carries *no* causal \(or any\) relation, and) Tj T*
+(  sense annotation is hierarchical \(class ? type ? subtype\) with agreement dropping) Tj T*
+(  as senses get finer.) Tj T*
+() Tj T*
+(### 4.2 Design implications) Tj T*
+() Tj T*
+(1. **Default for adjacency is sequence/entity-coherence, never cause.** Two adjacent) Tj T*
+(   propositions get `sequence` \(or EntRel\) unless positive causal evidence exists:) Tj T*
+(   an explicit causal connective *in its causal sense*, a mechanism linking the) Tj T*
+(   events through bound roles \(§3.2\), or counterfactual dependence the system can) Tj T*
+(   state \("had X not happened, Y would not have, because ?"\). Temporal order is) Tj T*
+(   necessary for causation and nowhere near sufficient; a gate that upgrades) Tj T*
+(   "after" to "because" manufactures mechanism ? the classic false-done.) Tj T*
+(2. **Relation labels must be earned by constraints, RST-style.** Assigning `Cause`) Tj T*
+(   should require checking the relation's constraints \(cause precedes effect, same) Tj T*
+(   or linked participants, a plausible transmission path\) the way Mann & Thompson) Tj T*
+(   define relations, not pattern-matching a connective list. Connectives are) Tj T*
+(   polysemous \("since" temporal/causal, "so" result/discourse-marker, "then") Tj T*
+(   sequence/inference\); the sense must be disambiguated by the constraint check,) Tj T*
+(   and unresolved polysemy is a reason-coded abstention on that edge, not a guess.) Tj T*
+(3. **Nuclearity disciplines the headline.** The headline/mechanism claim must be) Tj T*
+(   built from nuclei; a satellite \(background, elaboration, concession\) promoted to) Tj T*
+(   headline is a structural false-done even if every word is true. Conversely,) Tj T*
+(   refusing to answer because satellites are unresolved, when the nucleus chain is) Tj T*
+(   complete, is over-refusal ? answer from the nuclei and mark satellite uncertainty.) Tj T*
+(4. **Implicit relations are the ambiguous case; price them accordingly.** PDTB's) Tj T*
+(   agreement gradient \(explicit > implicit; class > subtype\) is empirical evidence) Tj T*
+(   that implicit causal readings are genuinely uncertain. Confidence for a causal) Tj T*
+(   edge should therefore depend on its evidence type \(explicit connective >) Tj T*
+(   mechanism-derived > adjacency-inferred\), and adjacency-inferred causation should) Tj T*
+(   rarely clear a mechanism-claim threshold on its own.) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(## 5. Cleft / extraposition proposition identity) Tj T*
+() Tj T*
+(### 5.1 What the literature establishes) Tj T*
+() Tj T*
+(- Prince \(1978\) **[abstract-only]** showed wh-clefts and it-clefts are not) Tj T*
+(  interchangeable: the presupposed clause of a wh-cleft is information the hearer is) Tj T*
+(  assumed to be thinking about; it-cleft presuppositions may be merely known, or) Tj T*
+(  even not known to the hearer but presented as known fact \(informative-presupposition) Tj T*
+(  it-clefts\).) Tj T*
+(- Hedberg \(2000\) **[abstract-only]** analysed the cleft pronoun + cleft clause as a) Tj T*
+(  discontinuous definite description, sharing existential and **exhaustiveness**) Tj T*
+(  conditions with definites; the cleft clause is an extraposed complement of the) Tj T*
+ET
+endstream
+endobj
+16 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 17 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+17 0 obj
+<< /Length 4071 >>
+stream
+BT /F1 9 Tf 40 800 Td 13 TL
+(  pronoun.) Tj T*
+(- Lambrecht \(2001\) defined the cleft's defining property as **a single proposition) Tj T*
+(  expressed via biclausal syntax**: matrix and subordinate clause divide labour ?) Tj T*
+(  the relative-clause predicator assigns the shared argument its semantic role, the) Tj T*
+(  matrix assigns it the pragmatic role of focus. The canonical \(non-cleft\)) Tj T*
+(  counterpart has the same truth conditions.) Tj T*
+(- Kaltenböck \(2004, book; corpus study of ICE-GB\) showed it-extraposition) Tj T*
+(  \("It is surprising that ?"\) is the statistically unmarked variant, chosen by) Tj T*
+(  information structure and end-weight, and that extraposed and non-extraposed) Tj T*
+(  variants are not generally interchangeable in authentic text.) Tj T*
+(- Huddleston & Pullum \(2002\) **[abstract-only, grammar]** treat extrapositional *it*) Tj T*
+(  as dummy subject with the content clause as extraposed subject \(interpreted) Tj T*
+(  semantically as subject\), and the it-cleft as foregrounding one element as) Tj T*
+(  complement of *be* while backgrounding the rest in a relative-like clause.) Tj T*
+() Tj T*
+(### 5.2 Design implications) Tj T*
+() Tj T*
+(1. **Canonicalise clefts to one proposition plus information-structure fields.**) Tj T*
+(   "It was the valve that failed" ? proposition `fail\(valve\)`, focus = valve,) Tj T*
+(   presupposition = ?x fail\(x\), exhaustiveness flag set \(Hedberg\). The proposition) Tj T*
+(   is then *identical* to the canonical "The valve failed" for echo/derivation) Tj T*
+(   purposes \(§3\), while focus/exhaustiveness remain available for answering) Tj T*
+(   "which one?" questions. Without canonicalisation, a cleft restatement of the seed) Tj T*
+(   sails past string-based echo checks \(false-done\), and a cleft correction) Tj T*
+(   \("It was the pump, not the valve, that failed"\) fails to match its target) Tj T*
+(   \(correction over-refusal\). Both failures are the same missing normalisation.) Tj T*
+(2. **Distinguish the three *it* constructions by structure, not by the word *it*.**) Tj T*
+(   \(a\) It-cleft: *it + be + focused constituent + relative clause* ? one proposition,) Tj T*
+(   focus on the constituent. \(b\) Extraposition: *it + be + evaluative predicate +) Tj T*
+(   that-clause* ? two layers: an evaluation/stance predicate over an embedded) Tj T*
+(   proposition; the embedded proposition is mentioned-and-evaluated, and its truth) Tj T*
+(   status depends on the predicate \(factive "it is clear that P" vs non-factive) Tj T*
+(   "it is possible that P"\). \(c\) Referential *it*: an ordinary pronoun needing an) Tj T*
+(   antecedent. The discriminator is syntactic \(what follows *be*, whether the clause) Tj T*
+(   has a gap linked to the focused constituent\), so it generalises; a list of) Tj T*
+(   adjectives that "take extraposition" does not, and will misfire on novel) Tj T*
+(   predicates in both directions.) Tj T*
+(3. **Presupposed ? asserted, and neither is automatically new.** Prince's) Tj T*
+(   informative-presupposition clefts present new content *as if* known. For) Tj T*
+(   provenance, presupposed content in a cleft should be marked) Tj T*
+(   `presupposed-in-source`: it can be used, but it cannot count as independently) Tj T*
+(   corroborated, and a conclusion that merely extracts the presupposition is echo) Tj T*
+(   \(§3\), however it is dressed. Exhaustiveness, likewise, is a separate claim) Tj T*
+(   \("only the valve"\) that needs its own support; importing it silently from cleft) Tj T*
+(   form into a mechanism headline overclaims.) Tj T*
+(4. **Extraposition evaluation is stance, not mechanism.** "It is surprising that) Tj T*
+(   pressure rose" contributes `surprising\(pressure-rose\)`; the mechanism, if any,) Tj T*
+(   must come from elsewhere. Treating the evaluative matrix as a causal step is) Tj T*
+(   salad; refusing the whole sentence because the matrix is evaluative, instead of) Tj T*
+(   extracting the embedded proposition with its factivity status, is over-refusal.) Tj T*
+() Tj T*
+(---) Tj T*
+ET
+endstream
+endobj
+18 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 19 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+19 0 obj
+<< /Length 3949 >>
+stream
+BT /F1 9 Tf 40 800 Td 13 TL
+() Tj T*
+(## 6. Bare-plural and particle parsing ambiguity) Tj T*
+() Tj T*
+(### 6.1 What the literature establishes) Tj T*
+() Tj T*
+(- Carlson \(1977\) argued English bare plurals are unified: they denote **kinds**) Tj T*
+(  \(proper-name-like\), and the generic vs existential readings \("Dogs bark" vs) Tj T*
+(  "Dogs are in the yard"\) arise from how the predicate/context acts on the kind) Tj T*
+(  denotation, not from an ambiguity in the NP itself; the null determiner is not a) Tj T*
+(  plural indefinite article.) Tj T*
+(- Chierchia \(1998\) gave the neo-Carlsonian account: nouns can denote kinds, with) Tj T*
+(  type-shifting between kind and instance readings; English bare plurals shift to) Tj T*
+(  kind where defined and to existential quantification otherwise, with predicate) Tj T*
+(  class deciding.) Tj T*
+(- Dayal \(2004\) linked number marking and \(in\)definiteness in kind terms: in English) Tj T*
+(  plural/mass kinds can be bare while singular kinds require the definite) Tj T*
+(  determiner; indefinite readings of kind terms are derivative on the kind reading.) Tj T*
+(- Bolinger \(1971\) **[abstract-only, book]** treated the phrasal verb as a lexical) Tj T*
+(  unit whose meaning is not simply the sum of verb + particle, on a gradient of) Tj T*
+(  cohesion. Dehé \(2002\) **[abstract-only, book]** analysed transitive particle verbs) Tj T*
+(  and the continuous/discontinuous alternation \("hand in the manuscript" / "hand) Tj T*
+(  the manuscript in"\) as information-structure-driven, not optional.) Tj T*
+(  Gries \(1999\) showed particle placement is multifactorial \(syntactic, semantic,) Tj T*
+(  pragmatic factors jointly\), and gave the classic diagnostics separating particle) Tj T*
+(  from preposition: alternation availability, pronoun placement \(pronoun object) Tj T*
+(  precedes a particle, follows a preposition\), and stress.) Tj T*
+(- Sag, Baldwin, Bond, Copestake & Flickinger \(2002\) surveyed multiword expressions) Tj T*
+(  as idiosyncratic interpretations crossing word boundaries, needing distinct) Tj T*
+(  treatments \(listing, hierarchical lexicons, restricted rules, statistical) Tj T*
+(  affinity\) ? no single mechanism covers the class.) Tj T*
+() Tj T*
+(### 6.2 Design implications) Tj T*
+() Tj T*
+(1. **Bare plural: store the reading, decided by predicate class, with ambiguity) Tj T*
+(   preserved.** Kind-level predicates \("be extinct", "be widespread", "evolve"\)) Tj T*
+(   force the kind reading; stage-level/episodic predicates \("are barking", "were) Tj T*
+(   delivered yesterday"\) force existential instances; individual-level/generic) Tj T*
+(   contexts \("Dogs bark", habitual aspect\) give the generic reading over instances.) Tj T*
+(   The parser should output `reading ? {kind, generic, existential}` plus the) Tj T*
+(   deciding feature, and when the predicate does not decide, keep both readings) Tj T*
+(   with split confidence instead of forcing one. Forcing is what creates both) Tj T*
+(   error types: reading a kind claim as existential invents instances \(false-done) Tj T*
+(   mechanism about particular dogs/valves\), and refusing every bare plural as) Tj T*
+(   "ambiguous" is over-refusal of perfectly determinate kind/generic statements.) Tj T*
+(   Scope behaviour \(bare plurals take narrow scope under negation/quantifiers,) Tj T*
+(   Carlson\) should be respected in tuple canonicalisation so that "Dogs are not) Tj T*
+(   here" is not split into contradictory instance claims.) Tj T*
+(2. **Particle vs preposition: decide by construction tests, not by a verb list.**) Tj T*
+(   A particle has no complement of its own; a preposition takes an NP complement.) Tj T*
+(   Diagnostics that generalise to unseen combinations: \(a\) if the following NP can) Tj T*
+(   be the verb's object and the particle can follow it \("look the number up"\),) Tj T*
+(   particle; if the NP is complement of the preposition and cannot move) Tj T*
+ET
+endstream
+endobj
+20 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 21 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+21 0 obj
+<< /Length 4144 >>
+stream
+BT /F1 9 Tf 40 800 Td 13 TL
+(   \("look up the chimney" ? *"look the chimney up" in that sense\), preposition;) Tj T*
+(   \(b\) pronoun placement \("look it up" vs "look up it" ungrammatical for particle) Tj T*
+(   reading; "look at it" for preposition\); \(c\) whether verb+particle has an) Tj T*
+(   idiomatic/aspectual meaning not composed from parts \(Bolinger's gradient,) Tj T*
+(   Sag et al.'s MWE classes\) ? if so it must be one lexical predicate in the tuple,) Tj T*
+(   because splitting "put up with" / "turn down" \(reject\) into verb + spatial) Tj T*
+(   particle fabricates a mechanism. A memorised phrasal-verb inventory fails on) Tj T*
+(   novel combinations and on literal uses of listed ones \("turn down the road"\);) Tj T*
+(   the construction tests do not.) Tj T*
+(3. **Ambiguity that does not affect the asked slot must not cause abstention.**) Tj T*
+(   If both parses agree on the proposition the question asks about, answer with the) Tj T*
+(   shared content and note the ambiguity; abstain only when the readings diverge on) Tj T*
+(   the asked slot \(e.g. kind vs existential matters for "how many?"\). This is the) Tj T*
+(   general form of §1's cost logic applied inside the parser: uncertainty is priced) Tj T*
+(   by its effect on the answer, not by its mere presence. The same rule covers) Tj T*
+(   cleft/extraposition ambiguity \(§5\) and connective polysemy \(§4\).) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(## 7. Consolidated gate design \(what to build, in priority order\)) Tj T*
+() Tj T*
+(1. **Canonical proposition layer first.** Every input sentence ? typed tuples with) Tj T*
+(   fields: predicate \(lexical unit, particles included\), role-bound arguments,) Tj T*
+(   polarity, modality, quantification/reading \(kind/generic/existential\), temporal) Tj T*
+(   anchor, discourse status \(asserted/presupposed/attributed/evaluated\), grounding) Tj T*
+(   status, source span IDs. Clefts and extraposition canonicalise here \(§5\);) Tj T*
+(   bare plurals and particles resolve or split here \(§6\). All downstream gates) Tj T*
+(   compare these tuples, never strings.) Tj T*
+(2. **Derivation-required conclusions.** A mechanism/composition headline must ship a) Tj T*
+(   provenance DAG \(leaves = proposition IDs, internal nodes = typed operators\).) Tj T*
+(   No DAG, no mechanism claim ? the system may still answer descriptively or) Tj T*
+(   abstain with a reason code. Run deletion, perturbation, renaming, role-binding) Tj T*
+(   and arity checks on the DAG \(§3.2\). These are the features salad cannot fake,) Tj T*
+(   because they test counterfactual behaviour of the derivation, not fluency of) Tj T*
+(   the headline.) Tj T*
+(3. **Echo test at tuple level, task-relative.** Bidirectional-entailment/containment) Tj T*
+(   over tuples; novelty = a tuple entailed by the derivation but by no single seed;) Tj T*
+(   relevance = answering the asked slot \(MMR's two terms\). Corrections exempted by) Tj T*
+(   design and judged on slot-change + dependent-retraction instead \(§2, §3.2.5\).) Tj T*
+(4. **Correction as revision/update operator with dependent retraction.** Target) Tj T*
+(   resolution, slot-type match, revision-vs-update classification, contraction of) Tj T*
+(   dependents via provenance, coherence-gap handling, grounding/authority field) Tj T*
+(   \(§2.2\). Low bar when target is unique; narrow reason-coded abstention when not.) Tj T*
+(5. **Discourse edges earned by constraints.** Adjacency defaults to sequence;) Tj T*
+(   causation requires connective-sense + constraint satisfaction or a mechanism) Tj T*
+(   path; headline from nuclei; edge confidence by evidence type \(§4.2\).) Tj T*
+(6. **Separated confidences, cost-set thresholds, reason-coded abstention.**) Tj T*
+(   Parse / derivation / world confidence kept apart; thresholds set per speech act) Tj T*
+(   from explicit error-vs-rejection costs \(Chow\); abstentions carry reason codes) Tj T*
+(   the caller can act on \(§1.2\). Calibration measured per stratum \(task family ×) Tj T*
+(   evidence type\), because a single pooled calibration hides exactly the strata) Tj T*
+(   where false-done lives.) Tj T*
+ET
+endstream
+endobj
+22 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 23 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+23 0 obj
+<< /Length 3682 >>
+stream
+BT /F1 9 Tf 40 800 Td 13 TL
+(7. **Contrast-pair evaluation as the acceptance test for gate changes.** Every gate) Tj T*
+(   change must be evaluated on minimally different legit-vs-salad and) Tj T*
+(   legit-vs-echo pairs \(XSTest method\), reporting risk?coverage curves per task) Tj T*
+(   family, over-refusal on answerable items, and false-done on blocked items.) Tj T*
+(   A change that only moves along the curve is reported as such, not as progress.) Tj T*
+() Tj T*
+(**What this does not solve:** none of the above creates genuine cross-domain) Tj T*
+(transfer or new mechanism invention where the seed contains no composable structure;) Tj T*
+(it makes the boundary honest. If generation remains at zero mechanism under these) Tj T*
+(gates, that is evidence about the generator's ceiling \(as prior blind rounds) Tj T*
+(suggest\), not a reason to loosen the gate ? loosening converts honest abstention) Tj T*
+(into false-done at a known exchange rate \(§1\).) Tj T*
+() Tj T*
+(---) Tj T*
+() Tj T*
+(## 8. Unverified / excluded) Tj T*
+() Tj T*
+(- OR-Bench and other recent over-refusal benchmarks: not verified in this round) Tj T*
+(  \(authors/venue not checked by search\), excluded rather than cited from memory.) Tj T*
+(- Hedberg \(2000\) issue number: secondary sources conflict \(76\(2\) vs 76\(4\)\);) Tj T*
+(  journal, year and pages 891?920 are consistent and are what is cited.) Tj T*
+(- Any source whose claims below would need full text but was only seen as abstract) Tj T*
+(  is marked **[abstract-only]** and used only for what its abstract/publisher) Tj T*
+(  description states.) Tj T*
+() Tj T*
+(## 9. References \(verified by web search, 2026-12-30\)) Tj T*
+() Tj T*
+(1. Chow, C. K. \(1970\). On optimum recognition error and reject tradeoff. *IEEE) Tj T*
+(   Transactions on Information Theory*, 16\(1\), 41?46. **[abstract-only]**) Tj T*
+(2. El-Yaniv, R., & Wiener, Y. \(2010\). On the foundations of noise-free selective) Tj T*
+(   classification. *Journal of Machine Learning Research*, 11, 1605?1641.) Tj T*
+(3. Geifman, Y., & El-Yaniv, R. \(2019\). SelectiveNet: A deep neural network with an) Tj T*
+(   integrated reject option. *Proceedings of ICML 2019* \(PMLR 97\).) Tj T*
+(4. Röttger, P., Kirk, H. R., Vidgen, B., Attanasio, G., Bianchi, F., & Hovy, D.) Tj T*
+(   \(2024\). XSTest: A test suite for identifying exaggerated safety behaviours in) Tj T*
+(   large language models. *Proceedings of NAACL 2024*, 5377?5400.) Tj T*
+(5. Alchourrón, C. E., Gärdenfors, P., & Makinson, D. \(1985\). On the logic of theory) Tj T*
+(   change: Partial meet contraction and revision functions. *The Journal of) Tj T*
+(   Symbolic Logic*, 50\(2\). \(Page range not confirmed in this round's search;) Tj T*
+(   omitted rather than guessed.\)) Tj T*
+(6. Katsuno, H., & Mendelzon, A. O. \(1991\). On the difference between updating a) Tj T*
+(   knowledge base and revising it. *Proceedings of KR 1991*; also in *Belief) Tj T*
+(   Revision* \(Cambridge University Press\).) Tj T*
+(7. Lewandowsky, S., Ecker, U. K. H., Seifert, C. M., Schwarz, N., & Cook, J.) Tj T*
+(   \(2012\). Misinformation and its correction: Continued influence and successful) Tj T*
+(   debiasing. *Psychological Science in the Public Interest*, 13\(3\), 106?131.) Tj T*
+(   **[abstract-only]**) Tj T*
+(8. Ecker, U. K. H., Lewandowsky, S., Cook, J., Schmid, P., Fazio, L. K., Brashier,) Tj T*
+(   N., Kendeou, P., Vraga, E. K., & Amazeen, M. A. \(2022\). The psychological) Tj T*
+(   drivers of misinformation belief and its resistance to correction. *Nature) Tj T*
+(   Reviews Psychology*, 1, 13?29.) Tj T*
+(9. Schegloff, E. A., Jefferson, G., & Sacks, H. \(1977\). The preference for) Tj T*
+ET
+endstream
+endobj
+24 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 25 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+25 0 obj
+<< /Length 3592 >>
+stream
+BT /F1 9 Tf 40 800 Td 13 TL
+(   self-correction in the organization of repair in conversation. *Language*,) Tj T*
+(   53\(2\), 361?382.) Tj T*
+(10. Clark, H. H., & Schaefer, E. F. \(1989\). Contributing to discourse. *Cognitive) Tj T*
+(    Science*, 13, 259?294.) Tj T*
+(11. Broder, A. Z. \(1997\). On the resemblance and containment of documents.) Tj T*
+(    *Proceedings of SEQUENCES 1997*, 21?29.) Tj T*
+(12. Carbonell, J., & Goldstein, J. \(1998\). The use of MMR, diversity-based) Tj T*
+(    reranking for reordering documents and producing summaries. *Proceedings of) Tj T*
+(    SIGIR 1998*.) Tj T*
+(13. Dagan, I., Glickman, O., & Magnini, B. \(2006\). The PASCAL recognising textual) Tj T*
+(    entailment challenge. In *Machine Learning Challenges*, LNCS 3944, 177?190,) Tj T*
+(    Springer. **[abstract-only]**) Tj T*
+(14. Dolan, W. B., & Brockett, C. \(2005\). Automatically constructing a corpus of) Tj T*
+(    sentential paraphrases. *Third International Workshop on Paraphrasing) Tj T*
+(    \(IWP 2005\)*.) Tj T*
+(15. Mann, W. C., & Thompson, S. A. \(1988\). Rhetorical structure theory: Toward a) Tj T*
+(    functional theory of text organization. *Text*, 8\(3\), 243?281.) Tj T*
+(    **[abstract-only]**) Tj T*
+(16. Taboada, M., & Mann, W. C. \(2006\). Rhetorical Structure Theory: Looking back) Tj T*
+(    and moving ahead. *Discourse Studies*, 8\(3\), 423?459.) Tj T*
+(17. Asher, N., & Lascarides, A. \(2003\). *Logics of Conversation*. Cambridge) Tj T*
+(    University Press. **[abstract-only]**) Tj T*
+(18. Prasad, R., Dinesh, N., Lee, A., Miltsakaki, E., Robaldo, L., Joshi, A., &) Tj T*
+(    Webber, B. \(2008\). The Penn Discourse TreeBank 2.0. *Proceedings of LREC 2008*.) Tj T*
+(19. Prince, E. F. \(1978\). A comparison of wh-clefts and it-clefts in discourse.) Tj T*
+(    *Language*, 54\(4\), 883?906. **[abstract-only]**) Tj T*
+(20. Hedberg, N. \(2000\). The referential status of clefts. *Language*, 76, 891?920.) Tj T*
+(    **[abstract-only]**) Tj T*
+(21. Lambrecht, K. \(2001\). A framework for the analysis of cleft constructions.) Tj T*
+(    *Linguistics*, 39\(3\), 463?516.) Tj T*
+(22. Kaltenböck, G. \(2004\). *It-extraposition and Non-extraposition in English: A) Tj T*
+(    Study of Syntax in Spoken and Written Texts*. Wilhelm Braumüller \(Austrian) Tj T*
+(    Studies in English 90\). **[abstract-only: publisher/review descriptions]**) Tj T*
+(23. Huddleston, R., & Pullum, G. K. \(2002\). *The Cambridge Grammar of the English) Tj T*
+(    Language*. Cambridge University Press. **[abstract-only]**) Tj T*
+(24. Carlson, G. N. \(1977\). A unified analysis of the English bare plural.) Tj T*
+(    *Linguistics and Philosophy*, 1\(3\), 413?457.) Tj T*
+(25. Chierchia, G. \(1998\). Reference to kinds across languages. *Natural Language) Tj T*
+(    Semantics*, 6, 339?405.) Tj T*
+(26. Dayal, V. \(2004\). Number marking and \(in\)definiteness in kind terms.) Tj T*
+(    *Linguistics and Philosophy*, 27\(4\), 393?450.) Tj T*
+(27. Bolinger, D. \(1971\). *The Phrasal Verb in English*. Harvard University Press.) Tj T*
+(    **[abstract-only]**) Tj T*
+(28. Dehé, N. \(2002\). *Particle Verbs in English: Syntax, Information Structure and) Tj T*
+(    Intonation*. John Benjamins. **[abstract-only]**) Tj T*
+(29. Gries, S. Th. \(1999\). Particle movement: A cognitive and functional approach.) Tj T*
+(    *Cognitive Linguistics*, 10\(2\), 105?145.) Tj T*
+(30. Sag, I. A., Baldwin, T., Bond, F., Copestake, A., & Flickinger, D. \(2002\).) Tj T*
+(    Multiword expressions: A pain in the neck for NLP. *CICLing 2002*, LNCS 2276,) Tj T*
+(    1?15, Springer.) Tj T*
+ET
+endstream
+endobj
+xref
+0 26
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000184 00000 n 
+0000000252 00000 n 
+0000000378 00000 n 
+0000003842 00000 n 
+0000003968 00000 n 
+0000008166 00000 n 
+0000008292 00000 n 
+0000012546 00000 n 
+0000012674 00000 n 
+0000016612 00000 n 
+0000016740 00000 n 
+0000020730 00000 n 
+0000020858 00000 n 
+0000024793 00000 n 
+0000024921 00000 n 
+0000029045 00000 n 
+0000029173 00000 n 
+0000033175 00000 n 
+0000033303 00000 n 
+0000037500 00000 n 
+0000037628 00000 n 
+0000041363 00000 n 
+0000041491 00000 n 
+trailer
+<< /Size 26 /Root 1 0 R >>
+startxref
+45136
+%%EOF
