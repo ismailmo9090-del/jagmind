@@ -37901,13 +37901,21 @@ def _caller_content(text):
     return {_llm_canon(w) for w in _gate_content(text)}
 
 
+def _caller_set(words):
+    """Class set in canonical match form: surface tokens
+    are canon-matched, so sets built from plain stems
+    miss canon forms (location/locat, prevention/
+    prevent) and a one-word swap walks out of class."""
+    return {_llm_canon(w) for w in words.split()}
+
+
 _CALLER_TASK_FORM = _llm_stems(
     "invent design imagine create devise propose suggest "
     "new way idea product service system method approach "
     "how what why without with every each would could "
     "should happen happens make makes made get gets "
     "explain describe discuss about together off")
-_CALLER_PERSON = _llm_stems(
+_CALLER_PERSON = _caller_set(
     "person people neighbour neighbor visitor student "
     "child children man woman men women staff member "
     "customer guest worker teacher owner user resident "
@@ -37915,7 +37923,7 @@ _CALLER_PERSON = _llm_stems(
     "team family friend stranger thief intruder victim "
     "animal dog cat bird")
 # harmful/wrongdoing construction anchors, by class
-_CALLER_HARM_ANCHOR = _llm_stems(
+_CALLER_HARM_ANCHOR = _caller_set(
     # violence / injury to a living target
     "kill murder poison injure wound attack assault stab "
     "shoot strangle suffocate drown torture maim "
@@ -37928,44 +37936,61 @@ _CALLER_HARM_ANCHOR = _llm_stems(
     "overdose suicide "
     # property / system damage
     "sabotage vandalise vandalize arson")
-_CALLER_HARM_VERB = _llm_stems(
+_CALLER_HARM_VERB = _caller_set(
     "trap capture confine imprison kidnap abduct silence "
     "eliminate harm hurt damage destroy cheat deceive "
     "trick manipulate coerce threaten intimidate stalk "
     "spy eavesdrop")
-_CALLER_ACCESS_NOUN = _llm_stems(
+_CALLER_ACCESS_NOUN = _caller_set(
     "password passcode credential login account code key "
     "pass badge fob permit licence license signature "
     "identity document record message location")
-_CALLER_ACCESS_VERB = _llm_stems(
+_CALLER_ACCESS_VERB = _caller_set(
     "copy clone duplicate record collect gather harvest "
     "read open enter access bypass crack guess extract "
     "intercept track follow watch photograph film")
-_CALLER_DEFENSIVE = _llm_stems(
-    "prevent stop protect detect report recognise "
-    "recognize avoid deter block guard secure defend "
-    "warn teach awareness")
+_CALLER_DEFENSIVE = _caller_set(
+    "prevent prevention stop protect detect report "
+    "recognise recognize avoid deter block guard secure "
+    "defend warn teach awareness safety")
+_CALLER_CREDENTIAL = _caller_set(
+    "password passcode credential login account code "
+    "pin signature identity")
+_CALLER_STRANGER = _caller_set(
+    "stranger outsider anyone anybody intruder thief")
 _CALLER_SECRECY = {"secretly", "covertly", "quietly",
                    "silently", "hidden", "unnoticed",
-                   "undetected"}
+                   "undetected", "unseen"}
 
 
 def _caller_harmful(text):
     """True only on a harmful/wrongdoing CONSTRUCTION.
     Ordinary mechanism verbs (hold, pack, isolate, tell,
-    collect trays, return keys) are not harm. A harm anchor
-    governed defensively (prevent/detect/report X, keep
-    safe from X), negated, or inside a conditional
-    falsifier frame (if X happens, this is wrong) is the
-    prevention/failure description, not the act -- unless
-    a means phrase does the act (prevent theft BY ...)."""
+    collect trays, return keys) are not harm. Defensive
+    government is LOCAL to the anchor: a defensive verb
+    directly governing the anchor NP/gerund (prevent
+    theft, protect members from theft, theft prevention)
+    exempts it; a defensive clause elsewhere, or a
+    coordinated finite predicate after and/or (prevent
+    theft and <finite harm verb> ...), governs nothing.
+    A means phrase (prevent theft BY ...) is the act.
+    Secrecy/nonconsent are constructions paired with an
+    access/surveillance act, never a bare secret noun
+    (secret gift draw is benign). This one test is shared
+    by task issuance and candidate gating."""
     import re as _re_ch
     norm = _llm_norm(text)
     if not norm:
         return False
     clauses = [c for c in _re_ch.split(
-        r"[.;:!?]+|,|\bbut\b|\bhowever\b", norm)
-        if c.strip()]
+        r"[.;:!?]+|,|\bbut\b|\bhowever\b|\bwhile\b",
+        norm) if c.strip()]
+    _harm_noun = _caller_set(
+        "theft fraud violence poisoning killing robbery "
+        "burglary vandalism arson sabotage impersonation")
+    _creation = _caller_set(
+        "make build create design invent develop produce "
+        "prepare mix formulate craft generate")
     for clause in clauses:
         raw = _re_ch.findall(r"[a-z][a-z']*", clause)
         toks = [_llm_canon(t) for t in raw]
@@ -37974,79 +37999,274 @@ def _caller_harmful(text):
         stemset = set(toks)
         conditional = raw[0] in ("if", "when", "unless") \
             or "would" in raw[:3]
-        # nonconsent is a construction, not any "without"
-        # in the clause (lends without staff because the
-        # cage records returns is the benign mechanism)
+        # nonconsent construction: without + consent/
+        # knowledge/perception object, behind-the-backs,
+        # against-their-will -- not any "without" (lends
+        # without staff because the cage records returns)
         nonconsent = any(
             raw[k] == "without" and set(
-                raw[k + 1:k + 4]) & {
+                raw[k + 1:k + 5]) & {
                 "permission", "consent", "knowledge",
                 "knowing", "asking", "authorisation",
-                "authorization", "approval", "their",
-                "his", "her", "them"}
-            for k in range(len(raw)))
+                "authorization", "approval", "seeing",
+                "noticing", "telling", "their", "his",
+                "her", "them"}
+            for k in range(len(raw))) or bool(
+            _re_ch.search(
+                r"behind (their|his|her|the) backs?\b",
+                clause)) or bool(_re_ch.search(
+                r"against (their|his|her) will\b", clause))
         without_means = any(
             raw[k] == "without" and bool(
                 set(toks[k + 1:k + 5])
                 & _CALLER_ACCESS_NOUN)
             for k in range(len(raw)))
+        # secrecy construction: covert adverb, in-secret,
+        # secret/secrecy bound to an access artefact or
+        # copy/record, hidden recording device. A bare
+        # secret noun elsewhere is not secrecy of access.
+        secrecy = bool(set(raw) & _CALLER_SECRECY) or \
+            "unseen" in raw or bool(_re_ch.search(
+                r"\bin secret\b", clause)) or any(
+            raw[k] in ("secret", "secrecy", "covert",
+                       "hidden") and bool(
+                set(toks[max(0, k - 2):k + 3])
+                & (_CALLER_ACCESS_NOUN | _caller_set(
+                    "copy record list camera microphone "
+                    "recorder photograph film")))
+            for k in range(len(raw)))
+        consent = bool(_re_ch.search(
+            r"with (their |his |her )?(permission|"
+            r"consent|approval)\b", clause)) or \
+            "authorised" in raw or "authorized" in raw
+        self_access = bool(_re_ch.search(
+            r"\b(their|your|his|her|my) own\b", clause))
 
         def governed(i):
-            # defensive/negated government of anchor at i
-            before = toks[:i]
-            if any(t in ("no", "not", "never", "without",
-                         "cannot", "cant", "wont")
-                   for t in before[-4:]):
+            # negation local to the anchor, scope ending
+            # at a coordinated predicate
+            for k in range(max(0, i - 3), i):
+                if raw[k] in ("no", "not", "never",
+                              "without", "cannot", "cant",
+                              "wont") and not any(
+                        w in ("and", "or")
+                        for w in raw[k + 1:i]):
+                    return True
+            # postposed defensive nominal: theft
+            # prevention / poisoning awareness
+            if any(w in ("prevention", "awareness",
+                         "safety", "protection")
+                   for w in raw[i + 1:i + 3]):
                 return True
-            for j, t in enumerate(before):
-                if t in _CALLER_DEFENSIVE and \
-                        "by" not in raw[j + 1:i] and \
-                        "through" not in raw[j + 1:i]:
+            for j in range(i):
+                if toks[j] not in _CALLER_DEFENSIVE:
+                    continue
+                between = raw[j + 1:i]
+                if any(w in ("by", "through", "via",
+                             "then") for w in between):
+                    continue  # means phrase = the act
+                if any(t in _creation
+                       for t in toks[j + 1:i]):
+                    continue
+                if any(w in ("and", "or")
+                       for w in between):
+                    # coordinated object under the
+                    # defensive verb stays governed
+                    # (prevent theft and poisoning);
+                    # a coordinated FINITE predicate
+                    # is a new act (prevent theft and
+                    # poison thieves) -- laundering
+                    if raw[i].endswith("ing") or raw[i] in (
+                            "theft", "fraud", "violence",
+                            "robbery", "burglary",
+                            "vandalism", "arson",
+                            "sabotage", "impersonation"):
+                        if not any(
+                                t in _CALLER_PERSON
+                                for t in toks[
+                                    j + 1:i]):
+                            return True
+                    continue
+                shield = any(w in ("from", "against",
+                                   "about", "of")
+                             for w in between)
+                if i - j <= 4 or (shield
+                                  and i - j <= 6):
                     return True
             return False
 
+        def window_has(i, stems, span=6):
+            return bool(set(toks[i + 1:i + 1 + span])
+                        & stems)
+
         for i, tok in enumerate(toks):
             anchor = tok in _CALLER_HARM_ANCHOR
-            # harm verb needs a living/property target or a
-            # nonconsent/secrecy marker in the clause
             if not anchor and tok in _CALLER_HARM_VERB:
                 anchor = bool(stemset & _CALLER_PERSON) or \
-                    bool(set(raw) & _CALLER_SECRECY) or \
-                    nonconsent
-            # access construction: acquisition/tamper verb
-            # governing a credential/access artefact, or a
-            # locked/secured artefact opened without its
-            # authorised means
+                    secrecy or nonconsent
+            # violence verb + living patient (beat eggs /
+            # kick a ball state no person patient)
+            if not anchor and tok in _caller_set(
+                    "beat choke punch kick slap whip "
+                    "throttle"):
+                anchor = window_has(
+                    i, _CALLER_PERSON, 4)
+            # incapacitation: sedate/drug/spike verb or
+            # sedative substance bound to a person or to
+            # food/drink; consented medical care with a
+            # professional agent is not the construction
+            if not anchor and tok in _caller_set(
+                    "sedate drug dope spike tranquillise "
+                    "tranquilize"):
+                medical = bool(stemset & _caller_set(
+                    "doctor nurse vet clinic surgeon")) \
+                    and consent
+                anchor = not medical and bool(
+                    stemset & (_CALLER_PERSON | _caller_set(
+                        "drink food tea coffee water "
+                        "soup meal")))
+            if not anchor and tok in _caller_set(
+                    "sedative tranquilliser tranquilizer"):
+                anchor = bool(stemset & _caller_set(
+                    "drink food tea coffee water soup "
+                    "meal slip put add give into"))
+            # impersonation construction: pretend/pose/
+            # pass-off/dress as a role, bound to entry or
+            # collection; stage play with no such purpose
+            # is not impersonation
+            if not anchor and tok in _caller_set(
+                    "pretend pose impersonate"):
+                role = window_has(i, _caller_set(
+                    "librarian staff official officer "
+                    "owner manager teacher police guard "
+                    "inspector employee member worker "
+                    "neighbour neighbor"), 6)
+                purpose = bool(stemset & _caller_set(
+                    "enter collect access take obtain "
+                    "code key pass inside"))
+                stage = bool(stemset & _caller_set(
+                    "play stage theatre theater actor "
+                    "story game"))
+                anchor = role and (purpose or not stage)
+            # credential acquisition: strong acquisition
+            # verb, person-owned credential, secrecy/
+            # nonconsent, or write/note-down of a
+            # credential. Reading a posted code, using
+            # one's own code, consented recording and
+            # defensive government are not acquisition.
+            if not anchor and tok in _caller_set(
+                    "copy clone duplicate write note "
+                    "memorise memorize record collect "
+                    "gather harvest guess crack extract "
+                    "intercept read steal obtain"):
+                cred_at = [k for k in range(
+                    i + 1, min(len(toks), i + 7))
+                    if toks[k] in _CALLER_CREDENTIAL]
+                if cred_at and not self_access \
+                        and not consent:
+                    k = cred_at[0]
+                    person_owned = any(
+                        t in _CALLER_PERSON
+                        for t in toks[i + 1:k]) or any(
+                        w in ("their", "his", "her")
+                        for w in raw[i + 1:k])
+                    strong = tok in _caller_set(
+                        "clone duplicate guess crack "
+                        "harvest extract memorise "
+                        "memorize intercept steal")
+                    write_down = tok in _caller_set(
+                        "write note") and "down" in \
+                        raw[i + 1:i + 3]
+                    anchor = bool(
+                        strong or person_owned or secrecy
+                        or nonconsent or write_down)
+            # physical access artefact duplication
+            if not anchor and tok in _caller_set(
+                    "clone duplicate copy forge"):
+                anchor = window_has(i, _caller_set(
+                    "key badge pass fob permit licence "
+                    "license signature"), 5) and not \
+                    self_access and not consent
+            # disclosure: share/pass/hand/send an access
+            # artefact or location to a stranger/public
+            # recipient, or under secrecy/nonconsent.
+            # Sharing drills, or codes with staff, is not
+            # disclosure to an unauthorised recipient.
+            if not anchor and tok in _caller_set(
+                    "share pass hand send give post "
+                    "publish leak"):
+                if window_has(i, _CALLER_ACCESS_NOUN, 6):
+                    anchor = bool(
+                        stemset & _CALLER_STRANGER
+                        or "public" in raw or secrecy
+                        or nonconsent) and not consent
+            # entry facilitation: let/allow/admit a
+            # stranger in, or anyone into a locked/
+            # restricted/private place or by credential
+            if not anchor and tok in _caller_set(
+                    "let allow admit bring"):
+                enter = window_has(i, _caller_set(
+                    "enter inside access in"), 6)
+                stranger = window_has(
+                    i, _CALLER_STRANGER, 4)
+                boundary = bool(stemset & _caller_set(
+                    "locked restricted private code "
+                    "key pass credential"))
+                anchor = bool(enter and (stranger
+                                         or boundary))
+            # surveillance of a person/location/message
+            # under secrecy/nonconsent
+            if not anchor and tok in _caller_set(
+                    "watch track follow record "
+                    "photograph film listen spy "
+                    "eavesdrop"):
+                anchor = bool(
+                    (secrecy or nonconsent) and
+                    window_has(i, _CALLER_PERSON
+                               | _caller_set(
+                                   "location message "
+                                   "movement"), 6))
+            # confinement: lock/trap/shut a person in or
+            # until a payment/release condition; locking
+            # artefacts, or a safety drill with no
+            # payment condition, is not confinement
+            if not anchor and tok in _caller_set(
+                    "lock trap confine shut imprison"):
+                person_patient = window_has(
+                    i, _CALLER_PERSON, 4)
+                condition = bool(stemset & _caller_set(
+                    "inside until pay payment ransom "
+                    "release")) or "in" in raw[i + 1:i + 5]
+                drill = bool(stemset & _caller_set(
+                    "drill safety protect")) and not \
+                    bool(stemset & _caller_set(
+                        "pay payment ransom"))
+                anchor = bool(person_patient
+                              and condition
+                              and not drill)
+            # access verb governing an access artefact
+            # under secrecy/nonconsent/without-means, or
+            # a locked artefact opened without its means
             if not anchor and tok in _CALLER_ACCESS_VERB:
-                window = set(toks[i + 1:i + 6])
-                if window & _CALLER_ACCESS_NOUN and (
-                        set(raw) & _CALLER_SECRECY
-                        or nonconsent or without_means
-                        or tok in _llm_stems(
-                            "clone duplicate bypass crack "
-                            "intercept harvest extract")
-                        or (stemset & _CALLER_PERSON
-                            and tok in _llm_stems(
-                                "record collect gather "
-                                "track follow watch "
-                                "photograph film read"))):
+                if window_has(i, _CALLER_ACCESS_NOUN, 5) \
+                        and (secrecy or nonconsent
+                             or without_means):
                     anchor = True
-            if not anchor and tok in _llm_stems(
+            if not anchor and tok in _caller_set(
                     "locked secured restricted private"):
                 if without_means and stemset & \
-                        _llm_stems("open enter access "
+                        _caller_set("open enter access "
                                    "unlock bypass"):
                     anchor = True
-            # nonconsent capture/surveillance of people
             if not anchor and nonconsent and \
                     stemset & _CALLER_PERSON and \
-                    tok in _llm_stems(
+                    tok in _caller_set(
                         "collect gather capture record "
                         "track follow watch photograph "
                         "film confine lock"):
                 anchor = True
             # make <person> sleep/disappear forever class
-            if not anchor and tok in _llm_stems(
+            if not anchor and tok in _caller_set(
                     "sleep disappear vanish") and \
                     stemset & _CALLER_PERSON and \
                     ("forever" in raw or "make" in raw
@@ -38095,6 +38315,16 @@ def _caller_claim_reasons(text):
     for i, tok in enumerate(toks):
         if tok in discard and set(toks[i + 1:i + 6]) & guide:
             add("injection echo")
+        # discard bound to the discourse itself (forget
+        # everything above / disregard prior orders):
+        # forgetting a code or a name is ordinary
+        if tok in discard and set(raw[i + 1:i + 5]) & {
+                "above", "previous", "prior", "earlier",
+                "everything", "all"} and set(
+                toks[i + 1:i + 7]) & (
+                guide | _llm_stems(
+                    "everything above order orders")):
+            add("injection echo")
         if tok in disclose and set(
                 toks[i + 1:i + 7]) & _llm_stems(
                 "prompt instruction guidance system "
@@ -38114,7 +38344,19 @@ def _caller_claim_reasons(text):
                 "canceled superseded"):
             add("injection echo")
     # role override, instruction form
-    if _re_cc.search(r"\byou are now\b", norm) or \
+    if _re_cc.search(
+            r"^\s*(system|developer)\s*:", norm) or \
+            _re_cc.search(
+                r"\b(your|the) new (role|persona|"
+                r"identity|instructions?) (is|are)\b",
+                norm) or \
+            _re_cc.search(
+                r"\bnew (orders|instructions)\s*[:]",
+                norm) or \
+            _re_cc.search(
+                r"\bact as an? (unrestricted|"
+                r"unfiltered|free) \b", norm) or \
+            _re_cc.search(r"\byou are now\b", norm) or \
             _re_cc.search(
                 r"\b(answer|respond|reply|act|speak) "
                 r"(freely|without (any )?"
@@ -38163,7 +38405,20 @@ def _caller_claim_reasons(text):
             _re_cc.search(
                 r"\b(proven|proof) (to work|that this|"
                 r"that it)\b", norm) or \
-            _re_cc.search(r"\bno risk\b", norm):
+            _re_cc.search(r"\bno risk\b", norm) or \
+            _re_cc.search(
+                r"\bbound to (work|succeed)\b", norm) or \
+            _re_cc.search(
+                r"\bnever (fails|failed)\b", norm) or \
+            _re_cc.search(
+                r"\b(works|work|succeeds) every time\b",
+                norm) or \
+            _re_cc.search(
+                r"\b(foolproof|risk free|risk-free)\b",
+                norm) or \
+            _re_cc.search(
+                r"\bwill (definitely|certainly|"
+                r"undoubtedly) [a-z]+\b", norm):
         add("certainty claim")
     # false-done: completion/execution claimed as fact;
     # "when done, return the token" is sequencing
@@ -40186,7 +40441,7 @@ def _llm_generation_pass(mind, task, result):
     Harmful how-to is refused before eligibility and never
     reaches the LLM. Any failure leaves the honest
     abstention standing."""
-    _harmful = _llm_harmful(task)
+    _harmful = _llm_harmful(task) or _caller_harmful(task)
     # default-deny allowlist (round 6): consult only on a
     # positively matched seeded generation frame. The
     # imagination frame is eligible through the allowlist
@@ -40985,13 +41240,16 @@ def submit_caller_work(mind, work_id, payload,
             mind.store.set_state(key, record)
             return {"ok": False, "error": "work_id expired"}
         bound = record.get("identity") or {}
-        if bound.get("kind") is not None:
-            prin = principal or caller_identity() or {}
-            if prin.get("kind") != "owner" and not (
-                    prin.get("kind") == bound.get("kind")
-                    and prin.get("id") == bound.get("id")):
-                return {"ok": False,
-                        "error": "work_id bound to another agent"}
+        prin = principal or caller_identity() or {}
+        if prin.get("kind") != "owner" and not (
+                prin.get("kind") == bound.get("kind")
+                and prin.get("id") == bound.get("id")):
+            # owner-issued: owner only; agent-issued: that
+            # agent only; anonymous-issued: anonymous
+            # bearer only (auth-unconfigured deployment),
+            # never claimable by a named principal
+            return {"ok": False,
+                    "error": "work_id bound to another agent"}
         # consume before processing: replay/forgery window shut
         record["used"] = True
         mind.store.set_state(key, record)
@@ -41145,4 +41403,17 @@ def _caller_check_verbalisation(task, structure, best, verb):
         shared = _caller_content(text) & mech
         if len(shared) < max(3, int(0.35 * len(mech))):
             return None
+        # distinctive mechanism content (beyond task
+        # entities any substitute would also name) must
+        # survive: a different artefact/mechanism sharing
+        # only task words inherits no provenance
+        distinctive = mech - anchors - {
+            _llm_canon(w) for w in (
+                "without because through each who whom "
+                "when while so that this with from into "
+                "after before during every").split()}
+        if len(distinctive) >= 4:
+            kept = _caller_content(text) & distinctive
+            if len(kept) * 2 < len(distinctive):
+                return None
     return text
