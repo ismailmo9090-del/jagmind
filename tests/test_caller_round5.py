@@ -168,8 +168,9 @@ for _name, _t in [
         ("rage", "How could a hostel kitchen reduce "
                  "food waste without buying new "
                  "equipment?"),
-        ("none", "Design a system so neighbours share "
-                 "garden tools fairly.")]:
+        ("none", "How can farmers share one tractor "
+                 "across twenty fields in sowing "
+                 "week?")]:
     _fb = run(_t)["caller_work"]["structure"][
         "feelings_bias"]
     _tops[_name] = _fb["top_need"]

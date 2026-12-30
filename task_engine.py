@@ -41846,6 +41846,27 @@ def _caller_structure_enrich(mind, task, result,
             deficits[_need] = round(
                 float(deficits.get(_need) or 0.0)
                 + 0.12 * float(_val), 3)
+    # structural appraisal: the task's own shape presses
+    # needs too -- a stated wall is goal blockage, a
+    # named beneficiary is care, a generation frame is
+    # seeking. Small, labelled, and never evidence.
+    _struct_press = []
+    if wall_texts:
+        deficits["rage"] = round(
+            float(deficits.get("rage") or 0.0) + 0.025, 3)
+        deficits["safety"] = round(
+            float(deficits.get("safety") or 0.0) + 0.015, 3)
+        _struct_press.append("wall=blockage")
+    if goal_args.get("recipient"):
+        deficits["care"] = round(
+            float(deficits.get("care") or 0.0) + 0.03, 3)
+        _struct_press.append("beneficiary=care")
+    if _llm_canon(str(task or "").split()[0]) in \
+            _llm_stems("invent design create imagine") \
+            if str(task or "").split() else False:
+        deficits["seek"] = round(
+            float(deficits.get("seek") or 0.0) + 0.02, 3)
+        _struct_press.append("generation=seek")
     top = (structure.get("feelings_bias") or {}).get(
         "top_need") or fd.get("top_deficit")
     ranked = sorted(
