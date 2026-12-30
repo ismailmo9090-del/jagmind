@@ -30898,13 +30898,6 @@ def _llm_verb_lemma(tok):
     # is not -- truncating first made a defensive verb
     # read as a novel action (round7 cycle3 regression)
     cands = [_orig, w]
-    if len(w) >= 4 and w not in (
-            _LLM_NEGATION | _LLM_DET | _LLM_POSS
-            | _LLM_PREP | _LLM_AUX | _LLM_CLAUSE_CONNECTORS
-            | _LLM_FUNCTION_ADVERB):
-        cands.append(w + "e")  # stemmed e-drop form
-    # (issu -> issue): canon stems reach here already
-    # truncated, the lexicon decides if +e is a verb
     # consonant+y: pries/pried -> pry, copies -> copy;
     # -ie verbs share the surface (dies/died -> die):
     # offer both, lexicon decides (dy is no verb)
@@ -30967,6 +30960,15 @@ def _llm_verb_lemma(tok):
                       stem + "de", stem + "se"]
             if len(stem) > 3 and stem[-1] == stem[-2]:
                 cands.append(stem[:-1])
+    # stemmed e-drop form last (issu -> issue): canon
+    # stems reach here already truncated, the lexicon
+    # decides if +e is a verb; inflection candidates
+    # win first (cleans -> clean, not cleanse)
+    if len(w) >= 4 and w not in (
+            _LLM_NEGATION | _LLM_DET | _LLM_POSS
+            | _LLM_PREP | _LLM_AUX | _LLM_CLAUSE_CONNECTORS
+            | _LLM_FUNCTION_ADVERB):
+        cands.append(w + "e")
     for c in cands:
         if c in lex:
             return c
