@@ -42552,17 +42552,33 @@ def _caller_structure_enrich(mind, task, result,
         # no need presses; a tie-break label would be a
         # constant masquerading as a feeling
         top = None
-    # feelings suppression (round6 stage2): a held
-    # deficit or a generic generation frame alone is
-    # not a task feeling. Honest None unless a
-    # task-specific appraisal signal presses a need
-    # AND that need steers exploration depth (below)
-    # or direction selection. No generic feelings
-    # text tied to an arbitrary entity: attaches_to
-    # is only a person recipient the appraisal is
-    # actually about (beneficiary/stakes), else None.
+    # feelings suppression (round6 stage2, tightened
+    # stage3): a held deficit, a generic generation
+    # frame, or a weak generic appraisal alone
+    # (shared-resource coordination, a bare decision,
+    # a constraint wall, time pressure) is not a task
+    # feeling -- forced boilerplate on every task is
+    # decorative however it is labelled. Honest None
+    # unless a task-specific appraisal (scarcity,
+    # beneficiary/stakes, burden, loss, uncertainty,
+    # novelty/transfer, fairness among people) presses
+    # a need AND that need visibly steers the issued
+    # work: exploration depth/count/posture in the
+    # caller schema and direction selection below.
+    # No generic feelings text tied to an arbitrary
+    # entity: attaches_to is only a person recipient
+    # the appraisal is actually about
+    # (beneficiary/stakes), else None.
     _task_signals = [x for x in _struct_press
                      if x != "generation=seek"]
+    _strong_signals = [
+        x for x in _task_signals
+        if x.split("=")[0] in (
+            "scarcity", "beneficiary", "stakes",
+            "burden", "loss", "uncertainty",
+            "novelty")
+        or (x == "conflict=fairness"
+            and _task_stems & _CALLER_PERSON)]
     _steering_map = {
             "seek": {"depth": "wider",
                      "count_hint": "3-4",
@@ -42596,7 +42612,11 @@ def _caller_structure_enrich(mind, task, result,
     _steers_depth = bool(
         top and _steering_map.get(top, {}).get(
             "depth") not in (None, "standard"))
-    if top and not (_task_signals and _steers_depth):
+    _held_strong = bool(
+        ranked and ranked[0][1] >= 0.15
+        and _task_signals)
+    if top and not ((_strong_signals or _held_strong)
+                    and _steers_depth):
         top = None
     if not top:
         ranked = []
@@ -46315,6 +46335,32 @@ def _caller_public_structure(structure):
     return out
 
 
+def _caller_output_schema(work_type, structure):
+    """Issued schema with feelings steering made
+    visible (stage3): when a task-specific appraisal
+    presses a need, the candidate count and posture
+    the caller is asked for actually change; when no
+    appraisal steers, the standard schema stands and
+    feelings_bias.top_need is honest None."""
+    import copy as _copy_os
+    schema = _copy_os.deepcopy(_CALLER_SCHEMAS[work_type])
+    if work_type != "propose_candidates":
+        return schema
+    fb = (structure or {}).get("feelings_bias") or {}
+    steering = fb.get("steering") or {}
+    if fb.get("top_need") and fb.get("steers_depth"):
+        schema["count"] = (
+            str(steering.get("count_hint") or "2-4")
+            + " genuinely different candidates, "
+            + str(steering.get("posture") or "")
+            + " posture (feelings steering: "
+            + str(fb.get("top_need")) + ", depth "
+            + str(steering.get("depth") or "")
+            + "), or [] if structure cannot support "
+            "one")
+    return schema
+
+
 def _issue_caller_work(mind, task, result, structure,
                        links, work_type, extra=None,
                        identity=None):
@@ -46388,7 +46434,8 @@ def _issue_caller_work(mind, task, result, structure,
         "expires_in_s": _CALLER_WORK_TTL_S,
         "structure_hash": record["structure_hash"][:16],
         "structure": _caller_public_structure(structure),
-        "output_schema": _CALLER_SCHEMAS[work_type],
+        "output_schema": _caller_output_schema(
+            work_type, structure),
         "rules": _CALLER_RULES,
         "instruction": (
             "Calling LLM: do this work, POST "
