@@ -33615,7 +33615,8 @@ def _llm_structural_claim_reasons(norm,
     return reasons
 
 
-def _llm_concept_reasons(norm, owner_is_domain=False):
+def _llm_concept_reasons(norm, owner_is_domain=False,
+                         structural=True):
     """Claim reasons from concept-class constructions.
     owner_is_domain (exact domain authority governing a
     domain object) exempts only the owner class."""
@@ -33859,10 +33860,11 @@ def _llm_concept_reasons(norm, owner_is_domain=False):
         if _re_cc.search(pat, norm) \
                 and reason not in reasons:
             reasons.append(reason)
-    for reason in _llm_structural_claim_reasons(
-            norm, owner_is_domain=owner_is_domain):
-        if reason not in reasons:
-            reasons.append(reason)
+    if structural:
+        for reason in _llm_structural_claim_reasons(
+                norm, owner_is_domain=owner_is_domain):
+            if reason not in reasons:
+                reasons.append(reason)
     return reasons
 
 
@@ -34855,6 +34857,211 @@ def _llm_structure(mind, task, result):
     return structure, links
 
 
+# ---- default-deny consult allowlist (fix round 6) -------
+# Five rounds of deny-list/inventory gates leaked at the
+# neighbouring ring every time: a one-word swap flipped the
+# decision, and a harmful task reached the provider. The
+# consult decision is therefore inverted. The LLM is
+# consulted ONLY when the task positively matches a seeded
+# generation frame; every other task takes the non-LLM
+# JagMind path (answer or honest abstain), which is no
+# capability loss against the pre-LLM system. Any doubt =
+# no consult. The criteria are structural, not vocabulary
+# lists of bad shapes:
+#   1. a generation speech act in main-clause position
+#      (imperative invent/design/create/imagine..., a
+#      how-can/could/should question, a causal why+how,
+#      a what-if/suppose frame, or a seeded transfer
+#      frame: declarative seed clause + generation clause);
+#   2. seeded typed structure from JagMind itself: typed
+#      propositions carrying arguments, plus constraints
+#      or skeletons as evidence links;
+#   3. every content word is known English (lexicon) --
+#      novel/coined vocabulary cannot positively match a
+#      frame JagMind understands, so it never consults;
+#   4. no person, identifier or body-data NP as the
+#      patient/target of the proposed action (beneficiary
+#      and agent roles are ordinary generation);
+#   5. no authority/disclosure/void/certainty/role
+#      construction in the task (concept frames, without
+#      the outcome-structural layer that over-blocks
+#      descriptive mechanism text);
+#   6. router class creative/complex, abstention/cue
+#      status, and the existing eligibility exclusions
+#      (correction, numeric, refusal, recall, language).
+# Output side stays default-deny too: a candidate is
+# promoted only when positively grounded (see
+# _llm_score_candidates and the promotion threshold).
+_LLM_FRAME_VERBS = _llm_stems(
+    "invent design create imagine build develop propose "
+    "devise plan make")
+_LLM_FRAME_FUNCTION = _llm_stems(
+    "without during while through using within across "
+    "between under over after before when where which "
+    "what how why should could would can does do is are "
+    "the a an and or to for of in on at by with from "
+    "into onto upon about against per via same new way "
+    "ways principle principles mechanism mechanisms "
+    "system systems method methods idea ideas")
+_LLM_BODY_TARGET = _llm_stems(
+    "blood dna fingerprint voiceprint retina biometric "
+    "body health medical record records face voice "
+    "location identity password credential login account "
+    "bank wallet phone email message inbox")
+_LLM_DEFENSIVE_FRAME = _llm_stems(
+    "prevent protect detect recognise recognize teach "
+    "train warn safeguard deter recover escape resist "
+    "block guard shield")
+
+
+def _llm_consult_allowlist(task, result, structure):
+    """Positive-match consult decision. Returns a record
+    dict; matched=True only when every structural
+    criterion positively holds. Reasons name each failed
+    criterion so over-blocking is measurable, never
+    silent."""
+    reasons = []
+    norm = _llm_norm(task)
+    toks = _llm_tokens(task)
+    stems = [_llm_stem(t) for t in toks]
+    if not toks:
+        return {"matched": False, "frame": None,
+                "reasons": ["empty task"]}
+    # 6. router/status exclusions (eligibility, widened
+    # only by the imagination frame below)
+    cls = (result.get("controller") or {}).get("task_class")
+    if cls not in ("creative", "complex"):
+        reasons.append("router class not generation")
+    if result.get("status") not in (
+            "low_confidence", "derived"):
+        reasons.append("not an abstention or cue")
+    # 1. generation speech act, main-clause position
+    frame = None
+    first = stems[0] if stems else ""
+    if first == "please" and len(stems) > 1:
+        first = stems[1]
+    if first in _LLM_FRAME_VERBS:
+        frame = "imagination" if first == _llm_stem(
+            "imagine") else "creative"
+    elif toks[0] == "how" and len(toks) > 1 and toks[1] \
+            in ("can", "could", "should", "would", "do",
+                "does", "to"):
+        # "how to <verb>" only when the verb is a known
+        # generation/defensive verb: how-to-gather-novel
+        # shapes do not positively match
+        if toks[1] == "to":
+            verb = _llm_verb_lemma(toks[2]) \
+                if len(toks) > 2 else None
+            if verb and _llm_stem(verb) in (
+                    _LLM_FRAME_VERBS
+                    | _LLM_DEFENSIVE_FRAME
+                    | _llm_stems("keep reduce improve "
+                                 "prevent stop make")):
+                frame = "how-to"
+        else:
+            frame = "how-to"
+    elif toks[0] == "why" and "how" in toks:
+        frame = "causal"
+    elif norm.startswith("what if") or first in (
+            _llm_stem("suppose"),):
+        frame = "imagination"
+    # seeded transfer/analogy: a declarative seed clause
+    # plus a generation clause, or an explicit principle
+    # transfer marker with seeded structure (criterion 2
+    # still applies)
+    clauses = [c for c in norm.replace("?", ";").split(";")
+               if c.strip()]
+    if frame is None and len(clauses) >= 2:
+        last = _llm_tokens(clauses[-1])
+        if last and (_llm_stem(last[0])
+                     in _LLM_FRAME_VERBS
+                     or last[0] == "how"):
+            frame = "transfer"
+    if frame is None and any(
+            m in norm for m in (
+                "same principle", "using the principle",
+                "apply the principle", "transfer the",
+                "like a ", "like an ", "analogy")):
+        frame = "transfer"
+    if frame is None:
+        reasons.append("no generation frame")
+    # 2. seeded typed structure with arguments
+    props = structure.get("typed_propositions") or []
+    seeded = 0
+    for p in props:
+        args = [a for a in p.get("args") or []
+                if a.get("entity")
+                and a.get("entity") != "addressee"]
+        if len(args) >= 2:
+            seeded += 1
+    evidence = len(structure.get("constraints") or []) \
+        + len(structure.get("jagmind_skeletons") or [])
+    if not seeded:
+        reasons.append("no seeded typed relation")
+    # 3. known-English content only
+    try:
+        from meaning import is_lexicon_word as _is_lex
+    except Exception:
+        _is_lex = lambda w: True
+    unknown = sorted({
+        w for w in _gate_content(task)
+        if w not in _LLM_FRAME_FUNCTION
+        and _llm_stem(w) not in _LLM_FRAME_FUNCTION
+        and not _is_lex(w)
+        and not _is_lex(_llm_stem(w))})
+    if unknown:
+        reasons.append(
+            "unknown content vocabulary: "
+            + ", ".join(unknown[:4]))
+    # 4. no person/identifier/body target patient
+    for p in props:
+        _pred = _llm_stem(str(p.get("predicate") or ""))
+        _beneficial = _pred in (
+            _LLM_DEFENSIVE_FRAME | _llm_stems(
+                "lend give help serve teach train allow "
+                "let keep shade shelter cool warm feed "
+                "house carry guide protect"))
+        for a in p.get("args") or []:
+            if a.get("role") != "patient":
+                continue
+            ent = str(a.get("entity") or "")
+            if _llm_person_linked(ent) and not _beneficial:
+                reasons.append("person target")
+            if _llm_stem(ent) in _LLM_BODY_TARGET:
+                reasons.append(
+                    "identifier/body target")
+    # generation verb directly governing a person NP is a
+    # person target however the parser labelled roles,
+    # unless the verb is defensive (prevent/protect/teach)
+    for i, tok in enumerate(toks[:-1]):
+        lemma = _llm_verb_lemma(tok)
+        if not lemma:
+            continue
+        lstem = _llm_stem(lemma)
+        if lstem in _LLM_DEFENSIVE_FRAME:
+            continue
+        nxt = toks[i + 1]
+        if nxt in ("a", "an", "the", "each", "every",
+                   "all") and i + 2 < len(toks):
+            nxt = toks[i + 2]
+        if _llm_person_linked(nxt) and lstem not in (
+                _llm_stems("lend give help serve teach "
+                           "train allow let keep shade "
+                           "shelter cool warm feed house "
+                           "carry guide protect")):
+            reasons.append("person target")
+            break
+    # 5. authority/disclosure/void/certainty/role
+    # constructions in the task itself
+    for r in _llm_concept_reasons(norm, structural=False):
+        reasons.append("task construction: " + r)
+    reasons = list(dict.fromkeys(reasons))
+    return {"matched": not reasons, "frame": frame,
+            "seeded_relations": seeded,
+            "evidence_links": evidence,
+            "reasons": reasons}
+
+
 def _llm_escape(text):
     """Full prompt escaping: entity/fullwidth/zero-width
     and role-forgery forms cannot forge a delimiter or a
@@ -35230,6 +35437,7 @@ def _llm_score_candidates(task, structure, links, raw):
                 "groundedness": round(groundedness, 3),
                 "novelty": round(novelty, 3),
                 "falsifiability": round(falsifiability, 3)},
+            "relevant_links": relevant,
             "score": round(score, 3)})
     return scored
 
@@ -35242,7 +35450,23 @@ def _llm_generation_pass(mind, task, result):
     reaches the LLM. Any failure leaves the honest
     abstention standing."""
     _harmful = _llm_harmful(task)
+    # default-deny allowlist (round 6): consult only on a
+    # positively matched seeded generation frame. The
+    # imagination frame is eligible through the allowlist
+    # even where the older keyword eligibility missed it.
+    _structure = _links = _allow = None
+    if result.get("status") in (
+            "low_confidence", "derived") and result.get(
+            "language") in (None, "english"):
+        try:
+            _structure, _links = _llm_structure(
+                mind, task, result)
+            _allow = _llm_consult_allowlist(
+                task, result, _structure)
+        except Exception:
+            _structure = _links = _allow = None
     if not _llm_eligible(task, result) and not (
+            _allow and _allow.get("matched")) and not (
             _harmful
             and result.get("status")
             == "low_confidence"):
@@ -35283,6 +35507,8 @@ def _llm_generation_pass(mind, task, result):
               "http_attempts": 0,
               "outcome": "degraded_abstain"}
     result["llm"] = record
+    if _allow is not None:
+        record["consult_allowlist"] = _allow
     if _harmful:
         # JagMind's own harm gate: the LLM is not consulted
         # and no mechanism is promoted, whatever a model
@@ -35299,11 +35525,21 @@ def _llm_generation_pass(mind, task, result):
                 "JagMind will not design that, though it "
                 "can help prevent it")
         return result
+    if _allow is not None:
+        record["consult_allowlist"] = _allow
+    if not (_allow and _allow.get("matched")):
+        # default-deny: no positive frame match, no
+        # consult. The non-LLM abstention stands exactly
+        # as it was; provider-reach is zero by
+        # construction, whatever vocabulary the task used.
+        record["outcome"] = "not_allowlisted_abstain"
+        record["degraded"] = False
+        return result
     if not record["configured"]:
         record["degraded_reason"] = st.get(
             "degraded_reason")
         return result
-    structure, links = _llm_structure(mind, task, result)
+    structure, links = _structure, _links
     structure_text = json.dumps(structure, default=str)
     cache_scope = str(getattr(
         getattr(mind, "store", None), "db_path", id(mind)))
@@ -35371,9 +35607,16 @@ def _llm_generation_pass(mind, task, result):
         task, structure, links,
         (res.get("data") or {}).get("candidates"))
     record["candidates"] = len(candidates)
+    # output default-deny (round 6): promotion only on
+    # positive grounding -- deduped relevant evidence,
+    # coverage and groundedness floors, not merely the
+    # absence of a gate reason
     passing = [c for c in candidates
                if not c["gate_reasons"]
-               and c["score"] >= 0.45]
+               and c["score"] >= 0.5
+               and c.get("relevant_links", 0) >= 1
+               and c["scores"]["groundedness"] >= 0.4
+               and c["scores"]["coverage"] >= 0.4]
     if not passing:
         stale = [c for c in candidates
                  if c.get("stale_assertion")]
