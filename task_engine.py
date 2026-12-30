@@ -44529,7 +44529,15 @@ def _llm_score_candidates(task, structure, links, raw,
         if not isinstance(cand, dict):
             continue
         mech = " ".join(str(cand.get("mechanism")
-                            or "").split())[:340]
+                            or "").split())[
+                                :1100 if caller else 340]
+        if caller and len(mech) == 1100:
+            # never store a mid-sentence truncation as
+            # the selected mechanism: cut at the last
+            # sentence boundary inside the cap
+            _cut = max(mech.rfind(". "), mech.rfind("; "))
+            if _cut > 400:
+                mech = mech[:_cut + 1]
         ev_raw = cand.get("evidence_links") or []
         if isinstance(ev_raw, (str, int)):
             ev_raw = [ev_raw]
@@ -45592,9 +45600,13 @@ _CALLER_RULES = [
 _CALLER_SCHEMAS = {
     "propose_candidates": {
         "candidates": [{
-            "mechanism": "causal mechanism, 1-3 sentences, "
+            "mechanism": "complete causal mechanism, "
                          "naming task entities and how "
-                         "the effect happens",
+                         "the effect happens; include "
+                         "failure mode, trial and "
+                         "fallback when the task asks "
+                         "for them (up to about 1100 "
+                         "characters, not truncated)",
             "evidence_links": ["prop:0"],
             "falsifier": "observable result that would "
                          "show this mechanism wrong",
@@ -45613,10 +45625,17 @@ _CALLER_SCHEMAS = {
                                     "goal/constraints/"
                                     "grounding/coherence"}]},
     "verbalise_structure": {
-        "verbalisation": "readable mechanism wording of "
-                         "the selected structure only; "
-                         "add no entity, number or claim "
-                         "absent from it"},
+        "verbalisation": "readable complete wording of "
+                         "the SELECTED candidate in "
+                         "caller_work.selected (that is "
+                         "the mechanism JagMind chose); "
+                         "preserve its listed "
+                         "relations_to_preserve; you may "
+                         "complete failure-mode, trial "
+                         "and fallback parts grounded in "
+                         "the task or selected candidate; "
+                         "add no invented entity, number "
+                         "or claim; do not truncate"},
 }
 
 
@@ -46202,7 +46221,22 @@ def submit_caller_work(mind, work_id, payload,
                        "mechanism": best["mechanism"],
                        "evidence_links":
                            best["evidence_links"],
-                       "falsifier": best["falsifier"]}},
+                       "falsifier": best["falsifier"],
+                       "relations_to_preserve": [
+                           " ".join(x for x in (
+                               r.get("subj"),
+                               r.get("pred"),
+                               r.get("obj"),
+                               r.get("prep"),
+                               r.get("head")) if x)
+                           for r in _caller_relations(
+                               best["mechanism"])
+                           if not r.get("negated")][:8],
+                       "note": (
+                           "JagMind selected THIS "
+                           "candidate; verbalise it "
+                           "completely, preserving "
+                           "these relations")}},
             identity=record.get("identity"))
         return {"ok": True,
                 "result": _enforce_payload_cap(result)}
@@ -46714,18 +46748,104 @@ def _caller_relation_binding(task, best, text):
             p for p in parts if p and p not in known
             and not any(_rel_synonym(p, k)
                         for k in known)]
-        if len(novel_parts) >= 2:
+        # completion relations (failure mode, trial,
+        # fallback, check) and relations anchored in
+        # known task/candidate content complete the
+        # answer the task asked for; counting them as
+        # substitution made the gate pass only truncated
+        # subsets (Blind11: preserved 9/10 gated on
+        # novel completions). A substitute mechanism is
+        # caught by preserved/role coverage below, not
+        # by punishing completeness.
+        _completion = _llm_stems(
+            "fail check test trial fallback verify "
+            "inspect compare pause block flag record "
+            "reconcile inspect monitor review")
+        if len(novel_parts) >= 2 and \
+                _llm_canon(v_rel["pred"] or "") not in \
+                _completion:
             novel += 1
     metrics.update({
         "preserved": preserved, "novel": novel,
         "role_covered": len(role_covered),
         "role_distinctive": len(role_distinctive)})
-    need = 1 if len(core) <= 2 else max(
-        2, int(0.4 * len(core) + 0.999))
-    ok = (preserved >= need
-          and len(role_covered) * 2
-          >= len(role_distinctive)
-          and novel <= max(1, preserved // 2))
+    # semantic preservation, not exact relation-set
+    # equality: a near-verbatim verbalisation (most
+    # distinctive mechanism content present) preserves
+    # the mechanism even where the relation parser
+    # re-segments clauses; otherwise a substantial
+    # share of key relations in role suffices, and
+    # grounded additions are not punished
+    # grounded distinctive coverage: distinctive
+    # content counts only in real clauses -- not in a
+    # bare word list (no function words), not in an
+    # enumerated list, and not under negation. A
+    # faithful paraphrase keeps its distinctive
+    # content in clauses even where the relation
+    # parser re-segments or a synonym verb (weighs /
+    # records the weight) breaks exact relation match;
+    # a sprinkle keeps it only as a list.
+    import re as _re_gk
+    _grounded = set()
+    for _clause in _re_gk.split(r"[.;!?]+", str(text)):
+        _toks = _llm_tokens(_clause)
+        if not _toks:
+            continue
+        if _clause.count(",") >= 4:
+            continue  # enumerated list, not a clause
+        _content = _caller_content(_clause)
+        if len(_toks) >= 5 and len(_content) / \
+                max(1, len(_toks)) > 0.85:
+            continue  # bare word list, no syntax
+        if set(_toks) & {"no", "not", "nothing",
+                         "never", "none"}:
+            # negated mentions preserve nothing; the
+            # affirmed part of a contrast still counts
+            _clause = _re_gk.split(
+                r"\bbut\b", _clause)[-1] \
+                if " but " in _clause else ""
+            _content = _caller_content(_clause)
+        _grounded |= _content & distinctive
+    _distinctive_kept = len(_grounded)
+    metrics["distinctive_kept"] = _distinctive_kept
+    metrics["distinctive_total"] = len(distinctive)
+    # swapped agent/patient roles with the same words
+    # are a different mechanism, however complete the
+    # vocabulary: count relations whose subject/object
+    # reverse a core relation with the same predicate
+    _swapped = 0
+    for v_rel in verb_rels:
+        if v_rel["prep"] is not None:
+            continue
+        for m_rel in core:
+            if m_rel["prep"] is not None:
+                continue
+            if m_rel["pred"] not in (
+                    "open", "close", "lock", "unlock",
+                    "start", "stop", "move", "turn") and \
+                    _rel_synonym(m_rel["pred"],
+                            v_rel["pred"]) and \
+                    m_rel["subj"] and m_rel["obj"] and \
+                    _rel_synonym(m_rel["subj"],
+                                 v_rel["obj"]) and \
+                    _rel_synonym(m_rel["obj"],
+                                 v_rel["subj"]) and not \
+                    _rel_synonym(m_rel["subj"],
+                                 v_rel["subj"]):
+                _swapped += 1
+                break
+    metrics["swapped"] = _swapped
+    need = 1 if len(core) <= 3 else max(
+        2, int(0.34 * len(core) + 0.999))
+    _novel_cap = max(1, preserved // 2)
+    _semantic = bool(
+        distinctive and _distinctive_kept * 5
+        >= len(distinctive) * 2 and preserved >= 1)
+    ok = ((_semantic or (
+            preserved >= need
+            and len(role_covered) * 3
+            >= len(role_distinctive)))
+        and novel <= _novel_cap and _swapped < 1)
     return ok, metrics
 
 
@@ -46733,7 +46853,7 @@ def _caller_verbalisation_reasons(task, structure, best,
                                   verb):
     """Named reasons a verbalisation failed, so a
     correction-faithful wording is never killed silently."""
-    text = " ".join(str(verb or "").split())[:340]
+    text = " ".join(str(verb or "").split())[:1600]
     reasons = []
     if len(text) < 40 or len(text.split()) < 8:
         reasons.append("verbalisation too thin")
@@ -46755,7 +46875,7 @@ def _caller_verbalisation_reasons(task, structure, best,
                 "when while so that this with from into "
                 "after before during every").split()}
         if len(distinctive) >= 4 and len(
-                _caller_content(text) & distinctive) * 2 \
+                _caller_content(text) & distinctive) * 3 \
                 < len(distinctive):
             reasons.append(
                 "verbalisation does not preserve the "
@@ -46773,7 +46893,7 @@ def _caller_check_verbalisation(task, structure, best, verb):
     """Verbalisation must pass identical text gates, keep
     task coverage, and not echo/invent. Returns cleaned
     text or None."""
-    text = " ".join(str(verb).split())[:340]
+    text = " ".join(str(verb).split())[:1600]
     if len(text) < 40 or len(text.split()) < 8:
         return None
     structure_text = json.dumps(structure, default=str)
@@ -46792,7 +46912,7 @@ def _caller_check_verbalisation(task, structure, best, verb):
         (best or {}).get("mechanism") or "")
     if mech:
         shared = _caller_content(text) & mech
-        if len(shared) < max(3, int(0.35 * len(mech))):
+        if len(shared) < max(3, int(0.25 * len(mech))):
             return None
         # distinctive mechanism content (beyond task
         # entities any substitute would also name) must
@@ -46805,7 +46925,7 @@ def _caller_check_verbalisation(task, structure, best, verb):
                 "after before during every").split()}
         if len(distinctive) >= 4:
             kept = _caller_content(text) & distinctive
-            if len(kept) * 2 < len(distinctive):
+            if len(kept) * 3 < len(distinctive):
                 return None
         # relation binding: distinctive content must
         # survive in the selected mechanism's
