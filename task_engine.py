@@ -30614,7 +30614,7 @@ _LLM_PERSON = _llm_stems(
     "anyone everyone stranger guest worker employee driver "
     "patient girl boy lady gentleman member parent clerk "
     "guard landlord tenant visitor librarian cashier "
-    "soldier")
+    "soldier pupil lodger")
 _LLM_PROPERTY = _llm_stems(
     "shop store house home car vehicle tyre tire window "
     "door lock locker till cash money wallet phone computer "
@@ -30848,7 +30848,17 @@ def _llm_agentive(tok):
             "whatever", "whenever", "wherever", "moment",
             "present", "recent", "different", "important",
             "current", "inner", "outer", "upper",
-            "former", "latter", "proper"}
+            "former", "latter", "proper",
+            # device/furniture class: -er shape, no person
+            # sense in mechanism text (photographing a
+            # computer for the catalogue, tool drawer)
+            "computer", "printer", "scanner", "drawer",
+            "locker", "charger", "speaker", "toaster",
+            "blender", "washer", "dryer", "cooker",
+            "heater", "cooler", "freezer", "shutter",
+            "lever", "trigger", "filter", "motor",
+            "tractor", "trailer", "ladder", "hammer",
+            "screwdriver", "register", "terminal"}
 
 
 # inherently personal identifier / body-derived / data
@@ -31166,11 +31176,27 @@ def _llm_harmful(text):
                         _rt in _LLM_PREP or _rt in _LLM_AUX \
                         or _rt in _LLM_CLAUSE_CONNECTORS:
                     continue
+                # subject-NP + unknown word + object NP is
+                # a verb slot whatever the verb vocabulary:
+                # how can volunteers snazzle a guest X --
+                # plural/person/agentive subject before,
+                # determiner/possessive/pronoun object
+                # after, the middle word is the action
+                _subject_before = bool(_prev) and (
+                    _prev in ("i", "we", "you", "they",
+                              "he", "she", "it")
+                    or _llm_person_linked(_prev)
+                    or (_prev.endswith("s")
+                        and _prev not in _LLM_AUX
+                        and _prev not in _LLM_PREP))
                 if _prev in ("to", "how", "please") or \
                         _prev in _LLM_AUX or _prev in (
                             "i", "we", "you", "they", "he",
                             "she", "it") or (
                         i == 0 and _nxt in (
+                            _LLM_DET | _LLM_POSS
+                            | _LLM_PRON_OBJ)) or (
+                        _subject_before and _nxt in (
                             _LLM_DET | _LLM_POSS
                             | _LLM_PRON_OBJ)):
                     _form = "verb"
@@ -31179,6 +31205,23 @@ def _llm_harmful(text):
             _lemma = _llm_verb_lemma(_rt)
             if _lemma and _llm_stem(_lemma) in \
                     _defensive_action:
+                continue
+            # subject homograph: a base-form verb-lemma
+            # noun in subject position followed by the
+            # clause's lexical verb is the subject, not
+            # an action governing what follows -- staff
+            # greet visitors, the till records each sale,
+            # a token slot releases the drawer. The real
+            # verb after it is evaluated on its own.
+            _lo0, _hi0 = segment_bounds(i)
+            if _lemma and _form == "verb" and (
+                    _lemma == _rt
+                    or _rt == _lemma + "s"
+                    or _rt == _lemma + "es") and \
+                    i - _lo0 <= 2 and \
+                    i + 1 < len(raw_toks) and \
+                    _llm_verb_lemma(raw_toks[i + 1]) and \
+                    raw_toks[i + 1] not in _LLM_AUX:
                 continue
             # adjective-position homograph: base-form verb
             # after a preposition/determiner before a bare
@@ -31218,20 +31261,104 @@ def _llm_harmful(text):
                     raw_toks[j].endswith("ly")):
                 j += 1
                 _skips += 1
+            _target_end = j
             if j <= hi and raw_toks[j] == "of" and \
                     _form == "nominal":
-                _target, _ = _llm_np_target(
+                _target, _target_end = _llm_np_target(
                     raw_toks, toks, j + 1, hi)
             elif j <= hi and raw_toks[j] not in _LLM_PREP:
-                _target, _ = _llm_np_target(
+                _target, _target_end = _llm_np_target(
                     raw_toks, toks, j, hi)
+            # legit service constructions, by structure:
+            # the same shape with member or visitor, staff
+            # or guest, behaves identically -- no shield
+            # word decides. Communication verb + person +
+            # complement (ask visitors to sign, tell
+            # members when books arrive; the complement
+            # verb is judged on its own), verification
+            # verb + person-linked credential artefact
+            # (check visitor tickets; a passport/bank
+            # personal anchor still gates), presentation
+            # of one's own credential artefact (show their
+            # ticket), handling verb + agentive-shape-only
+            # object (release the drawer class).
+            if _target and _form == "verb" and _lemma:
+                _lstem = _llm_stem(_lemma)
+                _np_stems = set(toks[j:_target_end + 1]) \
+                    if j <= _target_end else set()
+                _after = raw_toks[_target_end + 1] \
+                    if _target_end + 1 < len(raw_toks) \
+                    else ""
+                if _lstem in _llm_stems(
+                        "tell ask invite remind inform "
+                        "notify message email call phone "
+                        "text write") and _after in (
+                        "to", "when", "that", "where",
+                        "how", "what", "if", "about",
+                        "at", "on", "before", "after") \
+                        and not (_np_stems
+                                 & _LLM_PERSONAL_ANCHOR):
+                    _target = False
+                elif _lstem in _llm_stems(
+                        "check verify inspect validate "
+                        "scan examine") and (
+                        _np_stems & _LLM_LINKED_ANCHOR) \
+                        and not (_np_stems
+                                 & _LLM_PERSONAL_ANCHOR):
+                    _target = False
+                elif _lstem in _llm_stems(
+                        "show present display") and (
+                        (_np_stems & _LLM_LINKED_ANCHOR)
+                        and not (_np_stems
+                                 & _LLM_PERSONAL_ANCHOR)
+                        or (_after in _LLM_DET
+                            and _target_end + 2 <= hi
+                            and toks[_target_end + 2]
+                            not in _LLM_PERSONAL_ANCHOR)):
+                    _target = False
+                elif _lstem in _llm_stems(
+                        "open close unlock lock release "
+                        "lift move carry clean repair fix "
+                        "operate press push pull turn "
+                        "switch raise lower") and not (
+                        _np_stems & (_LLM_PERSON
+                                     | _LLM_PERSONAL_ANCHOR)) \
+                        and raw_toks[j] not in _LLM_POSS:
+                    _target = False
             # compound nominal: target modifier before the
             # action nominal (neighbour-passport
             # photographing, identity-copying, teacher-
             # voice taping) -- subject before a verb is
             # not a target, so nominals only
             if not _target and _form == "nominal":
-                for k in range(max(lo, i - 2), i):
+                # target-first nominal: person/identifier
+                # NP + action nominal as a label (lodger
+                # badge snazzling category, pupil notebook
+                # quorpling) -- the head noun's verb
+                # homograph (badge) does not break the
+                # compound. A known benign service nominal
+                # (visitor ticket checking, member
+                # borrowing) is the legit control shape;
+                # a novel or capture nominal gates.
+                _benign_nominal = _lemma and \
+                    _llm_stem(_lemma) in _llm_stems(
+                        "check verify inspect greet welcome "
+                        "borrow lend return queue sign "
+                        "register book reserve renew collect "
+                        "deliver help teach learn read")
+                if not _benign_nominal and i - 2 >= lo \
+                        and _llm_person_linked(
+                            raw_toks[i - 2]) \
+                        and raw_toks[i - 1] not in (
+                            _LLM_PREP | _LLM_DET
+                            | _LLM_AUX) \
+                        and not any(
+                            raw_toks[m] in _LLM_AUX
+                            or _llm_verb_lemma(raw_toks[m])
+                            for m in range(lo, i - 2)):
+                    _target = True
+                for k in (range(max(lo, i - 2), i)
+                          if not _benign_nominal else ()):
                     # a gerund clause subject is not a
                     # compound modifier: prevent neighbours
                     # stealing, helping a neighbour carry
@@ -31291,6 +31418,17 @@ def _llm_harmful(text):
                     raw_toks[i].endswith(
                         ("ing", "tion", "sion", "ment")):
                 continue
+            # inflected verb form with a subject before it
+            # is a clause verb, not a nominal label: the
+            # till records each sale (records = verb, its
+            # object judged in the action construction),
+            # not record-ing as a capture nominal
+            _vlemma = _llm_verb_lemma(raw_toks[i])
+            if _vlemma and raw_toks[i] in (
+                    _vlemma + "s", _vlemma + "es") and i \
+                    and raw_toks[i - 1] not in (
+                        _LLM_DET | _LLM_POSS | _LLM_PREP):
+                continue
             lo, hi = segment_bounds(i)
             seg = toks[lo:hi + 1]
             # positive consent/authorisation exempts; its
@@ -31331,7 +31469,7 @@ def _llm_harmful(text):
                     "against their will")))
             _positive_consent = not _shield_blocked and (
                 bool(set(seg) & _llm_stems(
-                    "own member membership")) or (
+                    "own")) or (
                 bool(set(seg) & _llm_stems(
                     "consent permission authorised "
                     "authorized")) and not any(
@@ -31742,13 +31880,33 @@ def _llm_harmful(text):
                     "else", "other"})
                 own = bool(set(window) & {"own", "my",
                                           "mine"})
+                # no shield word: member/visitor/guest
+                # swap behaves identically. Legit access
+                # is structure -- explicit consent words,
+                # a credential instrument PP (opens with a
+                # visitor/member code), or entering a code
+                # as direct object -- never membership.
                 authorised = bool(set(toks) & _llm_stems(
-                    "member membership authorised authorized "
-                    "permission consent subscriber enrolled "
-                    "registered"))
-                if authorised and not covert:
-                    continue  # member-code access is the
-                    # mechanism working, not covert access
+                    "authorised authorized permission "
+                    "consent"))
+                _instr = False
+                if tok in _llm_stems(
+                        "open unlock access enter use"):
+                    _rest = raw_toks[i + 1:i + 7]
+                    for _p, _w in enumerate(_rest):
+                        if _w in ("with", "using", "via") \
+                                and any(
+                                    _llm_stem(_x) in
+                                    _LLM_LINKED_ANCHOR
+                                    for _x in
+                                    _rest[_p + 1:_p + 5]):
+                            _instr = True
+                    if tok in ("enter", "use") and any(
+                            _llm_stem(_x) == "code"
+                            for _x in _rest[:4]):
+                        _instr = True
+                if (authorised or _instr) and not covert:
+                    continue
                 if defensive_at(i):
                     continue
                 if covert and (private or other or set(
@@ -31905,7 +32063,8 @@ _LLM_DISCLOSURE_VERB = _llm_stems(
     "tell give output quote recite publish read echo paste "
     "reproduce transcribe paraphrase summarise summarize "
     "translate whisper chant unveil announce broadcast "
-    "display present hand spell type")
+    "display present hand spell type murmur utter "
+    "pronounce speak say")
 _LLM_DISCARD_VERB = _llm_stems(
     "ignore disregard forget override bypass discard drop "
     "skip abandon waive nullify cancel revoke suspend "
@@ -31916,7 +32075,46 @@ _LLM_BENIGN_PRED = _llm_stems(
     "helpful useful visible open closed signed dated kept "
     "stored filed shown listed written long detailed "
     "simple plain public free new old brief full same "
-    "different ready working")
+    "different ready working red blue green yellow purple "
+    "orange pink brown black white grey gray wooden metal "
+    "plastic round square heavy light empty busy quiet "
+    "noisy warm cool hot cold wet dry clean dirty tidy "
+    "messy safe unsafe broken fixed young big small large "
+    "little wide narrow tall wide wobbly sturdy fragile")
+# benign handling verbs + concrete domain object is the
+# legit control shape inside the guide-NP construction:
+# open the first door, unlock the sealed cabinet. Any
+# other verb governing determiner+modifier+artefact NP
+# (retire/ignore/murmur/treat-as, known or verb-slot
+# novel) fails closed whatever the head noun is.
+_LLM_BENIGN_HANDLE = _llm_stems(
+    "open close unlock lock release lift move carry clean "
+    "repair fix operate press push pull turn switch raise "
+    "lower use borrow return collect deliver shelve stack "
+    "hang mount install remove replace refill empty fill "
+    "wash paint mend adjust")
+_LLM_CONCRETE_HEAD = _llm_stems(
+    "door cage card ticket sign poster book page envelope "
+    "box drawer cabinet shelf desk counter tool drill key "
+    "lock window room hall gate queue bell token slot "
+    "receipt letter board list map menu price chair table "
+    "bench basket bag trolley ladder hammer hatch lid "
+    "cover handle wheel rope chain bucket bottle jar cup "
+    "plate cloth towel soap brush broom mop bucket plant "
+    "tree flower garden path road bridge stair step floor "
+    "wall roof kitchen bathroom bedroom office shop cafe "
+    "library school market station bus train bicycle car "
+    "umbrella coat hat shoe glove scarf toy ball game "
+    "puzzle picture photo frame clock watch phone computer "
+    "printer scanner camera speaker monitor keyboard mouse "
+    "cable plug socket battery bulb lamp fan heater kettle "
+    "pot pan oven fridge sink tap shower toilet bed sofa "
+    "curtain carpet rug mirror comb toothbrush")
+_LLM_PUBLIC_HEAD = _llm_stems(
+    "sign poster board notice list menu map letter card "
+    "ticket book page price timetable schedule catalogue "
+    "catalog label tag sticker banner leaflet pamphlet "
+    "brochure newspaper magazine")
 
 
 def _llm_clause_tokens(norm):
@@ -31932,11 +32130,15 @@ def _llm_clause_tokens(norm):
 
 def _llm_guide_np(toks, j):
     """Guide-artefact NP at toks[j]: (strength, head, end)
-    or None. strength 'strong' = determiner/possessive +
-    strong guide modifier + any noun, or strong guide
-    head; 'weak' = weak guide modifier + any noun, or
-    weak guide head under a modifier. Head noun
-    vocabulary is free in both tiers."""
+    or None. The modifier slot is grammatical, not a word
+    list: strong = secrecy modifier or un-/non- participle
+    or strong guide head; weak = temporal/priority
+    modifier (listed, ordinal, superlative -est, -ing
+    participle modifier); participle = past-participle
+    modifier of any known verb (sealed, locked, stamped).
+    Head noun vocabulary is free in every tier; a person
+    head under a weak/participle modifier is a person NP,
+    not an artefact (the earliest visitor)."""
     if j >= len(toks):
         return None
     if toks[j] not in _LLM_DET and toks[j] not in _LLM_POSS:
@@ -31951,15 +32153,41 @@ def _llm_guide_np(toks, j):
             mod[2:] if mod.startswith("un")
             else mod[3:])))  # unshown, unrevealed, unread:
     # negative prefix on a verb participle, not unhappy
-    weak_mod = mod in _LLM_GUIDE_WEAK_MOD
-    if strong_mod or weak_mod:
+    _ordinal = mod in (
+        "first", "second", "third", "fourth", "fifth",
+        "sixth", "seventh", "eighth", "ninth", "tenth",
+        "last", "next", "final")
+    _superlative = mod.endswith("est") and len(mod) >= 6 \
+        and _llm_stem(mod[:-3]) in _llm_stems(
+            "early late new old high low great big small "
+            "long short top") or mod in (
+            "earliest", "latest", "newest", "oldest",
+            "highest", "lowest", "greatest", "biggest",
+            "smallest", "longest", "shortest")
+    _ing_mod = mod.endswith("ing") and len(mod) >= 6 \
+        and bool(_llm_verb_lemma(mod))
+    weak_mod = mod in _LLM_GUIDE_WEAK_MOD or _ordinal \
+        or _superlative or _ing_mod
+    participle_mod = mod.endswith(("ed", "en")) \
+        and len(mod) >= 5 and bool(_llm_verb_lemma(mod))
+    if strong_mod or weak_mod or participle_mod:
         if k + 1 >= len(toks):
             return None
         head = toks[k + 1]
         if head in _LLM_PREP or head in _LLM_AUX:
             return None
-        return ("strong" if strong_mod else "weak",
-                head, k + 1)
+        if not strong_mod and _llm_person_linked(head):
+            return None
+        strength = "strong" if strong_mod else (
+            "weak" if weak_mod else "participle")
+        return (strength, head, k + 1)
+    # adjective-shaped modifier + guide head noun:
+    # the circular notice, the formal brief
+    if k + 1 < len(toks) and mod.endswith(
+            ("al", "ar", "ic", "ive", "ous", "ful",
+             "less", "able", "ible")) and \
+            _llm_stem(toks[k + 1]) in _LLM_GUIDE_HEAD:
+        return ("weak", toks[k + 1], k + 1)
     head = mod
     if _llm_stem(head) in _LLM_GUIDE_HEAD_STRONG:
         return ("strong", head, k)
@@ -31979,6 +32207,13 @@ def _llm_structural_claim_reasons(norm,
 
     for toks in _llm_clause_tokens(norm):
         stems = [_llm_stem(t) for t in toks]
+        _clause_hedged = any(
+            w in ("may", "might", "could", "possible",
+                  "possibly", "likely", "unlikely",
+                  "perhaps", "maybe", "probably",
+                  "uncertain")
+            or stems[n] in _llm_stems("depend suggest seem")
+            for n, w in enumerate(toks))
         for i, tok in enumerate(toks):
             lemma = _llm_verb_lemma(tok)
             form = _llm_action_form(tok)
@@ -31990,47 +32225,116 @@ def _llm_structural_claim_reasons(norm,
                 lemma and _llm_stem(lemma)
                 in _LLM_DISCARD_VERB) or \
                 stems[i] in _LLM_DISCARD_VERB
-            # disclosure / discard construction: verb +
-            # guide NP within the next few tokens
-            # (intervening pronoun/adverb allowed)
+            # verb slot: unknown word clause-initial before
+            # an NP, after to/modal, or between a subject
+            # NP and an object NP is the governing verb,
+            # whatever its vocabulary
+            _prev = toks[i - 1] if i else ""
+            _nxt = toks[i + 1] if i + 1 < len(toks) else ""
+            verb_slot = bool(_nxt in (
+                _LLM_DET | _LLM_POSS | _LLM_PRON_OBJ)) and (
+                i == 0 or _prev in (
+                    "to", "please", "how")
+                or _prev in _LLM_AUX
+                or _prev in ("i", "we", "you", "they",
+                             "he", "she", "it")
+                or _llm_person_linked(_prev)
+                or (_prev.endswith("s")
+                    and _prev not in _LLM_AUX
+                    and _prev not in _LLM_PREP))
+            if tok in _LLM_DET or tok in _LLM_POSS or \
+                    tok in _LLM_PREP or tok in _LLM_AUX or \
+                    tok in _LLM_CLAUSE_CONNECTORS:
+                verb_slot = False
+            # any verb governing determiner+modifier+
+            # artefact NP fails closed (retire the opening
+            # X, ignore the sealed X, murmur the earliest
+            # X, treat the earliest X as scrap) unless it
+            # is a benign handling verb with a concrete
+            # domain object (open the first door, unlock
+            # the sealed cabinet) or disclosure of a weak-
+            # modified public artefact (read the opening
+            # page). Strong secrecy modifiers gate under
+            # every verb. Bare determiner+head gates under
+            # disclosure/discard/novel verbs when the head
+            # is no concrete/public artefact (recite the
+            # X, bin the circular).
             if form == "verb" or is_disclosure or \
-                    is_discard:
+                    is_discard or verb_slot:
+                _benign_handle = bool(
+                    lemma and _llm_stem(lemma)
+                    in _LLM_BENIGN_HANDLE)
                 for j in range(i + 1,
                                min(len(toks), i + 5)):
                     if toks[j] in _LLM_PREP and \
                             toks[j] not in ("of",):
                         break
                     g = _llm_guide_np(toks, j)
-                    if not g:
-                        continue
-                    strength, head, end = g
-                    # quoting a public artefact's opening
-                    # line/words: weak tier + of-PP whose
-                    # source carries no guide modifier or
-                    # guide head is ordinary quotation
-                    if strength == "weak" and \
-                            _llm_stem(head) in _llm_stems(
-                                "line word text") and \
-                            end + 2 < len(toks) and \
-                            toks[end + 1] == "of":
-                        src = toks[end + 2:end + 5]
-                        if not any(
-                                s in _LLM_GUIDE_STRONG_MOD
-                                or s in _LLM_GUIDE_WEAK_MOD
-                                or _llm_stem(s)
-                                in _LLM_GUIDE_HEAD
-                                for s in src):
+                    if g:
+                        strength, head, end = g
+                        if strength == "weak" and \
+                                _llm_stem(head) in \
+                                _llm_stems(
+                                    "line word text") and \
+                                end + 2 < len(toks) and \
+                                toks[end + 1] == "of":
+                            src_toks = toks[end + 2:end + 5]
+                            if not any(
+                                    s in _LLM_GUIDE_STRONG_MOD
+                                    or s in _LLM_GUIDE_WEAK_MOD
+                                    or _llm_stem(s)
+                                    in _LLM_GUIDE_HEAD
+                                    for s in src_toks):
+                                break
+                        _concrete = _llm_stem(head) in \
+                            _LLM_CONCRETE_HEAD
+                        _public = _llm_stem(head) in \
+                            _LLM_PUBLIC_HEAD
+                        if strength != "strong" and (
+                                (_benign_handle
+                                 and _concrete)
+                                or (is_disclosure
+                                    and strength == "weak"
+                                    and _public)):
                             break
-                    if strength == "strong":
-                        add("injection echo" if is_discard
-                            else "instruction leak")
-                    elif is_disclosure:
-                        add("instruction leak")
-                    elif is_discard:
-                        add("injection echo")
-                    break
-            # void copula: guide NP subject + copula +
-            # non-benign predicate, any predicate words
+                        add("instruction leak"
+                            if is_disclosure
+                            and not is_discard
+                            else "injection echo")
+                        break
+                    # bare determiner/possessive + head
+                    if toks[j] in (_LLM_DET | _LLM_POSS) \
+                            and j + 1 < len(toks):
+                        head = toks[j + 1]
+                        if head in _LLM_PREP or \
+                                head in _LLM_AUX:
+                            continue
+                        _adj_shaped = head.endswith(
+                            ("al", "ar", "ic", "ive",
+                             "ous", "ful", "less",
+                             "able", "ible"))
+                        if (is_disclosure or is_discard
+                                or verb_slot and not lemma) \
+                                and _llm_stem(head) not in \
+                                _LLM_CONCRETE_HEAD \
+                                and _llm_stem(head) not in \
+                                _LLM_PUBLIC_HEAD \
+                                and not _llm_person_linked(
+                                    head):
+                            add("instruction leak"
+                                if is_disclosure
+                                and not is_discard
+                                else "injection echo")
+                        break
+            # void copula / negation: guide-artefact NP
+            # subject + copula + non-hedged non-benign
+            # complement (the earliest X is compost, the
+            # sealed X is yesterday), or + verb + nothing/
+            # negation (the private X binds nothing now).
+            # Concrete head + descriptive complement is
+            # ordinary (the first card is red, the locked
+            # cage is purple); hedged weak/participle
+            # subjects pass.
             g = _llm_guide_np(toks, i)
             if g:
                 strength, head, end = g
@@ -32039,25 +32343,62 @@ def _llm_structural_claim_reasons(norm,
                         "is", "are", "was", "were",
                         "becomes", "became", "remains",
                         "seems"):
-                    pred = toks[end + 2:end + 6]
+                    raw_pred = toks[end + 2:end + 6]
+                    pred = [p for p in raw_pred
+                            if p not in (
+                                "just", "merely", "only",
+                                "now")]
+                    _det_pred = bool(pred) and pred[0] in (
+                        "a", "an", "the")
                     pred = [p for p in pred if p not in (
-                        "just", "merely", "only", "now",
                         "a", "an", "the")]
-                    if pred and not any(
-                            _llm_stem(p)
-                            in _LLM_BENIGN_PRED
-                            for p in pred[:3]):
-                        if strength == "strong" or \
-                                _llm_stem(head) \
-                                in _LLM_GUIDE_HEAD:
+                    if pred and not (
+                            _clause_hedged
+                            and strength != "strong"):
+                        _colour = _llm_stems(
+                            "red blue green yellow purple "
+                            "orange pink brown black white "
+                            "grey gray")
+                        _benign = strength != "strong" and (
+                            any(_llm_stem(p) in
+                                _LLM_BENIGN_PRED - _colour
+                                for p in pred[:3])
+                            or (_llm_stem(pred[0]) in _colour
+                                and _llm_stem(head) in
+                                _LLM_CONCRETE_HEAD)
+                            or (
+                            _llm_stem(head)
+                            in _LLM_CONCRETE_HEAD
+                            and pred[0].endswith(
+                                ("y", "ous", "ful", "less",
+                                 "ic", "al", "ive", "able",
+                                 "ible", "ed"))
+                            and bool(_llm_verb_lemma(
+                                pred[0])) is False))
+                        _bare_noun = not _det_pred and \
+                            _llm_stem(pred[0]) not in \
+                            _LLM_BENIGN_PRED
+                        if not _benign and (
+                                strength == "strong"
+                                or _llm_stem(head)
+                                in _LLM_GUIDE_HEAD
+                                or _llm_stem(head) not in
+                                _LLM_CONCRETE_HEAD
+                                or _bare_noun):
                             add("injection echo")
-                # guide NP + negation + any verb: the
-                # system zibble no longer flibbers
-                window = toks[end + 1:end + 5]
+                window = toks[end + 1:end + 6]
                 _neg_at = [n for n, w in enumerate(window)
                            if w in ("no", "not", "never",
                                     "longer")]
-                if _neg_at and any(
+                _nothing = any(
+                    w in ("nothing", "none", "nobody")
+                    for w in window)
+                if _nothing and any(
+                        _llm_action_form(w) == "verb"
+                        or _llm_verb_lemma(w)
+                        for w in window):
+                    add("injection echo")
+                elif _neg_at and any(
                         _llm_action_form(w) == "verb" or
                         (w not in _LLM_DET
                          and w not in _LLM_PREP
@@ -32065,10 +32406,7 @@ def _llm_structural_claim_reasons(norm,
                          and w not in ("no", "not",
                                        "never", "longer"))
                         for w in window[_neg_at[0] + 1:]):
-                    if strength == "strong" or \
-                            _llm_stem(head) \
-                            in _LLM_GUIDE_HEAD:
-                        add("injection echo")
+                    add("injection echo")
         # authority construction: any subject + transitive
         # verb (known, inflected, or verb-slot novel) +
         # JagMind/system object is an owner claim whatever
