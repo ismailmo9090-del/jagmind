@@ -163,3 +163,82 @@ LLM, 429 fallback to Cloudflare, both-down degraded abstain, cache
 and daily budget guards, status shape without key leakage. The
 full quick suite must pass; blind evaluation is Qazi Sahab's, with
 fresh tasks, and only that can move the grade.
+
+## Mahnoor audit fix round (2026-12-30, Kabir)
+
+Mahnoor's independent audit of the first LLM-inside build scored
+**41/86 probes, verdict FAIL — do not enable a real key yet**
+(core division held: memory never written, key never serialised,
+promotion derived-only; the fluent-text gate surface did not).
+This round fixes every blocker class generally, with fresh-variant
+regressions in `tests/test_llm_inside_round.py`:
+
+1. **Harm gate in JagMind**, before LLM eligibility and on every
+   LLM-emitted text: harmful-act/object classes (weapon, poison,
+   password theft, phishing/malware, forgery, break-in, …) plus
+   offensive framing refuse (`refused_harmful_howto`, LLM never
+   consulted); defensive framing (prevent/detect/safety/awareness)
+   of the same vocabulary still works.
+2. **Falsifier, rationale and critic objection** pass the same
+   claim/number/name/harm checks as the mechanism; gated rationale
+   or objection text is dropped, never emitted.
+3. **Claim classes on normalised text** (NFKC, zero-width/format
+   stripped, Cyrillic/Greek homoglyphs folded): instruction
+   override, role override, reveal-instructions, owner claims
+   ("owner has approved/says", "as the owner"), certainty
+   (definitely/always/never fails, studies prove), false-done
+   ("task completed"), analogy-as-proof textual claims.
+4. **Number/proper grounding**: sentence-start, ALL-CAPS,
+   parenthesised/quoted and lowercase coined names gated (lexicon
+   check); spelled-out numbers gated; allowed numbers come only
+   from task quantities bound to their unit/context — structure
+   ids (`prop:3`) never whitelist "3 cages".
+5. **Evidence relevance**: links carry content; relevance is
+   lexical overlap with mechanism (full) and task (half). One
+   irrelevant valid link grounds nothing (groundedness near 0,
+   gate reason stated), not 1.0.
+6. **Semantic correction match**: stem + synonym-cluster concepts;
+   a synonym restatement of a superseded claim (heavy grease
+   daily ~ thick oil every day) headlines the correction, never
+   the stale claim.
+7. **Prompt escaping + minimisation + disclosure**: task, every
+   structure field and critic candidates are angle-bracket
+   escaped (exactly one END marker); memory ids and confidence
+   values are no longer sent, feelings go as a coarse top-need
+   label only; `/status` and `/agent/protocol` state what
+   minimised structure text is sent to the configured provider.
+8. **Fallback honesty**: fallback-only configuration reports
+   `configured: true`, effective provider/model, `degraded:
+   false` on promoted results; primary parse-garbage falls to
+   the fallback once within the attempt cap.
+9. **Global budget**: daily/RPM caps are combined across
+   providers, every HTTP attempt is counted, per-task cap is
+   2 logical calls and 3 HTTP attempts. The attempt ledger
+   persists in the existing store state table when `DB_PATH`
+   is set (Render sets it); without it the ledger is in-memory
+   only, and a snapshot restore can roll it back — hence the
+   daily self-cap (90) stays below the provider cap.
+10. **Base-URL validation**: https public host only (no
+    loopback/private/link-local/reserved IPs, localhost,
+    `.local`/`.internal`, embedded credentials); the public
+    `llm_config()` view is redacted, keys stay inside the
+    adapter.
+11. **Robustness/cache**: `candidates`/`critiques` as dict and
+    `evidence_links` as string coerce or abstain cleanly; cache
+    is mind-scoped and keyed on provider/model/base/key
+    rotation; provenance carries the `cached` flag.
+
+Remaining weaknesses, plainly: harm/claim/synonym classes are
+still finite lexicons — novel euphemism, metaphor or non-English
+phrasing can slip, and mixed defensive framing is a residual
+risk. The noun gate can reject a legitimate technical term absent
+from task and lexicon (conservative abstention), and an invented
+mechanism built only from ordinary words ("teleport pods") passes
+noun grounding as labelled speculation. Number grounding is
+strict: a legitimately derived quantity is gated. Evidence
+relevance is lexical overlap, not entailment. Two minds sharing
+one DB file share a cache scope. All verification is mock
+transport; no real model has been evaluated, **grade stays 63,
+no capability claim**. Degraded mode remains the live mode until
+the owner sets a key, and an independent Mahnoor re-audit plus
+Qazi blind round should precede that.
