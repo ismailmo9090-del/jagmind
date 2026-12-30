@@ -24982,10 +24982,24 @@ def _own_headline_audit(mind, task, result):
             _llm_verb_lemma(w) for w in
             _re_oh.findall(r"[a-z][a-z'-]*", _mech_only)
             if _llm_verb_lemma(w)}
+        _pf_oh = prov.get("provenance_features") or {}
         _seq_mechanism = bool(
-            (prov.get("candidate") or {}).get(
+            ((prov.get("candidate") or {}).get(
                 "specific_verbs", 0) >= 2
-            and len(_all_verbs) >= 2)
+             and len(_all_verbs) >= 2)
+            # labelled seed-bound imagine schematic is
+            # not a mechanism claim
+            or "imagine-scene" in (
+                prov.get("sources") or [])
+            # binding-audited chain-connected seeded
+            # composition already proved its relations
+            or (prov.get("binding_audit") == "pass"
+                and (prov.get("candidate") or {}).get(
+                    "specific_verbs", 2) >= 2
+                and _pf_oh.get("chain_connected")
+                and _pf_oh.get("task_endpoint_anchored")
+                and len(prov.get("projections") or [])
+                >= 2))
         if not _seq_mechanism and not _caller_causal_ok(
                 _mech_only, _anchors_oh, set()):
             reason = (
