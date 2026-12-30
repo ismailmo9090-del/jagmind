@@ -43,6 +43,7 @@ def mock(handler):
 
 def configure(fallback=False):
     os.environ.update(
+        JAGMIND_LLM_ENABLED="1",
         JAGMIND_LLM_PROVIDER="groq",
         JAGMIND_LLM_API_KEY="mock-key-not-real")
     if fallback:
@@ -82,12 +83,16 @@ try:
     unconfigure()
     st = senses.llm_status()
     assert st["configured"] is False and st["degraded"]
-    assert "JAGMIND_LLM_API_KEY" in st["degraded_reason"]
+    assert "caller-powered" in st["degraded_reason"]
+    assert st["server_llm"] is False
+    assert st["caller_powered"] is True
     assert te.agent_power_contract()["server_llm"] is False
     m = fresh()
     r = te.think_task_fast(m, "t", TASK)
     assert r["status"] == "low_confidence", r["status"]
-    assert r["llm"]["outcome"] == "degraded_abstain"
+    assert r["llm"]["outcome"] == "caller_work_issued"
+    assert r["caller_work"]["work_type"] == \
+        "propose_candidates"
     assert r["llm"]["attempted"] is False
     assert r["llm"]["calls"] == 0
     assert len(json.dumps(r)) < 15500
@@ -594,6 +599,7 @@ try:
     # promoted result is not labelled degraded
     unconfigure()
     os.environ.update(
+        JAGMIND_LLM_ENABLED="1",
         JAGMIND_LLM_FALLBACK_PROVIDER="cloudflare",
         JAGMIND_LLM_FALLBACK_API_KEY="mock-fb-key",
         JAGMIND_LLM_FALLBACK_BASE_URL=(

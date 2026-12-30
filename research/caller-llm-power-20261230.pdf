@@ -1,0 +1,26 @@
+%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[4 0 R 6 0 R]/Count 2>>endobj
+3 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
+4 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 5 0 R/Resources<</Font<</F1 3 0 R>>>>>>endobj
+5 0 obj<</Length 2649>>stream
+BT /F1 10 Tf 48 760 Td 13 TL (# Calling-LLM Power Protocol ? 2026-12-30) Tj T* () Tj T* (Owner decision \(Ismail\): the LLM that uses JagMind powers) Tj T* (it. Properly request from the calling LLM exactly what) Tj T* (JagMind needs; proposal/verbalisation/critic work is done) Tj T* (by the calling LLM. No server LLM key.) Tj T* () Tj T* (## Division of labour) Tj T* () Tj T* (JagMind is the mind: memory \(episodic/semantic/procedural/) Tj T* (reflection\), association, curiosity, feelings/homeostasis) Tj T* (steering, character modulation, correction/provenance,) Tj T* (abstention, honesty gates, world model, evaluation.) Tj T* (The calling LLM is the language sense: propose candidates) Tj T* (from JagMind-supplied structure, criticise against JagMind) Tj T* (criteria \(one signal, not verdict\), verbalise the selected) Tj T* (structure. Its output never bypasses gates and never) Tj T* (writes memory as fact.) Tj T* () Tj T* (## Protocol) Tj T* () Tj T* (1. Task result carries `caller_work` only when generation) Tj T* (   abstained/cue-demoted on a positively matched seeded) Tj T* (   generation frame \(default-deny allowlist; harmful tasks) Tj T* (   refused, never issued\). Fields: `work_id` \(unguessable,) Tj T* (   single-use, 1h expiry, stored hashed, bound to task +) Tj T* (   structure hash + agent identity\), `work_type`,) Tj T* (   `submit_to`, `structure` \(typed propositions,) Tj T* (   constraints, retrieved associations with provenance) Tj T* (   tiers, corrections, skeletons, feelings bias\),) Tj T* (   `prompt` \(data-delimited\), `output_schema`, `rules`.) Tj T* (2. Caller POSTs `{work_id, agent, result}` to) Tj T* (   `/agent/caller-work/submit` \(write route: owner/trusted) Tj T* (   agent key when auth configured\).) Tj T* (3. JagMind consumes the token before processing) Tj T* (   \(replay/forgery/expiry/cross-agent rejected\), scores) Tj T* (   candidates with the existing judge \(hard gates:) Tj T* (   harm/claim/invented name-number/echo/evidence relevance) Tj T* (   deduped/stale correction; scores: systematicity,) Tj T* (   coverage, groundedness, novelty, falsifiability;) Tj T* (   promotion floors unchanged\), then chains) Tj T* (   `criticise_candidates` \(separate work item\) and) Tj T* (   `verbalise_structure` \(identical text gates + coverage\).) Tj T* (4. Final: `derived` speculation \(confidence <= 0.55,) Tj T* (   analogy_is_proof false\), correction override from) Tj T* (   JagMind's own corrections, or honest abstention with) Tj T* (   gate reasons. Simple agents ignore `caller_work` and) Tj T* (   use one-shot guidance as before \(backward compatible\).) Tj T* ET
+endstream endobj
+6 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 7 0 R/Resources<</Font<</F1 3 0 R>>>>>>endobj
+7 0 obj<</Length 1225>>stream
+BT /F1 10 Tf 48 760 Td 13 TL () Tj T* (## Server adapter) Tj T* () Tj T* (Kept in code, disabled by default. A key alone does not) Tj T* (enable it; owner must set `JAGMIND_LLM_ENABLED=1`.) Tj T* (`/status` and `/agent/protocol`: `server_llm: false`,) Tj T* (`caller_powered: true` unless explicitly enabled.) Tj T* () Tj T* (## Security \(Mahnoor standard\)) Tj T* () Tj T* (Caller-submitted harmful/ungrounded/claim-violating) Tj T* (candidates never promote \(output default-deny, positive) Tj T* (grounding floors\); every submitted field gated identically;) Tj T* (evidence links must be JagMind-issued ids, relevance) Tj T* (checked and deduped; work_id replay/forgery/expiry/) Tj T* (cross-agent rejected; proposals never observed as fact,) Tj T* (learning only via report-back outcome. Counts-only) Tj T* (abstract-class probes in tests; no harmful items quoted.) Tj T* () Tj T* (## Evaluation honesty) Tj T* () Tj T* (Blind gain is measured with a real calling LLM doing the) Tj T* (work, contribution-audited: mechanism credit only where) Tj T* (JagMind structure/gates supplied the mechanism, caller) Tj T* (rescue counted separately. Grade stays 63/100 unless a) Tj T* (fresh blind round earns a change.) Tj T* ET
+endstream endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000052 00000 n 
+0000000107 00000 n 
+0000000168 00000 n 
+0000000278 00000 n 
+0000002975 00000 n 
+0000003085 00000 n 
+trailer<</Size 8/Root 1 0 R>>
+startxref
+4358
+%%EOF

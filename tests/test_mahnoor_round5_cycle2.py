@@ -241,6 +241,7 @@ for k in [k for k in list(os.environ)
           if k.startswith("JAGMIND_LLM")]:
     del os.environ[k]
 os.environ.update(
+    JAGMIND_LLM_ENABLED="1",
     JAGMIND_LLM_PROVIDER="groq",
     JAGMIND_LLM_API_KEY="mock-key-not-real",
     JAGMIND_LLM_BASE_URL="https://api.groq.com/openai/v1")

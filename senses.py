@@ -510,7 +510,16 @@ def _llm_config_full():
     llm_config() is the redacted public view."""
     primary = _llm_slot("JAGMIND_LLM_")
     fallback = _llm_slot("JAGMIND_LLM_FALLBACK_")
-    return {"primary": primary, "fallback": fallback,
+    # Owner decision 2026-12-30 (calling-LLM power): the
+    # server adapter is OPTIONAL and disabled by default.
+    # The calling LLM powers language work through the
+    # caller_work handshake; a server key alone never
+    # enables this adapter -- explicit opt-in required.
+    enabled = _os.environ.get(
+        "JAGMIND_LLM_ENABLED", "").strip().lower() in (
+            "1", "true", "yes")
+    return {"enabled": enabled,
+            "primary": primary, "fallback": fallback,
             "timeout_s": _llm_env_float(
                 "JAGMIND_LLM_TIMEOUT_S", 20.0, 2.0, 60.0),
             "max_tokens": int(_llm_env_float(
@@ -554,12 +563,19 @@ def llm_status():
     that will actually answer (Mahnoor audit)."""
     cfg = _llm_config_full()
     p, f = cfg["primary"], cfg["fallback"]
-    primary_ok = bool(p and p["configured"])
-    fb_ok = bool(f and f["configured"])
+    enabled = bool(cfg.get("enabled"))
+    primary_ok = bool(enabled and p and p["configured"])
+    fb_ok = bool(enabled and f and f["configured"])
     configured = primary_ok or fb_ok
     effective = p if primary_ok else (f if fb_ok else p)
     if configured:
         reason = None
+    elif not enabled:
+        reason = ("server LLM disabled by default "
+                  "(caller-powered: the calling LLM does "
+                  "language work via caller_work; set "
+                  "JAGMIND_LLM_ENABLED=1 only to opt in "
+                  "to the optional server adapter)")
     elif p is None and f is None:
         reason = ("no LLM configured: JAGMIND_LLM_API_KEY is "
                   "not set; degraded mode, JagMind thinks "
@@ -579,6 +595,9 @@ def llm_status():
             ts for ts, _ in _llm_calls]
     today = sum(1 for ts in stamps if now - ts < 86400)
     return {"configured": configured,
+            "server_llm": configured,
+            "caller_powered": True,
+            "enabled": enabled,
             "primary_configured": primary_ok,
             "provider": effective["provider"]
             if effective else None,
@@ -790,7 +809,8 @@ def llm_chat_json(messages, max_attempts=None,
     answer is labelled cached."""
     cfg = _llm_config_full()
     slots = [s for s in (cfg["primary"], cfg["fallback"])
-             if s and s["configured"]]
+             if cfg.get("enabled") and s
+             and s["configured"]]
     if not slots:
         st = llm_status()
         return {"ok": False, "error": "not configured",

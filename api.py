@@ -19,6 +19,7 @@ from task_engine import (think_task_fast, detect_language,
                          agent_power_contract,
                          language_sense_task_text,
                          report_dispatch,
+                         submit_caller_work,
                          set_caller_identity,
                          simulate_world_spec,
                          world_counterfactual)
@@ -175,6 +176,7 @@ def _trusted(principal):
 # stays a thinking service (its result is job-bound), and
 # /connect is owner-gated in its handler.
 _WRITE_PATHS = {"/observe", "/feedback", "/agent/report",
+                "/agent/caller-work/submit",
                 "/character", "/sense", "/dream",
                 "/memory/correct"}
 
@@ -767,6 +769,10 @@ class AuthorizeIn(BaseModel):
 class StepIn(BaseModel):
     tool: str = Field(max_length=200)
     summary: str = Field(max_length=2000); ok: bool = True
+class CallerWorkIn(BaseModel):
+    work_id: str = Field(max_length=80)
+    agent: str = Field("agent", max_length=200)
+    result: dict = Field(default={})
 class ClaimIn(BaseModel):
     evidence: str = _S(2000)
 
@@ -1530,11 +1536,12 @@ def protocol():
     _llm = llm_status()
     return {"mind": APP_NAME,
             "server_llm": _llm["configured"],
+            "caller_powered": True,
             "llm": _llm,
             "agent_power": agent_power_contract(),
             "language_sense_task": language_sense_task_text(),
             "how": ["Translate task to English first (mind thinks in English only; Hindi/nonsense/weak retrieval returns status low_confidence with reason). GET /agent/task?agent=NAME&task=ENGLISH_TASK&wait=20 -> evidence + inner_state + language_sense_task + agent_power; translate final answer back to user language",
-                    "A small internal LLM may propose behind JagMind gates (see llm status; degraded when unconfigured); you remain its outer language sense and power. 1 VERBALIZE FIRST -- mind is author; turn its evidence/new_idea into readable mechanism language preserving goal, object, mechanism and every constraint wall; add no noun/tool/number/person absent from task/evidence; if you cannot, use new_idea as-is",
+                    "Caller-powered: no server LLM by default (optional adapter only if owner enables it). When a task result carries caller_work, YOU do that exact propose/criticise/verbalise work from its structure and POST {work_id, agent, result} to /agent/caller-work/submit; JagMind gates/scores it and may issue the next caller_work. You remain its outer language sense and power. 1 VERBALIZE FIRST -- mind is author; turn its evidence/new_idea into readable mechanism language preserving goal, object, mechanism and every constraint wall; add no noun/tool/number/person absent from task/evidence; if you cannot, use new_idea as-is",
                     "2 PROPOSE only after verbalizing: loop A understand (goal/givens/constraints/hidden assumption/readings literal-game-metaphor-physical), B/C recall+jump from evidence, D generate 15 ideas each naming fact_ids/memory + mechanism used; an idea naming neither is your prior -- label it yours or drop it",
                     "3 CRITIC separate pass: E criticise (goal/physics/constraints/non-obvious), reject template/generic/constraint-breaking candidates, answer the sceptic objection in inner_state.perspectives, weigh counter_evidence/bias_flags; F retry different reading max 3",
                     "4 LOW_CONFIDENCE: ask one clarifying question or say honestly the mind lacks grounded material; never invent, never rescue an abstention with your own prior dressed as the mind's idea",
@@ -2109,6 +2116,33 @@ def agent_report_get(request: Request, agent: str = "agent",
                 _agent, power, result, worked, deliberate,
                 method,
                 [x for x in fact_ids.split(",") if x.strip()])}
+
+@app.post("/agent/caller-work/submit")
+def agent_caller_work_submit(body: CallerWorkIn,
+                             request: Request):
+    """Calling LLM submits language work JagMind issued.
+    Trusted principal only (write path); work_id is
+    single-use and bound to task+structure+agent.
+    JagMind gates/scores; proposals never write memory."""
+    _prin = _principal(request)
+    if _prin["kind"] not in ("owner", "agent") and \
+            _auth_configured():
+        raise HTTPException(
+            401, "owner or trusted agent key required")
+    set_caller_identity(_prin)
+    out = submit_caller_work(
+        mind, body.work_id, body.result, principal=_prin)
+    if not out.get("ok"):
+        raise HTTPException(400, out.get("error")
+                            or "caller work rejected")
+    gateway.log(_caller_agent_name(_prin, body.agent),
+                "caller-work", "agent->mind", question="",
+                answer=str((out.get("result") or {}).get(
+                    "llm", {}).get("outcome") or ""),
+                power="caller_llm_language_work",
+                meta={"ok": True})
+    _snap_save(store.db_path)
+    return _feelings_text(out["result"])
 
 @app.post("/agent/task")
 def agent_task(body: AgentTaskIn, request: Request):

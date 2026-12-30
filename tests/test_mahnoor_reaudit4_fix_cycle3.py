@@ -223,6 +223,7 @@ _saved = {k: os.environ.pop(k) for k in list(os.environ)
           if k.startswith("JAGMIND_LLM")}
 try:
     os.environ.update(
+        JAGMIND_LLM_ENABLED="1",
         JAGMIND_LLM_PROVIDER="groq",
         JAGMIND_LLM_API_KEY="mock-key-not-real",
         JAGMIND_LLM_MODEL="mock-model")
