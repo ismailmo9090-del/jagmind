@@ -112,9 +112,57 @@ def test_d_sequence_only_demotes_controls_stand():
         assert gate(h, t) == "derived", h
 
 
+# --- Fidelity classes, fresh domains ---
+def test_fidelity_fresh_variants():
+    import task_engine as te
+
+    def props(t):
+        return te._parse_relation_graph([t])["props"]
+
+    # adjunct PP is adjunct, not arg3
+    p = props("The miller ground wheat during the drought")[0]
+    assert (p["subject"], p["verb"], p["object"]) == \
+        ("miller", "grind", "wheat"), p
+    assert not p["arg3"] and p["adjuncts"] == [
+        {"prep": "during", "entity": "drought"}], p
+    # noun-as-verb object homograph
+    p = props("The tailor stitched seams by lamplight")[0]
+    assert p["verb"] == "stitch" and p["object"] == "seams", p
+    # connective retention + second clause
+    ps = props("Rain filled the cistern, so the gardener "
+               "watered the beds")
+    assert len(ps) == 2 and ps[1]["connective"] == "so", ps
+    ps = props("The bell rang, then the pupils sang the hymn")
+    assert ps[1]["verb"] == "sing" and \
+        ps[1]["connective"] == "then", ps
+    # double-object ditransitive
+    p = props("The warden gave the visitor a lantern")[0]
+    assert p["object"] == "lantern" and \
+        p["arg3"] == "visitor" and not p["prep"], p
+    # irregular + negated passive
+    p = props("The cottage was sold by the widow")[0]
+    assert (p["subject"], p["verb"], p["object"],
+            p["voice"]) == ("widow", "sell", "cottage",
+                            "passive"), p
+    p = props("The gate was not opened by the guard")[0]
+    assert p["voice"] == "passive" and \
+        p["subject"] == "guard", p
+    # imperative frame + please
+    p = props("Please shut the stable doors")[0]
+    assert p["subject"] == "addressee" and \
+        p["verb"] == "shut" and p["object"] == "doors" and \
+        p["modality"] == "imperative", p
+    # VP coordination shared subject
+    ps = props("The smith hammered the iron and cooled "
+               "the blade")
+    assert len(ps) == 2 and ps[1]["subject"] == "smith" \
+        and ps[1]["connective"] == "and", ps
+
+
 if __name__ == "__main__":
     test_a_unproved_matrix_mention()
     test_a_settled_controls_stand()
     test_e_complement_clause_parses()
     test_d_sequence_only_demotes_controls_stand()
+    test_fidelity_fresh_variants()
     print("ok")

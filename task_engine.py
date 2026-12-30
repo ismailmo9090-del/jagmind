@@ -24711,6 +24711,22 @@ def _lemma_candidates(tok):
         "found": "find", "thought": "think",
         "said": "say", "told": "tell",
         "saw": "see", "knew": "know",
+        "sang": "sing", "sung": "sing",
+        "began": "begin", "begun": "begin",
+        "chosen": "choose", "chose": "choose",
+        "given": "give", "taken": "take",
+        "seen": "see", "written": "write",
+        "spoken": "speak", "broken": "break",
+        "known": "know", "shown": "show",
+        "proven": "prove", "done": "do",
+        "gone": "go", "ran": "run",
+        "came": "come", "became": "become",
+        "paid": "pay", "won": "win",
+        "ground": "grind", "bound": "bind",
+        "wound": "wind", "hung": "hang",
+        "struck": "strike", "dug": "dig",
+        "rang": "ring", "swam": "swim",
+        "drank": "drink", "shook": "shake",
         "understood": "understand"}
     if tok in _irregular:
         return [_irregular[tok], tok]
@@ -25110,7 +25126,13 @@ def _parse_relation_graph(clauses):
             "is", "are", "was", "were", "be", "been",
             "has", "have", "had", "does", "did", "do"}
     for ci, clause in enumerate(clauses):
-        text = " " + str(clause).lower().strip(" .") + " "
+        # possessive modifier is not the subject head:
+        # "the violinist's bow snapped" subject is bow,
+        # "maria's brother repaired..." subject brother
+        _clause_txt = _re_rg.sub(
+            r"\b[a-z]+'s\s+", "",
+            str(clause).lower())
+        text = " " + _clause_txt.strip(" .") + " "
         parts = _split.split(text)
         # parts alternate segment, connective, segment...
         segments, pending = [], ""
@@ -25126,6 +25148,7 @@ def _parse_relation_graph(clauses):
                 pending = ""
         prev_subject = ""
         _pending_adjuncts = []
+        _pending_coord_subject = ""
         for connective, seg in segments:
             toks = _re_rg.findall(r"[a-z][a-z-]*", seg)
             # interrogative frame is not a clause:
@@ -25135,6 +25158,22 @@ def _parse_relation_graph(clauses):
                     "how", "what", "which", "why",
                     "should", "could", "would", "can",
                     "design", "invent", "devise"):
+                toks = toks[1:]
+            # comma+connective segmentation: the comma
+            # split leaves the connective at the head
+            # of the next segment ("..., so the
+            # plumber drained..."); retain it as the
+            # clause link, never drop it
+            if toks and toks[0] in (
+                    "so", "but", "then", "and",
+                    "because", "therefore", "thus",
+                    "hence", "however") and len(toks) > 2:
+                if not connective:
+                    connective = toks[0]
+                toks = toks[1:]
+            # imperative frame: please is a politeness
+            # marker, never the agent
+            while toks and toks[0] == "please":
                 toks = toks[1:]
             # Complement clause is a clause, not an
             # attribute (Mahnoor E1): copula/clause-verb
@@ -25219,6 +25258,11 @@ def _parse_relation_graph(clauses):
                             "adjuncts", []).append(_adj)
                     else:
                         _pending_adjuncts.append(_adj)
+                elif toks and _noun_candidate(toks[0]):
+                    # coordinated subject first conjunct
+                    # ("tomatoes and peppers ripened"):
+                    # retain it, never silently drop it
+                    _pending_coord_subject = toks[0]
                 continue
             # adjunct PP segment with no finite verb
             # ("in the morning", "during the dry
@@ -25265,7 +25309,10 @@ def _parse_relation_graph(clauses):
                     and not _noun_candidate(toks[0]))
             except Exception:
                 _adj0 = False
-            if _adj0 and prev_subject:
+            if _adj0 and prev_subject and not (
+                    toks[0].endswith("ed")
+                    and any(_valid_move(c) for c in
+                            _lemma_candidates(toks[0]))):
                 attributes.append(seg)
                 continue
             # copula/possession segment with no causal
@@ -25291,10 +25338,21 @@ def _parse_relation_graph(clauses):
                             "have", "has")
                         for c in _lemma_candidates(t))
                     and not any(
-                        toks[i - 1] in (
-                            "is", "are", "was", "were",
-                            "be", "been")
-                        and toks[i].endswith(("ed", "en"))
+                        (toks[i].endswith(("ed", "en"))
+                         or _lemma_candidates(toks[i])[0]
+                         != toks[i])
+                        and _lemma_candidates(toks[i])[0]
+                        != toks[i]
+                        and any(
+                            toks[j] in (
+                                "is", "are", "was",
+                                "were", "be", "been")
+                            and all(
+                                t in ("not", "never")
+                                or t.endswith("ly")
+                                for t in toks[j + 1:i])
+                            for j in range(
+                                max(0, i - 3), i))
                         for i in range(1, len(toks)))):
                 attributes.append(seg)
                 _subj_c = next(
@@ -25321,13 +25379,25 @@ def _parse_relation_graph(clauses):
             # noun head (beaver dam slows...) or a
             # participle modifier (slowed water drops...)
             verb_idx, lemma, best_score = None, None, -99
+            # passive: copula (+ negation/adverb) +
+            # participle, regular or irregular
+            # (was sold, was not raised)
             _passive = next((
                 i for i in range(1, len(toks))
-                if toks[i - 1] in ("is", "are", "was",
-                                   "were", "be", "been")
-                and toks[i].endswith(("ed", "en"))
+                if (toks[i].endswith(("ed", "en"))
+                    or _lemma_candidates(toks[i])[0]
+                    != toks[i])
                 and _lemma_candidates(toks[i])[0]
-                != toks[i]), None)
+                != toks[i]
+                and any(
+                    toks[j] in ("is", "are", "was",
+                                "were", "be", "been")
+                    and all(
+                        t in ("not", "never")
+                        or t.endswith("ly")
+                        for t in toks[j + 1:i])
+                    for j in range(max(0, i - 3), i))),
+                None)
             for i, tok in enumerate(toks):
                 if _passive is not None and i != _passive:
                     continue
@@ -25361,12 +25431,18 @@ def _parse_relation_graph(clauses):
                 # right after an inflected verb is its
                 # object noun homograph, not another
                 # verb ("rack lifts leaves above...")
-                if tok.endswith("s") and cand != tok \
-                        and prev.endswith("s") and i >= 2 and \
-                        _noun_candidate(toks[i - 2]) and \
-                        any(_valid_move(c) for c in
+                if _noun_candidate(tok) and prev \
+                        and _lemma_candidates(prev)[0] \
+                        != prev and any(
+                            _valid_move(c) for c in
                             _lemma_candidates(prev)) and \
-                        _lemma_candidates(prev)[0] != prev:
+                        any(_noun_candidate(t)
+                            and t not in _det
+                            for t in toks[:i - 1]):
+                    # object noun homograph after an
+                    # inflected finite verb ("practised
+                    # scales", "deters slugs"): position
+                    # is object, never a second verb
                     continue
                 # participle modifier before a noun;
                 # a base form that merely ends in -ed
@@ -25375,7 +25451,14 @@ def _parse_relation_graph(clauses):
                 if tok.endswith(("ing", "ed")) and \
                         cand != tok and nxt \
                         and _noun_candidate(nxt) and \
-                        prev not in _aux:
+                        prev not in _aux and not any(
+                            _noun_candidate(t)
+                            and t not in _det
+                            for t in toks[:i]):
+                    # participle modifier only when no
+                    # subject precedes it; "the courier
+                    # delivered parcels" is finite past
+                    # with an object, not a modifier
                     continue
                 # noun head before its verb is a penalty,
                 # not a skip: "roots trap silt" -- trap is
@@ -25460,6 +25543,59 @@ def _parse_relation_graph(clauses):
                     best_score = score
             if verb_idx is None or best_score < 2:
                 verb_idx, lemma = None, None
+            # imperative frame by position: clause-
+            # initial base verb lemma + NP (determiner
+            # or noun), where the second token is not
+            # an inflected finite verb and the first
+            # is not a plural noun subject before a
+            # base verb ("roots trap silt" stays
+            # declarative; "close the vents", "rub
+            # wax into..." are imperatives whatever
+            # noun homographs follow)
+            if len(toks) >= 2 and _valid_move(toks[0]) \
+                    and _lemma_candidates(toks[0])[0] \
+                    == toks[0] and (
+                    toks[1] in _det
+                    or _noun_candidate(toks[1])) and not (
+                    toks[1].endswith(("s", "ed"))
+                    and _lemma_candidates(toks[1])[0]
+                    != toks[1]
+                    and any(_valid_move(c) for c in
+                            _lemma_candidates(toks[1]))
+                    ) and not (
+                    toks[0].endswith("s")
+                    and _valid_move(toks[1])):
+                # a declarative subject reading needs a
+                # finite verb after the subject noun;
+                # base-verb-first with an NP object has
+                # none, so position decides
+                if verb_idx != 0:
+                    # only override when no earlier
+                    # finite verb was proved: verb at
+                    # position >=2 with subject before
+                    # it is declarative ("heat warms")
+                    if not (verb_idx is not None
+                            and verb_idx == 1
+                            and toks[1].endswith(
+                                ("s", "ed"))):
+                        verb_idx, lemma = 0, toks[0]
+            if verb_idx is None and prev_subject \
+                    and len(toks) >= 2 and \
+                    _lemma_candidates(toks[0])[0] \
+                    != toks[0] and any(
+                        _valid_move(c) for c in
+                        _lemma_candidates(toks[0])) and \
+                    any(_noun_candidate(t)
+                        for t in toks[1:4]
+                        if t not in _det):
+                # shared-subject VP coordination
+                # ("pruned the roses and watered the
+                # herbs"): segment-initial inflected
+                # verb inherits the running subject
+                verb_idx = 0
+                lemma = next(
+                    c for c in _lemma_candidates(toks[0])
+                    if _valid_move(c))
             if verb_idx is None:
                 # structural plain-transitive fallback:
                 # NP + inflected/base verb-shaped token
@@ -25565,6 +25701,15 @@ def _parse_relation_graph(clauses):
                 subject = "addressee"
             if not subject:
                 continue
+            if _pending_coord_subject and \
+                    connective == "and" and \
+                    subject != _pending_coord_subject \
+                    and not _imperative:
+                subject = (_pending_coord_subject
+                           + " and " + subject)
+                if connective == "and":
+                    connective = ""
+                _pending_coord_subject = ""
             prev_subject = subject
             # object / arg3 after the verb
             obj, arg3, prep = "", "", ""
@@ -25578,6 +25723,19 @@ def _parse_relation_graph(clauses):
                 head = ""
                 while k < len(toks):
                     t = toks[k]
+                    if t in ("one", "two", "three",
+                             "four", "five", "six",
+                             "seven", "eight", "nine",
+                             "ten", "eleven", "twelve",
+                             "dozen", "hundred",
+                             "thousand"):
+                        # numeral starts a new NP
+                        # ("sold the gallery twelve
+                        # vases": recipient, then theme)
+                        if head:
+                            break
+                        k += 1
+                        continue
                     if t in _det or t in _aux or \
                             not _noun_candidate(t):
                         if head:
@@ -25625,12 +25783,32 @@ def _parse_relation_graph(clauses):
                     break
                 if tok in _prep:
                     _p_ent, _j2 = _np_head(j + 1)
-                    if not arg3:
+                    # Role labelling by prep + verb
+                    # frame: recipient/goal/source PPs
+                    # are arg3; location/time/
+                    # instrument/manner PPs are adjuncts,
+                    # never promoted to arg3 merely for
+                    # being the first PP. Placement
+                    # verbs take a locative argument;
+                    # passive by-phrase is the agent.
+                    _placement = lemma in (
+                        "store", "put", "place", "keep",
+                        "set", "lay", "pack", "load",
+                        "fill", "line", "cover", "hide",
+                        "hang", "park", "shelve")
+                    _is_arg_pp = (
+                        tok in ("to", "from", "into",
+                                "onto", "toward",
+                                "towards", "for")
+                        or (tok in ("in", "on", "over",
+                                    "under", "with")
+                            and _placement)
+                        or (tok == "by"
+                            and _passive is not None))
+                    if _is_arg_pp and not arg3 and _p_ent:
                         prep = tok
                         arg3 = _p_ent
                     elif _p_ent:
-                        # further PPs are retained as
-                        # typed adjuncts, never dropped
                         _adjuncts.append({
                             "prep": tok,
                             "entity": _p_ent})
@@ -25642,6 +25820,27 @@ def _parse_relation_graph(clauses):
                     continue
                 if not obj:
                     obj, _j2 = _np_head(j)
+                    j = _j2 if _j2 > j else j + 1
+                    continue
+                # second bare NP: double-object
+                # ditransitive -- recipient is arg3,
+                # theme is patient ("handed the
+                # student a dictionary"), when the
+                # first NP is a person/animate or the
+                # verb is a transfer verb
+                _second, _j2 = _np_head(j)
+                _transfer_v = lemma in (
+                    "hand", "give", "send", "sell",
+                    "show", "tell", "offer", "lend",
+                    "bring", "pass", "teach", "feed",
+                    "pay", "award", "grant", "deliver",
+                    "throw", "toss", "mail", "write",
+                    "read", "buy", "get", "make")
+                if _second and not arg3 and (
+                        _transfer_v
+                        or _entity_role(obj) == "person"):
+                    arg3, obj = obj, _second
+                    prep = ""
                     j = _j2 if _j2 > j else j + 1
                     continue
                 break
