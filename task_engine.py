@@ -20766,6 +20766,19 @@ def _enforce_payload_cap(result, cap=15500):
                 "partial", "skipped_stages",
                 "controller_choice_reason")
             if k in _obs}
+    _learned = result.pop("learned", None)
+    if isinstance(_learned, dict):
+        # learned.from_task/new_words is a small
+        # contract record (exact retry teaches
+        # nothing); compaction must not hollow it
+        keep["learned"] = {
+            "from_task": bool(
+                _learned.get("from_task")),
+            "new_words": list(
+                _learned.get("new_words") or [])[:8]}
+        if isinstance(_learned.get("fields"), dict):
+            keep["learned"]["fields"] = dict(list(
+                _learned["fields"].items())[:8])
     _lat = result.pop("latency", None)
     if isinstance(_lat, dict):
         keep["latency"] = {
