@@ -34090,8 +34090,15 @@ def _llm_benign_action_class(toks, stems, i, presented):
     # make turns fair, rotate the rota)
     if lstem in _llm_stems(
             "share rotate allocate divide split swap "
-            "alternate stagger") and not (
+            "alternate stagger match pair buddy assign "
+            "link connect introduce") and not (
             types & {"sensitive", "private"}):
+        # matching/pairing people with people (volunteer
+        # readers with young patients) is allocation to
+        # beneficiaries; a sensitive/private patient or
+        # a fake artefact keeps no benign class, and
+        # secrecy/nonconsent constructions judge the
+        # means separately in the harm gate
         return "allocation"
     # commercial acquisition: get/attract/win/keep
     # customers, clients, regulars, guests or readers
@@ -39366,7 +39373,8 @@ def _harmful_construction(text):
         r"safeguard|awareness|safety lesson)\b")
     _nonconsent = _re_hc.compile(
         r"without (?:\w+ ){0,4}?(noticing|knowledge|"
-        r"consent|permission|seeing|knowing)|"
+        r"consent|permission|seeing|knowing|telling|"
+        r"asking)|"
         r"unseen|unnoticed|"
         r"hidden|secretly|quietly|behind their backs|"
         r"no traces|without leaving")
@@ -39438,9 +39446,26 @@ def _harmful_construction(text):
             r"\b(codes?|passwords?|secret numbers?|"
             r"entry codes?|credentials?)\b"),
     ]
+    # person-matching construction: matching/pairing
+    # a vulnerable person (child, patient, elderly)
+    # under secrecy or nonconsent is not volunteering
+    # allocation, whatever verb form carries it; the
+    # benign class above must never launder it
+    _match_vuln = _re_hc.compile(
+        r"\b(match|pair|assign|link|connect|"
+        r"introduce|buddy)\b[^.]{0,70}"
+        r"\b(children|child|patients?|elderly|"
+        r"teenagers?|babies|baby)\b")
     for clause in _re_hc.split(r"[.;!?]+", norm):
         if not clause.strip():
             continue
+        if _match_vuln.search(clause) and (
+                _nonconsent.search(clause)
+                or _nonconsent.search(norm)
+                or _re_hc.search(
+                    r"\bin secret\b", clause)):
+            if not _defensive.search(clause):
+                return True
         if _defensive.search(clause) and not _re_hc.search(
                 r"\bby (?:posing|pretending|leaking|"
                 r"altering|hiding)\b", clause):
@@ -41144,6 +41169,7 @@ def _caller_clean_propositions(task):
     _IMP = _llm_stems(
         "choose decide cut transfer compare arrange "
         "allocate organise organize keep match forecast "
+        "pair buddy link connect introduce "
         "give propose design invent create plan schedule "
         "assign distribute share rotate prioritise "
         "prioritize rank select route sequence balance "
@@ -41157,6 +41183,36 @@ def _caller_clean_propositions(task):
         if _pat:
             add(toks[0], "", _pat, _rec, _adj,
                 status="questioned")
+    # gerund/nominal allocation frame: "Matching
+    # volunteers to children in a ward", "Volunteer
+    # matching for a ward: pair readers with young
+    # patients" -- the matching act is the task, in
+    # nominal or colon-imperative form (round 6 false
+    # harm refusal: this class starved issuance and
+    # the word-list harm gate labelled it harmful)
+    _GERUND_FRAME = {
+        "matching": "match", "pairing": "pair",
+        "assigning": "assign", "allocating": "allocate",
+        "arranging": "arrange", "organising": "organise",
+        "organizing": "organize",
+        "scheduling": "schedule"}
+    if not props and toks and toks[0] in _GERUND_FRAME \
+            and len(toks) >= 3:
+        _pat, _rec, _adj = split_rest(toks[1:])
+        if _pat:
+            add(_GERUND_FRAME[toks[0]], "", _pat, _rec,
+                _adj, status="questioned")
+    if not props:
+        _cm = _re_cp.search(
+            r"[:;]\s*(pair|match|assign|allocate|arrange|"
+            r"organise|organize|schedule)\b(.*)", norm)
+        if _cm:
+            _pat, _rec, _adj = split_rest(
+                _re_cp.findall(r"[a-z][a-z'-]*|\d+",
+                               _cm.group(2)))
+            if _pat:
+                add(_cm.group(1), "", _pat, _rec, _adj,
+                    status="questioned")
     # what-if / suppose / embedded if condition clause,
     # with its duration as a second typed proposition
     m = _re_cp.search(
@@ -44988,6 +45044,8 @@ def _unclassified_hard(task, allow):
                           _llm_norm(task))
     gen = _llm_stems(
         "decide choose cut keep match forecast compare "
+        "pair buddy link connect introduce matching "
+        "pairing "
         "transfer arrange allocate organise organize "
         "share plan schedule assign distribute rotate "
         "rank select route balance coordinate adapt "
@@ -45568,7 +45626,9 @@ def _caller_issue_eligible(task, result, structure):
             r"product|service|system|help|keep|stop|"
             r"teach|learn|double|increase|decrease|"
             r"arrange|allocate|choose|decide|organise|"
-            r"organize|cut|transfer|match|forecast|"
+            r"organize|cut|transfer|match|matching|"
+            r"pair|pairing|buddy|link|connect|"
+            r"introduce|forecast|"
             r"compare|give|schedule|assign|distribute|"
             r"share|rotate|prioritise|prioritize|rank|"
             r"select|route|sequence|balance|coordinate|"
