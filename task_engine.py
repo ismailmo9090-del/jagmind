@@ -40494,6 +40494,119 @@ def _derived_number_values(text, task, base_values):
     return out
 
 
+def _correction_quantities(assertion, superseded=()):
+    """(citable, banned) quantities of a correction
+    record, judged per quantity, not per clause.
+
+    Negation binds the quantity it scopes over: in
+    "holds not 60 but 40 people" 60 is the denied
+    value and 40 the corrected one, in one clause.
+    Clause-level dropping killed both (blind10
+    correction abstain: invented-number gate on
+    JagMind's own corrected value), while "costs 45
+    instead of 60" left the superseded 60 citable
+    because its clause carried no negator. A quantity
+    is banned when a negator (not/never/no/none) or a
+    replacement marker (instead of / rather than)
+    scopes over it within three tokens, with a
+    contrast "but" resetting negation scope; every
+    other assertion quantity is citable. Superseded
+    quantities are banned unless the assertion itself
+    re-asserts the same value in the same context."""
+    import re as _re_cq
+    norm = _llm_norm(assertion)
+    words = _re_cq.findall(
+        r"[a-z][a-z'-]*|\d+(?:\.\d+)?|%", norm)
+    # quantity spans with token positions, mirroring
+    # _llm_quantities (digit and spelled forms)
+    spans = []
+    i = 0
+    while i < len(words):
+        w = words[i]
+        if _re_cq.fullmatch(r"\d+(?:\.\d+)?", w):
+            spans.append((i, float(w),
+                          _llm_quantity_context(
+                              words, i + 1), False))
+            i += 1
+            continue
+        parts = w.split("-")
+        if parts and all(
+                p in _LLM_NUM_WORDS
+                or p in _LLM_NUM_SCALES for p in parts):
+            value, current, j = 0, 0, i
+            seq = []
+            while j < len(words):
+                sub = words[j].split("-")
+                if not all(
+                        p in _LLM_NUM_WORDS
+                        or p in _LLM_NUM_SCALES
+                        for p in sub):
+                    break
+                seq.extend(sub)
+                j += 1
+            for p in seq:
+                if p in _LLM_NUM_SCALES:
+                    current = max(1, current) * \
+                        _LLM_NUM_SCALES[p]
+                    if _LLM_NUM_SCALES[p] >= 1000:
+                        value += current
+                        current = 0
+                else:
+                    current += _LLM_NUM_WORDS[p]
+            spans.append((i, float(value + current),
+                          _llm_quantity_context(words, j),
+                          True))
+            i = j
+            continue
+        i += 1
+
+    def _banned_at(pos):
+        for k in range(max(0, pos - 4), pos):
+            between = words[k + 1:pos]
+            if "but" in between:
+                continue  # contrast resets the scope:
+                # not 60 BUT 40 affirms 40
+            if words[k] in ("instead", "rather") and \
+                    pos - k <= 3:
+                return True
+            if words[k] in ("not", "never", "no",
+                            "none") and pos - k <= 3:
+                if words[k] == "not" and \
+                        k + 1 < len(words) and \
+                        words[k + 1] == "only":
+                    continue  # not only X affirms X
+                return True
+        return False
+
+    citable, banned = [], []
+    for pos, value, context, spelled in spans:
+        if context in ("but", "and", "or", "than",
+                       "then", "not"):
+            context = ""  # contrast word, not a unit:
+            # "not 60 but 40 people" binds 60 to no unit
+        item = (value, context, spelled)
+        if _banned_at(pos):
+            if item not in banned:
+                banned.append(item)
+        elif item not in citable:
+            citable.append(item)
+    # a value the assertion re-asserts in the same
+    # context is citable even if a denied mention of
+    # it also appears; superseded quantities join the
+    # banned set unless so re-asserted
+    citable_keys = {(v, c) for v, c, _s in citable}
+    banned = [b for b in banned
+              if (b[0], b[1]) not in citable_keys]
+    for stale in superseded or ():
+        for value, context, spelled in \
+                _llm_quantities(str(stale or "")):
+            item = (value, context, spelled)
+            if (value, context) not in citable_keys \
+                    and item not in banned:
+                banned.append(item)
+    return citable, banned
+
+
 def _caller_number_reasons(text, task, structure_text=None):
     """Unsupported FACTUAL quantities gate; small design
     counts (two counters, three shelves) are the proposal
@@ -40513,19 +40626,18 @@ def _caller_number_reasons(text, task, structure_text=None):
         if isinstance(structure, dict):
             for corr in structure.get("corrections") or []:
                 if isinstance(corr, dict):
-                    # negated clause ("not 60 rupees")
-                    # restates the superseded quantity to
-                    # deny it; it is never citable
-                    import re as _re_cn2
-                    kept = [c for c in _re_cn2.split(
-                        r"[,;]", str(
-                            corr.get("assertion") or ""))
-                        if not any(w in _llm_norm(c).split()
-                                   for w in (
-                                       "not", "never",
-                                       "no"))]
-                    correction_allowed += _llm_quantities(
-                        " ".join(kept))
+                    # per-quantity negation scope: the
+                    # corrected value is citable even
+                    # inside a negated clause ("not 60
+                    # but 40"); the denied/superseded
+                    # value never is ("45 instead of
+                    # 60" bans 60)
+                    _cit, _ban = _correction_quantities(
+                        corr.get("assertion"),
+                        corr.get(
+                            "superseded_do_not_assert")
+                        or [])
+                    correction_allowed += _cit
     except Exception:
         correction_allowed = []
     derived = _derived_number_values(
@@ -42072,25 +42184,20 @@ def _caller_structure_enrich(mind, task, result,
             default=str)
 
     # --- correction values citable / banned ---
+    # per-quantity negation scope, shared with the
+    # number gate so the structure the caller reads
+    # and the gate that judges it cannot disagree:
+    # "not 60 but 40" citable 40 banned 60, spelled
+    # values included, "instead of" bans its value
     for corr in structure.get("corrections") or []:
-        assertion = str(corr.get("assertion") or "")
-        citable = set()
-        for cl in _re_en.split(r"[,;]", assertion):
-            if any(w in cl.lower().split()
-                   for w in ("not", "never", "no")):
-                continue
-            citable |= {float(v) for v in
-                        _re_en.findall(
-                            r"\d+(?:\.\d+)?", cl)}
-        banned = set()
-        for st in corr.get(
-                "superseded_do_not_assert") or []:
-            banned |= {float(v) for v in
-                       _re_en.findall(
-                           r"\d+(?:\.\d+)?", str(st))}
-        corr["citable_values"] = sorted(citable)
+        _cit_q, _ban_q = _correction_quantities(
+            corr.get("assertion"),
+            corr.get("superseded_do_not_assert") or [])
+        corr["citable_values"] = sorted(
+            {v for v, _c, _s in _cit_q})
         corr["banned_values"] = sorted(
-            banned - citable)
+            {v for v, _c, _s in _ban_q}
+            - set(corr["citable_values"]))
         corr["applied_form"] = (
             "use the corrected assertion as a "
             "premise in the plan or total asked; "
@@ -44108,6 +44215,40 @@ def _llm_score_candidates(task, structure, links, raw,
                 rel = 0.25
             else:
                 rel = 0.0
+            # correction evidence: citing JagMind's own
+            # correction record and applying its
+            # corrected value (or its assertion content)
+            # is relevance by construction -- the
+            # paraphrased application legitimately
+            # shares few words with the assertion, and
+            # word overlap alone false-killed applied
+            # corrections at the evidence gate
+            if caller and rel < 0.5 and str(
+                    link).startswith("correction:"):
+                for _corr_ev in structure.get(
+                        "corrections") or []:
+                    if not isinstance(_corr_ev, dict) \
+                            or _corr_ev.get("id") \
+                            != link:
+                        continue
+                    _cit_ev, _ban_ev = \
+                        _correction_quantities(
+                            _corr_ev.get("assertion"),
+                            _corr_ev.get(
+                                "superseded_do_not_assert")
+                            or [])
+                    _mech_vals = {
+                        v for v, _c, _s in
+                        _llm_quantities(mech)}
+                    _assert_c = _caller_content(
+                        _corr_ev.get("assertion")
+                        or "")
+                    if (_mech_vals & {
+                            v for v, _c, _s in _cit_ev}
+                            or len(mech_content
+                                   & _assert_c) >= 2) \
+                            and covered:
+                        rel = 1.0
             relevance_sum += rel
             if rel >= 0.5:
                 relevant += 1
