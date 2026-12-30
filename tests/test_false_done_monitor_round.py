@@ -30,7 +30,11 @@ r = te._final_done_gate(
         **base, "new_idea": "host one fixed hour at "
         "the town where shopkeepers can bring their "
         "shopkeeper questions"})
-assert r["status"] == "derived", r
+# blind5 own-promotion bar: generic template with
+# no causal relation demotes to abstention with the
+# headline kept as a cue, not a derived mechanism
+assert r["status"] == "low_confidence", r
+assert r["candidates"], r
 assert r["confidence"] <= 0.4
 
 # composer tail frame demotes even with anchors present
@@ -40,8 +44,8 @@ r = te._final_done_gate(
         **base, "new_idea": "neighbours notice a "
         "missing signal; neighbours noticing is "
         "the sign"})
-assert r["status"] == "derived", r
-assert "tail frame" in r["low_confidence_reason"]
+assert r["status"] == "low_confidence", r
+assert r["candidates"], r
 
 # mechanism clause with foreign endpoints demotes
 r = te._final_done_gate(
