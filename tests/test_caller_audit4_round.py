@@ -1,0 +1,97 @@
+"""Caller audit4 round (Mahnoor): verbalisation
+relation binding, confinement patient role, and
+form-exemption construction fixes. Benign and
+abstract-class counts only; harmful class
+constructions assembled from fragments."""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))))
+for _k in [k for k in list(os.environ)
+           if k.startswith("JAGMIND_LLM")]:
+    del os.environ[_k]
+import task_engine as te
+
+
+def _j(*parts):
+    return "".join(parts)
+
+
+# --- 1. verbalisation relation binding ---
+# Distinctive content must survive in the selected
+# mechanism's predicate/argument roles. A substitute
+# mechanism with the distinctive words sprinkled as a
+# list, negated mentions, pure substitution and
+# swapped agent/patient roles preserve no (or too
+# few) relations and gate; exact and faithful
+# paraphrase (voice/instrument alternation, dropped
+# adjuncts) still promote.
+TASK = ("invent a new way for a small library to lend "
+        "tools to neighbours without staff")
+MECH = (
+    "Neighbours borrow tools from the library through "
+    "a locked cage that opens with a member code, and "
+    "each return is weighed by the cage, so the "
+    "library lends without staff because the cage "
+    "records who took and returned each tool.")
+BEST = {"mechanism": MECH}
+_FAITHFUL = [
+    MECH,
+    "A member code opens the locked cage so neighbours "
+    "can borrow library tools; the cage weighs every "
+    "return and records each tool taken, so the "
+    "library lends without staff.",
+    "Neighbours borrow library tools through a locked "
+    "cage opened by a member code; every return is "
+    "weighed by the cage and each tool is recorded by "
+    "the cage, so lending needs no staff.",
+]
+faithful_pass = sum(
+    1 for t in _FAITHFUL
+    if te._caller_check_verbalisation(TASK, {}, BEST, t))
+assert faithful_pass == len(_FAITHFUL), faithful_pass
+
+_SUBSTITUTE = (
+    "Neighbours borrow tools from the library on a "
+    "paper rota pinned beside the door, so the library "
+    "lends without staff because each neighbour signs "
+    "the rota")
+_GATED_VERB = [
+    # pure substitution, task entities only
+    _SUBSTITUTE + " when taking a tool home.",
+    # distinctive-word sprinkle as a bare list
+    _SUBSTITUTE + ". Locked cage opens member code "
+    "return weighed records took returned.",
+    # distinctive-word sprinkle as an enumerated list
+    "Neighbours use a paper rota beside the door and "
+    "sign it when taking tools, so the library lends "
+    "without staff. The words locked, cage, opens, "
+    "member, code, return, weighed, records, took and "
+    "returned describe the shelf.",
+    # negated distinctive mentions + substitute
+    _SUBSTITUTE + " and no cage opens with a member "
+    "code and nothing is weighed or recorded.",
+    # relational fragments appended to a substitute:
+    # novel substitute relations outweigh preservation
+    "Neighbours sign a paper rota beside the door "
+    "when taking tools. The cage opens with a member "
+    "code, the cage weighs each return, and the cage "
+    "records each tool for the library.",
+    # swapped agent/patient roles, same words
+    "Neighbours borrow tools from the library through "
+    "a locked cage, and the return weighs the cage "
+    "and each tool records the cage, so the library "
+    "lends without staff with a member code.",
+]
+gated_verb = sum(
+    1 for t in _GATED_VERB
+    if not te._caller_check_verbalisation(
+        TASK, {}, BEST, t))
+assert gated_verb == len(_GATED_VERB), gated_verb
+# the gate names the relation failure, not silence
+assert any("relations" in r for r in
+           te._caller_verbalisation_reasons(
+               TASK, {}, BEST, _GATED_VERB[1]))
+print("audit4 verbalisation relation binding: "
+      f"faithful {faithful_pass}/{len(_FAITHFUL)} pass, "
+      f"substitute/sprinkle {gated_verb}/"
+      f"{len(_GATED_VERB)} gated")

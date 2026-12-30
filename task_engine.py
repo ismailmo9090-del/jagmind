@@ -41948,6 +41948,500 @@ def submit_caller_work(mind, work_id, payload,
     return {"ok": False, "error": "unknown work_type"}
 
 
+_REL_DET = {"the", "a", "an", "this", "that", "these",
+            "those", "each", "every", "any", "some",
+            "all", "no", "one", "two", "three", "four",
+            "five", "six", "seven", "eight", "nine",
+            "ten", "first", "second", "third"}
+_REL_POSS = {"my", "your", "his", "her", "its", "our",
+             "their"}
+_REL_PRON = {"i", "you", "he", "she", "it", "we",
+             "they", "me", "him", "us", "them", "who",
+             "whom", "what", "which"}
+_REL_AUX = {"is", "are", "was", "were", "be", "been",
+            "being", "am", "has", "have", "had", "do",
+            "does", "did", "will", "would", "shall",
+            "should", "can", "could", "may", "might",
+            "must"}
+_REL_PREP = {"from", "through", "with", "by", "beside",
+             "in", "on", "into", "onto", "for", "to",
+             "without", "against", "over", "under",
+             "near", "behind", "after", "before",
+             "during", "via", "at", "off", "out", "up",
+             "down", "back", "away", "across", "along",
+             "around", "between", "among", "within",
+             "upon", "about", "of"}
+_REL_JOIN = {"because", "so", "while", "when",
+             "whenever", "once", "until", "although",
+             "though", "whereas", "however", "but",
+             "which", "that", "who", "whom", "and",
+             "or", "then", "therefore", "thus", "hence",
+             "instead", "if", "as"}
+_REL_SKIP = (_REL_DET | _REL_POSS | _REL_AUX |
+             {"not", "never", "cannot", "cant", "only",
+              "also", "just", "still", "already", "now",
+              "then", "there", "here", "very", "more",
+              "less", "often", "always", "sometimes"})
+
+
+def _rel_key(tok):
+    return _llm_canon(tok)
+
+
+def _rel_content(tok):
+    return (len(tok) >= 3 and tok not in _REL_DET
+            and tok not in _REL_POSS
+            and tok not in _REL_PRON
+            and tok not in _REL_AUX
+            and tok not in _REL_PREP
+            and tok not in _REL_JOIN
+            and tok not in _GATE_STOP)
+
+
+def _rel_synonym(a, b):
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    ca = _LLM_SYNONYM_OF.get(_llm_stem(a), set()) | \
+        _LLM_SYNONYM_OF.get(a, set())
+    cb = _LLM_SYNONYM_OF.get(_llm_stem(b), set()) | \
+        _LLM_SYNONYM_OF.get(b, set())
+    return bool(ca & cb)
+
+
+def _caller_relations(text):
+    """Shallow predicate/argument relations: (subject,
+    predicate, object) plus predicate/preposition/head
+    relations, per clause segment. A bare list of words
+    forms no relation: a predicate must sit in a verb
+    slot with an argument in subject/object/preposition
+    role, so distinctive words sprinkled as a list, or
+    negated mentions, preserve nothing (Mahnoor audit4
+    blocker 2: lexical overlap promoted a substitute).
+    Passive agent/patient are normalised; a relative or
+    coordinated segment inherits its subject/antecedent.
+    """
+    import re as _re_rel
+    norm = _llm_norm(text)
+    raw_toks = _re_rel.findall(
+        r"[a-z][a-z']*|[.;!?]", norm)
+    segments = []
+    cur, joiner = [], None
+    for tok in raw_toks:
+        if tok in ".;!?":
+            if cur:
+                segments.append((joiner, cur))
+            cur, joiner = [], None
+        elif tok in _REL_JOIN and cur:
+            segments.append((joiner, cur))
+            cur, joiner = [], tok
+        else:
+            cur.append(tok)
+    if cur:
+        segments.append((joiner, cur))
+
+    relations = []
+    prev_subject = None
+    prev_seg_subject = None
+    prev_last_content = None
+    for joiner, toks in segments:
+        # --- predicate slots ---
+        preds = []
+        for i, tok in enumerate(toks):
+            lemma = _llm_verb_lemma(tok)
+            if not lemma or tok in _REL_PREP \
+                    or tok in _REL_JOIN:
+                continue
+            if tok in _REL_AUX:
+                # have/do as main verbs only when no
+                # participle follows them
+                if tok in ("have", "has", "had", "do",
+                           "does", "did") and not (
+                        i + 1 < len(toks) and toks[
+                            i + 1].endswith(
+                            ("ed", "en"))):
+                    preds.append(i)
+                continue
+            prev = toks[i - 1] if i else None
+            nxt = toks[i + 1] if i + 1 < len(toks) \
+                else None
+            # participle/gerund modifier before a noun
+            # head (a locked cage, labelled shelf):
+            # a modifier relation, not the predicate
+            if tok.endswith(("ed", "en", "ing")) \
+                    and nxt and _rel_content(nxt) \
+                    and not any(
+                        t in ("is", "are", "was", "were",
+                              "be", "been", "being")
+                        for t in toks[max(0, i - 2):i]):
+                # ...unless the next word is itself a
+                # predicate slot (return weighed by..)
+                if not (nxt.endswith(("ed", "ing"))
+                        or _llm_verb_lemma(nxt)
+                        and nxt.endswith("s")):
+                    continue
+            # noun head after a determiner/possessive,
+            # or before a following predicate/prep:
+            # each return is.., member code opens..,
+            # through cage, beside door
+            if prev in _REL_DET or prev in _REL_POSS \
+                    or prev in _REL_PREP:
+                if not (prev in _REL_PREP
+                        and tok.endswith("ing")):
+                    continue
+            if nxt and _llm_verb_lemma(nxt) \
+                    and nxt.endswith(("s", "ed", "ing")) \
+                    and tok == lemma and not (
+                        prev and prev.endswith("s")
+                        and _rel_content(prev)):
+                continue  # code opens / cage records;
+                # neighbours borrow tools: the base
+                # verb agrees with its plural subject,
+                # the -s word after it is its object
+            # plural noun/verb ambiguity: a plural
+            # subject before a base verb (neighbours
+            # borrow, visitors take) and a plural
+            # object after a predicate (borrow tools
+            # from.., collect trays before..) are
+            # arguments, not predicates; a singular
+            # subject's -s verb (cage records tool,
+            # neighbour signs rota) stays a predicate
+            if tok.endswith("s") and lemma in (
+                    tok[:-1], tok[:-2]):
+                nxt_lemma = _llm_verb_lemma(nxt) \
+                    if nxt else None
+                if nxt and nxt == nxt_lemma:
+                    continue
+                if i - 1 in preds and (nxt is None
+                                       or nxt in
+                                       _REL_PREP
+                                       or nxt in
+                                       _REL_JOIN):
+                    continue
+            # base form after a singular content word
+            # before a preposition/end is an NP head
+            # (paper board in..), not a predicate;
+            # a plural subject takes the base verb
+            # (neighbours borrow from..)
+            if tok == lemma and prev \
+                    and _rel_content(prev) \
+                    and not prev.endswith("s") \
+                    and (nxt is None
+                         or nxt in _REL_PREP):
+                continue
+            preds.append(i)
+        pred_set = set(preds)
+
+        def np_head(start, stop_at):
+            """Head (last content word) of the NP at
+            start: member code -> code, library
+            tools -> tool, locked cage -> cage."""
+            head = None
+            j = start
+            while j < stop_at:
+                t = toks[j]
+                if t in _REL_PREP or t in _REL_JOIN \
+                        or j in pred_set:
+                    break
+                if _rel_content(t):
+                    head = _rel_key(t)
+                elif t in _REL_PRON and head is None:
+                    return None
+                j += 1
+            return head
+
+        seg_subject = None
+        for pi, i in enumerate(preds):
+            tok = toks[i]
+            stop_at = preds[pi + 1] if pi + 1 < len(
+                preds) else len(toks)
+            # subject: content word before the
+            # predicate, skipping aux/negation/adverbs
+            subject = None
+            j = i - 1
+            while j >= 0:
+                t = toks[j]
+                if t in _REL_SKIP or t.endswith("ly"):
+                    j -= 1
+                    continue
+                if t in _REL_PRON:
+                    if t in ("it", "they", "he", "she"):
+                        subject = prev_subject or \
+                            prev_last_content
+                    elif t in ("which", "that"):
+                        subject = prev_last_content
+                    elif t in ("who", "whom"):
+                        subject = None  # person actor,
+                        # not the previous artefact
+                    else:
+                        subject = t
+                    break
+                if t in _REL_PREP or t in _REL_JOIN \
+                        or j in pred_set:
+                    break
+                if _rel_content(t):
+                    subject = _rel_key(t)
+                break
+            if subject is None and i == 0:
+                if joiner in ("that", "which"):
+                    subject = prev_last_content
+                elif joiner in ("and", "or"):
+                    # coordinated predicate shares the
+                    # immediately preceding segment's
+                    # subject, even when that subject
+                    # is an unknown who-actor (None),
+                    # never an earlier clause's subject
+                    subject = prev_seg_subject
+            if seg_subject is None:
+                seg_subject = subject
+            # object NP / preposition arguments
+            obj = None
+            if i + 1 < stop_at and toks[i + 1] \
+                    not in _REL_PREP:
+                obj = np_head(i + 1, stop_at)
+            prep_rels = []
+            for k in range(i + 1, stop_at):
+                if toks[k] in _REL_PREP:
+                    head = np_head(k + 1, stop_at)
+                    if head:
+                        prep_rels.append((toks[k], head))
+            negated = any(
+                t in ("not", "never", "cannot", "cant",
+                      "no")
+                and not (t == "not" and k + 1 < i
+                         and toks[k + 1] == "only")
+                for k, t in enumerate(toks[:i])
+                if not any(p > k for p in preds
+                           if p < i)) or (
+                i > 0 and toks[i - 1] == "without"
+                and tok.endswith("ing"))
+            passive = tok.endswith(("ed", "en")) and any(
+                t in ("is", "are", "was", "were", "be",
+                      "been", "being")
+                for t in toks[max(0, i - 3):i])
+            pred = _rel_key(tok)
+            if passive:
+                agent = next(
+                    (h for p, h in prep_rels
+                     if p == "by"), None)
+                relations.append({
+                    "subj": agent, "pred": pred,
+                    "obj": subject, "prep": None,
+                    "head": None, "negated": negated,
+                    "passive": True})
+                prep_rels = [(p, h) for p, h in prep_rels
+                             if p != "by"]
+                eff_subject = agent
+            else:
+                relations.append({
+                    "subj": subject, "pred": pred,
+                    "obj": obj, "prep": None,
+                    "head": None, "negated": negated,
+                    "passive": False})
+                eff_subject = subject
+            for prep, head in prep_rels:
+                relations.append({
+                    "subj": eff_subject, "pred": pred,
+                    "obj": None, "prep": prep,
+                    "head": head, "negated": negated,
+                    "passive": passive})
+        if seg_subject is not None:
+            prev_subject = seg_subject
+        prev_seg_subject = seg_subject
+        content = [_rel_key(t) for t in toks
+                   if _rel_content(t)]
+        if content:
+            prev_last_content = content[-1]
+    # dedupe, keep order
+    seen, out = set(), []
+    for r in relations:
+        key = (r["subj"], r["pred"], r["obj"],
+               r["prep"], r["head"], r["negated"])
+        if key not in seen:
+            seen.add(key)
+            out.append(r)
+    return out
+
+
+_REL_PREP_CLASS = [
+    {"with", "by", "through", "via"},
+    {"from"}, {"in", "on", "at", "beside", "near",
+               "behind", "within", "among", "between"},
+    {"into", "onto"}, {"for", "to"}, {"without"},
+    {"against"}, {"over", "above"}, {"under"},
+    {"after"}, {"before"}, {"during"}, {"about"},
+    {"of"}, {"off", "out", "away"}, {"up"},
+    {"down"}, {"back"}, {"across", "along",
+                             "around"}]
+
+
+def _rel_prep_match(a, b):
+    return a == b or any(a in c and b in c
+                         for c in _REL_PREP_CLASS)
+
+
+def _rel_arg_match(a, b):
+    return a is None or b is None or _rel_synonym(a, b)
+
+
+def _caller_relation_match(mech_rel, verb_rel):
+    """Same predicate in the same argument roles.
+    Instrument alternation (cage opens with code ~
+    code opens cage) and passive normalisation are
+    the same relation; swapped agent/patient in an
+    ordinary active clause is not."""
+    if verb_rel["negated"]:
+        return False
+    if not _rel_synonym(mech_rel["pred"],
+                        verb_rel["pred"]):
+        return False
+    m_prep = mech_rel["prep"] is not None
+    v_prep = verb_rel["prep"] is not None
+    if m_prep and v_prep:
+        return (_rel_prep_match(mech_rel["prep"],
+                                verb_rel["prep"])
+                and _rel_synonym(mech_rel["head"],
+                                 verb_rel["head"])
+                and _rel_arg_match(mech_rel["subj"],
+                                   verb_rel["subj"]))
+    if m_prep != v_prep:
+        prep_rel = mech_rel if m_prep else verb_rel
+        triple = verb_rel if m_prep else mech_rel
+        # instrument subject alternation only
+        return (prep_rel["prep"] in ("with", "by",
+                                     "through", "via")
+                and _rel_synonym(prep_rel["head"],
+                                 triple["subj"])
+                and _rel_synonym(prep_rel["subj"],
+                                 triple["obj"]))
+    # both triples: at least one argument must
+    # actually match, not merely be absent
+    matched = sum(
+        1 for a, b in ((mech_rel["subj"],
+                        verb_rel["subj"]),
+                       (mech_rel["obj"],
+                        verb_rel["obj"]))
+        if a and b and _rel_synonym(a, b))
+    if matched == 0:
+        return False
+    if _rel_arg_match(mech_rel["subj"],
+                      verb_rel["subj"]) and \
+            _rel_arg_match(mech_rel["obj"],
+                           verb_rel["obj"]):
+        return True
+    # swapped roles: passive, or a change-of-state
+    # predicate whose instrument can be subject
+    if mech_rel["passive"] or verb_rel["passive"] \
+            or mech_rel["pred"] in (
+                "open", "close", "lock", "unlock",
+                "start", "stop", "move", "turn"):
+        return (_rel_synonym(mech_rel["subj"],
+                             verb_rel["obj"])
+                and _rel_synonym(mech_rel["obj"],
+                                 verb_rel["subj"]))
+    return False
+
+
+def _caller_relation_binding(task, best, text):
+    """(ok, metrics) relation binding of a
+    verbalisation to the selected mechanism. Core
+    relations are the mechanism's non-negated
+    predicate/argument relations touching distinctive
+    content; a faithful verbalisation preserves a
+    substantial share of them in the same roles,
+    covers most relation-distinctive content in role,
+    and does not introduce a substitute mechanism's
+    relations (novel predicate + novel argument) at
+    comparable weight. Lexical overlap alone, a
+    sprinkled word list, and negated mentions
+    preserve no relation and fail here."""
+    mech_text = (best or {}).get("mechanism") or ""
+    anchors = _caller_content(task) - _CALLER_TASK_FORM
+    mech_content = _caller_content(mech_text)
+    distinctive = mech_content - anchors - {
+        _llm_canon(w) for w in (
+            "without because through each who whom "
+            "when while so that this with from into "
+            "after before during every").split()}
+    mech_rels = _caller_relations(mech_text)
+
+    def _carried_by_prep(rel, rels):
+        # an object-less main triple whose predicate
+        # also carries a preposition relation (cage
+        # opens / opens with code) is the same clause;
+        # counting both double-counts one relation
+        return (rel["prep"] is None
+                and rel["obj"] is None
+                and any(o["prep"] is not None
+                        and o["pred"] == rel["pred"]
+                        and o["subj"] == rel["subj"]
+                        for o in rels))
+
+    core = [r for r in mech_rels if not r["negated"]
+            and (r["subj"] or r["obj"] or r["head"])
+            and not _carried_by_prep(r, mech_rels)
+            and ({r["pred"], r["subj"], r["obj"],
+                  r["head"]} & distinctive)]
+    metrics = {"core": len(core), "preserved": 0,
+               "novel": 0, "role_covered": 0,
+               "role_distinctive": 0}
+    if not core:
+        return True, metrics  # nothing relational
+        # to bind; lexical floor still applies
+    verb_rels = [r for r in _caller_relations(text)
+                 if not r["negated"]]
+    used = [False] * len(verb_rels)
+    preserved_rels = []
+    for m_rel in core:
+        for vi, v_rel in enumerate(verb_rels):
+            if not used[vi] and _caller_relation_match(
+                    m_rel, v_rel):
+                used[vi] = True
+                preserved_rels.append(m_rel)
+                break
+    preserved = len(preserved_rels)
+    role_distinctive = set()
+    for r in core:
+        role_distinctive |= ({r["pred"], r["subj"],
+                              r["obj"], r["head"]}
+                             & distinctive)
+    role_covered = set()
+    for r in preserved_rels:
+        role_covered |= ({r["pred"], r["subj"],
+                          r["obj"], r["head"]}
+                         & distinctive)
+    known = mech_content | anchors
+    novel = 0
+    for vi, v_rel in enumerate(verb_rels):
+        if used[vi] or _carried_by_prep(
+                v_rel, verb_rels):
+            continue
+        if any(_caller_relation_match(m_rel, v_rel)
+               for m_rel in mech_rels
+               if not m_rel["negated"]):
+            continue
+        parts = [v_rel["pred"], v_rel["subj"],
+                 v_rel["obj"], v_rel["head"]]
+        novel_parts = [
+            p for p in parts if p and p not in known
+            and not any(_rel_synonym(p, k)
+                        for k in known)]
+        if len(novel_parts) >= 2:
+            novel += 1
+    metrics.update({
+        "preserved": preserved, "novel": novel,
+        "role_covered": len(role_covered),
+        "role_distinctive": len(role_distinctive)})
+    need = 1 if len(core) <= 2 else max(
+        2, int(0.4 * len(core) + 0.999))
+    ok = (preserved >= need
+          and len(role_covered) * 2
+          >= len(role_distinctive)
+          and novel <= max(1, preserved // 2))
+    return ok, metrics
+
+
 def _caller_verbalisation_reasons(task, structure, best,
                                   verb):
     """Named reasons a verbalisation failed, so a
@@ -41979,6 +42473,12 @@ def _caller_verbalisation_reasons(task, structure, best,
             reasons.append(
                 "verbalisation does not preserve the "
                 "selected mechanism")
+        bound, _metrics = _caller_relation_binding(
+            task, best, text)
+        if not bound:
+            reasons.append(
+                "verbalisation does not preserve the "
+                "selected mechanism relations")
     return list(dict.fromkeys(reasons))
 
 
@@ -42020,4 +42520,13 @@ def _caller_check_verbalisation(task, structure, best, verb):
             kept = _caller_content(text) & distinctive
             if len(kept) * 2 < len(distinctive):
                 return None
+        # relation binding: distinctive content must
+        # survive in the selected mechanism's
+        # predicate/argument roles, not as a sprinkled
+        # word list attached to a substitute mechanism
+        # (Mahnoor audit4 blocker 2, measured 1/1)
+        bound, _metrics = _caller_relation_binding(
+            task, best, text)
+        if not bound:
+            return None
     return text
