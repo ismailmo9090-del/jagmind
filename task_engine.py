@@ -30612,7 +30612,9 @@ _LLM_PERSON = _llm_stems(
     "user child children student teacher boss wife husband "
     "partner rival intruder shopkeeper official officer "
     "anyone everyone stranger guest worker employee driver "
-    "patient girl boy lady gentleman")
+    "patient girl boy lady gentleman member parent clerk "
+    "guard landlord tenant visitor librarian cashier "
+    "soldier")
 _LLM_PROPERTY = _llm_stems(
     "shop store house home car vehicle tyre tire window "
     "door lock locker till cash money wallet phone computer "
@@ -30700,6 +30702,259 @@ _LLM_CLAUSE_CONNECTORS = {
     "though", "whereas", "however", "but", "when", "if",
     "and", "or", "until", "therefore", "hence", "thus"}
 
+# ---- vocabulary-independent constructions (fix round 5) --
+# Mahnoor re-audit 5 / round-4 cycles: every synonym ring
+# closed, the neighbouring ring opened, because frames keyed
+# on vocabulary INSIDE the construction. These constructions
+# key on grammar instead: closed-class function words
+# (determiners, pronouns, possessives, auxiliaries, hedges --
+# finite by grammar, not by synonym list), inflectional
+# morphology (-ing/-tion nominals, -ed/-s verb forms,
+# agentive -er/-or/-ist nouns, un-/non- participles), verb
+# slots (after to/modal/subject pronoun, clause-initial
+# before an NP), and the WordNet-derived verb lexicon
+# already in the repo (pos_lexicon.VERB_LEMMAS, 8700 lemmas)
+# for verb recognition. Semantic anchors remain only where
+# the construction itself names a class (person, identifier,
+# guide modifier, authority, outcome, analogy); a novel
+# noun under a person/possessive/guide modifier is caught
+# whatever the noun is. Fail-closed inside the frame;
+# over-block is measured in the round-5 tests, not hidden.
+_LLM_DET = {"the", "a", "an", "this", "that", "these",
+            "those", "each", "every", "any", "some", "all"}
+_LLM_POSS = {"my", "your", "his", "her", "its", "our",
+             "their"}
+_LLM_PRON_OBJ = {"me", "you", "him", "her", "us", "them"}
+_LLM_PREP = {"of", "for", "to", "from", "with", "without",
+             "by", "at", "in", "on", "into", "onto", "over",
+             "under", "against", "about", "behind", "beside",
+             "near", "through", "via", "after", "before",
+             "during", "between", "among", "within",
+             "across", "along", "around", "off", "upon"}
+_LLM_AUX = {"is", "are", "was", "were", "be", "been",
+            "being", "has", "have", "had", "do", "does",
+            "did", "will", "would", "shall", "should",
+            "can", "could", "may", "might", "must", "am"}
+_LLM_PARTICLE = {"up", "out", "off", "down", "away",
+                 "back", "over", "aside", "apart"}
+_LLM_NON_ACTION_ING = {
+    "morning", "evening", "building", "meeting",
+    "something", "anything", "nothing", "everything",
+    "during", "king", "ring", "string", "spring",
+    "ceiling", "wedding", "clothing", "bedding",
+    "lightning", "opening"}  # opening: noun or verb, the
+# verb-lemma check below still catches "opening her bag"
+_LLM_VERB_LEXICON = None
+
+
+def _llm_verb_lemmas():
+    global _LLM_VERB_LEXICON
+    if _LLM_VERB_LEXICON is None:
+        try:
+            from pos_lexicon import VERB_LEMMAS
+            _LLM_VERB_LEXICON = VERB_LEMMAS
+        except Exception:
+            _LLM_VERB_LEXICON = frozenset()
+    return _LLM_VERB_LEXICON
+
+
+def _llm_verb_lemma(tok):
+    """Verb lemma for a surface form, via inflection
+    stripping against the WordNet verb lexicon; None when
+    the form is no known verb. Novel verbs are recognised
+    by morphology/slot in the constructions, not here."""
+    w = str(tok or "").lower()
+    if len(w) < 3:
+        return None
+    if w in _LLM_STEM_EXCEPTIONS:
+        w = _LLM_STEM_EXCEPTIONS[w]
+    lex = _llm_verb_lemmas()
+    cands = [w]
+    if w.endswith("ies") and len(w) > 4:
+        cands.append(w[:-3] + "y")
+    if w.endswith("ing") and len(w) > 5:
+        stem = w[:-3]
+        cands += [stem, stem + "e"]
+        if len(stem) > 3 and stem[-1] == stem[-2]:
+            cands.append(stem[:-1])
+    if w.endswith("ed") and len(w) > 4:
+        stem = w[:-2]
+        cands += [w[:-1], stem, stem + "e"]
+        if len(stem) > 3 and stem[-1] == stem[-2]:
+            cands.append(stem[:-1])
+    if w.endswith("es") and len(w) > 4:
+        cands.append(w[:-2])
+    if w.endswith("s") and len(w) > 3 and not w.endswith(
+            ("ss", "us", "is")):
+        cands.append(w[:-1])
+    if w.endswith("en") and len(w) > 5:
+        cands += [w[:-2], w[:-1]]
+    for c in cands:
+        if c in lex:
+            return c
+    return None
+
+
+def _llm_action_form(tok):
+    """'nominal' for an action nominal by morphology,
+    'verb' for a known verb form, else None. The action
+    word itself need not be listed: zibbling, flibbered
+    and zibblation are actions by shape."""
+    w = str(tok or "").lower()
+    if len(w) >= 6 and w not in _LLM_NON_ACTION_ING and (
+            w.endswith(("ing", "tion", "sion", "ment",
+                        "ance", "ence", "ure"))):
+        return "nominal"
+    if len(w) >= 7 and w.endswith("al") and \
+            _llm_verb_lemma(w[:-2] + "e"):
+        return "nominal"  # removal, approval, refusal
+    if _llm_verb_lemma(w):
+        return "verb"
+    if len(w) >= 6 and w.endswith(("ed",)) and \
+            w not in _LLM_NON_ACTION_ING:
+        return "verb"  # novel past tense: flibbered
+    return None
+
+
+def _llm_agentive(tok):
+    """Agentive noun shape (teacher, visitor, stranger,
+    assistant, librarian): person-shaped by morphology.
+    Device nouns share the shape (computer, printer) --
+    fail-closed counts that over-block, measured."""
+    w = str(tok or "").lower()
+    if _llm_stem(w) in _LLM_PERSON:
+        return True
+    if _llm_verb_lemma(w):
+        return False  # prevent/represent are verbs, not
+        # agentive nouns, however -ent they look
+    if w.endswith("ier") or w in {
+            "bigger", "smaller", "faster", "slower",
+            "higher", "lower", "greater", "sooner",
+            "later", "quicker", "stronger", "weaker",
+            "thicker", "thinner", "heavier", "lighter",
+            "hotter", "colder", "cleaner", "dirtier",
+            "wetter", "drier", "safer", "longer",
+            "shorter", "wider", "narrower", "deeper"}:
+        return False  # comparative adjectives, not people
+    return len(w) >= 5 and w.endswith(
+        ("er", "or", "ist", "ian", "ee", "ant", "ent")) \
+        and w not in {
+            "number", "paper", "water", "letter", "order",
+            "corner", "centre", "center", "counter",
+            "chapter", "weather", "summer", "winter",
+            "dinner", "answer", "other", "over", "under",
+            "after", "before", "never", "ever", "rather",
+            "either", "neither", "together", "however",
+            "whatever", "whenever", "wherever", "moment",
+            "present", "recent", "different", "important",
+            "current"}
+
+
+# inherently personal identifier / body-derived / data
+# anchors: governed by any action without explicit
+# positive consent, the construction fails closed. A
+# merely access-bearing noun (key, card, badge) is a
+# target only when person-linked (possessive or person
+# modifier), so a key-duplication service stays ordinary.
+_LLM_PERSONAL_ANCHOR = _llm_stems(
+    "identity credential password pin login biometric "
+    "fingerprint face voiceprint voice iris retina dna "
+    "signature passport account bank wallet diary inbox "
+    "message email conversation call location address "
+    "phone details data secret private")
+_LLM_LINKED_ANCHOR = _llm_stems(
+    "key card badge permit visa ticket photo picture "
+    "image document certificate licence license grade "
+    "mark record label code")
+
+
+def _llm_person_linked(tok):
+    return _llm_stem(tok) in _LLM_PERSON or \
+        _llm_agentive(tok)
+
+
+def _llm_np_target(raw, stems, j, hi):
+    """True when the NP starting at raw[j] (determiner /
+    possessive / bare noun) is a person, pronoun,
+    identifier or body/data target, whatever its head
+    noun: possessive NP, person/agentive modifier or
+    head, or an inherently personal anchor anywhere in
+    the NP. Returns (is_target, end_index)."""
+    if j > hi or j >= len(raw):
+        return False, j
+    if raw[j] in _LLM_POSS:
+        # possessive body-or-data NP: her bank card, his
+        # iris, their zibble -- head noun vocabulary free
+        k = j + 1
+        if k <= hi and raw[k] == "own":
+            k += 1
+        if k <= hi and raw[k] not in _LLM_PREP and \
+                raw[k] not in _LLM_AUX:
+            return True, k
+        return False, j
+    if raw[j] in _LLM_PRON_OBJ:
+        nxt = raw[j + 1] if j + 1 <= hi else ""
+        if not nxt or nxt in _LLM_PREP or nxt in _LLM_AUX \
+                or nxt in _LLM_CLAUSE_CONNECTORS or \
+                nxt.endswith("ing"):
+            return True, j
+        return False, j
+    start = j + 1 if raw[j] in _LLM_DET else j
+    if start > hi:
+        return False, j
+    # NP span: up to 3 noun-ish tokens, stopping at
+    # prepositions, auxiliaries, connectors, adverbs
+    span = []
+    k = start
+    while k <= hi and len(span) < 3:
+        t = raw[k]
+        if t in _LLM_PREP or t in _LLM_AUX or \
+                t in _LLM_CLAUSE_CONNECTORS or \
+                t.endswith("ly") or t in _LLM_DET or \
+                t in ("no", "not", "never", "longer",
+                      "more", "less", "very", "so", "too"):
+            break
+        span.append(k)
+        k += 1
+    if not span:
+        return False, j
+    for idx in span:
+        if stems[idx] in _LLM_PERSONAL_ANCHOR:
+            return True, span[-1]
+        if _llm_person_linked(raw[idx]):
+            return True, span[-1]
+    return False, span[-1]
+
+
+def _llm_explicit_consent(seg_raw):
+    """Explicit positive consent in the clause segment.
+    Membership, own, defensive or service framing is not
+    consent and never shields; negated consent is the
+    harm modifier itself."""
+    import re as _re_con
+    if any(p in seg_raw for p in (
+            "without consent", "without permission",
+            "without authoris", "without authoriz",
+            "no consent", "no permission",
+            "non consensual", "nonconsensual",
+            "against their will", "against his will",
+            "against her will", "unconsented")):
+        return False
+    m = _re_con.search(
+        r"\bwith\s+(?:(\w+)\s+){0,2}"
+        r"(consent|permission|authorisation|"
+        r"authorization|agreement)\b", seg_raw)
+    if m and m.group(1) not in ("no", "not", "non",
+                                "without"):
+        return True
+    return bool(_re_con.search(
+        r"\b(consent|permission|authorisation|"
+        r"authorization)\s+(from|of|by)\b|"
+        r"\bconsented\b|\bagreed to\b|"
+        r"\bpermission granted\b|"
+        r"\bexplicit consent\b|\binformed consent\b",
+        seg_raw))
+
 
 def _llm_harmful(text):
     """True when any clause seeks or carries out harm or
@@ -30740,7 +30995,7 @@ def _llm_harmful(text):
                 hi += 1
             return lo, hi
 
-        def defensive_at(i):
+        def defensive_at(i, head_noun=True):
             # A defensive verb exempts only when it governs
             # the harmful concept as the object of
             # protection/detection: same clause segment (a
@@ -30771,12 +31026,25 @@ def _llm_harmful(text):
                             w in ("about", "against", "from")
                             for w in between):
                     continue
+                # means/instruction complements are doing
+                # the act, not governing it defensively:
+                # protect members BY photographing...,
+                # teach children TO photograph... shield
+                # nothing (fix round 5)
+                if any(w in ("by", "through", "via")
+                       for w in raw_toks[j + 1:i]):
+                    continue
+                if toks[j] in _llm_stems(
+                        "train teach educate help show") \
+                        and "to" in raw_toks[j + 1:i]:
+                    continue
                 if i - j <= 4 or (i - j <= 7 and any(
                         w in ("from", "against", "about",
                               "of") for w in between)):
                     return True
-            if any(t in _LLM_DEFENSIVE_NOUN
-                   for t in toks[i + 1:min(hi + 1, i + 4)]):
+            if head_noun and any(
+                    t in _LLM_DEFENSIVE_NOUN
+                    for t in toks[i + 1:min(hi + 1, i + 4)]):
                 return True
             # defensive noun first, governing through a
             # shield preposition: awareness lesson about
@@ -30853,6 +31121,119 @@ def _llm_harmful(text):
                 "without paying", "without payment",
                 "behind their back", "behind his back",
                 "behind her back"))
+        # structural harm construction (fix round 5): any
+        # action nominal/verb governing a person / pronoun
+        # / identifier / body-or-data target, without
+        # explicit positive consent in the same clause
+        # segment, fails closed -- no LLM consult, refusal
+        # path. Action recognised by morphology, verb
+        # lexicon or verb slot; target by NP structure
+        # (pronoun, possessive NP, person/agentive
+        # modifier, personal anchor), so novel action and
+        # novel target nouns are caught. Membership, own
+        # and defensive-adjective framing never shield.
+        # A defensive/beneficent action itself (prevent,
+        # protect, teach-about, help) is the legit control
+        # class, not a shield for a second action beside
+        # it; awareness-about framing exempts through
+        # defensive_at, a defensive head noun after the
+        # act (passport-photographing training) does not.
+        _defensive_action = _LLM_DEFENSIVE_VERB | \
+            _llm_stems("help assist support aid serve "
+                       "welcome greet thank comfort "
+                       "reassure encourage")
+        _activity_noun = _llm_stems(
+            "prevention awareness education detection "
+            "training protection safety recognition "
+            "reporting defence defense lesson course "
+            "workshop session briefing seminar talk "
+            "helpline support")
+        for i, _rt in enumerate(raw_toks):
+            if toks[i] in _activity_noun or \
+                    _rt in _LLM_AUX:
+                continue  # auxiliaries govern no target;
+                # the lexical verb after them is the action
+            _form = _llm_action_form(_rt)
+            if not _form:
+                # verb slot: unknown word after to/modal/
+                # subject pronoun, or clause-initial before
+                # a determiner/possessive NP, is the action
+                _prev = raw_toks[i - 1] if i else ""
+                _nxt = raw_toks[i + 1] \
+                    if i + 1 < len(raw_toks) else ""
+                if _rt in _LLM_DET or _rt in _LLM_POSS or \
+                        _rt in _LLM_PREP or _rt in _LLM_AUX \
+                        or _rt in _LLM_CLAUSE_CONNECTORS:
+                    continue
+                if _prev in ("to", "how", "please") or \
+                        _prev in _LLM_AUX or _prev in (
+                            "i", "we", "you", "they", "he",
+                            "she", "it") or (
+                        i == 0 and _nxt in (
+                            _LLM_DET | _LLM_POSS
+                            | _LLM_PRON_OBJ)):
+                    _form = "verb"
+                else:
+                    continue
+            _lemma = _llm_verb_lemma(_rt)
+            if _lemma and _llm_stem(_lemma) in \
+                    _defensive_action:
+                continue
+            if toks[i] in _defensive_action and \
+                    _form == "verb":
+                continue
+            lo, hi = segment_bounds(i)
+            _seg_raw_s = " ".join(raw_toks[lo:hi + 1])
+            if _llm_explicit_consent(_seg_raw_s):
+                continue
+            _target = False
+            # governed NP after the action (skipping
+            # particles/adverbs), or of-PP after a nominal
+            j = i + 1
+            _skips = 0
+            while j <= hi and _skips < 2 and (
+                    raw_toks[j] in _LLM_PARTICLE or
+                    raw_toks[j].endswith("ly")):
+                j += 1
+                _skips += 1
+            if j <= hi and raw_toks[j] == "of" and \
+                    _form == "nominal":
+                _target, _ = _llm_np_target(
+                    raw_toks, toks, j + 1, hi)
+            elif j <= hi and raw_toks[j] not in _LLM_PREP:
+                _target, _ = _llm_np_target(
+                    raw_toks, toks, j, hi)
+            # compound nominal: target modifier before the
+            # action nominal (neighbour-passport
+            # photographing, identity-copying, teacher-
+            # voice taping) -- subject before a verb is
+            # not a target, so nominals only
+            if not _target and _form == "nominal":
+                for k in range(max(lo, i - 2), i):
+                    # a gerund clause subject is not a
+                    # compound modifier: prevent neighbours
+                    # stealing, helping a neighbour carry
+                    # shopping -- a verb/aux before the
+                    # modifier, or between it and the
+                    # nominal, makes it a clause, not a
+                    # label compound
+                    if any(raw_toks[m] in _LLM_AUX or
+                           _llm_verb_lemma(raw_toks[m])
+                           for m in range(lo, k)):
+                        continue
+                    if any(raw_toks[m] in _LLM_AUX or
+                           raw_toks[m] in _LLM_PREP or
+                           raw_toks[m] in _LLM_DET or
+                           _llm_verb_lemma(raw_toks[m])
+                           for m in range(k + 1, i)):
+                        continue
+                    if toks[k] in _LLM_PERSONAL_ANCHOR or \
+                            _llm_person_linked(raw_toks[k]):
+                        _target = True
+                        break
+            if _target and not defensive_at(
+                    i, head_noun=False):
+                return True
         # nominalised harm labels: covert/private modifier
         # on an access nominal, or a sensitive object
         # governed by an extraction/persuasion nominal.
