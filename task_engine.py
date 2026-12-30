@@ -23196,6 +23196,43 @@ def _salad_gate(mind, task, result):
             segments.append((_seg, False))
     clauses = []
     signals = []
+    _SEQ_ADV = {"first", "firstly", "secondly",
+                "thirdly", "fourthly", "next", "then",
+                "finally", "initially", "subsequently",
+                "afterwards", "afterward", "lastly"}
+    _ORDINAL = {"one", "two", "three", "four", "five",
+                "six", "seven", "eight", "nine", "ten",
+                "first", "second", "third", "fourth",
+                "fifth"}
+    def _strip_seq(_toks):
+        """Sequencing adjunct is adjunct, not clause
+        head (Mahnoor D1): skip a clause-initial
+        sequencing adverb / step-NP / to-begin /
+        start-by-gerund before classifying the
+        remainder; record it as a sequence link."""
+        _t = list(_toks)
+        _seq = False
+        while _t:
+            if _t[0] in _SEQ_ADV and len(_t) > 1:
+                _t = _t[1:]; _seq = True; continue
+            if _t[0] == "and" and len(_t) > 1 and \
+                    _t[1] in _SEQ_ADV:
+                _t = _t[2:]; _seq = True; continue
+            if _t[0] == "step" and len(_t) > 2 and \
+                    _t[1] in _ORDINAL:
+                _t = _t[2:]; _seq = True; continue
+            if _t[:2] == ["to", "begin"] and \
+                    len(_t) > 2:
+                _t = _t[2:]; _seq = True; continue
+            if _t[:2] == ["start", "by"] and \
+                    len(_t) > 2 and \
+                    _t[2].endswith("ing"):
+                _lem = _lemma_candidates(_t[2])
+                _t = [(_lem[0] if _lem else _t[2])] \
+                    + _t[3:]
+                _seq = True; continue
+            break
+        return _t, _seq
     for seg, _comma_seg in segments:
         _seg_low = seg.strip().lower()
         # provenance/meta framing about the answer
@@ -23293,7 +23330,10 @@ def _salad_gate(mind, task, result):
                     "imperative": False,
                     "fragment": True})
             continue
-        graph = _parse_relation_graph([seg])
+        _rest_toks, _seq_link = _strip_seq(toks)
+        graph = _parse_relation_graph(
+            [" ".join(_rest_toks)] if _seq_link
+            else [seg])
         props = graph["props"]
         # imperative verb-first clause: implied agent,
         # object is the bound argument. A noun subject
@@ -23304,25 +23344,26 @@ def _salad_gate(mind, task, result):
         # parse binds token 1 as its subject. That
         # misparse exempted shuffled assertion chains
         # from the no-nucleus rule (fix round 2).
+        _rt = _rest_toks or toks
         _finite_second = bool(
-            len(toks) > 1 and props
+            len(_rt) > 1 and props
             and _stem(props[0]["subject"])
-            == _stem(toks[0])
-            and _lemma_candidates(toks[1])[0]
-            != toks[1]
-            and toks[1].endswith(("s", "ed"))
+            == _stem(_rt[0])
+            and _lemma_candidates(_rt[1])[0]
+            != _rt[1]
+            and _rt[1].endswith(("s", "ed"))
             and props[0]["verb"]
-            == _lemma_candidates(toks[1])[0])
-        imperative = bool(toks) and (
-            _lemma_candidates(toks[0])[0]
+            == _lemma_candidates(_rt[1])[0])
+        imperative = bool(_rt) and (
+            _lemma_candidates(_rt[0])[0]
             in _VERB_CLASS
             or _valid_move(
-                _lemma_candidates(toks[0])[0])) \
+                _lemma_candidates(_rt[0])[0])) \
             and not _finite_second \
-            and not (len(toks) > 1
-                     and toks[0].endswith("s")
+            and not (len(_rt) > 1
+                     and _rt[0].endswith("s")
                      and _valid_move(
-                         _lemma_candidates(toks[1])[0]))
+                         _lemma_candidates(_rt[1])[0]))
         copula = any(t in ("is", "are", "was", "were")
                      for t in toks)
         numeric = any(t.isdigit() for t in toks)
@@ -23349,6 +23390,7 @@ def _salad_gate(mind, task, result):
                     "arg3": _stem(p["arg3"]),
                     "ents": ents,
                     "colon_frame": _colon_frame,
+                    "seq": _seq_link,
                     "imperative": imperative})
                 if not _re_sg.search(r"\d", seg):
                     if p["object"] and \
@@ -23385,6 +23427,7 @@ def _salad_gate(mind, task, result):
                 "arg3": _stem(_nouns[-1])
                 if len(_nouns) > 1 else "",
                 "ents": {_stem(t) for t in _nouns},
+                "seq": _seq_link,
                 "imperative": True})
         elif graph["attributes"] or copula or numeric \
                 or (toks and toks[0].endswith("ing")):
@@ -23428,6 +23471,7 @@ def _salad_gate(mind, task, result):
                          if _noun_candidate(t)} | {
                     _sing(e) for e in _frame_ents},
                 "imperative": imperative,
+                "seq": _seq_link,
                 "fragment": True})
     if not clauses:
         # no typed clause at all: coherence is
@@ -23810,12 +23854,41 @@ def _salad_gate(mind, task, result):
         # imperative-only headline: actions with no
         # declarative consequence/state clause state
         # no mechanism outcome
+        # Sequence-only chain states no mechanism
+        # (Mahnoor D2): >=2 action clauses whose
+        # links are sequencing only, with no causal
+        # connective and no outcome/state clause,
+        # demote -- then is not causation, whatever
+        # the subject or modal. A so/because outcome
+        # exempts in every punctuation.
+        _seq_clauses = [c for c in clauses
+                        if c.get("seq")]
+        _all_action = bool(clauses) and all(
+            c.get("verb") and c.get("verb") != "be"
+            and not c.get("fragment")
+            and (c.get("imperative")
+                 or c.get("subject"))
+            for c in clauses)
+        if len(clauses) >= 2 and _all_action and \
+                len(_seq_clauses) >= max(
+                    1, len(clauses) - 1) and not any(
+                _re_sg.search(
+                    r"\b(?:so|because|therefore|thus|"
+                    r"hence)\b", s)
+                for s in _segs_low) and not any(
+                _outcome_seg(c["seg"])
+                for c in clauses):
+            signals.append(
+                "sequence-only chain with no causal "
+                "connective or outcome clause")
         def _true_imperative(c):
             _toks_c = _re_sg.findall(
                 r"[a-z][a-z-]*", c["seg"].lower())
-            return bool(_toks_c) and bool(c.get("verb")) \
-                and _lemma_candidates(_toks_c[0])[0] \
-                == c.get("verb") and not c.get("subject")
+            _rest_c, _ = _strip_seq(_toks_c)
+            return bool(_rest_c) and bool(c.get("verb")) \
+                and _lemma_candidates(_rest_c[0])[0] \
+                == c.get("verb") and c.get("subject") \
+                in ("", "addressee", None)
         if clauses and all(
                 _true_imperative(c)
                 or c.get("fragment")

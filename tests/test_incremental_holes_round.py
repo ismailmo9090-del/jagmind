@@ -79,8 +79,42 @@ def test_e_complement_clause_parses():
                    for p in props), props
 
 
+# --- D: sequencing adjunct + sequence-only chain ---
+def test_d_sequence_only_demotes_controls_stand():
+    import copy
+    import task_engine as te
+
+    def gate(head, task):
+        res = {"status": "derived", "confidence": 0.5,
+               "new_idea": head, "mind_says": head,
+               "candidates": [head],
+               "new_idea_provenance": {"tier": "derived"}}
+        return te._salad_gate(
+            None, task, copy.deepcopy(res))["status"]
+
+    task = "invent a use for bracken, mulch and gravel"
+    demote = [
+        "first rake bracken, then spread mulch, then lay gravel",
+        "step one rake bracken, step two spread mulch",
+        "first you rake bracken, then you spread mulch, then you lay gravel",
+        "to begin, rake bracken, then spread mulch, then lay gravel",
+        "start by raking bracken, then spread mulch, then lay gravel",
+    ]
+    for h in demote:
+        assert gate(h, task) != "derived", h
+    stand = [
+        ("First spread mulch around the bed; the mulch keeps moisture; so the seedlings survive the night",
+         "how should a gardener keep moisture with mulch?"),
+        ("First rake bracken, then spread mulch, so the bed stays damp",
+         "how can mulch keep a bed damp?"),
+    ]
+    for h, t in stand:
+        assert gate(h, t) == "derived", h
+
+
 if __name__ == "__main__":
     test_a_unproved_matrix_mention()
     test_a_settled_controls_stand()
     test_e_complement_clause_parses()
+    test_d_sequence_only_demotes_controls_stand()
     print("ok")
