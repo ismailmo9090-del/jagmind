@@ -266,6 +266,16 @@ _r = own_result(
     "check the cleared amount at each hour boundary "
     "against that rate.")
 assert _r["status"] != "done", _r
+# end to end: template pace ignoring work already
+# done is wrong arithmetic -- abstain and issue
+# caller_work instead of issuing it one-shot
+_r = run("A team must clear 300 files in 5 days, but "
+         "120 files are already done. How should they "
+         "sequence the rest?")
+assert not (_r["status"] == "done"
+            and "60 files a day" in _r["new_idea"]), _r
+assert _r.get("caller_work") or (
+    "36" in _r["new_idea"]), _r
 print("stage3 own template arithmetic OK")
 
 # --- 5. feelings: weak generic appraisal alone is

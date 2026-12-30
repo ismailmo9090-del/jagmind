@@ -25145,6 +25145,93 @@ def _own_headline_audit(mind, task, result):
     low = headline.lower()
     task_low = str(task or "").lower()
     # --- checks no route label exempts ---
+    # template arithmetic grounding (round6 stage3):
+    # JagMind's own deadline-sequencing / pace /
+    # checkpoint template must not issue arithmetic
+    # the task does not ground. The template pairs the
+    # first load with the first window; work already
+    # done, a stated per-worker capacity, parallel
+    # workers or subtask durations change the correct
+    # pace, and a headline that ignores them is wrong
+    # however fluent. Demote to abstention so caller
+    # work issues instead. Caller proposals are judged
+    # by their own number gates, not this template
+    # check.
+    if prov.get("kind") != "caller-llm-proposal" and any(
+            m in low for m in (
+                "construct the pace from the totals",
+                "sequence against the window",
+                "price the window",
+                "must be cleared",
+                "expected by then",
+                "checkpoints:")):
+        _nums_t = [float(x) for x in _re_oh.findall(
+            r"\d+(?:\.\d+)?", task_low)]
+        _done_m = _re_oh.search(
+            r"(\d+(?:\.\d+)?)\s+\w+\s+(?:are\s+|is\s+)?"
+            r"(?:already\s+)?(?:done|complete|completed|"
+            r"finished)\b|already\s+(?:done|complete|"
+            r"completed|finished)\s+(\d+(?:\.\d+)?)",
+            task_low)
+        _cap_m2 = _re_oh.search(
+            r"\b(?:each|per worker|per person)\b[^.]{0,40}"
+            r"(\d+(?:\.\d+)?)\s+\w+\s+(?:a|per)\s+"
+            r"(?:day|hour)\b|handles?\s+"
+            r"(\d+(?:\.\d+)?)\s+\w+\s+(?:a|per)\s+"
+            r"(?:day|hour)\b", task_low)
+        _par_m = _re_oh.search(
+            r"\b(\d+|two|three|four)\s+\w+\s+"
+            r"(?:work\s+)?in parallel\b|\bparallel\b",
+            task_low)
+        _durations = _re_oh.findall(
+            r"(\d+(?:\.\d+)?)\s*(?:hours?|minutes?)\b",
+            task_low)
+        _unaccounted = []
+        if _done_m and not any(w in low for w in (
+                "already done", "already complete",
+                "already finished", "remaining",
+                "the rest", "left to")):
+            _unaccounted.append("work already done")
+        if _cap_m2 and not any(w in low for w in (
+                "capacity", "each", "per worker",
+                "handles")):
+            _unaccounted.append("stated capacity rate")
+        if _par_m and not any(w in low for w in (
+                "parallel", "split", "each")):
+            _unaccounted.append("parallel workers")
+        if len(_durations) >= 3 and not any(
+                w in low for w in (
+                    "assign", "split", "order:",
+                    "first ", "then ")):
+            _unaccounted.append(
+                "subtask durations with no assignment")
+        # rate arithmetic itself: total inside window
+        # means rate per unit must divide correctly
+        _rate_m = _re_oh.search(
+            r"(\d+(?:\.\d+)?)\s+\w+\s+inside\s+"
+            r"(?:the stated window|\d+(?:\.\d+)?\s+"
+            r"\w+)\s+means\s+(\d+(?:\.\d+)?)",
+            low)
+        _win_m = _re_oh.search(
+            r"inside\s+(\d+(?:\.\d+)?)\s+\w+\s+"
+            r"means", low)
+        if _rate_m and _win_m:
+            _tot_r = float(_rate_m.group(1))
+            _rate_r = float(_rate_m.group(2))
+            _win_r = float(_win_m.group(1))
+            if _win_r and abs(
+                    _tot_r / _win_r - _rate_r) > max(
+                    0.51, 0.02 * _rate_r):
+                _unaccounted.append(
+                    "rate does not divide total by "
+                    "window")
+        if _unaccounted:
+            reason = (
+                "own deadline-sequencing template "
+                "arithmetic is ungrounded for this task "
+                "(" + ", ".join(_unaccounted)
+                + "); template pace is a cue, not done, "
+                "and caller work should issue instead")
     # flow-to-duration verification: capacity and
     # signed rates determine the duration asked; a
     # headline converting flows to another period
