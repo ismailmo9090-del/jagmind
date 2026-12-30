@@ -196,15 +196,20 @@ _r = run("Invent a way for a small library to lend "
          "umbrellas without a deposit.")
 _parts = _r["caller_work"]["structure"][
     "mechanism_skeleton"]["parts"]
+# round8: decomposition parts are not load-bearing;
+# honest seed_strength, roles/breaks_if still ride
 _load = [p for p in _parts if p["load_bearing"]]
-assert _load, _parts
-for _p in _load:
-    assert _p.get("origin"), _p
-    assert _p.get("provenance"), _p
+assert not _load, _parts
+assert _r["caller_work"]["structure"][
+    "mechanism_skeleton"]["seed_strength"] == \
+    "decomposition-only"
+_decomp = [p for p in _parts if p["kind"] in (
+    "derived_constraint", "carrier_binding",
+    "curiosity_gap")]
+assert _decomp, _parts
+for _p in _decomp:
     assert _p.get("roles"), _p
     assert _p.get("breaks_if"), _p
-assert {p["origin"] for p in _load} == \
-    {"decomposition"}, _load
 # developing only decomposition parts credits as
 # decomposition-only, never precedent thought
 res = chain(

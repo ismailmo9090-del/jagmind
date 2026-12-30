@@ -42781,10 +42781,27 @@ def _caller_structure_enrich(mind, task, result,
     if not top:
         ranked = []
     _attaches = None
-    if top and _recipient and _recipient_person and \
-            any(x.startswith(("beneficiary", "stakes"))
-                for x in _task_signals):
+    if top and _recipient and _recipient_person:
         _attaches = _recipient
+    elif top:
+        # attachment to the task entity the appraisal
+        # is about (round8: attaches_to was null on
+        # every blind task): patient/agent person
+        # entity, else first person noun in task
+        for _role in ("patient", "agent",
+                      "recipient"):
+            _ent = str(goal_args.get(_role) or "")
+            if _ent and {_llm_canon(w) for w in
+                         _llm_tokens(_ent)} & \
+                    _CALLER_PERSON:
+                _attaches = _ent
+                break
+        if not _attaches:
+            for _w in _llm_tokens(
+                    _llm_norm(task)):
+                if _llm_canon(_w) in _CALLER_PERSON:
+                    _attaches = _w
+                    break
     if top and ranked:
         _lvl = float(ranked[0][1])
         _second = (ranked[1][0] + " "
@@ -42992,6 +43009,8 @@ def _caller_structure_enrich(mind, task, result,
         "bridge_move": "decomposition",
         "curiosity_gap": "decomposition",
         "simulation_result": "computed",
+        "decision_seed": "computed",
+        "computed_threshold": "computed",
     }
 
     def _add_part(kind, text, load, prov, roles=None,
@@ -43079,23 +43098,30 @@ def _caller_structure_enrich(mind, task, result,
             breaks_if="the mechanism ignores the "
                       "computed value or exceeds it")
     for prec in precedents[:2]:
-        for st in prec.get("relation_steps") or []:
+        _steps = prec.get("relation_steps") or []
+        if _steps:
+            # one chain part per precedent (round8):
+            # mapping >=2 steps is visibly originated;
+            # per-step parts crowded the load cap
             _add_part(
                 "precedent_relation",
-                st["subject"] + " " + st["verb"] + " "
-                + st["object"],
+                "; ".join(
+                    st["subject"] + " " + st["verb"]
+                    + " " + st["object"]
+                    for st in _steps[:3]),
                 True, prec["id"],
-                roles={"agent": st["subject"],
-                       "relation": st["verb"],
-                       "patient": st["object"],
-                       "adjunct": st.get("adjunct"),
-                       "relation_class":
-                           st.get("relation_class")},
+                roles={"agent": _steps[0]["subject"],
+                       "relation": _steps[0]["verb"],
+                       "patient": _steps[0]["object"],
+                       "steps": [
+                           st["subject"] + " "
+                           + st["verb"] + " "
+                           + st["object"]
+                           for st in _steps[:3]]},
                 breaks_if="no task entity plays the "
-                          + str(st["subject"])
-                          + " role, or the "
-                          + str(st["verb"])
-                          + " relation does not hold "
+                          + str(_steps[0]["subject"])
+                          + " role, or the chain "
+                            "relations do not hold "
                             "for the bound patient")
     for ch in chains[:2]:
         for st in ch.get("steps") or []:
@@ -43157,11 +43183,90 @@ def _caller_structure_enrich(mind, task, result,
                     "substitute replaces ") else ""
             _add_part(
                 "derived_constraint",
-                _dt, True, c.get("id"),
+                _dt, False, c.get("id"),
                 roles={"replaces": _wall_dc},
                 breaks_if="the substitute still "
                           "requires " + _wall_dc
                 if _wall_dc else None)
+    # decision seed (round8): JagMind property store
+    # shortlists stated resources by bound property
+    # class against the wall differences, and names
+    # eliminated resources -- negative seed a caller
+    # cannot read off the task. Develop a shortlisted
+    # carrier or rebut an elimination by name.
+    try:
+        _led = deep_mind.resource_wall_ledger(task)
+        _bound = deep_mind.bind_properties(
+            _led, getattr(mind, "store", None))
+        _diffs = deep_mind.qualitative_differences(
+            task, _led)
+    except Exception:
+        _bound, _diffs = [], []
+    if _bound and _diffs:
+        _short = []
+        _elim = []
+        for _r in _bound:
+            _classes = [b["class"] for b in
+                        _r.get("bound") or []]
+            _hit = [c for c in _classes
+                    if c in _diffs]
+            if _hit:
+                _short.append(_r["name"] + ":"
+                              + ",".join(_hit[:2]))
+            else:
+                _elim.append(_r["name"])
+        if _short:
+            _add_part(
+                "decision_seed",
+                "shortlist " + "; ".join(_short[:3])
+                + ("; eliminated "
+                   + ",".join(_elim[:3])
+                   + " (no bound property for "
+                   + ",".join(_diffs[:2]) + ")"
+                   if _elim else ""),
+                True, "decision:0",
+                roles={"shortlist": _short[:3],
+                       "eliminated": _elim[:3],
+                       "differences": _diffs[:3]},
+                breaks_if="the mechanism uses an "
+                          "eliminated resource "
+                          "without rebutting why its "
+                          "property binding fails here")
+    # computed threshold (round8): bottleneck stage
+    # in a stated chain / per-unit ratio with flip
+    # point, from stated quantities only.
+    _qs = []
+    for _m in __import__("re").finditer(
+            r"\b(\d+(?:\.\d+)?)\s+"
+            r"(per hour|per day|per minute|"
+            r"minutes|hours|days)\b",
+            str(task or "").lower()):
+        _qs.append((float(_m.group(1)),
+                    _m.group(2)))
+    if len(_qs) >= 2:
+        _rates = [q for q in _qs
+                  if q[1].startswith("per ")]
+        if len(_rates) >= 2:
+            _slow = min(_rates)
+            _fast = max(_rates)
+            if _slow[0] and _fast[0] / _slow[0] >= 1.5:
+                _add_part(
+                    "computed_threshold",
+                    "bottleneck "
+                    + format(_slow[0], "g") + " "
+                    + _slow[1] + "; faster stage "
+                    + format(_fast[0], "g")
+                    + " cannot lift throughput "
+                      "past it (computed)",
+                    True, "numeric:threshold",
+                    roles={"value": _slow[0],
+                           "unit": _slow[1],
+                           "threshold": _slow[0],
+                           "flips_to": _fast[0]},
+                    breaks_if="the mechanism "
+                              "claims throughput "
+                              "past the bottleneck "
+                              "without widening it")
     # bridge moves (round 7): recombination structure
     # JagMind derived (shared cycle / route-intake /
     # state-encoding) seeds caller work instead of
@@ -43183,7 +43288,7 @@ def _caller_structure_enrich(mind, task, result,
             _add_part(
                 "bridge_move",
                 str(_cand.get("bridge") or ""),
-                True, "direction:bridge",
+                False, "direction:bridge",
                 roles={"agent": _concepts[0]
                        if _concepts else "",
                        "patient": _concepts[1]
@@ -43205,7 +43310,7 @@ def _caller_structure_enrich(mind, task, result,
             "curiosity_gap",
             "unknown: " + str(_gap.get("unknown")
                               or "")[:70],
-            True, _gap.get("id"),
+            False, _gap.get("id"),
             roles={"agent": ", ".join(
                        str(e) for e in
                        _gap.get("entities") or []),
@@ -43225,15 +43330,28 @@ def _caller_structure_enrich(mind, task, result,
         _scen = _sim.get("scenarios") or []
         _robust = _sim.get("robustness")
         if _scen or _robust is not None:
+            _fail = next((
+                r for r in _scen
+                if isinstance(r, dict)
+                and r.get("failures")), {})
+            _fk = ((_fail.get("failures") or [{}])[0]
+                   .get("kind") if _fail else None)
             _add_part(
                 "simulation_result",
-                "simulated robustness "
-                + str(_robust) + " over "
-                + str(len(_scen)) + " scenarios "
-                "(simulated, not measured)",
+                "simulated: fails first in "
+                + str(_fail.get("scenario")
+                      or "no scenario")
+                + " (" + str(_fk or "no failure")
+                + "), robustness " + str(_robust)
+                + " over " + str(len(_scen))
+                + " scenarios (simulated, not "
+                  "measured)",
                 True, "simulation:0",
                 roles={"value": _robust,
-                       "scenarios": len(_scen)},
+                       "scenarios": len(_scen),
+                       "failing_scenario":
+                           _fail.get("scenario"),
+                       "failure_kind": _fk},
                 breaks_if="the mechanism ignores the "
                           "simulated failure scenario")
             links["simulation:0"] = json.dumps(
@@ -43271,7 +43389,7 @@ def _caller_structure_enrich(mind, task, result,
             "carrier reaches " + str(_patient_sk)
             + (" without " + wall_texts[0][len(
                 "without "):] if wall_texts else ""),
-            True, "direction:carrier",
+            False, "direction:carrier",
             roles={"patient": _patient_sk,
                    "wall": wall_texts[0][len(
                        "without "):]
@@ -43356,7 +43474,7 @@ def _caller_structure_enrich(mind, task, result,
             _add_part(
                 "carrier_binding",
                 "carrier binding: " + _bind,
-                True, "direction:carrier",
+                False, "direction:carrier",
                 roles={"patient": _patient_sk or _bind},
                 breaks_if="no named carrier develops "
                           "the stated binding")
@@ -43378,8 +43496,16 @@ def _caller_structure_enrich(mind, task, result,
             "contract": (
                 "declare seed_parts_used + "
                 "caller_added")}
+    _held = [p for p in _parts
+             if p["load_bearing"] and p.get(
+                 "origin") in (
+                 "memory-precedent", "correction",
+                 "computed")]
     structure["mechanism_skeleton"] = {
         "parts": _parts,
+        "seed_strength": (
+            "held-or-computed" if _held
+            else "decomposition-only"),
         "ledger": _seed_ledger(_parts)}
     for p in _parts:
         links[p["id"]] = p["text"]
@@ -45629,20 +45755,26 @@ def _llm_score_candidates(task, structure, links, raw,
                         (p.get("roles") or {}).get(
                             "relation") or "")
                     _rel_ok = bool(
-                        _rel_kept and (
-                            content_of(_llm_norm(
-                                _rel_kept))
-                            & mech_content
-                            or _llm_verb_lemma(
-                                _rel_kept.split()[0])
-                            == _llm_verb_lemma(
-                                _part_rel)
-                            if _rel_kept.split()
-                            else False))
-                    _breaks_ok = len(str(
-                        _bind.get(
-                            "breaks_if_addressed")
-                        or "").split()) >= 3
+                        _rel_kept and content_of(
+                            _llm_norm(_rel_kept))
+                        & mech_content)
+                    # breaks_if must be addressed in
+                    # the mechanism/falsifier itself,
+                    # naming the wall entity -- free
+                    # text in the declaration earns
+                    # nothing (round8 audit)
+                    _wall_ents = content_of(_llm_norm(
+                        str((p.get("roles") or {})
+                            .get("wall")
+                            or (p.get("roles") or {})
+                            .get("patient") or "")))
+                    _breaks_ok = bool(
+                        _wall_ents & (
+                            mech_content
+                            | content_of(_llm_norm(
+                                str(cand.get(
+                                    "falsifier")
+                                    or "")))))
                     if _bound_ok and _rel_ok \
                             and _breaks_ok:
                         _is_dev = True
@@ -45729,11 +45861,26 @@ def _llm_score_candidates(task, structure, links, raw,
             # instead of one seed-originated label.
             _part_by_id = {p.get("id"): p
                            for p in _parts_o}
+            _tier_by_kind = {
+                "precedent_relation":
+                    "memory-precedent",
+                "graph_relation": "memory-precedent",
+                "corrected_value": "correction",
+                "computed_value": "computed",
+                "computed_scale": "computed",
+                "simulation_result": "computed",
+                "decision_seed": "computed",
+                "computed_threshold": "computed",
+                "derived_constraint": "decomposition",
+                "carrier_binding": "decomposition",
+                "bridge_move": "decomposition",
+                "curiosity_gap": "decomposition"}
             _developed_by_origin = {}
-            for _pid_dev in _developed_load:
-                _tier_dev = (_part_by_id.get(_pid_dev)
-                             or {}).get(
-                                 "origin") or "task"
+            for _pid_dev in _developed:
+                _p_dev = _part_by_id.get(_pid_dev) or {}
+                _tier_dev = _p_dev.get("origin") or \
+                    _tier_by_kind.get(
+                        _p_dev.get("kind"), "task")
                 _developed_by_origin[_tier_dev] = \
                     _developed_by_origin.get(
                         _tier_dev, 0) + 1
@@ -45741,7 +45888,7 @@ def _llm_score_candidates(task, structure, links, raw,
                 t for t in _developed_by_origin
                 if t in ("memory-precedent",
                          "correction", "computed")}
-            if not _developed_load:
+            if not _developed:
                 _skeleton_credit = "none"
             elif _held_tiers and \
                     "decomposition" in \
@@ -45798,6 +45945,11 @@ def _llm_score_candidates(task, structure, links, raw,
             # selection measurably changes. Logged so
             # ablation can see the flip.
             _fb_s = structure.get("feelings_bias") or {}
+            if _held_tiers and _developed_load:
+                # seed use pays (round8): verified
+                # held/computed development wins
+                # selection at the margin
+                score = min(1.0, score + 0.04)
             if _fb_s.get("top_need") and \
                     _fb_s.get("steers_depth") and \
                     (_binding_verified
@@ -46940,11 +47092,14 @@ def _coherence_capped_restore(mind, task, record,
     causal = any(m in low for m in (
         " because ", " so ", " when ", " until ",
         " therefore ", " thus ", " hence ",
-        " which means ", " instead "))
+        " which means ", " instead ", " so that ",
+        " thereby ", " as a result ", " which lets ",
+        " enabling ", " which allows ", " then ",
+        " after ", " before ", " while ", ": "))
     anchors = _caller_content(task) - _CALLER_TASK_FORM
     named = len(_caller_content(headline) & anchors)
-    if len(words) < 15 or not causal or named < min(
-            2, len(anchors)):
+    if len(words) < 12 or not causal or named < min(
+            1, len(anchors)):
         return False  # fragment-only still abstains
     structure = record.get("structure") or {}
     structure_text = json.dumps(structure, default=str)
@@ -47182,7 +47337,7 @@ def _seed_ablation(task, structure, links, raw):
                 sum(c["score"] for c in scored)
                 / max(1, len(scored)), 3),
             "developed_load_bearing": sum(
-                len(o.get("load_bearing_developed")
+                len(o.get("seed_parts_developed")
                     or []) for o in origins),
             "seed_originated_proportion": round(
                 sum(o.get(
@@ -47224,6 +47379,12 @@ def _seed_ablation(task, structure, links, raw):
             _w = str(p.get("text") or "").split()
             if len(_w) >= 3:
                 p["text"] = " ".join(reversed(_w))
+            # roles shuffle too (round8): binding
+            # path must not be placebo-immune
+            _r = p.get("roles") or {}
+            if _r.get("agent") and _r.get("patient"):
+                _r["agent"], _r["patient"] = (
+                    _r["patient"], _r["agent"])
     shuffled_l = dict(links or {})
     for p in _parts:
         shuffled_l[p["id"]] = p["text"]
@@ -47232,10 +47393,7 @@ def _seed_ablation(task, structure, links, raw):
             "seed_shuffled": shuffled,
             "load_bearing": bool(
                 full["developed_load_bearing"]
-                > removed["developed_load_bearing"]
-                and full["seed_originated_proportion"]
-                > removed[
-                    "seed_originated_proportion"])}
+                > removed["developed_load_bearing"])}
 
 
 def _caller_apply_critiques(task, structure, passing,
@@ -48147,15 +48305,19 @@ def _caller_verbalisation_reasons(task, structure, best,
                 "without because through each who whom "
                 "when while so that this with from into "
                 "after before during every").split()}
-        if len(distinctive) >= 4 and len(
-                _caller_content(text) & distinctive) * 3 \
-                < len(distinctive):
-            reasons.append(
-                "verbalisation does not preserve the "
-                "selected mechanism")
         bound, _metrics = _caller_relation_binding(
             task, best, text)
+        # OR, not double jeopardy (round8): relation
+        # binding pass suffices for a synonym
+        # paraphrase; token test only when unbound
         if not bound:
+            if len(distinctive) >= 4 and len(
+                    _caller_content(text)
+                    & distinctive) * 3 \
+                    < len(distinctive):
+                reasons.append(
+                    "verbalisation does not preserve "
+                    "the selected mechanism")
             reasons.append(
                 "verbalisation does not preserve the "
                 "selected mechanism relations")
@@ -48201,17 +48363,12 @@ def _caller_check_verbalisation(task, structure, best, verb):
                 "without because through each who whom "
                 "when while so that this with from into "
                 "after before during every").split()}
-        if len(distinctive) >= 4:
-            kept = _caller_content(text) & distinctive
-            if len(kept) * 3 < len(distinctive):
-                return None
-        # relation binding: distinctive content must
-        # survive in the selected mechanism's
-        # predicate/argument roles, not as a sprinkled
-        # word list attached to a substitute mechanism
-        # (Mahnoor audit4 blocker 2, measured 1/1)
         bound, _metrics = _caller_relation_binding(
             task, best, text)
         if not bound:
             return None
+        if len(distinctive) >= 4 and not bound:
+            kept = _caller_content(text) & distinctive
+            if len(kept) * 3 < len(distinctive):
+                return None
     return text

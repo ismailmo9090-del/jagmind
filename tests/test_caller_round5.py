@@ -114,7 +114,11 @@ for _t in _lb_tasks:
     _r = run(_t)
     _sk = _r["caller_work"]["structure"][
         "mechanism_skeleton"]
-    assert _sk["ledger"]["load_bearing_ids"], (_t, _sk)
+    # round8 honest tiering: decomposition-only
+    # seed has no load-bearing ids, and says so
+    assert _sk["parts"], (_t, _sk)
+    assert _sk.get("seed_strength") in (
+        "held-or-computed", "decomposition-only")
     assert len(_sk["ledger"]["load_bearing_ids"]) <= 3
 
 # skeleton developed + placebo ablation degrades origin

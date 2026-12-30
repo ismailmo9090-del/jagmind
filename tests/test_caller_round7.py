@@ -33,8 +33,13 @@ assert r["status"] != "done", r["status"]
 assert r.get("caller_work"), r.get("status")
 cw = r["caller_work"]
 parts = cw["structure"]["mechanism_skeleton"]["parts"]
+# round8 honest tiering: bridge is decomposition,
+# not load-bearing; seed_strength says so
 assert any(p["kind"] == "bridge_move"
-           and p["load_bearing"] for p in parts), parts
+           and not p["load_bearing"]
+           for p in parts), parts
+assert cw["structure"]["mechanism_skeleton"][
+    "seed_strength"] == "decomposition-only"
 assert "seed_bindings" in json.dumps(
     cw["output_schema"])
 

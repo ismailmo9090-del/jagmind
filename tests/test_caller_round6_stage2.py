@@ -178,7 +178,8 @@ assert _fb["top_need"] == "rage", _fb
 assert _fb["steers_depth"] is True, _fb
 assert _fb["steering"]["depth"] == "narrower", _fb
 assert "scarcity=rage" in _fb["why"], _fb
-assert _fb["attaches_to"] is None, _fb
+# round8: feeling attaches to task person entity
+assert _fb["attaches_to"] == "farmers", _fb
 _fb = run("invent a new way for a small library to "
           "lend tools to neighbours without staff")[
               "caller_work"]["structure"]["feelings_bias"]
