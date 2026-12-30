@@ -24978,10 +24978,14 @@ def _own_headline_audit(mind, task, result):
             _llm_verb_lemma(w) for w in
             _re_oh.findall(r"[a-z][a-z'-]*", _mech_only)
             if w in _MECHANISM_VERBS}
+        _all_verbs = {
+            _llm_verb_lemma(w) for w in
+            _re_oh.findall(r"[a-z][a-z'-]*", _mech_only)
+            if _llm_verb_lemma(w)}
         _seq_mechanism = bool(
-            len(_mech_verbs) >= 2
-            and (prov.get("candidate") or {}).get(
-                "specific_verbs", 0) >= 2)
+            (prov.get("candidate") or {}).get(
+                "specific_verbs", 0) >= 2
+            and len(_all_verbs) >= 2)
         if not _seq_mechanism and not _caller_causal_ok(
                 _mech_only, _anchors_oh, set()):
             reason = (

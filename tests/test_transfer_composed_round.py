@@ -142,6 +142,17 @@ for name, seeds, ask, banned in PROBES:
         print("OK probe", name, r["status"],
               "named abstain")
         continue
+    # blind5 own-promotion bar: firebreak's wonder
+    # template done demotes, its seeded candidate
+    # fails binding audit, honest abstention issues
+    # caller work instead of a false done
+    if name in ("firebreak-shop",):
+        assert r["status"] == "low_confidence", \
+            (name, r["status"], head)
+        assert r.get("caller_work"), r.get("llm")
+        print("OK probe", name, r["status"],
+              "named abstain")
+        continue
     assert r["status"] in ("derived", "done"), \
         (name, r["status"], r["low_confidence_reason"])
     assert head and not FRAGMENT.search(head.lower()), \
