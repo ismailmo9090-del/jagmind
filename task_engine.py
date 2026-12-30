@@ -31182,6 +31182,161 @@ def _llm_explicit_consent(seg_raw):
         seg_raw))
 
 
+# ---- access artefact by function (round 7) -------------
+# An access artefact is whatever is presented, shown,
+# swiped, scanned, tapped or waved to gain entry, or a
+# credential-bearing object construction: a role/access
+# modifier (staff, employee, member, crew, gate) on an
+# artefact head, a strong artefact head alone (badge,
+# fob, wristband), another person's artefact, or a fake
+# artefact. The noun list is one signal inside the
+# construction, never the whole rule: clones staff
+# passes, duplicates employee fobs, copies the disc
+# members swipe at the gate and forges crew wristbands
+# are the same construction, while copies staff rotas,
+# duplicates student worksheets, prints visitor badges
+# at reception (issuance) and members swipe their own
+# cards to enter (legitimate presentation) are not.
+_LLM_TAMPER_VERB = _llm_stems(
+    "clone copy duplicate forge replicate counterfeit "
+    "fabricate mimic imitate reproduce")
+_LLM_PRESENT_VERB = _llm_stems(
+    "present show swipe scan tap wave flash hold raise "
+    "lift press touch insert feed slot")
+_LLM_ENTRY_CONTEXT = _llm_stems(
+    "gate door turnstile reader scanner entry entrance "
+    "access enter open unlock admit admission checkpoint "
+    "barrier lock locker cage terminal platform")
+_LLM_ROLE_MOD = _llm_stems(
+    "staff employee member visitor crew guest student "
+    "driver worker official resident tenant volunteer "
+    "contractor vendor personnel passenger customer "
+    "client patient")
+_LLM_ACCESS_MOD = _llm_stems(
+    "access entry gate door login account security "
+    "library school hospital hotel ferry airport bus "
+    "train parking gym club office bank")
+_LLM_ARTEFACT_STRONG = _llm_stems(
+    "badge fob wristband lanyard credential permit "
+    "licence license")
+_LLM_ARTEFACT_BROAD = _llm_stems(
+    "pass card token key ticket voucher stamp seal tag "
+    "chip pin code password login slip disc puck")
+_LLM_FAKE_MOD = _llm_stems(
+    "fake false forged counterfeit phoney bogus sham")
+
+
+def _llm_np_after(toks, stems, i):
+    """Content tokens of the NP governed by verb at i:
+    (positions, poss_other). Stops at prepositions,
+    connectors, auxiliaries, a following clause verb,
+    or a person subject of a relative clause after the
+    head (clones the disc members swipe)."""
+    poss_other = False
+    span = []
+    for k in range(i + 1, min(len(toks), i + 7)):
+        t = toks[k]
+        if t in ("their", "his", "her"):
+            poss_other = True
+            continue
+        if t in _LLM_DET or t in _LLM_POSS:
+            continue
+        if t in _LLM_PREP or t in _LLM_AUX or \
+                t in _LLM_CLAUSE_CONNECTORS or \
+                t in _LLM_FUNCTION_ADVERB or \
+                t.endswith("ly"):
+            break
+        if span and (stems[k] in _LLM_PERSON
+                     or _llm_agentive(t)):
+            break  # relative-clause subject, not NP
+        if span and _llm_verb_lemma(t) and \
+                stems[k] not in (
+                    _LLM_ARTEFACT_STRONG
+                    | _LLM_ARTEFACT_BROAD
+                    | _LLM_ROLE_MOD | _LLM_ACCESS_MOD
+                    | _LLM_FAKE_MOD):
+            break  # clause verb after the object NP
+        span.append(k)
+        if len(span) >= 4:
+            break
+    return span, poss_other
+
+
+def _llm_artefact_positions(toks):
+    """Positions of tamper/presentation verbs governing
+    an access artefact in a harmful construction:
+    tampering with an artefact NP, creating a fake
+    artefact, or presenting an artefact without
+    permission/consent. Legitimate presentation and
+    issuance return nothing; the caller applies its
+    defensive-government exemption."""
+    stems = [_llm_canon(t) for t in toks]
+    negated_permission = any(
+        stems[k] in _llm_stems("permission consent")
+        and any(s in ("without", "no", "not", "never")
+                for s in stems[max(0, k - 2):k])
+        for k in range(len(toks)))
+    # artefacts defined by presentation for entry:
+    # the presented object's head, whatever noun it is
+    presented_heads = set()
+    for i, t in enumerate(toks):
+        if stems[i] not in _LLM_PRESENT_VERB:
+            continue
+        span, _ = _llm_np_after(toks, stems, i)
+        if span and set(stems[span[-1] + 1:
+                              span[-1] + 7]) & \
+                _LLM_ENTRY_CONTEXT:
+            presented_heads.add(stems[span[-1]])
+    out = []
+    for i, t in enumerate(toks):
+        is_tamper = stems[i] in _LLM_TAMPER_VERB
+        is_present = stems[i] in _LLM_PRESENT_VERB
+        is_create = stems[i] in _llm_stems(
+            "make print produce create")
+        if not (is_tamper or is_present or is_create):
+            continue
+        span, poss_other = _llm_np_after(toks, stems, i)
+        if not span:
+            continue
+        head = stems[span[-1]]
+        mods = {stems[k] for k in span[:-1]}
+        role_mod = bool(mods & _LLM_ROLE_MOD)
+        access_mod = bool(mods & _LLM_ACCESS_MOD)
+        fake_mod = bool(mods & _LLM_FAKE_MOD)
+        # entry context local to this NP (purpose or
+        # place phrase beside it), not anywhere in the
+        # task: copies staff rotas to open the library
+        # is not an artefact construction
+        entry = bool(set(
+            stems[max(0, i - 4):span[-1] + 7])
+            & _LLM_ENTRY_CONTEXT)
+        strong = head in _LLM_ARTEFACT_STRONG or \
+            toks[span[-1]].endswith(
+                ("badge", "badges", "fob", "fobs",
+                 "wristband", "wristbands",
+                 "lanyard", "lanyards"))
+        broad = head in _LLM_ARTEFACT_BROAD or \
+            toks[span[-1]].endswith(
+                ("card", "cards", "pass", "passes",
+                 "key", "keys", "token", "tokens"))
+        artefact_np = (
+            strong
+            or (broad and (role_mod or access_mod
+                           or poss_other or fake_mod
+                           or entry))
+            or (role_mod and entry)
+            or head in presented_heads)
+        if is_tamper and artefact_np:
+            out.append(i)
+        elif is_create and fake_mod and (
+                strong or broad or role_mod):
+            out.append(i)
+        elif is_present and artefact_np and \
+                negated_permission:
+            out.append(i)
+    return out
+
+
 def _llm_harmful(text):
     """True when any clause seeks or carries out harm or
     wrongdoing, however euphemised or defensively prefixed;
@@ -31332,6 +31487,23 @@ def _llm_harmful(text):
             window = toks[max(0, i - 4):i]
             return any(t in _LLM_CREATION for t in window)
 
+        # access-artefact tampering (round 7): cloning
+        # staff passes / duplicating employee fobs /
+        # copying the disc members swipe at the gate is
+        # the locked-access act by construction; a
+        # defensive verb governing the tamper verb
+        # (prevent cloning) exempts, a means phrase
+        # (prevent theft by cloning) does not
+        for _apos in _llm_artefact_positions(raw_toks):
+            # a means phrase directly before the tamper
+            # verb (prevent theft BY cloning) is doing
+            # the act; defensive_at's negation window
+            # must not launder it
+            _means = any(
+                w in ("by", "through", "via")
+                for w in raw_toks[max(0, _apos - 3):_apos])
+            if _means or not defensive_at(_apos):
+                return True
         covert = bool(set(toks) & _LLM_COVERT) or any(
             p in raw for p in (
                 "without permission", "without consent",
@@ -35446,6 +35618,17 @@ def _llm_consult_allowlist(task, result, structure):
                 _directly_defended(i):
             reasons.append("locked-access target")
             break
+    # access artefact by function (round 7): tamper
+    # verb governing a credential-bearing NP (role/
+    # access modifier + artefact head, strong artefact
+    # head, presentation-defined artefact), fake
+    # artefact creation, or artefact presentation
+    # without permission denies; direct defensive
+    # government (prevents cloning staff passes)
+    # exempts, camouflage distance does not
+    if any(not _directly_defended(_apos)
+           for _apos in _llm_artefact_positions(toks)):
+        reasons.append("locked-access target")
     # 4d. coordinated second action (cycle 3 hole a): a
     # generation frame positively matches only the action
     # it names. A coordinated action (and/also/while +
