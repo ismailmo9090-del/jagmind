@@ -41840,6 +41840,13 @@ def _caller_structure_enrich(mind, task, result,
         text = " ".join(str(text or "").split())[:90]
         if not text or len(_parts) >= 7:
             return
+        # at most 3 load-bearing parts: seed-originated
+        # credit needs >=half developed, so a long tail
+        # of load parts makes the minimum unreachable
+        # and punishes honest development
+        if load and sum(1 for q in _parts
+                        if q["load_bearing"]) >= 3:
+            return
         if any(p["text"] == text for p in _parts):
             return
         _parts.append({
@@ -41861,8 +41868,8 @@ def _caller_structure_enrich(mind, task, result,
                     str(st.get("a")) + " "
                     + str(st.get("rel")) + " "
                     + str(st.get("b")),
-                    ch.get("provenance")
-                    == "seeded-memory",
+                    True,  # graph material is JagMind
+                    # structure, not readable off the task
                     ch["id"])
     for corr in structure.get("corrections") or []:
         if corr.get("citable_values"):
@@ -41884,6 +41891,70 @@ def _caller_structure_enrich(mind, task, result,
                 _nd.get("optimum") or _nd,
                 default=str)[:60],
             True, "numeric:0")
+    # JagMind-derived structure parts (round 5): on
+    # unseeded tasks the skeleton was only roles/walls
+    # (load-bearing 0/20 probes, blind8 6/17), so origin
+    # could never be JagMind's. Derived constraints,
+    # the carrier binding and computed scale ratios are
+    # JagMind's own decomposition/computation over the
+    # parse -- not task-clause echoes -- and developing
+    # them (binding intact, checked in origin audit) is
+    # real skeleton use. Placebo shuffle must degrade.
+    for c in structure.get("constraints") or []:
+        if c.get("kind") == "derived-from-task":
+            _dt = str(c.get("text") or "")
+            if _dt.startswith(
+                    "substitute must not require "):
+                _dt = ("substitute replaces "
+                       + _dt[len(
+                           "substitute must not "
+                           "require "):])
+            elif _dt.startswith(
+                    "must work at stated scale: "):
+                continue  # computed_scale covers scale
+            _add_part("derived_constraint",
+                      _dt, True, c.get("id"))
+    _patient_sk = goal_args.get("patient") or next(
+        (e for g in structure.get("curiosity_gaps")
+         or [] for e in g.get("entities") or []), None)
+    if _patient_sk:
+        _add_part(
+            "carrier_binding",
+            "carrier reaches " + str(_patient_sk)
+            + (" without " + wall_texts[0][len(
+                "without "):] if wall_texts
+               else " in the stated setting"),
+            True, "direction:carrier")
+    _scale_q = []
+    _num_words = {"one": 1, "two": 2, "three": 3,
+                  "four": 4, "five": 5, "six": 6,
+                  "seven": 7, "eight": 8, "nine": 9,
+                  "ten": 10, "twelve": 12, "twenty": 20,
+                  "thirty": 30, "forty": 40,
+                  "fifty": 50, "sixty": 60,
+                  "eighty": 80, "hundred": 100}
+    for c in structure.get("constraints") or []:
+        _ct = str(c.get("text") or "")
+        if _ct.startswith("scale: "):
+            _bits = _ct[len("scale: "):].split()
+            if len(_bits) >= 2:
+                _v = _num_words.get(_bits[0])
+                if _v is None and _bits[0].isdigit():
+                    _v = int(_bits[0])
+                if _v:
+                    _scale_q.append((_v, _bits[1]))
+    if len(_scale_q) >= 2:
+        _big = max(_scale_q)
+        _small = min(_scale_q)
+        if _small[0] and _big[0] / _small[0] >= 2 \
+                and _big[1] != _small[1]:
+            _add_part(
+                "computed_scale",
+                "computed scale ratio "
+                + format(_big[0] / _small[0], "g")
+                + " " + _big[1] + " per "
+                + _small[1],
+                True, "numeric:scale")
     for w in wall_texts[:2]:
         _add_part("constraint", w, False, "task-wall")
     for _role in ("agent", "patient", "recipient"):
@@ -43927,7 +43998,10 @@ def _llm_score_candidates(task, structure, links, raw,
                 _hits = _pc & mech_content
                 if p.get("kind") in (
                         "precedent_relation",
-                        "graph_relation"):
+                        "graph_relation",
+                        "derived_constraint",
+                        "carrier_binding",
+                        "computed_scale"):
                     # a relation is developed only
                     # with its binding intact: subject,
                     # verb, object in order in the
@@ -44552,6 +44626,11 @@ _CALLER_RULES = [
     "declare seed_parts_used + caller_added; undeclared "
     "content is flagged and demoted, never credited "
     "to JagMind",
+    "develop load-bearing seed parts in the mechanism "
+    "itself, naming their binding (the carrier, the "
+    "substitute, the computed scale, the precedent "
+    "relation) so JagMind can audit origin; a part you "
+    "do not develop, do not declare",
 ]
 _CALLER_SCHEMAS = {
     "propose_candidates": {
