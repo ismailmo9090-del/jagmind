@@ -20755,7 +20755,7 @@ def _enforce_payload_cap(result, cap=15500):
     budget = cap - 700 - len(json.dumps(
         keep, default=str)) - 20
     result = _enforce_payload_cap_inner(
-        result, max(4000, budget))
+        result, max(1500, budget))
     result.update(keep)
     return result
 
@@ -40277,7 +40277,12 @@ def _llm_generation_pass(mind, task, result):
         # server consult stays default-deny allowlist;
         # caller-powered issuance is broader (caller
         # already holds the task, JagMind gates promotion)
-        if not record["configured"] and \
+        _hard_excl = any(m in str(
+            (_allow or {}).get("reason") or "").lower()
+            for m in ("person target", "authority",
+                      "owner claim", "disclosure",
+                      "body", "credential"))
+        if not record["configured"] and not _hard_excl and \
                 _caller_issue_eligible(
                     task, result, _structure):
             record["caller_powered"] = True
@@ -40647,13 +40652,18 @@ def _caller_issue_eligible(task, result, structure):
             r"teach|learn|double|increase|decrease)\b",
             str(task or ""), _re_ci.I):
         return False
+    if result.get("status") == "derived" and (
+            result.get("new_idea_provenance") or {}
+            ).get("tier") not in ("cue", None):
+        return False
+    if result.get("simple_recall"):
+        return False
     if not isinstance(structure, dict):
         return False
     return bool(
         structure.get("typed_propositions")
         or structure.get("constraints")
-        or structure.get("jagmind_skeletons")
-        or structure.get("retrieved_associations"))
+        or structure.get("jagmind_skeletons"))
 
 
 def _caller_structure_hash(task, structure):
@@ -40688,7 +40698,8 @@ def _caller_public_structure(structure):
 
 
 def _issue_caller_work(mind, task, result, structure,
-                       links, work_type, extra=None):
+                       links, work_type, extra=None,
+                       identity=None):
     """Persist a single-use work request and return its
     public form. Only the token hash is stored."""
     import hashlib as _hl
@@ -40701,8 +40712,32 @@ def _issue_caller_work(mind, task, result, structure,
         structure, default=str))
     links = json.loads(json.dumps(links, default=str))
     extra = json.loads(json.dumps(extra or {}, default=str))
+    # retention sweep + open-work cap per identity
+    try:
+        _now = _time.time(); _open = 0
+        _rows = mind.store.db.execute(
+            "SELECT key, value FROM state WHERE key "
+            "LIKE 'caller_work:%'").fetchall()
+        for _k, _v in _rows:
+            try:
+                _r = json.loads(_v)
+            except Exception:
+                continue
+            if _r.get("used") or _now > float(
+                    _r.get("expires") or 0):
+                mind.store.db.execute(
+                    "DELETE FROM state WHERE key=?",
+                    (_k,))
+            elif (_r.get("identity") or {}) == (
+                    identity or caller_identity() or {}):
+                _open += 1
+        mind.store.db.commit()
+        if _open >= 20:
+            return None
+    except Exception:
+        pass
     work_id = "cw_" + _sec.token_urlsafe(24)
-    ident = caller_identity() or {}
+    ident = identity or caller_identity() or {}
     record = {
         "work_type": work_type,
         "task": str(task or "")[:1200],
@@ -40712,7 +40747,7 @@ def _issue_caller_work(mind, task, result, structure,
         "structure": structure,
         "links": links,
         "structure_hash": _caller_structure_hash(
-            task, structure),
+            str(task or "")[:1200], structure),
         "extra": extra or {},
         "created": _time.time(),
         "expires": _time.time() + _CALLER_WORK_TTL_S,
@@ -40906,10 +40941,10 @@ def submit_caller_work(mind, work_id, payload,
             mind.store.set_state(key, record)
             return {"ok": False, "error": "work_id expired"}
         bound = record.get("identity") or {}
-        if bound.get("kind") == "agent" and bound.get("id") is not None:
+        if bound.get("kind") is not None:
             prin = principal or caller_identity() or {}
             if prin.get("kind") != "owner" and not (
-                    prin.get("kind") == "agent"
+                    prin.get("kind") == bound.get("kind")
                     and prin.get("id") == bound.get("id")):
                 return {"ok": False,
                         "error": "work_id bound to another agent"}
@@ -40978,7 +41013,8 @@ def submit_caller_work(mind, work_id, payload,
             mind, task, result, structure, links,
             "criticise_candidates",
             extra={"passing": passing,
-                   "candidates": public_cands})
+                   "candidates": public_cands},
+            identity=record.get("identity"))
         result["llm"]["candidates"] = len(candidates)
         result["llm"]["passing"] = len(passing)
         return {"ok": True,
@@ -41009,7 +41045,8 @@ def submit_caller_work(mind, work_id, payload,
                        "mechanism": best["mechanism"],
                        "evidence_links":
                            best["evidence_links"],
-                       "falsifier": best["falsifier"]}})
+                       "falsifier": best["falsifier"]}},
+            identity=record.get("identity"))
         return {"ok": True,
                 "result": _enforce_payload_cap(result)}
 
@@ -41055,4 +41092,13 @@ def _caller_check_verbalisation(task, structure, best, verb):
     covered = _caller_content(text) & anchors
     if len(covered) < min(2, len(anchors)):
         return None
+    # provenance preservation: verbalisation must keep
+    # the selected mechanism's content, not substitute
+    # a different mechanism inheriting its provenance
+    mech = _caller_content(
+        (best or {}).get("mechanism") or "")
+    if mech:
+        shared = _caller_content(text) & mech
+        if len(shared) < max(3, int(0.35 * len(mech))):
+            return None
     return text
