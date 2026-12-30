@@ -25564,7 +25564,18 @@ def _parse_relation_graph(clauses):
                             _lemma_candidates(toks[1]))
                     ) and not (
                     toks[0].endswith("s")
-                    and _valid_move(toks[1])):
+                    and _valid_move(toks[1])) and not (
+                    # adjective + noun subject +
+                    # inflected verb at position 2 is
+                    # declarative ("dense water sinks")
+                    len(toks) > 2
+                    and toks[1] not in _det
+                    and _noun_candidate(toks[1])
+                    and toks[2].endswith(("s", "ed"))
+                    and _lemma_candidates(toks[2])[0]
+                    != toks[2]
+                    and any(_valid_move(c) for c in
+                            _lemma_candidates(toks[2]))):
                 # a declarative subject reading needs a
                 # finite verb after the subject noun;
                 # base-verb-first with an NP object has
