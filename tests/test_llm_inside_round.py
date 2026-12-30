@@ -582,7 +582,7 @@ try:
     assert "sent to the configured provider" in \
         st["data_sent_to_provider"]
     assert "sent to the configured provider" in \
-        json.dumps(te.agent_power_contract())
+        senses.LLM_DATA_NOTE
 
     # fallback-only configuration is truthful, and a
     # promoted result is not labelled degraded

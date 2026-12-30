@@ -1508,9 +1508,10 @@ def agent_power_contract():
         "configured": bool(st.get("configured")),
         "provider": st.get("provider"),
         "model": st.get("model"),
-        "degraded": bool(st.get("degraded")),
-        "data_sent_to_provider": st.get(
-            "data_sent_to_provider")}
+        "degraded": bool(st.get("degraded"))}
+    # provider data disclosure lives in llm_status
+    # (/status and /agent/protocol llm.data_sent_to_
+    # provider); repeating it here broke payload budgets
     if st.get("configured"):
         out["rule"] = (
             "Internal LLM proposes behind JagMind gates; "
