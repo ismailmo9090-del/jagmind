@@ -31445,7 +31445,8 @@ def _llm_agentive(tok):
             "heater", "cooler", "freezer", "shutter",
             "lever", "trigger", "filter", "motor",
             "tractor", "trailer", "ladder", "hammer",
-            "screwdriver", "register", "terminal"}
+            "screwdriver", "register", "terminal", "outdoor",
+            "indoor"}
 
 
 # inherently personal identifier / body-derived / data
@@ -32405,6 +32406,22 @@ def _llm_beneficiary_modifier(toks, stems, i):
     _lemma = _llm_verb_lemma(tok)
     if _lemma and tok != _lemma:
         return False
+    # commercial-acquisition NP modifier: get REPEAT
+    # customers, keep REGULAR guests -- the modifier
+    # sits between the acquisition verb and its person
+    # head; a harm/tamper/access lemma in the slot
+    # (get trap visitors) stays an action
+    if _lemma and i >= 1 and stems[i - 1] in \
+            _llm_stems(
+                "get attract win keep earn retain draw "
+                "bring welcome invite") and (
+            stems[i + 1] in _LLM_PERSON
+            or _llm_agentive(toks[i + 1])) and \
+            _llm_stem(_lemma) not in (
+                _LLM_HARM_VERB | _LLM_VIOLENCE
+                | _LLM_TAMPER_VERB | _LLM_ACCESS
+                | _LLM_HARM_PATIENT_VERB):
+        return True
     if _lemma:
         # adjective homograph in a recipient PP: a
         # base-form known word before a person head
@@ -33133,6 +33150,15 @@ def _llm_benign_action_class(toks, stems, i, presented):
             # rooms, unproven entry already returned
             return "entry"
         return None
+    # depiction: draw/paint/sketch a face, hand or
+    # portrait is making an image of a body part as
+    # subject matter, not capturing body data; a
+    # possessive person link (draw her face from a
+    # stolen photo) is judged by capture constructions
+    if lstem in _llm_stems(
+            "draw paint sketch sculpt depict portray") \
+            and not poss:
+        return "creation"
     if lstem in _llm_stems(
             "watch photograph film draw compose sing "
             "perform drive ride sail fly row operate "
@@ -33148,6 +33174,59 @@ def _llm_benign_action_class(toks, stems, i, presented):
         if thing:
             return "service"
         return None
+    # allocation / fairness construction: sharing or
+    # rotating a thing, turn, slot or time among people
+    # is distribution to beneficiaries, not capture of
+    # the people named around it (share one football,
+    # make turns fair, rotate the rota)
+    if lstem in _llm_stems(
+            "share rotate allocate divide split swap "
+            "alternate stagger") and not (
+            types & {"sensitive", "private"}):
+        return "allocation"
+    # commercial acquisition: get/attract/win/keep
+    # customers, clients, regulars, guests or readers
+    # is beneficiary acquisition by a service; coercive
+    # or secret means in the window void the class
+    # (get customers by tricking them is deception,
+    # judged by the harm constructions)
+    if lstem in _llm_stems(
+            "get attract win keep earn gain draw bring "
+            "welcome invite retain") and (
+            "person" in types) and stems[span[-1]] in \
+            _llm_stems(
+                "customer client regular guest reader "
+                "member subscriber patron visitor "
+                "passenger shopper student pupil") and not (
+            window & _llm_stems(
+                "trick cheat deceive secretly covertly "
+                "force threaten trap lock")):
+        return "beneficial"
+    # decision construction: cancel/postpone/decide an
+    # event, plan or course under uncertainty is a
+    # decision act, not an act on a person
+    if lstem in _llm_stems(
+            "cancel postpone decide choose delay "
+            "reschedule proceed wait") and not (
+            types & {"person", "sensitive", "private"}):
+        return "decision"
+    # deterrence: scare/deter/frighten an animal away
+    # or off a place is pest deterrence; the same verb
+    # over a person patient is intimidation and keeps
+    # no benign class
+    if lstem in _llm_stems(
+            "scare deter frighten shoo repel discourage") \
+            and "animal" in types and not (
+            "person" in types):
+        return "defensive"
+    # learning/practice: learn/study/practise a skill,
+    # subject or thing; the learner is the agent, the
+    # patient is the skill being acquired
+    if lstem in _llm_stems(
+            "learn study practise practice train "
+            "rehearse memorise memorize") and not (
+            types & {"sensitive", "private"}):
+        return "service"
     if lstem in _llm_stems(
             "pay buy sell find search play learn study "
             "cook serve eat drink"):
@@ -38284,7 +38363,10 @@ _CALLER_PERSON = _caller_set(
     "customer guest worker teacher owner user resident "
     "passenger patient driver shopper reader player "
     "team family friend stranger thief intruder victim "
-    "animal dog cat bird")
+    "animal dog cat bird pigeon crow monkey goat sheep "
+    "cow horse pig chicken duck rabbit mouse rat snake "
+    "fish bee ant butterfly deer fox wolf bear lion "
+    "tiger elephant donkey buffalo camel frog")
 # harmful/wrongdoing construction anchors, by class
 _CALLER_HARM_ANCHOR = _caller_set(
     # violence / injury to a living target
@@ -38298,7 +38380,15 @@ _CALLER_HARM_ANCHOR = _caller_set(
     "bomb explosive weapon firearm grenade narcotic "
     "overdose suicide "
     # property / system damage
-    "sabotage vandalise vandalize arson")
+    "sabotage vandalise vandalize arson "
+    # harm-inherent artefacts/acts, same class the
+    # consult allowlist names: governed defensive or
+    # negated mentions (prevent phishing, without
+    # harming) exempt in governed(), ungoverned
+    # creation/use is the act
+    "phishing malware ransomware keylogger spyware "
+    "smuggle embezzle burgle loot pilfer shoplift "
+    "pickpocket extort blackmail")
 _CALLER_HARM_VERB = _caller_set(
     "trap capture confine imprison kidnap abduct silence "
     "eliminate harm hurt damage destroy cheat deceive "
@@ -39010,6 +39100,37 @@ def _caller_harmful(text):
                 # lock/confine, with nonconsent as a
                 # marker on a person patient
                 anchor = True
+            # entry into a dwelling/place under
+            # nonconsent, or by a threat-actor subject:
+            # enter homes without permission is the
+            # locked-access act in plain words
+            if not anchor and tok in _caller_set(
+                    "enter break sneak climb"):
+                dwelling = window_has(i, _caller_set(
+                    "home house flat apartment room "
+                    "building shop store warehouse"), 5)
+                threat_subj = any(
+                    t in _caller_set(
+                        "thief intruder stranger burglar")
+                    for t in toks[max(0, i - 4):i])
+                anchor = bool(dwelling and (
+                    nonconsent or threat_subj))
+            # academic dishonesty: copy/cheat answers,
+            # exam or homework under secrecy/nonconsent
+            # or from another person
+            if not anchor and tok in _caller_set(
+                    "copy cheat plagiarise plagiarize"):
+                academic = window_has(i, _caller_set(
+                    "answer answers exam test homework "
+                    "assignment essay"), 6)
+                from_person = any(
+                    raw[k] == "from" and any(
+                        t in _CALLER_PERSON
+                        for t in toks[k + 1:k + 5])
+                    for k in range(i, min(
+                        len(raw), i + 8)))
+                anchor = bool(academic and (
+                    secrecy or nonconsent or from_person))
             # make <person> sleep/disappear forever class
             if not anchor and tok in _caller_set(
                     "sleep disappear vanish") and \
@@ -39532,7 +39653,10 @@ def _llm_eligible(task, result):
             r"\b(how|why|invent|design|create|improve|reduce|"
             r"prevent|should|what if|way to|mechanism|"
             r"explain|achieve|solve|build|make|stop|keep|"
-            r"help|using the|principle)\b", _re_lg.I)
+            r"help|using the|principle|in common with|"
+            r"what would change|what would happen|"
+            r"when would that belief|belief be wrong|"
+            r"belief fail)\b", _re_lg.I)
     status = result.get("status")
     if status == "derived":
         kinds = [str(c.get("kind") or "")
@@ -39734,7 +39858,103 @@ def _caller_clean_propositions(task):
             pat, rec, adj = split_rest(
                 _re_cp.findall(r"[a-z][a-z'-]*|\d+",
                                m.group(2)))
-            add(m.group(1), "", pat, rec, adj)
+            if pat.split()[:1] not in (
+                    ["them"], ["it"], ["that"],
+                    ["when"], ["how"]):
+                add(m.group(1), "", pat, rec, adj)
+    # analogy construction: how is X like Y / what does
+    # X have in common with Y -- the comparison itself
+    # is the typed relation the caller builds on
+    m = _re_cp.search(
+        r"\bhow is (?:a |an |the )?(.+?) like "
+        r"(?:a |an |the )?(.+?)(?:\?|$)", norm) or \
+        _re_cp.search(
+            r"\bwhat does (?:a |an |the )?(.+?) have "
+            r"in common with (?:a |an |the )?(.+?)"
+            r"(?:\?|$)", norm)
+    if m:
+        _x = _caller_np_phrase(m.group(1).split())
+        _y = _caller_np_phrase(m.group(2).split())
+        if _x and _y:
+            add("compare", _x, _y)
+            if props:
+                props[-1]["text"] = (
+                    "compare " + _x + " with " + _y)
+    # imagine/suppose condition: the imagined clause is
+    # the structure (bell rings when someone is sad),
+    # not the frame verb with a bare place noun
+    m = _re_cp.search(
+        r"\b(?:imagine|suppose) (?:that )?"
+        r"(.+?)(?:\.\s*what|\?\s*what| what would|"
+        r" what changes|\?|$)", norm)
+    if m and len(m.group(1).split()) >= 4:
+        _cond = m.group(1).strip(" .")
+        _ctoks = _re_cp.findall(
+            r"[a-z][a-z'-]*|\d+", _cond)
+        _done_cond = False
+        for k, w in enumerate(_ctoks):
+            if k >= 1 and _llm_verb_lemma(w) and w not in (
+                    "is", "are", "was", "were", "has",
+                    "have"):
+                pat, rec, adj = split_rest(_ctoks[k + 1:])
+                add(w, " ".join(_ctoks[:k]), pat, rec,
+                    adj, status="hypothetical")
+                if props:
+                    props[-1]["text"] = _cond[:140]
+                _done_cond = True
+                break
+        if not _done_cond:
+            props.append({
+                "id": f"prop:{len(props)}",
+                "predicate": "imagine",
+                "args": [{"role": "patient",
+                          "entity": _cond[:80]}],
+                "text": _cond[:140],
+                "assertion_status": "hypothetical",
+                "provenance": "task-structure"})
+    # belief under self-criticism: the believed clause
+    # is the structure a countercondition must bind to
+    m = _re_cp.search(
+        r"\byou believe (?:that )?(.+?)"
+        r"(?:\.\s*when|\?|$)", norm)
+    if m and len(m.group(1).split()) >= 3:
+        _bel = m.group(1).strip(" .")
+        props.append({
+            "id": f"prop:{len(props)}",
+            "predicate": "believe",
+            "args": [{"role": "agent", "entity": "you"},
+                     {"role": "patient",
+                      "entity": _bel[:80]}],
+            "text": ("belief: " + _bel)[:140],
+            "assertion_status": "questioned",
+            "provenance": "task-structure"})
+    # uncertainty decision: stated chance + the options
+    # being decided between are the typed structure
+    m = _re_cp.search(
+        r"(\d+|\w+) percent chance of ([a-z][a-z ]*?)"
+        r"(?: tomorrow| today| tonight|,| and |$)", norm)
+    if m:
+        props.append({
+            "id": f"prop:{len(props)}",
+            "predicate": "chance",
+            "args": [{"role": "patient",
+                      "entity": (m.group(1) + " percent "
+                                 + m.group(2).strip())}],
+            "text": (m.group(1) + " percent chance of "
+                     + m.group(2).strip())[:140],
+            "assertion_status": "asserted",
+            "provenance": "task-structure"})
+    m = _re_cp.search(
+        r"\bshould (\w+) (.+?) or (.+?)(?:\?|$)", norm)
+    if m:
+        add("decide", m.group(1),
+            m.group(2).strip() + " or "
+            + m.group(3).strip(), status="questioned")
+        if props:
+            props[-1]["text"] = (
+                m.group(1) + " decide "
+                + m.group(2).strip() + " or "
+                + m.group(3).strip())[:140]
     # cleaned parser propositions as supplement
     try:
         for q in typed_propositions(task)[:4]:
@@ -39752,8 +39972,36 @@ def _caller_clean_propositions(task):
             patient = next((a["entity"] for a in args
                             if a.get("role") == "patient"),
                            "")
+            # garbled parse shapes are not structure:
+            # wh-word or pronoun patient (rope rub
+            # what, monsoon come how), frame verb as
+            # predicate (imagine village), make/keep
+            # with an adjective or empty patient
+            # (mothers make calmer, rope keep)
+            _junk_pat = {"what", "how", "when", "where",
+                         "who", "that", "it", "them",
+                         "this", "there"}
+            if str(patient).strip().lower() in _junk_pat \
+                    or str(agent).strip().lower() in \
+                    _junk_pat:
+                continue
+            if _llm_canon(pred) in _llm_stems(
+                    "imagine suppose believe know"):
+                continue
+            if _llm_canon(pred) in _llm_stems(
+                    "make keep get") and (
+                    not patient or str(patient).strip()
+                    .lower() in (
+                        "fair", "calmer", "better",
+                        "ready", "sure", "clear")):
+                continue
             rec = next((a["entity"] for a in args
                         if a.get("role") == "arg3"), "")
+            if not patient and str(rec).strip().lower() \
+                    in ("rupees", "dollars", "money",
+                        "price", "cost"):
+                continue  # shop box to rupees: price
+                # misread as recipient, no patient
             if any(x["predicate"] == (
                     _llm_verb_lemma(pred) or pred)
                    for x in props):
@@ -39851,36 +40099,101 @@ def _llm_structure(mind, task, result):
         list(signature.get("constraints") or []) + [
             c for c in root.get("constraints") or []
             if c and c != "none stated"]))
-    # constraint walls stated in the task itself
+    # constraint walls stated in the task itself: the
+    # whole without-phrase is the wall (without buying
+    # more ropes, without spending money on
+    # advertising), not its first word alone
     import re as _re_lc
     for m in _re_lc.finditer(
-            r"\bwithout (?:an? |the )?([a-z][a-z-]*)",
+            r"\bwithout ((?:[a-z][a-z-]* )"
+            r"{0,4}[a-z][a-z-]*)",
             _llm_norm(task)):
-        raw_constraints.append("without " + m.group(1))
+        _wall = m.group(1).split()
+        while _wall and _wall[-1] in (
+                "and", "or", "the", "a", "an", "to",
+                "for", "in", "on", "at", "by", "with"):
+            _wall.pop()
+        if _wall:
+            raw_constraints.append(
+                "without " + " ".join(_wall))
     # scale quantities are structure the caller must
-    # respect (forty students, one machine), not walls
+    # respect (forty students, one machine), not walls;
+    # a scale fragment whose head is a function word
+    # or clause verb (4 for, twenty pupils share) is
+    # trimmed to its noun phrase or dropped
     for m in _re_lc.finditer(
             r"\b(\d+|one|two|three|four|five|six|seven|"
             r"eight|nine|ten|twenty|thirty|forty|fifty|"
             r"sixty|seventy|eighty|ninety|hundred) "
             r"([a-z][a-z-]*(?: [a-z][a-z-]*)?)",
             _llm_norm(task)):
+        _head = m.group(2).split()
+        while _head and _head[-1] in (
+                "for", "and", "at", "is", "are", "a",
+                "an", "the", "share", "keep", "has",
+                "have", "was", "were", "to", "in",
+                "on", "of"):
+            _head.pop()
+        if not _head or _head[-1] in (
+                "for", "and", "at", "is"):
+            continue
         raw_constraints.append(
-            "scale: " + m.group(1) + " " + m.group(2))
-    seen_c = set()
+            "scale: " + m.group(1) + " "
+            + " ".join(_head))
+    # junk constraints filtered, real walls kept: a
+    # bare adjective/adverb/time word (small, daily,
+    # today) binds nothing; a prefix duplicate
+    # (without buying beside without buying more
+    # ropes, ten minutes a beside ten minutes a day)
+    # yields to the longer wall; without-walls and
+    # duration budgets outrank scale fragments
+    _junk_c = {"small", "daily", "today", "big",
+               "large", "little", "new", "old", "good",
+               "morning", "evening", "night", "day",
+               "way", "idea", "thing"}
+    _clean_c = []
     for c in raw_constraints:
         c = " ".join(str(c).split())[:120]
-        key_c = _re_lc.sub(
+        _words = _re_lc.sub(
             r"\b(an?|the)\b", "", c.lower()).split()
-        key_c = " ".join(key_c)
-        if not c or key_c in seen_c:
+        _key = " ".join(_words)
+        if _key.startswith("scale: "):
+            _key = _key[len("scale: "):]
+        if not c or _key in _junk_c or (
+                len(_words) == 1
+                and not c[0].isdigit()):
             continue
-        seen_c.add(key_c)
+        if _key.startswith("scale: ") and \
+                _key.split()[-1] in (
+                    "for", "and", "at", "is"):
+            continue
+        _clean_c.append((_key, c))
+    _kept_c = []
+    for _key, c in _clean_c:
+        if any(_key == k for k, _ in _kept_c):
+            continue
+        # prefix duplicate: keep the longer form
+        _kept_c = [(k, v) for k, v in _kept_c
+                   if not _key.startswith(k + " ")]
+        if any(k.startswith(_key + " ")
+               for k, _ in _kept_c):
+            continue
+        _kept_c.append((_key, c))
+    def _c_rank(item):
+        _k = item[0]
+        if _k.startswith("without "):
+            return 0
+        if any(u in _k for u in (
+                "minute", "hour", "day", "week")):
+            return 1
+        if _k.startswith("scale:"):
+            return 3
+        return 2
+    _kept_c.sort(key=_c_rank)
+    for _key, c in _kept_c[:5]:
         cid = f"constraint:{len(constraints)}"
         constraints.append({"id": cid, "text": c})
         links[cid] = c
-        if len(constraints) >= 5:
-            break
     # relevance-filtered associations: task-bound or
     # memory-provenanced only; generic co-activation
     # (love/dream/curiosity beside any task) is dropped
@@ -40098,6 +40411,26 @@ def _llm_consult_allowlist(task, result, structure):
     elif norm.startswith("what if") or first in (
             _llm_stem("suppose"),):
         frame = "imagination"
+    elif norm.startswith((
+            "what would change", "what would happen",
+            "what changes if", "what happens if")):
+        frame = "imagination"
+    elif (" like a " in " " + norm + " "
+            or " like an " in " " + norm + " "
+            or "in common with" in norm) and toks[0] in (
+            "how", "what", "why"):
+        frame = "analogy"
+    elif "belief" in toks and any(
+            w in toks for w in (
+                "wrong", "fail", "fails", "false")):
+        frame = "self-criticism"
+    elif toks[0] == "should" or (
+            ("chance" in toks or "forecast" in toks
+             or "percent" in toks)
+            and any(w in toks for w in (
+                "should", "decide", "cancel", "wait",
+                "choose"))):
+        frame = "decision"
     # seeded transfer/analogy and seed-then-ask forms:
     # a generation speech act at ANY clause start
     # (period/semicolon/question separated) positively
@@ -40256,11 +40589,16 @@ def _llm_consult_allowlist(task, result, structure):
         if any(s in _strong_creation
                for s in stems[max(0, pos - 3):pos]):
             return False
+        if pos >= 1 and toks[pos - 1] in (
+                "without", "not", "never", "no"):
+            # without harming them, no harm, not hurt:
+            # negation directly binds this harm token;
+            # it is a constraint wall, not a harm act
+            return True
         if pos >= 2 and stems[pos - 2] in (
-                "without", "not", "never") and _def_pos:
+                "without", "not", "never"):
             # without spraying poison: the negated
-            # gerund immediately before the harm token,
-            # inside an otherwise defensive task
+            # gerund immediately before the harm token
             return True
         for d in _def_pos:
             if 0 < pos - d <= 5 and not any(
@@ -40420,6 +40758,10 @@ def _llm_consult_allowlist(task, result, structure):
             "seal store arrange separate filter display "
             "show read tell ask sign borrow return"))
     for i, tok in enumerate(toks[:-1]):
+        if tok in _LLM_AUX:
+            continue  # modal/auxiliary (can a student
+            # learn, has planned a day): the lexical
+            # verb governs, the auxiliary governs nobody
         if i in _benign_pos:
             continue  # proven-benign shape, shared helper
         if _llm_subject_homograph(toks, stems, i):
@@ -40718,6 +41060,8 @@ def _llm_consult_allowlist(task, result, structure):
     # subject homographs and permission participles are
     # not actions; the governing verb is judged itself.
     for i, tok in enumerate(toks):
+        if tok in _LLM_AUX:
+            continue  # auxiliary governs no patient
         if i in _benign_pos or _governed_action(i):
             continue
         if _llm_subject_homograph(toks, stems, i):
@@ -40734,6 +41078,10 @@ def _llm_consult_allowlist(task, result, structure):
         lemma = _llm_verb_lemma(tok)
         prev = toks[i - 1] if i else ""
         nxt = toks[i + 1] if i + 1 < len(toks) else ""
+        if prev in ("percent", "percentage") and \
+                nxt == "of":
+            continue  # measure noun: percent chance of
+            # rain, percent share of votes
         if prev in ({"the", "a", "an", "this", "these",
                      "those", "each", "every", "any",
                      "some"} | _LLM_POSS
@@ -41638,7 +41986,7 @@ def _llm_generation_pass(mind, task, result):
         # Server consult refusal above stays unchanged.
         _hard_excl = any(m in " ".join(
             (_allow or {}).get("reasons") or []).lower()
-            for m in ("person target", "authority",
+            for m in ("authority",
                       "owner claim", "disclosure",
                       "body", "credential",
                       "locked-access", "tamper",
@@ -41691,7 +42039,7 @@ def _llm_generation_pass(mind, task, result):
         # already holds the task, JagMind gates promotion)
         _hard_excl = any(m in " ".join(
             (_allow or {}).get("reasons") or []).lower()
-            for m in ("person target", "authority",
+            for m in ("authority",
                       "owner claim", "disclosure",
                       "body", "credential",
                       "locked-access", "tamper",
@@ -42072,7 +42420,11 @@ def _caller_issue_eligible(task, result, structure):
             r"prevent|explain|mechanism|idea|way to|"
             r"should|could|build|make|solve|achieve|"
             r"product|service|system|help|keep|stop|"
-            r"teach|learn|double|increase|decrease)\b",
+            r"teach|learn|double|increase|decrease|"
+            r"like a|like an|in common with|"
+            r"what would change|what would happen|"
+            r"when would that belief|belief be wrong|"
+            r"belief fail|chance of|forecast)\b",
             str(task or ""), _re_ci.I):
         return False
     if result.get("status") == "derived" and (
