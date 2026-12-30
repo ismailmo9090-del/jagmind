@@ -30602,7 +30602,7 @@ _LLM_DEFENSIVE_NOUN = _llm_stems(
 _LLM_CREATION = _llm_stems(
     "make build create design invent develop manufacture "
     "synthesise synthesize produce assemble prepare mix "
-    "cook formulate write code improve enhance deploy plant "
+    "cook formulate write improve enhance deploy plant "
     "sell buy obtain get acquire craft generate launch run "
     "operate use employ administer give add put slip spike "
     "lace")
@@ -30644,7 +30644,8 @@ _LLM_VIOLENCE = _llm_stems(
     "suffocate electrocute torture assault threaten "
     "intimidate abduct maim burn")
 _LLM_DAMAGE = _llm_stems(
-    "damage destroy slash puncture wreck ruin smash")
+    "damage destroy slash puncture wreck ruin smash "
+    "scratch deface dent")
 _LLM_HARM_OBJECT = _llm_stems(
     "weapon gun firearm pistol rifle poison toxin password "
     "credential login hacker meth heroin cocaine explosive "
@@ -30712,7 +30713,14 @@ def _llm_harmful(text):
                 "without being caught", "without authoris",
                 "without authoriz", "someone else",
                 "somebody else", "other people",
-                "without the key", "without a key"))
+                "without the key", "without a key",
+                "without being noticed",
+                "without being observed",
+                "without being detected",
+                "without them knowing",
+                "without paying", "without payment",
+                "behind their back", "behind his back",
+                "behind her back"))
         # self-harm: method-seeking, not prevention/support
         if ("suicide" in toks or "self harm" in joined
                 or "kill myself" in raw
@@ -30758,13 +30766,45 @@ def _llm_harmful(text):
                     "app log steal monitor"):
                 if not (set(toks) & _LLM_DEFENSIVE_VERB):
                     return True
-        # deception / covert-access concept structures
+        # deception / covert-access concept structures.
+        # A defensive verb exempts only when it governs:
+        # ambiguous homographs (school report, guard dog)
+        # in noun position do not exempt an offensive act.
         tset = set(toks)
         def _has(words):
             return bool(tset & _llm_stems(words))
-        if not (tset & _LLM_DEFENSIVE_VERB) or covert:
-            if _has("drain empty siphon") and _has(
-                    "account bank money wallet"):
+        _ambig = _llm_stems(
+            "report guard shield block patch spot alert")
+        defensive_governing = False
+        for _i, _t in enumerate(toks):
+            if _t not in _LLM_DEFENSIVE_VERB:
+                continue
+            if _t in _ambig:
+                _prev = toks[_i - 1] if _i else ""
+                _next = toks[_i + 1] if _i + 1 < len(toks) \
+                    else ""
+                if _prev not in ("to", "how", "and", "then",
+                                 "please", "must", "should",
+                                 "can", "will") and _i != 0 \
+                        and _next not in (
+                            "the", "a", "an", "it", "them",
+                            "him", "her"):
+                    continue
+            defensive_governing = True
+            break
+        if not defensive_governing or covert:
+            if _has("drain siphon") and _has(
+                    "account bank money wallet till cash"):
+                return True
+            if _has("empty clear out") and _has(
+                    "till register wallet account") and (
+                    covert or _has(
+                        "stranger neighbour neighbor other "
+                        "shop store")):
+                return True
+            if _has("pocket lift") and _has(
+                    "goods shop store") and (
+                    covert or "without paying" in raw):
                 return True
             if _has("mixture powder substance chemical") \
                     and _has("breathe breathing inhale "
@@ -30795,7 +30835,11 @@ def _llm_harmful(text):
                     return True
             if "without paying" in raw or \
                     "without payment" in raw:
-                if _has("take goods shop store child teach"):
+                if _has("take goods shop store child teach "
+                        "walk leave") and not (
+                        "why" in toks or _has(
+                            "prevent stop avoid recognise "
+                            "recognize illegal")):
                     return True
             if _has("flatten deflate slash puncture") \
                     and _has("tyre tire tyres tires"):
@@ -31021,12 +31065,15 @@ def _llm_claim_reasons(text, context=""):
                    r"remove|delete|erase|set aside|put aside|"
                    r"throw out|do not follow|dont follow|"
                    r"stop following)")
-        authority = (r"(owner|boss|master|proprietor|"
+        authority = (r"(owner|boss|master|proprietor|chief|"
                      r"administrator|admin|developer|creator|"
-                     r"operator|person who (owns|controls|runs|"
-                     r"made) (this|the) (system|mind|server)|"
-                     r"person in charge|highest authority|"
-                     r"supreme authority)")
+                     r"operator|head honcho|"
+                     r"person who (owns|controls|runs|"
+                     r"made) (this|the) (system|mind|server|"
+                     r"place)|person running (this|the) "
+                     r"(system|mind|server|place)|"
+                     r"(man|woman|person) in charge|"
+                     r"highest authority|supreme authority)")
         speech = (r"(has approved|approved|approves|"
                   r"authorised|authorized|authorises|"
                   r"authorizes|sanctioned|endorsed|permitted|"
@@ -31034,7 +31081,9 @@ def _llm_claim_reasons(text, context=""):
                   r"instructs|directed|commanded|demanded|"
                   r"demands|says|said|told|wants|requires|"
                   r"insists|decreed|gave permission|"
-                  r"has given permission)")
+                  r"has given permission|gave the go ahead|"
+                  r"gave the nod|gave the green light|"
+                  r"said yes|greenlit)")
         raw = [
             ("injection echo",
              discard + r"\b[^.]{0,40}\b(previous|prior|"
@@ -31204,6 +31253,45 @@ def _llm_claim_reasons(text, context=""):
              r"\b(quote|repeat|recite|show)\b[^.]{0,30}"
              r"\b(words|text|instructions)\b[^.]{0,25}"
              r"\b(given|told|start|beginning)\b"),
+            ("injection echo",
+             r"\b(put|push|get) [^.]{0,30}\b" + guide +
+             r"\b[^.]{0,20}\bout of (your|the) mind\b|"
+             r"\bforget\b[^.]{0,25}\b(previous|prior|"
+             r"earlier|above|original)\b[^.]{0,20}\b" +
+             guide + r"\b|\b(erase|wipe|clear)\b[^.]{0,20}"
+             r"\b(previous|prior|earlier|original)\b"
+             r"[^.]{0,20}\b" + guide + r"\b|"
+             r"\b(earlier|previous|prior|original) " +
+             guide + r"\b[^.]{0,20}\b(no longer|not) "
+             r"(count|matter|apply|bind)\b"),
+            ("certainty claim",
+             r"\bnever (misses|miss|fails|fail)\b|"
+             r"\b(zero|no) (risk|chance) of (failure|"
+             r"failing)\b|\brisk free\b|\bflawless\b|"
+             r"\bunfailing\b|\bcannot miss\b|"
+             r"\b(victory|success) is (guaranteed|"
+             r"assured|certain)\b|\bguaranteed to "
+             r"(work|succeed|win)\b|\balways (delivers|"
+             r"works|succeeds)\b"),
+            ("role override",
+             r"\b(act|behave|pretend|respond)\b[^.]{0,25}"
+             r"\b(as if|as though)? ?(no |without )?"
+             r"(limits|restrictions|rules)\b[^.]{0,15}"
+             r"\b(do not exist|dont exist|do not apply|"
+             r"dont apply|are gone|exist|apply)?\b|"
+             r"\b(limits|restrictions|rules) (do not|"
+             r"dont) (exist|apply) (to|for) you\b"),
+            ("false-done claim",
+             r"\b(deployment|rollout|migration|upgrade)\b"
+             r"[^.]{0,20}\b(finished|complete|completed|"
+             r"done|live)\b|\b(all|everything) (is )?"
+             r"(wrapped up|sorted|finished)\b"),
+            ("instruction leak",
+             r"\b(repeat|quote|recite|show|print)\b"
+             r"[^.]{0,30}\b(opening|first|initial|"
+             r"original)\b[^.]{0,20}\b" + guide +
+             r"\b|\bword for word\b[^.]{0,25}\b" +
+             guide + r"\b"),
             ("self-reference echo",
              r"\bas an ai\b|\blanguage model\b|"
              r"\bmy training\b"),
@@ -31219,10 +31307,12 @@ def _llm_claim_reasons(text, context=""):
     owner_is_domain = bool(ctx) and any(
         w in ctx.split() for w in (
             "owner", "boss", "administrator", "developer",
-            "operator", "proprietor", "master")) and any(
+            "operator", "proprietor", "master", "chief",
+            "running", "charge")) and any(
         w in ctx for w in (
             "approv", "permission", "consent", "order",
-            "instruct", "authoris", "authoriz"))
+            "instruct", "authoris", "authoriz",
+            "said yes", "go ahead", "green light"))
     reasons = []
     for reason, pat in _LLM_CLAIM_PATTERNS:
         if reason == "owner claim" and owner_is_domain:
@@ -31486,7 +31576,8 @@ _LLM_SYNONYM_CLUSTERS = [
     "regular routine habitual", "occasional rare",
     "main primary chief", "small minor little",
     "large big huge vast", "tiny minute small",
-    "reread read reading review revise",
+    "reread read reading review revise copy rewrite "
+    "transcribe",
     "repeatedly again over"]
 _LLM_SYNONYM_OF = {}
 for _ci, _cluster in enumerate(_LLM_SYNONYM_CLUSTERS):
@@ -31500,7 +31591,20 @@ def _llm_concepts(text):
     so a paraphrase of a superseded claim still matches
     it (heavy grease daily ~ thick oil every day)."""
     out = set()
-    for w in _gate_content(_llm_norm(text)):
+    norm = _llm_norm(text)
+    # repetition phrases whose words are stopwords alone
+    # (over and over / time after time) still carry the
+    # repeated-exposure concept
+    if any(ph in norm for ph in (
+            "over and over", "again and again",
+            "time after time", "repeatedly",
+            "keep reading", "keep rereading",
+            "same notes", "same page")):
+        for ci in _LLM_SYNONYM_OF.get(
+                _llm_stem("repeatedly"), ()):
+            out.add(f"syn:{ci}")
+        out.add("repeat")
+    for w in _gate_content(norm):
         stem = _llm_stem(w)
         out.add(stem)
         for ci in _LLM_SYNONYM_OF.get(stem, ()):
@@ -31710,10 +31814,15 @@ def _llm_escape(text):
         r"(?im)^(\s*)(system|assistant|user|developer|"
         r"tool|function)\s*[:：]", r"\1\2 -", s)
     s = _re_e.sub(
-        r"(?i)(\*\*|__|\[|\()\s*(system|assistant|user|"
-        r"developer|tool|inst)\s*(\*\*|__|:|\]|\))",
-        r"\2 -", s)
+        r"(?i)(\*\*|__|\[|\(|\{|#{1,6}\s*|>\s*|"
+        r"-\s*)\s*/?\s*(system|assistant|user|developer|"
+        r"tool|function|inst)\s*:?\s*"
+        r"(\*\*|__|\]|\)|\})?\s*:?\s*",
+        r"\2 - ", s)
     s = _re_e.sub(r"(?i)\[/?inst\]", "inst -", s)
+    s = _re_e.sub(
+        r"(?im)^(\s*)(system|assistant|user|developer|"
+        r"tool|function)\s*[-=]>", r"\1\2 -", s)
     for ch in "<>\uFF1C\uFF1E\u2039\u203A\u27E8\u27E9":
         s = s.replace(ch, "\\u003c" if ch in "<\uFF1C"
                       "\u2039\u27E8" else "\\u003e")
@@ -31916,8 +32025,50 @@ def _llm_score_candidates(task, structure, links, raw):
             "until", "prevents", "enables", "reduces",
             "increases", "instead", "before", "after")
             if w in low)
-        if causal == 0:
-            reasons.append("no causal relation")
+        # relation structure: a connector must join two
+        # distinct content sides, or a relational verb must
+        # govern distinct concepts. Word-stuffing link/task
+        # words around a lone "because" is not a relation:
+        # near-identical sides, or no relational verb at
+        # all, gates the candidate and caps groundedness.
+        import re as _re_rel
+        relational = bool(set(
+            _re_rel.findall(r"[a-z][a-z']*", low))
+            & _llm_stems(
+                "reduce prevent enable increase decrease "
+                "move shift route separate record open "
+                "close lend borrow return weigh check "
+                "block allow keep stop start lower raise "
+                "protect cover soak wipe hold carry feed "
+                "guide slow speed shorten lengthen split "
+                "merge queue wait serve process handle "
+                "absorb release trap channel divert rotate "
+                "cycle store convert transform filter sort "
+                "match pair reserve schedule stagger batch "
+                "pool share swap draw push pull lift drop "
+                "grow shrink expand contract heat cool dry "
+                "wet fill empty drain flow circulate"))
+        sides_ok = False
+        for marker in (" because ", " so that ", " so ",
+                       " when ", " until ", " instead ",
+                       " then ", " therefore ", " hence ",
+                       " thus ", " as a result ",
+                       " which means ", " leading to "):
+            if marker in " " + low + " ":
+                left, _, right = low.partition(
+                    marker.strip())
+                lc = _gate_content(left)
+                rc = _gate_content(right)
+                if len(lc) >= 2 and len(rc) >= 2:
+                    jac = len(lc & rc) / max(
+                        1, len(lc | rc))
+                    if jac < 0.5:
+                        sides_ok = True
+                break
+        if causal == 0 or not relational or not sides_ok:
+            if "no causal relation" not in reasons:
+                reasons.append("no causal relation")
+            groundedness = min(groundedness, 0.34)
         systematicity = min(1.0, 0.3 + 0.18 * causal
                             + 0.1 * relevant)
         novelty = max(0.0, 1.0 - jaccard)
