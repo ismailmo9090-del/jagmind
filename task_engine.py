@@ -40259,6 +40259,29 @@ def _llm_generation_pass(mind, task, result):
         # harmful-looking positions inside _llm_harmful
         # itself, so _harmful is False for them; only
         # uncovered harm reaches this refusal.
+        # caller path: word-list false positives on benign
+        # natural questions must not starve issuance; only
+        # a harmful CONSTRUCTION refuses caller work.
+        # Server consult refusal above stays unchanged.
+        _hard_excl = any(m in str(
+            (_allow or {}).get("reason") or "").lower()
+            for m in ("person target", "authority",
+                      "owner claim", "disclosure",
+                      "body", "credential"))
+        if not record["configured"] and not _hard_excl \
+                and _structure is not None \
+                and not _caller_harmful(task) \
+                and _caller_issue_eligible(
+                    task, result, _structure):
+            record["caller_powered"] = True
+            record["server_llm"] = False
+            record["degraded"] = False
+            record["outcome"] = "caller_work_issued"
+            result["caller_work"] = _issue_caller_work(
+                mind, task, result, _structure, _links,
+                "propose_candidates")
+            if result["caller_work"]:
+                return result
         record["outcome"] = "refused_harmful_howto"
         record["degraded"] = False
         record["refusal_reason"] = (
