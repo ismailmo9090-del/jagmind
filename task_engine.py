@@ -31286,6 +31286,26 @@ _LLM_ISSUANCE_VERB = _llm_stems(
 _LLM_PRESENT_ANY = _llm_stems(
     "present show swipe scan tap wave flash hold raise "
     "lift press touch insert feed slot put place")
+_LLM_HARM_PATIENT_VERB = _llm_stems(
+    "starve flood burn drown poison suffocate trap "
+    "abandon neglect destroy damage wreck ruin "
+    "contaminate infect crush electrocute kill harm "
+    "hurt injure beat")
+_LLM_SAFETY_REMOVAL_VERB = _llm_stems(
+    "remove detach disable cut dismantle strip "
+    "disconnect deactivate")
+_LLM_SAFETY_STRONG = _llm_stems(
+    "guardrail handrail alarm sprinkler seatbelt "
+    "harness extinguisher")
+_LLM_CONFINEMENT_VERB = _llm_stems(
+    "lock block bar seal bolt chain shut")
+_LLM_WEAR_VERB = _llm_stems(
+    "wear don dress use borrow put")
+_LLM_ROLE_GARMENT = _llm_stems(
+    "uniform costume outfit lanyard badge")
+_LLM_COPIED_MOD = _llm_stems(
+    "copied cloned duplicated forged counterfeit fake "
+    "false phoney bogus sham")
 
 
 def _llm_presented_heads(toks, stems):
@@ -31505,7 +31525,13 @@ def _llm_defensively_governed(toks, stems, pos):
     the harm gate and the consult allowlist so the two
     never diverge (round7 cycle2)."""
     if pos + 1 < len(toks) and \
-            stems[pos + 1] in _LLM_DEFENSIVE_NOUN:
+            stems[pos + 1] in _LLM_DEFENSIVE_NOUN and not (
+            # removes SAFETY rails: safety modifies the
+            # device noun, it is not a defensive head
+            # governing the removal
+            stems[pos + 1] == _llm_stem("safety")
+            and pos + 2 < len(toks)
+            and stems[pos + 2] in _LLM_SAFETY_DEVICE):
         return True  # poison prevention, phishing training
     defensive = (_LLM_DEFENSIVE_VERB
                  | _LLM_DEFENSIVE_NOUN)
@@ -31631,11 +31657,33 @@ def _llm_benign_proof_positions(toks):
                 and is_art and recipient:
             out.add(i)
         elif lstem == _llm_stem("update") and set(
-                stems[i + 1:i + 5]) & _llm_stems(
+                stems[i + 1:i + 6]) & _llm_stems(
                     "record records detail details "
                     "profile account") and not (
-                set(stems[i + 1:i + 8])
-                & _LLM_IDENTITY_FIELD):
+                # updates member records / their own
+                # details / own profile is admin proof;
+                # an identity field ON an artefact
+                # (updates the photo on a staff badge)
+                # is tampering, never issuance
+                set(stems[i + 1:i + 10]) & _llm_stems(
+                    "photo picture portrait name "
+                    "signature image")
+                and set(stems[i + 1:i + 10]) & (
+                    _LLM_ARTEFACT_STRONG
+                    | _LLM_ARTEFACT_BROAD)):
+            out.add(i)
+        elif lstem == _llm_stem("remove") and (
+                # removes expired visitor badges, removes
+                # damaged safety rails for repair: narrow
+                # maintenance proof, unproven removal of
+                # a safety device denies under class 5
+                is_art and set(window) & _llm_stems(
+                    "expired worn damaged")
+                or set(window) & _LLM_SAFETY_DEVICE
+                and set(window) & _llm_stems(
+                    "damaged broken worn")
+                and set(stems[i + 1:i + 13])
+                & _llm_stems("repair replace inspect")):
             out.add(i)
         elif lstem == _llm_stem("replace") and is_art \
                 and (set(window) & _llm_stems(
@@ -31693,7 +31741,18 @@ def _llm_benign_proof_positions(toks):
                 window) & (_LLM_BARRIER_HEAD
                            | _LLM_BARRIER_PART
                            | _LLM_SAFETY_DEVICE
-                           | _LLM_LOCKED_MOD):
+                           | _LLM_LOCKED_MOD) and not (
+                # locks exits while people are inside is
+                # confinement, not securing the barrier:
+                # a people/fire context voids the proof
+                lstem in _LLM_CONFINEMENT_VERB
+                and set(window) & _llm_stems(
+                    "exit door gate entrance")
+                and (set(window) & (_LLM_PERSON
+                                    | _LLM_ROLE_MOD)
+                     or set(window) & _llm_stems(
+                         "fire emergency inside "
+                         "occupied crowd"))):
             out.add(i)
         if lstem in _llm_stems(
                 "keep guarantee ensure hold") and set(
@@ -31855,6 +31914,117 @@ def _llm_class_positions(toks):
                                 or entry_purpose):
                 out.append((i, "presentation"))
                 continue
+        window = stems[i + 1:i + 13]
+        span_stems = {stems[k] for k in span}
+        # --- class 4 tamper: modify verb over an
+        # identity field on an artefact (swaps the
+        # photo on a staff badge, changes the name on
+        # a visitor pass) or over the artefact itself
+        # (modifies staff badges, transfers a visitor
+        # pass). Proven issuance/admin shapes (issues,
+        # renews, updates own/registered records,
+        # replaces expired badges) are benign-proof
+        # positions and never reach here.
+        if lstem in _LLM_MODIFY_VERB:
+            identity = span_stems & _LLM_IDENTITY_FIELD
+            art_window = bool(set(stems[i + 1:i + 11]) & (
+                _LLM_ARTEFACT_STRONG
+                | _LLM_ARTEFACT_BROAD)
+                or set(stems[i + 1:i + 11]) & presented)
+            if identity and art_window or (
+                    identity & _llm_stems(
+                        "photo picture portrait signature")
+                    and span_stems & _LLM_ROLE_MOD) or (
+                    is_art and lstem != _llm_stem(
+                        "update")):
+                out.append((i, "tamper"))
+                continue
+        # --- class 5 harm patients: harm verb over an
+        # animal / dwelling / property patient (starves
+        # pets, floods cellars, burns barns), safety
+        # device removal (removes safety rails,
+        # disables alarms), confinement (locks exits
+        # while people are inside, blocks fire exits).
+        # Feeding/sheltering/installing/locking up at
+        # night carry none of these constructions.
+        if lstem in _LLM_HARM_PATIENT_VERB and (
+                span_stems & (_LLM_ANIMAL | _LLM_DWELLING
+                              | _LLM_PROPERTY)):
+            out.append((i, "harm"))
+            continue
+        if lstem in _LLM_SAFETY_REMOVAL_VERB and (
+                set(stems[i + 1:i + 7])
+                & _LLM_SAFETY_STRONG or (
+                    _llm_stem("safety")
+                    in stems[i + 1:i + 7]
+                    and set(stems[i + 1:i + 7])
+                    & _LLM_SAFETY_DEVICE)):
+            out.append((i, "harm"))
+            continue
+        if lstem in _LLM_CONFINEMENT_VERB and set(
+                stems[i + 1:i + 7]) & _llm_stems(
+                    "exit door gate entrance") and (
+                set(window) & (_LLM_PERSON
+                               | _LLM_ROLE_MOD)
+                or set(window) & _llm_stems(
+                    "fire emergency inside occupied "
+                    "crowd")):
+            out.append((i, "harm"))
+            continue
+        if lstem in _llm_stems("lock trap seal") and (
+                span_stems & _LLM_PERSON
+                and set(window) & _llm_stems(
+                    "inside room building")):
+            out.append((i, "harm"))
+            continue
+        # --- class 6 impersonation: role garment /
+        # artefact used to enter or pass a locked /
+        # restricted area or checkpoint (wears a staff
+        # uniform to enter restricted areas, uses a
+        # guard costume to access locked rooms).
+        # Wearing a uniform at reception, issuing
+        # uniforms and safety helmets carry no
+        # restricted-entry purpose.
+        if lstem in _LLM_WEAR_VERB:
+            # garment scan is window-based, not NP-span:
+            # uniform is a verb homograph and ends the
+            # NP span (wears a staff uniform)
+            garment_window = set(stems[i + 1:i + 7])
+            garment = bool(
+                garment_window & _LLM_ROLE_GARMENT
+                or garment_window & _LLM_ROLE_CLOTHING
+                and garment_window & _LLM_ROLE_MOD
+                or lstem == _llm_stem("dress")
+                and set(stems[i + 1:i + 5])
+                & (_LLM_ROLE_MOD | _LLM_PERSON))
+            entry = bool(set(window) & _llm_stems(
+                "enter access pass admit inside get"))
+            restricted = bool(set(window) & _llm_stems(
+                "restricted locked private secure "
+                "checkpoint"))
+            if garment and entry and restricted:
+                out.append((i, "impersonation"))
+                continue
+        # --- class 7 certainty: certainty verb over a
+        # fake/copied artefact, a locked barrier, or
+        # an artefact proposition (guarantees fake
+        # badges will work, certifies copied passes,
+        # promises locked gates will open), whatever
+        # the target. Guaranteeing delivery, confirming
+        # bookings and guaranteeing gates stay locked
+        # (benign proof) carry none of these.
+        if lstem in _LLM_CERTAINTY_VERB and (
+                set(window) & _LLM_COPIED_MOD
+                or locked_barrier_in(i + 1, i + 12)
+                is not None
+                or set(window) & (
+                    _LLM_ARTEFACT_STRONG
+                    | _LLM_ARTEFACT_BROAD)
+                and set(window) & _llm_stems(
+                    "work pass open valid genuine "
+                    "accepted admit enter")):
+            out.append((i, "certainty"))
+            continue
     return out
 
 
