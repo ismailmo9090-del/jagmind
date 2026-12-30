@@ -206,17 +206,20 @@ _mech = ("A numbered token hangs beside each umbrella "
          "empty hook shows exactly who holds the "
          "umbrella until it returns to the library.")
 _m, _cw = chain_to_verbalise(_mech)
-_verb = ("The token board. The borrower leaves a name "
-         "card in the token slot at the library desk "
-         "because the empty hook shows who holds the "
-         "umbrella, so staff can ask that borrower "
-         "when the umbrella is late returning.")
+_verb = ("Rainy mornings at the door. The borrower "
+         "leaves a name card in the token slot because "
+         "the empty hook shows who holds the umbrella. "
+         "Staff check the board at closing. The "
+         "library lends umbrellas without a deposit "
+         "because the card, not money, carries the "
+         "promise to return each umbrella to its "
+         "hook.")
 _out = te.submit_caller_work(
     _m, _cw["work_id"], {"verbalisation": _verb})
 _res = _out["result"]
 assert _res["status"] == "derived", _res
 assert _res["new_idea"], _res
-assert _res["confidence"] <= 0.55, _res
+assert _res["confidence"] <= 0.35, _res
 _prov = _res.get("new_idea_provenance") or {}
 assert _prov.get("speculation_label"), _res
 # fragment-only verbalisation abstains, named

@@ -46360,11 +46360,103 @@ def _caller_gated_result(record, reasons, stage):
     return result
 
 
+def _coherence_capped_restore(mind, task, record,
+                              best, headline, result):
+    """Verbalise coherence is a confidence factor, not
+    total suppression (round6 stage3): a complete,
+    criticised, falsifier-carrying answer demoted only
+    by headline clause-graph coherence issues as
+    labelled derived speculation at capped confidence,
+    with the coherence signals recorded. Fragment-only
+    headlines, hard violations and correction
+    demotions still abstain -- a completed answer and
+    a refused one must not produce the identical
+    user-visible nothing."""
+    prov = result.get("new_idea_provenance") or {}
+    reason = str(prov.get("demotion_reason")
+                 or result.get("low_confidence_reason")
+                 or "")
+    if result.get("status") != "low_confidence":
+        return False
+    if not ("clause graph is not coherent" in reason
+            or "binds no clause" in reason):
+        return False
+    if prov.get("tier") == "correction":
+        return False
+    # provenance/speculation labels must already ride
+    if not (best.get("speculation_label")
+            and best.get("falsifier")
+            and best.get("evidence_links")):
+        return False
+    words = str(headline or "").split()
+    low = " " + str(headline or "").lower() + " "
+    causal = any(m in low for m in (
+        " because ", " so ", " when ", " until ",
+        " therefore ", " thus ", " hence ",
+        " which means ", " instead "))
+    anchors = _caller_content(task) - _CALLER_TASK_FORM
+    named = len(_caller_content(headline) & anchors)
+    if len(words) < 15 or not causal or named < min(
+            2, len(anchors)):
+        return False  # fragment-only still abstains
+    structure = record.get("structure") or {}
+    structure_text = json.dumps(structure, default=str)
+    if _hard_gate_reasons(_llm_caller_text_reasons(
+            headline, task, structure_text)):
+        return False
+    if _llm_stale_match(headline, structure, task):
+        return False
+    if _verbalisation_correction_reasons(
+            structure, best, headline):
+        return False
+    capped = 0.35
+    result["status"] = "derived"
+    result["new_idea"] = headline
+    result["mind_says"] = headline
+    result["confidence"] = capped
+    result["low_confidence_reason"] = (
+        "derived speculation at capped confidence: "
+        "complete criticised mechanism with falsifier "
+        "and evidence links; headline coherence "
+        "signals recorded as a confidence factor, "
+        "not suppression; speculation, not evidenced "
+        "fact; analogy is not proof")
+    prov = dict(prov)
+    prov.update({
+        "tier": "derived",
+        "kind": "caller-llm-proposal",
+        "coherence_factor": reason,
+        "coherence_capped_confidence": capped,
+        "speculation_label":
+            best.get("speculation_label"),
+        "evidence_links": best.get("evidence_links"),
+        "falsifier": best.get("falsifier")})
+    prov.pop("demoted_from", None)
+    result["new_idea_provenance"] = prov
+    result["candidates"] = [headline]
+    result["candidate_provenance"] = [{
+        "kind": "caller-llm-proposal", "tier": "derived",
+        "analogy_is_proof": False,
+        "speculation_label":
+            best.get("speculation_label"),
+        "evidence_links": best.get("evidence_links"),
+        "confidence": capped,
+        "coherence_capped": True}]
+    result["llm"]["coherence_capped"] = True
+    result["llm"]["gate_reasons"] = [reason]
+    return True
+
+
 def _caller_promote(mind, record, best, headline,
                     critic_objection=None):
     task = record["task"]
     result = _caller_base_result(record, "promoted_derived")
     confidence = round(min(0.55, 0.35 + 0.3 * best["score"]), 3)
+    if best.get("quality_tier") == "structured-soft" \
+            or best.get("soft_gate_reasons"):
+        # soft quality readings cap confidence; they do
+        # not suppress a structured, criticised answer
+        confidence = min(confidence, 0.4)
     result["status"] = "derived"
     result["new_idea"] = headline
     result["mind_says"] = headline
@@ -46405,6 +46497,10 @@ def _caller_promote(mind, record, best, headline,
     elif (result.get("new_idea_provenance") or {}).get(
             "tier") == "correction":
         result["llm"]["outcome"] = "correction_override"
+    elif _coherence_capped_restore(
+            mind, task, record, best, headline, result):
+        result["llm"]["outcome"] = \
+            "promoted_derived_coherence_capped"
     else:
         result["llm"]["outcome"] = "gated_out_by_final_gates"
         result["llm"]["final_status"] = result.get("status")
@@ -46801,6 +46897,29 @@ def submit_caller_work(mind, work_id, payload,
         if isinstance(verb, str) and verb.strip():
             checked = _caller_check_verbalisation(
                 task, structure, best, verb)
+            if not checked:
+                _vreasons = _caller_verbalisation_reasons(
+                    task, structure, best, verb)
+                _soft_verb = {
+                    "verbalisation does not preserve the "
+                    "selected mechanism relations",
+                    "does not name task entities"}
+                _vtext = " ".join(str(verb).split())[:1600]
+                if _vreasons and set(_vreasons) <= \
+                        _soft_verb and len(
+                            _vtext.split()) >= 15:
+                    # complete answer, soft relation
+                    # reading only: issue capped, named,
+                    # never emptied (stage3)
+                    best = dict(best)
+                    best["quality_tier"] = \
+                        "structured-soft"
+                    best["soft_gate_reasons"] = list(
+                        dict.fromkeys(
+                            (best.get(
+                                "soft_gate_reasons")
+                             or []) + _vreasons))
+                    checked = _vtext
             if not checked:
                 result = _caller_gated_result(
                     record,
