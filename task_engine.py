@@ -24547,12 +24547,20 @@ def _final_done_gate(mind, task, result):
                 and _head_tuples[_hi]
                 not in _seed_tuples
                 for _hi in range(len(_head_props)))
+            # outcome exemption uniform across
+            # packaging: a causal connective linking
+            # propositions from different givens is
+            # new inference whether the first clause
+            # is cleft, extraposed or plain -- the
+            # majority-echo reading must not demote
+            # what the all-tuples reading exempts
             _content_echo = bool(
                 len(_echo_props) >= 2
                 and _echo_hits >= 2
                 and _echo_hits
                 >= 0.6 * len(_echo_props)
-                and not _novel_action)
+                and not _novel_action
+                and not _new_inference)
             # Empty parse is unproved, not novel
             # (Mahnoor E2 backstop): zero propositions
             # whose content stems cover a seeded
@@ -26020,8 +26028,25 @@ def _parse_relation_graph(clauses):
                     if _i and _vp[_i - 1] in (
                             "can", "could", "will",
                             "would", "may", "might",
-                            "must", "should", "shall") \
+                            "must", "should", "shall",
+                            "to") \
                             and _valid_move(_t):
+                        continue
+                    # base verb heading a frame VP by
+                    # construction: followed only by
+                    # adverb/aux/particle/to/gerund
+                    # material, never by an NP object
+                    # (need hardly be said, goes
+                    # without saying); a referential
+                    # verb + object NP fails because
+                    # the object token is a noun head
+                    if _valid_move(_t) and _lem[0] == _t \
+                            and _i + 1 < len(_vp) and (
+                                _vp[_i + 1].endswith("ly")
+                                or _vp[_i + 1] in _aux
+                                or _vp[_i + 1] in _particle
+                                or _vp[_i + 1].endswith(
+                                    "ing")):
                         continue
                     return False
                 return bool(_vp)
@@ -26039,8 +26064,8 @@ def _parse_relation_graph(clauses):
             # verb phrase ends the scan.
             if len(toks) > 3 and toks[0] in (
                     "it", "this", "that"):
-                if "that" in toks[2:6]:
-                    _k = toks.index("that", 2, 6)
+                if "that" in toks[2:9]:
+                    _k = toks.index("that", 2, 9)
                     _vp = toks[1:_k]
                     # dummy it + copula + predicative
                     # complement + that + finite clause
@@ -26053,15 +26078,19 @@ def _parse_relation_graph(clauses):
                     # that, never a finite clause, so
                     # finite-clause shape decides, not a
                     # frame-adjective lexicon.
+                    # frame head by construction: an
+                    # aux/copula or an inflected
+                    # raising verb, then predicative
+                    # material with no finite verb of
+                    # its own -- no frame-verb list
                     _cop_frame = (
                         toks[0] == "it" and len(_vp) >= 2
-                        and _vp[0] in ("is", "are", "was",
-                                       "were", "seems",
-                                       "seemed", "appears",
-                                       "appeared", "remains",
-                                       "remained", "becomes",
-                                       "became", "looks",
-                                       "looked")
+                        and (_vp[0] in _aux or (
+                            _lemma_candidates(_vp[0])[0]
+                            != _vp[0] and any(
+                                _valid_move(c) for c in
+                                _lemma_candidates(
+                                    _vp[0]))))
                         and not any(
                             _lemma_candidates(t)[0] != t
                             and any(_valid_move(c) for c in
