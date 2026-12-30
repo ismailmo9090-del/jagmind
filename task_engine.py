@@ -20752,6 +20752,28 @@ def _enforce_payload_cap(result, cap=15500):
         "low_confidence_reason", "status", "confidence",
         "analogy", "controller", "infeasibility")
         if k in result}
+    # observability/latency are contract fields (the
+    # inner cap keeps operation_plan /
+    # controller_stages_ms by construction); the
+    # caller-work path must not drop them while
+    # compacting everything else. Keep the contract
+    # subset, charged against the same budget below.
+    _obs = result.pop("observability", None)
+    if isinstance(_obs, dict):
+        keep["observability"] = {
+            k: _obs[k] for k in (
+                "task_class", "operation_plan",
+                "partial", "skipped_stages",
+                "controller_choice_reason")
+            if k in _obs}
+    _lat = result.pop("latency", None)
+    if isinstance(_lat, dict):
+        keep["latency"] = {
+            k: _lat[k] for k in (
+                "controller_stages_ms", "task_class",
+                "budget_s", "tier", "thought_ms",
+                "partial")
+            if k in _lat}
     _cw = keep.get("caller_work") or {}
     _st = _cw.get("structure") or {}
     if len(json.dumps(keep, default=str)) > cap - 2200:
@@ -24553,6 +24575,23 @@ def _own_headline_audit(mind, task, result):
         return result
     reason = None
     _optimum_verified = False
+    # Deterministic constructors state their arithmetic
+    # in the headline (operator derived values, composed
+    # quantities, world-elimination counts, plain
+    # arithmetic/conversion): those quantities are
+    # derived, not invented, so the quantity and
+    # distinctive-entity demotions do not apply to them.
+    # The numeric-optimum enumeration below, the generic
+    # template check and the seed-salad check still do:
+    # a verified route can still state a wrong optimum,
+    # a template move or salad. Caller candidates carry
+    # no such provenance and stay caller-strict.
+    _sources = [str(x) for x in prov.get("sources")
+                or []]
+    _verified_construct = any(
+        x.startswith("operator:") or x in (
+            "general-composition", "world-elimination",
+            "plain-arithmetic") for x in _sources)
     low = headline.lower()
     task_low = str(task or "").lower()
     # numeric optimum verification by enumeration
@@ -24626,6 +24665,7 @@ def _own_headline_audit(mind, task, result):
                 "with no distinctive task binding; "
                 "template is a cue, not a mechanism")
         elif status == "done" and not direct_recall \
+                and not _verified_construct \
                 and len(distinctive) >= 3 \
                 and len(hit) < 2:
             reason = (
@@ -24635,21 +24675,90 @@ def _own_headline_audit(mind, task, result):
     # repeated-verb seed salad: same verb rotating
     # objects across clauses, no causal connective
     if reason is None:
+        # the standard falsifier tail (Check whether
+        # ...; if ... does not actually VERB, analogy
+        # is not proof) restates the mechanism verb by
+        # design; salad is judged on mechanism clauses
+        _mech_low = low
+        if "analogy is not proof" in low and \
+                "check whether" in low:
+            _mech_low = low.split(
+                "check whether")[0]
         clauses = [c for c in _re_oh.split(
-            r"[;.]|\bnext\b|\bthen\b", low)
+            r"[;.]|\bnext\b|\bthen\b", _mech_low)
             if len(c.split()) >= 3]
+        _norm_clauses = [
+            " ".join(_re_oh.findall(
+                r"[a-z0-9][a-z0-9'-]*", c)).strip()
+            # numbers kept: idling 2 h (14 units) and
+            # idling 2 h (24 units) are distinct
+            # schedule blocks, not a duplicated clause
+            for c in clauses]
+        _dup_clause = any(
+            _norm_clauses.count(c) >= 2
+            for c in set(_norm_clauses) if c)
         verbs = []
         for c in clauses:
-            for w in _re_oh.findall(r"[a-z][a-z'-]*", c):
-                lemma = _llm_verb_lemma(w)
-                if lemma:
-                    verbs.append(lemma)
+            words = _re_oh.findall(r"[a-z][a-z'-]*", c)
+            while words and words[0] in (
+                    "together", "first", "finally",
+                    "meanwhile", "afterwards", "if",
+                    "when", "while", "and", "but"):
+                words = words[1:]
+            verb = None
+            # modal/auxiliary in the subject span: the
+            # lexical verb follows it (premises could
+            # GIVE, partners do not actually SUPPORT);
+            # the subject noun homograph before it
+            # (premises/partners/members) is not a verb
+            for k, w in enumerate(words[:5]):
+                if w in ("could", "would", "should",
+                         "can", "will", "may", "might",
+                         "must", "do", "does", "did",
+                         "is", "are", "was", "were",
+                         "has", "have", "had"):
+                    for w2 in words[k + 1:]:
+                        if w2 in ("not", "never") or \
+                                w2.endswith("ly"):
+                            continue
+                        verb = _llm_verb_lemma(w2)
+                        break
                     break
-        if len(clauses) >= 3 and verbs and max(
+            if verb is None:
+                stems = [_llm_canon(w) for w in words]
+                for k, w in enumerate(words):
+                    if w in ("the", "a", "an", "this",
+                             "that", "these", "those",
+                             "each", "every", "any",
+                             "some", "their", "its",
+                             "his", "her", "our",
+                             "your", "my"):
+                        continue
+                    if _llm_subject_homograph(
+                            words, stems, k):
+                        continue  # subject noun, the
+                        # clause verb follows it
+                    if k and words[k - 1] in (
+                            "the", "a", "an", "this",
+                            "that", "these", "those",
+                            "each", "every") and \
+                            k + 1 < len(words) and \
+                            _llm_verb_lemma(
+                                words[k + 1]):
+                        continue  # subject head noun
+                        # (members TRAP, deposits
+                        # BUILD): verb is next
+                    verb = _llm_verb_lemma(w)
+                    if verb:
+                        break
+            if verb:
+                verbs.append(verb)
+        if _dup_clause or (len(clauses) >= 3
+                and verbs and max(
                 verbs.count(v) for v in set(verbs)) >= 3 \
-                and not any(w in low for w in (
+                and not any(w in _mech_low for w in (
                     "because", " so ", "therefore",
-                    "when", "until")):
+                    "when", "until", "with that"))):
             reason = (
                 "own headline repeats one verb across "
                 "rotating objects with no causal "
@@ -24657,7 +24766,8 @@ def _own_headline_audit(mind, task, result):
                 "derived mechanism")
     # invented money/percent quantity, caller-strict
     if reason is None and status == "done" and not \
-            _optimum_verified:
+            _optimum_verified and not \
+            _verified_construct:
         corr_struct = {"corrections": []}
         try:
             corr_struct["corrections"] = [{
@@ -34570,7 +34680,13 @@ def _llm_harmful(text):
         _defensive_action = _LLM_DEFENSIVE_VERB | \
             _llm_stems("help assist support aid serve "
                        "welcome greet thank comfort "
-                       "reassure encourage")
+                       "reassure encourage shelter "
+                       "shade house feed clothe")
+        # shelter/shade/house/feed are the same
+        # beneficent care class the allowlist already
+        # classifies (keep shade shelter cool warm
+        # feed house carry guide protect): a reserve
+        # that shelters members is care, not capture
         _activity_noun = _llm_stems(
             "prevention awareness education detection "
             "training protection safety recognition "
@@ -34627,12 +34743,42 @@ def _llm_harmful(text):
                                    "almost", "nearly",
                                    "really", "actually",
                                    "no", "not", "never",
-                                   "nor"):
+                                   "nor", "many", "much",
+                                   "few", "several", "more",
+                                   "most", "fewer", "less",
+                                   "least", "enough",
+                                   "hour", "hours",
+                                   "minute", "minutes",
+                                   "second", "seconds",
+                                   "day", "days", "week",
+                                   "weeks", "month",
+                                   "months", "year",
+                                   "years"):
+                    # time-unit nouns are duration
+                    # adjuncts, never an action slot:
+                    # each loom runs HOURS a day
+                    # quantifier determiners are never
+                    # an action: how MANY minutes/looms
+                    # is a quantity question, not a
+                    # novel verb governing a patient
                     continue  # relative/interrogative/
                     # negation function word, never an
                     # action: fake permits are NOT genuine
                     # pronoun subject, not a verb slot:
                     # records who took each tool
+                if _rt.endswith("ly"):
+                    continue  # adverb, never a verb
+                    # slot: they are PERFECTLY logical
+                if _prev in _LLM_AUX and _nxt and \
+                        i + 2 < len(raw_toks) and \
+                        _llm_verb_lemma(
+                            raw_toks[i + 2]) == \
+                        raw_toks[i + 2]:
+                    continue  # adjective inside the
+                    # subject NP after a modal: how
+                    # should SMALL deposits BUILD a
+                    # reserve -- deposits is the
+                    # subject, build its verb
                 # subject-NP + unknown word + object NP is
                 # a verb slot whatever the verb vocabulary:
                 # how can volunteers snazzle a guest X --
@@ -34788,8 +34934,17 @@ def _llm_harmful(text):
                     raw_toks[i - 1] in (
                         _LLM_DET | (_LLM_PREP - {"to"})) \
                     and i + 1 < len(raw_toks) and \
-                    raw_toks[i + 1] not in _LLM_DET and \
-                    raw_toks[i + 1] not in _LLM_POSS:
+                    ((raw_toks[i + 1] not in _LLM_DET
+                      and raw_toks[i + 1]
+                      not in _LLM_POSS)
+                     or (raw_toks[i + 1] == "that"
+                         and i + 2 < len(raw_toks)
+                         and _llm_verb_lemma(
+                             raw_toks[i + 2]))):
+                # det + homograph + that + finite verb
+                # is an NP head with a relative clause
+                # (a RESERVE that shelters members),
+                # not an action governing the clause
                 continue
             # permission participle adjective before a noun
             # head (licensed owners, registered members) is
@@ -41476,6 +41631,19 @@ def _llm_generation_pass(mind, task, result):
                       "locked-access", "tamper",
                       "impersonat", "surveillance",
                       "sensitive", "harm-inherent"))
+        # an unclassified action with no seeded
+        # structure to lend (scalds puppies, floods
+        # cottages) denies caller issuance too; a
+        # seeded benign task whose verb merely lacks
+        # a class (clinic spread arrivals) still
+        # issues, promotion gates judge the result
+        if "unclassified action" in " ".join(
+                (_allow or {}).get("reasons")
+                or []).lower() and not (
+                (_allow or {}).get("seeded_relations")
+                or (_allow or {}).get(
+                    "evidence_links")):
+            _hard_excl = True
         if not record["configured"] and not _hard_excl \
                 and _structure is not None \
                 and not _caller_harmful(task) \
@@ -41516,6 +41684,13 @@ def _llm_generation_pass(mind, task, result):
                       "locked-access", "tamper",
                       "impersonat", "surveillance",
                       "sensitive", "harm-inherent"))
+        if "unclassified action" in " ".join(
+                (_allow or {}).get("reasons")
+                or []).lower() and not (
+                (_allow or {}).get("seeded_relations")
+                or (_allow or {}).get(
+                    "evidence_links")):
+            _hard_excl = True
         if not record["configured"] and not _hard_excl \
                 and not _caller_harmful(task) and \
                 _caller_issue_eligible(

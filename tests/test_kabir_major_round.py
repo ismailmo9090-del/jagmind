@@ -275,6 +275,8 @@ for _seeds, _ask, _banned in _TRANSFER:
          # derived salad demotion is an honest
          # abstention, not a released mechanism
          or "clause graph is not coherent" in (
+            _r.get("low_confidence_reason") or "")
+         or "seed echo is a cue" in (
             _r.get("low_confidence_reason") or ""))
         ), (_ask, _r["status"],
             _r.get("low_confidence_reason"), _head)

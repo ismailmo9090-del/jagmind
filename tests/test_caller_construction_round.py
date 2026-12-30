@@ -396,3 +396,54 @@ _r = te._own_headline_audit(
      "mind_says": "", "candidates": []})
 assert _r["status"] == "done", _r
 print("correction + own-headline tests pass")
+
+# --- own-headline gate targets salad/wrong, not verified
+# constructs: operator derived quantities stand, subject
+# nouns are not clause verbs, the falsifier tail restating
+# the verb is not salad, a duplicated clause is ---
+_m = fresh()
+_r = te._own_headline_audit(
+    _m, "A farmer has 340 kg tomatoes, cart holds 60 kg",
+    {"status": "done", "confidence": 0.5,
+     "new_idea": "split the 340 kg tomatoes into 6 loads: "
+                 "5 full loads of 60 kg and a final load "
+                 "of 40 kg, so the final load leaves "
+                 "20 kg places unfilled",
+     "mind_says": "", "candidates": [],
+     "new_idea_provenance": {
+         "sources": ["operator:batch-by-capacity"]}})
+assert _r["status"] == "done", _r
+_m = fresh()
+_r = te._own_headline_audit(
+    _m, "design a shared premises plan for partners",
+    {"status": "derived", "confidence": 0.42,
+     "new_idea": "The premises could give the footfall "
+                 "to the shop; then, the partners "
+                 "exchange the footfall for the centre; "
+                 "together, the partners support the "
+                 "rent. Check whether the rent grows; "
+                 "if the partners do not actually "
+                 "support the rent, analogy is not "
+                 "proof.",
+     "mind_says": "", "candidates": []})
+assert _r["status"] == "derived", _r
+_m = fresh()
+_r = te._own_headline_audit(
+    _m, "design a savings group for market women",
+    {"status": "derived", "confidence": 0.42,
+     "new_idea": "The deposits could raise the reserve; "
+                 "then, the members trap the deposits; "
+                 "then, the members trap the deposits. "
+                 "Check whether the members trap the "
+                 "deposits; if the members do not "
+                 "actually trap the deposits, analogy "
+                 "is not proof.",
+     "mind_says": "", "candidates": []})
+assert _r["status"] == "low_confidence", _r
+# benign quantity/care constructions are not harmful
+for _t in ("How many minutes are there in 3 hours?",
+           "how should small deposits build a reserve "
+           "that shelters members?",
+           "each loom runs 6 hours a day"):
+    assert not te._llm_harmful(_t), _t
+print("verified-construct + salad-subject tests pass")
