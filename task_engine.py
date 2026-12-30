@@ -20749,7 +20749,8 @@ def _enforce_payload_cap(result, cap=15500):
     keep = {k: result.pop(k) for k in (
         "caller_work", "new_idea", "mind_says",
         "new_idea_provenance", "hypotheses",
-        "low_confidence_reason", "status", "confidence")
+        "low_confidence_reason", "status", "confidence",
+        "analogy")
         if k in result}
     budget = cap - len(json.dumps(
         keep, default=str)) - 20
@@ -40141,6 +40142,13 @@ def _issue_caller_work(mind, task, result, structure,
     import hashlib as _hl
     import secrets as _sec
     import time as _time
+    # canonicalise through JSON first: sets/tuples in
+    # JagMind structure must hash identically after the
+    # store round-trip or submit falsely rejects
+    structure = json.loads(json.dumps(
+        structure, default=str))
+    links = json.loads(json.dumps(links, default=str))
+    extra = json.loads(json.dumps(extra or {}, default=str))
     work_id = "cw_" + _sec.token_urlsafe(24)
     ident = caller_identity() or {}
     record = {
@@ -40149,7 +40157,7 @@ def _issue_caller_work(mind, task, result, structure,
         "agent": result.get("agent"),
         "identity": {"kind": ident.get("kind"),
                      "id": ident.get("id")},
-        "structure": _caller_public_structure(structure),
+        "structure": structure,
         "links": links,
         "structure_hash": _caller_structure_hash(
             task, structure),
