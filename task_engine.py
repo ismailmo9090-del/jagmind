@@ -20254,7 +20254,8 @@ def _enforce_payload_cap_inner(result, cap=15500):
             "controller", "observability", "latency",
             "calibration", "confidence_ledger",
             "agent", "task", "plan", "feelings",
-            "curiosity_question", "llm"}
+            "curiosity_question", "llm",
+            "underdetermination"}
 
         def _bound_obj(obj, keep, n, skip=()):
             if isinstance(obj, dict):
@@ -20750,8 +20751,17 @@ def _enforce_payload_cap(result, cap=15500):
         "caller_work", "new_idea", "mind_says",
         "new_idea_provenance", "hypotheses",
         "low_confidence_reason", "status", "confidence",
-        "analogy", "controller", "infeasibility")
+        "analogy", "controller", "infeasibility",
+        "underdetermination")
         if k in result}
+    if isinstance(keep.get("underdetermination"),
+                  dict):
+        # inner_state holds the same dict object;
+        # bounding inner projections must not
+        # truncate the top-level contract record
+        keep["underdetermination"] = json.loads(
+            json.dumps(keep["underdetermination"],
+                       default=str))
     # observability/latency are contract fields (the
     # inner cap keeps operation_plan /
     # controller_stages_ms by construction); the
@@ -41133,7 +41143,15 @@ def _caller_structure_enrich(mind, task, result,
         if st["subject"] in ("way", "idea", "who",
                              "what", "") \
                 or not st["object"] \
-                or not _llm_verb_lemma(st["verb"]):
+                or not _llm_verb_lemma(st["verb"]) \
+                or not (st["verb"] in _MECHANISM_VERBS
+                        or st["verb"] + "s"
+                        in _MECHANISM_VERBS):
+            # noun/verb homograph predicates
+            # (blanks staff badges -> predicate
+            # staff) are garbled parses, and a
+            # garbled prop must not create caller
+            # eligibility where none existed
             continue
         key = (st["verb"], (st["subject"],
                             st["object"]))
