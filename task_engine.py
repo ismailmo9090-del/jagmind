@@ -24272,7 +24272,8 @@ def _final_done_gate(mind, task, result):
                 "approach", "method", "process",
                 "thing", "result", "outcome",
                 "difference", "effect", "impact",
-                "quality", "value", "way", "use"}
+                "quality", "value", "way", "use",
+                "fact", "addressee", "arrangement"}
             _mech_classes = {
                 "increases", "decreases", "prevents",
                 "enables", "causes", "transfers",
@@ -24290,6 +24291,13 @@ def _final_done_gate(mind, task, result):
             for _cls_b, _subj_b, _verb_b, _obj_b in \
                     _projs:
                 if _bind_fail:
+                    break
+                if _stem(str(_subj_b)) in \
+                        _abstract_patient:
+                    _bind_fail = (
+                        "binding audit: abstract subject '"
+                        + str(_subj_b) + "' cannot carry "
+                        "the projected relation")
                     break
                 if _obj_b and _stem(_obj_b) in \
                         _abstract_patient:
@@ -27918,10 +27926,17 @@ def _seeded_composition(mind, task, result):
     # shared transfer framing (mimic/model-on/port/
     # translate/follow-example/inspiration/style/template/
     # copy-how included), not a private regex
-    transfer = _is_transfer_ask(task) or bool(
-        _re_sc.search(
-            r"\b(?:principle|pattern|mechanism)\b", low))
-    if not (transfer or _re_sc.search(
+    # Routing (P2 partial): bare principle/pattern/
+    # mechanism alone is not cross-domain transfer --
+    # it is a same-domain composition trigger, so
+    # identity binding stays available for explanation
+    # asks. Transfer requires actual transfer framing
+    # or a named source segment (_is_transfer_ask).
+    transfer = _is_transfer_ask(task)
+    _same_domain_trigger = bool(_re_sc.search(
+        r"\b(?:principle|pattern|mechanism)\b", low))
+    if not (transfer or _same_domain_trigger
+            or _re_sc.search(
             r"\b(?:invent|design|devise|new use|hidden "
             r"use|how could|how should|imagine|describe "
             r"a|what would)\b", low)):

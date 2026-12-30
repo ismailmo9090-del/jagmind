@@ -227,6 +227,16 @@ def test_binding_audit_and_confidence_split():
         "binding_audit") == "pass", out
 
 
+# --- P2 routing partial ---
+def test_bare_mechanism_not_transfer():
+    import task_engine as te
+    assert not te._is_transfer_ask(
+        "Explain the connected mechanism using both "
+        "facts about the hedge")
+    assert te._is_transfer_ask(
+        "apply the beehive pattern to a school library")
+
+
 if __name__ == "__main__":
     test_a_unproved_matrix_mention()
     test_a_settled_controls_stand()
@@ -234,4 +244,5 @@ if __name__ == "__main__":
     test_d_sequence_only_demotes_controls_stand()
     test_fidelity_fresh_variants()
     test_binding_audit_and_confidence_split()
+    test_bare_mechanism_not_transfer()
     print("ok")
