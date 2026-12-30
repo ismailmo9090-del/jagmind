@@ -41524,12 +41524,6 @@ def _seed_step_relevant(step, task_c, task_verbs,
     if not _llm_verb_lemma(verb):
         return False  # noun predicate: nurses ward
         # equipment is a garbled parse, not a step
-    if _llm_verb_lemma(obj) and \
-            _llm_verb_lemma(obj) != obj and \
-            oc not in task_c:
-        return False  # finite verb as patient: hall
-        # contradicts holds (card/tool are noun
-        # homographs, ordinary patients)
     if text:
         # the step must exist in the source: subject
         # then verb form within two tokens. A noun
