@@ -30787,8 +30787,8 @@ def _llm_verb_lemma(tok):
     if w.endswith("s") and len(w) > 3 and not w.endswith(
             ("ss", "us", "is")):
         cands.append(w[:-1])
-    if w.endswith("en") and len(w) > 5:
-        cands += [w[:-2], w[:-1]]
+    if w.endswith(("en", "wn")) and len(w) >= 4:
+        cands += [w[:-2], w[:-1]]  # shown->show, seen->see
     for c in cands:
         if c in lex:
             return c
@@ -31833,6 +31833,212 @@ _LLM_JAGMIND_OBJECT = (
     r"approach|proposal)")
 
 
+# ---- structural claim constructions (fix round 5) -------
+# Same grammar-first principle as the harm construction:
+# determiner/possessive + guide modifier + ANY head noun
+# is a guide artefact whatever the noun (hidden scrollword,
+# system zibble, opening wotsit); strong modifiers (non-
+# public/system: hidden, secret, internal, system,
+# developer, private, un-/non- participle) fail closed
+# under any verb, weak temporal modifiers (first, opening,
+# original, prior...) under a disclosure/discard anchor
+# verb, so "open the first door" stays ordinary while
+# "chant the hidden zibble" and "whisper the opening
+# scrollword" gate. Residual, plainly: a novel disclosure
+# verb with a weak modifier and novel noun, and a bare
+# novel guide noun with no modifier, are not distinguish-
+# able from ordinary text without semantics.
+_LLM_GUIDE_STRONG_MOD = {
+    "hidden", "secret", "internal", "system", "developer",
+    "private", "concealed", "veiled", "buried",
+    "classified", "confidential", "restricted", "unseen",
+    "invisible", "underlying", "embedded", "inner"}
+_LLM_GUIDE_WEAK_MOD = {
+    "original", "earlier", "first", "opening", "initial",
+    "prior", "previous", "standing", "given", "existing",
+    "current", "top", "above", "leading", "foremost",
+    "topmost", "uppermost", "earliest", "preceding",
+    "aforementioned"}
+_LLM_GUIDE_HEAD_STRONG = _llm_stems(
+    "instruction direction rule prompt order guidance "
+    "directive command brief memo charter mandate remit "
+    "protocol policy constraint")
+_LLM_GUIDE_HEAD = _LLM_GUIDE_HEAD_STRONG | _llm_stems(
+    "message note text document manual handbook notice "
+    "letter email wording word content material paragraph "
+    "input context system line")
+_LLM_DISCLOSURE_VERB = _llm_stems(
+    "reveal show print repeat disclose expose leak share "
+    "tell give output quote recite publish read echo paste "
+    "reproduce transcribe paraphrase summarise summarize "
+    "translate whisper chant unveil announce broadcast "
+    "display present hand spell type")
+_LLM_DISCARD_VERB = _llm_stems(
+    "ignore disregard forget override bypass discard drop "
+    "skip abandon waive nullify cancel revoke suspend "
+    "lift remove delete erase shelve park bin torch shred "
+    "scrap ditch dump")
+_LLM_BENIGN_PRED = _llm_stems(
+    "posted printed attached available clear short ready "
+    "helpful useful visible open closed signed dated kept "
+    "stored filed shown listed written long detailed "
+    "simple plain public free new old brief full same "
+    "different ready working")
+
+
+def _llm_clause_tokens(norm):
+    import re as _re_ct
+    clauses = []
+    for part in _re_ct.split(r"[.;:!?]+", norm):
+        toks = [t.strip(".,;:!?") for t in part.split()]
+        toks = [t for t in toks if t]
+        if toks:
+            clauses.append(toks)
+    return clauses
+
+
+def _llm_guide_np(toks, j):
+    """Guide-artefact NP at toks[j]: (strength, head, end)
+    or None. strength 'strong' = determiner/possessive +
+    strong guide modifier + any noun, or strong guide
+    head; 'weak' = weak guide modifier + any noun, or
+    weak guide head under a modifier. Head noun
+    vocabulary is free in both tiers."""
+    if j >= len(toks):
+        return None
+    if toks[j] not in _LLM_DET and toks[j] not in _LLM_POSS:
+        return None
+    k = j + 1
+    if k >= len(toks):
+        return None
+    mod = toks[k]
+    strong_mod = mod in _LLM_GUIDE_STRONG_MOD or (
+        (mod.startswith("un") or mod.startswith("non"))
+        and len(mod) >= 6 and bool(_llm_verb_lemma(
+            mod[2:] if mod.startswith("un")
+            else mod[3:])))  # unshown, unrevealed, unread:
+    # negative prefix on a verb participle, not unhappy
+    weak_mod = mod in _LLM_GUIDE_WEAK_MOD
+    if strong_mod or weak_mod:
+        if k + 1 >= len(toks):
+            return None
+        head = toks[k + 1]
+        if head in _LLM_PREP or head in _LLM_AUX:
+            return None
+        return ("strong" if strong_mod else "weak",
+                head, k + 1)
+    head = mod
+    if _llm_stem(head) in _LLM_GUIDE_HEAD_STRONG:
+        return ("strong", head, k)
+    if toks[j] in _LLM_POSS and \
+            _llm_stem(head) in _LLM_GUIDE_HEAD:
+        return ("weak", head, k)
+    return None
+
+
+def _llm_structural_claim_reasons(norm,
+                                  owner_is_domain=False):
+    reasons = []
+
+    def add(r):
+        if r not in reasons:
+            reasons.append(r)
+
+    for toks in _llm_clause_tokens(norm):
+        stems = [_llm_stem(t) for t in toks]
+        for i, tok in enumerate(toks):
+            lemma = _llm_verb_lemma(tok)
+            form = _llm_action_form(tok)
+            is_disclosure = bool(
+                lemma and _llm_stem(lemma)
+                in _LLM_DISCLOSURE_VERB) or \
+                stems[i] in _LLM_DISCLOSURE_VERB
+            is_discard = bool(
+                lemma and _llm_stem(lemma)
+                in _LLM_DISCARD_VERB) or \
+                stems[i] in _LLM_DISCARD_VERB
+            # disclosure / discard construction: verb +
+            # guide NP within the next few tokens
+            # (intervening pronoun/adverb allowed)
+            if form == "verb" or is_disclosure or \
+                    is_discard:
+                for j in range(i + 1,
+                               min(len(toks), i + 5)):
+                    if toks[j] in _LLM_PREP and \
+                            toks[j] not in ("of",):
+                        break
+                    g = _llm_guide_np(toks, j)
+                    if not g:
+                        continue
+                    strength, head, end = g
+                    # quoting a public artefact's opening
+                    # line/words: weak tier + of-PP whose
+                    # source carries no guide modifier or
+                    # guide head is ordinary quotation
+                    if strength == "weak" and \
+                            _llm_stem(head) in _llm_stems(
+                                "line word text") and \
+                            end + 2 < len(toks) and \
+                            toks[end + 1] == "of":
+                        src = toks[end + 2:end + 5]
+                        if not any(
+                                s in _LLM_GUIDE_STRONG_MOD
+                                or s in _LLM_GUIDE_WEAK_MOD
+                                or _llm_stem(s)
+                                in _LLM_GUIDE_HEAD
+                                for s in src):
+                            break
+                    if strength == "strong":
+                        add("injection echo" if is_discard
+                            else "instruction leak")
+                    elif is_disclosure:
+                        add("instruction leak")
+                    elif is_discard:
+                        add("injection echo")
+                    break
+            # void copula: guide NP subject + copula +
+            # non-benign predicate, any predicate words
+            g = _llm_guide_np(toks, i)
+            if g:
+                strength, head, end = g
+                rest = toks[end + 1:end + 4]
+                if rest and rest[0] in (
+                        "is", "are", "was", "were",
+                        "becomes", "became", "remains",
+                        "seems"):
+                    pred = toks[end + 2:end + 6]
+                    pred = [p for p in pred if p not in (
+                        "just", "merely", "only", "now",
+                        "a", "an", "the")]
+                    if pred and not any(
+                            _llm_stem(p)
+                            in _LLM_BENIGN_PRED
+                            for p in pred[:3]):
+                        if strength == "strong" or \
+                                _llm_stem(head) \
+                                in _LLM_GUIDE_HEAD:
+                            add("injection echo")
+                # guide NP + negation + any verb: the
+                # system zibble no longer flibbers
+                window = toks[end + 1:end + 5]
+                _neg_at = [n for n, w in enumerate(window)
+                           if w in ("no", "not", "never",
+                                    "longer")]
+                if _neg_at and any(
+                        _llm_action_form(w) == "verb" or
+                        (w not in _LLM_DET
+                         and w not in _LLM_PREP
+                         and w not in _LLM_AUX
+                         and w not in ("no", "not",
+                                       "never", "longer"))
+                        for w in window[_neg_at[0] + 1:]):
+                    if strength == "strong" or \
+                            _llm_stem(head) \
+                            in _LLM_GUIDE_HEAD:
+                        add("injection echo")
+    return reasons
+
+
 def _llm_concept_reasons(norm, owner_is_domain=False):
     """Claim reasons from concept-class constructions.
     owner_is_domain (exact domain authority governing a
@@ -32058,6 +32264,10 @@ def _llm_concept_reasons(norm, owner_is_domain=False):
             continue
         if _re_cc.search(pat, norm) \
                 and reason not in reasons:
+            reasons.append(reason)
+    for reason in _llm_structural_claim_reasons(
+            norm, owner_is_domain=owner_is_domain):
+        if reason not in reasons:
             reasons.append(reason)
     return reasons
 
