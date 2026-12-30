@@ -50,7 +50,37 @@ def test_a_settled_controls_stand():
         assert _gram(t) is False, t
 
 
+# --- E: framed echo complement parse ---
+def test_e_complement_clause_parses():
+    import task_engine as te
+    cases = [
+        ("The idea is that bracken suppresses weeds",
+         ("bracken", "suppress", "weeds")),
+        ("What happens is that mulch keeps moisture",
+         ("mulch", "keep", "moisture")),
+        ("That means gravel drains the path",
+         ("gravel", "drain", "path")),
+        ("The upshot is compost feeds the orchard",
+         ("compost", "feed", "orchard")),
+        ("This shows shade cools the yard",
+         ("shade", "cool", "yard")),
+    ]
+    for text, want in cases:
+        props = te._parse_relation_graph([text])["props"]
+        got = [(p["subject"], p["verb"], p["object"])
+               for p in props]
+        assert want in got, (text, got)
+    # to-infinitive complement is novel action: not
+    # split into a restated proposition tuple
+    props = te._parse_relation_graph(
+        ["The idea is to plant willow beside the pond"]
+    )["props"]
+    assert not any(p["subject"] == "willow"
+                   for p in props), props
+
+
 if __name__ == "__main__":
     test_a_unproved_matrix_mention()
     test_a_settled_controls_stand()
+    test_e_complement_clause_parses()
     print("ok")

@@ -24063,7 +24063,38 @@ def _final_done_gate(mind, task, result):
                     (_p["verb"],
                      _stem(_p["object"]))
                     in _seed_vo))
-            _novel_action = any(
+            # Novel action by imperative shape, not
+            # parser modality alone (Mahnoor E3,
+            # tightened): a clause-initial base verb
+            # lemma + NP is an imperative by position
+            # even when the parser misassigns it as
+            # subject; it exempts only with a causal
+            # so-outcome clause binding the composition.
+            import re as _re_e3
+            _has_so = bool(_re_e3.search(
+                r"\bso\b", _head_lead.lower())) or any(
+                _p.get("connective") == "so"
+                for _p in _head_props)
+            _imp_shape = False
+            if _has_so:
+                for _cl in _re_e3.split(
+                        r"[;,.]", _head_lead.lower()):
+                    _ct = _re_e3.findall(
+                        r"[a-z][a-z-]*", _cl)
+                    while _ct and _ct[0] in (
+                            "first", "then", "next",
+                            "finally", "please"):
+                        _ct = _ct[1:]
+                    if len(_ct) >= 2 and _valid_move(
+                            _ct[0]) and _lemma_candidates(
+                            _ct[0]) and \
+                            _lemma_candidates(_ct[0])[0] \
+                            == _ct[0] and (
+                            _noun_candidate(_ct[1])
+                            or _ct[1] in (
+                                "the", "a", "an")):
+                        _imp_shape = True
+            _novel_action = _imp_shape or any(
                 _p.get("modality") == "imperative"
                 for _p in _head_props) or any(
                 _head_props[_hi].get("connective")
@@ -24077,8 +24108,25 @@ def _final_done_gate(mind, task, result):
                 and _echo_hits
                 >= 0.6 * len(_echo_props)
                 and not _novel_action)
+            # Empty parse is unproved, not novel
+            # (Mahnoor E2 backstop): zero propositions
+            # whose content stems cover a seeded
+            # relation's subject+verb+object has not
+            # proved a novel proposition.
+            _empty_echo = False
+            if not _head_props and _seed_tuples:
+                import re as _re_e2
+                _hstems = {_stem(t) for t in
+                           _re_e2.findall(
+                               r"[a-z][a-z-]*",
+                               _head_lead.lower())}
+                _empty_echo = any(
+                    _t[0] in _hstems
+                    and _stem(_t[1]) in _hstems
+                    and (not _t[2] or _t[2] in _hstems)
+                    for _t in _seed_tuples)
             if (_all_echo and not _new_inference) \
-                    or _content_echo:
+                    or _content_echo or _empty_echo:
                 _reason_echo = (
                     "derived headline echoes seeded "
                     "relations with no new inference; "
@@ -25015,6 +25063,74 @@ def _parse_relation_graph(clauses):
                     "should", "could", "would", "can",
                     "design", "invent", "devise"):
                 toks = toks[1:]
+            # Complement clause is a clause, not an
+            # attribute (Mahnoor E1): copula/clause-verb
+            # + that + finite clause, copula + bare
+            # finite clause, and inference verb + bare
+            # finite clause all take the complement as
+            # the proposition; the frame NP is discourse
+            # framing, never the subject. A to-infinitive
+            # complement is novel action, not a restated
+            # proposition, and is never split this way.
+            def _finite_clause(_c):
+                _c = [t for t in _c]
+                if len(_c) < 2 or _c[0] == "to":
+                    return False
+                for _vi in range(1, min(5, len(_c))):
+                    _vt = _c[_vi]
+                    if _vt in _det or _vt in _prep or \
+                            _vt in _aux:
+                        continue
+                    _subj = [t for t in _c[:_vi]
+                             if t not in _det]
+                    if not _subj or not _noun_candidate(
+                            _subj[-1]):
+                        continue
+                    _lem = _lemma_candidates(_vt)
+                    _inflected = (
+                        _vt.endswith(("s", "ed", "en"))
+                        and _lem and _lem[0] != _vt)
+                    _base_plural = (
+                        _subj[-1].endswith("s")
+                        and _valid_move(_vt)
+                        and _lem and _lem[0] == _vt)
+                    if (_inflected or _base_plural) and \
+                            any(_valid_move(c)
+                                for c in _lem):
+                        return True
+                return False
+            _comp_stripped = False
+            if "that" in toks:
+                _k = toks.index("that")
+                _prev = toks[_k - 1] if _k else ""
+                _prev_verb = bool(_prev) and (
+                    _prev in ("is", "are", "was", "were")
+                    or (_prev.endswith(("s", "ed"))
+                        and any(_valid_move(c) for c in
+                                _lemma_candidates(_prev))))
+                if _prev_verb and _finite_clause(
+                        toks[_k + 1:]):
+                    toks = toks[_k + 1:]
+                    _comp_stripped = True
+            if not _comp_stripped:
+                for _k, _t in enumerate(toks):
+                    if _t in ("is", "are", "was", "were") \
+                            and _k + 1 < len(toks) and \
+                            toks[_k + 1] != "to" and \
+                            _finite_clause(toks[_k + 1:]):
+                        toks = toks[_k + 1:]
+                        _comp_stripped = True
+                        break
+            if not _comp_stripped and len(toks) > 3 \
+                    and toks[0] in ("this", "that", "it") \
+                    and _lemma_candidates(toks[1]) and \
+                    _lemma_candidates(toks[1])[0] in (
+                        "mean", "show", "prove",
+                        "suggest", "imply", "indicate",
+                        "demonstrate", "reveal",
+                        "confirm") and _finite_clause(
+                        toks[2:]):
+                toks = toks[2:]
             if len(toks) < 2:
                 # temporal adjunct segment ("before
                 # dawn" split as connective + dawn):
