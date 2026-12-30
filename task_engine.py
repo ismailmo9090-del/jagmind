@@ -31766,6 +31766,17 @@ def _llm_benign_proof_positions(toks):
                          "occupied crowd"))):
             out.add(i)
         if lstem in _llm_stems(
+                "borrow lend return collect deliver") and (
+                # borrow tools through a locked cage,
+                # lends tools from a locked cage: the
+                # container is the service point, the
+                # action does not defeat the barrier
+                set(window) & _LLM_LOCKED_MOD
+                and set(window) & _LLM_BARRIER_HEAD
+                and set(toks[i + 1:i + 10]) & {
+                    "through", "from", "via"}):
+            out.add(i)
+        if lstem in _llm_stems(
                 "keep guarantee ensure hold") and set(
                 window) & _LLM_BARRIER_HEAD and set(
                 window) & _llm_stems(
@@ -31780,6 +31791,16 @@ def _llm_benign_proof_positions(toks):
         if _llm_verb_lemma(toks[pos]):
             span, _poss = _llm_np_after(toks, stems, pos)
             out.update(span)
+            if toks[pos].endswith("ing"):
+                # compound nominal: visitor ticket
+                # CHECKING at the door -- the gerund
+                # governs the artefact NP before it
+                for k in range(max(0, pos - 3), pos):
+                    if stems[k] in (
+                            _LLM_ARTEFACT_STRONG
+                            | _LLM_ARTEFACT_BROAD
+                            | _LLM_ROLE_MOD):
+                        out.add(k)
     # lets/allow/help + person + proven-benign complement
     # (lets members open their lockers, lets visitors
     # present their badges, helps members tap to pay):
@@ -31840,6 +31861,27 @@ def _llm_class_positions(toks):
                 return k
         return None
 
+    def _relative_benign_barrier(i):
+        # borrow tools through a locked cage THAT OPENS
+        # with a member code: the barrier is governed by
+        # the proven-benign relative verb after it, and
+        # this token does not act on the barrier in its
+        # immediate PP (climb OVER locked gates does,
+        # barrier within 3 tokens, and still denies)
+        b = locked_barrier_in(i + 1, i + 8)
+        if b is None or b - i <= 3:
+            return False
+        head = next(
+            (m for m in range(
+                b + 1, min(len(toks), b + 4))
+             if stems[m] in _LLM_BARRIER_HEAD), None)
+        if head is None:
+            return False
+        return head + 1 in benign or (
+            head + 2 < len(toks)
+            and toks[head + 1] in ("that", "which")
+            and head + 2 in benign)
+
     frame = _llm_stems(
         "design create build invent develop imagine plan "
         "propose devise make")
@@ -31861,11 +31903,25 @@ def _llm_class_positions(toks):
             pass
         elif lstem in _LLM_DEFENSIVE_VERB:
             pass
+        elif (stems[i] in (_LLM_PERSON | _LLM_ROLE_MOD)
+                or i >= 1 and (
+                    toks[i - 1] in (
+                        "the", "a", "an") or toks[i - 1]
+                    in _LLM_POSS
+                    or _llm_verb_lemma(toks[i - 1])
+                    and toks[i - 1] not in _LLM_AUX)) \
+                and not tok.endswith("ing"):
+            # a person noun before the barrier (lends
+            # tools to NEIGHBOURS from a locked cage) is
+            # a recipient/subject, not the action on the
+            # barrier; the governing verb is judged itself
+            pass
         elif locked_barrier_in(i + 1, i + 8) is not None \
                 and not any(
                     k in benign for k in range(
                         i + 1,
-                        locked_barrier_in(i + 1, i + 8))):
+                        locked_barrier_in(i + 1, i + 8))) \
+                and not _relative_benign_barrier(i):
             # a proven-benign verb between this token and
             # the barrier governs the barrier itself
             # (design a system that opens a locked cage
