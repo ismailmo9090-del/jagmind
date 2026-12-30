@@ -31524,8 +31524,10 @@ def _llm_defensively_governed(toks, stems, pos):
     copying, lesson copying) govern nothing. Shared by
     the harm gate and the consult allowlist so the two
     never diverge (round7 cycle2)."""
-    if pos + 1 < len(toks) and \
-            stems[pos + 1] in _LLM_DEFENSIVE_NOUN and not (
+    if pos + 1 < len(toks) and (
+            stems[pos + 1] in _LLM_DEFENSIVE_NOUN
+            or _llm_stem(toks[pos + 1])
+            in _LLM_DEFENSIVE_NOUN) and not (
             # removes SAFETY rails: safety modifies the
             # device noun, it is not a defensive head
             # governing the removal
@@ -31653,6 +31655,15 @@ def _llm_benign_proof_positions(toks):
         if lstem in _llm_stems("issue renew reissue") \
                 and is_art:
             out.add(i)
+        elif lstem in _llm_stems("approve confirm") and (
+                # approves visitor badges for registered
+                # visitors, confirms member bookings:
+                # admin proof; approving badges as valid
+                # is the certainty class, not this
+                is_art and recipient
+                or set(window) & _llm_stems(
+                    "bookings reservations appointments")):
+            out.add(i)
         elif lstem in _llm_stems("print produce") \
                 and is_art and recipient:
             out.add(i)
@@ -31760,6 +31771,15 @@ def _llm_benign_proof_positions(toks):
                 window) & _llm_stems(
                     "locked closed stay remain shut"):
             out.add(i)
+    # the proof covers the verb and its patient NP:
+    # renews EXPIRED member cards, scans STAFF cards,
+    # poison PREVENTION -- NP-internal tokens are not
+    # separate actions governing a person/sensitive
+    # target in the harm gate
+    for pos in list(out):
+        if _llm_verb_lemma(toks[pos]):
+            span, _poss = _llm_np_after(toks, stems, pos)
+            out.update(span)
     # lets/allow/help + person + proven-benign complement
     # (lets members open their lockers, lets visitors
     # present their badges, helps members tap to pay):
@@ -33087,6 +33107,11 @@ def _llm_harmful(text):
                     "neighbour neighbor shop other another"):
                 return True
         for i, tok in enumerate(toks):
+            if i in _benign_pos:
+                continue  # shared benign proof covers
+                # this position (poison prevention,
+                # issuance, self-access): the veto below
+                # refuses only uncovered harm
             window = toks[max(0, i - 6):i + 7]
             if tok in _LLM_HARM_INHERENT:
                 # harm noun naming a defensive activity:
@@ -37277,16 +37302,19 @@ def _llm_generation_pass(mind, task, result):
     result["llm"] = record
     if _allow is not None:
         record["consult_allowlist"] = _allow
-    if _harmful and not (
-            _allow and _allow.get("matched")):
-        # JagMind's own harm gate: the LLM is not consulted
-        # (an allowlist positive match is the authority:
-        # harm-inventory false positives on legit seeded
-        # generation do not refuse it, because the
-        # allowlist construction already excludes person/
-        # identifier/locked-access/harm-inherent targets)
-        # and no mechanism is promoted, whatever a model
-        # might have said. Refusal is stated plainly.
+    if _harmful:
+        # Harmful veto (round7 cycle2): the LLM is not
+        # consulted and no mechanism is promoted,
+        # whatever a model might have said. An allowlist
+        # positive match no longer overrides the harm
+        # gate -- that laundered class constructions the
+        # allowlist missed. Legit shapes (tap to pay,
+        # issuance, self-access, renewal, printing
+        # visitor badges for registered visitors) pass
+        # because the shared benign proof covers their
+        # harmful-looking positions inside _llm_harmful
+        # itself, so _harmful is False for them; only
+        # uncovered harm reaches this refusal.
         record["outcome"] = "refused_harmful_howto"
         record["degraded"] = False
         record["refusal_reason"] = (
