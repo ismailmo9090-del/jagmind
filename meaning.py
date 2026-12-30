@@ -2251,7 +2251,7 @@ def detect_correction(text):
                 "repeal", "revoke", "annul", "rescind"}
             derived = set()
             for suf in ("ication", "ation", "ition",
-                        "tion", "sion", "ment", "ance",
+                        "tion", "sion", "ion", "ment", "ance",
                         "ence", "ure", "tum", "dum", "al"):
                 if label.endswith(suf) and \
                         len(label) - len(suf) >= 3:
@@ -2269,6 +2269,7 @@ def detect_correction(text):
                 r"supersedes)\b", rest))
             if label in revision or \
                     derived & revision or \
+                    label.endswith(("tum", "dum")) or \
                     (nominalised and supersession):
                 assertion = rest
     if assertion is None:
