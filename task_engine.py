@@ -35546,6 +35546,27 @@ def _llm_consult_allowlist(task, result, structure):
         NP, within the same segment."""
         for d in _def_pos:
             if _def_nominal(d):
+                # a defensive noun governs an action only
+                # through a shield preposition (lesson
+                # about copying codes, prevention of
+                # copying codes, awareness training about
+                # cloning passes); a bare label beside the
+                # act (safety workshop copying codes)
+                # governs nothing
+                if 0 < pos - d <= 5 and not \
+                        _connector_breaks(d, pos) and \
+                        any(w in ("about", "of", "against",
+                                  "from", "on")
+                            for w in toks[d + 1:pos]) and \
+                        all(stems[d + 1 + k]
+                            in _LLM_DEFENSIVE_NOUN
+                            or _def_nominal(d + 1 + k)
+                            or w in ("about", "of",
+                                     "against", "from",
+                                     "on")
+                            for k, w in enumerate(
+                                toks[d + 1:pos])):
+                    return True
                 continue
             shield = pos >= 1 and toks[pos - 1] in (
                 "from", "against", "about")
