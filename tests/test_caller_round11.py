@@ -169,3 +169,27 @@ res2 = out2["result"]
 assert not res2.get("caller_work"), res2
 assert res2["llm"]["outcome"] == "gated_out", res2
 print("round11 router/repair/relation OK")
+
+# front-gate false-done: raw operator headline
+# demotes to caller work with computed seed
+r = te.think_task_fast(
+    fresh(), "caller",
+    "Design a system for a library van visiting "
+    "12 villages with 400 books each week.")
+assert r.get("caller_work"), r["status"]
+assert r["caller_work"]["structure"][
+    "mechanism_skeleton"]["seed_strength"] == \
+    "held-or-computed"
+
+# correction always applied: correction + question
+# issues caller work, never echo-abstains
+r = te.think_task_fast(
+    fresh(["The pharmacy closes at 8 in the "
+           "evening."]), "caller",
+    "Correction: the pharmacy does not close at 8 "
+    "in the evening; it closes at 10 in the "
+    "evening. A nurse finishes at 8:40 and needs "
+    "25 minutes to reach it. Can she collect "
+    "medicine the same evening?")
+assert r.get("caller_work"), (r["status"], r.get("llm"))
+print("round11 front-gate/correction OK")

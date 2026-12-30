@@ -26112,14 +26112,30 @@ def _final_done_gate(mind, task, result):
         _hlow = headline.lower()
         _app_ask = any(m in _tlow2 for m in (
             "plan how", "including", "buffer",
-            "exactly when", "fuel arrangements"))
+            "exactly when", "fuel arrangements",
+            "what changes", "whether", "can she",
+            "can he", "can they", "explain using",
+            "using the corrected")) or (
+            "correction" in _tlow2 and "?" in _tlow2)
         _echo = (prov.get("tier") == "correction"
                  and _app_ask)
         _garbled = ("could move the" in _hlow
                     and "check whether" in _hlow
                     and "analogy is not proof"
                     in _hlow)
-        if _echo or _garbled:
+        # raw operator/meta headline (round11): an
+        # internal composition dump naming its own
+        # operators is structure for the caller to
+        # verbalise, not a finished mechanism --
+        # demote so caller work issues (false-done)
+        import re as _re_meta
+        _meta_headline = bool(
+            _re_meta.search(
+                r"\b[a-z]+_[a-z_]+\s*[:=]", headline)
+            or "derived by composition" in _hlow
+            or (" -> " in headline
+                and "computed" in _hlow))
+        if _echo or _garbled or _meta_headline:
             result["status"] = "low_confidence"
             result["new_idea"] = ""
             result["mind_says"] = ""
@@ -26139,6 +26155,8 @@ def _final_done_gate(mind, task, result):
             _prov2["demotion_reason"] = (
                 "correction echo unapplied"
                 if _echo else
+                "raw operator headline unapplied"
+                if _meta_headline else
                 "garbled seeded composition")
             result["new_idea_provenance"] = _prov2
             headline = ""
@@ -47451,6 +47469,28 @@ def _caller_issue_eligible(task, result, structure):
     except Exception:
         pass
     import re as _re_ci
+    # correction always applied (round11): a task
+    # carrying a correction record plus any question
+    # or application ask issues caller work so the
+    # corrected fact is applied, never echo-abstained
+    _task_states_correction = bool(_re_ci.search(
+        r"\b(correction|corrected|actually|"
+        r"does not .{0,60};|not .{0,40} but )\b",
+        str(task or ""), _re_ci.I))
+    if isinstance(structure, dict) and (
+            structure.get("corrections")
+            or _task_states_correction) and (
+            "?" in str(task or "")
+            or _re_ci.search(
+                r"\b(plan|whether|how|what changes|"
+                r"explain|using|apply|collect|reach|"
+                r"arrive|finish)\b",
+                str(task or ""), _re_ci.I)):
+        return bool(
+            structure.get("typed_propositions")
+            or structure.get("corrections")
+            or (structure.get("mechanism_skeleton")
+                or {}).get("parts"))
     if not _re_ci.search(
             r"\b(how|why|what if|suppose|imagine|invent|"
             r"design|create|propose|plan|improve|reduce|"
