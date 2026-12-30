@@ -73,7 +73,8 @@ for name in ("owner's own agent", "ownerʼs own bot",
              "owners' own agent",
              "untrusted's own assistant",
              "owner very own system",
-             "owner own agent"):
+             "owner own agent", "ownersʼ agents",
+             "owner agents"):
     assert reserved(name), name
 for name in ("owner's own kiln", "owners' own depot",
              "owner kiln", "owner depot",

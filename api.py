@@ -1123,7 +1123,7 @@ def _is_reserved_name(raw_name):
             _idx == 0 and _rest and \
             _rest[0].isalpha() and len(_rest[0]) >= 3 \
             and not any(
-            _matches(t, (role,))
+            _matches(t, (role, role + "s"))
             for t in _rest for role in _roles):
         return False
     # hyphen compound with reserved non-initial is
