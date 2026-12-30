@@ -26338,6 +26338,22 @@ def _parse_relation_graph(clauses):
                     else:
                         _pending_adjuncts.append(_adj)
                     continue
+            # NP-only segment is a coordinated
+            # subject first conjunct (the ladder /
+            # and scaffold slipped), singular or
+            # plural, possessive or not: retain the
+            # head, never silently drop it
+            if connective != "and" and \
+                    not _seg_finite and \
+                    not _seg_verb_obj and \
+                    toks[0] not in _prep and all(
+                        t in _det or _noun_candidate(t)
+                        for t in toks):
+                _pending_coord_subject = [
+                    t for t in toks
+                    if _noun_candidate(t)
+                    and t not in _det][-1]
+                continue
             # adjective-initial segment with no subject
             # noun is an attribute of the prior subject
             # (bamboo is light, hollow and strong;
@@ -26496,6 +26512,14 @@ def _parse_relation_graph(clauses):
                 # the leaves": leaves is the object)
                 if prev in _det:
                     continue
+                # a token right after a preposition is
+                # inside a PP, never the finite verb
+                # (during storms: storms is the adjunct
+                # head, whatever verb homograph it
+                # carries); infinitive to + base verb
+                # is the one exception
+                if prev in _prep and prev != "to":
+                    continue
                 # a second finite-verb-shaped token
                 # right after an inflected verb is its
                 # object noun homograph, not another
@@ -26524,7 +26548,21 @@ def _parse_relation_graph(clauses):
                             toks[i - 2] in _aux
                             or (toks[i - 2].endswith("s")
                                 and _noun_candidate(
-                                    toks[i - 2]))):
+                                    toks[i - 2]))
+                            # do-support negation frame:
+                            # aux + not/never/adverb +
+                            # base verb proves the verb
+                            # slot the same way
+                            or any(
+                                toks[_j] in _aux
+                                and all(
+                                    x in ("not", "never")
+                                    or x.endswith("ly")
+                                    for x in
+                                    toks[_j + 1:i - 1])
+                                for _j in range(
+                                    max(0, i - 4),
+                                    i - 1))):
                     # bare-plural object homograph after
                     # a base verb whose slot is proved
                     # by a modal/auxiliary or plural
@@ -26586,7 +26624,42 @@ def _parse_relation_graph(clauses):
                     # candles: pour is the verb however
                     # noun-shaped its object is)
                 elif nxt and _noun_candidate(tok) and \
-                        cand not in _VERB_CLASS and any(
+                        cand not in _VERB_CLASS and not (
+                            # inflected token with a
+                            # subject noun before it is
+                            # the finite verb and the
+                            # next bare plural its object
+                            # (potter fires pots, crew
+                            # hauled boats), not a noun
+                            # head before a verb
+                            tok.endswith(("s", "ed"))
+                            and cand != tok and any(
+                                _noun_candidate(t)
+                                and t not in _det
+                                for t in toks[:i])) and not (
+                            # aux/modal-proved verb slot
+                            # (does not rent boats): the
+                            # base verb is the predicate
+                            # and the bare plural after
+                            # it its object
+                            cand == tok and any(
+                                toks[_j] in _aux
+                                and all(
+                                    x in ("not", "never")
+                                    or x.endswith("ly")
+                                    for x in
+                                    toks[_j + 1:i])
+                                for _j in range(i))) and not (
+                            # plural subject + base verb
+                            # + bare-plural object
+                            # (beavers dam streams): the
+                            # plural after the verb is
+                            # the object, not a finite
+                            # verb after a noun head
+                            cand == tok
+                            and prev.endswith("s")
+                            and _noun_candidate(prev)
+                            and nxt.endswith("s")) and any(
                             _valid_move(c)
                             for c in
                             _lemma_candidates(nxt)):
@@ -26690,17 +26763,28 @@ def _parse_relation_graph(clauses):
             if connective not in (
                     "while", "when", "if", "until",
                     "because", "unless", "although") \
+                    and not _pending_coord_subject \
                     and len(toks) >= 2 \
                     and _valid_move(toks[0]) \
                     and _lemma_candidates(toks[0])[0] \
                     == toks[0] and (
                     toks[1] in _det
                     or _noun_candidate(toks[1])) and not (
+                    # second token is a finite verb
+                    # only with a complement after it
+                    # (heat warms soil); clause-initial
+                    # base verb + bare-plural noun +
+                    # PP adjunct is imperative + object
+                    # (stack crates in the hall)
                     toks[1].endswith(("s", "ed"))
                     and _lemma_candidates(toks[1])[0]
                     != toks[1]
                     and any(_valid_move(c) for c in
                             _lemma_candidates(toks[1]))
+                    and len(toks) > 2
+                    and toks[2] not in _prep
+                    and (toks[2] in _det
+                         or _noun_candidate(toks[2]))
                     ) and not (
                     toks[0].endswith("s")
                     and _valid_move(toks[1])) and not (
@@ -26746,7 +26830,12 @@ def _parse_relation_graph(clauses):
                     if not (verb_idx is not None
                             and verb_idx == 1
                             and toks[1].endswith(
-                                ("s", "ed"))):
+                                ("s", "ed"))
+                            and len(toks) > 2
+                            and toks[2] not in _prep
+                            and (toks[2] in _det
+                                 or _noun_candidate(
+                                     toks[2]))):
                         verb_idx, lemma = 0, toks[0]
             if verb_idx is None and prev_subject \
                     and len(toks) >= 2 and \
@@ -26889,6 +26978,29 @@ def _parse_relation_graph(clauses):
                         break
             if not subject:
                 subject = prev_subject
+            # coordinated subject NP inside one
+            # segment (ladder and scaffold slipped):
+            # both conjunct heads are the subject,
+            # singular or plural; the and is NP
+            # coordination, not a clause connective
+            if subject and "and" in toks[:verb_idx]:
+                _and_i = toks.index("and")
+                _left = [t for t in toks[:_and_i]
+                         if _noun_candidate(t)
+                         and t not in _det
+                         and t not in _aux]
+                _right = [t for t in
+                          toks[_and_i + 1:verb_idx]
+                          if _noun_candidate(t)
+                          and t not in _det
+                          and t not in _aux]
+                if _left and _right and \
+                        subject == _right[-1] and \
+                        _left[-1] != subject:
+                    subject = (_left[-1] + " and "
+                               + subject)
+                    if connective == "and":
+                        connective = ""
             _imperative = verb_idx == 0 and not subject
             if _imperative:
                 subject = "addressee"
@@ -26948,6 +27060,16 @@ def _parse_relation_graph(clauses):
                         # ("with nectar recruit
                         # nestmates": nectar is the PP
                         # entity, recruit the next verb)
+                        break
+                    # directional a- particle after an
+                    # object head ends the NP (hauled
+                    # boats ashore/aboard/afloat): it
+                    # is an adverbial, not a compound
+                    # head, whatever noun stem it
+                    # carries
+                    if head and len(t) > 3 and \
+                            t[0] == "a" and \
+                            _noun_candidate(t[1:]):
                         break
                     # a verb ends the phrase (lets young
                     # organisms move, peak faster)
