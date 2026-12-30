@@ -1,0 +1,209 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+5 0 obj
+<< /Length 2796 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL
+(# Caller Structure Richness Round ? 2026-12-30) Tj T*
+() Tj T*
+(Owner decision stands: the calling LLM powers JagMind;) Tj T*
+(no server key. JagMind owns structure, memory, gates,) Tj T*
+(provenance and abstention; the caller lends language.) Tj T*
+(Live service is suspended by the host; this round is) Tj T*
+(pushed, not deployed, on the owner's word.) Tj T*
+() Tj T*
+(Blind 6 state entering the round: mechanism 20/24,) Tj T*
+(generation 15/16, grade 65/100 ? but JagMind-originated) Tj T*
+(0/20, every mechanism a caller rescue. Structure was) Tj T*
+(thin: 1-3 typed propositions, associations mostly) Tj T*
+(empty, feelings a bare label. The caller had nothing) Tj T*
+(JagMind-originated to develop.) Tj T*
+() Tj T*
+(## Mechanisms researched and landed) Tj T*
+() Tj T*
+(1. **Structure-mapping \(Gentner 1983\).** Analogy maps) Tj T*
+(   a system of relations from a base domain onto a) Tj T*
+(   target; object attributes drop, relations between) Tj T*
+(   corresponding objects transfer, and systematicity) Tj T*
+(   prefers connected relation systems over isolated) Tj T*
+(   matches. Landed as: mechanism precedents carrying) Tj T*
+(   parsed relation steps \(subject-verb-object with) Tj T*
+(   relation class\), candidate directions whose) Tj T*
+(   principle is that relation chain, and slots naming) Tj T*
+(   each precedent endpoint the caller must bind to a) Tj T*
+(   task entity \(unbound slots are labelled, never) Tj T*
+(   silently filled\). Source verified 2026-12-30:) Tj T*
+(   Gentner, D. \(1983\). Structure-mapping: A) Tj T*
+(   theoretical framework for analogy. Cognitive) Tj T*
+(   Science, 7\(2\), 155-170.) Tj T*
+(   doi:10.1207/s15516709cog0702_3) Tj T*
+(   http://groups.psych.northwestern.edu/gentner/papers/GentnerLoewenstein02a.pdf) Tj T*
+() Tj T*
+(2. **Constructive episodic simulation \(Schacter &) Tj T*
+(   Addis 2007\).** Imagining a future event recombines) Tj T*
+(   details retrieved from past episodes into a novel) Tj T*
+(   scenario; the same core network supports remembering) Tj T*
+(   and imagining, with extra relational binding demand) Tj T*
+(   for simulation. Landed as: memory propositions) Tj T*
+(   parsed from seeded episodes, multi-hop association) Tj T*
+(   chains assembled across episodes by shared) Tj T*
+(   endpoints \(the verb is a node: "return tools" ->) Tj T*
+(   "weigh return"\), and precedent relevance by shared) Tj T*
+(   mechanism verbs, not only shared nouns ? relation) Tj T*
+(   transfer over surface similarity. Source verified) Tj T*
+(   2026-12-30: Schacter, D. L. \(2016\). Remembering) Tj T*
+(   the past and imagining the future. Memory Studies,) Tj T*
+(   9\(3\), 245-255. doi:10.1177/1750698016645230) Tj T*
+(   https://pmc.ncbi.nlm.nih.gov/articles/PMC5289412/) Tj T*
+() Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 7 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 2856 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL
+(3. **Information-gap curiosity \(Loewenstein 1994\).**) Tj T*
+(   Curiosity arises when attention is drawn to a gap) Tj T*
+(   between what is known and what is wanted; the gap) Tj T*
+(   must be perceived against existing knowledge.) Tj T*
+(   Landed as: structured curiosity gaps naming the) Tj T*
+(   unknown beside known structure ? unknown substitute) Tj T*
+(   for a stated wall, unbound precedent roles, and an) Tj T*
+(   honest no-graph-precedent gap when JagMind holds) Tj T*
+(   nothing relevant. No precedent is invented to fill) Tj T*
+(   the gap. Source verified 2026-12-30:) Tj T*
+(   Loewenstein, G. \(1994\). The psychology of) Tj T*
+(   curiosity. Psychological Bulletin, 116, 75-98) Tj T*
+(   \(via Kang et al. 2009\).) Tj T*
+(   https://www.cmu.edu/dietrich/sds/docs/loewenstein/WickCandleLearning.pdf) Tj T*
+() Tj T*
+(4. **Homeostatic drive bias \(Keramati & Gutkin) Tj T*
+(   2014\).** Internal-state deviation from a setpoint) Tj T*
+(   defines drive; action selection is biased toward) Tj T*
+(   reducing the largest deficit. Landed as: feelings) Tj T*
+(   bias explained ? top need, recorded need levels,) Tj T*
+(   the direction of bias \(which mechanism shape is) Tj T*
+(   preferred first and why\), and the goal entity it) Tj T*
+(   attaches to. Bias never overrides evidence,) Tj T*
+(   constraints or gates. Source verified 2026-12-30:) Tj T*
+(   Keramati, M. & Gutkin, B. \(2014\). Homeostatic) Tj T*
+(   reinforcement learning for integrating reward) Tj T*
+(   collection and physiological stability. eLife, 3,) Tj T*
+(   e04811. doi:10.7554/eLife.04811) Tj T*
+(   https://elifesciences.org/articles/04811) Tj T*
+() Tj T*
+(Unverified: none of the four mechanisms above is) Tj T*
+(claimed as a literal model of JagMind internals; the) Tj T*
+(mapping from each finding to the landed structure) Tj T*
+(field is engineering interpretation, labelled as such.) Tj T*
+() Tj T*
+(## What structure now carries) Tj T*
+() Tj T*
+(- Typed propositions: task structure, clean task) Tj T*
+(  clauses, and labelled decomposition \(wall exclusion,) Tj T*
+(  beneficiary relation\), each with provenance.) Tj T*
+(- Mechanism precedents with relation steps, shared) Tj T*
+(  anchors and provenance tier; memory propositions.) Tj T*
+(- Multi-hop typed association chains \(graph relations) Tj T*
+(  plus precedent-step chains\) with task anchors,) Tj T*
+(  reached endpoints and provenance.) Tj T*
+(- Candidate directions JagMind seeds: precedent) Tj T*
+(  directions \(principle chain, slots, adaptation) Tj T*
+(  points from stated walls, failure points per step\)) Tj T*
+(  and a task-structure direction \(goal relation, wall) Tj T*
+(  substitute slot, verification slot\). Origin is) Tj T*
+(  labelled so blind audit can credit JagMind-originated) Tj T*
+(  development separately from caller rescue.) Tj T*
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 9 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+9 0 obj
+<< /Length 2530 >>
+stream
+BT /F1 10 Tf 48 760 Td 13 TL
+(- Curiosity gaps, derived constraints \(substitute) Tj T*
+(  must not require the wall resource; must work at) Tj T*
+(  stated scale\), explained feelings bias.) Tj T*
+(- Numeric derivation JagMind computed by enumeration) Tj T*
+(  \(optimum mix, runner-up, flow duration\), correction) Tj T*
+(  citable/banned values with applied form.) Tj T*
+(- Structure metrics \(counts by type and origin\) for) Tj T*
+(  blind audit. Payload cap 15,500 preserved by) Tj T*
+(  structure budget plus staged duplicate trimming;) Tj T*
+(  contract text and caller_work are never truncated.) Tj T*
+() Tj T*
+(## Correction, optimum, false-done fixes) Tj T*
+() Tj T*
+(- Correction-faithful applied headlines were) Tj T*
+(  false-killed when the corrected matter was a value:) Tj T*
+(  "keep aside 130 because each ticket is 65" carries) Tj T*
+(  the correction in its numbers while every word is an) Tj T*
+(  anchor word, so word-only distinctiveness replaced) Tj T*
+(  it with the bare assertion, which then demoted.) Tj T*
+(  Corrected values \(and their return-trip double\)) Tj T*
+(  now count as correction content; stale values) Tj T*
+(  without the corrected value never lead.) Tj T*
+(- Numeric selection optimum is enumerated for any) Tj T*
+(  container shape \(packs/boxes/bags/bundles/crates/) Tj T*
+(  cartons/sets/trays/bottles/jars\), spelled or digit) Tj T*
+(  counts, three objectives \(cheapest at least N,) Tj T*
+(  fewest containers, most within budget\). The optimum) Tj T*
+(  is issued in structure; a non-optimal stated mix) Tj T*
+(  gates out for caller candidates and own headlines.) Tj T*
+(- Gerund-subject clauses \("rotating beds across) Tj T*
+(  mornings keeps each bed watered"\) were salad-killed) Tj T*
+(  because the parser reads the gerund's object noun as) Tj T*
+(  the verb; a later finite verb is the real predicate.) Tj T*
+() Tj T*
+(## Honest limits) Tj T*
+() Tj T*
+(- On an unseeded task the graph holds no precedent;) Tj T*
+(  structure says so and the direction is task-structure) Tj T*
+(  only. JagMind-originated mechanism still depends on) Tj T*
+(  seeded memory quality.) Tj T*
+(- Relation-step parsing is hand-built and drops) Tj T*
+(  garbled clauses rather than guessing; some precedent) Tj T*
+(  steps are lost.) Tj T*
+(- Structure metrics count material, not quality;) Tj T*
+(  blind evaluation must still judge whether caller) Tj T*
+(  development of JagMind directions beats caller) Tj T*
+(  rescue. No grade change is claimed from this round) Tj T*
+(  alone.) Tj T*
+ET
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000197 00000 n 
+0000000323 00000 n 
+0000003171 00000 n 
+0000003297 00000 n 
+0000006205 00000 n 
+0000006331 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+8913
+%%EOF
