@@ -21015,7 +21015,7 @@ def _enforce_payload_cap(result, cap=15500):
             _st_f.get("seeded_mechanisms") or [])[:1]
         _st_f["jagmind_skeletons"] = []
         _st_f["curiosity_gaps"] = (
-            _st_f.get("curiosity_gaps") or [])[:1]
+            _st_f.get("curiosity_gaps") or [])[:2]
         _m_f = _st_f.get("structure_metrics")
         if isinstance(_m_f, dict):
             _m_f["association_chains"] = len(
@@ -21114,7 +21114,7 @@ def _enforce_payload_cap(result, cap=15500):
         _st_f["memory_propositions"] = (
             _st_f.get("memory_propositions") or [])[:1]
         _st_f["curiosity_gaps"] = (
-            _st_f.get("curiosity_gaps") or [])[:1]
+            _st_f.get("curiosity_gaps") or [])[:2]
         _st_f["candidate_directions"] = (
             _st_f.get("candidate_directions") or [])[:2]
         for _prec in _st_f.get(
@@ -39764,7 +39764,10 @@ def _strip_neutral_adverbs(text):
         "family", "assembly", "butterfly", "july",
         "only", "early", "daily", "weekly", "monthly",
         "yearly", "likely", "friendly", "lonely",
-        "lovely", "silly", "holy", "fully"}
+        "lovely", "silly", "holy", "fully",
+        # certainty adverbs are claim construction
+        "definitely", "certainly", "absolutely",
+        "undoubtedly", "surely", "clearly"}
     return _re_adv.sub(
         r"\b[a-z]{4,}ly\b",
         lambda m: m.group(0) if m.group(0) in keep
@@ -42784,8 +42787,8 @@ def _caller_structure_enrich(mind, task, result,
             key=lambda x: not x.startswith(
                 ("beneficiary", "stakes")))
         _fb_why = (
-            str(top) + " " + str(round(_lvl, 3))
-            + " appraisal "
+            str(top) + " deficit "
+            + str(round(_lvl, 3)) + " appraisal "
             + ",".join(_sig_sorted)
             + "; " + _steering_map[top]["depth"])
     else:
