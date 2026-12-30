@@ -23496,6 +23496,9 @@ def _salad_gate(mind, task, result):
                 r"not a stored mechanism|this is a "
                 r"seed-bound|the one invented element|"
                 r"rather than\b|no lived detail|"
+                r"that earlier claim was wrong|"
+                r"the earlier claim was wrong|"
+                r"correction\b|"
                 r"no [a-z ]+ is claimed|whichever\b|"
                 r"whatever\b)", _seg_low):
             continue
@@ -24906,10 +24909,19 @@ def _final_done_gate(mind, task, result):
         # is not a direct recall question -- restating a
         # given is not applying it
         restated = False
+        # direct recall is a factual wh-question, not
+        # a decision/uncertainty ask ("what should
+        # the farmer conclude" is not recall, and a
+        # seed echo must not pass as its answer)
         direct_recall = bool(_re_fg.match(
-            r"\s*(?:which|what|who|where|when|how)\b"
-            r"|\s*why\b",
-            str(task or "").lower())) or (
+            r"\s*(?:which|what|who|where|when|how|why)"
+            r"\b(?!\s+(?:should|would|could|might|"
+            r"must|can)\b)",
+            str(task or "").lower())) and not bool(
+            _re_fg.search(
+                r"\b(?:decide|conclude|uncertain|"
+                r"disagree|should)\b",
+                str(task or "").lower())) or (
             prov.get("status_kind")
             == "direct_grounded")
         if prov.get("status_kind") == \
@@ -24922,6 +24934,7 @@ def _final_done_gate(mind, task, result):
                 episodes = mind.store.recent_episodes(40)
             except Exception:
                 episodes = []
+            _ep_union = set()
             for ep in episodes:
                 if str(ep.get("source") or "") in (
                         "agent-task", "agent-ask"):
@@ -24929,11 +24942,25 @@ def _final_done_gate(mind, task, result):
                 ep_c = _gate_content(ep.get("text"))
                 if len(ep_c) < 4:
                     continue
+                _ep_union |= ep_c
                 overlap = len(head_c & ep_c) / len(ep_c)
                 added = head_c - ep_c - task_c
                 if overlap >= 0.75 and len(added) < 3:
                     restated = True
                     break
+            if not restated and head_c and _ep_union:
+                # verbatim concatenation of several
+                # seeded episodes is still seed echo:
+                # headline content covered by the union
+                # of seeded material with almost nothing
+                # added beyond task words states no
+                # inference, whatever the status tier
+                _covered = len(head_c & _ep_union) / \
+                    len(head_c)
+                _added_u = head_c - _ep_union - task_c
+                if _covered >= 0.9 and \
+                        len(_added_u) < 3:
+                    restated = True
         # monitor features (independent of generator
         # score): mechanism clause endpoints must be
         # task-anchored, and the headline must cover the
@@ -28829,7 +28856,8 @@ def _direct_grounded(mind, task, result):
             _re_dg.search(
                 r"\b(?:principle|pattern|transfer|"
                 r"design|invent|using the|learn from|"
-                r"learn about)\b", low):
+                r"learn about|should|decide|conclude|"
+                r"uncertain|disagree)\b", low):
         scored = []
         for txt in seeds:
             shared = _gate_content(txt) & task_c

@@ -204,6 +204,31 @@ def test_p4_seeded_composition():
         "seeded_composition_p4", dev
 
 
+
+
+def test_correction_framing_and_seed_echo():
+    from task_engine import think_task_fast
+    m = _mind()
+    m.observe(
+        "Correction: that earlier claim was wrong. "
+        "The hedge blocks wind mostly to shelter "
+        "seedlings, because seedlings behind the "
+        "hedge survive storms.")
+    r = think_task_fast(
+        m, "t",
+        "Why do seedlings behind the hedge survive "
+        "storms, and why is the earlier claim wrong?")
+    assert r["status"] == "done", r
+    m2 = _mind()
+    r = think_task_fast(
+        m2, "t",
+        "What should the keeper conclude and decide "
+        "about the hedge and wind? Express "
+        "uncertainty honestly.")
+    assert r["status"] != "done" or \
+        "blocks gusts" not in (
+            r.get("new_idea") or ""), r
+
 if __name__ == "__main__":
     test_a_adjunct_frame_mention()
     test_e_extraposition_grammar()
@@ -211,4 +236,5 @@ if __name__ == "__main__":
     test_fidelity_classes()
     test_derived_provenance_features()
     test_p4_seeded_composition()
+    test_correction_framing_and_seed_echo()
     print("OK incremental round 2")
