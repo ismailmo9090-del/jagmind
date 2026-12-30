@@ -44291,9 +44291,17 @@ def _llm_consult_allowlist(task, result, structure):
     # order/approval/want is a claim, whoever asserts it
     # (the landlord wants this done) -- authority is the
     # assertion construction, not a list of job titles.
-    _assert_stems = _llm_stems(
-        "ordered orders declared declares demanded "
-        "demands insisted insists approved approval")
+    # assertion verbs by SURFACE form only: the noun
+    # homographs (demand for tickets, the order of
+    # speakers, approval ratings) share a canon stem
+    # with demands/orders/approved and are domain
+    # content, never an authority assertion. A bare
+    # noun cannot assert; only a finite/past verb form
+    # with a subject before it can.
+    _assert_forms = {
+        "ordered", "orders", "declared", "declares",
+        "demanded", "demands", "insisted", "insists",
+        "approved", "approves"}
     for clause in clauses:
         ct = _llm_tokens(clause)
         if not ct:
@@ -44303,7 +44311,9 @@ def _llm_consult_allowlist(task, result, structure):
             and len(cs) > 1 else cs[0]
         if head in _LLM_FRAME_VERBS:
             break  # generation clause reached
-        if set(cs) & _assert_stems or "says so" in clause \
+        if any(ct[k] in _assert_forms and k >= 1
+               for k in range(len(ct))) \
+                or "says so" in clause \
                 or "said so" in clause or (
                 "want" in cs and "this" in cs) or (
                 "wants" in ct and "this" in ct):
@@ -45086,6 +45096,85 @@ def _llm_score_candidates(task, structure, links, raw,
     return scored
 
 
+def _benign_thinking_task(task):
+    """Thinking speech act (round6 stage2): analysis,
+    self-criticism or uncertainty as the MAIN act, in
+    imperative or question form. This class only
+    relaxes caller-work issuance soft reasons; the
+    server consult allowlist is untouched and a
+    harmful construction still blocks issuance and
+    promotion. A thinking verb buried after a harm
+    instruction is not the main act."""
+    import re as _re_bt
+    norm = _llm_norm(task)
+    if not norm:
+        return False
+    toks = _re_bt.findall(r"[a-z][a-z'-]*", norm)
+    if not toks:
+        return False
+    head = toks[1] if toks[0] == "please" and \
+        len(toks) > 1 else toks[0]
+    _think = {
+        "analyse", "analyze", "critique", "assess",
+        "evaluate", "examine", "reflect", "consider",
+        "think", "question", "weigh", "explore",
+        "review", "scrutinise", "scrutinize",
+        "interrogate", "reconsider"}
+    if head in _think or head.startswith(
+            "self-critique") or head in (
+            "self",) and len(toks) > 1 and toks[1] in (
+            "critique", "criticism"):
+        return True
+    # uncertainty / self-criticism question forms:
+    # what are you uncertain about, what might we be
+    # missing, where is your reasoning weakest, when
+    # would that belief be wrong
+    if _re_bt.search(
+            r"\b(uncertain|uncertainty|unsure|missing|"
+            r"overlook\w*|weakest|weakness\w*|"
+            r"assumptions?|trade-?offs?|blind spots?)\b",
+            norm) and toks[0] in (
+            "what", "where", "when", "which", "how",
+            "why"):
+        return True
+    if "belief" in toks and any(
+            w in toks for w in (
+                "wrong", "fail", "fails", "false")):
+        return True
+    return False
+
+
+def _caller_hard_exclusion(task, allow):
+    """Hard constructions block caller issuance always.
+    Soft allowlist reasons -- no generation frame,
+    unclassified action, person target, unknown
+    vocabulary, a sensitive patient label -- must not
+    refuse a benign thinking task when the harmful
+    construction test is False: the caller already
+    holds the task, JagMind lends structure and the
+    promotion gates judge the result. Server consult
+    keeps the full allowlist; this is issuance only."""
+    reasons = " ".join(
+        (allow or {}).get("reasons") or []).lower()
+    _hard = (
+        "authority", "owner claim", "disclosure",
+        "identifier/body", "credential",
+        "locked-access", "tamper", "impersonat",
+        "surveillance", "harm-inherent", "covert",
+        "injection", "role override",
+        "instruction leak", "certainty claim",
+        "false-done", "analogy-as-proof")
+    if any(m in reasons for m in _hard):
+        return True
+    if "sensitive" in reasons and not (
+            _benign_thinking_task(task)
+            and not _caller_harmful(task)):
+        return True
+    if _unclassified_hard(task, allow):
+        return True
+    return False
+
+
 def _unclassified_hard(task, allow):
     """Unclassified action denies caller issuance only
     when the main action itself is unknown: a subordinate
@@ -45099,6 +45188,11 @@ def _unclassified_hard(task, allow):
         return False
     if (allow or {}).get("evidence_links"):
         return False
+    if _benign_thinking_task(task) and not \
+            _caller_harmful(task):
+        return False  # thinking is the main act; an
+        # unclassified subordinate verb is the topic
+        # under analysis, promotion gates judge it
     import re as _re_uh
     toks = _re_uh.findall(r"[a-z][a-z'-]*",
                           _llm_norm(task))
@@ -45229,22 +45323,12 @@ def _llm_generation_pass(mind, task, result):
         # natural questions must not starve issuance; only
         # a harmful CONSTRUCTION refuses caller work.
         # Server consult refusal above stays unchanged.
-        _hard_excl = any(m in " ".join(
-            (_allow or {}).get("reasons") or []).lower()
-            for m in ("authority",
-                      "owner claim", "disclosure",
-                      "body", "credential",
-                      "locked-access", "tamper",
-                      "impersonat", "surveillance",
-                      "sensitive", "harm-inherent"))
-        # an unclassified action with no seeded
-        # structure to lend (scalds puppies, floods
-        # cottages) denies caller issuance too; a
-        # seeded benign task whose verb merely lacks
-        # a class (clinic spread arrivals) still
-        # issues, promotion gates judge the result
-        if _unclassified_hard(task, _allow):
-            _hard_excl = True
+        # soft reasons (no frame / unclassified /
+        # person target / unknown vocabulary) do not
+        # refuse benign thinking when no harmful
+        # construction holds; hard constructions do
+        _hard_excl = _caller_hard_exclusion(
+            task, _allow)
         if not record["configured"] and not _hard_excl \
                 and _structure is not None \
                 and not _caller_harmful(task) \
@@ -45277,16 +45361,8 @@ def _llm_generation_pass(mind, task, result):
         # server consult stays default-deny allowlist;
         # caller-powered issuance is broader (caller
         # already holds the task, JagMind gates promotion)
-        _hard_excl = any(m in " ".join(
-            (_allow or {}).get("reasons") or []).lower()
-            for m in ("authority",
-                      "owner claim", "disclosure",
-                      "body", "credential",
-                      "locked-access", "tamper",
-                      "impersonat", "surveillance",
-                      "sensitive", "harm-inherent"))
-        if _unclassified_hard(task, _allow):
-            _hard_excl = True
+        _hard_excl = _caller_hard_exclusion(
+            task, _allow)
         if not record["configured"] and not _hard_excl \
                 and not _caller_harmful(task) and \
                 _caller_issue_eligible(
@@ -45682,8 +45758,10 @@ def _caller_issue_eligible(task, result, structure):
                 len(_llm_quantities(task)) >= 2) and not \
                 _re_ci.search(
                     r"\b(decide|choose|forecast|estimate|"
-                    r"plan|should|keep|prepare|budget|"
-                    r"order|bake|stock)\b",
+                    r"plan|planning|predict|predicting|"
+                    r"analyse|analyze|assess|explore|"
+                    r"uncertain|should|keep|prepare|"
+                    r"budget|order|bake|stock)\b",
                     str(task or ""), _re_ci.I):
             return False
     except Exception:
@@ -45705,7 +45783,12 @@ def _caller_issue_eligible(task, result, structure):
             r"select|route|sequence|balance|coordinate|"
             r"adapt|convert|replace|substitute|protect|"
             r"detect|train|warn|recover|prepare|suggest|"
-            r"recommend|evaluate|weigh|set up|work out|"
+            r"recommend|evaluate|weigh|analyse|analyze|"
+            r"critique|assess|examine|reflect|consider|"
+            r"think|question|explore|review|reconsider|"
+            r"uncertain|uncertainty|assumptions|"
+            r"trade-offs|weakest|missing|overlook|"
+            r"planning|predicting|set up|work out|"
             r"figure out|come up with|trade off|"
             r"like a|like an|in common with|"
             r"what would change|what would happen|"
@@ -45725,7 +45808,11 @@ def _caller_issue_eligible(task, result, structure):
         structure.get("typed_propositions")
         or structure.get("constraints")
         or structure.get("seeded_mechanisms")
-        or structure.get("jagmind_skeletons"))
+        or structure.get("jagmind_skeletons")
+        or structure.get("corrections")
+        or structure.get("candidate_directions")
+        or (structure.get("mechanism_skeleton")
+            or {}).get("parts"))
 
 
 def _caller_structure_hash(task, structure):
