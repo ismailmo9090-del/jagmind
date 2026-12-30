@@ -364,10 +364,25 @@ def run_sense(mind, index=0):
 # never the default: its free tier trains on content with
 # possible human review (see research/llm-inside-20261230.md).
 import hashlib as _hashlib
+import ipaddress as _ipaddress
 import os as _os
+import sqlite3 as _sqlite3
 import threading as _threading
 import time as _time
 import urllib.error as _urlerr
+import urllib.parse as _urlparse
+
+# What leaves the server when a provider is configured,
+# stated in /status and /agent/protocol (Mahnoor audit
+# 2026-12-30: disclosure + minimisation). Memory ids,
+# confidence values and keys are never sent; feelings go
+# only as a coarse top-need bias label.
+LLM_DATA_NOTE = (
+    "minimised structure text is sent to the configured "
+    "provider: task text, typed propositions, constraints, "
+    "association words, correction assertion/superseded "
+    "text and a coarse feelings-bias label; memory ids, "
+    "confidence values and keys are not sent")
 
 _LLM_PROVIDERS = {
     "groq": {"base_url": "https://api.groq.com/openai/v1",
@@ -402,12 +417,52 @@ _llm_transport = None    # test injection point
 def set_llm_transport(fn):
     """Inject a fake transport (tests): fn(url, headers,
     payload, timeout_s) -> (http_status, parsed_json_dict),
-    or raise TimeoutError/OSError. None restores urllib."""
+    or raise TimeoutError/OSError. None restores urllib.
+    Test hook only: also resets cache and the budget ledger
+    so test sections stay isolated."""
     global _llm_transport
     _llm_transport = fn
     with _llm_lock:
         _llm_cache.clear()
         _llm_calls.clear()
+        _llm_budget_save([])
+
+
+def _llm_forget_memory():
+    """Drop in-memory cache/counters only (tests simulate a
+    process restart; the persisted budget ledger, when
+    DB_PATH is set, must still bind)."""
+    with _llm_lock:
+        _llm_cache.clear()
+        _llm_calls.clear()
+
+
+def _llm_base_ok(base):
+    """Provider base URL must be https on a public host:
+    no plaintext key, no loopback/private/link-local/
+    reserved IP, no localhost/.local/.internal, no
+    embedded credentials. Env is owner-trusted, but a
+    mistyped or compromised env must not exfiltrate the
+    key to an internal address (Mahnoor audit)."""
+    try:
+        u = _urlparse.urlparse(str(base or ""))
+    except Exception:
+        return False
+    if u.scheme != "https" or not u.hostname:
+        return False
+    if u.username or u.password:
+        return False
+    host = u.hostname.lower()
+    if host in ("localhost",) or host.endswith(
+            (".local", ".internal", ".lan")):
+        return False
+    try:
+        ip = _ipaddress.ip_address(host)
+    except ValueError:
+        return True  # ordinary public hostname
+    return not (ip.is_private or ip.is_loopback
+                or ip.is_link_local or ip.is_reserved
+                or ip.is_multicast or ip.is_unspecified)
 
 
 def _llm_slot(prefix):
@@ -428,15 +483,18 @@ def _llm_slot(prefix):
         missing.append(prefix + "MODEL")
     if not base:
         missing.append(prefix + "BASE_URL")
+    elif not _llm_base_ok(base):
+        missing.append(prefix + "BASE_URL"
+                       "(https public host only)")
     return {"provider": provider or "custom", "model": model,
             "base_url": base, "api_key": key,
             "configured": not missing, "missing": missing}
 
 
-def llm_config():
-    """Env configuration, read fresh each call so deployment
-    env changes and tests need no restart tricks. The API key
-    is carried for transport only and never serialised."""
+def _llm_config_full():
+    """Internal adapter config INCLUDING keys. Never
+    serialise, log or return this beyond the adapter;
+    llm_config() is the redacted public view."""
     primary = _llm_slot("JAGMIND_LLM_")
     fallback = _llm_slot("JAGMIND_LLM_FALLBACK_")
     return {"primary": primary, "fallback": fallback,
@@ -450,6 +508,24 @@ def llm_config():
                 "JAGMIND_LLM_RPM", 8, 1, 600))}
 
 
+def llm_config():
+    """Redacted public config: provider/model/missing and
+    whether a key is set -- never the key or base URL, so
+    an accidental json.dumps(llm_config()) cannot leak."""
+    cfg = _llm_config_full()
+    out = {k: v for k, v in cfg.items()
+           if k not in ("primary", "fallback")}
+    for name in ("primary", "fallback"):
+        slot = cfg[name]
+        out[name] = None if slot is None else {
+            "provider": slot["provider"],
+            "model": slot["model"],
+            "configured": slot["configured"],
+            "missing": list(slot["missing"]),
+            "api_key_set": bool(slot["api_key"])}
+    return out
+
+
 def _llm_env_float(name, default, lo, hi):
     try:
         return max(lo, min(hi, float(_os.environ[name])))
@@ -460,57 +536,130 @@ def _llm_env_float(name, default, lo, hi):
 def llm_status():
     """Public status: configured/provider/model/degraded
     reason. Never the key, never the base URL (a Cloudflare
-    base URL embeds the account id)."""
-    cfg = llm_config()
+    base URL embeds the account id). Fallback-only is
+    configured truthfully: provider/model name the slot
+    that will actually answer (Mahnoor audit)."""
+    cfg = _llm_config_full()
     p, f = cfg["primary"], cfg["fallback"]
-    configured = bool(p and p["configured"])
-    fb_configured = bool(f and f["configured"])
+    primary_ok = bool(p and p["configured"])
+    fb_ok = bool(f and f["configured"])
+    configured = primary_ok or fb_ok
+    effective = p if primary_ok else (f if fb_ok else p)
     if configured:
         reason = None
-    elif p is None:
+    elif p is None and f is None:
         reason = ("no LLM configured: JAGMIND_LLM_API_KEY is "
                   "not set; degraded mode, JagMind thinks "
                   "without a language sense")
     else:
+        missing = []
+        for slot in (p, f):
+            if slot is not None and not slot["configured"]:
+                missing += slot["missing"]
         reason = ("LLM incompletely configured, missing "
-                  + ", ".join(p["missing"])
+                  + ", ".join(missing or ["configuration"])
                   + "; degraded mode")
     now = _time.time()
+    persisted = _llm_budget_load()
     with _llm_lock:
-        today = sum(1 for ts, _ in _llm_calls
-                    if now - ts < 86400)
+        stamps = persisted if persisted is not None else [
+            ts for ts, _ in _llm_calls]
+    today = sum(1 for ts in stamps if now - ts < 86400)
     return {"configured": configured,
-            "provider": p["provider"] if p else None,
-            "model": p["model"] if p else None,
-            "fallback_configured": fb_configured,
+            "primary_configured": primary_ok,
+            "provider": effective["provider"]
+            if effective else None,
+            "model": effective["model"] if effective
+            else None,
+            "fallback_configured": fb_ok,
             "fallback_provider": f["provider"] if f else None,
             "fallback_model": f["model"] if f else None,
             "degraded": not configured,
             "degraded_reason": reason,
             "calls_last_24h": today,
             "daily_budget": cfg["daily_budget"],
+            "budget_scope": "global across providers, "
+                            "HTTP attempts counted",
+            "budget_persisted": persisted is not None,
+            "data_sent_to_provider": LLM_DATA_NOTE,
             "role": "language sense only: propose, verbalise, "
                     "criticise; JagMind memory, feelings and "
                     "gates decide"}
 
 
+def _llm_budget_load():
+    """Persisted HTTP-attempt timestamps from the existing
+    store state table, when DB_PATH is explicitly set
+    (Render sets it; a bare repo checkout does not, so
+    tests/dev never dirty the live DB file). None means
+    persistence unavailable -> in-memory ledger only.
+    Snapshot restore can roll the ledger back, which is
+    why the daily self-cap stays below the provider cap."""
+    path = _os.environ.get("DB_PATH")
+    if not path:
+        return None
+    try:
+        db = _sqlite3.connect(path, timeout=2)
+        try:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS state("
+                "key TEXT PRIMARY KEY, value TEXT)")
+            row = db.execute(
+                "SELECT value FROM state WHERE key=?",
+                ("llm_budget_v1",)).fetchone()
+        finally:
+            db.close()
+        if not row:
+            return []
+        return [float(x) for x in json.loads(row[0])]
+    except Exception:
+        return None
+
+
+def _llm_budget_save(stamps):
+    path = _os.environ.get("DB_PATH")
+    if not path:
+        return
+    try:
+        db = _sqlite3.connect(path, timeout=2)
+        try:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS state("
+                "key TEXT PRIMARY KEY, value TEXT)")
+            db.execute(
+                "INSERT INTO state(key,value) VALUES(?,?) "
+                "ON CONFLICT(key) DO UPDATE SET "
+                "value=excluded.value",
+                ("llm_budget_v1", json.dumps(stamps)))
+            db.commit()
+        finally:
+            db.close()
+    except Exception:
+        pass
+
+
 def _llm_rate_ok(cfg, provider):
-    """Simple guards sized for a 100/day free tier: a daily
-    self-cap below the provider cap and a per-minute cap.
+    """GLOBAL guards across providers combined (primary +
+    fallback share one daily budget and one per-minute
+    cap; Mahnoor audit: per-provider caps doubled the
+    spend). Every HTTP attempt reserves a slot before it
+    is sent, so fallback/repair attempts count too.
     Cache hits never reach here."""
     now = _time.time()
     with _llm_lock:
-        _llm_calls[:] = [(ts, pr) for ts, pr in _llm_calls
-                         if now - ts < 86400]
-        day = sum(1 for _, pr in _llm_calls
-                  if pr == provider)
-        minute = sum(1 for ts, pr in _llm_calls
-                     if pr == provider and now - ts < 60)
-        if day >= cfg["daily_budget"]:
+        persisted = _llm_budget_load()
+        stamps = persisted if persisted is not None else [
+            ts for ts, _ in _llm_calls]
+        stamps = [ts for ts in stamps if now - ts < 86400]
+        if len(stamps) >= cfg["daily_budget"]:
             return "daily budget reached"
+        minute = sum(1 for ts in stamps if now - ts < 60)
         if minute >= cfg["rpm"]:
             return "rate guard: per-minute cap"
-        _llm_calls.append((now, provider))
+        stamps.append(now)
+        _llm_calls[:] = [(ts, provider) for ts in stamps]
+        if persisted is not None:
+            _llm_budget_save(stamps)
     return None
 
 
@@ -589,19 +738,23 @@ def _llm_attempt(cfg, slot, messages):
             "usage": body.get("usage") or {}}
 
 
-def llm_chat_json(messages):
+def llm_chat_json(messages, max_attempts=None,
+                  cache_scope=None):
     """Ask the language sense for one JSON object.
 
     Returns {ok, data|error, provider, model, attempts,
     cached, latency_ms}. Primary first; a retryable failure
-    (429/timeout/5xx/rate guard) falls to the fallback slot
-    once; after that the caller abstains in degraded mode.
-    Parse failure is reported, never repaired by inventing
-    content -- the caller may spend its second task call on
-    one repair prompt. Identical prompts are cached (free
-    tiers are small); a cached answer is labelled cached.
-    """
-    cfg = llm_config()
+    (429/timeout/5xx/rate guard) AND a parse failure fall
+    to the fallback slot once (Mahnoor audit: garbage from
+    the primary never tried the fallback); after that the
+    caller abstains in degraded mode. max_attempts caps
+    HTTP attempts for this logical call (the task pass
+    enforces a per-task HTTP cap across propose/critic/
+    repair). Identical prompts are cached (free tiers are
+    small); the cache key is scoped to the calling mind
+    and to provider/model/base/key rotation, and a cached
+    answer is labelled cached."""
+    cfg = _llm_config_full()
     slots = [s for s in (cfg["primary"], cfg["fallback"])
              if s and s["configured"]]
     if not slots:
@@ -610,8 +763,22 @@ def llm_chat_json(messages):
                 "degraded": True,
                 "degraded_reason": st["degraded_reason"],
                 "attempts": [], "cached": False}
+    if max_attempts is not None:
+        slots = slots[:max(0, int(max_attempts))]
+        if not slots:
+            return {"ok": False,
+                    "error": "attempt cap reached",
+                    "degraded": True,
+                    "degraded_reason": (
+                        "per-task HTTP attempt cap reached; "
+                        "abstaining honestly"),
+                    "attempts": [], "cached": False}
     cache_key = _hashlib.sha256(json.dumps(
-        [slots[0]["provider"], slots[0]["model"], messages],
+        [str(cache_scope or ""),
+         [[s["provider"], s["model"], s["base_url"],
+           _hashlib.sha256(s["api_key"].encode())
+           .hexdigest()[:12]] for s in slots],
+         messages],
         sort_keys=True, default=str).encode()).hexdigest()
     now = _time.time()
     with _llm_lock:
@@ -621,11 +788,15 @@ def llm_chat_json(messages):
             out["cached"] = True
             return out
     attempts = []
+    last_parse = None
     for slot in slots:
         res = _llm_attempt(cfg, slot, messages)
         attempts.append({"provider": res["provider"],
                          "model": res["model"],
                          "ok": res["ok"],
+                         "http": res.get("error") not in (
+                             "daily budget reached",
+                             "rate guard: per-minute cap"),
                          "error": res.get("error")})
         if not res["ok"]:
             if res.get("retryable"):
@@ -640,11 +811,13 @@ def llm_chat_json(messages):
             if not isinstance(data, dict):
                 raise ValueError("not an object")
         except Exception:
-            return {"ok": False, "error": "parse failure",
-                    "provider": res["provider"],
-                    "model": res["model"],
-                    "attempts": attempts, "cached": False,
-                    "latency_ms": res.get("latency_ms")}
+            # garbage JSON is a provider failure like any
+            # other: the fallback gets its one chance
+            # within the attempt cap before parse abstain
+            last_parse = res
+            attempts[-1]["ok"] = False
+            attempts[-1]["error"] = "parse failure"
+            continue
         out = {"ok": True, "data": data,
                "provider": res["provider"],
                "model": res["model"], "attempts": attempts,
@@ -655,6 +828,14 @@ def llm_chat_json(messages):
                 _llm_cache.clear()
             _llm_cache[cache_key] = (now + 600, out)
         return out
+    if last_parse is not None and attempts and all(
+            a.get("error") == "parse failure"
+            for a in attempts):
+        return {"ok": False, "error": "parse failure",
+                "provider": last_parse["provider"],
+                "model": last_parse["model"],
+                "attempts": attempts, "cached": False,
+                "latency_ms": last_parse.get("latency_ms")}
     last = attempts[-1] if attempts else {}
     return {"ok": False,
             "error": last.get("error") or "unavailable",

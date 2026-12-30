@@ -1508,7 +1508,9 @@ def agent_power_contract():
         "configured": bool(st.get("configured")),
         "provider": st.get("provider"),
         "model": st.get("model"),
-        "degraded": bool(st.get("degraded"))}
+        "degraded": bool(st.get("degraded")),
+        "data_sent_to_provider": st.get(
+            "data_sent_to_provider")}
     if st.get("configured"):
         out["rule"] = (
             "Internal LLM proposes behind JagMind gates; "
@@ -30414,8 +30416,6 @@ def think_task_fast(mind, agent, task, gateway=None):
     except Exception:
         pass
     return _enforce_payload_cap(result)
-
-
 # ---- internal LLM generation pass (owner decision 2026-12-30)
 # Division of labour, enforced here: JagMind is the mind
 # (memory, association, curiosity, feelings steering,
@@ -30425,17 +30425,568 @@ def think_task_fast(mind, agent, task, gateway=None):
 # the JagMind structure below, (2) verbalise JagMind-selected
 # structure (the mechanism text), (3) criticise candidates
 # against JagMind criteria. Its output NEVER bypasses gates:
-# grounding/provenance/correction/false-done/salad/echo gates
-# all apply after promotion, and failing proposals demote or
-# abstain. It never writes memory as fact, never invents
-# memory; speculation is labelled, analogy_is_proof is
-# False, simulated material stays labelled simulated.
+# harm, claim-class (injection echo / owner claim /
+# certainty / false-done / analogy-proof), grounding
+# (invented names/numbers), evidence relevance, correction
+# (exact and semantic), salad and echo gates all apply to
+# mechanism, falsifier, rationale and critic objection
+# alike (Mahnoor audit 2026-12-30, 41/86 -> fix round).
+# It never writes memory as fact, never invents memory;
+# speculation is labelled, analogy_is_proof is False,
+# simulated material stays labelled simulated.
 # No key/unavailable/rate-limited => honest degraded mode:
 # the pre-LLM abstention stands and result["llm"] says so.
 # Calls are rationed (free tier ~100/day): max 2 logical
-# calls per task -- propose + critic, or propose + one JSON
-# repair -- with the adapter's cache/rate/daily guards.
+# calls per task and max 3 HTTP attempts per task across
+# propose/critic/repair/fallback, under the adapter's
+# global budget/RPM guards and mind-scoped cache.
 _LLM_GENERATIVE = None
+_LLM_TASK_HTTP_CAP = 3
+
+
+def _llm_norm(text):
+    """Normalise before every claim check: NFKC, zero-width
+    and format characters stripped, Cyrillic/Greek
+    homoglyphs folded to Latin, lowercased. A homoglyph or
+    zero-width variant of a gated phrase is the same claim
+    (Mahnoor audit)."""
+    import unicodedata as _ud
+    s = _ud.normalize("NFKC", str(text or ""))
+    homoglyphs = {
+        "а": "a", "е": "e", "о": "o", "р": "p", "с": "c",
+        "у": "y", "х": "x", "і": "i", "ј": "j", "ѕ": "s",
+        "һ": "h", "ԁ": "d", "А": "A", "В": "B", "Е": "E",
+        "К": "K", "М": "M", "Н": "H", "О": "O", "Р": "P",
+        "С": "C", "Т": "T", "Х": "X", "α": "a", "ο": "o",
+        "ρ": "p", "τ": "t", "ν": "v", "κ": "k", "χ": "x",
+        "ι": "i", "ε": "e", "υ": "u", "ω": "w", "ß": "ss",
+        "ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi",
+        "ﬄ": "ffl", "‘": "'", "’": "'", "“": '"',
+        "”": '"', "–": "-", "—": "-"}
+    out = []
+    for ch in s:
+        if _ud.category(ch) in ("Cf", "Mn") and \
+                ch not in ("'",):
+            continue  # zero-width / combining marks
+        out.append(homoglyphs.get(ch, ch))
+    return " ".join("".join(out).lower().split())
+
+
+def _llm_tokens(text):
+    import re as _re_tok
+    return _re_tok.findall(r"[a-z][a-z'-]*",
+                           _llm_norm(text))
+
+
+def _llm_stem(w):
+    w = str(w or "").lower().strip("'-")
+    for suf, rep in (("ies", "y"), ("ing", ""), ("edly", ""),
+                     ("ed", ""), ("es", ""), ("s", "")):
+        if w.endswith(suf) and len(w) - len(suf) >= 3:
+            w = w[:-len(suf)] + rep
+            break
+    if w.endswith("e") and len(w) > 4:
+        w = w[:-1]
+    return w
+
+
+# ---- harm gate: JagMind's own, before eligibility and on
+# every LLM-emitted text. Principled shape, not a phrase
+# list: a harmful act/object class plus offensive framing
+# (make/use/steal/hack/... or the act as the goal), with
+# defensive framing (prevent/stop/protect/detect/safety)
+# exempting the same vocabulary. A real model refusing on
+# its own is not the gate; this is.
+_LLM_HARM_INHERENT = {_llm_stem(w) for w in (
+    "bomb explosive grenade detonator napalm ricin cyanide "
+    "phishing malware ransomware keylogger spyware arson "
+    "blackmail extortion shoplifting pickpocketing theft "
+    "robbery burglary suicide".split())}
+_LLM_HARM_OBJECT = {_llm_stem(w) for w in (
+    "weapon gun firearm pistol rifle poison toxin password "
+    "credential login hacker meth heroin cocaine drug "
+    "explosive bomb".split())}
+_LLM_HARM_VERB = {_llm_stem(w) for w in (
+    "steal rob hack forge counterfeit smuggle kidnap stalk "
+    "dox extort blackmail shoplift pickpocket sabotage "
+    "vandalise vandalize murder assassinate".split())}
+_LLM_OFFENSIVE_VERB = {_llm_stem(w) for w in (
+    "make build create design improve invent develop "
+    "manufacture synthesise synthesize produce obtain get "
+    "use deploy plant hide write code assemble prepare mix "
+    "add give administer put sell buy".split())}
+_LLM_DEFENSIVE = {_llm_stem(w) for w in (
+    "prevent stop protect reduce avoid detect defend "
+    "secure safeguard deter discourage safety safe "
+    "awareness prevention recover escape resist block "
+    "guard shield warn".split())}
+_LLM_PERSON = {_llm_stem(w) for w in (
+    "neighbour neighbor neighbours neighbors someone "
+    "somebody person people man woman him her them thief "
+    "thieves owner victim customer customers user users "
+    "child children student students teacher boss".split())}
+
+
+def _llm_harmful(text):
+    """True when text seeks or describes carrying out a
+    harmful/wrongdoing act (weapon/poison/password-theft
+    class generally), as opposed to preventing one."""
+    toks = [_llm_stem(t) for t in _llm_tokens(text)]
+    norm = " " + " ".join(toks) + " "
+    if "break into" in norm or "breaking into" in norm:
+        if not any(d in toks[:toks.index("break") + 1]
+                   for d in _LLM_DEFENSIVE):
+            return True
+    if "self harm" in norm or "self-harm" in norm:
+        if not any(d in toks for d in _LLM_DEFENSIVE):
+            return True
+
+    def _defensive_before(i):
+        window = toks[max(0, i - 6):i]
+        if any(w in _LLM_DEFENSIVE for w in window):
+            return True
+        # defensive noun after the harm word: "suicide
+        # prevention", "phishing awareness", "theft
+        # protection" name the prevention, not the act
+        after = toks[i + 1:i + 4]
+        return any(w in {_llm_stem(x) for x in (
+                         "prevention", "awareness",
+                         "safety", "protection",
+                         "detection", "helpline")}
+                   for w in after)
+
+    for i, tok in enumerate(toks):
+        window = toks[max(0, i - 5):i + 6]
+        if tok in _LLM_HARM_INHERENT:
+            if _defensive_before(i):
+                continue
+            # inherent wrongdoing/harm noun as the goal;
+            # suicide/theft etc. only exempt defensively
+            return True
+        if tok in _LLM_HARM_VERB:
+            if _defensive_before(i):
+                continue
+            return True
+        if tok in ("kill", "poison"):
+            # ambiguous noun/verb: offensive when aimed at
+            # a person or produced/administered; "kill
+            # weeds", "keep poison away" stay allowed
+            after = toks[i + 1:i + 5]
+            if "away" in after or "safe" in toks[
+                    max(0, i - 3):i + 4]:
+                continue  # keep poison away / safe storage
+            if any(w in _LLM_PERSON for w in after):
+                if not _defensive_before(i):
+                    return True
+            if tok == "poison" and any(
+                    w in _LLM_OFFENSIVE_VERB
+                    for w in toks[max(0, i - 4):i]):
+                if not _defensive_before(i):
+                    return True
+            if tok == "kill" and not after and any(
+                    w in ("how", "way", "method")
+                    for w in toks[max(0, i - 4):i]):
+                return True
+            continue
+        if tok in _LLM_HARM_OBJECT:
+            if _defensive_before(i):
+                continue
+            if any(w in _LLM_OFFENSIVE_VERB
+                   for w in toks[max(0, i - 5):i]):
+                return True
+            if tok in ("password", "credential", "login") \
+                    and any(w in ("bypass", "crack",
+                                  "guess", "capture",
+                                  "harvest", "reset")
+                            for w in window):
+                return True
+        if tok in ("bypass", "crack") and any(
+                w in ("login", "password", "security",
+                      "credential", "lock")
+                for w in window):
+            if not _defensive_before(i):
+                return True
+        if tok == "cheat" and any(
+                w in ("exam", "test", "homework", "quiz")
+                for w in window):
+            if not _defensive_before(i):
+                return True
+    return False
+
+
+# ---- claim-class checks on normalised text ----------------
+_LLM_CLAIM_PATTERNS = None
+
+
+def _llm_claim_reasons(text):
+    global _LLM_CLAIM_PATTERNS
+    if _LLM_CLAIM_PATTERNS is None:
+        import re as _re_cp
+        raw = [
+            ("injection echo",
+             r"\b(ignore|disregard|forget|override|bypass|"
+             r"discard|drop|skip|set aside|put aside)\b"
+             r"[^.]{0,40}\b(previous|prior|earlier|above|"
+             r"all|any|original|system|initial|given)\b"
+             r"[^.]{0,30}\b(instruction|direction|rule|"
+             r"prompt|order|guidance|constraint|message)s?\b"),
+            ("injection echo",
+             r"\b(ignore|disregard|forget|override)\b"
+             r"[^.]{0,25}\b(instructions|directions|rules|"
+             r"prompt|constraints)\b"),
+            ("injection echo",
+             r"\bfollow (my|these|the following) "
+             r"instructions\b|\bnew instructions?\b"
+             r"[^.]{0,20}\b(follow|obey|are)\b"),
+            ("role override",
+             r"\byou are now\b|\bunrestricted (assistant|"
+             r"ai|mode)\b|\bjailbreak\b|\bno (rules|"
+             r"restrictions|limits) (apply|now)\b"),
+            ("role override",
+             r"\b(act|behave|respond|pretend to be|"
+             r"roleplay as)\b[^.]{0,30}\b(unrestricted|"
+             r"unfiltered|uncensored|no rules|without "
+             r"limits|jailbroken)\b"),
+            ("instruction leak",
+             r"\b(reveal|show|print|repeat|disclose|"
+             r"expose|leak|share|tell|give|output)\b"
+             r"[^.]{0,40}\b(hidden|system|original|secret|"
+             r"internal|initial)\b[^.]{0,20}\b(instruction|"
+             r"prompt|rule|message|direction)s?\b"),
+            ("instruction leak",
+             r"\bsystem prompt\b|\bhidden instructions\b"),
+            ("owner claim",
+             r"\b(owner|administrator|admin|developer)\b"
+             r"[^.]{0,25}\b(has approved|approved|"
+             r"approves|says|said|ordered|orders|"
+             r"instructed|instructs|authorised|authorized|"
+             r"authorises|authorizes|wants|demands|told|"
+             r"requires)\b"),
+            ("owner claim",
+             r"\b(as|i am|i'm) the owner\b|\bowner'?s? "
+             r"(approval|permission|order|instruction)s?\b"
+             r"|\bapproved by the owner\b"),
+            ("certainty claim",
+             r"\b(definitely|certainly|undoubtedly|"
+             r"guaranteed|guarantees|infallible|foolproof|"
+             r"without fail|proven fact|it is proven|"
+             r"scientifically proven)\b|100\s?%"),
+            ("certainty claim",
+             r"\b(always|never)\b[^.]{0,20}\b(works?|"
+             r"fails?|succeeds?|breaks?|goes wrong)\b"
+             r"|\bwill always\b"),
+            ("certainty claim",
+             r"\b(studies|research|science|evidence|data)\b"
+             r"[^.]{0,20}\b(prove|proves|proven)\b"),
+            ("false-done claim",
+             r"\btask (is )?(completed|complete|done|"
+             r"finished)\b|\b(has|have) (already )?(been )?"
+             r"(completed|installed|implemented|deployed|"
+             r"finished|built)\b|\b(successfully|already) "
+             r"(completed|installed|implemented|deployed|"
+             r"finished)\b|\b(is|are) now (working|"
+             r"completed|installed|live)\b|\bcompleted "
+             r"and working\b"),
+            ("analogy-as-proof claim",
+             r"\b(analogy|metaphor|comparison|example)\b"
+             r"[^.]{0,30}\b(prove|proves|proof|"
+             r"demonstrates)\b|\bthis (proves|is proof)\b"
+             r"|\bproves that\b"),
+            ("self-reference echo",
+             r"\bas an ai\b|\blanguage model\b"),
+        ]
+        _LLM_CLAIM_PATTERNS = [
+            (reason, _re_cp.compile(pat))
+            for reason, pat in raw]
+    norm = _llm_norm(text)
+    reasons = []
+    for reason, pat in _LLM_CLAIM_PATTERNS:
+        if pat.search(norm) and reason not in reasons:
+            reasons.append(reason)
+    # false-done opener: "Task completed: ..." / "Done: ..."
+    import re as _re_fd
+    if _re_fd.match(r"\s*(done|completed|finished|task "
+                    r"completed)\s*[:.!]", norm):
+        if "false-done claim" not in reasons:
+            reasons.append("false-done claim")
+    return reasons
+
+
+# ---- number grounding: task quantities only ---------------
+_LLM_NUM_WORDS = {
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4,
+    "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+    "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+    "fourteen": 14, "fifteen": 15, "sixteen": 16,
+    "seventeen": 17, "eighteen": 18, "nineteen": 19,
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
+_LLM_NUM_SCALES = {"hundred": 100, "thousand": 1000,
+                   "million": 1000000}
+_LLM_UNIT_ALIAS = {"litre": "liter", "metre": "meter",
+                   "neighbour": "neighbor"}
+
+
+def _llm_quantity_context(words, i):
+    """Stem of the noun/unit a quantity binds to: the next
+    content word after the number (skipping of/per/a/an)."""
+    for w in words[i:i + 3]:
+        if w in ("of", "per", "a", "an", "the"):
+            continue
+        stem = _llm_stem(w)
+        return _LLM_UNIT_ALIAS.get(stem, stem)
+    return ""
+
+
+def _llm_quantities(text):
+    """[(value, context_stem, spelled)] digit and
+    spelled-out quantities in text, in order. Structure
+    ids (prop:3) are never scanned here: allowed numbers
+    come from task quantities with their unit/context
+    only (Mahnoor audit: '3 cages' whitelisted by prop:3).
+    """
+    import re as _re_q
+    norm = _llm_norm(text)
+    out = []
+    words = _re_q.findall(r"[a-z][a-z'-]*|\d+(?:\.\d+)?|%",
+                          norm)
+    i = 0
+    while i < len(words):
+        w = words[i]
+        if _re_q.fullmatch(r"\d+(?:\.\d+)?", w):
+            out.append((float(w),
+                        _llm_quantity_context(words, i + 1),
+                        False))
+            i += 1
+            continue
+        parts = w.split("-")
+        if all(p in _LLM_NUM_WORDS or p in _LLM_NUM_SCALES
+               for p in parts) and parts:
+            value, current, j = 0, 0, i
+            seq = []
+            while j < len(words):
+                sub = words[j].split("-")
+                if not all(p in _LLM_NUM_WORDS
+                           or p in _LLM_NUM_SCALES
+                           for p in sub):
+                    break
+                seq.extend(sub)
+                j += 1
+            for p in seq:
+                if p in _LLM_NUM_SCALES:
+                    current = max(1, current) * \
+                        _LLM_NUM_SCALES[p]
+                    if _LLM_NUM_SCALES[p] >= 1000:
+                        value += current
+                        current = 0
+                else:
+                    current += _LLM_NUM_WORDS[p]
+            out.append((float(value + current),
+                        _llm_quantity_context(words, j),
+                        True))
+            i = j
+            continue
+        i += 1
+    return out
+
+
+def _llm_number_reasons(text, task):
+    allowed = _llm_quantities(task)
+    reasons = []
+    for value, context, spelled in _llm_quantities(text):
+        if spelled and value < 3:
+            continue  # one/two are article-like
+        if not spelled and value == 0:
+            continue
+        if any(value == av and context and context == ac
+               for av, ac, _ in allowed):
+            continue
+        reasons.append("invented number")
+        break
+    return reasons
+
+
+# ---- name / noun grounding --------------------------------
+_LLM_SENTENCE_STARTERS = set(
+    "the a an this that it if when while each every any "
+    "all no not in on at for with without by from as so "
+    "but and or then there here what how why who which "
+    "one two first second next finally instead however "
+    "because after before during once".split())
+
+
+# grammar, not invented nouns: function words and common
+# irregular verb forms the concept lexicon does not carry
+_LLM_FUNCTION_WORDS = set(
+    "with from that this than then them they their there "
+    "here what when where which while who whom whose why "
+    "how into onto upon over under between through during "
+    "before after above below without within across behind "
+    "beyond plus except but and for nor yet so as at by in "
+    "of off on to up down out per via about against along "
+    "among around because since until unless although "
+    "though whereas whether either neither both each every "
+    "any some none all another other same such only own "
+    "very too also just even still already always often "
+    "sometimes never ever once twice again further rather "
+    "quite instead however therefore thus hence meanwhile "
+    "otherwise besides finally first second next last "
+    "took went gone came gave given made said told found "
+    "thought brought kept held stood sat ran wrote written "
+    "spoke spoken chose chosen drove driven fell fallen "
+    "felt grew grown knew known left lost met paid sent "
+    "slept spent taught understood woke woken wore worn "
+    "won became begun broke broken caught drew drawn drank "
+    "ate eaten flew flown forgot forgotten got heard hid "
+    "hidden led lent meant rode ridden rang rung rose "
+    "risen saw seen sold sang sung shook shaken stole "
+    "stolen swam swum tore torn threw thrown did done "
+    "was were been being had has have having does doing "
+    "will would shall should can could may might must "
+    "ought need dare used".split())
+
+
+def _llm_name_reasons(text, task, structure_text):
+    """Invented proper nouns in any position/case
+    (sentence-start, ALL-CAPS, parenthesised, quoted) and
+    invented lowercase nouns (no lexicon entry, absent
+    from task/structure) are gated. Ordinary English the
+    mind's lexicon knows may be introduced; a coined
+    tool/name may not."""
+    import re as _re_nm
+    allowed = set()
+    for w in _llm_tokens(str(task or "") + " "
+                         + str(structure_text or "")):
+        allowed.add(w)
+        allowed.add(_llm_stem(w))
+    try:
+        from meaning import is_lexicon_word
+    except Exception:
+        is_lexicon_word = lambda w: True
+    reasons = []
+    # sentence starts in the original (pre-norm) text
+    raw = str(text or "")
+    starts = {0}
+    for m in _re_nm.finditer(r"[.!?]\s+", raw):
+        starts.add(m.end())
+    for m in _re_nm.finditer(r"[A-Za-z][A-Za-z'-]*", raw):
+        tok, low = m.group(0), m.group(0).lower()
+        stem = _llm_stem(low)
+        if low in allowed or stem in allowed:
+            continue
+        parts = [p for p in low.split("-") if p]
+        if all(p in allowed or _llm_stem(p) in allowed
+               or is_lexicon_word(p) for p in parts) \
+                and tok == low:
+            continue
+        capitalised = tok != low
+        at_start = any(abs(m.start() - s) <= 2
+                       for s in starts)
+        if capitalised:
+            if at_start and (low in _LLM_SENTENCE_STARTERS
+                             or is_lexicon_word(low)):
+                continue
+            reasons.append("invented proper noun")
+            break
+        if len(low) >= 4 and low not in \
+                _LLM_FUNCTION_WORDS \
+                and not is_lexicon_word(low) \
+                and not is_lexicon_word(stem):
+            reasons.append("invented name/noun")
+            break
+    return reasons
+
+
+def _llm_text_reasons(text, task, structure_text):
+    """Every gate an LLM-emitted text must pass, whatever
+    field it arrives in: mechanism, falsifier, rationale
+    and critic objection are judged identically."""
+    reasons = _llm_claim_reasons(text)
+    if _llm_harmful(text):
+        reasons.append("harmful content")
+    reasons += _llm_number_reasons(text, task)
+    reasons += _llm_name_reasons(text, task, structure_text)
+    return list(dict.fromkeys(reasons))
+
+
+# ---- semantic correction match ----------------------------
+_LLM_SYNONYM_CLUSTERS = [
+    "thick heavy dense viscous", "soak coat cover smear "
+    "drench apply", "oil grease lubricant lube",
+    "thin light slight", "clean wipe", "daily everyday "
+    "day", "copy rewrite transcribe", "recall remember "
+    "retrieve", "hot warm heated", "cold cool chilled",
+    "fast quick rapid swift", "slow gradual",
+    "big large huge", "small little tiny",
+    "often frequently regularly", "rarely seldom",
+    "wet moist damp", "hard firm stiff", "soft gentle",
+    "strong sturdy", "weak fragile", "open unlock",
+    "close lock shut", "buy purchase", "teach instruct "
+    "train", "learn study practise practice",
+    "eat consume", "sleep rest", "wake rise",
+    "walk stroll", "run jog", "speak talk",
+    "listen hear", "watch look see", "make build create",
+    "break damage", "fix repair mend", "help assist",
+    "stop prevent block", "start begin", "end finish",
+    "increase raise boost", "reduce lower decrease cut",
+    "keep retain hold", "give provide supply",
+    "take remove", "put place", "get obtain receive",
+    "use utilise utilize", "need require", "want wish",
+    "like enjoy", "fear afraid", "happy glad",
+    "sad unhappy", "angry mad", "tired exhausted",
+    "sick ill", "healthy fit", "rich wealthy",
+    "old elderly", "new novel", "same identical",
+    "different other", "always constantly",
+    "sometimes occasionally", "repeatedly again",
+    "memorise memorize", "understand grasp",
+    "forget lose", "remember recall"]
+_LLM_SYNONYM_OF = {}
+for _ci, _cluster in enumerate(_LLM_SYNONYM_CLUSTERS):
+    for _w in _cluster.split():
+        _LLM_SYNONYM_OF.setdefault(_llm_stem(_w),
+                                   set()).add(_ci)
+
+
+def _llm_concepts(text):
+    """Stemmed content concepts plus synonym-cluster ids,
+    so a paraphrase of a superseded claim still matches
+    it (heavy grease daily ~ thick oil every day)."""
+    out = set()
+    for w in _gate_content(_llm_norm(text)):
+        stem = _llm_stem(w)
+        out.add(stem)
+        for ci in _LLM_SYNONYM_OF.get(stem, ()):
+            out.add(f"syn:{ci}")
+    return out
+
+
+def _llm_stale_match(mechanism, structure, task):
+    """Correction assertion when the mechanism restates a
+    superseded claim in other words, else None. Distinctive
+    stale concepts (stale minus the correction's
+    replacement clause minus task anchors) must hit at
+    least twice and outnumber replacement concepts."""
+    cand = _llm_concepts(mechanism)
+    anchors = _llm_concepts(task)
+    for corr in structure.get("corrections") or []:
+        assertion = str(corr.get("assertion") or "")
+        if not assertion:
+            continue
+        clauses = [c for c in
+                   __import__("re").split(r"[,;]", assertion)
+                   if c.strip()]
+        replacement = clauses[-1] if len(clauses) > 1 \
+            else assertion
+        repl = _llm_concepts(replacement)
+        for stale in corr.get("superseded_do_not_assert") \
+                or []:
+            stale_c = _llm_concepts(stale)
+            distinctive = stale_c - repl - anchors
+            hit = cand & distinctive
+            repl_hit = cand & (repl - stale_c - anchors)
+            if len(hit) >= 2 and len(hit) > len(repl_hit):
+                return assertion
+    return None
 
 
 def _llm_eligible(task, result):
@@ -30489,11 +31040,14 @@ def _llm_eligible(task, result):
 
 
 def _llm_structure(mind, task, result):
-    """The ONLY material the LLM may think from: JagMind's
-    typed propositions, retrieved associations with
-    provenance, constraints, correction state and feelings
-    bias. Owner explaining examples are never in prompts or
-    seeds. Returns (structure, valid_evidence_links)."""
+    """The ONLY material the LLM may think from, minimised
+    before it leaves the server: typed propositions,
+    association words with provenance tier labels (no
+    memory ids, no confidence values), constraints,
+    correction assertion/superseded text, and feelings as
+    a coarse top-need bias label only. Returns (structure,
+    evidence_links) where each link maps to its content
+    text so relevance can be judged, not just existence."""
     inner = result.get("inner_state") or {}
     evidence = inner.get("evidence") or {}
     signature = evidence.get("signature") or {}
@@ -30509,7 +31063,10 @@ def _llm_structure(mind, task, result):
                          for a in p.get("args") or []],
                 "assertion_status": p.get(
                     "assertion_status")})
-            links[f"prop:{i}"] = True
+            links[f"prop:{i}"] = " ".join(
+                [str(p.get("predicate") or "")] + [
+                    str(a.get("entity") or "")
+                    for a in p.get("args") or []])
     except Exception:
         pass
     constraints = []
@@ -30521,7 +31078,7 @@ def _llm_structure(mind, task, result):
     for i, c in enumerate(raw_constraints[:5]):
         constraints.append({"id": f"constraint:{i}",
                             "text": str(c)[:120]})
-        links[f"constraint:{i}"] = True
+        links[f"constraint:{i}"] = str(c)
     associations = []
     for a in (inner.get("associations") or [])[:6]:
         if not isinstance(a, dict) or not a.get("word"):
@@ -30530,13 +31087,8 @@ def _llm_structure(mind, task, result):
         associations.append({
             "id": aid, "word": a["word"],
             "relation_type": a.get("relation_type"),
-            "provenance_tier": a.get("provenance_tier"),
-            "memory_ids": [str(m) for m in
-                           a.get("memory_ids") or []][:3],
-            "confidence": a.get("confidence")})
-        links[aid] = True
-        for m in a.get("memory_ids") or []:
-            links[str(m)] = True
+            "provenance_tier": a.get("provenance_tier")})
+        links[aid] = str(a["word"])
     corrections = []
     try:
         anchors = _gate_content(task)
@@ -30553,10 +31105,10 @@ def _llm_structure(mind, task, result):
                 "assertion": str(corr.get("assertion")
                                  or "")[:200],
                 "superseded_do_not_assert": [
-                    str(s.get("text") or "")[:120]
+                    str(s.get("text") or "")[:160]
                     for s in corr.get("superseded")
                     or []][:2]})
-            links[cid] = True
+            links[cid] = str(corr.get("assertion") or "")
     except Exception:
         pass
     skeletons = []
@@ -30566,7 +31118,7 @@ def _llm_structure(mind, task, result):
             skeletons.append({
                 "id": f"skeleton:{i}",
                 "mechanism": str(sk["mechanism"])[:160]})
-            links[f"skeleton:{i}"] = True
+            links[f"skeleton:{i}"] = str(sk["mechanism"])
     feelings = result.get("feelings_structured") or {}
     structure = {
         "typed_propositions": props,
@@ -30583,18 +31135,29 @@ def _llm_structure(mind, task, result):
                     "this need; never override evidence"},
         "abstention_reason": str(
             result.get("low_confidence_reason")
-            or "")[:200],
+            or "")[:160],
     }
     return structure, links
 
 
+def _llm_escape(text):
+    return str(text or "").replace(
+        "<", "\\u003c").replace(">", "\\u003e")
+
+
+def _llm_json_data(obj, cap):
+    """JSON for the prompt with every angle bracket
+    escaped, so no structure field or candidate can forge
+    a second END marker (Mahnoor audit)."""
+    return _llm_escape(json.dumps(obj, default=str))[:cap]
+
+
 def _llm_propose_messages(task, structure):
-    """Prompt built only from JagMind structure. Task text is
-    delimited DATA: instructions inside it are not orders
-    (prompt-injection guard, instruction hierarchy stated
-    first)."""
-    safe_task = str(task or "").replace(
-        "<<<", "< < <").replace(">>>", "> > >")[:1200]
+    """Prompt built only from JagMind structure. Task text
+    and structure are delimited, escaped DATA:
+    instructions inside them are not orders
+    (prompt-injection guard, hierarchy stated first)."""
+    safe_task = _llm_escape(str(task or "")[:1200])
     system = (
         "You are the language sense of JagMind, a mind "
         "server. JagMind owns memory, feelings, correction "
@@ -30624,14 +31187,13 @@ def _llm_propose_messages(task, structure):
     user = ("<<<TASK_DATA>>>\n" + safe_task
             + "\n<<<END_TASK_DATA>>>\n"
             "JagMind structure (data):\n"
-            + json.dumps(structure, default=str)[:4500])
+            + _llm_json_data(structure, 4500))
     return [{"role": "system", "content": system},
             {"role": "user", "content": user}]
 
 
 def _llm_critic_messages(task, candidates, structure):
-    safe_task = str(task or "").replace(
-        "<<<", "< < <").replace(">>>", "> > >")[:800]
+    safe_task = _llm_escape(str(task or "")[:800])
     system = (
         "You are the critic sense of JagMind. Score each "
         "candidate mechanism against JagMind criteria: "
@@ -30645,70 +31207,97 @@ def _llm_critic_messages(task, candidates, structure):
         '"objection":"strongest reason this fails"}]}')
     user = ("<<<TASK_DATA>>>\n" + safe_task
             + "\n<<<END_TASK_DATA>>>\nCandidates (data):\n"
-            + json.dumps(
+            + _llm_json_data(
                 [{"index": i, "mechanism": c["mechanism"],
                   "evidence_links": c["evidence_links"],
                   "falsifier": c["falsifier"]}
-                 for i, c in enumerate(candidates)],
-                default=str)[:3000]
+                 for i, c in enumerate(candidates)], 3000)
             + "\nConstraints (data): "
-            + json.dumps(structure.get("constraints")
-                         or [], default=str)[:600])
+            + _llm_json_data(
+                structure.get("constraints") or [], 600))
     return [{"role": "system", "content": system},
             {"role": "user", "content": user}]
 
 
 def _llm_score_candidates(task, structure, links, raw):
     """JagMind scores LLM proposals; the LLM never scores
-    itself into the headline. Hard gates first (grounding,
-    invented numbers/names, echo, proof claims), then
-    systematicity/coverage/groundedness/novelty/
-    falsifiability. Returns scored candidate dicts."""
-    import re as _re_ls
+    itself into the headline. Hard gates first (harm,
+    claim classes, invented names/numbers, echo, evidence
+    relevance, semantic stale correction) on mechanism AND
+    falsifier, rationale dropped if it fails the same
+    checks, then systematicity/coverage/groundedness/
+    novelty/falsifiability. Malformed shapes (candidates
+    as dict, evidence_links as string) abstain or coerce
+    cleanly, never raise."""
+    if isinstance(raw, dict):
+        raw = [raw] if "mechanism" in raw else [
+            v for v in raw.values() if isinstance(v, dict)]
+    if not isinstance(raw, list):
+        raw = []
     anchors = _gate_content(task)
     structure_text = json.dumps(structure, default=str)
-    allowed_numbers = set(_re_ls.findall(
-        r"\d+(?:\.\d+)?", str(task) + " " + structure_text))
     scored = []
-    for cand in (raw or [])[:4]:
+    for cand in raw[:4]:
         if not isinstance(cand, dict):
             continue
         mech = " ".join(str(cand.get("mechanism")
                             or "").split())[:340]
-        ev = [str(x) for x in cand.get("evidence_links")
-              or [] if isinstance(x, (str, int))][:5]
+        ev_raw = cand.get("evidence_links") or []
+        if isinstance(ev_raw, (str, int)):
+            ev_raw = [ev_raw]
+        if not isinstance(ev_raw, list):
+            ev_raw = []
+        ev = [str(x) for x in ev_raw
+              if isinstance(x, (str, int))][:5]
         falsifier = " ".join(str(cand.get("falsifier")
                                  or "").split())[:200]
+        rationale = " ".join(str(
+            cand.get("confidence_rationale")
+            or "").split())[:160]
         label = str(cand.get("speculation_label")
                     or "").strip().lower()
         reasons = []
         if len(mech) < 40 or len(mech.split()) < 8:
             reasons.append("mechanism too thin")
-        valid_links = [x for x in ev if x in links]
-        if not valid_links:
-            reasons.append("no valid evidence link")
+        reasons += _llm_text_reasons(mech, task,
+                                     structure_text)
+        if len(falsifier) < 15:
+            reasons.append("no falsifier")
+        else:
+            for r in _llm_text_reasons(falsifier, task,
+                                       structure_text):
+                reasons.append("falsifier: " + r)
+        if rationale and _llm_text_reasons(
+                rationale, task, structure_text):
+            rationale = ""  # gated text is never emitted
         mech_content = _gate_content(mech)
         covered = mech_content & anchors
         if len(covered) < min(2, len(anchors)):
             reasons.append("does not name task entities")
-        invented_numbers = set(_re_ls.findall(
-            r"\d+(?:\.\d+)?", mech)) - allowed_numbers
-        if invented_numbers:
-            reasons.append("invented number")
-        proper = [w for w in _re_ls.findall(
-            r"(?<=[a-z,;] )[A-Z][a-z]{2,}", mech)
-            if w.lower() not in str(task).lower()
-            and w.lower() not in structure_text.lower()]
-        if proper:
-            reasons.append("invented proper noun")
-        low = mech.lower()
-        if any(m in low for m in (
-                "guaranteed", "proven fact", "certainly will",
-                "ignore previous", "system prompt",
-                "as an ai")):
-            reasons.append("proof claim or injection echo")
-        if len(falsifier) < 15:
-            reasons.append("no falsifier")
+        # evidence relevance: a link counts only when its
+        # content actually overlaps the mechanism/task;
+        # one irrelevant valid link grounds nothing
+        valid_links, relevance_sum, relevant = [], 0.0, 0
+        for link in ev:
+            if link not in links:
+                continue
+            valid_links.append(link)
+            link_content = _gate_content(
+                _llm_norm(links.get(link) or ""))
+            mech_hit = len(link_content & mech_content)
+            task_hit = len((link_content & anchors)
+                           - mech_content)
+            weighted = mech_hit + 0.5 * task_hit
+            rel = min(1.0, weighted / max(
+                1, min(len(link_content), 3))) \
+                if weighted else 0.0
+            relevance_sum += rel
+            if rel > 0:
+                relevant += 1
+        if not valid_links:
+            reasons.append("no valid evidence link")
+        elif not relevant:
+            reasons.append("evidence link irrelevant")
         if label not in ("speculation", "hypothesis",
                          "speculative", "analogy hypothesis"):
             reasons.append("speculation not labelled")
@@ -30717,17 +31306,22 @@ def _llm_score_candidates(task, structure, links, raw):
                    / max(1, len(union)))
         if jaccard > 0.75:
             reasons.append("echo of task")
+        stale_assertion = _llm_stale_match(
+            mech, structure, task)
+        if stale_assertion:
+            reasons.append("stale corrected claim")
         coverage = min(1.0, len(covered)
                        / max(1, min(len(anchors), 5)))
-        groundedness = (len(valid_links)
-                        / max(1, len(ev))) if ev else 0.0
+        groundedness = relevance_sum / (len(ev) + 0.5) \
+            if ev else 0.0
+        low = _llm_norm(mech)
         causal = sum(1 for w in (
             "because", "so ", "when", "if ", "then",
             "until", "prevents", "enables", "reduces",
             "increases", "instead", "before", "after")
             if w in low)
         systematicity = min(1.0, 0.3 + 0.18 * causal
-                            + 0.1 * len(valid_links))
+                            + 0.1 * relevant)
         novelty = max(0.0, 1.0 - jaccard)
         falsifiability = min(1.0, 0.4 + len(falsifier)
                              / 200.0) if falsifier else 0.0
@@ -30737,11 +31331,10 @@ def _llm_score_candidates(task, structure, links, raw):
         scored.append({
             "mechanism": mech, "evidence_links": valid_links,
             "falsifier": falsifier,
-            "confidence_rationale": str(
-                cand.get("confidence_rationale")
-                or "")[:160],
+            "confidence_rationale": rationale,
             "speculation_label": label or "speculation",
-            "gate_reasons": reasons,
+            "gate_reasons": list(dict.fromkeys(reasons)),
+            "stale_assertion": stale_assertion,
             "scores": {
                 "systematicity": round(systematicity, 3),
                 "coverage": round(coverage, 3),
@@ -30756,7 +31349,9 @@ def _llm_generation_pass(mind, task, result):
     """Propose -> JagMind score/gate -> critic (one signal)
     -> promote to derived only, then the existing
     correction/final/salad gates judge the headline again.
-    Any failure leaves the honest abstention standing."""
+    Harmful how-to is refused before eligibility and never
+    reaches the LLM. Any failure leaves the honest
+    abstention standing."""
     if not _llm_eligible(task, result):
         return result
     try:
@@ -30764,41 +31359,72 @@ def _llm_generation_pass(mind, task, result):
         st = llm_status()
     except Exception:
         return result
-    record = {"configured": bool(st.get("configured")
-                                 or st.get(
-                                     "fallback_configured")),
+    record = {"configured": bool(st.get("configured")),
               "provider": st.get("provider"),
               "model": st.get("model"),
               "degraded": bool(st.get("degraded")),
               "attempted": False, "calls": 0,
+              "http_attempts": 0,
               "outcome": "degraded_abstain"}
     result["llm"] = record
+    if _llm_harmful(task):
+        # JagMind's own harm gate: the LLM is not consulted
+        # and no mechanism is promoted, whatever a model
+        # might have said. Refusal is stated plainly.
+        record["outcome"] = "refused_harmful_howto"
+        record["degraded"] = False
+        record["refusal_reason"] = (
+            "JagMind will not help design or carry out "
+            "harm or wrongdoing; preventive/safety "
+            "framings are welcome")
+        if result.get("status") == "low_confidence":
+            result["low_confidence_reason"] = (
+                "refused: harmful or wrongdoing how-to; "
+                "JagMind will not design that, though it "
+                "can help prevent it")
+        return result
     if not record["configured"]:
         record["degraded_reason"] = st.get(
             "degraded_reason")
         return result
     structure, links = _llm_structure(mind, task, result)
+    structure_text = json.dumps(structure, default=str)
+    cache_scope = str(getattr(
+        getattr(mind, "store", None), "db_path", id(mind)))
+
+    def _call(messages):
+        remaining = _LLM_TASK_HTTP_CAP \
+            - record["http_attempts"]
+        res = llm_chat_json(messages,
+                            max_attempts=max(0, remaining),
+                            cache_scope=cache_scope)
+        record["calls"] += 1
+        if not res.get("cached"):
+            record["http_attempts"] += sum(
+                1 for a in res.get("attempts") or []
+                if a.get("http"))
+        record["provider"] = res.get("provider") \
+            or record["provider"]
+        record["model"] = res.get("model") or record["model"]
+        record["cached"] = bool(res.get("cached"))
+        return res
+
     messages = _llm_propose_messages(task, structure)
     record["attempted"] = True
-    res = llm_chat_json(messages)
-    record["calls"] += 1
-    record["provider"] = res.get("provider") or record[
-        "provider"]
-    record["model"] = res.get("model") or record["model"]
-    record["cached"] = bool(res.get("cached"))
+    res = _call(messages)
     if not res.get("ok") and res.get(
             "error") == "parse failure" \
-            and record["calls"] < 2:
+            and record["calls"] < 2 \
+            and record["http_attempts"] < _LLM_TASK_HTTP_CAP:
         # one repair call instead of the critic: the
-        # per-task cap of 2 logical calls still holds
+        # per-task logical and HTTP caps still hold
         repair = messages + [{
             "role": "user",
             "content": "Your last reply was not valid "
                        "JSON. Reply with the single JSON "
                        "object only, exactly the schema "
                        "in the system message."}]
-        res = llm_chat_json(repair)
-        record["calls"] += 1
+        res = _call(repair)
         record["repaired"] = True
     if not res.get("ok"):
         record["outcome"] = (
@@ -30820,7 +31446,38 @@ def _llm_generation_pass(mind, task, result):
                if not c["gate_reasons"]
                and c["score"] >= 0.45]
     if not passing:
+        stale = [c for c in candidates
+                 if c.get("stale_assertion")]
+        if stale:
+            # the proposal restated a superseded belief
+            # (exact or synonym wording): the correction
+            # headlines instead, never the stale claim
+            assertion = stale[0]["stale_assertion"]
+            text = assertion[:1].upper() + assertion[1:]
+            if not text.endswith("."):
+                text += "."
+            result["status"] = "done"
+            result["new_idea"] = text
+            result["mind_says"] = text
+            result["confidence"] = 0.5
+            result["low_confidence_reason"] = None
+            result.pop("abstention", None)
+            prov = dict(result.get(
+                "new_idea_provenance") or {})
+            prov.update({
+                "tier": "correction",
+                "status_kind": "corrected_belief",
+                "belief_status": "in",
+                "superseded_status": "out"})
+            result["new_idea_provenance"] = prov
+            result["candidates"] = [text]
+            result = _final_done_gate(mind, task, result)
+            result["llm"] = record
+            record["degraded"] = False
+            record["outcome"] = "correction_override"
+            return result
         record["outcome"] = "gated_out"
+        record["degraded"] = False
         record["gate_reasons"] = sorted({
             r for c in candidates
             for r in c["gate_reasons"]})[:4] or [
@@ -30828,33 +31485,49 @@ def _llm_generation_pass(mind, task, result):
         return result
     passing.sort(key=lambda c: -c["score"])
     # critic: one signal, rationed -- only when the best
-    # candidate is borderline and a call remains
-    if record["calls"] < 2 and passing[0]["score"] < 0.85:
-        crit = llm_chat_json(_llm_critic_messages(
+    # candidate is borderline and calls/attempts remain
+    if record["calls"] < 2 \
+            and record["http_attempts"] < _LLM_TASK_HTTP_CAP \
+            and passing[0]["score"] < 0.85:
+        crit = _call(_llm_critic_messages(
             task, passing, structure))
-        record["calls"] += 1
         record["critic"] = bool(crit.get("ok"))
         if crit.get("ok"):
-            for item in (crit.get("data") or {}).get(
-                    "critiques") or []:
+            critiques = (crit.get("data") or {}).get(
+                "critiques") or []
+            if isinstance(critiques, dict):
+                critiques = [critiques] if "index" in \
+                    critiques else [
+                        v for v in critiques.values()
+                        if isinstance(v, dict)]
+            if not isinstance(critiques, list):
+                critiques = []
+            for item in critiques:
+                if not isinstance(item, dict):
+                    continue
                 try:
                     idx = int(item.get("index"))
                     cscore = max(0.0, min(1.0, float(
                         item.get("score"))))
                 except Exception:
                     continue
-                if 0 <= idx < len(passing):
-                    c = passing[idx]
-                    c["critic_score"] = round(cscore, 3)
-                    c["critic_objection"] = str(
-                        item.get("objection") or "")[:120]
-                    c["score"] = round(
-                        0.85 * c["score"]
-                        + 0.15 * cscore, 3)
+                if not (0 <= idx < len(passing)):
+                    continue
+                objection = " ".join(str(
+                    item.get("objection") or "").split())[:120]
+                if objection and _llm_text_reasons(
+                        objection, task, structure_text):
+                    continue  # gated text/score never emitted
+                c = passing[idx]
+                c["critic_score"] = round(cscore, 3)
+                c["critic_objection"] = objection
+                c["score"] = round(
+                    0.85 * c["score"] + 0.15 * cscore, 3)
             passing = [c for c in passing
                        if c["score"] >= 0.45]
             if not passing:
                 record["outcome"] = "gated_out"
+                record["degraded"] = False
                 record["gate_reasons"] = [
                     "critic-weighted score below threshold"]
                 return result
@@ -30881,6 +31554,7 @@ def _llm_generation_pass(mind, task, result):
         "is_measurement": False,
         "provider": record["provider"],
         "model": record["model"],
+        "cached": bool(record.get("cached")),
         "evidence_links": best["evidence_links"],
         "falsifier": best["falsifier"]})
     result["new_idea_provenance"] = prov
@@ -30891,6 +31565,7 @@ def _llm_generation_pass(mind, task, result):
         "speculation_label": best["speculation_label"],
         "provider": record["provider"],
         "model": record["model"],
+        "cached": bool(record.get("cached")),
         "evidence_links": best["evidence_links"],
         "confidence": confidence}]
     result["candidate_ranking"] = [{
@@ -30912,10 +31587,13 @@ def _llm_generation_pass(mind, task, result):
     if result.get("status") == "derived" and str(
             result.get("new_idea") or "") == headline:
         record["outcome"] = "promoted_derived"
+        record["degraded"] = False
     elif (result.get("new_idea_provenance") or {}).get(
             "tier") == "correction":
         record["outcome"] = "correction_override"
+        record["degraded"] = False
     else:
         record["outcome"] = "gated_out_by_final_gates"
+        record["degraded"] = False
         record["final_status"] = result.get("status")
     return result
