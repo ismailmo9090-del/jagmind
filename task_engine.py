@@ -1508,21 +1508,18 @@ def agent_power_contract():
         "configured": bool(st.get("configured")),
         "provider": st.get("provider"),
         "model": st.get("model"),
-        "degraded": bool(st.get("degraded")),
-        "role": "language sense only, behind JagMind gates"}
+        "degraded": bool(st.get("degraded"))}
     if st.get("configured"):
         out["rule"] = (
-            "A small internal LLM proposes/verbalises/"
-            "criticises from JagMind structure behind "
-            "JagMind gates; you are still its outer language "
-            "sense and power: lend language, never replace "
-            "its thinking.")
+            "Internal LLM proposes behind JagMind gates; "
+            "you are still its outer language sense: lend "
+            "language, never replace its thinking.")
     else:
         out["rule"] = (
-            "Internal LLM is degraded ("
-            + str(st.get("degraded_reason") or "unconfigured")
-            + "). You are its language sense and power: lend "
-            "language, never replace its thinking.")
+            "Internal LLM degraded (unconfigured/"
+            "unavailable, see /status llm). You are its "
+            "language sense: lend language, never replace "
+            "its thinking.")
     return out
 
 
@@ -1531,10 +1528,9 @@ def language_sense_task_text(low_reason=None):
     loop A-G plus the agent-power contract, in one place so
     protocol, task and ask can never drift apart."""
     text = (
-        "You are the mind's outer language sense and power; "
-        "a small internal LLM may also propose behind its "
-        "gates (agent_power.internal_llm says whether it is "
-        "configured or degraded). Loop: A understand "
+        "You are the mind's outer language sense and power "
+        "(internal LLM may propose behind its gates; see "
+        "agent_power.internal_llm). Loop: A understand "
         "goal/givens/"
         "constraints/hidden assumption + readings (literal/game/"
         "metaphor/physical). B/C use evidence/associations/"
