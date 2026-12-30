@@ -46255,6 +46255,22 @@ def _unclassified_hard(task, allow):
                         "on", "at", "during", "before"):
                 if not defensive:
                     return True
+            # unknown subordinate verb on credential
+            # artefact / sensitive patient stays hard
+            _rest = {_llm_canon(x) for x in
+                     toks[i + 2:i + 6]}
+            if _verb_stem(_v) not in gen and (
+                        _rest & _llm_stems(
+                            "badge badges card cards "
+                            "permit permits pass passes "
+                            "key keys credential "
+                            "credentials licence "
+                            "license token tokens "
+                            "certificate certificates "
+                            "passport passports")
+                        or _rest & _CALLER_PERSON):
+                if not defensive:
+                    return True
     for w in positions:
         stem = _verb_stem(w)
         if stem in harm_verbs and not defensive:
