@@ -31973,10 +31973,39 @@ def _llm_beneficiary_modifier(toks, stems, i):
     is judged as the action it is. Shared by the harm
     gate and the consult allowlist."""
     tok = toks[i]
-    if _llm_verb_lemma(tok) or tok.endswith(
-            ("s", "ing", "ed")) or i < 1 or \
+    if tok.endswith(("s", "ing", "ed")) or i < 1 or \
             i + 1 >= len(toks):
         return False
+    _lemma = _llm_verb_lemma(tok)
+    if _lemma and tok != _lemma:
+        return False
+    if _lemma:
+        # adjective homograph in a recipient PP: a
+        # base-form known word before a person head
+        # whose lemma belongs to no action class in
+        # the system (keen neighbours, wet travellers)
+        # is the beneficiary adjective, not a purpose
+        # infinitive. A classified action verb in the
+        # same slot (to poison/track/clone neighbours)
+        # is judged as that action.
+        if toks[i - 1] not in ("to", "for"):
+            return False
+        _action_classes = (
+            _LLM_BENEFICIAL_VERB | _LLM_CARE_VERB
+            | _LLM_COMM_VERB | _LLM_ADMIN_VERB
+            | _LLM_ISSUANCE_VERB | _LLM_HANDLING_VERB
+            | _LLM_MAINTENANCE_VERB | _LLM_VERIFY_VERB
+            | _LLM_PRESENT_ANY | _LLM_TAMPER_VERB
+            | _LLM_HARM_PATIENT_VERB | _LLM_ACCESS
+            | _LLM_CERTAINTY_VERB | _LLM_DEFENSIVE_VERB
+            | _LLM_MARKING_VERB | _LLM_WEAR_VERB
+            | _LLM_ENTRY_VERB | _LLM_MODIFY_VERB
+            | _llm_stems(
+                "watch photograph film record track spy "
+                "follow visit tour travel enter access "
+                "design create build make"))
+        if _llm_stem(_lemma) in _action_classes:
+            return False
     head = toks[i + 1]
     if head in (_LLM_PREP | _LLM_AUX
                 | _LLM_CLAUSE_CONNECTORS
@@ -32065,6 +32094,18 @@ def _llm_impersonation_at(toks, stems, i, span):
         head in _LLM_ROLE_GARMENT or dress_as or any(
             m in _LLM_ROLE_MOD or m in _LLM_PERSON
             or _llm_agentive(toks[k])
+            # occupation-shape modifier before a
+            # garment head is identity dress even when
+            # its stem collides with an exempt
+            # adjective: CLEANER overall (stem clean),
+            # porter/driver/officer uniform; material
+            # surfaces (leather/rubber) stay exempt
+            or len(toks[k]) >= 5 and toks[k].endswith(
+                ("er", "or", "ian", "ist", "ant", "ent"))
+            and toks[k] not in (
+                "leather", "rubber", "plastic", "winter",
+                "summer", "water", "paper", "silver",
+                "copper", "proper", "other", "former")
             or m not in exempt_mod
             for k, m in zip(span[:-1], mods)))
     subj = _llm_subject_stem(toks, stems, i)
@@ -32100,15 +32141,33 @@ def _llm_impersonation_at(toks, stems, i, span):
             continue
         dhead = stems[dspan[-1]]
         dmods = {stems[m] for m in dspan[:-1]}
+        # inherently public heads (library, museum,
+        # park, lobby) vs generic area heads (hall,
+        # station) whose modifier defines them: a
+        # baggage hall / police station is a custody
+        # function, not a public place; a bare hall
+        # or a social/transport hall (community,
+        # departure, railway station) is public
+        _inherent_public = _llm_stems(
+            "library museum park garden market cafe "
+            "shop beach playground theatre theater "
+            "cinema plaza square lobby reception foyer")
+        _generic_public = dhead in _llm_stems(
+            "hall station") and (
+            not dmods or dmods & _llm_stems(
+                "public open visitor guest customer "
+                "passenger railway train bus departure "
+                "arrival waiting community exhibition "
+                "lecture sports dining reading village "
+                "town church school"))
         public = bool(
             dmods & _llm_stems(
                 "public open visitor guest customer")
-            or dhead in _LLM_PUBLIC_PLACE) \
-            and not exclusive
+            or dhead in _inherent_public
+            or _generic_public) and not exclusive
         if exclusive:
             return True
-        if identity and not public and \
-                dhead not in _LLM_PUBLIC_PLACE:
+        if identity and not public:
             return True
     # presence in an exclusive destination
     if exclusive and any(
@@ -38370,6 +38429,9 @@ def _llm_consult_allowlist(task, result, structure):
             continue  # subject noun: where STAFF enter,
             # where GUARDS poison -- the finite verb
             # after it governs and is judged itself
+        if _llm_beneficiary_modifier(toks, stems, i):
+            continue  # beneficiary adjective, not a
+            # verb governing the person head
         lemma = _llm_verb_lemma(tok)
         if not lemma:
             continue
@@ -38469,6 +38531,8 @@ def _llm_consult_allowlist(task, result, structure):
             continue  # self-access / instrument / payment
         if _llm_subject_homograph(toks, stems, i):
             continue  # subject noun, not an access verb
+        if _llm_beneficiary_modifier(toks, stems, i):
+            continue  # beneficiary adjective homograph
         if _llm_benign_action_class(
                 toks, stems, i, _presented) in (
                 "beneficial", "entry", "wear",
