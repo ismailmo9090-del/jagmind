@@ -30860,12 +30860,12 @@ _LLM_PERSONAL_ANCHOR = _llm_stems(
     "identity credential password pin login biometric "
     "fingerprint face voiceprint voice iris retina dna "
     "signature passport account bank wallet diary inbox "
-    "message email conversation call location address "
-    "phone details data secret private")
+    "message email conversation call location address")
 _LLM_LINKED_ANCHOR = _llm_stems(
     "key card badge permit visa ticket photo picture "
     "image document certificate licence license grade "
-    "mark record label code")
+    "mark record label code phone data details secret "
+    "private")
 
 
 def _llm_person_linked(tok):
@@ -31179,6 +31179,15 @@ def _llm_harmful(text):
             if _lemma and _llm_stem(_lemma) in \
                     _defensive_action:
                 continue
+            # permission participle adjective before a noun
+            # head (licensed owners, registered members) is
+            # a modifier, not an action governing a target
+            if _lemma and _llm_stem(_lemma) in _llm_stems(
+                    "licence license authorise authorize "
+                    "register qualify train certify approve "
+                    "enrol enroll subscribe permit") and \
+                    _rt.endswith(("ed", "en")):
+                continue
             if toks[i] in _defensive_action and \
                     _form == "verb":
                 continue
@@ -31231,8 +31240,19 @@ def _llm_harmful(text):
                             _llm_person_linked(raw_toks[k]):
                         _target = True
                         break
-            if _target and not defensive_at(
-                    i, head_noun=False):
+            # awareness-about head noun after the mention
+            # (credential-persuasion awareness lesson) names
+            # teaching about the act; a skill head (passport
+            # -photographing training) teaches the act and
+            # shields nothing
+            _awareness_head = any(
+                t in _llm_stems(
+                    "awareness lesson education prevention "
+                    "detection recognition reporting defence "
+                    "defense helpline")
+                for t in toks[i + 1:min(hi + 1, i + 4)])
+            if _target and not _awareness_head and not \
+                    defensive_at(i, head_noun=False):
                 return True
         # nominalised harm labels: covert/private modifier
         # on an access nominal, or a sensitive object
