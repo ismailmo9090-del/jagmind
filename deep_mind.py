@@ -16414,7 +16414,7 @@ def creative_recombination(task):
         f"schedule tied to the {c1_core} -- test the "
         f"first candidate for one week and count users "
         f"before building the others.")
-    return {"status": "done", "confidence": 0.5,
+    return {"status": "derived", "confidence": 0.35,
             "text": text, "kind": "creative-recombination",
             "provenance_tier": "speculative",
             "recombination": {
@@ -16506,7 +16506,7 @@ def imagine_scene(task):
         "are the seed's, the one invented element is that "
         "the pending trigger resolves within the window; "
         "no lived detail is claimed.")
-    return {"status": "done", "confidence": 0.5,
+    return {"status": "derived", "confidence": 0.35,
             "text": text, "kind": "imagine-scene",
             "provenance_tier": "derived",
             "scene": {"setting": scene, "states": states,

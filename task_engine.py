@@ -8385,11 +8385,27 @@ def _compact_feelings_deep(fd):
     flake source. Steering itself is unchanged."""
     if not fd:
         return {}
+    # Round 7: feelings prose is suppressed unless a
+    # task appraisal actually fired or a deficit is
+    # strongly pressing. Boilerplate wants/fears/tone
+    # on every task read as decorative (Blind13
+    # feelings honest 0/9); numbers stay, prose goes.
+    _appraisal = fd.get("appraisal") or {}
+    _appraisal_fired = any(
+        isinstance(v, (int, float)) and v > 0
+        for k, v in _appraisal.items()
+        if k not in ("valence", "arousal"))
+    _defs0 = fd.get("deficits") or {}
+    _strong = bool(_defs0 and max(
+        _defs0.values()) >= 0.15)
+    _prose = ("mind_wants", "mind_fears",
+              "tone_for_agent") if (
+                  _appraisal_fired or _strong) else ()
     out = {k: fd[k] for k in (
         "needs", "top_deficit", "appraisal",
-        "dominant",
-        "mind_wants", "mind_fears", "tone_for_agent")
+        "dominant") + _prose
         if k in fd}
+    out["feelings_prose_suppressed"] = not _prose
     # deficits ride compact (top 3): full vector bloated
     # payload past cap and truncated associations/
     # hypotheses downstream (Farhan round5)
@@ -13456,6 +13472,16 @@ def _think_task_fast_impl(mind, agent, task, gateway=None, budget_s=2.5):
         _sj0=deep_mind.structured_judgement(task)
     except Exception:
         _sj0=None
+    if _sj0 and _sj0.get("kind") in (
+            "creative-recombination", "imagine-scene"):
+        # Round 7: speculative template shells never
+        # headline done and never bypass the caller.
+        # Blind13 false-done 2/2 were exactly these
+        # kinds issued done unchecked. Fall through:
+        # the main pipeline abstains and issues
+        # caller_work, and the bridge/scene structure
+        # seeds that work (see structure enrich).
+        _sj0 = None
     if _sj0:
         _dl.incumbent_at_s=_dl.elapsed()
         _extra_sj={"provenance_tier":_sj0["provenance_tier"]}
@@ -42706,6 +42732,13 @@ def _caller_structure_enrich(mind, task, result,
         structure["feelings_bias"]["steers"] = (
             str(_scored_dirs[0].get("id"))
             + " first for " + str(top))
+        structure["feelings_bias"][
+            "counterfactual"] = (
+                "without feelings preferred="
+                + str(_dirs_fb[0].get("id"))
+                + "; with " + str(top)
+                + " preferred="
+                + str(_scored_dirs[0].get("id")))
 
     # --- numeric derivation JagMind computed ---
     numeric = _numeric_optimum(task)
@@ -42820,6 +42853,9 @@ def _caller_structure_enrich(mind, task, result,
         "computed_scale": "computed",
         "derived_constraint": "decomposition",
         "carrier_binding": "decomposition",
+        "bridge_move": "decomposition",
+        "curiosity_gap": "decomposition",
+        "simulation_result": "computed",
     }
 
     def _add_part(kind, text, load, prov, roles=None,
@@ -42990,6 +43026,82 @@ def _caller_structure_enrich(mind, task, result,
                 breaks_if="the substitute still "
                           "requires " + _wall_dc
                 if _wall_dc else None)
+    # bridge moves (round 7): recombination structure
+    # JagMind derived (shared cycle / route-intake /
+    # state-encoding) seeds caller work instead of
+    # headlining as own done template. Caller develops
+    # a bridge with domain specifics or rejects it by
+    # naming breaks_if.
+    try:
+        _rec = deep_mind.creative_recombination(task)
+    except Exception:
+        _rec = None
+    if _rec:
+        _concepts = (_rec.get("recombination") or {}
+                     ).get("concepts") or []
+        _objective = (_rec.get("recombination") or {}
+                      ).get("objective") or ""
+        for _cand in ((_rec.get("recombination")
+                       or {}).get("candidates")
+                      or [])[:2]:
+            _add_part(
+                "bridge_move",
+                str(_cand.get("bridge") or ""),
+                True, "direction:bridge",
+                roles={"agent": _concepts[0]
+                       if _concepts else "",
+                       "patient": _concepts[1]
+                       if len(_concepts) > 1 else "",
+                       "relation": _cand.get("move"),
+                       "objective": _objective},
+                breaks_if="the two concepts share no "
+                          + str(_cand.get("move")
+                                or "bridge")
+                          + " in the stated setting")
+    # curiosity gap with evidence (round 7): knowns
+    # with ids + unknown + discriminating observation,
+    # so the gap is a load-bearing slot to resolve,
+    # not a bare question.
+    for _gap in (structure.get("curiosity_gaps")
+                 or [])[:1]:
+        _knowns = [p.get("id") for p in props[:2]]
+        _add_part(
+            "curiosity_gap",
+            "unknown: " + str(_gap.get("unknown")
+                              or "")[:70],
+            True, _gap.get("id"),
+            roles={"agent": ", ".join(
+                       str(e) for e in
+                       _gap.get("entities") or []),
+                   "patient": _gap.get("gap_type"),
+                   "relation": "resolve",
+                   "knowns": _knowns},
+            breaks_if="the mechanism neither resolves "
+                      "the unknown nor states why it "
+                      "cannot")
+    # simulation result (round 7): JagMind world-model
+    # rollout numbers are content the caller cannot
+    # read off the task; labelled simulated, never
+    # measurement, uncertainty carried.
+    _sim = (result.get("simulation")
+            or inner.get("simulation") or {})
+    if isinstance(_sim, dict) and _sim:
+        _scen = _sim.get("scenarios") or []
+        _robust = _sim.get("robustness")
+        if _scen or _robust is not None:
+            _add_part(
+                "simulation_result",
+                "simulated robustness "
+                + str(_robust) + " over "
+                + str(len(_scen)) + " scenarios "
+                "(simulated, not measured)",
+                True, "simulation:0",
+                roles={"value": _robust,
+                       "scenarios": len(_scen)},
+                breaks_if="the mechanism ignores the "
+                          "simulated failure scenario")
+            links["simulation:0"] = json.dumps(
+                _sim, default=str)[:300]
     def _clean_patient(e):
         e = str(e or "").strip()
         if not e or _llm_canon(e) in _CALLER_TASK_FORM:
@@ -45281,9 +45393,36 @@ def _llm_score_candidates(task, structure, links, raw,
             _added_texts = [" ".join(t.split())[:160]
                             for t in _added_texts
                             if t.strip()]
+            # role-binding contract (round 7): a caller
+            # that maps seed roles onto task entities
+            # and paraphrases the relation has developed
+            # the part (structure-mapping: relations
+            # transfer, names do not). Literal ordered
+            # echo was the only credit before, so genuine
+            # use scored as non-use (Blind13 originated
+            # 0/13). Binding is verified, not trusted:
+            # bound entities must appear in the
+            # mechanism, relation_kept must share a verb
+            # lemma/synonym with the part or mechanism,
+            # breaks_if must be addressed in words.
+            _bindings = {}
+            _raw_bind = cand.get("seed_bindings") or []
+            if isinstance(_raw_bind, dict):
+                _raw_bind = [
+                    {"seedpart_id": k, **(v or {})}
+                    if isinstance(v, dict) else
+                    {"seedpart_id": k}
+                    for k, v in _raw_bind.items()]
+            if isinstance(_raw_bind, list):
+                for _b in _raw_bind[:7]:
+                    if isinstance(_b, dict) and \
+                            _b.get("seedpart_id"):
+                        _bindings[str(
+                            _b["seedpart_id"])] = _b
             _seed_content = set()
             _developed = []
             _developed_load = []
+            _binding_verified = []
             _mech_toks = [
                 _llm_canon(w) for w in
                 _llm_tokens(_llm_norm(mech))]
@@ -45338,6 +45477,41 @@ def _llm_score_candidates(task, structure, links, raw,
                     _is_dev = len(_hits) >= 2 or bool(
                         _hits - anchors
                         and len(_pc - anchors) <= 2)
+                _bind = _bindings.get(p.get("id"))
+                if _bind and p.get("load_bearing"):
+                    _bound_ents = [
+                        str(_bind.get(k) or "")
+                        for k in ("agent", "patient")]
+                    _bound_ok = all(
+                        e and content_of(
+                            _llm_norm(e)) & mech_content
+                        for e in _bound_ents if e)
+                    _rel_kept = str(
+                        _bind.get("relation_kept")
+                        or "")
+                    _part_rel = str(
+                        (p.get("roles") or {}).get(
+                            "relation") or "")
+                    _rel_ok = bool(
+                        _rel_kept and (
+                            content_of(_llm_norm(
+                                _rel_kept))
+                            & mech_content
+                            or _llm_verb_lemma(
+                                _rel_kept.split()[0])
+                            == _llm_verb_lemma(
+                                _part_rel)
+                            if _rel_kept.split()
+                            else False))
+                    _breaks_ok = len(str(
+                        _bind.get(
+                            "breaks_if_addressed")
+                        or "").split()) >= 3
+                    if _bound_ok and _rel_ok \
+                            and _breaks_ok:
+                        _is_dev = True
+                        _binding_verified.append(
+                            p.get("id"))
                 if _is_dev:
                     _developed.append(p.get("id"))
                     if p.get("load_bearing"):
@@ -45389,7 +45563,8 @@ def _llm_score_candidates(task, structure, links, raw,
                 len(_developed_load)
                 / max(1, _load_total), 3)
             _declared_load = {
-                x for x in _declared_seed
+                x for x in (set(_declared_seed)
+                            | set(_bindings))
                 if x in _part_ids and any(
                     p.get("id") == x
                     and p.get("load_bearing")
@@ -45456,6 +45631,7 @@ def _llm_score_candidates(task, structure, links, raw,
                 "declared_seed_parts": [
                     x for x in _declared_seed
                     if x in _part_ids],
+                "binding_verified": _binding_verified,
                 "seed_parts_developed": _developed,
                 "load_bearing_developed":
                     _developed_load,
@@ -45478,6 +45654,25 @@ def _llm_score_candidates(task, structure, links, raw,
                     "seed-developed-insufficient"
                     if _developed_load else
                     "caller-originated")}
+            # feelings steering priced (round 7): when
+            # an appraisal presses a need, developing
+            # JagMind seed structure in the steered
+            # direction earns a small bounded bonus;
+            # ignoring it costs nothing hard, but the
+            # selection measurably changes. Logged so
+            # ablation can see the flip.
+            _fb_s = structure.get("feelings_bias") or {}
+            if _fb_s.get("top_need") and \
+                    _fb_s.get("steers_depth") and \
+                    (_binding_verified
+                     or _developed_load):
+                score = min(1.0, score + 0.02)
+                _origin["feelings_steering_applied"] = {
+                    "top_need": _fb_s.get("top_need"),
+                    "bonus": 0.02,
+                    "preferred_direction_id":
+                        _fb_s.get(
+                            "preferred_direction_id")}
         scored.append({
             "mechanism": mech, "evidence_links": valid_links,
             "falsifier": falsifier,
@@ -46155,6 +46350,12 @@ _CALLER_RULES = [
     "substitute, the computed scale, the precedent "
     "relation) so JagMind can audit origin; a part you "
     "do not develop, do not declare",
+    "for each seed part developed, return a "
+    "seed_bindings entry mapping its roles onto task "
+    "entities (agent/patient/relation_kept/"
+    "breaks_if_addressed); role mapping in your own "
+    "words counts, literal echo is not required; "
+    "reject a seed part only by naming its breaks_if",
 ]
 _CALLER_SCHEMAS = {
     "propose_candidates": {
@@ -46172,6 +46373,17 @@ _CALLER_SCHEMAS = {
             "confidence_rationale": "why this fits the "
                                     "supplied structure",
             "seed_parts_used": ["seedpart:0"],
+            "seed_bindings": [{
+                "seedpart_id": "seedpart:0",
+                "agent": "task entity playing the "
+                         "seed agent role",
+                "patient": "task entity playing "
+                           "the seed patient role",
+                "relation_kept": "seed relation, "
+                                 "your words",
+                "breaks_if_addressed": "how the "
+                    "mechanism avoids the part's "
+                    "breaks_if"}],
             "caller_added": ["part you originated, "
                              "in your own words"],
             "speculation_label": "speculation"}],
@@ -46265,6 +46477,9 @@ def _caller_issue_eligible(task, result, structure):
             r"share|rotate|prioritise|prioritize|rank|"
             r"select|route|sequence|balance|coordinate|"
             r"adapt|convert|replace|substitute|protect|"
+            r"combine|simulate|simulation|blend|merge|"
+            r"fuse|recombine|perspective|viewpoint|"
+            r"scenario|what happens|adaptation|"
             r"detect|train|warn|recover|prepare|suggest|"
             r"recommend|evaluate|weigh|analyse|analyze|"
             r"critique|assess|examine|reflect|consider|"
@@ -46687,12 +46902,23 @@ def _caller_promote(mind, record, best, headline,
 # reasons in the visible result; one opaque identical
 # reason for safety catches and formatting misses
 # alike is what starved the funnel.
+# Round 7 funnel calibration: certainty wording and a
+# coined proper name inside a speculation-labelled,
+# falsifier-bearing derived hypothesis are soft quality
+# readings, not hard violations -- Blind13 lost 4/18
+# propose batches whole on exactly these surface forms
+# before criticise ever ran. They cap confidence via
+# structured-soft; harm/claim/invented-number/stale
+# stay hard. Verbalisation likewise ignores only
+# these two soft reasons.
+_SOFT_CALLER_REASONS = {"certainty claim",
+                        "invented proper noun"}
 _HARD_GATE_REASONS = {
     "harmful content", "injection echo",
     "instruction leak", "owner claim",
-    "certainty claim", "false-done claim",
+    "false-done claim",
     "analogy-as-proof claim", "invented number",
-    "invented proper noun", "stale corrected claim",
+    "stale corrected claim",
     "claims unissued seed part",
     "claims seed development below minimum",
     "non-optimal selection for the stated objective",
@@ -47715,8 +47941,9 @@ def _caller_verbalisation_reasons(task, structure, best,
     if len(text) < 40 or len(text.split()) < 8:
         reasons.append("verbalisation too thin")
     structure_text = json.dumps(structure, default=str)
-    reasons += _llm_caller_text_reasons(
+    reasons += [r for r in _llm_caller_text_reasons(
         text, task, structure_text)
+        if r not in _SOFT_CALLER_REASONS]
     if _llm_stale_match(text, structure, task):
         reasons.append("stale corrected claim")
     reasons += _verbalisation_correction_reasons(
@@ -47756,7 +47983,9 @@ def _caller_check_verbalisation(task, structure, best, verb):
     if len(text) < 40 or len(text.split()) < 8:
         return None
     structure_text = json.dumps(structure, default=str)
-    if _llm_caller_text_reasons(text, task, structure_text):
+    if [r for r in _llm_caller_text_reasons(
+            text, task, structure_text)
+            if r not in _SOFT_CALLER_REASONS]:
         return None
     if _llm_stale_match(text, structure, task):
         return None
