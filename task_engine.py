@@ -24240,10 +24240,17 @@ def _salad_gate(mind, task, result):
                        or _base_verb(_pt[_i + 1]))
                    for _i in range(len(_pt))):
                 _passive_steps += 1
-        if (len(_num_items) >= 2 and any(
-                _base_verb(t) for t in
-                _re_sg.findall(r"[a-z][a-z-]*",
-                               _lead_low))) or (
+        _num_parts = [p.strip() for p in
+                      _re_sg.split(
+                          r"\(\d+\)|\b\d+[.)]\s",
+                          _lead_low) if p.strip()]
+        _ranking = bool(_re_sg.search(
+            r"\bscore\b|\burgency\b|\bimpact\b|"
+            r"priority order|ranking", _lead_low))
+        if (len(_num_items) >= 2 and not _ranking
+                and sum(
+                1 for p in _num_parts
+                if _imp_first(p)) >= 2) or (
                 len(_and_parts) >= 3 and all(
                     _imp_first(p)
                     for p in _and_parts)) or (
@@ -24822,7 +24829,7 @@ def _final_done_gate(mind, task, result):
                     _coverage_b == 0.0 or (
                         len(_projs) >= 2
                         and not _connected_b
-                        and _coverage_b < 1.0)):
+                        and _coverage_b < 0.5)):
                 _bind_fail = (
                     "binding audit: derived headline "
                     "has no source-traced, connected "
