@@ -120,3 +120,52 @@ if fb["top_need"]:
 else:
     assert fb.get("suppressed"), fb
 print("round11 feelings flip OK", fb["top_need"])
+
+# router speech-act eligibility: question and
+# noun-ask forms issue caller work
+for _t in [
+        "What should a night guard do when the "
+        "gate bell stops working?",
+        "Ways to keep a shared well clean for "
+        "everyone who uses it?",
+        "Advice for a tailor whose customers "
+        "arrive all at once in the evening?"]:
+    _r = te.think_task_fast(fresh(), "caller", _t)
+    assert _r.get("caller_work") or \
+        _r["status"] == "done", (_t, _r["status"])
+
+# relation-shaped precedent: chain verbs match the
+# goal with no shared nouns
+st, ps = parts(
+    "Invent a way for neighbours to share garden "
+    "tools without arguments.",
+    seeds=["A clerk records each borrowed key and "
+           "the desk returns the token when the key "
+           "comes back."])
+prec = [p for p in ps
+        if p["kind"] == "precedent_relation"]
+assert prec, ps
+
+# propose repair loop: repairable failure gets named
+# reasons + one resubmit; second failure gates
+m = fresh()
+r = te.think_task_fast(
+    m, "caller",
+    "Invent a way for a small library to lend "
+    "umbrellas without a deposit.")
+cw = r["caller_work"]
+bad = {"candidates": [{
+    "mechanism": "Use a card.",
+    "evidence_links": [],
+    "falsifier": "It fails."}]}
+out = te.submit_caller_work(m, cw["work_id"], bad)
+res = out["result"]
+assert res.get("caller_work"), res
+assert res["caller_work"].get("repair"), res
+assert res["caller_work"]["repair"]["reasons"], res
+cw2 = res["caller_work"]
+out2 = te.submit_caller_work(m, cw2["work_id"], bad)
+res2 = out2["result"]
+assert not res2.get("caller_work"), res2
+assert res2["llm"]["outcome"] == "gated_out", res2
+print("round11 router/repair/relation OK")

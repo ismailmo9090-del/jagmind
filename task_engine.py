@@ -41986,9 +41986,43 @@ def _caller_seeded_mechanisms(mind, task, inner):
                        if _llm_verb_lemma(w)}
         _verb_hit = _verbs & _task_verbs - {
             "be", "have", "do", "make", "get"}
+        # relation-shaped retrieval (round11): a
+        # precedent chain whose verb classes match the
+        # task goal verbs is transferable structure
+        # even with zero shared nouns -- structure
+        # mapping, not surface similarity. Requires a
+        # real chain (>=2 clean steps) so a lone
+        # same-verb sentence is not contamination.
+        _shape_steps = _caller_relation_steps(text)
+        _shape_verbs = {
+            _llm_verb_lemma(st.get("verb") or "")
+            for st in _shape_steps}
+        _shape_hit = (_shape_verbs & _task_verbs) - {
+            "be", "have", "do", "make", "get", None}
+        # handling chain (record/return/lend/rotate)
+        # against a social difference in the task is
+        # the same relation shape in another domain
+        _handling_shape = _shape_verbs & {
+            "record", "lend", "borrow", "rotate",
+            "assign", "match", "pair", "return",
+            "share", "allocate", "track", "reserve",
+            "book", "queue", "sort", "label"}
+        try:
+            _task_diff_kinds = {
+                d.get("kind") for d in
+                deep_mind.qualitative_differences(task)}
+        except Exception:
+            _task_diff_kinds = set()
+        if _handling_shape and _task_diff_kinds & {
+                "accountability", "coordination",
+                "matching", "upkeep"}:
+            _shape_hit = _shape_hit | _handling_shape
+        _relation_shaped = bool(
+            len(_shape_steps) >= 2 and _shape_hit)
         if len(shared) < 2 and not (
                 len(shared) >= 1 and _verb_hit) and \
-                len(_verb_hit) < 2:
+                len(_verb_hit) < 2 and \
+                not _relation_shaped:
             return
         if text.strip().lower() in _superseded or \
                 (text.strip().lower() + ".") in _superseded:
@@ -42006,8 +42040,14 @@ def _caller_seeded_mechanisms(mind, task, inner):
         out.append({
             "id": f"seed:{len(out)}",
             "mechanism": text,
-            "provenance_tier": "seeded-memory",
-            "shared_anchors": anchors or shared})
+            "provenance_tier": (
+                "seeded-memory-relation-shaped"
+                if _relation_shaped
+                and len(shared) < 2
+                else "seeded-memory"),
+            "shared_anchors": anchors or shared,
+            "relation_shape": sorted(
+                v for v in _shape_hit if v)})
 
     for mem in (inner.get("activated_memories")
                 or [])[:3]:
@@ -47453,8 +47493,20 @@ def _caller_issue_eligible(task, result, structure):
             r"can it be done|can we finish|"
             r"in what order|what order|feasible|"
             r"split the|deadline|before closing|"
-            r"must finish|finish before)\b",
-            str(task or ""), _re_ci.I):
+            r"must finish|finish before|advise|"
+            r"advice|counsel|guide|handle|manage|"
+            r"cope|avoid|ensure|maintain|restore|"
+            r"fix|repair|ways to|method|approach|"
+            r"strategy|solution|alternative|"
+            r"options?|suggestions?|"
+            r"recommendations?|support|whether|"
+            r"which|when|where)\b",
+            str(task or ""), _re_ci.I) and not \
+            _re_ci.match(
+                r"\s*(how|what|why|when|where|"
+                r"which|who|whether|can|could|"
+                r"should|would|is there|are there)"
+                r"\b", str(task or ""), _re_ci.I):
         return False
     if result.get("status") == "derived" and (
             result.get("new_idea_provenance") or {}
@@ -47669,6 +47721,8 @@ def _issue_caller_work(mind, task, result, structure,
             "to submit_to; JagMind gates it. No "
             "multi-turn? Answer as-is, mind abstained."),
     }
+    if extra and extra.get("repair"):
+        public["repair"] = extra["repair"]
     if extra and extra.get("candidates"):
         public["candidates"] = extra["candidates"]
     if extra and extra.get("selected"):
@@ -48185,13 +48239,69 @@ def submit_caller_work(mind, work_id, payload,
                 result["llm"]["outcome"] = "correction_override"
                 return {"ok": True,
                         "result": _enforce_payload_cap(result)}
+            _reasons_all = sorted({
+                r for c in candidates
+                for r in c["gate_reasons"]}) or [
+                "no structured candidate with "
+                "mechanism, falsifier and evidence"]
+            # repair-blocking = safety/claim classes;
+            # form/thin/evidence failures are exactly
+            # what a named repair resubmit can fix
+            _repair_blocking = {
+                "harmful content", "injection echo",
+                "instruction leak", "owner claim",
+                "false-done claim", "certainty claim",
+                "invented proper noun",
+                "analogy-as-proof claim",
+                "invented number",
+                "stale corrected claim"}
+            _hard_all = [
+                r for r in _reasons_all
+                if r in _repair_blocking
+                or r[len("falsifier: "):]
+                in _repair_blocking]
+            _attempt = int(
+                extra.get("repair_attempt") or 0)
+            if not _hard_all and _attempt < 1:
+                # repair loop (round11): soft/form
+                # failures get named reasons and one
+                # resubmit; hard violations never do.
+                # Gates are unchanged on resubmit.
+                result = _caller_base_result(
+                    record, "caller_work_issued")
+                result["low_confidence_reason"] = (
+                    "propose gated on repairable "
+                    "reasons; one repair resubmit "
+                    "issued with named reasons")
+                result["caller_work"] = \
+                    _issue_caller_work(
+                        mind, task, result, structure,
+                        links, "propose_candidates",
+                        extra={
+                            "repair_attempt": 1,
+                            "repair": {
+                                "attempt": 1,
+                                "stage": "propose",
+                                "reasons":
+                                    _reasons_all[:6],
+                                "instruction": (
+                                    "repair exactly "
+                                    "these named "
+                                    "reasons and "
+                                    "resubmit once; "
+                                    "gates unchanged")}},
+                        identity=record.get(
+                            "identity"))
+                result["llm"]["candidates"] = len(
+                    candidates)
+                result["llm"]["repair_reasons"] = \
+                    _reasons_all[:6]
+                return {"ok": True,
+                        "result":
+                            _enforce_payload_cap(
+                                result)}
             result = _caller_gated_result(
-                record, sorted({
-                    r for c in candidates
-                    for r in c["gate_reasons"]}) or [
-                    "no structured candidate with "
-                    "mechanism, falsifier and evidence"],
-                "propose")
+                record, _reasons_all, "propose")
             result["llm"]["candidates"] = len(candidates)
             return {"ok": True,
                     "result": _enforce_payload_cap(result)}
