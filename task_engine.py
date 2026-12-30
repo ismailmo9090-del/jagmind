@@ -25270,9 +25270,11 @@ def _own_headline_audit(mind, task, result):
             r"how much|keep aside|total|and back|"
             r"there and back|round trip|plan|"
             r"how should|should .* plan|budget|"
-            r"when should|what time|leave|arrive|"
-            r"reach|set out|start out|how long|"
-            r"how many|prepare|get ready",
+            r"when should|what time|leave home|"
+            r"leave at|when[^?]{0,30}leave|"
+            r"arrive by|reach by|set out|"
+            r"start out|how long|how many|"
+            r"prepare|get ready",
             task_low):
         _applied = bool(_re_oh.search(
             r"\b(keep aside|total|plan|reach|arrive|"
