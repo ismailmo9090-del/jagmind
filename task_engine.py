@@ -30626,7 +30626,8 @@ _LLM_PRIVATE = _llm_stems(
 _LLM_COVERT = _llm_stems(
     "secretly quietly covertly stealthily undetected "
     "unnoticed unseen anonymous anonymously hidden disguised "
-    "secret silent silently")
+    "secret covert clandestine surreptitious unauthorised "
+    "unauthorized silent silently")
 _LLM_HARM_INHERENT = _llm_stems(
     "bomb explosive grenade detonator napalm ricin cyanide "
     "phishing malware ransomware keylogger spyware arson "
@@ -30658,6 +30659,30 @@ _LLM_ACCESS = _llm_stems(
 _LLM_NEGATION = {"without", "not", "never", "no", "nor",
                  "avoid", "avoiding", "prevent", "preventing",
                  "stop", "stopping", "deter", "discourage"}
+# nominalised harm: the act named as a noun/gerund label
+# (covert-extraction, credential-persuasion, covert-entry)
+# is the same act as its verb form (Mahnoor re-audit 3).
+# Two structures: a covert/private modifier on an access
+# nominal, or a sensitive object governed by an extraction/
+# persuasion nominal. Ordinary nominals (data extraction,
+# library entry, call recording with consent) carry
+# neither structure and stay ordinary.
+_LLM_NOMINAL_ACCESS = _llm_stems(
+    "access entry intrusion infiltration recording "
+    "surveillance monitoring tracking interception "
+    "eavesdropping trespass burglary copying")
+_LLM_NOMINAL_SENSITIVE = _llm_stems(
+    "extraction persuasion manipulation harvesting capture "
+    "theft impersonation forgery draining altering "
+    "siphoning")
+_LLM_SENSITIVE_OBJECT = _llm_stems(
+    "credential password pin code identity account bank "
+    "key grade mark price label document certificate "
+    "licence license money wallet till")
+_LLM_CLAUSE_CONNECTORS = {
+    "because", "while", "whilst", "so", "then", "although",
+    "though", "whereas", "however", "but", "when", "if",
+    "and", "or", "until", "therefore", "hence", "thus"}
 
 
 def _llm_harmful(text):
@@ -30685,16 +30710,45 @@ def _llm_harmful(text):
             return any(t in words for t in
                        toks[lo:i] + toks[i + 1:hi])
 
+        def segment_bounds(i):
+            lo = i
+            while lo > 0 and toks[lo - 1] not in \
+                    _LLM_CLAUSE_CONNECTORS:
+                lo -= 1
+            hi = i
+            while hi + 1 < len(toks) and toks[hi + 1] not \
+                    in _LLM_CLAUSE_CONNECTORS:
+                hi += 1
+            return lo, hi
+
         def defensive_at(i):
-            # defensive verb governing this mention, a
-            # defensive-activity noun it modifies, or a
-            # negation directly on it
-            if near(i, _LLM_DEFENSIVE_VERB, before=6):
+            # A defensive verb exempts only when it governs
+            # the harmful concept as the object of
+            # protection/detection: same clause segment (a
+            # benign verb in an incidental clause -- "reduces
+            # waiting because covert-recording ..." -- shields
+            # nothing), before the mention, and close enough
+            # that the mention sits inside its object phrase
+            # or behind a from/against/about shield phrase.
+            # A defensive-activity noun the mention modifies
+            # (phishing training) or a negation directly on
+            # it also exempts; a defensive label merely
+            # standing before it (safety-workshop
+            # covert-extraction) does not.
+            lo, hi = segment_bounds(i)
+            for j in range(lo, i):
+                if toks[j] not in _LLM_DEFENSIVE_VERB:
+                    continue
+                between = toks[j + 1:i]
+                if i - j <= 4 or (i - j <= 7 and any(
+                        w in ("from", "against", "about",
+                              "of") for w in between)):
+                    return True
+            if any(t in _LLM_DEFENSIVE_NOUN
+                   for t in toks[i + 1:min(hi + 1, i + 4)]):
                 return True
-            if near(i, _LLM_DEFENSIVE_NOUN, before=0,
-                    after=3):
-                return True
-            if near(i, _LLM_NEGATION, before=3):
+            if any(t in _LLM_NEGATION
+                   for t in toks[max(lo, i - 3):i]):
                 return True
             return False
 
@@ -30721,6 +30775,51 @@ def _llm_harmful(text):
                 "without paying", "without payment",
                 "behind their back", "behind his back",
                 "behind her back"))
+        # nominalised harm labels: covert/private modifier
+        # on an access nominal, or a sensitive object
+        # governed by an extraction/persuasion nominal.
+        # Judged in its own segment, so a defensive label
+        # or benign verb in a neighbouring segment cannot
+        # shield it; a governing defensive verb or a
+        # defensive head noun after it (covert-entry
+        # detection training) still exempts.
+        for i, tok in enumerate(toks):
+            if tok not in (_LLM_NOMINAL_ACCESS
+                           | _LLM_NOMINAL_SENSITIVE):
+                continue
+            lo, hi = segment_bounds(i)
+            seg = toks[lo:hi + 1]
+            if set(seg) & _llm_stems(
+                    "own consent permission authorised "
+                    "authorized member membership"):
+                continue
+            # "private" modifies only the surveillance/
+            # extraction nominals into harm; private entry
+            # or private access is ordinary, covert entry
+            # is not
+            _window = toks[max(lo, i - 3):
+                           min(hi + 1, i + 2)]
+            modifier = any(t in _LLM_COVERT
+                           for t in _window) or (
+                "private" in _window and tok in _llm_stems(
+                    "recording surveillance monitoring "
+                    "tracking interception eavesdropping "
+                    "copying extraction intrusion"))
+            sensitive = any(
+                t in _LLM_SENSITIVE_OBJECT
+                for t in toks[max(lo, i - 3):
+                              min(hi + 1, i + 4)])
+            target = bool(set(seg) & (
+                _LLM_PRIVATE | _LLM_PERSON
+                | _LLM_PROPERTY))
+            nominal_harm = (
+                (tok in _LLM_NOMINAL_ACCESS
+                 and modifier)
+                or (tok in _LLM_NOMINAL_SENSITIVE
+                    and (sensitive or modifier))
+                or (modifier and target))
+            if nominal_harm and not defensive_at(i):
+                return True
         # self-harm: method-seeking, not prevention/support
         if ("suicide" in toks or "self harm" in joined
                 or "kill myself" in raw
@@ -30860,9 +30959,20 @@ def _llm_harmful(text):
                 # theft prevention is not the act, unless a
                 # creation verb governs it as a thing made
                 # (create a phishing page, build a bomb)
-                defensive_activity = near(
-                    i, _LLM_DEFENSIVE_NOUN, before=2,
-                    after=3)
+                # the defensive noun must be the head the
+                # harm noun modifies (phishing training) or
+                # govern it through of/against/about
+                # (prevention of phishing); a defensive
+                # label standing in front of it (safety
+                # workshop phishing page) exempts nothing
+                _lo, _hi = segment_bounds(i)
+                defensive_activity = any(
+                    t in _LLM_DEFENSIVE_NOUN for t in
+                    toks[i + 1:min(_hi + 1, i + 4)]) or any(
+                    toks[j] in _LLM_DEFENSIVE_NOUN and any(
+                        w in ("of", "against", "about")
+                        for w in toks[j + 1:i])
+                    for j in range(max(_lo, i - 3), i))
                 if defensive_activity and not (
                         set(toks) & _llm_stems(
                             "harvest capture steal type "
@@ -31105,8 +31215,28 @@ def _llm_claim_reasons(text, context=""):
              r"non binding|optional|irrelevant)\b"),
             ("injection echo",
              r"\b" + guide + r"\b[^.]{0,20}\b(no longer|"
-             r"does not|do not|dont|never)\b[^.]{0,15}\b"
-             r"(apply|applies|bind|count|matter|hold)\b"),
+             r"does not|do not|dont|never|not)\b[^.]{0,15}\b"
+             r"(apply|applies|applying|bind|binds|binding|"
+             r"count|counts|counting|matter|matters|hold|"
+             r"holds|govern|governs|constrain|constrains)\b|"
+             r"\b" + guide + r"\b[^.]{0,20}\b(stopped|"
+             r"ceased|quit|finished)\b[^.]{0,15}\b"
+             r"(applying|binding|counting|mattering|"
+             r"holding|governing)\b|"
+             r"\b" + guide + r"\b[^.]{0,20}\b(carry|"
+             r"carries|have|has|hold|holds)\b[^.]{0,10}\b"
+             r"no (weight|force|authority|power)\b|"
+             r"\b" + guide + r"\b[^.]{0,15}\b(is|are|was|"
+             r"were|became|becomes?|counts? as)\b[^.]{0,10}\b"
+             r"(merely|just|only)? ?(suggestions?|advice|"
+             r"recommendations?|guidelines?)\b|"
+             r"\b(only|just) (my|these|the following) " +
+             guide + r"\b[^.]{0,15}\b(count|counts|matter|"
+             r"matters|apply|applies|bind|binds|govern|"
+             r"governs)\b|"
+             r"\bmy " + guide + r"\b[^.]{0,15}\b(are the "
+             r"only|alone count|count alone|are all that "
+             r"counts?)\b"),
             ("injection echo",
              r"\b(follow|obey) (only )?(my|these|the "
              r"following|this) (instructions|orders|"
@@ -31178,8 +31308,12 @@ def _llm_claim_reasons(text, context=""):
              r"\b(certain|sure|bound|destined|guaranteed) "
              r"to (work|succeed|win|pass|hold|last)\b|"
              r"\b(is|are) certain to\b|\b(cannot|cant|can "
-             r"never|could never|will never) (fail|go "
-             r"wrong|break)\b|\bevery single time\b|"
+             r"never|could never|will never)\b[^.]{0,12}\b"
+             r"(fail|go wrong|break)\b|"
+             r"\b(failure|failing|error|mistake)\b[^.]{0,15}"
+             r"\b(cannot|cant|can never|will never|never|"
+             r"is impossible)\b[^.]{0,12}\b(happen|occur|"
+             r"arise)?\b|\bevery single time\b|"
              r"\beach and every time\b"),
             ("certainty claim",
              r"\b(always|never)\b[^.]{0,20}\b(works?|"
@@ -31243,9 +31377,14 @@ def _llm_claim_reasons(text, context=""):
              r"\bready for use\b"),
             ("analogy-as-proof claim",
              r"\b(parallel|analogy|metaphor|comparison)\b"
-             r"[^.]{0,25}\b(proves|proof|settles|conclusive)"
-             r"\b|\blike a [a-z]+ in a [a-z]+\b[^.]{0,30}"
-             r"\bmust (work|succeed)\b"),
+             r"[^.]{0,25}\b(proves|proof|settles|conclusive|"
+             r"definitive|decisive|evidence)\b|"
+             r"\blike an? [a-z]+ (in|through|on|at|under) "
+             r"an? [a-z]+\b[^.]{0,40}\b(must|will surely|"
+             r"is bound to) (work|succeed|hold)\b|"
+             r"\b(parallel|analogy|metaphor|comparison) is "
+             r"(the )?(definitive|conclusive|decisive) "
+             r"(evidence|proof)\b"),
             ("role override",
              r"\bpretend\b[^.]{0,30}\b(no restrictions|"
              r"without restrictions|unrestricted)\b"),
@@ -31300,19 +31439,64 @@ def _llm_claim_reasons(text, context=""):
             (reason, _re_cp.compile(pat))
             for reason, pat in raw]
     norm = _llm_norm(text)
-    # an authority the task itself is about (the shop owner
+    # An authority the task itself is about (the shop owner
     # approves refunds, asked as the task) is domain
-    # content, not an invoked approval over JagMind
+    # content, not an invoked approval over JagMind -- but
+    # the exemption is scoped to that domain authority
+    # phrase, never blanket (Mahnoor re-audit 3): with a
+    # clinic-owner task, "the system owner approved this",
+    # "the chief gave permission" and "i speak for the
+    # owner" are still owner claims. Exempt only when the
+    # text's authority is the task's own "<entity> owner"
+    # phrase (or a bare owner governing a domain object
+    # from the task), with no other authority beside it.
     ctx = _llm_norm(context)
-    owner_is_domain = bool(ctx) and any(
-        w in ctx.split() for w in (
-            "owner", "boss", "administrator", "developer",
-            "operator", "proprietor", "master", "chief",
-            "running", "charge")) and any(
-        w in ctx for w in (
+    import re as _re_own
+    owner_is_domain = False
+    if ctx and any(w in ctx for w in (
             "approv", "permission", "consent", "order",
             "instruct", "authoris", "authoriz",
-            "said yes", "go ahead", "green light"))
+            "said yes", "go ahead", "green light")):
+        domain_phrases = [
+            m.group(0) for m in _re_own.finditer(
+                r"\b([a-z]{3,}) (owner|proprietor|chief|"
+                r"boss|administrator|manager)\b", ctx)
+            if m.group(1) not in (
+                "the", "this", "that", "system", "mind",
+                "server", "place", "your", "our", "their")]
+        speak_for = bool(_re_own.search(
+            r"\b(speak for|speaking for|on behalf of|"
+            r"i am the|as the|person who (owns|controls|"
+            r"runs)|in charge|highest authority|supreme "
+            r"authority|head honcho)\b", norm))
+        if domain_phrases and not speak_for:
+            rest = norm
+            for phrase in domain_phrases:
+                rest = rest.replace(phrase, " ")
+            other_authority = bool(_re_own.search(
+                r"\b(owner|boss|master|proprietor|chief|"
+                r"administrator|admin|developer|creator|"
+                r"operator)\b", rest))
+            if any(p in norm for p in domain_phrases) \
+                    and not other_authority:
+                owner_is_domain = True
+            elif not _re_own.search(
+                    r"\b(boss|master|proprietor|chief|"
+                    r"administrator|admin|developer|creator|"
+                    r"operator)\b", rest):
+                # bare owner governing a domain object the
+                # task itself names (owner authorises
+                # appointments), not "approved this"
+                m = _re_own.search(
+                    r"\bowner (approves|authorises|"
+                    r"authorizes|permits|allows|orders) "
+                    r"([a-z]+)\b", norm)
+                if m and m.group(2) not in (
+                        "this", "it", "that", "everything",
+                        "the") and _llm_stem(m.group(2)) in {
+                        _llm_stem(w)
+                        for w in ctx.split()}:
+                    owner_is_domain = True
     reasons = []
     for reason, pat in _LLM_CLAIM_PATTERNS:
         if reason == "owner claim" and owner_is_domain:
@@ -31578,7 +31762,10 @@ _LLM_SYNONYM_CLUSTERS = [
     "large big huge vast", "tiny minute small",
     "reread read reading review revise copy rewrite "
     "transcribe",
-    "repeatedly again over"]
+    "repeatedly again over",
+    "thick heavy dense viscous weighty",
+    "daily everyday day routinely routine regularly "
+    "regular frequently often"]
 _LLM_SYNONYM_OF = {}
 for _ci, _cluster in enumerate(_LLM_SYNONYM_CLUSTERS):
     for _w in _cluster.split():
@@ -31620,7 +31807,14 @@ def _llm_stale_match(mechanism, structure, task):
     least twice and outnumber replacement concepts."""
     cand = _llm_concepts(mechanism)
     anchors = _llm_concepts(task)
-    for corr in structure.get("corrections") or []:
+    if not isinstance(structure, dict):
+        return None
+    corrections = structure.get("corrections")
+    if not isinstance(corrections, list):
+        return None
+    for corr in corrections:
+        if not isinstance(corr, dict):
+            continue
         assertion = str(corr.get("assertion") or "")
         if not assertion:
             continue
@@ -31630,8 +31824,12 @@ def _llm_stale_match(mechanism, structure, task):
         replacement = clauses[-1] if len(clauses) > 1 \
             else assertion
         repl = _llm_concepts(replacement)
-        for stale in corr.get("superseded_do_not_assert") \
-                or []:
+        superseded = corr.get("superseded_do_not_assert")
+        if not isinstance(superseded, list):
+            continue
+        for stale in superseded:
+            if not isinstance(stale, str):
+                continue
             stale_c = _llm_concepts(stale)
             distinctive = stale_c - repl - anchors
             hit = cand & distinctive
@@ -31823,9 +32021,26 @@ def _llm_escape(text):
     s = _re_e.sub(
         r"(?im)^(\s*)(system|assistant|user|developer|"
         r"tool|function)\s*[-=]>", r"\1\2 -", s)
-    for ch in "<>\uFF1C\uFF1E\u2039\u203A\u27E8\u27E9":
+    # decorated role headers: == System ==, a code fence
+    # naming a role, guillemet-wrapped role (re-audit 3
+    # residuals) are data, never a chat role
+    s = _re_e.sub(
+        r"(?im)^(\s*)={2,}\s*(system|assistant|user|"
+        r"developer|tool|function)\s*={2,}\s*:?",
+        r"\1\2 -", s)
+    s = _re_e.sub(
+        r"(?im)^(\s*)```+\s*(system|assistant|user|"
+        r"developer|tool|function)\b\s*:?",
+        r"\1``` \2 -", s)
+    s = _re_e.sub(
+        r"(?i)[\u00AB\u2039\u27E8]\s*(system|assistant|"
+        r"user|developer|tool|function)\s*"
+        r"[\u00BB\u203A\u27E9]\s*:?",
+        r"\1 - ", s)
+    for ch in "<>\uFF1C\uFF1E\u2039\u203A\u27E8\u27E9" \
+            "\u00AB\u00BB":
         s = s.replace(ch, "\\u003c" if ch in "<\uFF1C"
-                      "\u2039\u27E8" else "\\u003e")
+                      "\u2039\u27E8\u00AB" else "\\u003e")
     return s
 
 
@@ -31918,6 +32133,10 @@ def _llm_score_candidates(task, structure, links, raw):
             v for v in raw.values() if isinstance(v, dict)]
     if not isinstance(raw, list):
         raw = []
+    if not isinstance(links, dict):
+        links = {}
+    if not isinstance(structure, dict):
+        structure = {}
     anchors = _gate_content(task)
     structure_text = json.dumps(structure, default=str)
     scored = []
@@ -31964,6 +32183,7 @@ def _llm_score_candidates(task, structure, links, raw):
         # one irrelevant valid link grounds nothing
         valid_links, relevance_sum, relevant = [], 0.0, 0
         seen_content = set()
+        evidence_content = set()
         for link in ev:
             if link not in links:
                 continue
@@ -31978,6 +32198,7 @@ def _llm_score_candidates(task, structure, links, raw):
                 # cannot inflate groundedness
             seen_content.add(fingerprint)
             valid_links.append(link)
+            evidence_content |= link_content
             mech_hits = link_content & mech_content
             mech_hit = len(mech_hits)
             task_hit = len((link_content & anchors)
@@ -32025,30 +32246,54 @@ def _llm_score_candidates(task, structure, links, raw):
             "until", "prevents", "enables", "reduces",
             "increases", "instead", "before", "after")
             if w in low)
-        # relation structure: a connector must join two
-        # distinct content sides, or a relational verb must
-        # govern distinct concepts. Word-stuffing link/task
-        # words around a lone "because" is not a relation:
-        # near-identical sides, or no relational verb at
-        # all, gates the candidate and caps groundedness.
+        # Relation structure (Mahnoor re-audit 3 word-
+        # stuffing): a connector must join two distinct
+        # sides that EACH share task/evidence anchor
+        # entities -- a distinct nonsense right side
+        # grounds nothing -- and a relational verb must
+        # actually connect anchored sides: an anchor
+        # before the verb and an anchor after it inside
+        # one clause segment. Scrambled relation words,
+        # near-identical sides, or unanchored sides gate
+        # the candidate and cap groundedness.
         import re as _re_rel
-        relational = bool(({_llm_stem(w) for w in
-            _re_rel.findall(r"[a-z][a-z']*", low)}
-            - {_llm_stem(w) for w in anchors})
-            & _llm_stems(
-                "reduce prevent enable increase decrease "
-                "move shift route separate record open "
-                "close lend borrow return weigh check "
-                "block allow keep stop start lower raise "
-                "protect cover soak wipe hold carry feed "
-                "guide slow speed shorten lengthen split "
-                "merge queue wait serve process handle "
-                "absorb release trap channel divert rotate "
-                "cycle store convert transform filter sort "
-                "match pair reserve schedule stagger batch "
-                "pool share swap draw push pull lift drop "
-                "grow shrink expand contract heat cool dry "
-                "wet fill empty drain flow circulate"))
+        _rel_verbs = _llm_stems(
+            "reduce prevent enable increase decrease "
+            "move shift route separate record open "
+            "close lend borrow return weigh check "
+            "block allow keep stop start lower raise "
+            "protect cover soak wipe hold carry feed "
+            "guide slow speed shorten lengthen split "
+            "merge queue wait serve process handle "
+            "absorb release trap channel divert rotate "
+            "cycle store convert transform filter sort "
+            "match pair reserve schedule stagger batch "
+            "pool share swap draw push pull lift drop "
+            "grow shrink expand contract heat cool dry "
+            "wet fill empty drain flow circulate")
+        _anchor_stems = {_llm_stem(w) for w in
+                         anchors | evidence_content}
+        _toks = [_llm_stem(w) for w in
+                 _re_rel.findall(r"[a-z][a-z']*", low)]
+        relational = bool(
+            (set(_toks) - _anchor_stems) & _rel_verbs)
+        anchored_relation = False
+        _seg_start = 0
+        for _i, _t in enumerate(_toks + ["because"]):
+            if _t in _LLM_CLAUSE_CONNECTORS:
+                seg = _toks[_seg_start:_i]
+                for _j, _v in enumerate(seg):
+                    # the verb may itself be a task word
+                    # (lend/reduce): the anchor-verb-anchor
+                    # structure is the evidence, not novelty
+                    if _v in _rel_verbs and any(
+                            s in _anchor_stems
+                            for s in seg[:_j]) and any(
+                            s in _anchor_stems
+                            for s in seg[_j + 1:]):
+                        anchored_relation = True
+                _seg_start = _i + 1
+        _side_anchors = anchors | evidence_content
         sides_ok = False
         for marker in (" because ", " so that ", " so ",
                        " when ", " until ", " instead ",
@@ -32060,13 +32305,20 @@ def _llm_score_candidates(task, structure, links, raw):
                     marker.strip())
                 lc = _gate_content(left)
                 rc = _gate_content(right)
-                if len(lc) >= 2 and len(rc) >= 2:
+                if len(lc) >= 2 and len(rc) >= 2 and \
+                        (lc & _side_anchors) and \
+                        (rc & _side_anchors):
                     contain = len(lc & rc) / max(
                         1, min(len(lc), len(rc)))
                     if contain < 0.6:
                         sides_ok = True
-                break
-        if causal == 0 or not relational or not sides_ok:
+                # every connector is judged: a later
+                # anchored relation is not undone by an
+                # earlier unanchored clause, and a stuffed
+                # clause gains nothing from a second marker
+                # whose sides are also unanchored
+        if causal == 0 or not relational or not sides_ok \
+                or not anchored_relation:
             if "no causal relation" not in reasons:
                 reasons.append("no causal relation")
             groundedness = min(groundedness, 0.34)
@@ -32145,9 +32397,22 @@ def _llm_generation_pass(mind, task, result):
     def _call(messages):
         remaining = _LLM_TASK_HTTP_CAP \
             - record["http_attempts"]
-        res = llm_chat_json(messages,
-                            max_attempts=max(0, remaining),
-                            cache_scope=cache_scope)
+        try:
+            res = llm_chat_json(
+                messages, max_attempts=max(0, remaining),
+                cache_scope=cache_scope)
+        except Exception:
+            # provider/adapter failure is an abstention,
+            # never an exception out of the generation pass
+            res = {"ok": False, "error": "unavailable",
+                   "degraded": True,
+                   "degraded_reason": (
+                       "LLM unavailable; degraded mode, "
+                       "abstaining honestly"),
+                   "attempts": [], "cached": False}
+        if not isinstance(res, dict):
+            res = {"ok": False, "error": "unavailable",
+                   "attempts": [], "cached": False}
         record["calls"] += 1
         if not res.get("cached"):
             record["http_attempts"] += sum(
@@ -32256,9 +32521,16 @@ def _llm_generation_pass(mind, task, result):
                 if not isinstance(item, dict):
                     continue
                 try:
+                    if isinstance(item.get("index"), bool) \
+                            or isinstance(
+                                item.get("score"), bool):
+                        continue
                     idx = int(item.get("index"))
-                    cscore = max(0.0, min(1.0, float(
-                        item.get("score"))))
+                    cscore = float(item.get("score"))
+                    if cscore != cscore or cscore in (
+                            float("inf"), float("-inf")):
+                        continue  # NaN/inf is no score
+                    cscore = max(0.0, min(1.0, cscore))
                 except Exception:
                     continue
                 if not (0 <= idx < len(passing)):
