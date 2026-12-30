@@ -42274,36 +42274,18 @@ def _caller_structure_enrich(mind, task, result,
         # no need presses; a tie-break label would be a
         # constant masquerading as a feeling
         top = None
-    _fb_why = "no need deficit recorded"
-    if ranked:
-        _lvl = float(ranked[0][1])
-        _second = (ranked[1][0] + " "
-                   + str(round(float(ranked[1][1]), 3))
-                   if len(ranked) > 1 else "none")
-        _strength = ("strong" if _lvl >= 0.15 else
-                     "moderate" if _lvl >= 0.05
-                     else "weak")
-        _fb_why = (
-            _strength + " " + str(top) + " deficit "
-            + str(round(_lvl, 3)) + " (next "
-            + _second + "); bias only")
-    structure["feelings_bias"] = {
-        "top_need": top,
-        "need_levels": {k: round(float(v), 3)
-                        for k, v in ranked},
-        "direction_bias": _NEED_BIAS.get(
-            top, "no strong need bias recorded"),
-        "why": _fb_why,
-        "attaches_to": goal_args.get("patient")
-                       or goal_args.get("agent"),
-        "appraisal_signals": _struct_press,
-        # steering depth, not decoration: the pressing
-        # need changes how widely/deeply the caller is
-        # steered to explore and what risk posture the
-        # preferred mechanism carries. Same task, other
-        # state -> other depth; no pressing need ->
-        # standard depth, honestly labelled.
-        "steering": {
+    # feelings suppression (round6 stage2): a held
+    # deficit or a generic generation frame alone is
+    # not a task feeling. Honest None unless a
+    # task-specific appraisal signal presses a need
+    # AND that need steers exploration depth (below)
+    # or direction selection. No generic feelings
+    # text tied to an arbitrary entity: attaches_to
+    # is only a person recipient the appraisal is
+    # actually about (beneficiary/stakes), else None.
+    _task_signals = [x for x in _struct_press
+                     if x != "generation=seek"]
+    _steering_map = {
             "seek": {"depth": "wider",
                      "count_hint": "3-4",
                      "posture":
@@ -42332,10 +42314,58 @@ def _caller_structure_enrich(mind, task, result,
                       "count_hint": "2-3",
                       "posture":
                           "preserve the loss"},
-        }.get(top, {"depth": "standard",
-                    "count_hint": "2-4",
-                    "posture":
-                        "none recorded"}),
+        }
+    _steers_depth = bool(
+        top and _steering_map.get(top, {}).get(
+            "depth") not in (None, "standard"))
+    if top and not (_task_signals and _steers_depth):
+        top = None
+    if not top:
+        ranked = []
+    _attaches = None
+    if top and _recipient and _recipient_person and \
+            any(x.startswith(("beneficiary", "stakes"))
+                for x in _task_signals):
+        _attaches = _recipient
+    if top and ranked:
+        _lvl = float(ranked[0][1])
+        _second = (ranked[1][0] + " "
+                   + str(round(float(ranked[1][1]), 3))
+                   if len(ranked) > 1 else "none")
+        _strength = ("strong" if _lvl >= 0.15 else
+                     "moderate" if _lvl >= 0.05
+                     else "weak")
+        _fb_why = (
+            _strength + " " + str(top) + " deficit "
+            + str(round(_lvl, 3)) + " from appraisal "
+            + ",".join(_task_signals)
+            + "; depth "
+            + _steering_map[top]["depth"]
+            + "; bias only")
+    else:
+        _fb_why = ("no task-specific appraisal steers "
+                   "this task; no feelings bias "
+                   "recorded")
+    structure["feelings_bias"] = {
+        "top_need": top,
+        "need_levels": {k: round(float(v), 3)
+                        for k, v in ranked},
+        "direction_bias": _NEED_BIAS.get(
+            top, "no feelings bias recorded"),
+        "why": _fb_why,
+        "attaches_to": _attaches,
+        "appraisal_signals": _struct_press,
+        # steering depth, not decoration: the pressing
+        # need changes how widely/deeply the caller is
+        # steered to explore and what risk posture the
+        # preferred mechanism carries. Same task, other
+        # state -> other depth; no pressing need ->
+        # standard depth, honestly labelled.
+        "steering": _steering_map.get(
+            top, {"depth": "standard",
+                  "count_hint": "2-4",
+                  "posture": "none recorded"}),
+        "steers_depth": bool(top and _steers_depth),
         "note": "bias only, never evidence"}
     # feelings steer selection, measurably: score the
     # seeded directions by how directly each serves the
@@ -42367,6 +42397,10 @@ def _caller_structure_enrich(mind, task, result,
             }.get(top, 0.0)
         _scored_dirs = sorted(
             _dirs_fb, key=lambda d: -_need_fit(d))
+        structure["feelings_bias"][
+            "steers_selection"] = (
+            [d.get("id") for d in _scored_dirs]
+            != [d.get("id") for d in _dirs_fb])
         structure["candidate_directions"] = _scored_dirs
         structure["feelings_bias"][
             "preferred_direction_id"] = \

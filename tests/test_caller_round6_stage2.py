@@ -142,3 +142,47 @@ assert any("owner claim" in x for x in _reasons), _reasons
 print("stage2 thinking issuance OK:",
       len(_thinking), "issued,",
       len(_hard_thinking), "hard blocked")
+
+# --- class 3: feelings suppression ---
+# generic generation frame alone, or a held deficit
+# alone, is not a task feeling: honest None, standard
+# depth, no entity attachment, no generic why text
+for _t in [
+        "Design a shelf for storing paint tins in a "
+        "garage.",
+        "Arrange seating so forty students can all see "
+        "the board in a narrow room.",
+        "Plan a rota for watering plants in an office."]:
+    _fb = run(_t)["caller_work"]["structure"][
+        "feelings_bias"]
+    assert _fb["top_need"] is None, (_t, _fb)
+    assert _fb["need_levels"] == {}, _fb
+    assert _fb["attaches_to"] is None, _fb
+    assert _fb["steering"]["depth"] == "standard", _fb
+    assert _fb["steers_depth"] is False, _fb
+    assert "no task-specific appraisal" in _fb["why"], _fb
+_m = fresh()
+_m.homeo.v["care"] = 0.05
+_fb = te.think_task_fast(
+    _m, "caller",
+    "Design a shelf for storing paint tins in a garage."
+)["caller_work"]["structure"]["feelings_bias"]
+assert _fb["top_need"] is None, _fb
+# task-specific appraisal that steers depth keeps its
+# top, why names the signals, attachment only where
+# the appraisal is about a person recipient
+_fb = run("How can farmers share one tractor across "
+          "twenty fields in sowing week?")[
+              "caller_work"]["structure"]["feelings_bias"]
+assert _fb["top_need"] == "rage", _fb
+assert _fb["steers_depth"] is True, _fb
+assert _fb["steering"]["depth"] == "narrower", _fb
+assert "scarcity=rage" in _fb["why"], _fb
+assert _fb["attaches_to"] is None, _fb
+_fb = run("invent a new way for a small library to "
+          "lend tools to neighbours without staff")[
+              "caller_work"]["structure"]["feelings_bias"]
+assert _fb["top_need"] == "care", _fb
+assert _fb["attaches_to"] == "neighbours", _fb
+assert "beneficiary=care" in _fb["why"], _fb
+print("stage2 feelings suppression OK")
