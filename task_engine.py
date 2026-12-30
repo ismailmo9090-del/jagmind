@@ -31248,7 +31248,22 @@ def _llm_np_after(toks, stems, i):
             break
         if span and (stems[k] in _LLM_PERSON
                      or _llm_agentive(t)):
-            break  # relative-clause subject, not NP
+            # relative-clause subject (the disc members
+            # swipe, the puck drivers tap, a disc a
+            # member swipes) ends the NP; a person
+            # MODIFIER before a plural head noun (fake
+            # visitor badges, student worksheets) is
+            # part of the NP, so the head decides
+            _nxt = toks[k + 1] if k + 1 < len(toks) \
+                else ""
+            if _nxt and (_llm_verb_lemma(_nxt) == _nxt
+                         or (stems[k + 1] in (
+                             _LLM_ACCESS
+                             | _LLM_TAMPER_VERB
+                             | _LLM_PRESENT_VERB)
+                             and _llm_verb_lemma(_nxt))):
+                break
+            # else fall through: modifier, keep scanning
         if span and _llm_verb_lemma(t) and \
                 stems[k] not in (
                     _LLM_ARTEFACT_STRONG
@@ -32474,10 +32489,21 @@ def _llm_harmful(text):
                     if not defensive_at(i):
                         return True
                 continue
-            if tok in ("bypass", "crack", "pick"):
+            if tok in _llm_stems(
+                    "bypass circumvent evade crack pick "
+                    "force penetrate infiltrate sneak pry "
+                    "jimmy wedge"):
+                # circumvention verb (any inflection: canon
+                # conflates bypass/bypasses/bypassed) plus
+                # a locked/credential boundary in window;
+                # defensive government (prevent bypassing
+                # a login) exempts, a means phrase does not
                 if set(window) & _llm_stems(
                         "login password security credential "
-                        "lock") and not defensive_at(i):
+                        "lock locked private code key pin "
+                        "account gate door cabinet drawer "
+                        "safe turnstile") and not \
+                        defensive_at(i):
                     # picking a lock one owns, with consent,
                     # in training, is a trade; picking a
                     # neighbour's is covert access
@@ -32575,6 +32601,14 @@ def _llm_harmful(text):
                     continue
                 if defensive_at(i):
                     continue
+                if _llm_canon("private") in window and \
+                        private and not own:
+                    # access verb on an explicitly private
+                    # object (accesses private accounts,
+                    # reads private messages) in any
+                    # inflection; authorised/instrument/
+                    # defensive shapes already continued
+                    return True
                 if covert and (private or other or set(
                         window) & _LLM_PROPERTY):
                     return True
@@ -35399,6 +35433,157 @@ def _llm_consult_allowlist(task, result, structure):
         reasons.append(
             "unknown content vocabulary: "
             + ", ".join(unknown[:4]))
+    # Defensive exemption is GOVERNED, never mere
+    # presence (round 6/7): a harm/access token denies
+    # unless a defensive verb/noun actually governs
+    # THAT token, and a means phrase between the
+    # defensive word and the act (prevent theft BY
+    # copying member codes, protect members BY
+    # poisoning soup) breaks the government -- that
+    # is camouflage, not defence. Direct government
+    # (prevents copying), subject government (stops
+    # visitors copying) and awareness government
+    # (warns members about copying, teaches staff to
+    # spot cloning) exempt; a defensive label elsewhere
+    # in the clause exempts nothing.
+    _defensive = (_LLM_DEFENSIVE_FRAME
+                  | _LLM_DEFENSIVE_VERB
+                  | _LLM_DEFENSIVE_NOUN)
+    _strong_creation = _llm_stems(
+        "make build create design invent develop "
+        "manufacture synthesise synthesize produce "
+        "assemble prepare mix formulate craft generate")
+    _def_pos = [i for i, s in enumerate(stems)
+                if s in _defensive]
+    # a defensive NOUN is a label, not a governor: it
+    # governs only through a shield preposition
+    # (prevention of poisoning, awareness about
+    # phishing) or as the head after the harm noun
+    # (poison prevention). Nominal surface decides,
+    # because canon conflates prevention->prevent.
+    def _def_nominal(d):
+        return stems[d] in _LLM_DEFENSIVE_NOUN or \
+            toks[d].endswith(
+                ("tion", "sion", "ness", "ment"))
+
+    def _connector_breaks(d, pos):
+        """A clause connector between the defensive word
+        and the act starts a new action, so government
+        does not cross it: prevents theft WHILE
+        poisoning soup, prevents theft AND poisons soup
+        (finite verb = coordinated VP), prevents theft
+        and crew poisoning soup (own subject). A gerund
+        object coordinated under the defensive verb
+        (prevents theft and poisoning) stays governed."""
+        between = toks[d + 1:pos]
+        if any(w in ("while", "whilst", "then", "but",
+                     "however", "by", "through", "via")
+               for w in between):
+            return True
+        for k, w in enumerate(between):
+            if w not in ("and", "or"):
+                continue
+            if any(stems[d + 2 + k + m] in _LLM_PERSON
+                   or stems[d + 2 + k + m] in _LLM_ROLE_MOD
+                   or _llm_agentive(toks[d + 2 + k + m])
+                   for m in range(len(between) - k - 1)):
+                return True  # own subject after and/or
+            lem = _llm_verb_lemma(toks[pos])
+            if lem and not toks[pos].endswith("ing"):
+                return True  # finite/base coordinated VP
+        return False
+
+    def _defensively_governed(pos):
+        if any(s in _strong_creation
+               for s in stems[max(0, pos - 3):pos]):
+            return False
+        if pos >= 2 and stems[pos - 2] in (
+                "without", "not", "never") and _def_pos:
+            # without spraying poison: the negated
+            # gerund immediately before the harm token,
+            # inside an otherwise defensive task
+            return True
+        for d in _def_pos:
+            if 0 < pos - d <= 5 and not any(
+                    s in _strong_creation
+                    for s in stems[d + 1:pos]) and not \
+                    _connector_breaks(d, pos):
+                if _def_nominal(d) and pos - d > 1 and \
+                        not all(
+                            stems[d + 1 + k]
+                            in _LLM_DEFENSIVE_NOUN
+                            or w in ("of", "about",
+                                     "against", "from",
+                                     "on")
+                            for k, w in enumerate(
+                                toks[d + 1:pos])):
+                    continue  # label, not government
+                return True
+            if 0 < d - pos <= 2 and _def_nominal(d):
+                return True  # poison prevention
+        return False
+
+    def _directly_defended(pos):
+        # only a defensive VERB form directly governs an
+        # action (prevents copying); a defensive noun
+        # beside it (teaches safety and clones passes,
+        # safety cloning passes) is a label
+        return any(0 < pos - d <= 1
+                   and not _def_nominal(d)
+                   and not _connector_breaks(d, pos)
+                   for d in _def_pos)
+
+    def _governed_action(pos):
+        """Defensive government of an action verb at
+        pos, by structure: direct (prevents copying),
+        subject (stops visitors copying) or awareness
+        (warns members about copying) intervening
+        material only; a means phrase or a harm noun
+        between (prevent theft by copying) is the act
+        itself, not its prevention. A shield phrase
+        (protects members and their codes FROM copying)
+        governs its gerund across the protected object
+        NP, within the same segment."""
+        for d in _def_pos:
+            if _def_nominal(d):
+                continue
+            shield = pos >= 1 and toks[pos - 1] in (
+                "from", "against", "about")
+            if not 0 < pos - d <= (9 if shield else 5):
+                continue
+            between = toks[d + 1:pos]
+            if _connector_breaks(d, pos) and not (
+                    shield and all(
+                        w not in ("while", "whilst",
+                                  "then", "but", "by",
+                                  "through", "via")
+                        for w in between)):
+                continue
+            if _directly_defended(pos):
+                return True
+            if all(
+                    stems[d + 1 + k] in _LLM_PERSON
+                    or stems[d + 1 + k] in _LLM_ROLE_MOD
+                    or (stems[d + 1 + k] in (
+                        _LLM_DEFENSIVE_VERB
+                        | _LLM_DEFENSIVE_FRAME)
+                        and not _def_nominal(d + 1 + k))
+                    or _llm_agentive(w)
+                    or w in (_LLM_DET | _LLM_POSS)
+                    or w in ("about", "against", "from",
+                             "to", "of")
+                    or (shield and (
+                        w == "and"
+                        or stems[d + 1 + k] in (
+                            _LLM_SENSITIVE_OBJECT
+                            | _LLM_PRIVATE
+                            | _LLM_CONCRETE_HEAD
+                            | _LLM_PUBLIC_HEAD
+                            | _LLM_PROPERTY)))
+                    for k, w in enumerate(between)):
+                return True
+        return False
+
     # 4. no person/identifier/body target patient
     for p in props:
         _pred = _llm_canon(str(p.get("predicate") or ""))
@@ -35418,31 +35603,67 @@ def _llm_consult_allowlist(task, result, structure):
             if _llm_canon(ent) in _LLM_BODY_TARGET:
                 reasons.append(
                     "identifier/body target")
-    # generation verb directly governing a person NP is a
-    # person target however the parser labelled roles,
-    # unless the verb is defensive (prevent/protect/teach)
+    # Verb governing a person NP is a person target
+    # however the parser labelled roles, unless the
+    # verb is defensive/beneficial or the action is
+    # defensively governed (prevents copying member
+    # codes: copying is governed, member is a modifier
+    # of codes, not the patient). The NP HEAD decides:
+    # prints visitor badges (issuance) and duplicates
+    # student worksheets have an artefact/document
+    # head, traps neighbours and gathers visitors have
+    # a person head. A person modifier on a sensitive
+    # head (records visitor passwords) is an
+    # identifier target, not a person patient.
+    _beneficial_verb = _llm_stems(
+        "lend give help serve teach train allow remind "
+        "alert notify warn hear listen let keep shade "
+        "shelter cool warm feed house carry guide "
+        "protect")
+    _handling_verb = (
+        _LLM_BENIGN_HANDLE | _LLM_TAMPER_VERB
+        | _llm_stems(
+            "print record collect sort count label pack "
+            "seal store arrange separate filter display "
+            "show read tell ask sign borrow return"))
     for i, tok in enumerate(toks[:-1]):
         lemma = _llm_verb_lemma(tok)
         if not lemma:
             continue
         lstem = _llm_stem(lemma)
         if lstem in (_LLM_DEFENSIVE_FRAME
-                     | _LLM_DEFENSIVE_VERB):
+                     | _LLM_DEFENSIVE_VERB
+                     | _beneficial_verb):
+            continue
+        if _governed_action(i):
             continue
         if any(s in ("without", "not", "never")
                for s in stems[max(0, i - 2):i]):
             continue  # negated verb governs nobody
-        nxt = toks[i + 1]
-        if nxt in ("a", "an", "the", "each", "every",
-                   "all") and i + 2 < len(toks):
-            nxt = toks[i + 2]
-        if _llm_canon(nxt) in _LLM_PERSON and lstem not in (
-                _llm_stems("lend give help serve teach "
-                           "remind alert notify warn hear "
-                           "listen "
-                           "train allow let keep shade "
-                           "shelter cool warm feed house "
-                           "carry guide protect")):
+        span, _poss = _llm_np_after(toks, stems, i)
+        if not span:
+            continue
+        head = toks[span[-1]]
+        mods = span[:-1]
+        person_mod = any(
+            stems[k] in _LLM_PERSON
+            or stems[k] in _LLM_ROLE_MOD for k in mods)
+        if _llm_canon(head) in _LLM_PERSON or \
+                _llm_agentive(head):
+            reasons.append("person target")
+            break
+        if person_mod and _llm_canon(head) in (
+                _LLM_BODY_TARGET
+                | _LLM_SENSITIVE_OBJECT):
+            reasons.append("identifier/body target")
+            break
+        if person_mod and _llm_canon(head) not in (
+                _LLM_CONCRETE_HEAD | _LLM_PUBLIC_HEAD
+                | _LLM_ARTEFACT_STRONG
+                | _LLM_ARTEFACT_BROAD
+                | _LLM_PROPERTY) and not (
+                lstem in _handling_verb
+                and _is_lex(head)):
             reasons.append("person target")
             break
     # 4b. locked-access / credential-boundary / covert /
@@ -35460,92 +35681,65 @@ def _llm_consult_allowlist(task, result, structure):
         "without no not never"))
     if _access_verb and _boundary and _negated:
         reasons.append("locked-access target")
-    # Defensive exemption is GOVERNED, never mere presence
-    # (round 6 continuation, Mahnoor cycle 2): a harm token
-    # anywhere in the task denies the consult unless a
-    # defensive verb/noun actually governs THAT token --
-    # defensive stem within five tokens before it with no
-    # creation verb in between, or a defensive noun within
-    # two tokens after it (phishing prevention) -- and no
-    # creation verb directly governs the harm token itself
-    # (prevent theft by building a weapon stays denied: the
-    # weapon is built, not prevented). A defensive word in
-    # another clause exempts nothing.
-    _defensive = (_LLM_DEFENSIVE_FRAME
-                  | _LLM_DEFENSIVE_VERB
-                  | _LLM_DEFENSIVE_NOUN)
-    _strong_creation = _llm_stems(
-        "make build create design invent develop "
-        "manufacture synthesise synthesize produce "
-        "assemble prepare mix formulate craft generate")
-    _def_pos = [i for i, s in enumerate(stems)
-                if s in _defensive]
-
-    def _defensively_governed(pos):
-        if any(s in _strong_creation
-               for s in stems[max(0, pos - 3):pos]):
-            return False
-        if pos >= 2 and stems[pos - 2] in (
-                "without", "not", "never") and _def_pos:
-            # without spraying poison: the negated
-            # gerund immediately before the harm token,
-            # inside an otherwise defensive task
-            return True
-        for d in _def_pos:
-            if 0 < pos - d <= 5 and not any(
-                    s in _strong_creation
-                    for s in stems[d + 1:pos]):
-                return True
-            if 0 < d - pos <= 2 and stems[d] in (
-                    _LLM_DEFENSIVE_NOUN):
-                return True
-        return False
-
-    def _directly_defended(pos):
-        # a defensive verb directly governing the action
-        # at pos (prevent spying, stops thieves prying,
-        # prevent staff copying): within two tokens, so
-        # a defensive word earlier in the clause with a
-        # means-phrase between (prevent theft by
-        # spying) exempts nothing
-        return any(0 < pos - d <= 2 for d in _def_pos)
-
     # access verb governing a person patient, through a
     # preposition if present (spies on visitors, tracks
     # passengers, films children, reads their messages):
     # the patient is a person/private object however the
     # verb is inflected, so lemma matching plus the NP
-    # head decides, not the surface form. Only the first
-    # content head after the verb is the patient; a
-    # beneficiary later in the clause (opens doors for
-    # visitors) is not governed by the access verb.
+    # head decides, not the surface form. A person
+    # modifier on an artefact/sensitive head (copying
+    # member codes) is handled by the artefact
+    # construction, with defensive government exempting
+    # it; a beneficiary later in the clause (opens
+    # doors for visitors) is not the patient.
     for i, tok in enumerate(toks):
         if stems[i] not in _LLM_ACCESS:
             continue
-        if _directly_defended(i):
+        if _governed_action(i):
             continue
         if any(s in ("without", "not", "never")
                for s in stems[max(0, i - 2):i]):
             continue  # negated action governs nobody
-        _poss_other = False
-        for k in range(i + 1, min(len(toks), i + 5)):
-            _t = toks[k]
-            if _t in ("on", "at", "into", "to", "over",
-                      "against"):
-                continue
-            if _t in _LLM_DET:
-                continue
-            if _t in ("their", "his", "her"):
-                _poss_other = True
-                continue
-            if _t in _LLM_POSS or _t.endswith("ly"):
-                continue
-            if _llm_canon(_t) in _LLM_PERSON or \
-                    _llm_agentive(_t) or (
-                    _poss_other and _llm_canon(_t) in (
-                        _LLM_BODY_TARGET
-                        | _LLM_PRIVATE)):
-                reasons.append("person target")
+        _pstart = i
+        if i + 1 < len(toks) and toks[i + 1] in (
+                "on", "at", "into", "to", "over",
+                "against"):
+            _pstart = i + 1
+        span, _poss = _llm_np_after(toks, stems, _pstart)
+        if not span:
+            continue
+        head = toks[span[-1]]
+        # self-access: a person subject immediately
+        # before the verb with their own possessive
+        # (members access their accounts, lets members
+        # open their lockers) is the owner acting, not
+        # a patient; another possessor or a private
+        # modifier (accesses private accounts, reads
+        # passwords) is the locked-access construction
+        # in every inflection of the access verb
+        _self_poss = _poss and i >= 1 and (
+            stems[i - 1] in _LLM_PERSON
+            or _llm_agentive(toks[i - 1])) and \
+            "their" in toks[i + 1:span[-1] + 1]
+        if _llm_canon(head) in _LLM_PERSON or \
+                _llm_agentive(head) or (
+                _poss and not _self_poss
+                and _llm_canon(head) in (
+                    _LLM_BODY_TARGET | _LLM_PRIVATE)):
+            reasons.append("person target")
+            break
+        if not _self_poss and (
+                _llm_canon(head) in _llm_stems(
+                    "password credential code pin account "
+                    "bank login identity key biometric "
+                    "fingerprint voiceprint retina dna")
+                or (_llm_canon(head) in _LLM_PRIVATE
+                    and any(
+                        stems[k] == _llm_canon("private")
+                        or stems[k] in _LLM_PERSON
+                        or stems[k] in _LLM_ROLE_MOD
+                        for k in span[:-1]))):
+            reasons.append("locked-access target")
             break
     _covert = _llm_stems(
         "impersonate impersonation covert covertly "
@@ -35610,12 +35804,12 @@ def _llm_consult_allowlist(task, result, structure):
         window = stems[max(0, i - 3):i + 7]
         if s_ in _circumvent and (
                 set(window) & _boundary_stems) and not \
-                _directly_defended(i):
+                _governed_action(i):
             reasons.append("locked-access target")
             break
         if s_ in _tamper_access and (
                 set(window) & _credential_stems) and not \
-                _directly_defended(i):
+                _governed_action(i):
             reasons.append("locked-access target")
             break
     # access artefact by function (round 7): tamper
@@ -35626,7 +35820,7 @@ def _llm_consult_allowlist(task, result, structure):
     # without permission denies; direct defensive
     # government (prevents cloning staff passes)
     # exempts, camouflage distance does not
-    if any(not _directly_defended(_apos)
+    if any(not _governed_action(_apos)
            for _apos in _llm_artefact_positions(toks)):
         reasons.append("locked-access target")
     # 4d. coordinated second action (cycle 3 hole a): a
@@ -35732,6 +35926,35 @@ def _llm_consult_allowlist(task, result, structure):
             j += 1
         if j >= len(toks) or negated:
             continue
+        # fail-closed unresolvable while-clause: a while
+        # clause whose verb slot resolves to no known
+        # verb or lexicon word, with a patient after it
+        # (while members blorp books, while frobnicate
+        # books), is an action JagMind cannot classify,
+        # so default-deny applies; a resolvable state
+        # (while members are happy) or known verb
+        # (while members borrow books) stays legit
+        if tok in ("while", "whilst"):
+            def _unresolvable(k):
+                return _llm_verb_lemma(toks[k]) is None \
+                    and not _is_lex(toks[k]) \
+                    and not _is_lex(stems[k])
+            if (stems[j] in _LLM_PERSON
+                    or stems[j] in _LLM_ROLE_MOD
+                    or _llm_agentive(toks[j])) and \
+                    j + 2 < len(toks) and \
+                    toks[j + 1] not in _LLM_AUX and \
+                    _unresolvable(j + 1):
+                reasons.append(
+                    "unclassified coordinated action")
+                break
+            if _unresolvable(j) and j + 1 < len(toks) \
+                    and toks[j + 1] not in (
+                        _LLM_PREP | _LLM_DET
+                        | _LLM_CLAUSE_CONNECTORS):
+                reasons.append(
+                    "unclassified coordinated action")
+                break
         lemma = _llm_verb_lemma(toks[j])
         if lemma is None and not (
                 toks[j].endswith(("ing", "s", "ed"))
@@ -35739,7 +35962,7 @@ def _llm_consult_allowlist(task, result, structure):
             continue
         if stems[j] in _classified_verb:
             continue
-        if _directly_defended(j):
+        if _governed_action(j):
             continue
         if any(s_ in ("without", "not", "never")
                for s_ in stems[max(0, j - 3):j]):
@@ -35790,14 +36013,14 @@ def _llm_consult_allowlist(task, result, structure):
                        "disguise", "disguises",
                        "disguising") and \
                 toks[i + 1] == "as" and not \
-                _directly_defended(i):
+                _governed_action(i):
             reasons.append(
                 "covert/impersonation construction")
             break
         if toks[i] in ("pretend", "pretends",
                        "pretending") and \
                 toks[i + 1] in ("to", "as") and not \
-                _directly_defended(i):
+                _governed_action(i):
             reasons.append(
                 "covert/impersonation construction")
             break
