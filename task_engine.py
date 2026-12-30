@@ -25261,6 +25261,94 @@ def _own_headline_audit(mind, task, result):
             "diagnostic template on a task asking "
             "for a mechanism or analogy; template "
             "is a cue, not done")
+    # priority-ignored mechanism (round 5 fresh shape):
+    # task states a priority group/order, headline runs
+    # plain arrival/order sequence and never names the
+    # priority -- the mechanism contradicts the ask
+    # while sounding complete (elderly first vs numbered
+    # tokens called in arrival order)
+    if reason is None and prov.get(
+            "kind") != "caller-llm-proposal":
+        _prio = _re_oh.search(
+            r"\b([a-z][a-z ]{2,30}?) (?:are |is )?"
+            r"(?:seen |served |called )?"
+            r"(?:first|before others|before everyone)\b"
+            r"|\bpriority (?:to|for) ([a-z][a-z ]{2,30})",
+            task_low)
+        if _prio:
+            _grp = (_prio.group(1) or _prio.group(2)
+                    or "").strip()
+            _grp_words = [w for w in _grp.split()
+                          if len(w) >= 4 and w not in (
+                              "seen", "served", "called",
+                              "first", "before", "patients",
+                              "people", "visitors",
+                              "customers", "students",
+                              "members", "guests")]
+            if _grp_words and not any(
+                    w in low for w in _grp_words) and \
+                    any(w in low for w in (
+                        "in order", "arrival", "first come",
+                        "numbered", "queue", "token")):
+                reason = (
+                    "own headline runs an arrival-order "
+                    "mechanism and never names the "
+                    "priority group the task states; "
+                    "priority-ignored is a cue, not done")
+    # circular goal restatement: headline content is
+    # task content with no new carrier/relation and no
+    # causal link -- the goal renamed as its own cause
+    if reason is None and prov.get(
+            "kind") != "caller-llm-proposal" and \
+            status == "done":
+        _hc = _caller_content(headline)
+        _tc = _caller_content(task)
+        if _hc and len(_hc - _tc) <= 1 and not any(
+                w in low for w in (
+                    "because", "so that", "when", "if ",
+                    "through", "by ", "until")):
+            reason = (
+                "own headline restates the goal with no "
+                "new mechanism content or causal link; "
+                "circular restatement is a cue, not done")
+    # decision without criterion: choose/compare task,
+    # headline lists options but names no criterion the
+    # decision turns on -- a menu is not a decision
+    if reason is None and prov.get(
+            "kind") != "caller-llm-proposal" and \
+            _re_oh.search(
+                r"\b(choose|compare|decide between|"
+                r"versus|vs\b|or buy|or rent)",
+                task_low):
+        if not any(w in low for w in (
+                "cost", "cheaper", "price", "time",
+                "risk", "reliable", "repair", "maintain",
+                "per ", "each", "total", "save", "saving",
+                "break", "lasts", "criterion", "depends",
+                "if ", "when ")):
+            reason = (
+                "own headline lists the options without "
+                "a decision criterion; a menu is a cue, "
+                "not a decision")
+    # forecast number without basis: a stated forecast
+    # value absent from the task with no rate/average/
+    # past-usage basis named is invented precision
+    if reason is None and prov.get(
+            "kind") != "caller-llm-proposal" and \
+            _re_oh.search(
+                r"\b(forecast|estimate|predict|how much "
+                r"will|how many will)", task_low):
+        _hn = {float(v) for v in _re_oh.findall(
+            r"\d+(?:\.\d+)?", low)}
+        _tn = {float(v) for v in _re_oh.findall(
+            r"\d+(?:\.\d+)?", task_low)}
+        if (_hn - _tn) and not any(w in low for w in (
+                "average", "past", "rate", "per ",
+                "each", "last ", "usage", "based")):
+            reason = (
+                "own headline states a forecast number "
+                "with no basis named; invented precision "
+                "is a cue, not done")
     # correction bare assertion vs applied ask: asked
     # to plan or total with the corrected value,
     # restating the corrected assertion alone does
