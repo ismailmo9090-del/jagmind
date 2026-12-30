@@ -20923,8 +20923,12 @@ def _correction_gate(mind, task, result):
             return False
 
         def _stale(text):
+            # comma clauses too: a stale lead clause joined
+            # by a comma to a correction-flavoured tail is
+            # still a stale lead (the negation exemption
+            # must judge each clause on its own words)
             clauses = _re_cg.split(
-                r"[.;:\n]|\bcount it by\b|\bcheck(?:ing)? "
+                r"[.;:,\n]|\bcount it by\b|\bcheck(?:ing)? "
                 r"(?:it )?by\b", str(text or ""),
                 flags=_re_cg.I)
             return any(_clause_stale(c) for c in clauses
