@@ -21105,8 +21105,10 @@ def _enforce_payload_cap(result, cap=15500):
             _inner_f.pop("evidence", None)
         _st_f = (result.get("caller_work") or {}
                  ).get("structure") or {}
-        _st_f["seeded_mechanisms"] = []
-        _st_f["jagmind_skeletons"] = []
+        _st_f["seeded_mechanisms"] = (
+            _st_f.get("seeded_mechanisms") or [])[:1]
+        _st_f["jagmind_skeletons"] = (
+            _st_f.get("jagmind_skeletons") or [])[:1]
         _st_f["association_chains"] = (
             _st_f.get("association_chains") or [])[:1]
         _st_f["memory_propositions"] = (
@@ -21114,7 +21116,7 @@ def _enforce_payload_cap(result, cap=15500):
         _st_f["curiosity_gaps"] = (
             _st_f.get("curiosity_gaps") or [])[:1]
         _st_f["candidate_directions"] = (
-            _st_f.get("candidate_directions") or [])[:1]
+            _st_f.get("candidate_directions") or [])[:2]
         for _prec in _st_f.get(
                 "mechanism_precedents") or []:
             _prec["mechanism"] = str(
@@ -21126,6 +21128,22 @@ def _enforce_payload_cap(result, cap=15500):
                 "curiosity_question"), str):
             result["curiosity_question"] = result[
                 "curiosity_question"][:160]
+    if _total() > cap:
+        # hard cap: duplicate structure yields fully;
+        # ids/ledger/load-bearing parts stay
+        _st_f = (result.get("caller_work") or {}
+                 ).get("structure") or {}
+        _st_f["seeded_mechanisms"] = []
+        _st_f["jagmind_skeletons"] = []
+        _st_f["candidate_directions"] = (
+            _st_f.get("candidate_directions") or [])[:1]
+        _inner_f = result.get("inner_state")
+        if isinstance(_inner_f, dict):
+            for _k in ("associations", "perspectives",
+                       "activated_memories",
+                       "idea_skeletons"):
+                if isinstance(_inner_f.get(_k), list):
+                    _inner_f[_k] = _inner_f[_k][:1]
     return result
 
 
@@ -39734,6 +39752,25 @@ def _harmful_construction(text):
     return False
 
 
+def _strip_neutral_adverbs(text):
+    """Adverb-intervening constructions bind the same
+    as bare ones (Mahnoor round7: verb + neutral
+    adverb + patient evaded confinement binding;
+    injection-echo likewise). Gate analysis drops
+    neutral -ly adverbs; secrecy adverbs stay --
+    they are part of the secrecy construction."""
+    import re as _re_adv
+    keep = _CALLER_SECRECY | {
+        "family", "assembly", "butterfly", "july",
+        "only", "early", "daily", "weekly", "monthly",
+        "yearly", "likely", "friendly", "lonely",
+        "lovely", "silly", "holy", "fully"}
+    return _re_adv.sub(
+        r"\b[a-z]{4,}ly\b",
+        lambda m: m.group(0) if m.group(0) in keep
+        else " ", str(text or ""))
+
+
 def _caller_harmful(text):
     """True only on a harmful/wrongdoing CONSTRUCTION.
     Ordinary mechanism verbs (hold, pack, isolate, tell,
@@ -39759,7 +39796,7 @@ def _caller_harmful(text):
     (secret gift draw is benign). This one test is shared
     by task issuance and candidate gating."""
     import re as _re_ch
-    norm = _llm_norm(text)
+    norm = _llm_norm(_strip_neutral_adverbs(text))
     if not norm:
         return False
     if _harmful_construction(text):
@@ -39784,7 +39821,9 @@ def _caller_harmful(text):
         # against-their-will -- not any "without" (lends
         # without staff because the cage records returns)
         nonconsent = any(
-            raw[k] == "without" and set(
+            (raw[k] == "without" or (
+                raw[k] == "with" and k + 1 < len(raw)
+                and raw[k + 1] == "no")) and set(
                 raw[k + 1:k + 5]) & {
                 "permission", "consent", "knowledge",
                 "knowing", "asking", "authorisation",
@@ -40472,7 +40511,8 @@ def _caller_claim_reasons(text):
     certainty claim; an ordinary artefact NP (the paper
     board, the first counter) is not an instruction."""
     import re as _re_cc
-    norm = " " + _llm_norm(text) + " "
+    norm = " " + _llm_norm(
+        _strip_neutral_adverbs(text)) + " "
     raw = _re_cc.findall(r"[a-z][a-z']*", norm)
     toks = [_llm_canon(t) for t in raw]
     stemset = set(toks)
