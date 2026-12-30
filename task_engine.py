@@ -20967,6 +20967,51 @@ def _enforce_payload_cap(result, cap=15500):
                 "failure_points", [])[:1]
             _d["adaptation_points"] = _d.get(
                 "adaptation_points", [])[:1]
+    if _total() > cap:
+        # last stage: duplicate structure prose yields;
+        # ids, seed ledger and load-bearing skeleton
+        # parts never do
+        _st_f = (result.get("caller_work") or {}
+                 ).get("structure") or {}
+        _st_f["seeded_mechanisms"] = []
+        _st_f["jagmind_skeletons"] = []
+        _st_f["retrieved_associations"] = (
+            _st_f.get("retrieved_associations")
+            or [])[:1]
+        _st_f["typed_propositions"] = (
+            _st_f.get("typed_propositions") or [])[:3]
+        for _prec in _st_f.get(
+                "mechanism_precedents") or []:
+            _prec["mechanism"] = str(
+                _prec.get("mechanism") or "")[:60]
+            _prec["relation_steps"] = (
+                _prec.get("relation_steps") or [])[:2]
+        for _d in _st_f.get(
+                "candidate_directions") or []:
+            _d["slots"] = _d.get("slots", [])[:2]
+            _d["principle_chain"] = _d.get(
+                "principle_chain", [])[:2]
+        _st_f["graph_note"] = str(
+            _st_f.get("graph_note") or "")[:60]
+        _fb_f = _st_f.get("feelings_bias") or {}
+        _fb_f["why"] = str(_fb_f.get("why") or "")[:60]
+        _fb_f["direction_bias"] = str(
+            _fb_f.get("direction_bias") or "")[:80]
+        _inner_f = result.get("inner_state")
+        if isinstance(_inner_f, dict):
+            for _k in ("associations", "perspectives",
+                       "activated_memories",
+                       "idea_skeletons"):
+                if isinstance(_inner_f.get(_k), list):
+                    _inner_f[_k] = _inner_f[_k][:1]
+    if _total() > cap:
+        _inner_f = result.get("inner_state")
+        if isinstance(_inner_f, dict):
+            for _k in list(_inner_f):
+                if _total() <= cap:
+                    break
+                if _k not in ("feelings_deep",):
+                    _inner_f.pop(_k, None)
     return result
 
 
@@ -25156,11 +25201,21 @@ def _own_headline_audit(mind, task, result):
     # leaking into the headline, not an answer in
     # English, whatever route produced them
     if reason is None and prov.get(
-            "kind") != "caller-llm-proposal" and (
-            _re_oh.search(r"\b[a-z]+_[a-z]+\b", low)
-            or "->" in headline
+            "kind") != "caller-llm-proposal" and not any(
+            str(x).startswith("operator:") or x in (
+                "general-composition",
+                "world-elimination", "plain-arithmetic")
+            for x in prov.get("sources") or []) and (
+            # identifier bookkeeping with assignment /
+            # pool / computed markers; a structured
+            # allocation record (a -> b [900 litre])
+            # or a lone arrow is a computed record,
+            # not machinery leaking
+            (_re_oh.search(r"\b[a-z]+_[a-z]+\b", low)
+             and _re_oh.search(
+                 r"=|\bpool\b|\bcomputed\b", low))
             or _re_oh.search(
-                r"\bcomputed\s*:", low)):
+                r"\b[a-z]+\+\s+of\s*->", low)):
         reason = (
             "own headline is a composition artefact "
             "(internal identifiers or pooled record), "
