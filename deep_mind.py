@@ -6709,7 +6709,7 @@ _DIFF_CUES=[
  ("temperature",r"\b(?:cool|cold|hot|heat|melt\w*|shade|"
                 r"warm|chill\w*|freeze|frozen)\b","cooler"),
  ("protection",r"\b(?:fragile|break\w*|crack\w*|damage\w*|"
-               r"knock\w*|spoil\w*|protect\w*|safe|rot\w*)\b",
+               r"knock\w*|spoil\w*|protect\w*|safe\w*|rot\w*)\b",
   "undamaged"),
  ("exposure",r"\b(?:expos\w*|cover\w*|sunlight|dust|"
              r"outside|open air)\b","covered"),
@@ -6727,7 +6727,7 @@ _DIFF_CUES=[
  ("accountability",r"\b(?:lend|borrow|credit|return|"
   r"track|lost|owner|owners|deposit|owe|owes)\b",
   "accounted for"),
- ("coordination",r"\b(?:share|shared|sharing|queue|"
+ ("coordination",r"\b(?:share|shared|sharing|queues?|"
   r"fair|fairly|rota|booking|book|schedule|bunch\w*|"
   r"urgent|turns?)\b","coordinated"),
  ("matching",r"\b(?:match|matching|pair|pairing|"
