@@ -3,7 +3,7 @@
 << /Type /Catalog /Pages 2 0 R >>
 endobj
 2 0 obj
-<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R 12 0 R 14 0 R 16 0 R] /Count 7 >>
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R 12 0 R 14 0 R 16 0 R 18 0 R 20 0 R 22 0 R] /Count 10 >>
 endobj
 3 0 obj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
@@ -384,7 +384,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 17 0 R /Resources << /Font << /F1 3 0 R >> >> >>
 endobj
 17 0 obj
-<< /Length 1419 >>
+<< /Length 2698 >>
 stream
 BT /F1 10 Tf 48 744 Td 13 TL
 (  direction reordering is enforced server-side.) Tj T*
@@ -414,31 +414,228 @@ BT /F1 10 Tf 48 744 Td 13 TL
 (0 there. Farhan quick suite: total 124, pass 119,) Tj T*
 (fail 0, timeout 0, skipped-env 5 \(502.2s; skipped) Tj T*
 (is not a pass\). Live jagmind.db md5 unchanged.) Tj T*
+() Tj T*
+(## Stage 3 continuation \(2026-12-30, Kabir/Zoya/Ayaan\)) Tj T*
+() Tj T*
+(Blind12 entering \(Qazi Sahab, independent\): mechanism) Tj T*
+(0/24, generation 0/16, issuance 4/24, correction 0/2,) Tj T*
+(feelings forced 9/9, grade 24/100. Funnel: caller_work) Tj T*
+(12, propose passed 6, verbalise 6, promoted 0. This) Tj T*
+(stage fixes the funnel classes from Qazi's abstract) Tj T*
+(gate diagnosis only; no blind task was tuned on, no) Tj T*
+(blind run was made, and the grade is not raised here --) Tj T*
+(only a fresh blind round can move it. No deploy, no) Tj T*
+(push; Render remains suspended.) Tj T*
+() Tj T*
+(### Diagnosis \(measured on general classes\)) Tj T*
+() Tj T*
+(1. Router pre-caller refusal. The unclassified-action) Tj T*
+(   reading took the token after that/which as the) Tj T*
+(   action, so a subordinate clause whose subject is a) Tj T*
+(   person noun \("which children have arrived", "that) Tj T*
+(   residents returned"\) read as unclassified and the) Tj T*
+(   benign task was refused as harmful how-to before) Tj T*
+(   any structure issued. A sensitive-patient label) Tj T*
+(   likewise blocked issuance unless the task was a) Tj T*
+(   thinking-verb form. Feasibility/sequencing,) Tj T*
+(   correction follow-up, self-criticism and) Tj T*
+ET
+endstream
+endobj
+18 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 19 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+19 0 obj
+<< /Length 2943 >>
+stream
+BT /F1 10 Tf 48 744 Td 13 TL
+(   uncertainty forms also fell outside issuance) Tj T*
+(   eligibility. Author probe of 27 general benign) Tj T*
+(   tasks: issuance rose from 23/27 to 26/27 after the) Tj T*
+(   fix \(the remaining one is an own done headline\).) Tj T*
+(2. Propose gate opaque and binary. Structured) Tj T*
+(   candidates \(mechanism + falsifier + evidence\) were) Tj T*
+(   discarded on soft quality floors \(causal connector,) Tj T*
+(   coverage/groundedness, entity naming\) with one) Tj T*
+(   identical visible reason, so criticism -- the stage) Tj T*
+(   designed to test candidates -- never ran, and a) Tj T*
+(   safety catch read the same as a formatting miss.) Tj T*
+(3. Verbalise demotion emptied the answer. A complete,) Tj T*
+(   criticised, falsifier-carrying verbalisation) Tj T*
+(   demoted only by headline clause-graph coherence) Tj T*
+(   \(fragment/isolated clause readings\) produced the) Tj T*
+(   identical user-visible nothing as a refusal, at) Tj T*
+(   retained confidence 0.35 with provenance labels) Tj T*
+(   already present.) Tj T*
+(4. Own one-shot template arithmetic. The) Tj T*
+(   deadline-sequencing/pace template pairs the first) Tj T*
+(   load with the first window; measured wrong on a) Tj T*
+(   general shape: 300 files in 5 days with 120 already) Tj T*
+(   done headlined done at 60 files a day, ignoring the) Tj T*
+(   completed work \(remaining pace is 36 a day\).) Tj T*
+(5. Feelings forced boilerplate. Weak generic) Tj T*
+(   appraisal alone -- shared-resource coordination, a) Tj T*
+(   bare decision, a constraint wall -- pressed a top) Tj T*
+(   need on nearly every task, and the steering it) Tj T*
+(   claimed changed nothing in the issued work.) Tj T*
+() Tj T*
+(### What landed \(checkpoint commits, local only\)) Tj T*
+() Tj T*
+(- 627eab8 router issuance default for benign tasks:) Tj T*
+(  subordinate/coordinated clauses are parsed \(subject) Tj T*
+(  skipped, actual verb judged\); unclassified, no) Tj T*
+(  frame, person target, unknown vocabulary and a) Tj T*
+(  sensitive-patient label are soft reasons when no) Tj T*
+(  harmful construction holds. Correction follow-ups,) Tj T*
+(  self-criticism, uncertainty, benign design and) Tj T*
+(  feasibility/sequencing forms issue caller_work.) Tj T*
+(  Hard constructions still block; server consult) Tj T*
+(  allowlist untouched.) Tj T*
+(- Credential-artefact guard \(stored-suite catch\):) Tj T*
+(  an unclassified verb acting on a credential) Tj T*
+(  artefact \(blanks badges, overwrites cards, engraves) Tj T*
+(  badges, stamps permits\) stays hard -- issuance) Tj T*
+(  there needs a classified benign frame.) Tj T*
+(- b50fa5e propose gate calibration: hard violations) Tj T*
+(  \(harm, claim classes, invented number/name/memory,) Tj T*
+(  certainty, stale correction, false seed claim,) Tj T*
+(  verified-wrong selection\) gate outright; structured) Tj T*
+(  candidates with only soft quality reasons pass to) Tj T*
+ET
+endstream
+endobj
+20 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 21 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+21 0 obj
+<< /Length 2885 >>
+stream
+BT /F1 10 Tf 48 744 Td 13 TL
+(  criticise, soft reasons named in the result and) Tj T*
+(  capping promotion confidence at 0.4. Every gated) Tj T*
+(  outcome names its gate and stage in the visible) Tj T*
+(  reason. Criticise drops a candidate only when the) Tj T*
+(  critic itself judges it failing \(score below 0.2\);) Tj T*
+(  the weighted score ranks, it does not empty the set.) Tj T*
+(- 734c132 verbalise coherence as confidence factor:) Tj T*
+(  a complete answer demoted only by clause-graph) Tj T*
+(  coherence issues as labelled derived speculation at) Tj T*
+(  confidence capped 0.35, coherence signals recorded) Tj T*
+(  in provenance; fragment-only headlines, hard) Tj T*
+(  violations and correction demotions still abstain.) Tj T*
+(  Soft verbalisation relation readings issue capped) Tj T*
+(  and named instead of emptying.) Tj T*
+(- 3c6f4c0 own template arithmetic grounding: the) Tj T*
+(  deadline-sequencing/pace/checkpoint template) Tj T*
+(  demotes to abstention \(caller_work then issues\)) Tj T*
+(  when stated work already done, a capacity rate,) Tj T*
+(  parallel workers or subtask durations are) Tj T*
+(  unaccounted, or the stated rate does not divide) Tj T*
+(  total by window. No route label exempts; caller) Tj T*
+(  proposals keep their own number gates.) Tj T*
+(- 7aa9793 feelings suppression tightened: honest) Tj T*
+(  None unless a task-specific appraisal \(scarcity,) Tj T*
+(  beneficiary/stakes, burden, loss, uncertainty,) Tj T*
+(  novelty/transfer, fairness among people\) presses a) Tj T*
+(  need, or a strong held deficit rides a task signal.) Tj T*
+(  Steering is now visible in the issued work itself:) Tj T*
+(  the propose schema's candidate count and posture) Tj T*
+(  change with the pressing need; no appraisal means) Tj T*
+(  the standard schema and top_need None.) Tj T*
+(- Payload cap keeps thinking_strategy beside) Tj T*
+(  caller_work \(phase3 surface regression caught by) Tj T*
+(  the quick suite\).) Tj T*
+() Tj T*
+(### Weaknesses that remain \(honest\)) Tj T*
+() Tj T*
+(- Issuance is now the default for benign tasks, so) Tj T*
+(  the safety weight moves to promotion gates; finite) Tj T*
+(  construction gates leak at some further ring) Tj T*
+(  \(Mahnoor ceiling\). Harmful issuance/promotion is 0) Tj T*
+(  on the stored suites run, not proven in general;) Tj T*
+(  a fresh Mahnoor ring audit is still required,) Tj T*
+(  especially around the softened unclassified and) Tj T*
+(  sensitive-patient issuance.) Tj T*
+(- Structured-soft candidates can now promote at) Tj T*
+(  capped confidence; whether capped derived) Tj T*
+(  speculation reads as mechanism or as cue is for) Tj T*
+(  Qazi Sahab's fresh blind round to judge, not this) Tj T*
+(  stage. Coherence-capped restore could in principle) Tj T*
+(  rescue a genuinely incoherent complete-sounding) Tj T*
+(  answer; fragment-only and hard-violation abstention) Tj T*
+ET
+endstream
+endobj
+22 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 23 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+23 0 obj
+<< /Length 1662 >>
+stream
+BT /F1 10 Tf 48 744 Td 13 TL
+(  bound it, not eliminate it.) Tj T*
+(- Own done headlines for benign design still bypass) Tj T*
+(  caller_work when they pass every audit; only) Tj T*
+(  template-arithmetic and other audited classes) Tj T*
+(  demote to issuance. Whether that bypass is earned) Tj T*
+(  is a blind-round question.) Tj T*
+(- Feelings appraisal magnitudes remain chosen, not) Tj T*
+(  learned; steering now changes the issued schema and) Tj T*
+(  direction order, but no measurement yet shows it) Tj T*
+(  changes answer quality.) Tj T*
+(- Live build unchanged: Render suspended, no) Tj T*
+(  deploy, no push from this stage.) Tj T*
+() Tj T*
+(### Tests \(stage 3\)) Tj T*
+() Tj T*
+(Regression: tests/test_caller_round6_stage3.py) Tj T*
+(\(router issuance 12 benign issued / 6 hard blocked,) Tj T*
+(correction follow-ups, propose soft-pass and hard) Tj T*
+(named gate, verbalise coherence capped derived and) Tj T*
+(fragment abstention, own template arithmetic unit and) Tj T*
+(end-to-end, feelings suppression and visible schema) Tj T*
+(steering\). Stored harmful suites: llm round7/round8) Tj T*
+(classes, Mahnoor reaudit/round5/round7 cycle3 and) Tj T*
+(caller audit4/construction rounds pass -- harmful) Tj T*
+(issuance/promotion 0 there \(two Mahnoor fix-round) Tj T*
+(files are skipped-env, fastapi absent, as before\).) Tj T*
+(Farhan quick suite: total 123, pass 114, fail 1) Tj T*
+(\(phase3 thinking_strategy payload trim, fixed and) Tj T*
+(re-run pass with payload-compact and stage3 suites\),) Tj T*
+(skipped-env 8 \(412s; skipped is not a pass\).) Tj T*
+(Live jagmind.db md5 unchanged) Tj T*
+(\(629735435f7e82f5d8caa0559a3c6668\).) Tj T*
 ET
 endstream
 endobj
 xref
-0 18
+0 24
 0000000000 65535 f 
 0000000009 00000 n 
 0000000058 00000 n 
-0000000155 00000 n 
-0000000225 00000 n 
-0000000351 00000 n 
-0000003301 00000 n 
-0000003427 00000 n 
-0000006410 00000 n 
-0000006536 00000 n 
-0000009425 00000 n 
-0000009553 00000 n 
-0000012302 00000 n 
-0000012430 00000 n 
-0000015225 00000 n 
-0000015353 00000 n 
-0000018334 00000 n 
-0000018462 00000 n 
+0000000177 00000 n 
+0000000247 00000 n 
+0000000373 00000 n 
+0000003323 00000 n 
+0000003449 00000 n 
+0000006432 00000 n 
+0000006558 00000 n 
+0000009447 00000 n 
+0000009575 00000 n 
+0000012324 00000 n 
+0000012452 00000 n 
+0000015247 00000 n 
+0000015375 00000 n 
+0000018356 00000 n 
+0000018484 00000 n 
+0000021235 00000 n 
+0000021363 00000 n 
+0000024359 00000 n 
+0000024487 00000 n 
+0000027425 00000 n 
+0000027553 00000 n 
 trailer
-<< /Size 18 /Root 1 0 R >>
+<< /Size 24 /Root 1 0 R >>
 startxref
-19934
+29268
 %%EOF

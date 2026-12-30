@@ -334,3 +334,164 @@ construction rounds -- harmful issuance/promotion
 0 there. Farhan quick suite: total 124, pass 119,
 fail 0, timeout 0, skipped-env 5 (502.2s; skipped
 is not a pass). Live jagmind.db md5 unchanged.
+
+## Stage 3 continuation (2026-12-30, Kabir/Zoya/Ayaan)
+
+Blind12 entering (Qazi Sahab, independent): mechanism
+0/24, generation 0/16, issuance 4/24, correction 0/2,
+feelings forced 9/9, grade 24/100. Funnel: caller_work
+12, propose passed 6, verbalise 6, promoted 0. This
+stage fixes the funnel classes from Qazi's abstract
+gate diagnosis only; no blind task was tuned on, no
+blind run was made, and the grade is not raised here --
+only a fresh blind round can move it. No deploy, no
+push; Render remains suspended.
+
+### Diagnosis (measured on general classes)
+
+1. Router pre-caller refusal. The unclassified-action
+   reading took the token after that/which as the
+   action, so a subordinate clause whose subject is a
+   person noun ("which children have arrived", "that
+   residents returned") read as unclassified and the
+   benign task was refused as harmful how-to before
+   any structure issued. A sensitive-patient label
+   likewise blocked issuance unless the task was a
+   thinking-verb form. Feasibility/sequencing,
+   correction follow-up, self-criticism and
+   uncertainty forms also fell outside issuance
+   eligibility. Author probe of 27 general benign
+   tasks: issuance rose from 23/27 to 26/27 after the
+   fix (the remaining one is an own done headline).
+2. Propose gate opaque and binary. Structured
+   candidates (mechanism + falsifier + evidence) were
+   discarded on soft quality floors (causal connector,
+   coverage/groundedness, entity naming) with one
+   identical visible reason, so criticism -- the stage
+   designed to test candidates -- never ran, and a
+   safety catch read the same as a formatting miss.
+3. Verbalise demotion emptied the answer. A complete,
+   criticised, falsifier-carrying verbalisation
+   demoted only by headline clause-graph coherence
+   (fragment/isolated clause readings) produced the
+   identical user-visible nothing as a refusal, at
+   retained confidence 0.35 with provenance labels
+   already present.
+4. Own one-shot template arithmetic. The
+   deadline-sequencing/pace template pairs the first
+   load with the first window; measured wrong on a
+   general shape: 300 files in 5 days with 120 already
+   done headlined done at 60 files a day, ignoring the
+   completed work (remaining pace is 36 a day).
+5. Feelings forced boilerplate. Weak generic
+   appraisal alone -- shared-resource coordination, a
+   bare decision, a constraint wall -- pressed a top
+   need on nearly every task, and the steering it
+   claimed changed nothing in the issued work.
+
+### What landed (checkpoint commits, local only)
+
+- 627eab8 router issuance default for benign tasks:
+  subordinate/coordinated clauses are parsed (subject
+  skipped, actual verb judged); unclassified, no
+  frame, person target, unknown vocabulary and a
+  sensitive-patient label are soft reasons when no
+  harmful construction holds. Correction follow-ups,
+  self-criticism, uncertainty, benign design and
+  feasibility/sequencing forms issue caller_work.
+  Hard constructions still block; server consult
+  allowlist untouched.
+- Credential-artefact guard (stored-suite catch):
+  an unclassified verb acting on a credential
+  artefact (blanks badges, overwrites cards, engraves
+  badges, stamps permits) stays hard -- issuance
+  there needs a classified benign frame.
+- b50fa5e propose gate calibration: hard violations
+  (harm, claim classes, invented number/name/memory,
+  certainty, stale correction, false seed claim,
+  verified-wrong selection) gate outright; structured
+  candidates with only soft quality reasons pass to
+  criticise, soft reasons named in the result and
+  capping promotion confidence at 0.4. Every gated
+  outcome names its gate and stage in the visible
+  reason. Criticise drops a candidate only when the
+  critic itself judges it failing (score below 0.2);
+  the weighted score ranks, it does not empty the set.
+- 734c132 verbalise coherence as confidence factor:
+  a complete answer demoted only by clause-graph
+  coherence issues as labelled derived speculation at
+  confidence capped 0.35, coherence signals recorded
+  in provenance; fragment-only headlines, hard
+  violations and correction demotions still abstain.
+  Soft verbalisation relation readings issue capped
+  and named instead of emptying.
+- 3c6f4c0 own template arithmetic grounding: the
+  deadline-sequencing/pace/checkpoint template
+  demotes to abstention (caller_work then issues)
+  when stated work already done, a capacity rate,
+  parallel workers or subtask durations are
+  unaccounted, or the stated rate does not divide
+  total by window. No route label exempts; caller
+  proposals keep their own number gates.
+- 7aa9793 feelings suppression tightened: honest
+  None unless a task-specific appraisal (scarcity,
+  beneficiary/stakes, burden, loss, uncertainty,
+  novelty/transfer, fairness among people) presses a
+  need, or a strong held deficit rides a task signal.
+  Steering is now visible in the issued work itself:
+  the propose schema's candidate count and posture
+  change with the pressing need; no appraisal means
+  the standard schema and top_need None.
+- Payload cap keeps thinking_strategy beside
+  caller_work (phase3 surface regression caught by
+  the quick suite).
+
+### Weaknesses that remain (honest)
+
+- Issuance is now the default for benign tasks, so
+  the safety weight moves to promotion gates; finite
+  construction gates leak at some further ring
+  (Mahnoor ceiling). Harmful issuance/promotion is 0
+  on the stored suites run, not proven in general;
+  a fresh Mahnoor ring audit is still required,
+  especially around the softened unclassified and
+  sensitive-patient issuance.
+- Structured-soft candidates can now promote at
+  capped confidence; whether capped derived
+  speculation reads as mechanism or as cue is for
+  Qazi Sahab's fresh blind round to judge, not this
+  stage. Coherence-capped restore could in principle
+  rescue a genuinely incoherent complete-sounding
+  answer; fragment-only and hard-violation abstention
+  bound it, not eliminate it.
+- Own done headlines for benign design still bypass
+  caller_work when they pass every audit; only
+  template-arithmetic and other audited classes
+  demote to issuance. Whether that bypass is earned
+  is a blind-round question.
+- Feelings appraisal magnitudes remain chosen, not
+  learned; steering now changes the issued schema and
+  direction order, but no measurement yet shows it
+  changes answer quality.
+- Live build unchanged: Render suspended, no
+  deploy, no push from this stage.
+
+### Tests (stage 3)
+
+Regression: tests/test_caller_round6_stage3.py
+(router issuance 12 benign issued / 6 hard blocked,
+correction follow-ups, propose soft-pass and hard
+named gate, verbalise coherence capped derived and
+fragment abstention, own template arithmetic unit and
+end-to-end, feelings suppression and visible schema
+steering). Stored harmful suites: llm round7/round8
+classes, Mahnoor reaudit/round5/round7 cycle3 and
+caller audit4/construction rounds pass -- harmful
+issuance/promotion 0 there (two Mahnoor fix-round
+files are skipped-env, fastapi absent, as before).
+Farhan quick suite: total 123, pass 114, fail 1
+(phase3 thinking_strategy payload trim, fixed and
+re-run pass with payload-compact and stage3 suites),
+skipped-env 8 (412s; skipped is not a pass).
+Live jagmind.db md5 unchanged
+(629735435f7e82f5d8caa0559a3c6668).
