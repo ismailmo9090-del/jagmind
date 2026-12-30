@@ -6826,10 +6826,11 @@ print("task honesty clinic/clean OK",
       _rh["low_confidence_reason"][:80], "|",
       _rc["status"], _rc["confidence"])
 
-# agent-as-language-sense contract (owner decision 2026-12-26):
-# no LLM inside JagMind; calling agent lends verbalize/propose/
-# critic/report power. Contract must ride every task response
-# and the protocol docs, and no server-LLM path may remain.
+# agent-as-language-sense contract (2026-12-26, amended
+# 2026-12-30): a small internal LLM is language sense only
+# behind JagMind gates, degraded honestly when unconfigured;
+# calling agent lends verbalize/propose/critic/report power.
+# Contract must ride every task response and the protocol.
 from task_engine import (agent_power_contract as _apc,
                          language_sense_task_text as _lstt)
 _ap = _rc["agent_power"]
@@ -6838,7 +6839,8 @@ _ap = _rc["agent_power"]
 # experiment work for the calling agent to execute)
 assert {k: v for k, v in _ap.items()
         if k != "dispatches"} == _apc(), _ap
-assert _ap["server_llm"] is False, _ap
+assert _ap["server_llm"] is False, _ap  # no key in tests
+assert _ap["internal_llm"]["degraded"] is True, _ap
 assert isinstance(_ap.get("dispatches"), list), _ap
 for _k in ("verbalize_first", "propose", "critic",
            "low_confidence", "report", "translate",
@@ -6851,20 +6853,22 @@ for _phrase in ("VERBALIZE FIRST", "mind is author",
                 "sceptic objection", "LOW_CONFIDENCE",
                 "never rescue an abstention", "/agent/report",
                 "English in, user language out",
-                "no LLM runs inside JagMind"):
+                "internal LLM may also propose behind its"):
     assert _phrase in _lst, (_phrase, _lst)
 assert "LOW_CONFIDENCE: weak" in _lstt("weak retrieval")
 _api_src = open("api.py").read()
 _te_src = open("task_engine.py").read()
 for _phrase in ("agent_power", "VERBALIZE FIRST",
-                "No LLM runs inside JagMind",
+                "small LLM lives inside",
                 "never rescue an abstention"):
     assert _phrase in _api_src, _phrase
-assert "JAGMIND_LLM" not in _te_src and \
-    "run_llm_loop" not in _te_src
-assert "JAGMIND_LLM" not in _api_src
+# env names live in the senses adapter only; the key itself
+# is never in code, and no ungated LLM loop may exist
+_senses_src = open("senses.py").read()
+assert "JAGMIND_LLM_API_KEY" in _senses_src
+assert "run_llm_loop" not in _te_src
 _readme = open("README.md").read()
-assert "no LLM runs inside JagMind" in _readme
+assert "small LLM" in _readme and "degraded" in _readme
 print("agent power contract OK", sorted(_ap))
 
 # cross-task leakage + constraint truncation (live 2026-12-26):

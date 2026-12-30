@@ -9,7 +9,9 @@ the internet (its eyes and ears), wanders through memories, imagines
 things that do not exist yet, understands feelings and people, wears
 character patterns (engineer, doctor, student, lover, playful...),
 and wakes the body only when a thought is worth acting on.
-Continuous thinking runs on cheap CPU — no LLM credits are burned.
+Continuous thinking runs on cheap CPU. A small internal LLM
+(language sense only, see below) is called sparingly, only where
+generation would otherwise abstain, and only when configured.
 
 ## Run it (laptop)
 
@@ -41,13 +43,24 @@ API docs: http://127.0.0.1:8765/docs
 | `GET /agent/task?agent=&task=&wait=20` | Give the mind a task; `wait` returns the finished result inline |
 | `POST /agent/ask` / `POST /agent/task` | Ask a question / give a task (English only; translate in/out) |
 
-### Agent-as-language-sense contract (no LLM inside JagMind)
+### Internal small LLM + agent-as-language-sense contract
 
-Owner decision 2026-12-26: **no LLM runs inside JagMind** — no
-server model, no key, no LLM in the thinking loop. The calling
-agent is itself an LLM, so the power a small server model would
-have given (verbalize / propose / critic) is taken from the agent
-instead. `GET /agent/protocol` and every task response
+Owner decision 2026-12-30 (superseding 2026-12-26): **a small LLM
+lives inside JagMind as language sense only** — it proposes
+candidate mechanisms from JagMind-supplied structure, verbalises
+JagMind-selected structure and criticises candidates against
+JagMind criteria. Memory, association, feelings, character,
+correction, provenance, abstention and every honesty gate stay
+JagMind's; LLM output never bypasses the gates, never writes
+memory as fact, and speculation is labelled. It is env-configured
+(`JAGMIND_LLM_PROVIDER/MODEL/API_KEY/BASE_URL`, optional
+`JAGMIND_LLM_FALLBACK_*`; primary Groq `openai/gpt-oss-20b`,
+fallback Cloudflare Workers AI — see
+`research/llm-inside-20261230.md`). With no key, or when the
+provider is unavailable/rate-limited, JagMind runs in honest
+degraded mode (the pre-LLM behaviour) and `/status` says so.
+The calling agent is itself an LLM and still lends
+verbalize / propose / critic power under the contract below. `GET /agent/protocol` and every task response
 (`language_sense_task` + additive `agent_power`) state the
 contract:
 
@@ -130,10 +143,11 @@ ONE integrated cognitive loop, ~8 deep systems, 21 source files:
 - Real learning: task candidates carry provenance_id; /feedback and
   /agent/report (worked true/false) adjust the exact links/relations
   that produced the candidate.
-- `task_engine.py` — agent task: mind sends a rich inner_state; no
-  LLM runs inside JagMind (owner decision 2026-12-26), the calling
-  agent is the language sense and verbalizes/proposes/criticises/
-  reports under the agent-power contract above. After thinking,
+- `task_engine.py` — agent task: mind sends a rich inner_state;
+  the internal small LLM (owner decision 2026-12-30) proposes
+  behind JagMind gates where generation would abstain, and the
+  calling agent verbalizes/proposes/criticises/reports under the
+  agent-power contract above. After thinking,
   the task is observed as an episode (exact retries deduped), so
   domain words ground over distinct related tasks; the response
   carries a `learned` field saying what was new.

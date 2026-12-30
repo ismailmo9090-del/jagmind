@@ -17,3 +17,26 @@ services:
         sync: false
       - key: JAGMIND_REQUIRE_KEY
         value: "1"
+      # Internal small LLM (language sense only). Values are
+      # set by the owner in Render Environment; never in repo.
+      # Primary: groq / openai/gpt-oss-20b /
+      # https://api.groq.com/openai/v1
+      # Fallback: cloudflare /
+      # @cf/meta/llama-3.1-8b-instruct-fp8-fast /
+      # https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1
+      - key: JAGMIND_LLM_PROVIDER
+        sync: false
+      - key: JAGMIND_LLM_MODEL
+        sync: false
+      - key: JAGMIND_LLM_API_KEY
+        sync: false
+      - key: JAGMIND_LLM_BASE_URL
+        sync: false
+      - key: JAGMIND_LLM_FALLBACK_PROVIDER
+        sync: false
+      - key: JAGMIND_LLM_FALLBACK_MODEL
+        sync: false
+      - key: JAGMIND_LLM_FALLBACK_API_KEY
+        sync: false
+      - key: JAGMIND_LLM_FALLBACK_BASE_URL
+        sync: false

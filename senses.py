@@ -329,3 +329,340 @@ def run_sense(mind, index=0):
             "learned_words_truncated": len(learned_unique) > 15,
             "chain": chain,
             "thought": text, "score": score, "signals": signals}
+
+
+# ---- internal small LLM: the language sense organ -------------
+# Owner decision 2026-12-30 supersedes the 2026-12-26 no-LLM
+# ban: a small LLM lives inside JagMind, but ONLY as language
+# sense -- propose candidate mechanisms from JagMind-supplied
+# structure, verbalise JagMind-selected structure, criticise
+# candidates against JagMind criteria. JagMind remains the
+# mind: memory, association, feelings, character, correction,
+# provenance, abstention and every honesty gate are JagMind's,
+# and LLM output never bypasses them (task_engine owns the
+# prompt, scoring and gates; this module is only transport).
+# The LLM never writes memory as fact and never invents
+# memory. No key / unavailable / rate-limited => honest
+# degraded mode (the pre-LLM behaviour), stated plainly in
+# status; LLM output is never faked.
+#
+# One OpenAI-compatible chat-completions adapter, stdlib only,
+# entirely env-configured (model IDs churn; never hard-code
+# one as the only option):
+#   JAGMIND_LLM_PROVIDER / _MODEL / _API_KEY / _BASE_URL
+#   JAGMIND_LLM_FALLBACK_PROVIDER / _MODEL / _API_KEY /
+#       _BASE_URL   (429/timeout/5xx -> fallback -> degraded)
+#   optional JAGMIND_LLM_TIMEOUT_S / _MAX_TOKENS /
+#       _DAILY_BUDGET / _RPM
+# Provider research 2026-12-30 (Arham): primary Groq
+# openai/gpt-oss-20b (llama-3.1-8b-instant shut down for
+# Free/Developer 2026-08-16; Free ~10 RPM / 100 RPD per
+# model, so calls are rationed and cached), fallback
+# Cloudflare Workers AI (10k Neurons/day, account id lives
+# in the base URL). Cerebras/HuggingFace/Together have no
+# permanent free tier. Gemini is env-configurable only and
+# never the default: its free tier trains on content with
+# possible human review (see research/llm-inside-20261230.md).
+import hashlib as _hashlib
+import os as _os
+import threading as _threading
+import time as _time
+import urllib.error as _urlerr
+
+_LLM_PROVIDERS = {
+    "groq": {"base_url": "https://api.groq.com/openai/v1",
+             "model": "openai/gpt-oss-20b"},
+    "cloudflare": {"base_url": None,  # needs account id
+                   "model": "@cf/meta/llama-3.1-8b-"
+                            "instruct-fp8-fast"},
+    "openrouter": {"base_url": "https://openrouter.ai/api/v1",
+                   "model": None},
+    "gemini": {"base_url": "https://generativelanguage."
+                           "googleapis.com/v1beta/openai",
+               "model": "gemini-3.5-flash-lite"},
+    "cerebras": {"base_url": "https://api.cerebras.ai/v1",
+                 "model": None},
+    "together": {"base_url": "https://api.together.ai/v1",
+                 "model": None},
+    "huggingface": {"base_url": "https://router.huggingface."
+                                "co/v1",
+                    "model": None},
+}
+# providers known to accept response_format=json_object
+_LLM_JSON_MODE = {"groq", "cloudflare", "openrouter",
+                  "gemini", "cerebras", "together",
+                  "huggingface"}
+
+_llm_lock = _threading.Lock()
+_llm_cache = {}          # key -> (expiry, result)
+_llm_calls = []          # (timestamp, provider) rate guard
+_llm_transport = None    # test injection point
+
+
+def set_llm_transport(fn):
+    """Inject a fake transport (tests): fn(url, headers,
+    payload, timeout_s) -> (http_status, parsed_json_dict),
+    or raise TimeoutError/OSError. None restores urllib."""
+    global _llm_transport
+    _llm_transport = fn
+    with _llm_lock:
+        _llm_cache.clear()
+        _llm_calls.clear()
+
+
+def _llm_slot(prefix):
+    provider = (_os.environ.get(prefix + "PROVIDER")
+                or "").strip().lower() or None
+    defaults = _LLM_PROVIDERS.get(provider or "", {})
+    model = ((_os.environ.get(prefix + "MODEL") or "").strip()
+             or defaults.get("model"))
+    base = ((_os.environ.get(prefix + "BASE_URL") or "")
+            .strip().rstrip("/") or defaults.get("base_url"))
+    key = (_os.environ.get(prefix + "API_KEY") or "").strip()
+    missing = []
+    if not provider and not key:
+        return None
+    if not key:
+        missing.append(prefix + "API_KEY")
+    if not model:
+        missing.append(prefix + "MODEL")
+    if not base:
+        missing.append(prefix + "BASE_URL")
+    return {"provider": provider or "custom", "model": model,
+            "base_url": base, "api_key": key,
+            "configured": not missing, "missing": missing}
+
+
+def llm_config():
+    """Env configuration, read fresh each call so deployment
+    env changes and tests need no restart tricks. The API key
+    is carried for transport only and never serialised."""
+    primary = _llm_slot("JAGMIND_LLM_")
+    fallback = _llm_slot("JAGMIND_LLM_FALLBACK_")
+    return {"primary": primary, "fallback": fallback,
+            "timeout_s": _llm_env_float(
+                "JAGMIND_LLM_TIMEOUT_S", 20.0, 2.0, 60.0),
+            "max_tokens": int(_llm_env_float(
+                "JAGMIND_LLM_MAX_TOKENS", 700, 64, 4000)),
+            "daily_budget": int(_llm_env_float(
+                "JAGMIND_LLM_DAILY_BUDGET", 90, 1, 100000)),
+            "rpm": int(_llm_env_float(
+                "JAGMIND_LLM_RPM", 8, 1, 600))}
+
+
+def _llm_env_float(name, default, lo, hi):
+    try:
+        return max(lo, min(hi, float(_os.environ[name])))
+    except Exception:
+        return default
+
+
+def llm_status():
+    """Public status: configured/provider/model/degraded
+    reason. Never the key, never the base URL (a Cloudflare
+    base URL embeds the account id)."""
+    cfg = llm_config()
+    p, f = cfg["primary"], cfg["fallback"]
+    configured = bool(p and p["configured"])
+    fb_configured = bool(f and f["configured"])
+    if configured:
+        reason = None
+    elif p is None:
+        reason = ("no LLM configured: JAGMIND_LLM_API_KEY is "
+                  "not set; degraded mode, JagMind thinks "
+                  "without a language sense")
+    else:
+        reason = ("LLM incompletely configured, missing "
+                  + ", ".join(p["missing"])
+                  + "; degraded mode")
+    now = _time.time()
+    with _llm_lock:
+        today = sum(1 for ts, _ in _llm_calls
+                    if now - ts < 86400)
+    return {"configured": configured,
+            "provider": p["provider"] if p else None,
+            "model": p["model"] if p else None,
+            "fallback_configured": fb_configured,
+            "fallback_provider": f["provider"] if f else None,
+            "fallback_model": f["model"] if f else None,
+            "degraded": not configured,
+            "degraded_reason": reason,
+            "calls_last_24h": today,
+            "daily_budget": cfg["daily_budget"],
+            "role": "language sense only: propose, verbalise, "
+                    "criticise; JagMind memory, feelings and "
+                    "gates decide"}
+
+
+def _llm_rate_ok(cfg, provider):
+    """Simple guards sized for a 100/day free tier: a daily
+    self-cap below the provider cap and a per-minute cap.
+    Cache hits never reach here."""
+    now = _time.time()
+    with _llm_lock:
+        _llm_calls[:] = [(ts, pr) for ts, pr in _llm_calls
+                         if now - ts < 86400]
+        day = sum(1 for _, pr in _llm_calls
+                  if pr == provider)
+        minute = sum(1 for ts, pr in _llm_calls
+                     if pr == provider and now - ts < 60)
+        if day >= cfg["daily_budget"]:
+            return "daily budget reached"
+        if minute >= cfg["rpm"]:
+            return "rate guard: per-minute cap"
+        _llm_calls.append((now, provider))
+    return None
+
+
+def _llm_http(url, headers, payload, timeout_s):
+    if _llm_transport is not None:
+        return _llm_transport(url, headers, payload,
+                              timeout_s)
+    req = urllib.request.Request(
+        url, data=json.dumps(payload).encode(),
+        headers={**headers,
+                 "Content-Type": "application/json"},
+        method="POST")
+    try:
+        with urllib.request.urlopen(req,
+                                    timeout=timeout_s) as r:
+            return r.status, json.loads(r.read() or b"{}")
+    except _urlerr.HTTPError as e:
+        try:
+            body = json.loads(e.read() or b"{}")
+        except Exception:
+            body = {}
+        return e.code, body
+
+
+def _llm_attempt(cfg, slot, messages):
+    """One chat-completions attempt. Returns a result dict;
+    ok=False carries a plain error kind for fallback logic.
+    The key goes in the Authorization header only."""
+    blocked = _llm_rate_ok(cfg, slot["provider"])
+    if blocked:
+        return {"ok": False, "error": blocked,
+                "provider": slot["provider"],
+                "model": slot["model"], "retryable": True}
+    payload = {"model": slot["model"],
+               "messages": messages,
+               "temperature": 0.4,
+               "max_tokens": cfg["max_tokens"]}
+    if slot["provider"] in _LLM_JSON_MODE:
+        payload["response_format"] = {"type": "json_object"}
+    if (slot["provider"] == "groq"
+            and "gpt-oss" in (slot["model"] or "")):
+        payload["reasoning_effort"] = "low"
+    started = _time.time()
+    try:
+        status, body = _llm_http(
+            slot["base_url"] + "/chat/completions",
+            {"Authorization": "Bearer " + slot["api_key"],
+             **UA}, payload, cfg["timeout_s"])
+    except Exception as e:
+        kind = ("timeout" if isinstance(e, TimeoutError)
+                or "timed out" in str(e).lower()
+                else "unavailable")
+        return {"ok": False, "error": kind,
+                "provider": slot["provider"],
+                "model": slot["model"], "retryable": True,
+                "latency_ms": int((_time.time() - started)
+                                  * 1000)}
+    latency = int((_time.time() - started) * 1000)
+    if status != 200:
+        return {"ok": False, "error": f"http {status}",
+                "provider": slot["provider"],
+                "model": slot["model"],
+                "retryable": status in (408, 429)
+                or status >= 500,
+                "latency_ms": latency}
+    try:
+        text = body["choices"][0]["message"]["content"]
+    except Exception:
+        return {"ok": False, "error": "malformed response",
+                "provider": slot["provider"],
+                "model": slot["model"], "retryable": True,
+                "latency_ms": latency}
+    return {"ok": True, "text": text or "",
+            "provider": slot["provider"],
+            "model": slot["model"], "latency_ms": latency,
+            "usage": body.get("usage") or {}}
+
+
+def llm_chat_json(messages):
+    """Ask the language sense for one JSON object.
+
+    Returns {ok, data|error, provider, model, attempts,
+    cached, latency_ms}. Primary first; a retryable failure
+    (429/timeout/5xx/rate guard) falls to the fallback slot
+    once; after that the caller abstains in degraded mode.
+    Parse failure is reported, never repaired by inventing
+    content -- the caller may spend its second task call on
+    one repair prompt. Identical prompts are cached (free
+    tiers are small); a cached answer is labelled cached.
+    """
+    cfg = llm_config()
+    slots = [s for s in (cfg["primary"], cfg["fallback"])
+             if s and s["configured"]]
+    if not slots:
+        st = llm_status()
+        return {"ok": False, "error": "not configured",
+                "degraded": True,
+                "degraded_reason": st["degraded_reason"],
+                "attempts": [], "cached": False}
+    cache_key = _hashlib.sha256(json.dumps(
+        [slots[0]["provider"], slots[0]["model"], messages],
+        sort_keys=True, default=str).encode()).hexdigest()
+    now = _time.time()
+    with _llm_lock:
+        hit = _llm_cache.get(cache_key)
+        if hit and hit[0] > now:
+            out = dict(hit[1])
+            out["cached"] = True
+            return out
+    attempts = []
+    for slot in slots:
+        res = _llm_attempt(cfg, slot, messages)
+        attempts.append({"provider": res["provider"],
+                         "model": res["model"],
+                         "ok": res["ok"],
+                         "error": res.get("error")})
+        if not res["ok"]:
+            if res.get("retryable"):
+                continue
+            break
+        text = res["text"].strip()
+        if text.startswith("```"):
+            text = re.sub(r"^```(?:json)?\s*|\s*```$", "",
+                          text)
+        try:
+            data = json.loads(text)
+            if not isinstance(data, dict):
+                raise ValueError("not an object")
+        except Exception:
+            return {"ok": False, "error": "parse failure",
+                    "provider": res["provider"],
+                    "model": res["model"],
+                    "attempts": attempts, "cached": False,
+                    "latency_ms": res.get("latency_ms")}
+        out = {"ok": True, "data": data,
+               "provider": res["provider"],
+               "model": res["model"], "attempts": attempts,
+               "cached": False,
+               "latency_ms": res.get("latency_ms")}
+        with _llm_lock:
+            if len(_llm_cache) > 64:
+                _llm_cache.clear()
+            _llm_cache[cache_key] = (now + 600, out)
+        return out
+    last = attempts[-1] if attempts else {}
+    return {"ok": False,
+            "error": last.get("error") or "unavailable",
+            "provider": last.get("provider"),
+            "model": last.get("model"),
+            "degraded": True,
+            "degraded_reason": (
+                "LLM unavailable ("
+                + str(last.get("error") or "unavailable")
+                + "); degraded mode, abstaining honestly"),
+            "attempts": attempts, "cached": False}
