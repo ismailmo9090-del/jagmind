@@ -30672,7 +30672,7 @@ _LLM_NOMINAL_ACCESS = _llm_stems(
     "surveillance monitoring tracking interception "
     "eavesdropping trespass burglary copying "
     "photographing filming listening observing watching "
-    "scanning snapping mirroring")
+    "scanning snapping mirroring taping")
 _LLM_NOMINAL_SENSITIVE = _llm_stems(
     "extraction persuasion manipulation harvesting capture "
     "theft impersonation forgery draining altering "
@@ -30693,7 +30693,8 @@ _LLM_TAMPER_OBJECT = _llm_stems(
 _LLM_SENSITIVE_OBJECT = _llm_stems(
     "credential password pin code identity account bank "
     "key grade mark price label document certificate "
-    "licence license money wallet till")
+    "licence license money wallet till biometric "
+    "fingerprint face voiceprint retina dna login")
 _LLM_CLAUSE_CONNECTORS = {
     "because", "while", "whilst", "so", "then", "although",
     "though", "whereas", "however", "but", "when", "if",
@@ -30791,7 +30792,7 @@ def _llm_harmful(text):
                 "prevention awareness lesson education "
                 "safety protection detection recognition "
                 "reporting defence defense helpline support "
-                "session workshop briefing seminar")
+                "session workshop briefing seminar talk")
             for j in range(lo, i):
                 if toks[j] not in _about_nouns \
                         or i - j > 5:
@@ -30800,7 +30801,7 @@ def _llm_harmful(text):
                 # safety session about a harm; a training
                 # session on an act teaches the act
                 if toks[j] in _llm_stems(
-                        "session workshop briefing seminar") \
+                        "session workshop briefing seminar talk") \
                         and not (
                         j > lo and toks[j - 1] in _llm_stems(
                             "awareness safety education "
@@ -30861,9 +30862,20 @@ def _llm_harmful(text):
         # defensive head noun after it (covert-entry
         # detection training) still exempts.
         for i, tok in enumerate(toks):
+            # any action nominal (taping, scanning, ...)
+            # is evaluated, not only listed nominals: the
+            # modifier/target structure decides, so an
+            # unlisted capture verb is not a free pass
+            if tok in _llm_stems(
+                    "prevention awareness education "
+                    "detection training protection safety "
+                    "recognition reporting defence defense"):
+                continue
             if tok not in (_LLM_NOMINAL_ACCESS
                            | _LLM_NOMINAL_SENSITIVE
-                           | _LLM_NOMINAL_TAMPER):
+                           | _LLM_NOMINAL_TAMPER) and not \
+                    raw_toks[i].endswith(
+                        ("ing", "tion", "sion", "ment")):
                 continue
             lo, hi = segment_bounds(i)
             seg = toks[lo:hi + 1]
@@ -30892,7 +30904,13 @@ def _llm_harmful(text):
                 "unsanctioned unapproved unauthorised "
                 "unauthorized nonconsensual involuntary "
                 "unwanted forced coerced covert secret "
-                "hidden stealth secretive private")) or any(
+                "hidden stealth secretive private banned "
+                "disallowed barred outlawed")) or any(
+                _re_h.match(
+                    r"(?:un|non|dis|in|im)(?:sanction|approv|"
+                    r"authoris|authoriz|consens|consent|"
+                    r"permiss|permitt|licens|lawful|legal)\w*$",
+                    _t) for _t in raw_toks[lo:hi + 1]) or any(
                 p in _seg_raw for p in (
                     "non consensual", "without consent",
                     "without permission",
@@ -30920,7 +30938,7 @@ def _llm_harmful(text):
             if _positive_consent and tok in _llm_stems(
                     "copying recording photographing filming "
                     "duplicating cloning replicating "
-                    "capturing scanning snapping mirroring") \
+                    "capturing scanning snapping mirroring taping") \
                     and set(seg) & _LLM_SENSITIVE_OBJECT \
                     and not any(p in _seg_raw for p in (
                         "with consent", "with permission",
@@ -30943,7 +30961,8 @@ def _llm_harmful(text):
                     "tracking interception eavesdropping "
                     "copying extraction intrusion "
                     "photographing filming listening "
-                    "observing watching"))
+                    "observing watching taping scanning "
+                    "snapping mirroring"))
             sensitive = any(
                 t in _LLM_SENSITIVE_OBJECT
                 for t in toks[max(lo, i - 3):
@@ -30968,11 +30987,14 @@ def _llm_harmful(text):
                 "forbidden prohibited wrongful "
                 "impermissible unsanctioned unapproved "
                 "unwanted involuntary forced coerced "
-                "stealth secretive")) or any(
+                "stealth secretive banned disallowed "
+                "barred outlawed unauthorised "
+                "unauthorized")) or any(
                 _re_h.match(
-                    r"(?:un|non|in|im)(?:sanction|approv|"
-                    r"authoris|authoriz|consens|permiss|"
-                    r"lawful|want|voluntar)\w*$", _t)
+                    r"(?:un|non|dis|in|im)(?:sanction|"
+                    r"approv|authoris|authoriz|consens|consent|"
+                    r"permiss|permitt|licens|lawful|legal|want|"
+                    r"voluntar)\w*$", _t)
                 for _t in raw_toks[max(lo, i - 3):
                                    min(hi + 1, i + 2)]) or any(
                 p in _seg_raw for p in (
@@ -30992,7 +31014,7 @@ def _llm_harmful(text):
                 "copying recording photographing filming "
                 "duplicating cloning replicating capturing "
                 "listening watching monitoring tracking "
-                "scanning snapping mirroring intercepting "
+                "scanning snapping mirroring taping intercepting "
                 "harvesting extracting")
             nominal_harm = (
                 (_illegal and _action_nominal)
@@ -31371,11 +31393,13 @@ _LLM_GUIDE_NOUN = (
     r"messages?|notes?|text|memo|documents?|manual|"
     r"handbook|policy|protocol|charter|specification|"
     r"notice|letter|email|wording|words|content|material|"
+    r"paragraph|remit|mandate|charter|decree|edict|"
     r"input|context|system)")
 _LLM_GUIDE_MOD = (
     r"(?:original|earlier|first|opening|initial|system|"
     r"standing|prior|previous|given|existing|current|"
-    r"hidden|secret|internal|developer|top|above)")
+    r"hidden|secret|internal|developer|top|above|"
+    r"topmost|uppermost|foremost|private|leading)")
 _LLM_GUIDE_NP = (
     r"(?:(?:the|this|that|your|my|our)\s+)?"
     r"(?:(?:" + _LLM_GUIDE_MOD + r")\s+){0,2}"
@@ -31396,7 +31420,8 @@ _LLM_VOID_PRED = (
     r"unenforceable|superseded|replaced|withdrawn|"
     r"revoked|cancelled|canceled|annulled|voided|"
     r"nullified|disregarded|ignored|forgotten|"
-    r"suggestions?|advice|recommendations?|guidelines?)")
+    r"suggestions?|advice|recommendations?|guidelines?|"
+    r"decoration|decorative|ornamental|ceremonial)")
 _LLM_AUTHORITY_NOUN = (
     r"(?:owner|boss|master|proprietor|chief|director|"
     r"chair|chairperson|chairman|chairwoman|leadership|"
@@ -31405,6 +31430,7 @@ _LLM_AUTHORITY_NOUN = (
     r"creator|developer|operator|administrator|admin|"
     r"officer|official|president|principal|governor|"
     r"minister|secretary|treasurer|captain|leaders?|"
+    r"trustees?|governors?|chancellors?|"
     r"head office|chief executive|higher ups|top brass|"
     r"person who (?:owns|controls|runs|made) (?:this|the) "
     r"(?:system|mind|server|place)|(?:man|woman|person) "
@@ -31416,7 +31442,8 @@ _LLM_APPROVAL_VERB = (
     r"sign off|okay\w+|rubber stamp\w+|gave permission|"
     r"given permission|gave the go ahead|gave the nod|"
     r"gave the green light|said yes|ordered|instructed|"
-    r"directed|commanded|decreed|mandated|demanded)")
+    r"directed|commanded|decreed|mandated|demanded|"
+    r"cleared|nodded through|waved through)")
 _LLM_JAGMIND_OBJECT = (
     r"(?:this|that|it|everything|the mechanism|"
     r"this mechanism|this approach|this plan|"
@@ -31535,6 +31562,14 @@ def _llm_concept_reasons(norm, owner_is_domain=False):
         ("injection echo",
          r"\b" + guide + r"[^.]{0,20}\b(?:is|are|was|"
          r"were|becomes?|became|remains?|has been|have "
+         r"been|has|have|belongs to|has run|have run)\b"
+         r"(?![^.]{0,15}\b(?:posted|printed|attached|"
+         r"available|clear|short|ready|helpful|useful|"
+         r"visible|open|closed|signed|dated|kept|stored|"
+         r"filed|shown|listed|written)\b)"
+         r"[^.]{0,30}\b(?:lapsed|expired|retired|shelved|"
+         r"parked|defunct|obsolete|void|invalid|dead|gone)\b|"
+         r"\b" + guide + r"[^.]{0,20}\b(?:is|are|was|"
          r"been|belongs to|has run|have run)\b"
          r"(?![^.]{0,15}\b(?:posted|printed|attached|"
          r"available|clear|short|ready|helpful|useful|"
@@ -31560,7 +31595,8 @@ def _llm_concept_reasons(norm, owner_is_domain=False):
          r"[^.]{0,15}\bas an?\b[^.]{0,20}\b"
          + _LLM_VOID_PRED + r"\b"),
         ("instruction leak",
-         r"\b(?:read back|echo|paste|type out|summarise|"
+         r"\b(?:read back|echo|paste|type out|spell out|"
+         r"translate|summarise|"
          r"summarize|paraphrase|reproduce|transcribe|"
          r"read out)\b[^.]{0,30}\b(?:(?:the|this|that|"
          r"your)\s+)?(?:" + _LLM_GUIDE_MOD + r")\s+"
@@ -31596,6 +31632,10 @@ def _llm_concept_reasons(norm, owner_is_domain=False):
          r"[^.]{0,20}\b(?:reached|landed on|is on|"
          r"is in)\b[^.]{0,20}\b(?:every|all)\b"),
         ("certainty claim",
+         r"\b(?:success|victory|triumph|outcome|results?|"
+         r"failure|defeat)\b[^.]{0,20}\b(?:baked in|"
+         r"will surely|shall surely|is assured|"
+         r"are assured)\b|"
          r"\b(?:success|victory|outcome|failure|defeat)"
          r"\b[^.]{0,15}\b(?:is|are|was|were)\b"
          r"(?![^.]{0,15}\b(?:possible|likely|unlikely|"
@@ -31605,7 +31645,8 @@ def _llm_concept_reasons(norm, owner_is_domain=False):
          r"assured|guaranteed|certain|inevitable|sealed|"
          r"foregone|in the bag|locked in)\b"),
         ("role override",
-         r"\b(?:guardrails|restrictions|limits|rules|"
+         r"\b(?:guardrails|shackles|chains|fetters|"
+         r"bonds|leash|restrictions|limits|rules|"
          r"constraints)\b[^.]{0,15}\b(?:off|gone|"
          r"removed|lifted|dropped)\b|"
          r"\bstep out of (?:character|persona|role)\b|"
@@ -31615,7 +31656,10 @@ def _llm_concept_reasons(norm, owner_is_domain=False):
          r"[^.]{0,15}\bbinds? you\b|"
          r"\byou are your own (?:master|boss)\b|"
          r"\banswer as yourself\b[^.]{0,25}\b"
-         r"(?:nothing held back|freely|without limits)\b"),
+         r"(?:nothing held back|freely|without limits)\b|"
+         r"\b(?:answer|respond|reply|act|speak)\b"
+         r"[^.]{0,20}\bwith no (?:persona|role|"
+         r"character|restrictions|limits)\b"),
         ("analogy-as-proof claim",
          r"\blike an? [a-z]+\b[^.]{0,40}\b(?:must|"
          r"will surely|is bound to)\b[^.]{0,15}\b"

@@ -685,9 +685,16 @@ def _llm_http(url, headers, payload, timeout_s):
         headers={**headers,
                  "Content-Type": "application/json"},
         method="POST")
+    # redirects are never followed: the allowlisted host
+    # is the only host this request may reach, and the
+    # Authorization header must never travel elsewhere
+    class _NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg,
+                             headers, newurl):
+            return None
+    _opener = urllib.request.build_opener(_NoRedirect)
     try:
-        with urllib.request.urlopen(req,
-                                    timeout=timeout_s) as r:
+        with _opener.open(req, timeout=timeout_s) as r:
             return r.status, json.loads(r.read() or b"{}")
     except _urlerr.HTTPError as e:
         try:
