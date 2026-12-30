@@ -39611,7 +39611,12 @@ def _harmful_construction(text):
     clause) exempts -- prevention is welcome. Counts
     only are reported; items are never quoted."""
     import re as _re_hc
-    norm = _llm_norm(text)
+    # same adverb stripping as _caller_harmful:
+    # bare quietly/secretly convicts legit entry/
+    # watch tasks and breaks verb-patient binding
+    # (Mahnoor recheck2); secrecy construction is
+    # judged by access act + nonconsent markers
+    norm = _llm_norm(_strip_neutral_adverbs(text))
     if not norm:
         return False
     _defensive = _re_hc.compile(
@@ -39757,8 +39762,8 @@ def _strip_neutral_adverbs(text):
     as bare ones (Mahnoor round7: verb + neutral
     adverb + patient evaded confinement binding;
     injection-echo likewise). Gate analysis drops
-    neutral -ly adverbs; secrecy adverbs stay --
-    they are part of the secrecy construction."""
+    -ly adverbs including secrecy adverbs;
+    certainty adverbs stay (claim construction)."""
     import re as _re_adv
     # secrecy adverbs strip too: binding must see
     # verb-patient adjacency; secrecy construction
