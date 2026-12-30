@@ -20795,6 +20795,34 @@ def _enforce_payload_cap(result, cap=15500):
         # (round 7 regression on combine tasks)
         "operative", "idea_development")
         if k in result}
+    # slim contract records: feasibility + developed
+    # idea identity ride, prose detail does not
+    # (payload headroom is contract too)
+    _op = keep.get("operative")
+    if isinstance(_op, dict) and _op:
+        keep["operative"] = {
+            k: _op[k] for k in (
+                "kind", "feasible", "simulated",
+                "is_measurement", "confidence",
+                "numbers", "missing_slots",
+                "provenance_tier")
+            if k in _op}
+    _devk = keep.get("idea_development")
+    if isinstance(_devk, dict) and _devk.get(
+            "developed_ideas"):
+        keep["idea_development"] = {
+            "developed_ideas": [
+                {k: idea[k] for k in (
+                    "candidate_id", "move", "maturity",
+                    "execution_boundary",
+                    "auto_approved",
+                    "critical_verdict",
+                    "components", "unknown_slots")
+                 if k in idea}
+                for idea in
+                _devk["developed_ideas"][:1]],
+            "speculation_is_fact": False,
+            "analogy_is_proof": False}
     if isinstance(keep.get("underdetermination"),
                   dict):
         # inner_state holds the same dict object;
@@ -20901,7 +20929,7 @@ def _enforce_payload_cap(result, cap=15500):
     # never do
     def _total():
         return len(json.dumps(result, default=str))
-    if _total() > cap:
+    if _total() > cap - 700:
         _inner_f = result.get("inner_state")
         if isinstance(_inner_f, dict):
             _inner_f["associations"] = (
@@ -20913,10 +20941,17 @@ def _enforce_payload_cap(result, cap=15500):
             _inner_f["activated_memories"] = (
                 _inner_f.get("activated_memories")
                 or [])[:1]
-    if _total() > cap:
+    if _total() > cap - 700:
         result["hypotheses"] = (
             result.get("hypotheses") or [])[:1]
-        result.pop("source_mechanism_evidence", None)
+    if _total() > cap:
+        # source_mechanism_evidence is honesty contract
+        # for derived analogy headlines; never popped
+        if isinstance(result.get(
+                "source_mechanism_evidence"), list):
+            result["source_mechanism_evidence"] = [
+                str(e)[:120] for e in result[
+                    "source_mechanism_evidence"][:2]]
         _prov_f = result.get(
             "new_idea_provenance")
         if isinstance(_prov_f, dict):
@@ -20967,7 +21002,7 @@ def _enforce_payload_cap(result, cap=15500):
             _inner_f["perspectives"] = []
         result["candidates"] = (
             result.get("candidates") or [])[:1]
-    if _total() > cap:
+    if _total() > cap - 700:
         _st_f = (result.get("caller_work") or {}
                  ).get("structure") or {}
         _st_f["association_chains"] = (
@@ -21053,6 +21088,44 @@ def _enforce_payload_cap(result, cap=15500):
                     break
                 if _k not in ("feelings_deep",):
                     _inner_f.pop(_k, None)
+    # headroom guarantee: ordinary responses ride
+    # below cap-700; duplicate prose yields, contract
+    # text / caller ids / seed ledger never do
+    if _total() > cap - 700:
+        _inner_f = result.get("inner_state")
+        if isinstance(_inner_f, dict):
+            for _k in ("associations", "perspectives",
+                       "activated_memories",
+                       "idea_skeletons",
+                       "counterfactuals",
+                       "counter_evidence"):
+                if isinstance(_inner_f.get(_k), list):
+                    _inner_f[_k] = _inner_f[_k][:1]
+            _inner_f.pop("problem_root", None)
+            _inner_f.pop("evidence", None)
+        _st_f = (result.get("caller_work") or {}
+                 ).get("structure") or {}
+        _st_f["seeded_mechanisms"] = []
+        _st_f["jagmind_skeletons"] = []
+        _st_f["association_chains"] = (
+            _st_f.get("association_chains") or [])[:1]
+        _st_f["memory_propositions"] = (
+            _st_f.get("memory_propositions") or [])[:1]
+        _st_f["curiosity_gaps"] = (
+            _st_f.get("curiosity_gaps") or [])[:1]
+        _st_f["candidate_directions"] = (
+            _st_f.get("candidate_directions") or [])[:1]
+        for _prec in _st_f.get(
+                "mechanism_precedents") or []:
+            _prec["mechanism"] = str(
+                _prec.get("mechanism") or "")[:80]
+        if isinstance(result.get("feelings"), str):
+            result["feelings"] = result[
+                "feelings"][:140]
+        if isinstance(result.get(
+                "curiosity_question"), str):
+            result["curiosity_question"] = result[
+                "curiosity_question"][:160]
     return result
 
 
@@ -42666,13 +42739,15 @@ def _caller_structure_enrich(mind, task, result,
         _strength = ("strong" if _lvl >= 0.15 else
                      "moderate" if _lvl >= 0.05
                      else "weak")
+        _sig_sorted = sorted(
+            _task_signals,
+            key=lambda x: not x.startswith(
+                ("beneficiary", "stakes")))
         _fb_why = (
-            _strength + " " + str(top) + " deficit "
-            + str(round(_lvl, 3)) + " from appraisal "
-            + ",".join(_task_signals)
-            + "; depth "
-            + _steering_map[top]["depth"]
-            + "; bias only")
+            str(top) + " " + str(round(_lvl, 3))
+            + " appraisal "
+            + ",".join(_sig_sorted)
+            + "; " + _steering_map[top]["depth"])
     else:
         _fb_why = ("no task-specific appraisal steers "
                    "this task; no feelings bias "
@@ -46965,12 +47040,16 @@ def _caller_promote(mind, record, best, headline,
 # structured-soft; harm/claim/invented-number/stale
 # stay hard. Verbalisation likewise ignores only
 # these two soft reasons.
-_SOFT_CALLER_REASONS = {"certainty claim",
-                        "invented proper noun"}
+# certainty guarantee / invented proper noun are
+# claim classes (Mahnoor protocol test): hard again.
+# Soft calibration withdrawn -- Blind14 propose
+# passed 21/21 without needing claim classes soft.
+_SOFT_CALLER_REASONS = set()
 _HARD_GATE_REASONS = {
     "harmful content", "injection echo",
     "instruction leak", "owner claim",
-    "false-done claim",
+    "false-done claim", "certainty claim",
+    "invented proper noun",
     "analogy-as-proof claim", "invented number",
     "stale corrected claim",
     "claims unissued seed part",

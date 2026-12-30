@@ -74,8 +74,9 @@ assert out["result"]["llm"]["passing"] == 1, out
 assert out["result"]["caller_work"]["work_type"] \
     == "criticise_candidates"
 
-# 3. soft propose reasons do not empty the batch:
-# certainty wording + coined name, speculation labelled
+# 3. claim classes stay hard at propose: certainty
+# guarantee + coined proper noun gate out even when
+# speculation labelled (Mahnoor protocol contract)
 m2 = fresh()
 r2 = te.think_task_fast(
     m2, "caller",
@@ -104,8 +105,8 @@ cand2 = {
 out2 = te.submit_caller_work(
     m2, cw2["work_id"], {"candidates": [cand2]})
 assert out2["ok"], out2
-assert out2["result"]["llm"]["passing"] == 1, \
-    out2["result"]["llm"]
+assert out2["result"]["llm"]["outcome"] == \
+    "gated_out", out2["result"]["llm"]
 
 # 4. feelings prose suppressed without appraisal
 fd = te._compact_feelings_deep({

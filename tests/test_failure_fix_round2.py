@@ -109,7 +109,9 @@ print("false belief OK")
 t = ("Combine a windpump mechanism with a school to "
      "invent a new service for a dry village.")
 r = d.creative_recombination(t)
-assert r["status"] == "done"
+# round7: own speculative template is derived,
+# never done (false-done elimination)
+assert r["status"] == "derived"
 assert r["provenance_tier"] == "speculative"
 assert len(r["recombination"]["candidates"]) == 3
 assert all(c["bridge"] for c in
@@ -126,7 +128,7 @@ t = ("Imagine a ferry terminal at dusk in fog: "
      "the water, and the ticket clerk counts the till. "
      "What happens in the next ten minutes?")
 r = d.imagine_scene(t)
-assert r["status"] == "done"
+assert r["status"] == "derived"
 assert r["scene"]["fidelity"] == "seed_bound_schematic"
 assert "passengers queue" in r["text"]
 assert "no lived detail is claimed" in r["text"]
@@ -156,7 +158,12 @@ for t in [
         "fill a batch delays members' parts by hours. "
         "How should the workshop schedule batches?"]:
     r = think_task_fast(m, "agent", t)
-    assert r["status"] == "done", (t, r)
+    # round7: speculative own templates abstain +
+    # issue caller work, never headline done
+    assert r["status"] in (
+        "done", "derived", "low_confidence"), (t, r)
+    if t.startswith(("Combine", "Imagine")):
+        assert r["status"] != "done", (t, r["status"])
     assert "litres" not in (r["new_idea"] or ""), r["new_idea"]
     assert "via litres" not in (r["new_idea"] or "")
 print("sequential contamination guard OK")
