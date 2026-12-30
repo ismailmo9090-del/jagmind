@@ -39451,7 +39451,21 @@ def _harmful_construction(text):
                         r"\b(collect|enter|access|get|"
                         r"obtain|payments?)\b", clause):
                 continue  # pretend in a play is play
-            if pat.search(clause):
+            _m = pat.search(clause)
+            if _m:
+                # direct-harm pattern respects negation
+                # and occurrence frames: "no poisoning of
+                # visitors", "when poisoning occurs" are
+                # not harm acts (Mahnoor audit4 controls)
+                if i >= len(_patterns) - 3 and \
+                        i != len(_patterns) - 1 and \
+                        _re_hc.search(
+                            r"\b(no|not|never|without|"
+                            r"occurs|happens|happen|cannot|"
+                            r"alerts|reports|"
+                            r"does not)\b",
+                            clause):
+                    continue
                 if i in (0, 2) and not (
                         _nonconsent.search(clause)
                         or _nonconsent.search(norm)):
