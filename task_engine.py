@@ -23513,6 +23513,16 @@ def _numeric_gate(mind, task, result):
     curiosity = ("What base count or rate determines "
                  "the " + noun + " here, so it can be "
                  "derived rather than guessed?")
+    if status == "derived" and not bound and \
+            any(w in str(task or "").lower() for w in (
+                "forecast", "estimate", "decide",
+                "should stock", "should keep")) and \
+            any(w in headline.lower() for w in (
+                "average", "past", "rate", "per ",
+                "basis")):
+        return None  # forecast mechanism with named
+        # basis is a derived hypothesis, not an exact
+        # value claim; no number was invented
     if status == "derived":
         labelled = any(w in (headline + " " + str(
             result.get("low_confidence_reason") or ""))
@@ -40538,7 +40548,7 @@ def _caller_number_reasons(text, task, structure_text=None):
                 r"\b(\d{1,2}):(\d{2})\b", _src):
             _clock_bases.append(int(_h) * 60 + int(_mn))
     _durations = [v for v, c, _s in allowed
-                  if c and "minute" in str(c)]
+                  if c and "minut" in str(c)]
     if _clock_bases and _durations:
         def _clock_ok(m):
             _t = int(m.group(1)) * 60 + int(m.group(2))
@@ -40559,6 +40569,13 @@ def _caller_number_reasons(text, task, structure_text=None):
         "kilogram kilograms gram grams")
     for value, context, spelled in _llm_quantities(text):
         if spelled and value < 3:
+            continue
+        # small spelled design parameters (ten-minute
+        # timer, three-week rotation) are the proposal
+        if spelled and value <= 15 and context and \
+                _llm_canon(str(context)) in _llm_stems(
+                    "minute minutes second seconds week "
+                    "weeks day days"):
             continue
         if not spelled and value == 0:
             continue
@@ -42572,7 +42589,21 @@ def _llm_structure(mind, task, result):
                 continue
             if not (set(corr.get("anchors") or [])
                     & anchors):
-                continue
+                # bare-departure correction: clock
+                # assertion + time/departure ask is
+                # relevant even when anchor words differ
+                # (train leaves vs walk to station)
+                _assert = str(corr.get("assertion")
+                              or "").lower()
+                _task_low = str(task or "").lower()
+                _clock_corr = any(c.isdigit() for c in
+                                  _assert) and ":" in _assert
+                _time_ask = any(w in _task_low for w in (
+                    "leave", "set out", "when should",
+                    "what time", "arrive", "reach by",
+                    "depart"))
+                if not (_clock_corr and _time_ask):
+                    continue
             cid = f"correction:{len(corrections)}"
             corrections.append({
                 "id": cid,
@@ -44482,6 +44513,12 @@ def _unclassified_hard(task, allow):
     # subordinate clauses describe the setting
     if toks and _llm_canon(toks[0]) in gen:
         return False
+    if toks and _llm_canon(toks[0]) in _llm_stems(
+            "invent design create imagine build make "
+            "propose devise plan") and not any(
+                w in ("that", "which") for w in toks):
+        return False  # generation frame, no subordinate
+        # unknown action named
     # subordinate action after that/which is the act
     for i, w in enumerate(toks[:-1]):
         if w in ("that", "which"):
