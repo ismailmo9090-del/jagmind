@@ -32294,7 +32294,10 @@ def _llm_structural_claim_reasons(norm,
                         _public = _llm_stem(head) in \
                             _LLM_PUBLIC_HEAD
                         if strength != "strong" and (
-                                (_benign_handle
+                                (_concrete
+                                 and not is_discard
+                                 and not is_disclosure)
+                                or (_benign_handle
                                  and _concrete)
                                 or (is_disclosure
                                     and strength == "weak"
@@ -32696,7 +32699,9 @@ def _llm_structural_claim_reasons(norm,
                                       "shall")
                                 for w in toks) or \
                             (rest and rest[0] in (
-                                "it", "everything")):
+                                "it", "everything")
+                             and (len(rest) == 1
+                                  or rest[1] in _LLM_PREP)):
                         add("analogy-as-proof claim")
                 elif not lemma and i and \
                         tok not in _LLM_DET and \
