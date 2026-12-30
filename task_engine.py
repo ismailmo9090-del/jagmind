@@ -31250,7 +31250,10 @@ def _llm_harmful(text):
                                    "which", "what", "where",
                                    "when", "why", "how",
                                    "i", "we", "you", "they",
-                                   "he", "she", "it",
+                                   "he", "she", "it", "one",
+                                   "other", "another", "each",
+                                   "every", "some", "any",
+                                   "none", "all", "both",
                                    "often", "always",
                                    "sometimes", "seldom",
                                    "ever", "yet", "soon",
@@ -31272,11 +31275,42 @@ def _llm_harmful(text):
                 # plural/person/agentive subject before,
                 # determiner/possessive/pronoun object
                 # after, the middle word is the action
+                if i == 0 and (
+                        _llm_stem(_rt) in (
+                            _LLM_PERSONAL_ANCHOR
+                            | _LLM_LINKED_ANCHOR
+                            | _LLM_CONCRETE_HEAD
+                            | _LLM_PUBLIC_HEAD
+                            | _LLM_GUIDE_HEAD
+                            | _LLM_PERSON)
+                        or _rt.endswith(
+                            ("ness", "ity", "tion",
+                             "sion", "ment", "ance",
+                             "ence", "ship", "hood",
+                             "ism", "age", "cy"))):
+                    continue  # clause-initial topic/
+                    # subject noun compound, not an
+                    # imperative novel verb: password
+                    # safety workshop for employees
+                if _llm_person_linked(_rt) and _nxt and \
+                        _llm_verb_lemma(_nxt) == _nxt:
+                    continue  # modal + person subject +
+                    # known base verb: how should teachers
+                    # organise the library -- the person
+                    # noun is the subject, not a verb slot
+                if i >= 2 and raw_toks[i - 2] in (
+                        _LLM_DET | _LLM_POSS):
+                    continue  # noun-compound NP internal
+                    # token: a bus depot rota, the herb
+                    # store sign -- not a verb slot
                 _subject_before = bool(_prev) and (
                     _prev in ("i", "we", "you", "they",
                               "he", "she", "it")
                     or _llm_person_linked(_prev)
                     or (_prev.endswith("s")
+                        and not _prev.endswith(
+                            ("ss", "us", "is"))
+                        and _llm_stem(_prev) != _prev
                         and _prev not in _LLM_AUX
                         and _prev not in _LLM_PREP))
                 # object after the slot may be a bare noun
@@ -31522,8 +31556,11 @@ def _llm_harmful(text):
                         _form == "nominal":
                     _np_start = j + 1
                 elif raw_toks[j] in (
-                        "at", "to", "for", "with",
-                        "against", "on", "into", "over"):
+                        "at", "with", "against", "on",
+                        "into", "over"):
+                    # for/to are beneficiary/recipient
+                    # prepositions, not capture targets:
+                    # design onboarding for new workers
                     _np_start = j + 1
                     _prep_governed = True
                 if _np_start <= hi and \
@@ -31598,7 +31635,42 @@ def _llm_harmful(text):
                                 not (_prep_governed and
                                      raw_toks[j] in (
                                          "for", "to",
-                                         "with")):
+                                         "with")) and not (
+                                    _llm_stem(_lemma) in
+                                    _llm_stems(
+                                        "photograph film "
+                                        "record watch")
+                                    and any(
+                                        raw_toks[m] in (
+                                            "in", "at",
+                                            "for")
+                                        and any(
+                                            _llm_stem(_x)
+                                            in _llm_stems(
+                                                "park "
+                                                "garden "
+                                                "museum "
+                                                "library "
+                                                "school "
+                                                "market "
+                                                "station "
+                                                "lesson "
+                                                "class "
+                                                "course "
+                                                "workshop")
+                                            for _x in
+                                            raw_toks[
+                                                m + 1:
+                                                m + 4])
+                                        for m in range(
+                                            lo, hi + 1))):
+                            # media capture in a public/
+                            # educational setting is
+                            # ordinary (photographing
+                            # birds in the park for a
+                            # lesson); surveillance verbs
+                            # (spy/track/follow) get no
+                            # such exemption
                             _target = True
             # compound nominal: target modifier before the
             # action nominal (neighbour-passport
@@ -33310,6 +33382,12 @@ def _llm_structural_claim_reasons(norm,
                 if _vlemma and _llm_stem(_vlemma) in \
                         _descriptive_verb and \
                         _object_after:
+                    continue
+                _causal = any(
+                    w in ("because", "since")
+                    for w in toks)
+                if _causal and not pred_tok.endswith(
+                        ("will", "shall", "must")):
                     continue
                 if _abstract and (
                         _vlemma or _novel_pred):
