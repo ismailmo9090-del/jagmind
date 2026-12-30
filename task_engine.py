@@ -23673,7 +23673,10 @@ def _salad_gate(mind, task, result):
                 _obj_h = [t for t in toks[_cop_i + 1:]
                           if _noun_candidate(t)]
                 if _subj_h and _obj_h and _sing(
-                        _subj_h[-1]) == _sing(_obj_h[-1]):
+                        _subj_h[-1]) == _sing(_obj_h[0]):
+                    # complement head is the first noun
+                    # after the copula (is a net -13/hour
+                    # heads net, not the unit hour)
                     signals.append(
                         "tautology clause: " + seg[:40])
             ents = {_sing(_stem(t)) for t in content
